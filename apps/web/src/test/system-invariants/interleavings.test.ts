@@ -130,7 +130,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(wallet.sendCount()).toBe(1);
   });
 
-  it('INV-C01 [CONFIRMED / FABLE-INV-03]: receiptBindingForInvoice rejects on-time reconciled payment scanned after expiry and late-accepted payment', async () => {
+  it('INV-C01 [FIXED / FABLE-P4]: receiptBindingForInvoice binds on-time reconciled payment scanned after expiry and rejects late-accepted payment', async () => {
     const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
     const inv = fixture.parsed.invoice;
     const pub = getSessionPublic()!;
@@ -160,21 +160,25 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     const proposal = proposeInvoiceMatch(onTimeObs, [reg], [onTimeObs]);
     expect(proposal.kind).toBe('exact');
 
-    // Same on-time settlement fails receiptBindingForInvoice when seller wall-clock nowSeconds >= expiresAt
-    expect(() =>
-      withSessionSecrets((s) =>
-        receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt + 120),
-      ),
-    ).toThrow(/expired/i);
-
-    // Whereas before expiresAt it succeeds on the exact same match
+    // After FABLE-P4 fix: receiptBindingForInvoice binds on-time settlement using canonical blockTimestamp regardless of wall clock
     const bound = withSessionSecrets((s) =>
-      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys, inv.expiresAt - 1),
+      receiptBindingForInvoice(fixture.parsed, fixture.match, pub.signerPublicKey, s.keys),
     );
     expect(bound.amountMinorUnits).toBe(fixture.expectedNet.toString());
+
+    // Late settlement (blockTimestamp >= expiresAt) is refused even when wall clock has not expired
+    const lateMatch = {
+      ...fixture.match,
+      announcement: { ...fixture.match.announcement, blockTimestamp: String(inv.expiresAt) },
+    };
+    expect(() =>
+      withSessionSecrets((s) =>
+        receiptBindingForInvoice(fixture.parsed, lateMatch, pub.signerPublicKey, s.keys),
+      ),
+    ).toThrow(/expiry/i);
   });
 
-  it('INV-C02 [CONFIRMED / FABLE-INV-02]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
+  it('INV-C02 [ACCEPTED LIMIT / SI-P2-a]: sendPayment does not re-check eth_gasPrice or eth_call after the wallet disclosure wait', async () => {
     const clk = installDualClock(NOW * 1000, 10_000);
     restoreClock = () => { clk.restore(); };
     stubJournalWindow(vi.stubGlobal);
@@ -215,7 +219,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
 
     const gasCallsAtPrompt = synth.calls.filter((c) => c.method === 'eth_gasPrice').length;
     const simCallsAtPrompt = synth.calls.filter((c) => c.method === 'eth_call').length;
-    expect(gasCallsAtPrompt).toBeGreaterThan(gasCallsBeforeDisclosure);
+    expect(gasCallsAtPrompt - gasCallsBeforeDisclosure).toBe(1);
     expect(simCallsAtPrompt).toBeGreaterThanOrEqual(1);
 
     // Spike gas price 100x while user is reviewing disclosure (buffer would now be insufficient!)
@@ -232,7 +236,55 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     unmount();
   });
 
-  it('INV-C03 [CONFIRMED / FABLE-INV-05]: resolveAttempt returns pending early and masks a linked pending replacement while original tx stays in mempool', async () => {
+  it('INV-C02 [SI-P2-a TTL]: refuses with nothing sent or journaled when disclosure waits >= 60 s and expires the buffer quote', async () => {
+    const clk = installDualClock(NOW * 1000, 10_000);
+    restoreClock = () => { clk.restore(); };
+    stubJournalWindow(vi.stubGlobal);
+
+    const fixture = await createSyntheticSettlementFixture({ token: USDC_84532, tokenAmount: '100', feePolicy: 'seller_pays' });
+    const manifest = fakeManifest(84532);
+    const review = reviewInvoice(fixture.parsed, NOW, { status: 'loaded', manifest });
+    const synth = createSyntheticRpc({ chainId: 84532, gasPriceWei: 1_000_000_000n });
+    const ctx = await createPayContext(review, synth.rpc, { nowSeconds: NOW });
+
+    const buffer = await quoteBuffer(synth.rpc, NOW);
+    const built = buildFinal(ctx, { nowSeconds: NOW, buffer });
+
+    const wallet = createControllableWallet();
+    const ctrl = new WalletDisclosureController();
+    const unmount = ctrl.mount();
+    ctrl.allowPresentation(true);
+    const session: WalletSession = {
+      wallet: { id: 'mock', name: 'Mock', kind: 'eip6963', provider: wallet },
+      account: SYNTHETIC_PAYER,
+      chainId: 84532,
+      disclosure: ctrl.request,
+    };
+
+    const sendP = sendPayment(
+      session,
+      ctx,
+      built,
+      { rpc: synth.rpc, nowSeconds: () => clk.nowSeconds(), sleep: () => Promise.resolve() },
+      () => undefined,
+    );
+
+    for (let i = 0; i < 20 && ctrl.getSnapshot() === undefined; i++) await flushMicrotasks(2);
+    const pending = ctrl.getSnapshot();
+    expect(pending).toBeDefined();
+
+    clk.advance(60_000, 60_000);
+    ctrl.approve(pending!);
+
+    await expect(sendP).rejects.toMatchObject({
+      translation: { key: 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent' },
+    });
+    expect(wallet.sendCount()).toBe(0);
+    expect(readAttempts()).toEqual([]);
+    unmount();
+  });
+
+  it('INV-C03 [FIXED / FABLE-INV-05]: resolveAttempt reports a mined linked replacement and stays pending while every linked hash is pending', async () => {
     const jStore = mapAttemptStorage();
     const digest = attemptTxDigest(84532, SYNTHETIC_PAYER, FAKE_ROUTER, '0x1234', 0n);
     const a = beginAttempt(
@@ -268,7 +320,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
       blockHash: null,
     });
 
-    // Actual origin/main behavior (attemptStatus.ts:166): returns pending without consulting replacements
+    // SI-P5-b pin: both pending -> returns pending without overstating replacement while original can still mine
     const res = await resolveAttempt(synth.rpc, withRepl);
     expect(res).toEqual({ state: 'pending', reorged: false, nonce: 7 });
 
@@ -280,6 +332,45 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
       hash: HASH_REPL,
       kind: 'different-call',
       outcome: { state: 'pending' },
+    });
+
+    // Step 3 (SI-P5-a): lagging RPC re-serves pending HASH_ORIG with nonce 7 while HASH_REPL has a canonical receipt
+    synth.state.txs.set(HASH_ORIG, {
+      hash: HASH_ORIG,
+      from: SYNTHETIC_PAYER,
+      to: FAKE_ROUTER,
+      input: '0x1234',
+      value: '0x0',
+      chainId: '0x14a34',
+      nonce: '0x7',
+      blockNumber: null,
+      blockHash: null,
+    });
+    const BH = `0x${(250n).toString(16).padStart(64, '0')}`;
+    synth.state.txs.set(HASH_REPL, {
+      hash: HASH_REPL,
+      from: SYNTHETIC_PAYER,
+      to: SYNTHETIC_PAYER,
+      input: '0x',
+      value: '0x0',
+      chainId: '0x14a34',
+      nonce: '0x7',
+      blockNumber: '0xfa',
+      blockHash: BH,
+    });
+    synth.state.receipts.set(HASH_REPL, {
+      transactionHash: HASH_REPL,
+      to: SYNTHETIC_PAYER,
+      status: '0x1',
+      blockNumber: '0xfa',
+      blockHash: BH,
+    });
+    const resMinedRepl = await resolveAttempt(synth.rpc, withRepl);
+    expect(resMinedRepl).toMatchObject({
+      state: 'replaced',
+      hash: HASH_REPL,
+      kind: 'different-call',
+      outcome: { state: 'confirmed', blockNumber: 250n, confirmations: 51n },
     });
   });
 
@@ -354,17 +445,16 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     expect(store.load(84532, keyId)?.nextBlock).toBe(700n);
   });
 
-  it('INV-C06 [CONFIRMED]: waiveSessionBackup succeeds while session is suspended', () => {
+  it('INV-C06: a suspended session cannot waive its backup requirement', () => {
     generateSession();
     expect(getSessionBackup()?.waived).toBe(false);
     suspendSession();
     expect(isSessionSuspended()).toBe(true);
-    // Actual origin/main behavior (session.ts:192): no-op guard allows waived=true during suspension
     waiveSessionBackup();
-    expect(getSessionBackup()?.waived).toBe(true);
+    expect(getSessionBackup()?.waived).toBe(false);
   });
 
-  it('INV-C07 [CONFIRMED / FABLE-INV-04]: a deleted vault can temporarily appear stored and never verifies an independent backup', async () => {
+  it('INV-C07: a vault deleted during unlock counts as neither locally stored nor independently backed up', async () => {
     const store = createDeferredKeyVaultStore();
     setKeyVaultStoreForTests(store);
 
@@ -385,16 +475,15 @@ describe('GP-SYSTEM-INVARIANTS deterministic interleavings and candidate probes'
     store.ciphertext = undefined;
 
     await unlockP;
-    expect(sessionHasStoredVault()).toBe(true);
+    expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()?.verified).toBe(false);
-    // The next record check discovers the deletion, while the independent-backup status stays unverified.
     expect(await loadedKeysRecoverable(store)).toBe(false);
     expect(sessionHasStoredVault()).toBe(false);
     expect(getSessionBackup()?.verified).toBe(false);
     expect(getSessionBackup()?.vaultStepUp).toBe(true);
   });
 
-  it('INV-C08 [CONFIRMED DOCUMENTED LIMIT REC-P1-03 / FABLE-INV-01]: lagging localStorage mirror allows two tabs to pass synchronous sweep lock read', () => {
+  it('INV-C08: lagging localStorage mirror alone is unsafe for sweep admission; durable guard covered by state.sweep.multitab.test.ts', () => {
     const origin = createMultiTabOrigin();
     const tabA = origin.openTab('tabA');
     const tabB = origin.openTab('tabB', { mirrorLag: true });

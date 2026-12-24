@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import { decodeQrImage } from './readers.js';
+import { decodeQrImage, HEADER_PROBE_BYTES } from './readers.js';
 import { screenshotPngFrame } from './pngFrame.js';
 import { qrMatrix } from './generate.js';
 
@@ -21,24 +21,73 @@ function png(width: number, height: number, scanlines: Uint8Array, channels = 3)
     chunk('IDAT', compressed.subarray(0, 2)), chunk('IDAT', compressed.subarray(2)), chunk('IEND', Buffer.alloc(0))]));
 }
 
-describe('selected PNG screenshot readback', () => {
-  it('opens QR file bytes without a canvas, bitmap decoder or barcode detector', async () => {
-    const text = 'ghostpay:synthetic-tor-qr';
-    const matrix = qrMatrix(text);
-    const side = (matrix.size + 8) * 4;
-    const stride = 1 + side * 3;
-    const pixels = new Uint8Array(stride * side).fill(255);
-    for (let y = 0; y < side; y++) {
-      pixels[y * stride] = 0;
-      for (let x = 0; x < side; x++) {
-        const col = (x >> 2) - 4, row = (y >> 2) - 4;
-        if (col < 0 || row < 0 || col >= matrix.size || row >= matrix.size || !matrix.dark[row * matrix.size + col]) continue;
-        pixels.fill(0, y * stride + 1 + x * 3, y * stride + 4 + x * 3);
-      }
+function qrScreenshot(text: string) {
+  const matrix = qrMatrix(text);
+  const side = (matrix.size + 8) * 4;
+  const stride = 1 + side * 3;
+  const pixels = new Uint8Array(stride * side).fill(255);
+  for (let y = 0; y < side; y++) {
+    pixels[y * stride] = 0;
+    for (let x = 0; x < side; x++) {
+      const col = (x >> 2) - 4, row = (y >> 2) - 4;
+      if (col < 0 || row < 0 || col >= matrix.size || row >= matrix.size || !matrix.dark[row * matrix.size + col]) continue;
+      pixels.fill(0, y * stride + 1 + x * 3, y * stride + 4 + x * 3);
     }
-    const file = new Blob([png(side, side, pixels)], { type: 'image/png' });
+  }
+  return { side, bytes: png(side, side, pixels) };
+}
+
+describe('selected PNG screenshot readback', () => {
+  it.each(['small', 'large'])('opens a %s QR screenshot without a canvas, bitmap decoder or barcode detector', async (size) => {
+    const text = 'ghostpay:synthetic-tor-qr';
+    const { side, bytes } = qrScreenshot(text);
+    // A real PNG ancillary chunk puts the image data beyond the bounded header probe.
+    const parts = size === 'small' ? [bytes] : [
+      bytes.subarray(0, 33), Uint8Array.from(chunk('gpAY', new Uint8Array(HEADER_PROBE_BYTES))), bytes.subarray(33),
+    ];
+    const file = new Blob(parts, { type: 'image/png' });
+    const reads = vi.spyOn(file, 'slice');
     const createImageBitmap = vi.fn(() => Promise.reject(new Error('native image unavailable')));
     await expect(decodeQrImage(file, { env: { createImageBitmap }, maxDim: side / 2 })).resolves.toBe(text);
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    expect(reads.mock.calls).toEqual(size === 'small' ? [[0, file.size]] : [[0, HEADER_PROBE_BYTES], [0, file.size]]);
+  });
+
+  it.each(['unsupported', 'no-bitmap', 'bitmap-error', 'no-result', 'detect-error', 'success'])(
+    'keeps PNG screenshots readable without a canvas when the platform detector reports %s', async (mode) => {
+      const text = 'ghostpay:portable-request';
+      const { bytes, side } = qrScreenshot(text);
+      const file = new Blob([bytes], { type: 'image/png' });
+      const close = vi.fn();
+      const createImageBitmap = vi.fn(() => {
+        if (mode === 'bitmap-error') return Promise.reject(new Error('unavailable'));
+        return Promise.resolve({ width: side, height: side, close });
+      });
+      class BarcodeDetector {
+        static getSupportedFormats() { return Promise.resolve(mode === 'unsupported' ? ['ean_13'] : ['qr_code']); }
+        detect() {
+          if (mode === 'detect-error') return Promise.reject(new Error('unavailable'));
+          return Promise.resolve(mode === 'success' ? [{ rawValue: 'native' }] : []);
+        }
+      }
+      const env = { BarcodeDetector, ...(mode === 'no-bitmap' ? {} : { createImageBitmap }) };
+      await expect(decodeQrImage(file, { env })).resolves.toBe(mode === 'success' ? 'native' : text);
+      expect(createImageBitmap).toHaveBeenCalledTimes(['unsupported', 'no-bitmap'].includes(mode) ? 0 : 1);
+      expect(close).toHaveBeenCalledTimes(['no-result', 'detect-error', 'success'].includes(mode) ? 1 : 0);
+    },
+  );
+
+  it('honours cancellation while checking QR support before opening the image', async () => {
+    const { bytes } = qrScreenshot('ghostpay:cancelled-request');
+    const controller = new AbortController();
+    const createImageBitmap = vi.fn(() => Promise.reject(new Error('unexpected bitmap read')));
+    class BarcodeDetector {
+      static getSupportedFormats() { controller.abort(); return Promise.resolve([]); }
+      detect() { return Promise.resolve([]); }
+    }
+    await expect(decodeQrImage(new Blob([bytes], { type: 'image/png' }), {
+      env: { BarcodeDetector, createImageBitmap }, signal: controller.signal,
+    })).rejects.toMatchObject({ code: 'ABORTED' });
     expect(createImageBitmap).not.toHaveBeenCalled();
   });
 

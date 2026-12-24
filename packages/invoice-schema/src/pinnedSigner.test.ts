@@ -105,6 +105,38 @@ describe('opt-in trusted-signer parsing (restored from PR #218)', () => {
     await rejectsWith(openFragment(fragment, strict({ pinnedSigners: [SIGNER] })), 'UNTRUSTED_SIGNER');
   });
 
+  it('preserves the requested signer policy while an encrypted invoice opens', async () => {
+    const fragment = await encodeFragment(sampleSigned(), { encrypt: true });
+    const pins = [OTHER_SIGNER];
+    const policy = { pinnedSigners: pins, requirePinnedSigner: true };
+    const pending = Promise.all([
+      rejectsWith(parseFragment(fragment, policy), 'UNTRUSTED_SIGNER'),
+      rejectsWith(openFragment(fragment, policy), 'UNTRUSTED_SIGNER'),
+    ]);
+    const optional = parseFragment(fragment, { pinnedSigners: pins });
+    policy.requirePinnedSigner = false;
+    pins.push(SIGNER);
+    await pending;
+    expect((await optional).trust).toBe('valid-signature');
+    expect((await parseFragment(fragment, policy)).trust).toBe('trusted-seller');
+  });
+
+  it('keeps the opt-in restriction if a caller weakens its policy object after starting a read', async () => {
+    const fragment = await encodeFragment(sampleSigned(), { encrypt: true });
+    const policy = { requirePinnedSigner: true };
+    const pending = openFragment(fragment, policy);
+    policy.requirePinnedSigner = false;
+    await rejectsWith(pending, 'UNTRUSTED_SIGNER');
+  });
+
+  it('refuses malformed signer lists with a typed error even if a valid pin appears first', async () => {
+    const fragment = await encodeFragment(sampleSigned());
+    for (const options of [null, [], { pinnedSigners: SIGNER }, { pinnedSigners: [SIGNER, null] }, { pinnedSigners: new Array(2) }]) {
+      await rejectsWith(parseFragment(fragment, options as ParseOptions), 'SCHEMA');
+      await rejectsWith(openFragment(fragment, options as ParseOptions), 'SCHEMA');
+    }
+  });
+
   it('missing, empty and nonmatching pin sets trust no signer; no 0x prefix is stripped', async () => {
     const fragment = await encodeFragment(sampleSigned());
     for (const options of [strict(), strict({ pinnedSigners: [] }), strict({ pinnedSigners: [''] }), strict({ pinnedSigners: [`0x${SIGNER}`] })]) {
@@ -168,6 +200,10 @@ describe('opt-in trusted-signer parsing (restored from PR #218)', () => {
     expect(parsed.trust).toBe('trusted-seller');
     expect(parsed.passphraseProtected).toBe(true);
     expect(await openFragment(fragment, trusted)).toEqual({ status: 'ok', parsed });
+    const otherPins = [OTHER_SIGNER];
+    const checking = openFragment(fragment, strict({ pinnedSigners: otherPins, passphrase: PASS }));
+    otherPins.push(SIGNER);
+    await rejectsWith(checking, 'UNTRUSTED_SIGNER');
     await rejectsWith(parseFragment(fragment, strict({ passphrase: PASS })), 'UNTRUSTED_SIGNER');
     await rejectsWith(openFragment(fragment, strict({ pinnedSigners: [OTHER_SIGNER], passphrase: PASS })), 'UNTRUSTED_SIGNER');
     await rejectsWith(openFragment(fragment, strict({ pinnedSigners: [SIGNER], passphrase: 'another wrong passphrase' })), 'PASSPHRASE');

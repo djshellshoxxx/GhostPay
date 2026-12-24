@@ -72,8 +72,8 @@
               </tr>
               <tr>
                 <th scope="row">Scan and receive <span class="status status-experimental">Experimental</span> on testnets, gated</th>
-                <td>A scan checkpoint, your privacy and lane settings, and encrypted tags</td>
-                <td>The RPC or scan provider sees the addresses and ranges your scan asks about, plus your IP address</td>
+                <td>An encrypted scan checkpoint and saved payment observations, privacy and lane settings, and encrypted tags. Session-only scans save no checkpoint. Only the full build offers encrypted tag archives. In the lean build, clearing site data loses this profile's payment labels.</td>
+                <td>The RPC or scan provider sees the addresses and ranges your scan asks about, plus your IP address. Resuming can reveal which past blocks contain your saved payments.</td>
                 <td>The privacy-set figure is a local estimate. Deep scans send more requests</td>
               </tr>
               <tr>
@@ -90,7 +90,7 @@
               </tr>
               <tr>
                 <th scope="row">Sweep, direct <span class="status status-implemented">Implemented</span> gated on testnets</th>
-                <td>An attempt record in sessionStorage, which ends with the tab session</td>
+                <td>A direct sweep attempt record can survive a browser restart if site storage is available. Clearing site data removes this local record. Check the transaction on chain before retrying.</td>
                 <td>The RPC provider; the chain shows funds moving from the one-time address to your destination</td>
                 <td>The destination can link the payment to the address and to your wallet. Gas must be present at the one-time address</td>
               </tr>
@@ -102,14 +102,14 @@
               </tr>
               <tr>
                 <th scope="row">Settings <span class="status status-implemented">Implemented</span></th>
-                <td>Unencrypted, in localStorage: preferences, RPC URLs, relayer URL and pinned signer keys</td>
+                <td>Preferences, saved endpoints and pinned signer keys in unencrypted localStorage. Session-only RPC URLs stay in page memory.</td>
                 <td>Anyone with access to this browser profile. A key inside an RPC path or query is visible there</td>
-                <td>Use endpoints that do not carry secrets, or accept that they are stored in plain text</td>
+                <td>Keep secrets out of URLs. The session-only option covers primary and second RPC fields individually.</td>
               </tr>
               <tr>
                 <th scope="row">Settings exchange and public configuration <span class="status status-implemented">Implemented</span></th>
                 <td>Nothing beyond the export you create</td>
-                <td>Whoever receives the file or QR code. Settings exchange includes RPC, relayer and signer sections only if you tick them</td>
+                <td>Whoever receives the file or QR code. RPC, relayer and signer sections are optional. Settings exchange omits session-only RPCs and URLs flagged for credentials. Check for missed secrets before sharing.</td>
                 <td>Public configuration links your devices and public identity. It cannot restore private keys</td>
               </tr>
               <tr>
@@ -127,8 +127,8 @@
               <tr>
                 <th scope="row">Export one payment's stealth key <span class="status status-implemented">Implemented</span></th>
                 <td>Nothing. The export file goes to your downloads</td>
-                <td>Anyone who obtains the file. A raw key gives full control of that one payment</td>
-                <td>Raw export needs a confirmation. Store the file as a secret</td>
+                <td>Anyone who can decrypt the file or read the raw key can spend from that payment address. The file restores only that address.</td>
+                <td>Never send the key to the original payer. They can recover your master spending key without your viewing key. For a refund, send funds and keep the key private.</td>
               </tr>
               <tr>
                 <th scope="row">Bitcoin, Solana and TRON views <span class="status status-experimental">Experimental</span> full build</th>
@@ -137,10 +137,10 @@
                 <td>Test networks only. Mainnet is <span class="status status-unsupported">Unsupported</span></td>
               </tr>
               <tr>
-                <th scope="row">Route scanning through Tor Browser <span class="status status-unsupported">Unsupported</span> as routing</th>
-                <td>Nothing</td>
-                <td>Selecting the label does not route the app through Tor</td>
-                <td>Use Tor only if you have configured and verified it yourself, and understand its limits</td>
+                <th scope="row">Tor Browser scan setting <span class="status status-unsupported">Unsupported</span> as a routing switch</th>
+                <td>Your saved scan transport choice</td>
+                <td>The scan providers see queries through the browser's existing route</td>
+                <td>Open GhostPay in Tor Browser yourself. The page cannot start Tor or verify a circuit.</td>
               </tr>
             </tbody>
           </table>
@@ -161,7 +161,7 @@
             <thead><tr><th scope="col">Recipient</th><th scope="col">What it can see</th></tr></thead>
             <tbody>
               <tr><th scope="row">The host that serves this app</th><td>Requests for app files, your network address, timing and ordinary browser request metadata. URL fragments are not sent in HTTP requests, but page code and browser extensions can read them.</td></tr>
-              <tr><th scope="row">RPC or scan provider you chose</th><td>The addresses, blocks, logs and transactions your requests name, plus your network address and request timing. A second provider adds comparison and availability, and shares your queries with another operator.</td></tr>
+              <tr><th scope="row">RPC or scan provider you chose</th><td>The addresses, blocks, logs and transactions your requests name, plus the connecting IP address and request timing. A second provider receives scan queries for comparison. A failure or disagreement can stop the scan.</td></tr>
               <tr><th scope="row">Your wallet</th><td>The accounts, chains and transaction requests you approve. Wallet extensions may observe more.</td></tr>
               <tr><th scope="row">Relayer you chose</th><td>The destination, amount, fee, timing and signed request for a sweep.</td></tr>
               <tr><th scope="row">Anyone holding a link, file or QR code</th><td>The information it contains. A bearer invoice link carries its decryption key. A receipt can expose amount, network, recipient, transaction and signing-key information.</td></tr>
@@ -174,7 +174,7 @@
       <section aria-labelledby="local">
         <h2 id="local">What stays in this browser</h2>
         <ul>
-          <li>Settings, including RPC endpoint URLs, relayer URL and pinned signer keys, are stored without encryption in localStorage. A credential inside an endpoint path or query is visible in the browser profile.</li>
+          <li>Saved settings, including scan overrides, relayer URL and pinned signer keys, are stored without encryption in localStorage. A credential inside an endpoint path or query is visible in the browser profile. For a primary or second RPC, tick <strong>this session only</strong> and save to keep it in page memory until reload or close.</li>
           <li>Seller private keys stay in memory while the key set is loaded. Saving the optional browser vault stores only the keystore ciphertext in IndexedDB. An exported keystore is a separate encrypted file.</li>
           <li>Tags and reconciliation records are encrypted in IndexedDB. Some record existence and size may remain visible to anyone who can inspect the browser profile. Unlocked content is readable by the running page.</li>
           <li>Wallet and sweep attempt records keep transaction references and unresolved outcomes. They are not key backups, and clearing them cannot cancel an on-chain action.</li>
@@ -192,7 +192,8 @@
 
       <section aria-labelledby="networks">
         <h2 id="networks">Privacy options have limits</h2>
-        <p>The scan transport list includes a Tor Browser label. The app does not route its requests through Tor, so the label does not hide your address from the provider. Selecting a label does not create an onion service, install Tor or hide public blockchain activity.</p>
+        <p>With Local proxy selected, a configured second provider can still receive scan queries directly unless you select <strong>Require the private path</strong>. That option blocks Direct mode and skips the second provider when using a local proxy. On Pages, use an HTTPS forwarder because the site blocks cross-origin HTTP, even on loopback.</p>
+        <p>Tor Browser mode uses the browser's existing route. Wallet software can use a separate route. Neither a scan proxy nor Tor Browser hides public blockchain activity.</p>
         <p>Experimental policy accounts and the external privacy-pool fixtures have separate acceptance gates. They are not a promise of anonymity, and they are not an operational recovery service in the ordinary invoice flow.</p>
       </section>
 

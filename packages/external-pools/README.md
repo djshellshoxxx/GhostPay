@@ -1,5 +1,7 @@
 # @ghostpay/external-pools
 
+> **Owner scope 2026-12-15:** Only protocol-independent interfaces may be developed, and they stay dormant. Nothing here may claim working confidential settlement. Privacy Pools v2 integration is paused pending official SDK access. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 Interface and shared machinery for letting a seller send funds from a stealth address `S1` through an **existing third-party private pool** and exit to a fresh address. It does not contain a pool, a relayer or a broadcaster. Spec: [`docs/remote/privacy-specs/external-pools.md`](../../docs/remote/privacy-specs/external-pools.md). Wiring and self review: [`wiring/external-pools.md`](../../docs/remote/privacy-specs/wiring/external-pools.md), [`audit-external-pools.md`](../../docs/remote/privacy-specs/audit-external-pools.md).
 
 Status: **testnet-only proof of concept, not wired into any app.** Nothing here has run against Sepolia, Base Sepolia, a wallet, a relayer or a broadcaster. Chains are limited to `31337`, `11155111`, `84532` in code (`assertChainAllowed`). `private`, `UNLICENSED`, ESM.

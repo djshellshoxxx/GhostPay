@@ -2,11 +2,13 @@ import { ZERO_ADDRESS, deriveScheme2OwnerKey, type Address, type Hex, type Polic
 import type { ScanCursor } from '@ghostpay/chain-adapters';
 import { useRef, useState, type ReactNode } from 'react';
 import { Field, Mono, Notice } from '../../components/Common';
-import { UserFacingError, userMessage } from '../../lib/errors';
+import { isNeedsRpcMessage, NeedsRpcNotice } from '../../components/NeedsRpcNotice';
+import { captureUserMessage, displayMessage, UserFacingError, type DisplayMessage } from '../../lib/errors';
 import { captureSessionGuard, withSessionSecrets, withSessionSecretsAsync } from '../../lib/session';
 import type { WalletAttempt } from '../../lib/duplicateAttemptJournal';
 import { useApp } from '../../state';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../../i18n/context';
+import type { Translator } from '../../i18n/translator';
 import { getAddress, isAddress } from 'viem/utils';
 import { readWithdrawalSnapshot, recoveredExecution, withdrawalActionScope, type WithdrawalSnapshot } from './withdrawalState';
 import { clearPolicyAction, policyActionAttempts, policyActionKey, sendPolicyAction } from './withdrawalJournal';
@@ -16,7 +18,16 @@ import type { PolicyCtx } from './PolicyView';
 import { selectPolicyRecordForSeller } from './recordIdentity';
 import { formatPolicyTimestamp } from './policyTime';
 
-type Msg = { readonly kind: 'ok' | 'error' | 'warn'; readonly text: string };
+type Msg = { readonly kind: 'ok' | 'error' | 'warn'; readonly text: DisplayMessage };
+
+// Keep matching policy.error.noRpc locally until NeedsRpcNotice.tsx adds it to NEEDS_RPC_KEYS.
+const isPolicyNoRpc = (msg: DisplayMessage): boolean =>
+  isNeedsRpcMessage(msg) || (typeof msg === 'object' && msg.key === 'policy.error.noRpc');
+
+const renderMsg = (msg: Msg, t: Translator['t']): ReactNode =>
+  isPolicyNoRpc(msg.text)
+    ? <NeedsRpcNotice kind={msg.kind === 'error' ? 'error' : 'warn'}>{displayMessage(msg.text, t)}</NeedsRpcNotice>
+    : <Notice kind={msg.kind}>{displayMessage(msg.text, t)}</Notice>;
 
 async function withOwnerKey<T>(m: Scheme2Match, ctx: PolicyCtx, fn: (secret: Parameters<typeof signCancel>[0]['ownerSecret']) => Promise<T>): Promise<T> {
   const dep = ctx.deployment;
@@ -57,7 +68,7 @@ function AccountPanel(props: { readonly ctx: PolicyCtx; readonly match: Scheme2M
 
   const client = async () => {
     const c = await app.getRpc(ctx.chain.chainId);
-    if (c === undefined) throw new UserFacingError(t('policy.error.noRpc'));
+    if (c === undefined) throw new UserFacingError({ key: 'policy.error.noRpc' });
     return c;
   };
   // The seller-key session is captured when the action starts; every wallet request re-checks it immediately before the
@@ -70,7 +81,7 @@ function AccountPanel(props: { readonly ctx: PolicyCtx; readonly match: Scheme2M
       const assertCurrent = (): void => { assertSessionCurrent(); ctx.assertDeploymentCurrent(); };
       assertCurrent();
       return fn(assertCurrent);
-    }).catch((e: unknown) => { setMsg({ kind: 'error', text: userMessage(e, t) }); }).finally(() => { setBusy(false); });
+    }).catch((e: unknown) => { setMsg({ kind: 'error', text: captureUserMessage(e) }); }).finally(() => { setBusy(false); });
   };
   const tokenAddress = (): Address => {
     const value = token.trim().toLowerCase() === 'native' ? ZERO_ADDRESS : token.trim();
@@ -155,7 +166,7 @@ function AccountPanel(props: { readonly ctx: PolicyCtx; readonly match: Scheme2M
     }, t('policy.account.withdrawal'), tok, 'request', assertCurrent);
     // A broadcast hash gives no execution timestamp. A fresh canonical history read recovers the actual request.
     setSnapshot(undefined);
-    setMsg((previous) => previous?.kind === 'ok' ? { kind: 'ok', text: `${previous.text} ${t('policy.withdraw.refreshRequired')}` } : previous);
+    setMsg((previous) => previous?.kind === 'ok' ? { kind: 'ok', text: `${displayMessage(previous.text, t)} ${t('policy.withdraw.refreshRequired')}` } : previous);
   });
 
   const cancel = (kind: 'withdraw' | 'destination', id: Hex): void => run(async (assertCurrent) => {
@@ -235,7 +246,7 @@ function AccountPanel(props: { readonly ctx: PolicyCtx; readonly match: Scheme2M
           <button type="button" disabled={busy} onClick={() => { clear(attempt.key); }}>{t('policy.withdraw.clearAttempt')}</button>
         </p>)}
       </section>}
-      {msg !== undefined && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {msg !== undefined && renderMsg(msg, t)}
     </li>
   );
 }
@@ -269,7 +280,7 @@ export function PolicyReceive(props: { readonly ctx: PolicyCtx }): ReactNode {
       const c = await app.getRpc(ctx.chain.chainId);
       assertSessionCurrent();
       ctx.assertDeploymentCurrent();
-      if (c === undefined) throw new UserFacingError(t('policy.error.noRpc'));
+      if (c === undefined) throw new UserFacingError({ key: 'policy.error.noRpc' });
       const start = visibleCursor ?? { nextBlock: /^[0-9]{1,15}$/.test(fromBlock.trim()) ? BigInt(fromBlock.trim()) : 0n };
       const f = await fetchScheme2Announcements({ chain: ctx.chain, client: c, deployment: dep, cursor: start });
       assertSessionCurrent();
@@ -282,7 +293,7 @@ export function PolicyReceive(props: { readonly ctx: PolicyCtx }): ReactNode {
       setScannedSession(app.session);
       setMsg({ kind: f.truncated ? 'warn' : 'ok', text: `${t('policy.receive.result', { count: String(f.announcements.length), fresh: String(found.length) })}${f.truncated ? ` ${t('policy.receive.capped')}` : ''}` });
     } catch (e) {
-      setMsg({ kind: 'error', text: userMessage(e, t) });
+      setMsg({ kind: 'error', text: captureUserMessage(e) });
     } finally {
       setBusy(false);
     }
@@ -298,7 +309,7 @@ export function PolicyReceive(props: { readonly ctx: PolicyCtx }): ReactNode {
           <>
             {visibleCursor === undefined && <Field label={t('policy.receive.startBlock')}>{(id) => <input id={id} inputMode="numeric" value={fromBlock} onChange={(e) => { setFromBlock(e.target.value); }} />}</Field>}
             <button type="button" disabled={busy} onClick={() => { void scan(); }}>{visibleCursor === undefined ? t('policy.receive.scan') : t('policy.receive.continue')}</button>
-            {msg !== undefined && (sameSession || msg.kind === 'error') && <Notice kind={msg.kind}>{msg.text}</Notice>}
+            {msg !== undefined && (sameSession || msg.kind === 'error') && renderMsg(msg, t)}
             <ul className="plain">
               {visibleMatches.map((m) => {
                 const record = app.session === undefined ? undefined : selectPolicyRecordForSeller(

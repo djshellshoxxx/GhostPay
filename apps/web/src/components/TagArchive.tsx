@@ -16,7 +16,7 @@ import { ContextHelp } from './ContextHelp';
 
 interface Staged {
   readonly archive: ArchiveImportPreview;
-  readonly history: readonly { readonly chainId: number; readonly vault: ReconciliationVault; readonly preview: ReconciliationImportPreview }[];
+  readonly history: readonly { readonly chainId: number; readonly vault: ReconciliationVault; readonly encrypted: string; readonly preview: ReconciliationImportPreview }[];
 }
 
 type ImportOutcome = 'notStarted' | 'unknown' | 'committed';
@@ -180,6 +180,24 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     if (!vault.unlocked) await vault.unlock(revealViewingKey());
   };
   const fail = (e: unknown): void => { setMessage({ kind: 'error', text: captureUserMessage(e) }); };
+  const refuseUnsafeHistory = (chainId: number, preview: ReconciliationImportPreview, reviewed?: ReconciliationImportPreview): boolean => {
+    // Follow activation's precedence. A read-only merge requires an explicit review of that state.
+    let reason: MessageDescriptor;
+    if (preview.readOnly && reviewed?.readOnly === false)
+      reason = { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' };
+    else if (preview.overArchiveLimit)
+      reason = { key: preview.archiveByteError ?? 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' };
+    else if (preview.overRecordLimit)
+      reason = { key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+        values: { count: String(preview.mergedRecordCount), limit: String(preview.recordLimit) } };
+    else return false;
+    setStaged(undefined); setImportPass(''); setBusy(false);
+    setMessage({ kind: 'error', text: { parts: [
+      { key: 'tagArchive.msg.historyOutcome', values: { chain: String(chainId), outcome: { key: 'tagArchive.outcome.notStarted' } } },
+      reason,
+    ] } });
+    return true;
+  };
   const done = (text: ArchiveMessage): void => { setMessage({ kind: 'ok', text }); app.announce(t('common.notice.ok')); };
 
   const historyVaults = async (c: AbortController): Promise<{ vaults: { chainId: number; vault: ReconciliationVault }[]; skipped: number }> => {
@@ -297,7 +315,11 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
           unchanged();
           const text = archive.contents.history[String(h.chainId)];
           if (text === undefined) { closeVaults([h]); continue; }
-          history.push({ ...h, preview: await h.vault.previewImport(text) });
+          const preview = await h.vault.previewImport(text);
+          if (!current(c)) return;
+          unchanged();
+          if (refuseUnsafeHistory(h.chainId, preview)) return;
+          history.push({ ...h, encrypted: text, preview });
         }
         if (!current(c)) return;
         unchanged();
@@ -327,6 +349,13 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     void (async () => {
       try {
         guard();
+        // History can grow in another tab during review. Recheck every chain before
+        // writing tags. Activation still validates the original reviewed preview.
+        for (const h of s.history) {
+          const currentPreview = await h.vault.previewImport(h.encrypted);
+          guard();
+          if (refuseUnsafeHistory(h.chainId, currentPreview, h.preview)) return;
+        }
         tags = 'unknown';
         await vault.applyImport(s.archive.tags);
         tags = 'committed';
@@ -416,7 +445,7 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
               e.currentTarget.value = '';
               if (selected === undefined) return;
               invalidate(); setImportPass(''); setMessage(undefined); setFile(selected);
-            }} />{file !== undefined && <p id={`${id}-selected`} className="hint">{t('upload.selectedFile')}: <bdi dir="ltr"><SafeText value={file.name} /></bdi></p>}</>}</Field>
+            }} />{file !== undefined && <p id={`${id}-selected`} className="hint">{t('upload.selectedFile')}: <bdi dir="ltr"><SafeText value={file.name} dir="ltr" /></bdi></p>}</>}</Field>
             <Field label={t('tagArchive.import.passphrase')}>{(id) => <input id={id} type="password" autoComplete="off" value={importPass} onChange={(e) => { invalidate(); setImportPass(e.target.value); }} />}</Field>
             <label><input type="radio" name="tag-import-mode" checked={mode === 'merge'} onChange={() => { invalidate(); setMode('merge'); }} /> {t('tagArchive.import.merge')}</label>
             <label><input type="radio" name="tag-import-mode" checked={mode === 'replace'} onChange={() => { invalidate(); setMode('replace'); }} /> {t('tagArchive.import.replace')}</label>

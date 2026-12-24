@@ -42,12 +42,14 @@ export interface PluginManifest {
   readonly permissions: PermissionRequest;
 }
 
-const ID_RE = /^[a-z][a-z0-9-]{0,31}(?:\.[a-z][a-z0-9-]{0,31}){1,4}$/;
-const SEMVER_RE =
-  /^(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})(?:-[0-9A-Za-z-]{1,20}(?:\.[0-9A-Za-z-]{1,20}){0,3})?$/;
+export const ID_RE = /^[a-z][a-z0-9-]{0,31}(?:\.[a-z][a-z0-9-]{0,31}){1,4}$/;
+const PRERELEASE_ID = '(?:0|[1-9]\\d{0,19}|(?=[0-9A-Za-z-]{0,19}[A-Za-z-])[0-9A-Za-z-]{1,20})';
+const SEMVER_RE = new RegExp(
+  `^(?:0|[1-9]\\d{0,5})\\.(?:0|[1-9]\\d{0,5})\\.(?:0|[1-9]\\d{0,5})(?:-${PRERELEASE_ID}(?:\\.${PRERELEASE_ID}){0,3})?$`,
+);
 const NAME_RE = textRe(64);
 /** Lowercase DNS hostname with at least one dot; no IP literals (a final label must not be all digits). */
-const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Maps a privacy kind to the capability that unlocks it. */
 export function capabilityFor(kind: PrivacyKind): Capability {

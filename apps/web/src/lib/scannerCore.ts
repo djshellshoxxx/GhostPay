@@ -99,6 +99,11 @@ export class ScanSession {
     for (let i = 0; i < logs.length; i++) {
       if (this.cancelled) break;
       const log = logs[i] as WireLog;
+      if (log.schemeId !== 1n) {
+        this.total++;
+        if (onProgress !== undefined && i % 128 === 127) onProgress(this.total);
+        continue;
+      }
       const key = memoKey(log);
       let hit = key === undefined ? undefined : this.memo.get(key);
       if (hit === undefined) {

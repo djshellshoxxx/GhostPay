@@ -1,7 +1,7 @@
-import { parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, isSupportedBlockHeight, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
-import { attemptTxDigest, beginAttempt, readAttempts, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { assertPagesWalletOrigin } from './pagesOrigin';
 import { UserFacingError } from './errors';
 import { TransactionOutcomeError, WalletRequestRejectedError } from './transactionOutcome';
@@ -443,6 +443,8 @@ export interface WalletAttemptOptions {
   readonly storage?: AttemptStorage;
   /** Journal lock; defaults to `navigator.locks` (missing locks refuse before any wallet request). */
   readonly lockManager?: AttemptLockManager;
+  /** Async state recheck after disclosure and wallet verification, before asking for the journal lock. */
+  readonly beforeAttemptReservation?: () => Promise<void>;
   /** Synchronous policy guard using the authoritative journal snapshot. */
   readonly beforeAttemptStart?: (key: string, storage: AttemptStorage) => void;
   /**
@@ -553,16 +555,6 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
   const authority = walletAuthority(s, assertCurrent);
   try {
     authority.assert();
-    // Fail fast: a request whose journal cannot be read is refused before it is shown for approval. The authoritative
-    // read still happens under the journal lock below.
-    if (disclose !== undefined && (attemptOptions?.storage !== undefined || browserAttemptStorage() !== undefined)) readAttempts(attemptOptions?.storage);
-    // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
-    // answers without a usable approval cancels.
-    const approval = disclose === undefined || disclosed === undefined ? undefined : requireApproval(await disclose(disclosed.disclosure, authority.signal));
-    const check = (): void => { authority.assert(); if (approval !== undefined) approval.assertCurrent(); };
-    check();
-    await recheckWallet(s, check);
-    check();
     const explicitStorage = attemptOptions?.storage;
     // Keep the real backing-store identity across the wallet prompt; transaction staging stores are ephemeral.
     const journalStorage = explicitStorage ?? browserAttemptStorage();
@@ -571,6 +563,32 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       key: walletAttemptKey(s, captured, attemptOptions), chainId: s.chainId, account: s.account.toLowerCase(), kind: attemptOptions?.kind ?? 'transaction',
       txDigest: attemptTxDigest(s.chainId, s.account, captured.to, captured.data, captured.value),
     };
+    const access: JournalAccess = {
+      ...(explicitStorage === undefined ? {} : { storage: explicitStorage }),
+      ...(attemptOptions?.lockManager === undefined ? {} : { lockManager: attemptOptions.lockManager }),
+      ...(attemptOptions?.journalLockHeld === true ? { lockHeld: true } : {}),
+    };
+    // Negative-only: visible unsafe admission must not reach disclosure or provider requests. A valid legacy-only
+    // duplicate must first survive tab closure; the preflight may migrate it under the same caller-owned lock.
+    // Passing the visible check does not reserve capacity or authorize a send; beginAttempt still checks committed state.
+    if (input !== undefined) {
+      const migration = preflightAttemptAdmission(input, access);
+      if (migration !== undefined) await migration;
+    }
+    // The approval is checked again immediately before the provider call, never after it returns a hash. A gate that
+    // answers without a usable approval cancels.
+    const approval = disclose === undefined || disclosed === undefined ? undefined : requireApproval(await disclose(disclosed.disclosure, authority.signal));
+    const check = (): void => { authority.assert(); if (approval !== undefined) approval.assertCurrent(); };
+    check();
+    await recheckWallet(s, check);
+    check();
+    if (attemptOptions?.beforeAttemptReservation !== undefined) {
+      await attemptOptions.beforeAttemptReservation();
+      check();
+      // The read can outlive a silent provider change. Do not reserve or prompt against stale account/network state.
+      await recheckWallet(s, check);
+      check();
+    }
     // A disclosed request sends exactly the reviewed parameters; they equal the undisclosed form field for field.
     const params = (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [{ from: s.account, to: captured.to, data: captured.data, value: `0x${captured.value.toString(16)}`, chainId: `0x${s.chainId.toString(16)}` }];
     const invoke = (attempt: WalletAttempt | undefined): StartedRequest => {
@@ -579,11 +597,6 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
       pending.catch(() => undefined);
       try { attemptOptions?.onWalletRequest?.(); } catch { /* UI notification cannot interrupt tracking the wallet response. */ }
       return { attempt, pending };
-    };
-    const access: JournalAccess = {
-      ...(explicitStorage === undefined ? {} : { storage: explicitStorage }),
-      ...(attemptOptions?.lockManager === undefined ? {} : { lockManager: attemptOptions.lockManager }),
-      ...(attemptOptions?.journalLockHeld === true ? { lockHeld: true } : {}),
     };
     const box: { started?: StartedRequest; abandoned?: boolean; begun?: WalletAttempt } = {};
     const refuseIfAbandoned = (): void => {
@@ -656,7 +669,9 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
 }
 
 /** `eth_signTypedData_v4`; the caller verifies the recovered signer. */
-export async function signTypedDataViaWallet(s: WalletSession, typedDataJson: string, assertCurrent?: () => void): Promise<Hex> {
+export async function signTypedDataViaWallet(
+  s: WalletSession, typedDataJson: string, assertCurrent?: () => void, beforeSignatureRequest?: () => void,
+): Promise<Hex> {
   assertPagesWalletOrigin();
   const disclose = s.disclosure;
   const disclosed = disclose === undefined ? undefined : prepareWalletSignature(s.chainId, s.account, typedDataJson);
@@ -668,6 +683,8 @@ export async function signTypedDataViaWallet(s: WalletSession, typedDataJson: st
     check();
     await recheckWallet(s, check);
     check();
+    // A permit deadline applies to starting the prompt. The caller separately evaluates late responses.
+    beforeSignatureRequest?.();
     const sig = await call(s.wallet.provider, 'eth_signTypedData_v4', (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson]);
     // The approval was used by the request it named; the wallet account and network must still be the reviewed ones.
     authority.assert();
@@ -778,6 +795,20 @@ export interface ReceiptInfo {
   readonly blockNumber: bigint;
 }
 
+export interface PollReceiptOptions {
+  readonly expectedFrom?: Address;
+  /** Direct standard-checkout approve or revoke. These do not emit a router announcement. */
+  readonly standardApproval?: boolean;
+  readonly expectedAnnouncer?: Address;
+  readonly expectedStealth?: Address;
+  readonly expectedAnnouncementData?: Hex;
+}
+
+function receiptQuantity(value: unknown): bigint {
+  try { return parseQuantity(value); }
+  catch { throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' }); }
+}
+
 /** Polls the user's RPC for a receipt; returns undefined if none appears within the attempts. */
 export async function pollReceipt(
   rpc: RpcRequester,
@@ -785,30 +816,102 @@ export async function pollReceipt(
   expectedTo: Address,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   attempts = 20,
+  options?: PollReceiptOptions,
 ): Promise<ReceiptInfo | undefined> {
+  // A sparse receipt cannot establish an allowance change or a standard router payment.
+  const routerPayment = options?.expectedAnnouncer !== undefined || options?.expectedStealth !== undefined || options?.expectedAnnouncementData !== undefined;
+  const requireCanonical = routerPayment || options?.standardApproval === true;
   for (let i = 0; i < attempts; i++) {
     const r = await rpc.request('eth_getTransactionReceipt', [hash]);
     if (r !== null) {
-      if (typeof r !== 'object') throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+      if (typeof r !== 'object' || Array.isArray(r)) throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
       const o = r as Record<string, unknown>;
-      let to: Address | undefined;
+      let blockNumber: bigint;
+      let status: bigint;
+      let blockHash: Hex | undefined;
       try {
         const receiptHash = o['transactionHash'];
         if (typeof receiptHash !== 'string' || !HASH_RE.test(receiptHash)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
         if (receiptHash.toLowerCase() !== hash.toLowerCase()) throw new SubmissionMismatchError('hash');
-        to = o['to'] === null || o['to'] === undefined ? undefined : toAccount(o['to']);
-        const status = parseQuantity(o['status']);
+        if (o['to'] === null) throw new SubmissionMismatchError('receipt destination');
+        if (typeof o['to'] !== 'string' || !isAddress(o['to'], { strict: false })) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        if (getAddress(o['to']) !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
+        if (requireCanonical && options?.expectedFrom === undefined) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        if (requireCanonical || o['from'] !== undefined) {
+          if (typeof o['from'] !== 'string' || !isAddress(o['from'], { strict: false })) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+          if (options?.expectedFrom !== undefined && getAddress(o['from']) !== getAddress(options.expectedFrom)) {
+            throw new SubmissionMismatchError('sender');
+          }
+        }
+        status = parseQuantity(o['status']);
         if (status !== 0n && status !== 1n) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }
-        if (to !== undefined && to !== getAddress(expectedTo)) throw new SubmissionMismatchError('receipt destination');
-        return { status: status === 1n ? 'success' : 'reverted', blockNumber: parseQuantity(o['blockNumber']) };
+        blockNumber = parseQuantity(o['blockNumber']);
+        if (requireCanonical && !isSupportedBlockHeight(blockNumber)) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        if (requireCanonical || o['blockHash'] !== undefined) {
+          if (typeof o['blockHash'] !== 'string' || !HASH_RE.test(o['blockHash'])) {
+            throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+          }
+          blockHash = o['blockHash'].toLowerCase() as Hex;
+        }
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
         throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
       }
+      if (blockHash !== undefined) {
+        const block = await rpc.request('eth_getBlockByNumber', [`0x${blockNumber.toString(16)}`, false]);
+        if (block === null || typeof block !== 'object' || Array.isArray(block)) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        const fields = block as Record<string, unknown>;
+        if (typeof fields['hash'] !== 'string' || fields['hash'].toLowerCase() !== blockHash ||
+          ((requireCanonical || fields['number'] !== undefined) && receiptQuantity(fields['number']) !== blockNumber)) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+      }
+      if (status === 1n && routerPayment) {
+        if (options?.expectedAnnouncer === undefined || options.expectedStealth === undefined ||
+          options.expectedAnnouncementData === undefined || !Array.isArray(o['logs'])) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+        const wantAnnouncer = getAddress(options.expectedAnnouncer);
+        const wantData = options.expectedAnnouncementData.toLowerCase();
+        const wantStealthTopic = `0x${'0'.repeat(24)}${getAddress(options.expectedStealth).slice(2).toLowerCase()}`;
+        const wantSchemeTopic = `0x${'0'.repeat(63)}1`;
+        const wantCallerTopic = `0x${'0'.repeat(24)}${getAddress(expectedTo).slice(2).toLowerCase()}`;
+        const hasAnnouncement = o['logs'].some((entry) => {
+          if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return false;
+          const log = entry as Record<string, unknown>;
+          if (log['removed'] !== undefined && log['removed'] !== false) return false;
+          if (typeof log['address'] !== 'string' || !isAddress(log['address'], { strict: false })) return false;
+          if (getAddress(log['address']) !== wantAnnouncer) return false;
+          if (!Array.isArray(log['topics']) || log['topics'].length !== 4) return false;
+          if (!log['topics'].every((t): t is string => typeof t === 'string')) return false;
+          const topics = log['topics'].map((t) => t.toLowerCase());
+          if (topics[0] !== ANNOUNCEMENT_TOPIC || topics[1] !== wantSchemeTopic || topics[2] !== wantStealthTopic) return false;
+          if (topics[3] !== wantCallerTopic) return false;
+          if (typeof log['data'] !== 'string' || log['data'].toLowerCase() !== wantData) return false;
+          if (receiptQuantity(log['blockNumber']) !== blockNumber) return false;
+          if (typeof log['transactionHash'] !== 'string' || log['transactionHash'].toLowerCase() !== hash.toLowerCase()) return false;
+          if (typeof log['blockHash'] !== 'string' || log['blockHash'].toLowerCase() !== blockHash) return false;
+          return true;
+        });
+        if (!hasAnnouncement) {
+          throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
+        }
+      }
+      return { status: status === 1n ? 'success' : 'reverted', blockNumber };
     }
     await sleep(2000);
   }

@@ -50,6 +50,7 @@ export type ReasonCode =
   | 'EVIDENCE_NOT_FOUND'
   | 'EVIDENCE_MISMATCH'
   | 'EVIDENCE_UNAPPROVED_EMITTER'
+  | 'EVIDENCE_REANNOUNCED'
   | 'REPLAYED'
   | 'REPLAY_STORE_UNAVAILABLE'
   | 'BAD_CONTEXT';
@@ -61,6 +62,7 @@ export type Claim =
   | 'shared-secret-dleq'
   | 'stealth-key-control-at-issuance'
   | 'announcement-on-chain-final'
+  | 'announcement-unique-for-address'
   | 'payee-meta-address-pinned'
   // S2
   | 'issuer-attested-fields'
@@ -136,8 +138,32 @@ export type AnnouncementEvidence =
   | { readonly kind: 'not-found' }
   | { readonly kind: 'unavailable' };
 
+/** Asks how many Announcement logs name one stealth address (R1-09). */
+export interface AnnouncementCountQuery {
+  readonly chainId: number;
+  readonly stealthAddress: HexString;
+  /** The verifier's approved emitters. Count every Announcement log from any of them, whatever its scheme or finality. */
+  readonly emitters: readonly HexString[];
+}
+
+export type AnnouncementCount =
+  | {
+      readonly kind: 'counted';
+      /** Distinct (txHash, logIndex) Announcement logs for the address from the queried emitters. */
+      readonly count: number;
+      /** False when the port's search was capped, truncated or otherwise not exhaustive. */
+      readonly complete: boolean;
+    }
+  | { readonly kind: 'unavailable' };
+
 export interface AnnouncementEvidencePort {
   lookup(query: AnnouncementLookup, signal: AbortSignal): Promise<AnnouncementEvidence>;
+  /**
+   * Optional. When present, S1 verification also requires that the stealth address carries exactly one announcement
+   * (R1-09): more than one is `invalid` (`EVIDENCE_REANNOUNCED`), an incomplete or unavailable count is
+   * `indeterminate`. When absent the residual stays open and `announcement-unique-for-address` is never claimed.
+   */
+  countAnnouncements?(query: AnnouncementCountQuery, signal: AbortSignal): Promise<AnnouncementCount>;
 }
 
 // ---------- Expectations per statement (verifier-supplied, never from the proof) ----------

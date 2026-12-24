@@ -1,4 +1,4 @@
-import { BreakerOpenError, monotonicNow, requireConfig, type Clock } from './errors.js';
+import { BreakerOpenError, GuardError, monotonicNow, requireConfig, type Clock } from './errors.js';
 
 /** Breaker state. */
 export type BreakerState = 'closed' | 'open' | 'half_open';
@@ -41,6 +41,10 @@ export interface AcquireOptions {
 
 const PROBE_RETRY_HINT_MS = 1_000;
 
+function ownProp(obj: object, key: string): unknown {
+  return Object.hasOwn(obj, key) ? (obj as Readonly<Record<string, unknown>>)[key] : undefined;
+}
+
 /** A single-use admission ticket. Exactly one {@link Permit.settle} call has an effect. */
 export interface Permit {
   /** True when this permit is the half-open probe. */
@@ -74,6 +78,13 @@ export type RunResult<T> =
  *   breaker poisoning (S3-06); use {@link classifyRelayOutcome} or an equivalent table.
  */
 export class GuardedBreaker {
+  private readonly windowSize: number;
+  private readonly minSamples: number;
+  private readonly failureRatio: number;
+  private readonly cooldownMs: number;
+  private readonly probeTimeoutMs: number;
+  private readonly maxNeutralProbes: number;
+  private readonly now: Clock;
   private readonly outcomes: boolean[] = [];
   private current: BreakerState = 'closed';
   private openedAt = 0;
@@ -85,29 +96,61 @@ export class GuardedBreaker {
    * @param opts Tunables (validated; throws `GuardError` INVALID_CONFIG).
    * @param now Monotonic clock (default `performance.now`).
    */
-  public constructor(
-    private readonly opts: GuardedBreakerOptions,
-    private readonly now: Clock = monotonicNow,
-  ) {
+  public constructor(opts: GuardedBreakerOptions, now: Clock = monotonicNow) {
+    requireConfig(typeof now === 'function', 'clock must be a function');
+    let windowSize: unknown;
+    let minSamples: unknown;
+    let failureRatio: unknown;
+    let cooldownMs: unknown;
+    let probeTimeoutMs: unknown;
+    let maxNeutralProbesRaw: unknown;
+    try {
+      requireConfig(
+        typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+        'opts must be an object',
+      );
+      minSamples = ownProp(opts, 'minSamples');
+      windowSize = ownProp(opts, 'windowSize');
+      failureRatio = ownProp(opts, 'failureRatio');
+      cooldownMs = ownProp(opts, 'cooldownMs');
+      probeTimeoutMs = ownProp(opts, 'probeTimeoutMs');
+      maxNeutralProbesRaw = ownProp(opts, 'maxNeutralProbes');
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'invalid breaker options');
+    }
     requireConfig(
-      Number.isInteger(opts.minSamples) && opts.minSamples >= 1,
+      typeof minSamples === 'number' && Number.isInteger(minSamples) && minSamples >= 1,
       'minSamples must be an integer >= 1',
     );
     requireConfig(
-      Number.isInteger(opts.windowSize) && opts.windowSize >= opts.minSamples,
+      typeof windowSize === 'number' && Number.isInteger(windowSize) && windowSize >= (minSamples as number),
       'windowSize must be an integer >= minSamples',
     );
-    requireConfig(opts.failureRatio > 0 && opts.failureRatio <= 1, 'failureRatio must be in (0, 1]');
-    requireConfig(Number.isFinite(opts.cooldownMs) && opts.cooldownMs > 0, 'cooldownMs must be > 0');
     requireConfig(
-      Number.isFinite(opts.probeTimeoutMs) && opts.probeTimeoutMs > 0,
+      typeof failureRatio === 'number' && Number.isFinite(failureRatio) && failureRatio > 0 && failureRatio <= 1,
+      'failureRatio must be in (0, 1]',
+    );
+    requireConfig(
+      typeof cooldownMs === 'number' && Number.isFinite(cooldownMs) && cooldownMs > 0,
+      'cooldownMs must be > 0',
+    );
+    requireConfig(
+      typeof probeTimeoutMs === 'number' && Number.isFinite(probeTimeoutMs) && probeTimeoutMs > 0,
       'probeTimeoutMs must be > 0',
     );
+    const maxNeutralProbes = maxNeutralProbesRaw === undefined ? 5 : maxNeutralProbesRaw;
     requireConfig(
-      opts.maxNeutralProbes === undefined ||
-        (Number.isInteger(opts.maxNeutralProbes) && opts.maxNeutralProbes >= 1),
+      typeof maxNeutralProbes === 'number' && Number.isInteger(maxNeutralProbes) && maxNeutralProbes >= 1,
       'maxNeutralProbes must be an integer >= 1',
     );
+    this.minSamples = minSamples as number;
+    this.windowSize = windowSize as number;
+    this.failureRatio = failureRatio as number;
+    this.cooldownMs = cooldownMs as number;
+    this.probeTimeoutMs = probeTimeoutMs as number;
+    this.maxNeutralProbes = maxNeutralProbes as number;
+    this.now = now;
   }
 
   /** Current state after applying any due probe expiry. */
@@ -121,18 +164,18 @@ export class GuardedBreaker {
     const s = this.state;
     if (s === 'closed') return 'ok';
     if (s === 'half_open') return 'degraded';
-    return this.now() - this.openedAt >= this.opts.cooldownMs ? 'degraded' : 'unhealthy';
+    return this.currentTime() - this.openedAt >= this.cooldownMs ? 'degraded' : 'unhealthy';
   }
 
   /** @returns Cooldown remaining, or a bounded retry hint while a half-open probe is in flight. */
   public retryAfterMs(): number {
     const s = this.state;
     if (s === 'half_open' && this.probeIssuedAt !== null) {
-      const remaining = this.opts.probeTimeoutMs - (this.now() - this.probeIssuedAt);
+      const remaining = this.probeTimeoutMs - (this.currentTime() - this.probeIssuedAt);
       return Math.max(1, Math.min(PROBE_RETRY_HINT_MS, remaining));
     }
     if (s !== 'open') return 0;
-    return Math.max(0, this.opts.cooldownMs - (this.now() - this.openedAt));
+    return Math.max(0, this.cooldownMs - (this.currentTime() - this.openedAt));
   }
 
   /**
@@ -144,16 +187,29 @@ export class GuardedBreaker {
    *   half-open caller is not eligible.
    */
   public tryAcquire(opts: AcquireOptions = {}): Permit | null {
+    let validated: unknown;
+    try {
+      requireConfig(
+        typeof opts === 'object' && opts !== null && !Array.isArray(opts) && !ArrayBuffer.isView(opts),
+        'acquire options must be an object',
+      );
+      validated = ownProp(opts, 'validated');
+    } catch (e) {
+      if (e instanceof GuardError) throw e;
+      throw new GuardError('INVALID_CONFIG', 'invalid acquire options');
+    }
+    requireConfig(validated === undefined || typeof validated === 'boolean', 'validated must be a boolean');
+
     const s = this.state;
     if (s === 'closed') return this.permit(false);
     if (s === 'open') {
-      if (this.now() - this.openedAt < this.opts.cooldownMs) return null;
+      if (this.currentTime() - this.openedAt < this.cooldownMs) return null;
       this.transition('half_open');
     }
     if (this.probeIssuedAt !== null) return null;
-    if (opts.validated === false) return null;
-    if (opts.validated !== true && this.neutralProbes >= (this.opts.maxNeutralProbes ?? 5)) return null;
-    this.probeIssuedAt = this.now();
+    if (validated === false) return null;
+    if (validated !== true && this.neutralProbes >= this.maxNeutralProbes) return null;
+    this.probeIssuedAt = this.currentTime();
     return this.permit(true);
   }
 
@@ -198,11 +254,21 @@ export class GuardedBreaker {
     }
   }
 
+  private currentTime(): number {
+    const t = this.now();
+    requireConfig(typeof t === 'number' && Number.isFinite(t), 'clock must return a finite number');
+    return t;
+  }
+
   private permit(probe: boolean): Permit {
     const gen = this.generation;
     let done = false;
     const stale = (): boolean => gen !== this.generation;
     const settle = (outcome: Outcome): boolean => {
+      requireConfig(
+        outcome === 'success' || outcome === 'failure' || outcome === 'neutral',
+        'outcome must be success, failure, or neutral',
+      );
       if (done) return false;
       done = true;
       this.expireProbe();
@@ -231,20 +297,20 @@ export class GuardedBreaker {
     }
     if (outcome === 'neutral') return;
     this.outcomes.push(outcome === 'success');
-    if (this.outcomes.length > this.opts.windowSize) this.outcomes.shift();
-    if (outcome === 'failure' && this.outcomes.length >= this.opts.minSamples) {
+    if (this.outcomes.length > this.windowSize) this.outcomes.shift();
+    if (outcome === 'failure' && this.outcomes.length >= this.minSamples) {
       const failures = this.outcomes.filter((ok) => !ok).length;
-      if (failures / this.outcomes.length >= this.opts.failureRatio) this.transition('open');
+      if (failures / this.outcomes.length >= this.failureRatio) this.transition('open');
     }
   }
 
   private expireProbe(): void {
     const issued = this.probeIssuedAt;
-    if (this.current === 'half_open' && issued !== null && this.now() - issued >= this.opts.probeTimeoutMs) {
+    if (this.current === 'half_open' && issued !== null && this.currentTime() - issued >= this.probeTimeoutMs) {
       this.transition('open');
       // Expiry is evaluated lazily; the cooldown runs from the moment the probe expired, not from
       // the first later observation (found by the property test in breaker.test.ts).
-      this.openedAt = issued + this.opts.probeTimeoutMs;
+      this.openedAt = issued + this.probeTimeoutMs;
     }
   }
 
@@ -254,7 +320,7 @@ export class GuardedBreaker {
     this.probeIssuedAt = null;
     this.neutralProbes = 0;
     this.outcomes.length = 0;
-    if (to === 'open') this.openedAt = this.now();
+    if (to === 'open') this.openedAt = this.currentTime();
   }
 }
 
@@ -303,5 +369,6 @@ const OUTCOME_TABLE: Readonly<Record<RelayResultClass, Outcome>> = {
  * @returns The breaker outcome.
  */
 export function classifyRelayOutcome(c: RelayResultClass): Outcome {
+  requireConfig(typeof c === 'string' && Object.hasOwn(OUTCOME_TABLE, c), 'unknown relay result class');
   return OUTCOME_TABLE[c];
 }

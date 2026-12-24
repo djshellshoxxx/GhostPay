@@ -332,7 +332,7 @@ describe.each(['full', 'lean'] as const)('GP-PAGES-04: %s session generation and
     monotonic += 40_000;
     act(() => {
       if (observedApp === undefined) throw new Error('Missing shell state.');
-      observedApp.updateSettings({ ...observedApp.settings, lockTimeoutMin: 2 });
+      observedApp.updateSettings({ ...observedApp.settings, lockTimeoutMin: 2 }, () => undefined);
     });
     wall += 80_000;
     monotonic += 80_000;

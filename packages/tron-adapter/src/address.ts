@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { createBase58check } from '@scure/base';
-import { fail } from './errors.js';
+import { fail, snapshotUint8Array } from './errors.js';
 
 const b58c = createBase58check(sha256);
 
@@ -17,8 +17,9 @@ const HEX_RE = /^[0-9a-fA-F]+$/;
 
 /** Encodes a 21-byte raw address (0x41 || hash20) as base58check. */
 export function encodeTronAddress(raw: Uint8Array): string {
-  if (raw.length !== TRON_RAW_LENGTH || raw[0] !== TRON_ADDRESS_PREFIX) fail('INVALID_ADDRESS');
-  return b58c.encode(raw);
+  const snap = snapshotUint8Array(raw);
+  if (snap === undefined || snap.length !== TRON_RAW_LENGTH || snap[0] !== TRON_ADDRESS_PREFIX) fail('INVALID_ADDRESS');
+  return b58c.encode(snap);
 }
 
 /** Strictly decodes a base58check TRON address ("T..." 34 chars) to 21 raw bytes. */
@@ -57,6 +58,7 @@ export function tronAddressFromHex(hex: string): string {
 
 /** Base58 TRON address from a 20-byte EVM-style address (0x-hex or bare hex). */
 export function tronAddressFromEvm(evm: string): string {
+  if (typeof evm !== 'string') return fail('INVALID_ADDRESS');
   const h = evm.startsWith('0x') ? evm.slice(2) : evm;
   if (h.length !== 40 || !HEX_RE.test(h)) return fail('INVALID_ADDRESS');
   return encodeTronAddress(hexToBytes(`41${h}`));

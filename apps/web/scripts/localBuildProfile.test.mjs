@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  ALLOW_FLAGS_ENV,
   EMBED_SDK_FILES,
   collectChunkModules,
   copyPublicFiltered,
@@ -12,6 +13,7 @@ import {
   selectAppEntry,
   writeReportExclusive,
 } from './localBuildProfile.mjs';
+import { LEAN_STRIPPED_MESSAGE_PREFIXES, STOPPED_ACTIVATION_FLAGS, activeStoppedFlags, stripStoppedCatalogMessages } from './stoppedProducts.mjs';
 
 function tmp() {
   return mkdtempSync(join(tmpdir(), 'gp-profile-'));
@@ -454,4 +456,110 @@ test('final bundle metadata rechecks late executable assets and deferred app mod
 test('lean final output refuses absent final bundle metadata', () => {
   const { plugin } = outputFixture();
   assert.throws(() => plugin.writeBundle({}), /final.*metadata/i);
+});
+
+function leanEntry(env = { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean' }) {
+  return localBuildProfilePlugins({ env, leanAppPath: '/fixture/src/AppLean.tsx', publicDir: '/fixture/public' })
+    .find((plugin) => plugin.name === 'ghostpay-local-lean-entry');
+}
+
+test('lean refuses every truthy stopped-product activation flag from env files or the process environment', () => {
+  const entry = leanEntry();
+  for (const { flag } of STOPPED_ACTIVATION_FLAGS) {
+    for (const value of ['1', 'true', 'yes', ' on ']) {
+      // config.env is Vite's resolved env: .env, .env.production, .env.*.local and process VITE_* variables.
+      assert.throws(() => entry.configResolved({ env: { MODE: 'production', [flag]: value } }), new RegExp(`activation flag.*${flag}`), `${flag}=${value}`);
+    }
+    for (const value of [undefined, '', '0', 'false', 'FALSE', ' 0 ']) {
+      assert.doesNotThrow(() => entry.configResolved({ env: { MODE: 'production', [flag]: value } }), `${flag}=${String(value)}`);
+    }
+    assert.throws(() => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [flag]: '1' }).configResolved({ env: {} }), new RegExp(flag));
+  }
+  for (const flag of ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME', 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY']) {
+    assert.ok(STOPPED_ACTIVATION_FLAGS.some((f) => f.flag === flag), flag);
+  }
+  assert.deepEqual(activeStoppedFlags({ VITE_GHOSTPAY_PAGES_ORIGIN: 'https://example.test' }), []);
+  // The full profile adds no lean entry plugin: development keeps honouring the flags.
+  assert.equal(leanEntry({ VITE_GHOSTID_OFFLINE_REVIEW: '1' }), undefined);
+});
+
+test('lean strips stopped-product copy from shipped locale catalogs and nothing else', () => {
+  const entry = leanEntry();
+  const catalog = { _meta: { locale: 'es', status: 'reviewed' }, messages: { 'pay.title': 'Pagar', 'ghostId.review.title': 'Revisar', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' } };
+  const out = entry.transform(JSON.stringify(catalog), '/fixture/locales/es.json?import');
+  const parsed = JSON.parse(out.code);
+  assert.deepEqual(parsed.messages, { 'pay.title': 'Pagar', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' });
+  assert.deepEqual(parsed._meta, catalog._meta);
+  assert.equal(entry.transform(JSON.stringify(catalog), '/fixture/src/data/ghostId.json'), undefined);
+  assert.equal(entry.transform(JSON.stringify(catalog), '/other/locales/es.json'), undefined);
+  for (const bad of ['[]', '{"messages":[]}', '{"_meta":{}}', 'not json']) assert.throws(() => entry.transform(bad, '/fixture/locales/en.json'), undefined, bad);
+  assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title']);
+  assert.ok(LEAN_STRIPPED_MESSAGE_PREFIXES.every((p) => Object.isFrozen(p) && p.reason.length > 0));
+});
+
+test('lean catalog strip matches the real web root through a symlinked checkout and refuses raw locale imports', () => {
+  const dir = tmp();
+  try {
+    const real = join(dir, 'real-web');
+    mkdirSync(join(real, 'locales'), { recursive: true });
+    symlinkSync(real, join(dir, 'link-web'));
+    const entry = localBuildProfilePlugins({ env: { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean' }, leanAppPath: join(dir, 'link-web', 'src', 'AppLean.tsx'), publicDir: join(dir, 'link-web', 'public') })
+      .find((plugin) => plugin.name === 'ghostpay-local-lean-entry');
+    const catalog = JSON.stringify({ _meta: {}, messages: { 'ghostId.review.title': 'x', 'pay.title': 'Pay' } });
+    for (const id of [join(real, 'locales', 'en.json'), join(dir, 'link-web', 'locales', 'en.json')]) {
+      assert.deepEqual(JSON.parse(entry.transform(catalog, id).code).messages, { 'pay.title': 'Pay' }, id);
+    }
+    for (const q of ['raw', 'url', 'inline']) assert.throws(() => entry.transform(catalog, `${join(real, 'locales', 'en.json')}?${q}`), /cannot strip/, q);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the test-only override admits a flagged lean exclusion build only from the process env, exactly "1", with a warning', () => {
+  const warnings = [];
+  const config = (env) => ({ env: { MODE: 'production', ...env }, logger: { warn: (m) => warnings.push(m) } });
+  const allowed = leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [ALLOW_FLAGS_ENV]: '1' });
+  assert.doesNotThrow(() => allowed.configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1' })));
+  assert.match(warnings.join(), /Not a release artifact/);
+  for (const value of ['true', 'yes', '0', '']) {
+    assert.throws(() => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [ALLOW_FLAGS_ENV]: value }).configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1' })), /refuses/, value);
+  }
+  // An env file cannot supply it: only VITE_* keys reach config.env, and the override is read from the process env.
+  assert.throws(() => leanEntry().configResolved(config({ VITE_GHOSTID_OFFLINE_REVIEW: '1', [ALLOW_FLAGS_ENV]: '1' })), /refuses/);
+});
+
+test('build-pages.sh builds in a cleared environment that cannot carry the lean exclusion-test override', () => {
+  const script = readFileSync(new URL('../../../scripts/pages/build-pages.sh', import.meta.url), 'utf8');
+  const call = script.slice(script.indexOf('env -i '), script.indexOf("bash -c 'npx tsc"));
+  assert.ok(call.length > 0 && call.startsWith('env -i '));
+  assert.doesNotMatch(call, new RegExp(ALLOW_FLAGS_ENV));
+  assert.doesNotMatch(script, new RegExp(ALLOW_FLAGS_ENV));
+});
+
+test('a lean build admitted by the exclusion-test override is marked in its report; a normal lean build is not', () => {
+  for (const override of [true, false]) {
+    const dir = tmp();
+    try {
+      const publicDir = join(dir, 'public');
+      mkdirSync(publicDir);
+      const workerEvidence = [];
+      const env = { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', ...(override ? { [ALLOW_FLAGS_ENV]: '1' } : {}) };
+      const plugins = localBuildProfilePlugins({ env, publicDir, leanAppPath: join(dir, 'src', 'AppLean.tsx'), workerEvidence });
+      const entry = plugins.find((p) => p.name === 'ghostpay-local-lean-entry');
+      const output = plugins.find((p) => p.name === 'ghostpay-local-profile-output');
+      const flagged = { env: { MODE: 'production', ...(override ? { VITE_GHOSTID_OFFLINE_REVIEW: '1', VITE_EMBED_IFRAME: 'true' } : {}) }, logger: { warn: () => {} } };
+      entry.configResolved(flagged);
+      localBuildProfilePlugins({ env, publicDir, leanAppPath: join(dir, 'src', 'AppLean.tsx'), workerEvidence, worker: true })
+        .find((p) => p.name === 'ghostpay-local-profile-output').generateBundle({}, chunk(join(dir, 'src', 'lib', 'scanner.worker.ts'), 80, ['scan']));
+      output.configResolved({ root: dir, build: { outDir: 'dist' } });
+      const bundle = chunk(join(dir, 'src', 'AppLean.tsx'), 20, ['App']);
+      output.generateBundle({}, bundle);
+      output.writeBundle({}, bundle);
+      const report = JSON.parse(readFileSync(join(dir, 'dist', 'ghostpay-lean-build.json'), 'utf8'));
+      if (override) assert.deepEqual(report.exclusionTestOverride, ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME']);
+      else assert.equal(Object.hasOwn(report, 'exclusionTestOverride'), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });

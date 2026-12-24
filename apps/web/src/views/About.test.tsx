@@ -51,7 +51,7 @@ describe('About / Privacy', () => {
   });
 
   it('an invalid manifest keeps payments disabled', async () => {
-    await openAbout(makeServices({ loadManifest: () => Promise.resolve({ status: 'invalid', reason: 'x' }) }));
+    await openAbout(makeServices({ loadManifest: () => Promise.resolve({ status: 'invalid', reason: { key: 'rpcSetup.manifest.failedValidation' } }) }));
     expect((await screen.findAllByText(/payments disabled on this chain/)).length).toBe(7);
   });
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MAX_PLAUSIBLE_HEAD } from '@ghostpay/chain-adapters';
 import { ATTEMPT_JOURNAL_KEY, attemptTxDigest, readAttempts, type WalletAttempt } from './duplicateAttemptJournal';
 import { linkReplacement, resolveAttempt } from './attemptStatus';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
@@ -35,6 +36,8 @@ interface Chain {
   readonly receipts: Map<string, unknown>;
   readonly canonical: Map<bigint, string>;
   head: bigint;
+  onHeadRead?: () => void;
+  onBlockRead?: () => void;
   latestNonce: bigint;
   fail?: string;
 }
@@ -48,9 +51,10 @@ function chain(chainId = CHAIN): Chain {
         case 'eth_getTransactionReceipt': return c.receipts.get(params[0] as string) ?? null;
         case 'eth_getBlockByNumber': {
           const h = c.canonical.get(params[0] as bigint);
+          c.onBlockRead?.();
           return h === undefined ? null : { hash: h, parentHash: `0x${'0'.repeat(64)}` };
         }
-        case 'eth_blockNumber': return `0x${c.head.toString(16)}`;
+        case 'eth_blockNumber': c.onHeadRead?.(); return `0x${c.head.toString(16)}`;
         case 'eth_getTransactionCount': return params[0] === ACCOUNT && params[1] === 'latest' ? `0x${c.latestNonce.toString(16)}` : 'bad';
         default: throw new Error(`unexpected ${method}`);
       }
@@ -94,6 +98,35 @@ describe('resolveAttempt', () => {
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toMatchObject({ state: 'reverted', blockNumber: 90n, confirmations: 11n });
   });
 
+  it('refuses an implausible head instead of counting it as confirmations', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.head = MAX_PLAUSIBLE_HEAD + 1n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    c.head = MAX_PLAUSIBLE_HEAD;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toMatchObject({ state: 'confirmed' });
+  });
+
+  it.each(['original', 'replacement'] as const)('rejects a changed or missing %s block after the head read', async (which) => {
+    const hash = which === 'original' ? H : R1;
+    const record = attempt(which === 'original' ? { nonce: 7 } : { nonce: 7, replacements: [R1] });
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(hash, tx(hash));
+    mined(c, hash, 90n);
+    c.onHeadRead = () => { c.canonical.set(90n, blockHash(91n)); };
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.slice(-3)).toEqual([
+      { method: 'eth_getBlockByNumber', params: [90n] },
+      { method: 'eth_blockNumber', params: [] },
+      { method: 'eth_getBlockByNumber', params: [90n] },
+    ]);
+    mined(c, hash, 90n, { status: '0x0' });
+    c.onHeadRead = () => { c.canonical.delete(90n); };
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+  });
+
   it('treats a receipt whose block is no longer canonical as reorged, not confirmed', async () => {
     const c = chain();
     c.txs.set(H, tx(H));
@@ -104,6 +137,35 @@ describe('resolveAttempt', () => {
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: true, nonce: 7 });
     c.txs.delete(H);
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'not-found', reorged: true });
+  });
+
+  it.each([
+    ['original', 91n, 90n],
+    ['original', 91n, 92n],
+    ['replacement', 91n, undefined],
+    ['receipt only', undefined, 90n],
+  ] as const)('does not infer a reorg from a changing %s block (%s then %s)', async (source, first, second) => {
+    const c = chain();
+    const hash = source === 'replacement' ? R1 : H;
+    if (source !== 'receipt only') c.txs.set(hash, tx(hash));
+    mined(c, hash, 90n);
+    const setBlock = (value: bigint | undefined): void => {
+      if (value === undefined) c.canonical.delete(90n);
+      else c.canonical.set(90n, blockHash(value));
+    };
+    setBlock(first);
+    c.onBlockRead = () => { setBlock(second); };
+    const record = attempt({ nonce: 7, ...(source === 'replacement' ? { replacements: [R1] } : {}) });
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.slice(-2)).toEqual(Array.from({ length: 2 }, () => ({ method: 'eth_getBlockByNumber', params: [90n] })));
+  });
+
+  it('rejects an unsupported receipt height before requesting its block', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, MAX_PLAUSIBLE_HEAD + 1n);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.map((call) => call.method)).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
   });
 
   it.each([
@@ -136,8 +198,16 @@ describe('resolveAttempt', () => {
     ['an oversized nonce', (c: Chain) => { c.txs.set(H, tx(H, { nonce: `0x${(2n ** 53n).toString(16)}` })); }],
     ['an unknown receipt status', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { status: '0x2' }); }],
     ['a receipt without a hash', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { transactionHash: undefined }); }],
+    ['a receipt with a different sender', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { from: OTHER }); }],
+    ['an old conflicting inclusion and a higher nonce', (c: Chain) => {
+      c.txs.set(H, tx(H)); mined(c, H, 90n); c.canonical.set(90n, blockHash(91n)); c.latestNonce = 8n;
+    }],
     ['a receipt with a different recipient', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { to: OTHER }); }],
     ['inconsistent transaction and receipt blocks', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n); c.txs.set(H, tx(H)); }],
+    ['inconsistent mined transaction and receipt blocks during a reorg', (c: Chain) => {
+      c.txs.set(H, tx(H)); mined(c, H, 90n); c.canonical.set(90n, blockHash(91n));
+      c.txs.set(H, tx(H, { blockNumber: '0x5b', blockHash: blockHash(91n) }));
+    }],
     ['a receipt for another hash', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { transactionHash: R1 }); }],
     ['a malformed receipt block hash', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n, { blockHash: '0x12' }); }],
     ['a head below the receipt block', (c: Chain) => { c.txs.set(H, tx(H)); mined(c, H, 90n); c.head = 80n; }],
@@ -256,6 +326,153 @@ describe('resolveAttempt', () => {
     await resolveAttempt(c.rpc, record);
     expect(readAttempts()[0]?.nonce).toBe(7);
     expect(readAttempts()[1]?.nonce).toBeUndefined();
+  });
+
+  it('reports a mined linked replacement although the original is still served as pending', async () => {
+    for (const [label, replTx, status, outcomeState, kind] of [
+      ['different-call-confirmed', tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }), '0x1', 'confirmed', 'different-call'],
+      ['different-call-reverted', tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }), '0x0', 'reverted', 'different-call'],
+      ['same-call-confirmed', tx(R1), '0x1', 'confirmed', 'same-call'],
+    ] as const) {
+      const c = chain();
+      c.txs.set(H, tx(H));
+      c.txs.set(R1, replTx);
+      mined(c, R1, 95n, { status });
+      await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] })), label).resolves.toEqual({
+        state: 'replaced',
+        hash: R1,
+        kind,
+        outcome: { state: outcomeState, blockNumber: 95n, blockHash: blockHash(95n), confirmations: 6n },
+      });
+    }
+  });
+
+  it('does not depend on account nonce availability when a linked replacement has a canonical receipt', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }));
+    mined(c, R1, 95n);
+    c.fail = 'eth_getTransactionCount';
+    const record = attempt({ nonce: 7, replacements: [R1] });
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({
+      state: 'replaced', hash: R1, kind: 'different-call',
+      outcome: { state: 'confirmed', blockNumber: 95n, blockHash: blockHash(95n), confirmations: 6n },
+    });
+    expect(c.rpc.calls.some(({ method }) => method === 'eth_getTransactionCount')).toBe(false);
+    c.txs.set(R1, tx(R1));
+    c.receipts.delete(R1);
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('uses one account nonce observation when deciding whether an unmined original was replaced', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'nonce-consumed', nonce: 7, accountNonce: 8n });
+    expect(c.rpc.calls.filter(({ method }) => method === 'eth_getTransactionCount')).toHaveLength(1);
+  });
+
+  it('keeps pending while the original and a linked replacement are both unmined', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({
+      state: 'pending', reorged: false, nonce: 7,
+    });
+  });
+
+  it('makes no extra RPC call when none are linked', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
+    expect(c.rpc.calls.map((x) => x.method)).toEqual([
+      'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getTransactionCount',
+    ]);
+  });
+
+  it('alarms on a mismatching linked replacement while the original is visible', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1, { from: OTHER }));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({
+      state: 'mismatch', field: 'replacement',
+    });
+  });
+
+  it('probes each linked replacement once per check', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1));
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({
+      state: 'replaced', hash: R1, kind: 'same-call', outcome: { state: 'pending' },
+    });
+    expect(c.rpc.calls.filter((x) => x.method === 'eth_getTransactionByHash' && x.params[0] === R1)).toHaveLength(1);
+  });
+
+  it('treats a replacement reported mined without a receipt as rpc-error while the original is visible', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1, { blockNumber: '0x5a', blockHash: blockHash(90n) }));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('treats a canonical replacement receipt without its transaction as rpc-error while the original is visible and the nonce is not consumed', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, R1, 90n);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'rpc-error' });
+    c.canonical.set(90n, blockHash(91n));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
+    c.receipts.delete(R1);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
+  });
+
+  it("keeps pending when the replacement's receipt is in a non-canonical block", async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1));
+    mined(c, R1, 90n);
+    c.canonical.set(90n, blockHash(91n));
+    c.txs.set(R1, tx(R1));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
+  });
+
+  it('evaluates linked replacements in stored order while the original is visible', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    c.txs.set(R2, tx(R2));
+    c.txs.set(R1, tx(R1));
+    mined(c, R1, 95n);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R2, R1] }))).resolves.toMatchObject({
+      state: 'replaced', hash: R1, outcome: { state: 'confirmed' },
+    });
+
+    c.receipts.delete(R1);
+    c.txs.set(R1, tx(R1, { from: OTHER }));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R2, R1] }))).resolves.toEqual({
+      state: 'mismatch', field: 'replacement',
+    });
+
+    c.txs.set(R2, tx(R2, { from: OTHER }));
+    c.txs.set(R1, tx(R1));
+    mined(c, R1, 95n);
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R2, R1] }))).resolves.toEqual({
+      state: 'mismatch', field: 'replacement',
+    });
+  });
+
+  it('keeps the reorged flag with a linked pending replacement', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.canonical.set(90n, blockHash(91n));
+    // Reinsert the original transaction as unmined in the mempool (consistent reorg state compatible with PR #955).
+    c.txs.set(H, tx(H));
+    c.txs.set(R1, tx(R1));
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({
+      state: 'pending', reorged: true, nonce: 7,
+    });
   });
 });
 

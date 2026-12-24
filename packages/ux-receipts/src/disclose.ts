@@ -75,19 +75,35 @@ const RECORD_KEYS = new Set([
 const bad = (path: string, msg = 'invalid value'): ReceiptError =>
   new ReceiptError('INVALID_FIELD', path, msg);
 
-function isPlain(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
-  const p = Object.getPrototypeOf(v) as unknown;
-  return p === Object.prototype || p === null;
+/** Shallow detached copy of a plain object: own enumerable data props only (no getters, symbols, traps). */
+function snapPlain(v: unknown): Record<string, unknown> | null {
+  try {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    const p = Object.getPrototypeOf(v) as unknown;
+    if (p !== Object.prototype && p !== null) return null;
+    const out = Object.create(null) as Record<string, unknown>;
+    for (const k of Reflect.ownKeys(v)) {
+      if (typeof k === 'symbol') return null;
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      if (!d?.enumerable || !('value' in d)) return null;
+      Object.defineProperty(out, k, { value: d.value, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  } catch {
+    return null;
+  }
 }
+
+const POLICY_KEYS = new Set(['time', 'chain', 'amount', 'memo', 'txHash', 'sender', 'recipient']);
 
 /**
  * Strictly validate an untrusted/loosely typed record.
  * @security Rejects any unknown property; names resembling key material give FORBIDDEN_FIELD
  * so stealth/viewing/spending keys can never ride into a receipt.
  */
-export function validateRecord(input: unknown): PaymentRecord {
-  if (!isPlain(input)) throw bad('record', 'record must be an object');
+export function validateRecord(inputRaw: unknown): PaymentRecord {
+  const input = snapPlain(inputRaw);
+  if (!input) throw bad('record', 'record must be an object');
   for (const k of Object.keys(input)) {
     if (RECORD_KEYS.has(k)) continue;
     throw isForbiddenFieldName(k)
@@ -97,8 +113,8 @@ export function validateRecord(input: unknown): PaymentRecord {
   const r = input;
   if (!isIsoInstant(r['createdAt'])) throw bad('createdAt');
   if (!isChainId(r['chain'])) throw bad('chain');
-  const asset = r['asset'];
-  if (!isPlain(asset) || Object.keys(asset).some((k) => k !== 'symbol' && k !== 'decimals'))
+  const asset = snapPlain(r['asset']);
+  if (!asset || Object.keys(asset).some((k) => k !== 'symbol' && k !== 'decimals'))
     throw bad('asset');
   if (!isAssetSymbol(asset['symbol'])) throw bad('asset.symbol');
   if (!isDecimals(asset['decimals'])) throw bad('asset.decimals');
@@ -124,25 +140,43 @@ export function validateRecord(input: unknown): PaymentRecord {
   };
 }
 
-function checkForm(f: unknown, path: string): void {
-  if (f === 'full' || f === 'hidden') return;
-  if (!isPlain(f) || !Number.isInteger(f['head']) || !Number.isInteger(f['tail'])) {
+function checkForm(raw: unknown, path: string): AddressForm {
+  if (raw === 'full' || raw === 'hidden') return raw;
+  const f = snapPlain(raw);
+  const keys = f ? Object.keys(f) : [];
+  if (
+    !f ||
+    keys.length !== 2 ||
+    !Number.isInteger(f['head']) ||
+    !Number.isInteger(f['tail'])
+  ) {
     throw new ReceiptError('INVALID_POLICY', path, 'invalid address form');
   }
+  return { head: f['head'], tail: f['tail'] } as AddressForm;
 }
 
 /** Validate a policy object (it may come from persisted settings). */
-export function validatePolicy(p: unknown): DisclosurePolicy {
-  if (!isPlain(p)) throw new ReceiptError('INVALID_POLICY', 'policy', 'policy must be an object');
+export function validatePolicy(pRaw: unknown): DisclosurePolicy {
+  const p = snapPlain(pRaw);
+  if (!p) throw new ReceiptError('INVALID_POLICY', 'policy', 'policy must be an object');
+  for (const k of Object.keys(p)) {
+    if (!POLICY_KEYS.has(k)) throw new ReceiptError('INVALID_POLICY', 'policy', 'unknown policy field');
+  }
   const t = p['time'];
   if (t !== 'exact' && t !== 'day' && t !== 'hidden')
     throw new ReceiptError('INVALID_POLICY', 'time', 'invalid time form');
   for (const k of ['chain', 'amount', 'memo', 'txHash'] as const) {
     if (typeof p[k] !== 'boolean') throw new ReceiptError('INVALID_POLICY', k, 'must be boolean');
   }
-  checkForm(p['sender'], 'sender');
-  checkForm(p['recipient'], 'recipient');
-  return p as unknown as DisclosurePolicy;
+  return {
+    time: t,
+    chain: p['chain'],
+    amount: p['amount'],
+    memo: p['memo'],
+    txHash: p['txHash'],
+    sender: checkForm(p['sender'], 'sender'),
+    recipient: checkForm(p['recipient'], 'recipient'),
+  } as DisclosurePolicy;
 }
 
 /**

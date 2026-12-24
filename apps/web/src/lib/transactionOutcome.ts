@@ -86,6 +86,7 @@ function afterApprovalDetail(error: unknown, requested: boolean): MessageDescrip
       case 'error.pay.thisInvoiceHasExpiredNothingWasSent': return { key: 'transaction.detail.invoiceExpired' };
       case 'error.pay.theSellerSPriceQuoteHasExpiredNothingWasSent': return { key: 'transaction.detail.quoteExpired' };
       case 'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent': return { key: 'transaction.detail.bufferExpired' };
+      case 'pay.approval.partial': return requested ? { key: 'transaction.detail.reviewWallet' } : error.translation;
       default: break;
     }
   }

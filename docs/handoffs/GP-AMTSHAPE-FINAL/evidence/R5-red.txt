@@ -1,0 +1,30 @@
+# R5 red (re-review round 2), 2026-12-09T07:46:28Z, HEAD 727339eddd92d8b660d82ea34b4a71e3e6b39471 + uncommitted round-1 repairs (src unchanged since R1-R4)
+cmd: npx vitest run src/input-safety.regression.test.ts src/meter.test.ts --coverage=false
+     × reviewPlan reads parts.length once (a length that changes between reads is refused, not mis-counted) 6ms
+     × remainingAfter: a revoked proxy as paid is INVALID_INPUT 3ms
+     × remainingAfter: a Set subclass whose iterator throws is INVALID_INPUT 1ms
+     × shuffle copies by index into a plain array (no species-controlled copy) 1ms
+     × snapUp copies the grid by index (no species-controlled copy) 1ms
+     × still allows negations that govern the word 6ms
+     × stays linear on long text with no sentence break (re-review round 2) 67774ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  src/input-safety.regression.test.ts > R5: re-review round 2 (read-once length, revoked paid, species-controlled copies) > reviewPlan reads parts.length once (a length that changes between reads is refused, not mis-counted)
+AssertionError: expected undefined to be 'INVALID_INPUT' // Object.is equality
++ Received:
+ FAIL  src/input-safety.regression.test.ts > R5: re-review round 2 (read-once length, revoked paid, species-controlled copies) > remainingAfter: a revoked proxy as paid is INVALID_INPUT
+AssertionError: expected 'non-AmountBlurError:TypeError' to be 'INVALID_INPUT' // Object.is equality
+Received: "non-AmountBlurError:TypeError"
+ FAIL  src/input-safety.regression.test.ts > R5: re-review round 2 (read-once length, revoked paid, species-controlled copies) > remainingAfter: a Set subclass whose iterator throws is INVALID_INPUT
+AssertionError: expected 'non-AmountBlurError:Error' to be 'INVALID_INPUT' // Object.is equality
+Received: "non-AmountBlurError:Error"
+ FAIL  src/input-safety.regression.test.ts > R5: re-review round 2 (read-once length, revoked paid, species-controlled copies) > shuffle copies by index into a plain array (no species-controlled copy)
+Error: species length
+ FAIL  src/input-safety.regression.test.ts > R5: re-review round 2 (read-once length, revoked paid, species-controlled copies) > snapUp copies the grid by index (no species-controlled copy)
+Error: species length
+ FAIL  src/meter.test.ts > copy lint (AB-H2) negation scope > still allows negations that govern the word
+AssertionError: Payments are not anonymous or untraceable.: expected [ 'untraceable' ] to deeply equal []
++ Received
+ FAIL  src/meter.test.ts > copy lint (AB-H2) negation scope > stays linear on long text with no sentence break (re-review round 2)
+AssertionError: expected 67772.9563 to be less than 2000
+ Test Files  2 failed (2)
+      Tests  7 failed | 61 passed (68)

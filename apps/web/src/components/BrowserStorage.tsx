@@ -1,0 +1,53 @@
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
+import { checkStorageHealth, requestPersistentStorage, type PersistRequestOutcome, type StorageHealth } from '../lib/storageHealth';
+
+/**
+ * What this browser reports about the durability and room of its storage for this site, and one explicit request to
+ * keep it. This is deliberately not a checklist item: nothing here is a copy outside the browser, it never turns an item
+ * Done and it says so. The browser is only read on load (persisted() and estimate()); persist() runs only when the
+ * button is pressed, and the browser may agree, ask the person or refuse.
+ */
+export function BrowserStorage({ nested = false }: { readonly nested?: boolean }): ReactNode {
+  const Heading = nested ? 'h4' : 'h3';
+  const i18n = useI18nOptional();
+  const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const hintId = useId();
+  const [health, setHealth] = useState<StorageHealth | undefined>();
+  const [asking, setAsking] = useState(false);
+  const [outcome, setOutcome] = useState<PersistRequestOutcome | undefined>();
+  useEffect(() => { void checkStorageHealth().then(setHealth); }, []);
+
+  const ask = (): void => {
+    if (asking) return;
+    setAsking(true);
+    // A new question ends the last answer: the panel must not say it is waiting and still show an older refusal.
+    setOutcome(undefined);
+    void requestPersistentStorage().then((result) => { setOutcome(result.outcome); setHealth(result.health); setAsking(false); });
+  };
+  const label = { persistent: t('backup.storage.label.persistent'), notPersistent: t('backup.storage.label.notPersistent'), unsupported: t('backup.storage.label.unsupported') };
+  const note = { persistent: t('backup.storage.persistent'), notPersistent: t('backup.storage.notPersistent'), unsupported: t('backup.storage.unsupported') };
+  const answer = outcome === undefined ? undefined
+    : { granted: t('backup.storage.requestGranted'), notGranted: t('backup.storage.requestDeclined'), unavailable: t('backup.storage.requestUnavailable') }[outcome];
+
+  return (
+    <section className={nested ? 'stack' : 'panel stack'} aria-labelledby="backup-storage-h" data-testid="backup-storage">
+      <Heading id="backup-storage-h">{t('backup.storage.heading')}</Heading>
+      <p>{t('backup.storage.notBackup')}</p>
+      {health === undefined ? <p>{t('backup.storage.checking')}</p> : (
+        <>
+          <p><strong role="status" data-status={health.persistence}>{label[health.persistence]}</strong>: {note[health.persistence]}</p>
+          {health.lowHeadroom && <p><strong role="status" data-status="lowHeadroom">{t('backup.storage.label.lowHeadroom')}</strong>: {t('backup.storage.lowHeadroom', { percent: health.usedPercent ?? 100 })}</p>}
+          {health.persistence !== 'persistent' && health.canRequestPersistence && (
+            <>
+              <button type="button" className="btn" disabled={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
+              <p className="hint" id={hintId}>{t('backup.storage.requestHint')}</p>
+            </>
+          )}
+        </>
+      )}
+      {asking && <p role="status">{t('backup.storage.asking')}</p>}
+      {answer !== undefined && <p role="status" data-testid="backup-storage-answer">{answer}</p>}
+    </section>
+  );
+}

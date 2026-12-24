@@ -1,5 +1,7 @@
 # @ghostpay/confidential-contracts
 
+> **Owner scope 2026-12-15:** FHE and hybrid FHE development are canceled. This code, its tests and its evidence are preserved and stay dormant (default off, testnet and fixtures only). Do not extend or activate it, and do not describe it as working confidential settlement. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+
 CT-1 proof of concept: **confidential checkout** on the Zama fhEVM with OpenZeppelin ERC-7984 tokens. Spec: [`docs/remote/privacy-specs/confidential-tokens.md`](../../docs/remote/privacy-specs/confidential-tokens.md) (section 6.1). Testnet only: constructors revert outside chain ids 31337 (local mock) and 11155111 (Ethereum Sepolia). **Not deployed. Not audited. Never run on Sepolia.**
 
 | Contract | What it is |

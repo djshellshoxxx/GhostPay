@@ -194,12 +194,16 @@ signing a webhook body. A hostile process controlling the file and its metadata
 is outside the snapshot guarantee; process a stable private copy.
 
 `--out FILE` normally requires a new destination. A command that lists `--force`
-may explicitly replace it. **Scan reports, backup generation/restoration, receipt
-creation, and reconciliation successor/proposal files require new paths.**
+may replace an existing output. Input files, including keys and encrypted
+archives, remain protected even with `--force`. This includes regular files
+redirected to stdin with `<`. A pipe carries bytes without identifying the
+upstream file. **Scan reports, backup
+generation/restoration, receipt creation, and reconciliation successor/proposal
+files require new paths.**
 `backup create` and `backup rekey`
 follow the ordinary opt-in `--force` behavior; preserve older backups when
-maintaining recovery history. An output path of `-` is not a stdout shortcut;
-omit `--out` for commands that support terminal output.
+maintaining recovery history. The CLI rejects `--out -`. Omit `--out` for
+commands that support terminal output. Use `--in -` to read from stdin.
 
 Publication stages a complete file in a private same-directory temporary folder,
 fsyncs it, and publishes atomically. POSIX output mode is `0600`; Windows does not
@@ -671,6 +675,9 @@ ghostpay reconcile export-receipts --in history-with-receipt.json \
   --viewing-key-env GHOSTPAY_VIEWING_KEY --out original-receipts.json
 ```
 
+Both `--dry-run` and `--approve` refuse a merge above the invoice, receipt or
+storage size limit (`RECONCILIATION_ARCHIVE_LIMIT`) or the observation count limit
+(`RECONCILIATION_RECORD_LIMIT`). Both exit 1 without writing output on refusal.
 Imports retain `imported-history` provenance, existing duplicate identities and
 reorganization invalidations. Archived receipt signatures are checked against
 the seller; archive/export operations do not independently verify payment.
@@ -926,6 +933,36 @@ exercise persistence and idempotency only. It cannot move real funds. Real refun
 execution remains unavailable until original-payment verification and
 refund-authority interfaces are accepted; running a successful fixture does not
 change that boundary.
+
+## Tor routing for online commands
+
+Every command that takes `--online` with `--rpc-file` or `--rpc-env` can send its read-only RPC requests through a local Tor SOCKS5h proxy. Offline commands never read `GHOSTPAY_TOR_*` and open no sockets. Full guide: [Tor compatibility](../../docs/operators/tor-compatibility.md).
+
+| Flag | Meaning |
+|---|---|
+| `--tor` | Route RPC through Tor. Also enabled by `--tor-proxy`, `--tor-strict` or `GHOSTPAY_TOR_ENABLED=1`. |
+| `--tor-proxy URL` | SOCKS5h proxy, for example `socks5h://127.0.0.1:9050`. `socks5://` is refused because it resolves names locally. |
+| `--tor-strict` | Accepted for compatibility. It changes nothing today: Tor mode always refuses clearnet fallback. |
+| `--tor-isolate MODE` | `per-purpose`, `per-request` or `none` (stream isolation). |
+| `--tor-timeout-ms N` | Per-request timeout, 1000 to 120000. |
+| `--tor-allow-non-loopback-proxy` | Allow a proxy that is not on loopback. Off by default. |
+
+Environment variables (flags win): `GHOSTPAY_TOR_ENABLED`, `GHOSTPAY_TOR_PROXY`, `GHOSTPAY_TOR_STRICT`, `GHOSTPAY_TOR_ISOLATE`, `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS`, `GHOSTPAY_TOR_REQUEST_TIMEOUT_MS`, `GHOSTPAY_TOR_RETRIES`, `GHOSTPAY_TOR_BASE_DELAY_MS`, `GHOSTPAY_TOR_ALLOW_ONION`, `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY`.
+
+```sh
+ghostpay diagnostics tor --online --tor-proxy socks5h://127.0.0.1:9050 --json
+ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --json
+```
+
+`diagnostics tor` contacts only the configured local proxy (and an optional private RPC endpoint over Tor). It never calls third-party IP-check services.
+
+Behavior and limits:
+
+- A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
+- A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
+- Read-only RPC requests are retried up to twice with backoff. The CLI fixes this count: `GHOSTPAY_TOR_RETRIES` and `GHOSTPAY_TOR_BASE_DELAY_MS` are accepted but do not change CLI retries. Transaction submissions are never retried, and this CLI does not sign or send transactions.
+- Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
+- Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
 
 ## Validation and qualification
 

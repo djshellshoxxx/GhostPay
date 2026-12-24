@@ -4,6 +4,7 @@ import type { QrExchangeErrorCode } from './errors.js';
 /** Minimal structural types so the core never touches the DOM and tests can use fakes. */
 export interface MediaTrackLike {
   stop(): void;
+  readonly readyState?: string;
   /** Only `deviceId` is read (to pick the next camera); labels are never read. */
   getSettings?(): { readonly deviceId?: string };
 }
@@ -60,6 +61,17 @@ function isAborted(signal: AbortSignal | undefined): boolean {
 
 function isStream(v: unknown): v is MediaStreamLike {
   return typeof v === 'object' && v !== null && typeof (v as { getTracks?: unknown }).getTracks === 'function';
+}
+
+/** A disconnected camera can leave the last frame visible on an otherwise ready video element. */
+function checkCamera(stream: unknown): void {
+  if (!isStream(stream)) return;
+  try {
+    if (stream.getTracks().some((track) => track.readyState !== 'ended')) return;
+  } catch {
+    // The stream is no longer readable.
+  }
+  throw new QrExchangeError('CAMERA_UNAVAILABLE');
 }
 
 /** Stops tracks on a captured stream without touching a video element that may now own another stream. */
@@ -226,7 +238,8 @@ function defaultWait(ms: number, signal: AbortSignal | undefined): Promise<void>
 /**
  * Reads QR texts from a video element that already shows a camera stream (see startCamera). Calls `onText` for
  * each new distinct text (consecutive repeats are skipped); `onText` returning true ends the scan. Resolves when
- * the scan ends or `signal` aborts. In every case, including errors, all camera tracks are stopped and the element
+ * the scan ends or `signal` aborts. If all tracks end, rejects with CAMERA_UNAVAILABLE.
+ * In every case, including errors, all camera tracks are stopped and the element
  * is detached. Frames are processed in memory only; decoded text is never logged by this package.
  */
 export async function scanFromVideo(
@@ -250,6 +263,7 @@ export async function scanFromVideo(
     let failures = 0;
     while (signal?.aborted !== true) {
       if (video.srcObject !== ownedStream) break;
+      checkCamera(ownedStream);
       if (video.readyState >= HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
         let text: string | null = null;
         try {
@@ -260,6 +274,7 @@ export async function scanFromVideo(
         }
         if (typeof text === 'string' && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN && text !== last) {
           if (isAborted(signal) || video.srcObject !== ownedStream) break;
+          checkCamera(ownedStream);
           last = text;
           if ((await onText(text)) === true) return;
         }

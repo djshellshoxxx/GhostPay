@@ -96,11 +96,13 @@ for (const width of widths) {
   });
 }
 
-test('native 200% browser zoom reflows supported pages to 320 CSS pixels', async () => {
+test('native 200% browser zoom reflows supported pages to 320 CSS pixels', async ({ launchOptions }) => {
   // A normal Chromium build exposes the browser's tab zoom API. Headless shell,
   // deviceScaleFactor, pinch zoom and CSS text scaling cannot exercise it.
+  const { executablePath } = launchOptions;
   const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium', viewport: null, headless: true,
+    ...(executablePath ? { executablePath } : { channel: 'chromium' }),
+    viewport: null, headless: true,
     ignoreDefaultArgs: ['--disable-extensions'],
     args: ['--window-size=640,950', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });

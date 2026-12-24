@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { encodeMetaAddress, generateKeySet } from '@ghostpay/core-crypto';
+import { createClient, validateRpcUrl } from '@ghostpay/chain-adapters';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, generateSession } from '../lib/session';
-import { SETTINGS_KEY } from '../lib/settings';
+import { SOURCE_TRANSLATOR } from '../i18n/context';
+import { SETTINGS_KEY, clearRpcSessionOnly, setRpcSessionOnly } from '../lib/settings';
 import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
 import type { Services } from '../lib/services';
-import { makeLog } from '../test/announcements';
+import { makeLog, TOKEN_84532 } from '../test/announcements';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { chainWithLogs } from '../test/mockChain';
@@ -33,6 +35,111 @@ beforeEach(() => {
 });
 
 describe('Scan privacy (spec 10)', () => {
+  it('opens neither provider when saved transport choices disagree', async () => {
+    generateSession();
+    bothRpcs();
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, '{"transport":"local-proxy","transport":"direct"}');
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Scan blocked: .*could not be read exactly as saved/);
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('does not switch to a newly saved custom endpoint before the disclosure updates', async () => {
+    generateSession();
+    bothRpcs();
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'tor-browser', endpoints: { '84532': 'https://new.test' } }));
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it.each(['primary', 'secondary'] as const)('opens no RPC when the disclosed %s was removed before the storage event', async (role) => {
+    generateSession();
+    bothRpcs();
+    const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      rpcUrls: role === 'primary' ? {} : { '84532': 'https://rpc.test' },
+      rpcUrlsSecondary: role === 'secondary' ? {} : { '84532': 'https://rpc2.test' },
+    }));
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+  });
+
+  it('rechecks both endpoints after the primary opens and before the second handshake', async () => {
+    generateSession();
+    bothRpcs();
+    const opened: string[] = [];
+    const primary = chainWithLogs(84532, 500, []);
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_chain, url) => {
+      opened.push(new URL(url).host);
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+      return Promise.resolve(withManifestChain(primary));
+    } }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(opened).toEqual(['rpc.test']);
+    expect(primary.calls).toHaveLength(0);
+    expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+  });
+
+  it('uses a tab-only provider after a refused save, until another tab changes the stored route', async () => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://old.test/' } }));
+    const opened: string[] = [];
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_chain, url) => {
+      opened.push(url);
+      return Promise.resolve(withManifestChain(chainWithLogs(84532, 500, [])));
+    } }));
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    fireEvent.change(screen.getByLabelText('Base Sepolia RPC URL'), { target: { value: 'https://session.test/' } });
+    const refusal = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    try {
+      await user.click(screen.getByRole('button', { name: 'Save settings' }));
+      expect(refusal.mock.calls[0]?.[0]).toBe(SETTINGS_KEY);
+      expect(screen.getByText(/apply to this tab only/)).toBeTruthy();
+    } finally { refusal.mockRestore(); }
+    await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
+    await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(opened).toEqual(['https://session.test/']);
+    window.localStorage.removeItem(SETTINGS_KEY);
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+    expect(opened).toEqual(['https://session.test/']);
+  });
+
+  it('checks the Settings route again before a handshake retry', async () => {
+    generateSession();
+    bothRpcs();
+    const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
+    try {
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (chain, url, options) =>
+        createClient(chain, url, { ...options, sleep: () => { window.localStorage.removeItem(SETTINGS_KEY); return Promise.resolve(); } }) }));
+      await user.type(screen.getByLabelText('Start block'), '100');
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+      expect(sent.mock.calls.map(([url]) => url)).toEqual(['https://rpc.test/']);
+    } finally { sent.mockRestore(); }
+  });
+
   it('does not mention cover lookups while the opt-in is off', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
@@ -85,6 +192,36 @@ describe('Scan privacy (spec 10)', () => {
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });
 
+  it.each(['keep', 'revoke'] as const)('honours the transfer-estimate choice during a scan (%s)', async (choice) => {
+    const seller = generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ privacySetTransfers: true }));
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, caller: FAKE_ROUTER, metaAddress: seller.metaAddress, block: 120, index: 0 });
+    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log]));
+    let tokenReads = 0;
+    const client: typeof base = { ...base, getLogs: async (filter) => {
+      if (filter.address.toLowerCase() === TOKEN_84532.toLowerCase() && filter.topics.length === 1) {
+        tokenReads++;
+        return [];
+      }
+      const logs = await base.getLogs(filter);
+      if (choice === 'revoke' && filter.address.toLowerCase() === FAKE_ANNOUNCER.toLowerCase()) {
+        window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ privacySetTransfers: false }));
+      }
+      return logs;
+    } };
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(client) }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    if (choice === 'revoke') {
+      expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+      expect(tokenReads).toBe(0);
+    } else {
+      await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
+      expect(tokenReads).toBeGreaterThan(0);
+    }
+  });
+
   it.each([[true, true], [false, false]])('looks up other router payments only when cover lookups are on (%s)', async (matchCover, expected) => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
@@ -118,7 +255,7 @@ describe('Scan privacy (spec 10)', () => {
     bothRpcs();
     const primary = chainWithLogs(84532, 2500, []);
     const secondary = chainWithLogs(84532, 2500, []);
-    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_c, url) => Promise.resolve(new URL(url).host === 'rpc2.test' ? secondary : withManifestChain(primary)) }));
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_c, url) => Promise.resolve(withManifestChain(new URL(url).host === 'rpc2.test' ? secondary : primary)) }));
     expect(screen.getByText(/Second RPC/)).toBeTruthy();
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -126,6 +263,85 @@ describe('Scan privacy (spec 10)', () => {
     const scans = secondary.calls.filter((c) => c.method === 'eth_getLogs' && (c.params[0] as { address?: string }).address?.toLowerCase() === FAKE_ANNOUNCER.toLowerCase());
     expect(scans.length).toBeGreaterThan(0);
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
+  });
+
+  it.each(['different fee recipient', 'different runtime', 'unavailable'] as const)('checks the manifest on both authorized scan providers before querying logs (%s)', async (problem) => {
+    generateSession();
+    bothRpcs();
+    const primary = chainWithLogs(84532, 2500, []);
+    const secondary = chainWithLogs(84532, 2500, []);
+    const other = withManifestChain(secondary, problem === 'different runtime'
+      ? { code: {} }
+      : { feeRecipient: '0x00000000000000000000000000000000deadbeef' });
+    const request = vi.fn(other.request.bind(other));
+    if (problem === 'unavailable') request.mockRejectedValue(new Error('private RPC response'));
+    const services = makeServices({
+      loadManifest: loaded,
+      createRpc: (_c, url) => Promise.resolve(new URL(url).host === 'rpc2.test' ? { ...other, request } : withManifestChain(primary)),
+    });
+    const worker = vi.spyOn(services, 'createScanWorker');
+    const user = await openScan(services);
+    expect(request).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Start block'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    // The refusal names the cause (L2-I4): disagreement between the providers, or the second RPC failing.
+    expect(await screen.findByText(SOURCE_TRANSLATOR.t(problem === 'unavailable' ? 'scan.error.secondRpc' : 'scan.error.manifestDisagree'))).toBeTruthy();
+    expect(request).toHaveBeenCalled();
+    expect(worker).not.toHaveBeenCalled();
+    expect([...primary.calls, ...secondary.calls].some((c) => c.method === 'eth_getLogs')).toBe(false);
+    expect(document.body.textContent).not.toContain('private RPC response');
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+  });
+
+  it('stops both manifest readers before a retry when a provider was removed', async () => {
+    generateSession();
+    bothRpcs();
+    const primary = withManifestChain(chainWithLogs(84532, 2500, []));
+    const secondary = withManifestChain(chainWithLogs(84532, 2500, []), { feeRecipient: '0x00000000000000000000000000000000deadbeef' });
+    const first = vi.fn(primary.request.bind(primary));
+    const second = vi.fn(secondary.request.bind(secondary));
+    const user = await openScan(makeServices({
+      loadManifest: loaded,
+      createRpc: (_c, url) => Promise.resolve(new URL(url).host === 'rpc2.test' ? { ...secondary, request: second } : { ...primary, request: first }),
+      sleep: () => { window.localStorage.removeItem(SETTINGS_KEY); return Promise.resolve(); },
+    }));
+    await user.type(screen.getByLabelText('Start block'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a single-provider scan before a new secondary RPC storage event arrives', async () => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const opened: string[] = [];
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (chain, url) => {
+      opened.push(url);
+      return Promise.resolve(withManifestChain(chainWithLogs(chain.chainId, 2500, [])));
+    } }));
+    await user.type(screen.getByLabelText('Start block'), '0');
+    bothRpcs();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Scan stopped: the scan privacy settings or an RPC/);
+    expect(opened).toEqual([]);
+  });
+
+  it('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted (bug hunt #3)', async () => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'wss://rpc2.test/ws' } }));
+    const primary = chainWithLogs(84532, 2500, []);
+    // Like the real services: an RPC URL the validator refuses cannot be opened.
+    const createRpc: Services['createRpc'] = (_c, url) => Promise.resolve().then(() => {
+      validateRpcUrl(url);
+      return withManifestChain(primary);
+    });
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    await user.type(screen.getByLabelText('Start block'), '0');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/);
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+    expect(primary.calls.filter((c) => c.method === 'eth_getLogs')).toHaveLength(0);
   });
 
   it('blocks instead of scanning directly when the private path is required but the transport is Direct', async () => {
@@ -157,5 +373,31 @@ describe('Scan privacy (spec 10)', () => {
     expect(created).toEqual([]);
     expect(fetched.length).toBeGreaterThan(0);
     expect(fetched.every((u) => u.startsWith('http://127.0.0.1:8545'))).toBe(true);
+  });
+});
+
+// Salvage PR #836 lead review: the scan's route check must follow a session-only Settings RPC (never stored). Comparing
+// storage alone sees "no RPC" before and after, so a change in this tab went unnoticed.
+describe('Scan with a session-only Settings RPC (TM4)', () => {
+  it.each([
+    ['cleared', undefined],
+    ['replaced', 'https://other-session.test'],
+  ] as const)('stops a running scan, sending nothing more, when the session-only endpoint is %s', async (_name, next) => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({}));
+    setRpcSessionOnly('primary', '84532', 'https://rpc.test');
+    const base = withManifestChain(chainWithLogs(84532, 2500, []));
+    let pages = 0;
+    const client: typeof base = { ...base, getLogs: async (filter) => { pages += 1; const logs = await base.getLogs(filter); setRpcSessionOnly('primary', '84532', next); return logs; } };
+    try {
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(client) }));
+      await user.type(screen.getByLabelText('Start block'), '0');
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+      expect(pages).toBe(1);
+      expect(screen.queryByText(/Finished\./)).toBeNull();
+    } finally {
+      clearRpcSessionOnly();
+    }
   });
 });

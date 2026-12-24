@@ -25,19 +25,19 @@ describe('verifyInvoice verdict matrix', () => {
     expect(v.blockers).toEqual([]);
   });
   it('pinned signer is trusted-seller, no unpinned warning; encrypted drops the private-part note', async () => {
-    const v = verifyInvoice(await parsedFor({}, [SIGNER], true), { nowSeconds: NOW });
+    const v = verifyInvoice(await parsedFor({}, [SIGNER], true), { nowSeconds: NOW, pinnedSigners: [SIGNER] });
     expect(v.trust).toBe('trusted-seller');
     expect(v.mayShowVerifiedSeller).toBe(true);
     expect(codes(v)).toEqual([]);
   });
   it('pin set that does not contain the signer stays untrusted', async () => {
-    const v = verifyInvoice(await parsedFor({}, [`02${'11'.repeat(32)}`]), { nowSeconds: NOW });
+    const v = verifyInvoice(await parsedFor({}, [SIGNER]), { nowSeconds: NOW, pinnedSigners: [`02${'11'.repeat(32)}`] });
     expect(v.trust).toBe('valid-signature');
   });
   it('invalid signature blocks and can never be trusted even if pinned flag is forged', async () => {
     const good = await parsedFor();
     const forged: ParsedInvoice = { ...good, verification: { signatureValid: false, signerPinned: true }, trust: 'trusted-seller' };
-    const v = verifyInvoice(forged, { nowSeconds: NOW });
+    const v = verifyInvoice(forged, { nowSeconds: NOW, pinnedSigners: [SIGNER] });
     expect(v.ok).toBe(false);
     expect(v.signature).toBe('invalid');
     expect(v.trust).toBe('invalid-signature');
@@ -97,8 +97,20 @@ describe('verifyInvoice verdict matrix', () => {
     for (const bad of [-1, 1.5, NaN, Infinity]) expect(() => verifyInvoice(p, { nowSeconds: bad })).toThrow(SdkInvoiceError);
   });
   it('invoice without memo or line items works', async () => {
-    const v = verifyInvoice(await parsedFor({ lineItems: [] }), { nowSeconds: NOW });
+    const parsed = await parsedFor({ lineItems: [], memo: undefined });
+    expect(parsed.invoice).not.toHaveProperty('memo');
+    const v = verifyInvoice(parsed, { nowSeconds: NOW });
     expect(codes(v)).toEqual(['unpinned-signer']);
+  });
+  it('warns when the only unencrypted private detail is a memo', async () => {
+    const fields = { lineItems: [], memo: 'Do not expose this note' };
+    for (const encrypt of [false, true]) {
+      const parsed = await parsedFor(fields, [], encrypt);
+      const verdict = verifyInvoice(parsed, { nowSeconds: NOW, pinnedSigners: [SIGNER] });
+      expect(verdict.ok).toBe(true);
+      expect(verdict.warnings).toEqual(encrypt ? [] : [{ code: 'unencrypted-private-part', severity: 'info' }]);
+      expect(JSON.stringify(verdict)).not.toContain(fields.memo);
+    }
   });
 });
 

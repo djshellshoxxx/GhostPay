@@ -42,35 +42,45 @@ export class FailureBudgets {
    * @returns Whether new work for this pair is still allowed, else seconds until the oldest strike expires.
    */
   public check(owner: string, destination: string): { ok: true } | { ok: false; retryAfterSeconds: number } {
-    const a = this.wait(this.owners, this.hasher.hash(`o:${owner}`), this.o.ownerMax);
-    const b = this.wait(this.destinations, this.hasher.hash(`d:${destination}`), this.o.destinationMax);
+    const a = this.o.ownerMax <= 0 ? 0 : this.wait(this.owners, this.hasher.hash(`o:${owner}`), this.o.ownerMax);
+    const b = this.o.destinationMax <= 0 ? 0 : this.wait(this.destinations, this.hasher.hash(`d:${destination}`), this.o.destinationMax);
     const w = Math.max(a, b);
     return w === 0 ? { ok: true } : { ok: false, retryAfterSeconds: w };
   }
 
   /** Records one costly failure against both keys. */
   public record(owner: string, destination: string): void {
-    this.add(this.owners, this.hasher.hash(`o:${owner}`), this.o.ownerMax);
-    this.add(this.destinations, this.hasher.hash(`d:${destination}`), this.o.destinationMax);
-  }
-
-  private fresh(map: LruMap<string, number[]>, key: string): number[] {
-    const t = this.now();
-    const live = (map.get(key) ?? []).filter((x) => t - x < this.o.windowMs);
-    map.set(key, live);
-    return live;
+    if (this.o.ownerMax > 0) this.add(this.owners, this.hasher.hash(`o:${owner}`), this.o.ownerMax);
+    if (this.o.destinationMax > 0) this.add(this.destinations, this.hasher.hash(`d:${destination}`), this.o.destinationMax);
   }
 
   private wait(map: LruMap<string, number[]>, key: string, max: number): number {
-    const live = this.fresh(map, key);
+    const live = map.peek(key);
+    if (live === undefined) return 0;
+    const t = this.now();
+    let keep = 0;
+    for (let i = 0; i < live.length; i += 1) {
+      const x = live[i]!;
+      if (t - x < this.o.windowMs) {
+        live[keep] = x;
+        keep += 1;
+      }
+    }
+    live.length = keep;
+    if (keep === 0) {
+      map.delete(key);
+      return 0;
+    }
     const oldest = live[0];
-    if (live.length < max || oldest === undefined) return 0;
-    return Math.max(1, Math.ceil((oldest + this.o.windowMs - this.now()) / 1000));
+    if (keep < max || oldest === undefined) return 0;
+    return Math.max(1, Math.ceil((oldest + this.o.windowMs - t) / 1000));
   }
 
   private add(map: LruMap<string, number[]>, key: string, max: number): void {
-    const live = this.fresh(map, key);
-    live.push(this.now());
-    if (live.length > max) live.shift();
+    const t = this.now();
+    const live = (map.get(key) ?? []).filter((x) => t - x < this.o.windowMs);
+    live.push(t);
+    while (live.length > max) live.shift();
+    map.set(key, live);
   }
 }

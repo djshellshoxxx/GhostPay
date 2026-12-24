@@ -125,6 +125,40 @@ describe('export', () => {
     await cli(j, 'export', '--in', 'in.json', '--json');
     expect(stdoutJson(j)).toMatchObject({ ok: true, format: 'csv', count: 1 });
   });
+  it('rejects --out - before consuming stdin and keeps omitted --out on stdout', async () => {
+    const io = makeIo();
+    io.stdinText = JSON.stringify([row]);
+    for (const args of [['--out', '-'], ['--out=-']]) {
+      expect(await cli(io, 'export', '--in', '-', ...args)).toBe(2);
+      expect(io.err.join('')).toContain('--out requires a file path');
+      expect(io.stdinReads).toBe(0);
+      expect(io.out).toHaveLength(0);
+      expect(io.files.size).toBe(0);
+    }
+    expect(await cli(io, 'export', '--in', '-')).toBe(0);
+    expect(io.out.join('')).toContain('inv-1');
+  });
+  it('protects input paths even with --force and permits a separate existing file', async () => {
+    const data = JSON.stringify([row]);
+    const io = makeIo({ 'in.json': data, 'report.csv': 'old' });
+    for (const out of ['in.json', './in.json', 'sub/../in.json']) {
+      expect(await cli(io, 'export', '--in', 'in.json', '--out', out, '--force', '--json')).toBe(2);
+      expect(io.err.at(-1)).toContain('OVERWRITE_REFUSED');
+      expect(io.out).toHaveLength(0);
+      expect(io.files.get('in.json')).toBe(data);
+      expect(io.files.size).toBe(2);
+    }
+    expect(await cli(io, 'export', '--in', 'in.json', '--out', 'report.csv', '--force')).toBe(0);
+    expect(io.files.get('report.csv')).toContain('inv-1');
+  });
+  it('keeps --out control characters out of the terminal confirmation', async () => {
+    const io = makeIo({ 'in.json': JSON.stringify([row]) });
+    const out = 'report\x1b[2J\u202e.csv';
+    expect(await cli(io, 'export', '--in', 'in.json', '--out', out)).toBe(0);
+    expect(io.files.get(out)).toContain('inv-1');
+    expect(io.out.join('')).not.toContain('\x1b');
+    expect(io.out.join('')).not.toContain('\u202e');
+  });
   it('accepts schema invoice wrappers', async () => {
     const mk = makeIo({ 'spec.json': JSON.stringify({ ...SPEC, signer: SIGNER }) });
     await cli(mk, 'invoice', 'create', '--in', 'spec.json');

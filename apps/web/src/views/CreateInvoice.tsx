@@ -2,8 +2,8 @@ import { InvoiceMetadataChoice, DownloadInvoiceLink } from '../components/Invoic
 import { ManifestBanner } from '../components/ManifestBanner';
 import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, isQuoteAvailable } from '@ghostpay/chain-adapters';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { BufferPolicy, Invoice } from '@ghostpay/invoice-schema';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { MAX_LINE_ITEMS, type BufferPolicy, type Invoice } from '@ghostpay/invoice-schema';
 import { CopyButton, Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
 import { useManifest } from '../components/Disclosure';
@@ -72,9 +72,18 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
   const draftForm: DraftForm = { supportedOnly, quoteAvailable: (d) => fiatQuoteAvailable(d.chainId, d.token, d.currency) };
   const editor = useInvoiceDraft(app.session, services.chains[0]?.chainId ?? 84532, services.chains.map((c) => c.chainId),
     draftForm);
-  const { draft, change } = editor;
+  const { draft } = editor;
   const { chainId, token, currency, items, taxRate, feePolicy, tokenAmount, expiryHours, quoteMinutes,
     slippage, minimalMetadata, memo, bufferMin, bufferMax, encrypt, protectWithPassphrase } = draft;
+  const itemFields = useRef<HTMLFieldSetElement>(null);
+  const itemToFocus = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const index = itemToFocus.current;
+    if (index === undefined) return;
+    itemToFocus.current = undefined;
+    itemFields.current?.querySelector<HTMLInputElement>(`[data-invoice-item="${String(index)}"] input`)?.focus();
+  }, [items.length]);
+
   // The invoice passphrase starts as a generated suggestion (L1-06), shown in clear only while untouched.
   const [suggested, setSuggested] = useState(generatePassphrase);
   const [passphrase, setPassphrase] = useState(suggested);
@@ -158,6 +167,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
       const entry = registrationFromInvoice(invoice);
       const vault = await createCurrentReconciliationVault(invoice.chainId, checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey));
       try {
+        if (!mounted.current || registrationRun.current !== run) return;
         await vault.registerInvoice(entry);
       } finally {
         vault.lock();
@@ -237,8 +247,27 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
     );
   };
 
+  // Every displayed artifact and pending completion belongs to the terms at submission.
+  const invalidateResult = (): void => {
+    submissionRun.current++;
+    registrationRun.current++;
+    setCreated(undefined);
+    setRegistration(undefined);
+    setError(undefined);
+    setPreviewExpired(false);
+  };
+
+  const change: typeof editor.change = (patch) => {
+    invalidateResult();
+    editor.change(patch);
+  };
+
   const setItem = (i: number, patch: Partial<LineItemInput>): void => {
     change({ items: items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)) });
+  };
+  const changeItemRows = (next: readonly LineItemInput[], index: number): void => {
+    itemToFocus.current = Math.min(index, next.length - 1);
+    change({ items: next });
   };
 
   return (
@@ -320,29 +349,24 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           </Field>
         </fieldset>
 
-        <fieldset>
+        <fieldset ref={itemFields}>
           <legend>{t('create.items.legend')}</legend>
           <InvoiceMetadataChoice minimal={minimalMetadata} onChange={(minimal) => {
-            submissionRun.current++;
-            registrationRun.current++;
-            setCreated(undefined);
-            setRegistration(undefined);
-            setError(undefined);
             change({ minimalMetadata: minimal });
           }} />
           {items.map((it, i) => (
-            <div className="row" key={i}>
+            <div className="row" key={i} data-invoice-item={i}>
               {!minimalMetadata && <Field label={t('create.item.description', { n: String(i + 1) })}>{(id) => <input id={id} value={it.description} maxLength={200} onChange={(e) => { setItem(i, { description: e.target.value }); }} />}</Field>}
               <Field label={t('create.item.quantity', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="numeric" value={it.quantity} onChange={(e) => { setItem(i, { quantity: e.target.value }); }} />}</Field>
               <Field label={t('create.item.unitPrice', { n: String(i + 1) })}>{(id) => <input id={id} inputMode="decimal" value={it.unitPrice} onChange={(e) => { setItem(i, { unitPrice: e.target.value }); }} />}</Field>
               {items.length > 1 && (
-                <button type="button" className="btn" onClick={() => { change({ items: items.filter((_, idx) => idx !== i) }); }}>
+                <button type="button" className="btn" onClick={() => { changeItemRows(items.filter((_, idx) => idx !== i), i); }}>
                   {t('create.item.remove', { n: String(i + 1) })}
                 </button>
               )}
             </div>
           ))}
-          <button type="button" className="btn" onClick={() => { change({ items: [...items, { ...emptyItem }] }); }} disabled={items.length >= 50}>
+          <button type="button" className="btn" onClick={() => { changeItemRows([...items, { ...emptyItem }], items.length); }} disabled={items.length >= MAX_LINE_ITEMS}>
             {t('create.item.add')}
           </button>
           <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { change({ taxRate: e.target.value }); }} />}</Field>
@@ -390,11 +414,11 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
                 label={t('create.passphrase.label')}
                 hint={`${passphrase !== '' && passphrase === suggested ? t('create.passphrase.hintSuggested', { words: GENERATED_PASSPHRASE_WORDS, bits: GENERATED_PASSPHRASE_BITS }) : t('create.passphrase.hintPlain')} ${t('create.passphrase.hintSend')}`}
               >
-                {(id, d) => <input id={id} aria-describedby={d} type={passphrase !== '' && passphrase === suggested ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={passphrase} onChange={(e) => { setPassphrase(e.target.value); }} />}
+                {(id, d) => <input id={id} aria-describedby={d} type={passphrase !== '' && passphrase === suggested ? 'text' : 'password'} autoComplete="off" spellCheck={false} value={passphrase} onChange={(e) => { invalidateResult(); setPassphrase(e.target.value); }} />}
               </Field>
-              <p><button type="button" className="btn" onClick={() => { const next = generatePassphrase(); setSuggested(next); setPassphrase(next); setPassphraseAgain(''); }}>{t('create.passphrase.another')}</button></p>
+              <p><button type="button" className="btn" onClick={() => { invalidateResult(); const next = generatePassphrase(); setSuggested(next); setPassphrase(next); setPassphraseAgain(''); }}>{t('create.passphrase.another')}</button></p>
               <Field label={t('create.passphrase.repeat')}>
-                {(id) => <input id={id} type="password" autoComplete="off" value={passphraseAgain} onChange={(e) => { setPassphraseAgain(e.target.value); }} />}
+                {(id) => <input id={id} type="password" autoComplete="off" value={passphraseAgain} onChange={(e) => { invalidateResult(); setPassphraseAgain(e.target.value); }} />}
               </Field>
             </>
           )}
@@ -403,7 +427,15 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
         <fieldset>
           <legend>{t('create.matching.legend')}</legend>
           <div className="check">
-            <input id="register-matching" aria-describedby="register-matching-help" type="checkbox" checked={registerForMatching} onChange={(e) => { setRegisterForMatching(e.target.checked); }} />
+            <input id="register-matching" aria-describedby="register-matching-help" type="checkbox" checked={registerForMatching} onChange={(e) => {
+              // A pending signing request must not register after the seller withdraws consent.
+              if (!e.target.checked) {
+                submissionRun.current++;
+                registrationRun.current++;
+                setRegistration(undefined);
+              }
+              setRegisterForMatching(e.target.checked);
+            }} />
             <label htmlFor="register-matching">{t('create.matching.label')}</label>
           </div>
           <p className="hint">{t('create.matching.hint')}</p>

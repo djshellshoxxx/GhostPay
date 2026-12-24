@@ -38,9 +38,47 @@ for (const guide of [
 test.describe('help without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('the backup guide separates the master keys, signer and attempt history', async ({ page }) => {
+    await page.goto('/help.html');
+    const master = page.getByRole('row').filter({ hasText: 'Master stealth backup (Seller keys)' });
+    await expect(master).toContainText('new invoice-signing key');
+    await expect(master).toContainText('Keep the encrypted keystore');
+    await expect(master).toContainText('Implemented');
+    const section = page.locator('#keys-backups').locator('..');
+    await expect(section).toContainText('Recover from a file');
+    await expect(section).toContainText('Only a seller keystore restores your original invoice-signing key');
+    await expect(section).toContainText('A public payment record needs no passphrase');
+    await expect(section).toContainText('tools/offline-recovery/README.md');
+    await expect(section).toContainText('tools/payment-journal-reader/README.md');
+    await expect(section).toContainText('Restore the file in Pay');
+    await expect(section).toContainText('keep both copies');
+  });
+
+  test('the seller can reach sweep and retry guidance without scripts', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/help.html');
+    const link = page.getByRole('region', { name: 'Seller', exact: true }).getByRole('link', { name: 'direct sweep' });
+    await link.focus();
+    await link.press('Enter');
+    const heading = page.getByRole('heading', { name: 'Move a received payment' });
+    await expect(heading).toBeInViewport();
+    const steps = page.getByRole('region', { name: 'Move a received payment' });
+    await expect(steps).toContainText('native coin at the one-time address');
+    await expect(steps).toContainText('An unknown outcome');
+    await expect(steps).toContainText('Check every recorded hash');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   for (const path of ['/help.html', '/privacy.html']) {
     test(`${path} returns keyboard focus to the heading from the footer`, async ({ page }) => {
       await page.goto(path);
+      const guide = page.getByRole('main');
+      await expect(guide).toContainText('Never send the key to the original payer.');
+      await expect(guide).toContainText('recover your master spending key without your viewing key');
+      if (path === '/privacy.html') {
+        await expect(guide).toContainText('direct sweep attempt record can survive a browser restart');
+        await expect(guide).not.toContainText('ends with the tab session');
+      }
       const backToTop = page.getByRole('contentinfo').getByRole('link', { name: 'Back to top', exact: true });
       await backToTop.press('Enter');
       const heading = page.getByRole('heading', { level: 1 });

@@ -1,6 +1,7 @@
+import { isValidLocale, parseLocale } from './bcp47.js';
 import { I18nError } from './errors.js';
 import { isRtl } from './rtl.js';
-import { parseMessage, type Node, type PluralCategory } from './parse.js';
+import { MAX_DEPTH, parseMessage, type Node, type PluralCategory } from './parse.js';
 
 export type FormatValue = string | number | bigint;
 export type FormatArgs = Readonly<Record<string, FormatValue>>;
@@ -17,6 +18,7 @@ export interface FormatOptions {
 }
 
 export const MAX_OUTPUT_LENGTH = 20_000;
+const MAX_RULE_CACHE = 128;
 const FSI = '⁨';
 const PDI = '⁩';
 
@@ -31,14 +33,19 @@ export function escapeHtml(s: string): string {
 
 const ruleCache = new Map<string, Intl.PluralRules>();
 function rules(locale: string): Intl.PluralRules {
-  let r = ruleCache.get(locale);
+  const key = isValidLocale(locale) ? parseLocale(locale).tag : 'en';
+  let r = ruleCache.get(key);
   if (r === undefined) {
     try {
-      r = new Intl.PluralRules(locale);
+      r = new Intl.PluralRules(key);
     } catch {
       r = new Intl.PluralRules('en');
     }
-    ruleCache.set(locale, r);
+    if (ruleCache.size >= MAX_RULE_CACHE) {
+      const oldest = ruleCache.keys().next().value;
+      if (oldest !== undefined) ruleCache.delete(oldest);
+    }
+    ruleCache.set(key, r);
   }
   return r;
 }
@@ -48,16 +55,20 @@ export function pluralCategoriesFor(locale: string): PluralCategory[] {
   return rules(locale).resolvedOptions().pluralCategories;
 }
 
-function toPluralNumber(v: FormatValue | undefined): { n: number; text: string } {
+function toPluralNumber(v: FormatValue | undefined): { n: number; exactKey: number | undefined; text: string } {
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) throw new I18nError('bad_argument', 'plural argument must be finite');
-    return { n: Math.abs(v), text: String(Object.is(v, -0) ? 0 : v) };
+    const isNegZero = Object.is(v, -0);
+    const exactKey = v === 0 ? 0 : v > 0 ? v : undefined;
+    return { n: Math.abs(v), exactKey, text: String(isNegZero ? 0 : v) };
   }
   if (typeof v === 'bigint') {
     const abs = v < 0n ? -v : v;
+    const withinSafe = abs <= BigInt(Number.MAX_SAFE_INTEGER);
     // Intl needs a number; the low digits determine every CLDR integer plural category.
-    const n = abs <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(abs) : Number(abs % 1_000_000_000n) + 1_000_000_000;
-    return { n, text: v.toString() };
+    const n = withinSafe ? Number(abs) : Number(abs % 1_000_000_000n) + 1_000_000_000;
+    const exactKey = v === 0n ? 0 : v > 0n && withinSafe ? n : undefined;
+    return { n, exactKey, text: v.toString() };
   }
   throw new I18nError('bad_argument', 'plural argument must be a number or bigint');
 }
@@ -69,34 +80,53 @@ interface RenderOpts {
   readonly onMissingArg: ((name: string) => void) | undefined;
 }
 
-function render(nodes: readonly Node[], args: FormatArgs, locale: string, o: RenderOpts, hash: string | undefined): string {
+function render(
+  nodes: readonly Node[],
+  readArg: (name: string) => unknown,
+  locale: string,
+  o: RenderOpts,
+  hash: string | undefined,
+  depth: number,
+): string {
+  if (depth > MAX_DEPTH) throw new I18nError('too_deep', 'plural nesting too deep');
   let out = '';
   for (const n of nodes) {
     if (n.t === 'text') out += n.v;
     else if (n.t === 'hash') out += hash ?? '#';
     else if (n.t === 'arg') {
-      const v = Object.hasOwn(args, n.name) ? args[n.name] : undefined;
+      const v = readArg(n.name);
       if (v === undefined) {
         if (o.strict) throw new I18nError('missing_argument', `missing argument "${n.name}"`);
         o.onMissingArg?.(n.name);
         out += `{${n.name}}`;
-      } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'bigint') {
-        let s = typeof v === 'string' ? v.replace(STRIP, '') : typeof v === 'number' && !Number.isFinite(v) ? '' : String(v);
+      } else if (typeof v === 'string') {
+        if (v.length > MAX_OUTPUT_LENGTH * 4) throw new I18nError('output_too_long', 'formatted output too long');
+        let s = v.replace(STRIP, '');
+        if (out.length + s.length + (o.isolate ? 2 : 0) > MAX_OUTPUT_LENGTH) {
+          throw new I18nError('output_too_long', 'formatted output too long');
+        }
         if (o.escape === 'html') s = escapeHtml(s);
-        out += o.isolate && typeof v === 'string' ? `${FSI}${s}${PDI}` : s;
+        out += o.isolate ? `${FSI}${s}${PDI}` : s;
+      } else if (typeof v === 'number' || typeof v === 'bigint') {
+        let s = typeof v === 'number' && !Number.isFinite(v) ? '' : String(v);
+        if (o.escape === 'html') s = escapeHtml(s);
+        out += s;
       } else {
         throw new I18nError('bad_argument', `argument "${n.name}" must be string, number or bigint`);
       }
     } else {
-      const raw = Object.hasOwn(args, n.name) ? args[n.name] : undefined;
+      const raw = readArg(n.name);
       if (raw === undefined) {
         if (o.strict) throw new I18nError('missing_argument', `missing argument "${n.name}"`);
         o.onMissingArg?.(n.name);
         out += `{${n.name}}`;
       } else {
-        const { n: num, text } = toPluralNumber(raw);
-        const body = n.exact.get(num) ?? n.cats.get(rules(locale).select(num)) ?? n.cats.get('other');
-        out += render(body ?? [], args, locale, o, text);
+        const { n: num, exactKey, text } = toPluralNumber(raw as FormatValue);
+        const body =
+          (exactKey !== undefined ? n.exact.get(exactKey) : undefined) ??
+          n.cats.get(rules(locale).select(num)) ??
+          n.cats.get('other');
+        out += render(body ?? [], readArg, locale, o, text, depth + 1);
       }
     }
     if (out.length > MAX_OUTPUT_LENGTH) throw new I18nError('output_too_long', 'formatted output too long');
@@ -106,10 +136,20 @@ function render(nodes: readonly Node[], args: FormatArgs, locale: string, o: Ren
 
 /** Format a pre-parsed message. */
 export function formatNodes(nodes: readonly Node[], locale: string, args: FormatArgs = {}, opts: FormatOptions = {}): string {
+  if (args === null || typeof args !== 'object') {
+    throw new I18nError('bad_argument', 'arguments must be an object');
+  }
+  const argCache = new Map<string, unknown>();
+  const readArg = (name: string): unknown => {
+    if (argCache.has(name)) return argCache.get(name);
+    const v = Object.hasOwn(args, name) ? args[name] : undefined;
+    argCache.set(name, v);
+    return v;
+  };
   const isolate = opts.isolate ?? 'auto';
   return render(
     nodes,
-    args,
+    readArg,
     locale,
     {
       escape: opts.escape ?? 'none',
@@ -118,6 +158,7 @@ export function formatNodes(nodes: readonly Node[], locale: string, args: Format
       onMissingArg: opts.onMissingArg,
     },
     undefined,
+    0,
   );
 }
 

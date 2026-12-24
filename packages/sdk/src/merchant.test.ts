@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createClient } from './client.js';
 import { SdkAbortedError, SdkConfigError, SdkHttpError, SdkInputError, SdkNetworkError, SdkResponseError } from './errors.js';
 import { TypedEmitter, type SdkEvent } from './events.js';
 import { MAX_RESPONSE_CHARS, createMerchantApi, normalizeBaseUrl, type FetchLike } from './merchant.js';
@@ -44,7 +45,167 @@ describe('normalizeBaseUrl', () => {
   });
 });
 
+describe('portable API transport (#1029)', () => {
+  const health = { status: 'ok', version: '1' };
+  const json = JSON.stringify(health);
+
+  it('validates and snapshots the configured endpoint and bearer settings before any call', async () => {
+    const targets: string[] = [];
+    const config = {
+      baseUrl: 'https://operator.example.test/api/', apiKey: 'fixture-token', nowMs: () => 0, emitter: new TypedEmitter(),
+      fetch: (url: string) => { targets.push(url); return reply(health); },
+    };
+    for (const baseUrl of [
+      'https://@operator.test', 'https://operator.test/?', 'https://operator.test/#',
+      'http://127.1/', 'https:/operator.test', 'https://operator.test/\\x', ' https://operator.test', 'https://oper\nator.test',
+    ]) {
+      expect(() => createClient({ baseUrl })).toThrow(SdkConfigError);
+      expect(() => createMerchantApi({ ...config, baseUrl })).toThrow(SdkConfigError);
+    }
+    for (const apiKey of ['', 'fixture token', 'fixture-token\r\n', 'π', 'a'.repeat(8193)]) {
+      expect(() => createClient({ apiKey })).toThrow(SdkConfigError);
+      expect(() => createMerchantApi({ ...config, apiKey })).toThrow(SdkConfigError);
+    }
+    expect(() => createClient({ fetch: false as never })).toThrow(SdkConfigError);
+    for (const invalid of [null, { ...config, nowMs: null }, { ...config, emitter: {} }]) {
+      expect(() => createMerchantApi(invalid as never)).toThrow(SdkConfigError);
+    }
+    const api = createMerchantApi(config);
+    config.baseUrl = 'https://changed.example.test';
+    config.fetch = () => Promise.reject(new Error('unexpected transport'));
+    await expect(api.health()).resolves.toEqual(health);
+    expect(targets).toEqual(['https://operator.example.test/api/v1/health']);
+  });
+
+  it('accepts exactly 1 MiB and consumes native streams without buffering through text()', async () => {
+    const response = new Response(json.padEnd(MAX_RESPONSE_CHARS, ' '));
+    response.text = () => Promise.reject(new Error('unexpected unbounded read'));
+    const { api } = setup(() => Promise.resolve(response));
+    await expect(api.health()).resolves.toEqual(health);
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it.each(['length', 'chunked', 'multibyte', 'invalid-utf8', 'http'])(
+    'cancels a refused %s body without draining it or disclosing content', async (kind) => {
+      let pulls = 0;
+      let cancelled = false;
+      const chunk = kind === 'invalid-utf8' ? Uint8Array.of(255) :
+        new TextEncoder().encode(kind === 'multibyte' ? 'π'.repeat(32_768) : ' '.repeat(65_536));
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (++pulls > 20) { controller.close(); return; }
+          controller.enqueue(chunk);
+        },
+        cancel() { cancelled = true; },
+      }, { highWaterMark: 0 });
+      const response = new Response(body, {
+        status: kind === 'http' ? 503 : 200,
+        headers: kind === 'length' ? { 'content-length': String(MAX_RESPONSE_CHARS + 1) } : {},
+      });
+      const { api } = setup(() => Promise.resolve(response));
+      await expect(api.health()).rejects.toBeInstanceOf(kind === 'http' ? SdkHttpError : SdkResponseError);
+      expect(pulls).toBe(kind === 'length' || kind === 'http' ? 0 : kind === 'invalid-utf8' ? 1 : 17);
+      expect(cancelled).toBe(true);
+      expect(body.locked).toBe(false);
+    },
+  );
+
+  it('does not dispatch an aborted call or accept a result after cancellation during a read', async () => {
+    const controller = new AbortController();
+    const { api, calls, events } = setup(() => Promise.resolve({
+      status: 200, ok: true,
+      text: () => { controller.abort(); return Promise.resolve(json); },
+    }));
+    await expect(api.health({ signal: AbortSignal.abort() })).rejects.toBeInstanceOf(SdkAbortedError);
+    expect(calls).toHaveLength(0);
+    await expect(api.health({ signal: controller.signal })).rejects.toBeInstanceOf(SdkAbortedError);
+    expect(events.filter((e) => e.type === 'http.error').map((e) => e.errorCode)).toEqual(['ABORTED', 'ABORTED']);
+  });
+
+  it('discards a late response to the original signal without reading or reporting its status', async () => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }, { highWaterMark: 0 });
+    const { api, events } = setup(() => {
+      options.signal = new AbortController().signal;
+      controller.abort();
+      return Promise.resolve(new Response(stream));
+    });
+    await expect(api.health(options)).rejects.toBeInstanceOf(SdkAbortedError);
+    expect(cancelled).toBe(true);
+    expect(events.map((e) => e.type)).toEqual(['http.request', 'http.error']);
+  });
+
+  it('cancels a pending native read even when the injected fetch ignores the signal', async () => {
+    const controller = new AbortController();
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(stream) {
+        controller.abort();
+        if (!cancelled) stream.close();
+      },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 });
+    const { api } = setup(() => Promise.resolve(new Response(body)));
+    await expect(api.health({ signal: controller.signal })).rejects.toBeInstanceOf(SdkAbortedError);
+    expect(cancelled).toBe(true);
+    expect(body.locked).toBe(false);
+  });
+
+  it('reports malformed responses by code only and never treats a non-2xx status as success', async () => {
+    for (const response of [null, { status: 'private marker', ok: true }, { status: 200, ok: 'yes' }]) {
+      const { api, events } = setup(() => Promise.resolve(response as never));
+      await expect(api.health()).rejects.toBeInstanceOf(SdkResponseError);
+      expect(JSON.stringify(events)).not.toContain('private marker');
+    }
+    const { api } = setup(() => Promise.resolve({ status: 503, ok: true, text: () => Promise.resolve(json) }));
+    await expect(api.health()).rejects.toBeInstanceOf(SdkHttpError);
+  });
+});
+
 describe('merchant API', () => {
+  const facts = { nonce: NONCE, chainId: 84532, currency: 'USD', minorUnits: '12345', expiresAt: 1_800_003_600 };
+
+  it('projects just the checked fields without serializing extra invoice data or caller methods', async () => {
+    const { api, calls, events } = setup(() => reply(STATUS));
+    const extra = { ...facts, memo: 'private memo', fragment: '#gpi=v1.private', lineItems: ['private item'] };
+    await api.registerInvoice(extra);
+    let invoked = false;
+    const withSerializer = { ...extra, toJSON() { invoked = true; return extra; } };
+    await api.registerInvoice(withSerializer);
+    expect(invoked).toBe(false);
+    expect(calls.map(({ init }) => JSON.parse(init.body ?? '{}') as unknown)).toEqual([facts, facts]);
+    expect(JSON.stringify(events)).not.toContain('private');
+    expect(JSON.stringify(events)).not.toContain(NONCE);
+  });
+
+  it('binds both status responses to the original invoice nonce even if the caller changes it', async () => {
+    const other = 'cd'.repeat(16);
+    const { api } = setup(() => reply({ ...STATUS, nonce: other }));
+    const request = { ...facts };
+    const pending = api.registerInvoice(request);
+    request.nonce = other;
+    await expect(pending).rejects.toBeInstanceOf(SdkResponseError);
+    await expect(api.getInvoiceStatus(NONCE)).rejects.toBeInstanceOf(SdkResponseError);
+    expect(await api.getInvoiceStatus(other)).toEqual({ ...STATUS, nonce: other });
+  });
+
+  it('refuses non-string data before implicit conversion or a request', async () => {
+    const { api, calls } = setup(() => reply(STATUS));
+    let converted = false;
+    const wrap = (value: string) => ({ toString: () => { converted = true; return value; } }) as unknown as string;
+    for (const field of ['nonce', 'currency', 'minorUnits'] as const) {
+      await expect(api.registerInvoice({ ...facts, [field]: wrap(facts[field]) })).rejects.toBeInstanceOf(SdkInputError);
+    }
+    await expect(api.registerInvoice(null as never)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.registerInvoice([] as never)).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.getInvoiceStatus(wrap(NONCE))).rejects.toBeInstanceOf(SdkInputError);
+    await expect(api.listPayments(wrap(NONCE))).rejects.toBeInstanceOf(SdkInputError);
+    expect(converted).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
   it('health, status, payments parse strictly; money stays strings', async () => {
     const { api, calls } = setup((url) => {
       if (url.endsWith('/v1/health')) return reply({ status: 'ok', version: '0.1.0' });

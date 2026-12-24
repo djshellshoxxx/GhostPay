@@ -19,6 +19,9 @@ export function assertDecimals(decimals: number): void {
  * @example formatUnits(1500000n, 6) === '1.500000'; formatUnits(-5n, 1) === '-0.5'
  */
 export function formatUnits(value: bigint, decimals: number, trim = false): string {
+  if (typeof value !== 'bigint') {
+    throw new ExportError('INVALID_AMOUNT', 'value must be a bigint');
+  }
   assertDecimals(decimals);
   const neg = value < 0n;
   const abs = neg ? -value : value;

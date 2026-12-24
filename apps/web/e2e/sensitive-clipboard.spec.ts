@@ -5,6 +5,12 @@ async function saveDelay(page: Page, seconds: 0 | 30 | 60) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByLabel('Clear copied invoice links and other sensitive data').selectOption(String(seconds));
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  if (seconds === 0) {
+    // Turning the clipboard timer off weakens a protection, so Settings asks to confirm the reviewed change first.
+    const dialog = page.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    await expect(dialog).toContainText('turn off its 60-second timer');
+    await dialog.getByRole('button', { name: 'Save the weaker settings', exact: true }).click();
+  }
   await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
 }
 

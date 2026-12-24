@@ -63,6 +63,24 @@ export function ceilDiv(a: bigint, b: bigint): bigint {
 }
 
 /**
+ * Formats a non-negative base-unit bigint as an exact plain decimal string without the per-input
+ * {@link MAX_AMOUNT} ceiling (used for computed totals such as `grossFor(MAX_AMOUNT)` or fee sums).
+ *
+ * @internal
+ */
+export function formatTotalUnits(v: bigint, decimals: number): string {
+  if (typeof v !== 'bigint' || v < 0n) return fail('amount out of range');
+  intIn(decimals, 'decimals', 0, 36);
+  const s = v.toString().padStart(decimals + 1, '0');
+  const whole = s.slice(0, s.length - decimals);
+  const fractionStart = s.length - decimals;
+  let fractionEnd = s.length;
+  while (fractionEnd > fractionStart && s[fractionEnd - 1] === '0') fractionEnd -= 1;
+  const frac = s.slice(fractionStart, fractionEnd);
+  return frac === '' ? whole : `${whole}.${frac}`;
+}
+
+/**
  * Formats base units as an exact plain decimal string (no locale, no rounding, trailing zeros trimmed).
  *
  * @remarks Locale formatting is the UI layer's job (ux-i18n); this string is a stable, exact fallback.
@@ -73,14 +91,7 @@ export function ceilDiv(a: bigint, b: bigint): bigint {
  */
 export function formatUnits(v: bigint, decimals: number): string {
   bigintIn(v, 'amount');
-  intIn(decimals, 'decimals', 0, 36);
-  const s = v.toString().padStart(decimals + 1, '0');
-  const whole = s.slice(0, s.length - decimals);
-  const fractionStart = s.length - decimals;
-  let fractionEnd = s.length;
-  while (fractionEnd > fractionStart && s[fractionEnd - 1] === '0') fractionEnd -= 1;
-  const frac = s.slice(fractionStart, fractionEnd);
-  return frac === '' ? whole : `${whole}.${frac}`;
+  return formatTotalUnits(v, decimals);
 }
 
 /** Symbols are untrusted token metadata: allow only a tight ASCII set (anti-homograph, anti-markup). */

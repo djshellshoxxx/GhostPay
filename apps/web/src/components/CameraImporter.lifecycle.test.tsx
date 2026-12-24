@@ -323,7 +323,7 @@ describe('CameraImporter image files (real decoder limits)', () => {
       const user = userEvent.setup();
       render(<CameraImporter label="Import a QR" onText={() => true} />);
       await user.upload(screen.getByLabelText('Read a QR from an image'), new File(['x'], 'qr.png', { type: 'image/png' }));
-      await waitFor(() => { expect(status()).toBe('That image could not be opened. Choose another image or paste the QR text.'); });
+      await waitFor(() => { expect(status()).toBe('That image could not be opened. Choose another image or paste the QR text. A PNG file may work with your current privacy settings.'); });
     } finally {
       Reflect.deleteProperty(globalThis, 'createImageBitmap');
     }

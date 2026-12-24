@@ -1,0 +1,78 @@
+{
+  "stateMachine": {
+    "seed": 3235774465,
+    "numRuns": 20000,
+    "executions": 20000,
+    "ms": 7061
+  },
+  "stateMachineCoverage": {
+    "sequences": 20000,
+    "events": 96439,
+    "pays": 19041,
+    "duplicates": 9557,
+    "cancelsThenPay": 6669,
+    "expiredRefusals": 7837,
+    "partialUnresolved": 55282,
+    "settledEarly": 708,
+    "completed": 876,
+    "denomPlans": 5989,
+    "expiredUnpaidAtEnd": 25706
+  },
+  "invalidAndTampered": {
+    "seed": 3235774466,
+    "numRuns": 5000,
+    "executions": 5000,
+    "ms": 552
+  },
+  "invalidCoverage": {
+    "badIndexChecked": 5000,
+    "tamperedChecked": 5000
+  },
+  "frozenPlan": {
+    "seed": 3235774467,
+    "numRuns": 5000,
+    "executions": 5000,
+    "ms": 1307
+  },
+  "mutation": {
+    "seed": 3235774468,
+    "numRuns": 5000,
+    "executions": 5000,
+    "ms": 1808
+  },
+  "mutantKills": {
+    "progress": {
+      "paidGross + 1": 5000,
+      "unpaidGross - 1": 5000,
+      "paid index also listed unpaid": 4504,
+      "counts net instead of gross": 4504,
+      "double counts duplicate observations": 3404,
+      "ignores paid set (nothing paid)": 4504,
+      "complete too early (last part ignored)": 3158,
+      "drops the last unpaid index": 3425,
+      "unpaid indexes descending": 2230
+    },
+    "plan": {
+      "fee+1": 5000,
+      "net-1": 5000,
+      "gross+1": 5000,
+      "slack-1": 5000,
+      "duplicate index": 5000
+    },
+    "planAttempts": {
+      "fee+1": 5000,
+      "net-1": 5000,
+      "gross+1": 5000,
+      "slack-1": 5000,
+      "duplicate index": 5000
+    },
+    "stalePreview": {
+      "fee+1": 5000,
+      "net-1": 5000,
+      "gross+1": 5000,
+      "gross-1": 5000
+    },
+    "sellerStatus": "4531/5000"
+  },
+  "totalMs": 10963
+}

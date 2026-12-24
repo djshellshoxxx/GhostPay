@@ -64,6 +64,16 @@ export interface VerifyOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+const MAX_CODE_HEX_LENGTH = 2 + 2 * 128 * 1024;
+const MAX_CHAIN_ID_BIGINT = 0xffffffffffffffffn;
+const ZKSYNC_CHAIN_IDS = new Set([324, 300]);
+
+const abortSignalAbortedDesc = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted');
+const abortSignalAbortedGetter: ((this: unknown) => unknown) | undefined =
+  abortSignalAbortedDesc !== undefined && Object.hasOwn(abortSignalAbortedDesc, 'get') && typeof Reflect.get(abortSignalAbortedDesc, 'get') === 'function'
+    ? (Reflect.get(abortSignalAbortedDesc, 'get') as (this: unknown) => unknown)
+    : undefined;
 
 class Stop extends Error {
   public constructor(public readonly result: 'rpc_error' | 'aborted', public readonly note: string) {
@@ -71,17 +81,48 @@ class Stop extends Error {
   }
 }
 
-function checkHash(name: string, h: string | undefined): string | undefined {
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function readOwn(target: object, key: PropertyKey): unknown {
+  const desc = Object.getOwnPropertyDescriptor(target, key);
+  if (desc === undefined) return undefined;
+  if (Object.hasOwn(desc, 'get')) {
+    const getter: unknown = Reflect.get(desc, 'get');
+    return typeof getter === 'function' ? Reflect.apply(getter, target, []) : undefined;
+  }
+  return Object.hasOwn(desc, 'value') ? desc.value : undefined;
+}
+
+function isAbortSignal(v: unknown): v is AbortSignal {
+  if (typeof v !== 'object' || v === null || abortSignalAbortedGetter === undefined) return false;
+  try {
+    return typeof abortSignalAbortedGetter.call(v) === 'boolean';
+  } catch {
+    return false;
+  }
+}
+
+function checkHash(name: string, h: unknown): string | undefined {
   if (h === undefined) return undefined;
-  if (!isHexBytes(h) || h.length !== 66) throw new RangeError(`${name} must be 32-byte hex`);
+  if (typeof h !== 'string' || h.length !== 66 || !isHexBytes(h)) {
+    throw new RangeError(`${name} must be 32-byte hex`);
+  }
   return h.toLowerCase();
 }
 
+function isValidObservedChainId(id: unknown): id is number | bigint {
+  if (typeof id === 'bigint') return id > 0n && id <= MAX_CHAIN_ID_BIGINT;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+}
+
 async function guarded<T>(call: (o: RpcCallOptions) => Promise<T>, ms: number, user: AbortSignal | undefined, what: string): Promise<T> {
-  const byUser = (): boolean => user?.aborted === true;
+  const byUser = (): boolean => user !== undefined && abortSignalAbortedGetter?.call(user) === true;
   if (byUser()) throw new Stop('aborted', 'aborted by caller');
-  const timeout = AbortSignal.timeout(ms);
-  const signal = user === undefined ? timeout : AbortSignal.any([user, timeout]);
+  const timeoutAc = new AbortController();
+  const timer = setTimeout(() => { timeoutAc.abort(); }, ms);
+  const signal = user === undefined ? timeoutAc.signal : AbortSignal.any([user, timeoutAc.signal]);
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
     onAbort = (): void => reject(byUser() ? new Stop('aborted', 'aborted by caller') : new Stop('rpc_error', `${what}: timeout`));
@@ -94,13 +135,24 @@ async function guarded<T>(call: (o: RpcCallOptions) => Promise<T>, ms: number, u
     if (byUser()) throw new Stop('aborted', 'aborted by caller');
     throw new Stop('rpc_error', `${what}: request failed`);
   } finally {
+    clearTimeout(timer);
     if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
   }
 }
 
-async function readCode(rpc: ChainRpc, address: string, ms: number, user: AbortSignal | undefined, what: string, expected: string | undefined): Promise<CodeStatus> {
-  const code = await guarded((o) => rpc.getCode(address, o), ms, user, what);
-  if (!isHexBytes(code)) throw new Stop('rpc_error', `${what}: malformed eth_getCode response`);
+async function readCode(
+  getCode: (address: string, opts?: RpcCallOptions) => Promise<string>,
+  rpc: ChainRpc,
+  address: string,
+  ms: number,
+  user: AbortSignal | undefined,
+  what: string,
+  expected: string | undefined,
+): Promise<CodeStatus> {
+  const code = await guarded((o) => getCode.call(rpc, address, o), ms, user, what);
+  if (!isHexBytes(code) || code.length > MAX_CODE_HEX_LENGTH) {
+    throw new Stop('rpc_error', `${what}: malformed eth_getCode response`);
+  }
   if (code === '0x') return { address, present: false, runtimeCodeHash: null, matchesReference: null };
   const hash = keccakHex(code);
   return { address, present: true, runtimeCodeHash: hash, matchesReference: expected === undefined ? null : hash === expected };
@@ -117,33 +169,62 @@ async function readCode(rpc: ChainRpc, address: string, ms: number, user: AbortS
  * @param rpc Injected read-only RPC.
  * @param opts Options.
  * @returns The report (never throws for network-side failures).
- * @throws {RangeError} When an expected hash option is malformed (caller bug).
+ * @throws {TypeError} When `manifest` or `opts` is not an object, or `opts.signal` is not an `AbortSignal`.
+ * @throws {RangeError} When `manifest.chainId`, `timeoutMs`, or an expected hash option is malformed (caller bug).
  */
 export async function verifyChain(manifest: ExtraChainEntry, rpc: ChainRpc, opts: VerifyOptions = {}): Promise<VerifyReport> {
-  const expAnn = checkHash('expectedAnnouncerCodeHash', opts.expectedAnnouncerCodeHash);
-  const expDep = checkHash('expectedDeployerCodeHash', opts.expectedDeployerCodeHash);
-  const ms = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  if (!Number.isFinite(ms) || ms <= 0) throw new RangeError('timeoutMs must be positive');
+  if (!isPlainObject(manifest)) throw new TypeError('manifest must be an object');
+  if (!isPlainObject(opts)) throw new TypeError('opts must be an object');
+  const expAnn = checkHash('expectedAnnouncerCodeHash', readOwn(opts, 'expectedAnnouncerCodeHash'));
+  const expDep = checkHash('expectedDeployerCodeHash', readOwn(opts, 'expectedDeployerCodeHash'));
+  const rawTimeout = readOwn(opts, 'timeoutMs');
+  const ms = rawTimeout === undefined ? DEFAULT_TIMEOUT_MS : rawTimeout;
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0 || ms > MAX_TIMEOUT_MS) {
+    throw new RangeError('timeoutMs must be positive');
+  }
+  const rawSignal = readOwn(opts, 'signal');
+  if (rawSignal !== undefined && !isAbortSignal(rawSignal)) {
+    throw new TypeError('signal must be an AbortSignal');
+  }
+  const signal = rawSignal;
+  const chainId = readOwn(manifest, 'chainId');
+  if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId <= 0) {
+    throw new RangeError('manifest.chainId must be a positive safe integer');
+  }
+  const create2 = readOwn(manifest, 'create2');
+  const bytecodeModel = readOwn(manifest, 'bytecodeModel');
+  const expectedChainIdStr = String(chainId);
+
   const blank = (address: string): CodeStatus => ({ address, present: null, runtimeCodeHash: null, matchesReference: null });
   const report = (result: VerifyResult, observed: string | null, a: CodeStatus, d: CodeStatus, notes: string[]): VerifyReport => ({
-    chainId: manifest.chainId, result, observedChainId: observed, announcer: a, deployer: d, notes,
+    chainId, result, observedChainId: observed, announcer: a, deployer: d, notes,
   });
   let ann = blank(CANONICAL_ANNOUNCER);
   let dep = blank(ARACHNID_DEPLOYER);
 
-  if (manifest.create2 !== 'standard' || manifest.bytecodeModel !== 'evm') {
+  if (create2 !== 'standard' || bytecodeModel !== 'evm' || ZKSYNC_CHAIN_IDS.has(chainId)) {
     return report('unsupported_create2', null, ann, dep, ['standard CREATE2 / canonical announcer derivation does not apply to this chain']);
   }
   let observed: string | null = null;
   try {
-    const id = await guarded((o) => rpc.getChainId(o), ms, opts.signal, 'eth_chainId');
-    if (typeof id !== 'number' && typeof id !== 'bigint') throw new Stop('rpc_error', 'eth_chainId: malformed response');
+    if (typeof rpc !== 'object' || rpc === null) throw new Stop('rpc_error', 'eth_chainId: request failed');
+    const rawGetChainId: unknown = Reflect.get(rpc, 'getChainId');
+    const rawGetCode: unknown = Reflect.get(rpc, 'getCode');
+    if (typeof rawGetChainId !== 'function' || typeof rawGetCode !== 'function') {
+      throw new Stop('rpc_error', 'eth_chainId: request failed');
+    }
+    const getChainId = (o: RpcCallOptions): Promise<number | bigint> =>
+      Reflect.apply(rawGetChainId, rpc, [o]) as Promise<number | bigint>;
+    const getCode = (address: string, o?: RpcCallOptions): Promise<string> =>
+      Reflect.apply(rawGetCode, rpc, [address, o]) as Promise<string>;
+    const id = await guarded(getChainId, ms, signal, 'eth_chainId');
+    if (!isValidObservedChainId(id)) throw new Stop('rpc_error', 'eth_chainId: malformed response');
     observed = id.toString();
-    if (observed !== String(manifest.chainId)) {
+    if (observed !== expectedChainIdStr) {
       return report('chain_mismatch', observed, ann, dep, ['RPC reports a different chain id']);
     }
-    ann = await readCode(rpc, CANONICAL_ANNOUNCER, ms, opts.signal, 'announcer eth_getCode', expAnn);
-    dep = await readCode(rpc, ARACHNID_DEPLOYER, ms, opts.signal, 'deployer eth_getCode', expDep);
+    ann = await readCode(getCode, rpc, CANONICAL_ANNOUNCER, ms, signal, 'announcer eth_getCode', expAnn);
+    dep = await readCode(getCode, rpc, ARACHNID_DEPLOYER, ms, signal, 'deployer eth_getCode', expDep);
   } catch (e) {
     if (e instanceof Stop) return report(e.result, observed, ann, dep, [e.note]);
     throw e;

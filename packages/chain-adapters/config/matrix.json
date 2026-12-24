@@ -5,11 +5,11 @@
       "chainId": 11155111,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "ETH",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/ethereum/ethereum-org-website/blob/eab97dcf57d2c08d847155558eb36609ce9a57bc/public/content/developers/tutorials/creating-a-wagmi-ui-for-your-contract/index.md#L27",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -201,11 +201,11 @@
       "chainId": 84532,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "ETH",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/base/skills/blob/95b8ab284c80e0426ca264927f1abfc892c35b79/skills/build-on-base/references/network.md#L17-L20",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -397,11 +397,11 @@
       "chainId": 11155420,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "ETH",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/ethereum-optimism/optimism/blob/107f14f685e73365880828d383bc8918b7d004ce/docs/public-docs/op-mainnet/network-information/connecting-to-op.mdx#L36-L38",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -490,11 +490,11 @@
       "chainId": 421614,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "ETH",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/OffchainLabs/arbitrum-docs/blob/9e15adfaf04b5c98a2d9c94791f4007d0ac5c61f/content/docs/build-decentralized-apps/quickstart-solidity-remix.mdx#L761-L771",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -583,11 +583,11 @@
       "chainId": 80002,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "POL",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/0xPolygon/polygon-docs-old/blob/e6c8e042b4f632992b42f08252aa404862831940/docs/pos/reference/rpc-endpoints.md#L17-L20",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -676,11 +676,11 @@
       "chainId": 97,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "tBNB",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/bnb-chain/bnb-chain.github.io/blob/ac37776db2227f29d9118d729742aa85771a1272/docs/bnb-smart-chain/developers/wallet-configuration.md#L12-L15",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",
@@ -730,11 +730,11 @@
       "chainId": 43113,
       "enabled": true,
       "gasToken": {
-        "status": "unverified",
+        "status": "verified",
         "value": "AVAX",
-        "source": null,
-        "retrieved": null,
-        "reason": "Current configured symbol; primary-source verification is not recorded in this matrix."
+        "source": "https://github.com/ava-labs/builders-hub/blob/3b8732f476274703ff2afb6e7ad28b6cd9ce53be/content/docs/primary-network/index.mdx#L30-L34",
+        "retrieved": "2026-12-20",
+        "reason": null
       },
       "finalityDepth": {
         "status": "unverified",

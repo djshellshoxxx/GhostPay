@@ -1,0 +1,84 @@
+{
+  "format": "ghostpay-beta-ref-observation-delta/1",
+  "repo": "djshellshoxxx/GhostPay",
+  "first_capture": "snapshot.json",
+  "second_capture_utc": "2026-12-20T17:26Z",
+  "second_input_sha256": {
+    "advertised_branch_heads": "b443b7ae8ac020eefa020d65571c1c59f692da7fbaebe3bd75aa9a4955a5692a",
+    "open_pull_requests": "4db878f61ff0837efc81260f59fc996126bb7f944e7497df2bd54f56681f91ac"
+  },
+  "main": "d428dffc57472149bf64bfced016965a972e3b7a",
+  "before_counts": {
+    "remote_branches": 1186,
+    "unique_branch_heads": 1143,
+    "owner_frozen_branches": 34,
+    "open_pull_requests": 262,
+    "draft_pull_requests": 206
+  },
+  "after_counts": {
+    "remote_branches": 1187,
+    "unique_branch_heads": 1144,
+    "owner_frozen_branches": 34,
+    "open_pull_requests": 263,
+    "draft_pull_requests": 206
+  },
+  "branches": [
+    {
+      "ref": "refs/heads/audit/mythril-disposition-gate-20261202",
+      "change": "updated",
+      "before": "50bf7897001df58f456fa145140c1cb532f8ea70",
+      "after": "aeb5c51e3ff0a8719042387d5cef74ca10962130",
+      "source_basis": "Corrects Forge-evidence diagnostic wording and records the associated claim; the donor remains subject to protected review."
+    },
+    {
+      "ref": "refs/heads/ledger/gp-consolidation-final-20261210",
+      "change": "updated",
+      "before": "6ca1ced2ba899602595dfbd91d8cf4d2433e927e",
+      "after": "57a6464e0c3295f13cdb229c995449a262f0280e",
+      "source_basis": "Adds a consolidation checkpoint about #1034, #819 and the independent owner-integration steps. The changed path is documentation."
+    },
+    {
+      "ref": "refs/heads/review/protect-mythril-20261220",
+      "change": "added",
+      "before": null,
+      "after": "108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c",
+      "source_basis": "Adds release and workflow ownership routing and its claim. Repository review protection still depends on the separate owner action."
+    }
+  ],
+  "open_pull_requests": [
+    {
+      "pull_request": 819,
+      "change": "updated",
+      "before": {
+        "head": "50bf7897001df58f456fa145140c1cb532f8ea70",
+        "head_branch": "audit/mythril-disposition-gate-20261202",
+        "base_branch": "main",
+        "draft": false,
+        "title": "audit: owner-approvable Mythril disposition gate (stays red until owner approval) + decision packet"
+      },
+      "after": {
+        "head": "aeb5c51e3ff0a8719042387d5cef74ca10962130",
+        "head_branch": "audit/mythril-disposition-gate-20261202",
+        "base_branch": "main",
+        "draft": false,
+        "title": "Enforce owner-approved Mythril dispositions with source and test evidence"
+      },
+      "disposition": "blocked",
+      "basis": "Refresh to the same protected-review donor with a new title. Keep the original report, advisory checksum and owner acceptance separate from this source delta."
+    },
+    {
+      "pull_request": 1034,
+      "change": "added",
+      "before": null,
+      "after": {
+        "head": "108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c",
+        "head_branch": "review/protect-mythril-20261220",
+        "base_branch": "main",
+        "draft": false,
+        "title": "Require owner routing for workflow, release and Mythril gate changes"
+      },
+      "disposition": "blocked",
+      "basis": "Scoped CODEOWNERS successor to #1002 with a separate active-work claim. Effective protected review needs the mapping on main and enabled repository protection."
+    }
+  ]
+}

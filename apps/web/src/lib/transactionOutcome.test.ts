@@ -177,4 +177,13 @@ describe('transaction outcomes retain meaning and exact references across locale
     expect(displayMessage(approvedPaymentOutcome(undefined, true, HASH).message, tr.t)).toContain('payment was not confirmed');
     expect(displayMessage(approvedPaymentOutcome(undefined, true, HASH).message, tr.t)).not.toContain('DRAFT');
   });
+
+  it('retains partial-allowance detail inside approvedPaymentOutcome when no payment reached the wallet (M10 Bug 2)', () => {
+    const partial = new UserFacingError({ key: 'pay.approval.partial', values: { granted: '0.000002', symbol: 'USDC' } });
+    const notSent = approvedPaymentOutcome(partial, false, HASH);
+    expect(displayMessage(notSent.message)).toContain('Approval was confirmed, but no payment was sent');
+    expect(displayMessage(notSent.message)).toContain('remaining allowance is 0.000002 USDC');
+    const unknown = approvedPaymentOutcome(partial, true, HASH);
+    expect(displayMessage(unknown.message)).toContain('Check your wallet and the recorded transaction outcome');
+  });
 });

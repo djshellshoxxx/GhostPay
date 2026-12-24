@@ -49,7 +49,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/');
-  vi.spyOn(keyVault, 'authorizeKeyExport').mockResolvedValue(undefined);
+  vi.spyOn(keyVault, 'authorizeKeyExport');
   vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
 });
 
@@ -103,10 +103,24 @@ async function prepareUnlock(): Promise<void> {
 }
 
 describe('SellerKeys operation supersession', () => {
+  it('drops the keystore if a new vault requires authorization before download', async () => {
+    const gate = deferred<string>();
+    const encrypt = vi.spyOn(session, 'exportKeystore').mockImplementation(() => gate.promise);
+    const { user } = await open();
+    prepareExport();
+    await user.click(button(EXPORT));
+    await waitFor(() => { expect(encrypt).toHaveBeenCalledOnce(); });
+    act(() => { session.armSessionVault('new-record', session.captureSessionGuard()); });
+    await settle(gate, 'resolve', SYNTHETIC);
+    expect(common.downloadText).not.toHaveBeenCalled();
+    expect(session.getSessionBackup()).toMatchObject({ verified: false, backedUp: false, vaultStepUp: true });
+    expect(button(EXPORT).disabled).toBe(false);
+  });
+
   it('does not start encryption after a superseded export authorization resolves', async () => {
     const authorizationGate = deferred();
     const verifyGate = deferred();
-    vi.mocked(keyVault.authorizeKeyExport).mockImplementation(async () => { await authorizationGate.promise; return undefined; });
+    vi.mocked(keyVault.authorizeKeyExport).mockImplementation(async () => { await authorizationGate.promise; return () => undefined; });
     const encrypt = vi.spyOn(session, 'exportKeystore').mockResolvedValue(SYNTHETIC);
     const verify = vi.spyOn(session, 'verifyDownloadedBackup').mockImplementation(() => verifyGate.promise);
     const { user } = await open();
@@ -428,6 +442,30 @@ describe('SellerKeys durable vault write ownership', () => {
       expect(button(DELETE).disabled).toBe(false);
     } finally {
       await act(async () => { deleteGate.resolve(); verifyGate.resolve(); await Promise.resolve(); });
+    }
+  });
+
+  it('cannot wipe the loaded keys using an earlier vault read while deletion is pending', async () => {
+    await savedVault();
+    const read = deferred<boolean>();
+    vi.mocked(keyVault.loadedKeysRecoverable).mockImplementation(() => read.promise);
+    const deletion = deferred();
+    const remove = vi.spyOn(keyVault, 'deleteEncryptedVault').mockImplementation(() => deletion.promise);
+    const { user } = await open();
+    const loaded = session.getSessionPublic();
+    try {
+      await user.click(button('Wipe keys from memory'));
+      await waitFor(() => { expect(keyVault.loadedKeysRecoverable).toHaveBeenCalledOnce(); });
+      await user.click(button(DELETE));
+      await confirmSoleCopyDelete(user);
+      await waitFor(() => { expect(remove).toHaveBeenCalledOnce(); });
+      await settle(read, 'resolve', true);
+      expect(session.getSessionPublic()).toBe(loaded);
+      expect(button('Wipe keys from memory').disabled).toBe(true);
+      await settle(deletion, 'resolve', undefined);
+      expect(button('Wipe keys from memory').disabled).toBe(false);
+    } finally {
+      await act(async () => { read.resolve(true); deletion.resolve(); await Promise.resolve(); });
     }
   });
 

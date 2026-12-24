@@ -1,5 +1,5 @@
 import { isAddress } from 'viem';
-import { ReviewRefusedError, require_ } from './errors.js';
+import { ReviewRefusedError, TxReviewError, require_ } from './errors.js';
 import type {
   Address,
   DirectSweepIntent,
@@ -13,6 +13,8 @@ import type {
 } from './types.js';
 
 const BPS = 10_000n;
+const MAX_UINT256 = (1n << 256n) - 1n;
+const ZERO = '0x0000000000000000000000000000000000000000';
 
 /** Fields compared with `expected`, per kind (every one has its own reason code). */
 const FIELD_REASON: Readonly<Record<string, MismatchCode>> = {
@@ -50,23 +52,111 @@ const KIND_FIELDS: Readonly<Record<Intent['kind'], readonly string[]>> = {
   permit_sig: ['chainId', 'token', 'owner', 'spender', 'value', 'nonce', 'deadline'],
 };
 
-function same(a: unknown, b: unknown): boolean {
-  return typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : a === b;
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-const eq = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+function isObjSafe(v: unknown): v is Record<string, unknown> {
+  try {
+    return isObj(v);
+  } catch {
+    return false;
+  }
+}
 
-function validatePolicy(p: ReviewPolicy): void {
-  const addrOk = (a: string): boolean => typeof a === 'string' && isAddress(a, { strict: false });
-  const c = p.contracts;
-  require_(addrOk(c.router) && addrOk(c.sweepRelayer) && addrOk(c.announcer) && addrOk(p.feeRecipient), 'INVALID_POLICY', 'contract addresses');
-  require_(typeof p.feeCaps.maxFeePerGasWei === 'bigint' && p.feeCaps.maxFeePerGasWei > 0n, 'INVALID_POLICY', 'maxFeePerGasWei');
-  require_(typeof p.feeCaps.maxGasLimit === 'bigint' && p.feeCaps.maxGasLimit > 0n, 'INVALID_POLICY', 'maxGasLimit');
-  require_(Number.isInteger(p.feeCaps.maxFeeShareBps) && p.feeCaps.maxFeeShareBps >= 0 && p.feeCaps.maxFeeShareBps <= 10_000, 'INVALID_POLICY', 'maxFeeShareBps');
-  require_(Number.isInteger(p.maxDeadlineSeconds) && p.maxDeadlineSeconds > 0, 'INVALID_POLICY', 'maxDeadlineSeconds');
+function same(a: Record<string, unknown>, e: Record<string, unknown>, f: string): boolean {
+  if (!Object.hasOwn(a, f) || !Object.hasOwn(e, f)) return false;
+  const av = a[f];
+  const ev = e[f];
+  if (av === undefined || ev === undefined) return false;
+  return typeof av === 'string' && typeof ev === 'string' ? av.toLowerCase() === ev.toLowerCase() : av === ev;
+}
+
+const eq = (a: unknown, b: unknown): boolean =>
+  typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+
+function snapshotPolicy(p: ReviewPolicy): ReviewPolicy {
+  require_(isObjSafe(p), 'INVALID_POLICY', 'policy');
+  const addrOk = (a: unknown): a is Address =>
+    typeof a === 'string' && isAddress(a, { strict: false }) && a.toLowerCase() !== ZERO;
+  try {
+    const cRaw = p.contracts;
+    const fcRaw = p.feeCaps;
+    const rawRecipient = p.feeRecipient;
+    const maxDeadlineSeconds = p.maxDeadlineSeconds;
+    const rawTokens = p.tokens;
+    require_(isObj(cRaw), 'INVALID_POLICY', 'contracts');
+    const router = cRaw.router;
+    const sweepRelayer = cRaw.sweepRelayer;
+    const announcer = cRaw.announcer;
+    require_(addrOk(router) && addrOk(sweepRelayer) && addrOk(announcer) && addrOk(rawRecipient), 'INVALID_POLICY', 'contract addresses');
+    require_(isObj(fcRaw), 'INVALID_POLICY', 'feeCaps');
+    const maxFeePerGasWei = fcRaw.maxFeePerGasWei;
+    const maxGasLimit = fcRaw.maxGasLimit;
+    const maxFeeShareBps = fcRaw.maxFeeShareBps;
+    require_(typeof maxFeePerGasWei === 'bigint' && maxFeePerGasWei > 0n, 'INVALID_POLICY', 'maxFeePerGasWei');
+    require_(typeof maxGasLimit === 'bigint' && maxGasLimit > 0n, 'INVALID_POLICY', 'maxGasLimit');
+    require_(Number.isSafeInteger(maxFeeShareBps) && maxFeeShareBps >= 0 && maxFeeShareBps <= 10_000, 'INVALID_POLICY', 'maxFeeShareBps');
+    require_(Number.isSafeInteger(maxDeadlineSeconds) && maxDeadlineSeconds > 0, 'INVALID_POLICY', 'maxDeadlineSeconds');
+    require_(rawTokens instanceof Map, 'INVALID_POLICY', 'tokens');
+    const tokens = new Map<number, ReadonlySet<string>>();
+    for (const [chainId, set] of rawTokens.entries()) {
+      require_(Number.isSafeInteger(chainId) && chainId >= 1, 'INVALID_POLICY', 'tokens');
+      require_(set instanceof Set, 'INVALID_POLICY', 'tokens');
+      const copy = new Set<string>();
+      for (const t of set) {
+        require_(addrOk(t), 'INVALID_POLICY', 'tokens');
+        copy.add(t);
+      }
+      tokens.set(chainId, copy);
+    }
+    return {
+      tokens,
+      contracts: { router, sweepRelayer, announcer },
+      feeCaps: { maxFeePerGasWei, maxGasLimit, maxFeeShareBps },
+      feeRecipient: rawRecipient,
+      maxDeadlineSeconds,
+    };
+  } catch (e) {
+    if (e instanceof TxReviewError) throw e;
+    throw new TxReviewError('INVALID_POLICY', 'policy');
+  }
+}
+
+function snapshotContext(ctx: ReviewContext): ReviewContext {
+  if (!isObjSafe(ctx)) throw new TxReviewError('INVALID_INPUT', 'context');
+  let paymentGross: unknown;
+  try {
+    paymentGross = ctx.paymentGross;
+  } catch {
+    throw new TxReviewError('INVALID_INPUT', 'paymentGross');
+  }
+  if (paymentGross === undefined) return {};
+  if (typeof paymentGross !== 'bigint' || paymentGross < 0n || paymentGross > MAX_UINT256) {
+    throw new TxReviewError('INVALID_INPUT', 'paymentGross');
+  }
+  return { paymentGross };
+}
+
+function snapshotFields(src: unknown, label: string, fields: readonly string[]): Record<string, unknown> {
+  if (!isObjSafe(src)) throw new TxReviewError('INVALID_INPUT', label);
+  const out: Record<string, unknown> = {};
+  try {
+    for (const f of fields) {
+      if (Object.hasOwn(src, f)) out[f] = src[f];
+    }
+  } catch {
+    throw new TxReviewError('INVALID_INPUT', label);
+  }
+  return out;
+}
+
+function isUint256(v: unknown): v is bigint {
+  return typeof v === 'bigint' && v >= 0n && v <= MAX_UINT256;
 }
 
 function tokenListed(policy: ReviewPolicy, chainId: number, token: string): boolean {
+  if (typeof token !== 'string') return false;
   const set = policy.tokens.get(chainId);
   if (set === undefined) return false;
   for (const t of set) if (eq(t, token)) return true;
@@ -74,16 +164,19 @@ function tokenListed(policy: ReviewPolicy, chainId: number, token: string): bool
 }
 
 function deadlineReasons(deadline: bigint, now: number, policy: ReviewPolicy, out: ReasonCode[]): void {
+  require_(isUint256(deadline), 'INVALID_INPUT', 'deadline');
   if (deadline <= BigInt(now)) out.push('DEADLINE_EXPIRED');
   else if (deadline > BigInt(now) + BigInt(policy.maxDeadlineSeconds)) out.push('DEADLINE_BEYOND_POLICY');
 }
 
 function shareExceeded(fee: bigint, base: bigint, policy: ReviewPolicy): boolean {
+  require_(typeof fee === 'bigint' && fee >= 0n && isUint256(base), 'INVALID_INPUT', 'fee');
   return fee * BPS > base * BigInt(policy.feeCaps.maxFeeShareBps);
 }
 
 function policyReasons(i: Intent, policy: ReviewPolicy, now: number, ctx: ReviewContext): ReasonCode[] {
   const out: ReasonCode[] = [];
+  require_(Number.isSafeInteger(i.chainId) && i.chainId >= 1, 'INVALID_INPUT', 'chainId');
   const { router, sweepRelayer } = policy.contracts;
   const listed = (token: Address | 'native'): boolean => token === 'native' || tokenListed(policy, i.chainId, token);
   switch (i.kind) {
@@ -91,11 +184,13 @@ function policyReasons(i: Intent, policy: ReviewPolicy, now: number, ctx: Review
       if (!eq(i.router, router)) out.push('UNKNOWN_TO');
       if (!listed(i.token)) out.push('TOKEN_NOT_ALLOWLISTED');
       deadlineReasons(i.deadline, now, policy, out);
+      require_(isUint256(i.fee), 'INVALID_INPUT', 'fee');
       if (shareExceeded(i.fee, i.gross, policy)) out.push('FEE_SHARE_ABOVE_CAP');
       break;
     case 'erc20_approve':
       if (!listed(i.token)) out.push('TOKEN_NOT_ALLOWLISTED');
       if (!eq(i.spender, router)) out.push('SPENDER_NOT_ROUTER');
+      require_(isUint256(i.amount), 'INVALID_INPUT', 'amount');
       if (ctx.paymentGross === undefined) out.push('APPROVE_WITHOUT_PAYMENT');
       else if (i.amount > ctx.paymentGross) out.push('APPROVE_EXCEEDS_GROSS');
       break;
@@ -108,12 +203,15 @@ function policyReasons(i: Intent, policy: ReviewPolicy, now: number, ctx: Review
       if (!listed(i.token)) out.push('TOKEN_NOT_ALLOWLISTED');
       if (!eq(i.feeTo, policy.feeRecipient)) out.push('FEE_RECIPIENT_MISMATCH');
       deadlineReasons(i.deadline, now, policy, out);
+      require_(isUint256(i.fee), 'INVALID_INPUT', 'fee');
       if (shareExceeded(i.fee, i.amount, policy)) out.push('FEE_SHARE_ABOVE_CAP');
       destinationReasons(i.destination, i.token, i.chainId, policy, out);
       break;
     case 'permit_sig':
       if (!listed(i.token)) out.push('TOKEN_NOT_ALLOWLISTED');
       if (!eq(i.spender, router) && !eq(i.spender, sweepRelayer)) out.push('SPENDER_NOT_MANIFEST');
+      require_(isUint256(i.value), 'INVALID_INPUT', 'value');
+      if (ctx.paymentGross !== undefined && i.value > ctx.paymentGross) out.push('APPROVE_EXCEEDS_GROSS');
       deadlineReasons(i.deadline, now, policy, out);
       break;
   }
@@ -129,6 +227,7 @@ function destinationReasons(to: Address, token: Address | 'native', chainId: num
 }
 
 function directSweepReasons(i: DirectSweepIntent, policy: ReviewPolicy, tokenOk: boolean, out: ReasonCode[]): void {
+  require_(isUint256(i.maxFeePerGas) && isUint256(i.gasLimit) && isUint256(i.amount), 'INVALID_INPUT', 'directSweep');
   if (!tokenOk) out.push('TOKEN_NOT_ALLOWLISTED');
   if (i.maxFeePerGas > policy.feeCaps.maxFeePerGasWei) out.push('FEE_PER_GAS_ABOVE_CAP');
   if (i.gasLimit > policy.feeCaps.maxGasLimit) out.push('GAS_LIMIT_ABOVE_CAP');
@@ -165,17 +264,43 @@ export function review(
   now: number,
   ctx: ReviewContext = {},
 ): ReviewResult {
-  validatePolicy(policy);
+  const safePolicy = snapshotPolicy(policy);
   require_(Number.isSafeInteger(now) && now >= 0, 'INVALID_INPUT', 'now');
-  if (intent.kind === 'unknown') return { ok: false, reasons: [intent.reason] };
-  const reasons = new Set<ReasonCode>(policyReasons(intent, policy, now, ctx));
-  if (intent.kind !== expected.kind) {
+  const safeCtx = snapshotContext(ctx);
+  require_(isObjSafe(intent), 'INVALID_INPUT', 'intent');
+  require_(isObjSafe(expected), 'INVALID_INPUT', 'expected');
+  let intentKind: unknown;
+  let expectedKind: unknown;
+  try {
+    intentKind = intent.kind;
+    expectedKind = expected.kind;
+  } catch {
+    throw new TxReviewError('INVALID_INPUT', 'kind');
+  }
+  if (intentKind === 'unknown') {
+    let reason: unknown;
+    try {
+      reason = (intent as UnknownIntent).reason;
+    } catch {
+      throw new TxReviewError('INVALID_INPUT', 'reason');
+    }
+    require_(typeof reason === 'string', 'INVALID_INPUT', 'reason');
+    return { ok: false, reasons: [reason as ReasonCode] };
+  }
+  require_(typeof intentKind === 'string' && Object.hasOwn(KIND_FIELDS, intentKind), 'INVALID_INPUT', 'intent');
+  require_(typeof expectedKind === 'string' && Object.hasOwn(KIND_FIELDS, expectedKind), 'INVALID_INPUT', 'expected');
+  const kind = intentKind as Intent['kind'];
+  const fields = KIND_FIELDS[kind];
+  const a = snapshotFields(intent, 'intent', fields);
+  a['kind'] = kind;
+  const safeIntent = a as unknown as Intent;
+  const reasons = new Set<ReasonCode>(policyReasons(safeIntent, safePolicy, now, safeCtx));
+  if (kind !== expectedKind) {
     reasons.add('MISMATCH_KIND');
   } else {
-    const a = intent as unknown as Record<string, unknown>;
-    const e = expected as unknown as Record<string, unknown>;
-    for (const f of KIND_FIELDS[intent.kind]) {
-      if (!same(a[f], e[f])) reasons.add(FIELD_REASON[f] as MismatchCode);
+    const e = snapshotFields(expected, 'expected', fields);
+    for (const f of fields) {
+      if (!same(a, e, f)) reasons.add(FIELD_REASON[f] as MismatchCode);
     }
   }
   return reasons.size === 0 ? { ok: true } : { ok: false, reasons: [...reasons] };

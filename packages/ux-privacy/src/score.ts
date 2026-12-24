@@ -98,6 +98,27 @@ export const PRIVACY_LIMITS: readonly string[] = Object.freeze([
   'Analysis techniques improve over time; past activity cannot be made private retroactively.',
 ]);
 
+/** @internal Plain objects only (including null-prototype), excluding arrays, built-ins, and revoked proxies. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  try {
+    if (Array.isArray(value)) return false;
+    const proto: unknown = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+  } catch {
+    return false;
+  }
+}
+
+/** @internal Reads an own property once, failing closed with UxPrivacyError on throwing getters or revoked proxies. */
+function readField(obj: Record<string, unknown>, field: string): unknown {
+  try {
+    return Object.hasOwn(obj, field) ? obj[field] : undefined;
+  } catch {
+    return fail(field);
+  }
+}
+
 /** @internal Integer in [0, max] or throws. */
 function count(value: unknown, field: string, max = MAX_COUNT): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > max)
@@ -105,24 +126,30 @@ function count(value: unknown, field: string, max = MAX_COUNT): number {
   return value;
 }
 
-/** @internal Strict validation of untrusted facts. */
+/** @internal Strict validation of untrusted facts (single-read snapshot). */
 function validate(f: PrivacyFacts): PrivacyFacts {
-  if (typeof f !== 'object' || f === null) return fail('facts');
-  const gas: unknown = f.gasFunding;
+  if (!isPlainObject(f)) return fail('facts');
+  const gas = readField(f, 'gasFunding');
   if (gas !== 'unlinked' && gas !== 'linked' && gas !== 'unknown') return fail('gasFunding');
-  if (typeof f.inOutAmountEqual !== 'boolean') return fail('inOutAmountEqual');
-  if (typeof f.relayerUsed !== 'boolean') return fail('relayerUsed');
+  const inOutAmountEqual = readField(f, 'inOutAmountEqual');
+  if (typeof inOutAmountEqual !== 'boolean') return fail('inOutAmountEqual');
+  const relayerUsed = readField(f, 'relayerUsed');
+  if (typeof relayerUsed !== 'boolean') return fail('relayerUsed');
+  const addressReuseCount = count(readField(f, 'addressReuseCount'), 'addressReuseCount');
+  const amountMatchCount = count(readField(f, 'amountMatchCount'), 'amountMatchCount');
+  const rawSeconds = readField(f, 'secondsBetweenInAndOut');
+  const secondsBetweenInAndOut =
+    rawSeconds === null ? null : count(rawSeconds, 'secondsBetweenInAndOut', MAX_SECONDS);
+  const rawCrowd = readField(f, 'anonymitySetSize');
+  const anonymitySetSize = rawCrowd === null ? null : count(rawCrowd, 'anonymitySetSize');
   return {
-    addressReuseCount: count(f.addressReuseCount, 'addressReuseCount'),
-    amountMatchCount: count(f.amountMatchCount, 'amountMatchCount'),
-    inOutAmountEqual: f.inOutAmountEqual,
-    secondsBetweenInAndOut:
-      f.secondsBetweenInAndOut === null
-        ? null
-        : count(f.secondsBetweenInAndOut, 'secondsBetweenInAndOut', MAX_SECONDS),
+    addressReuseCount,
+    amountMatchCount,
+    inOutAmountEqual,
+    secondsBetweenInAndOut,
     gasFunding: gas,
-    relayerUsed: f.relayerUsed,
-    anonymitySetSize: f.anonymitySetSize === null ? null : count(f.anonymitySetSize, 'anonymitySetSize'),
+    relayerUsed,
+    anonymitySetSize,
   };
 }
 

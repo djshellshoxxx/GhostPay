@@ -38,13 +38,30 @@ Recoverability is a separate decision:
 
 | Key custody at the check | Result |
 | --- | --- |
-| Verified external copy, or the matching encrypted browser vault is still readable | Dispose the in-memory seller keys and display the existing idle-wipe notice. Use normal import or vault unlock to continue. |
+| Verified external copy (imported keys, or a downloaded keystore verified against them) | Dispose the in-memory seller keys and display the existing idle-wipe notice. Use normal import or vault unlock to continue. |
 | Imported spending/viewing keys with a newly generated, unbacked-up invoice signer | Keep the three keys suspended for encrypted backup. The imported hex recovers the payment keys, but only this session can still export the original invoice signer. Restore from the encrypted backup to use that signer again. |
-| No verified surviving copy, a missing vault, or a vault whose presence cannot be confirmed | Retain the seller keys in memory for encrypted backup and verification only. Display the locked recovery state. Normal protected operations remain disabled. |
+| No verified copy outside this browser profile, including keys whose only copy is the encrypted browser vault (browser storage can disappear, for example on Tor Browser's New Identity) | Retain the seller keys in memory for encrypted backup and verification only. Display the locked recovery state. Normal protected operations remain disabled. |
 
 An unverified download is not proof that a usable file reached disk. An unreadable
 vault is not proof that a recoverable copy exists. A delayed custody answer is ignored
 if the wallet changed or the responsible shell effect was disposed meanwhile.
+
+## Browser storage report in the backup checklist
+
+Under **Seller keys**, the backup checklist ends with a **Browser storage (not a backup)** block. When the
+page loads it only reads what the browser says about its storage for this site: whether the browser reports the
+storage as persistent (`navigator.storage.persisted()`) and, roughly, how much of the allowed space is in use
+(`navigator.storage.estimate()`). It reports one of four things: persistent, not persistent, little space left, or not
+reported when the browser has no such feature, refuses access to it or does not answer. That can happen with browser
+settings that limit site storage; the block then says so quietly and nothing else on the page changes. Nothing is sent
+anywhere and the block never changes a checklist item.
+
+The block has one optional button, **Ask this browser to keep storage for this site**. Only pressing it calls
+`navigator.storage.persist()`; the page never asks on load, on focus or on a timer. The browser decides: Firefox asks
+you, while Chromium-based browsers and Safari decide from how you use the site and may refuse without a prompt. Even
+when it agrees, the data is not a backup. Clearing site data, resetting or switching the browser profile, or a Tor
+Browser New Identity still removes it. Only a verified copy outside the browser (the keystore file or the tag archive)
+survives that.
 
 ## Recovering a retained sole copy
 
