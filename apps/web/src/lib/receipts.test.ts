@@ -43,6 +43,10 @@ describe('seller-signed receipts', () => {
     expect(() => parseVerifiedReceipt(' '.repeat(65_537))).toThrow(/64 KiB/);
   });
 
+  it('reports a file that is not JSON as a malformed receipt', () => {
+    expect(() => parseVerifiedReceipt('hello')).toThrow(/^Receipt is malformed or its signature is invalid\.$/);
+  });
+
   it('uses the native asset marker and requires lowercase canonical addresses', () => {
     const receipt = signReceipt({ ...fields, asset: 'native' }, KEY);
     expect(verifyReceipt(receipt)).toBe(true);

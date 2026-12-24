@@ -207,7 +207,10 @@ export function parseVerifiedReceipt(text: string): SignedReceipt {
   if (text.length > MAX_RECEIPT_JSON_BYTES || new TextEncoder().encode(text).byteLength > MAX_RECEIPT_JSON_BYTES) {
     throw new SignedReceiptError('FILE_LARGE');
   }
-  const parsed = parseStrictJson(text);
+  let parsed: unknown;
+  // The parser's own error describes an invoice link, so it must not reach receipt callers.
+  try { parsed = parseStrictJson(text); }
+  catch { throw new SignedReceiptError('MALFORMED'); }
   const receipt = verifiedReceipt(parsed);
   if (receipt === undefined) throw new SignedReceiptError('MALFORMED');
   return receipt;
