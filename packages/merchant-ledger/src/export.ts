@@ -175,26 +175,33 @@ export function exportJson(invoices: readonly ExportInvoice[], options: ExportOp
   return JSON.stringify(out, null, 2) + '\n';
 }
 
+const MAX_EXPORT_CHARS = 16 * 1024 * 1024;
+const countChars = (total: number, parts: readonly string[]): number => {
+  let next = total;
+  for (const part of parts) next += part.length + 1;
+  if (next > MAX_EXPORT_CHARS) throw new LedgerError('output-too-large');
+  return next;
+};
+
 /** Xero-style sales-invoice import CSV: one row per line item. */
 export function exportXeroCsv(invoices: readonly ExportInvoice[], options: ExportOptions = {}): string {
   const sales = options.salesAccount ?? '200';
   const rows: string[][] = [
     ['*ContactName', '*InvoiceNumber', '*InvoiceDate', '*DueDate', 'Description', '*Quantity', '*UnitAmount', '*AccountCode', '*TaxType', 'Currency'],
   ];
-  for (const t of resolveAll(invoices, options))
-    for (const l of t.lines)
-      rows.push([
-        textCell(t.customer),
-        textCell(t.id),
-        t.date,
-        t.dueDate,
-        textCell(l.description),
-        l.quantity.toString(),
-        fmt(t, l.unitMinor),
-        textCell(sales),
-        t.taxRateBps === 0 ? 'Tax Exempt' : `Tax ${formatMinor(BigInt(t.taxRateBps), 2)}%`,
-        textCell(t.currency),
-      ]);
+  let chars = 0;
+  for (const t of resolveAll(invoices, options)) {
+    const customer = textCell(t.customer);
+    const id = textCell(t.id);
+    const salesCell = textCell(sales);
+    const taxType = t.taxRateBps === 0 ? 'Tax Exempt' : `Tax ${formatMinor(BigInt(t.taxRateBps), 2)}%`;
+    const currency = textCell(t.currency);
+    for (const l of t.lines) {
+      const row = [customer, id, t.date, t.dueDate, textCell(l.description), l.quantity.toString(), fmt(t, l.unitMinor), salesCell, taxType, currency];
+      chars = countChars(chars, row);
+      rows.push(row);
+    }
+  }
   return joinCsv(rows);
 }
 
@@ -210,14 +217,22 @@ export function exportIif(invoices: readonly ExportInvoice[], options: ExportOpt
     '!SPL\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tMEMO',
     '!ENDTRNS',
   ];
+  let chars = 0;
+  const pushLine = (line: string): void => {
+    chars += line.length + 2;
+    if (chars > MAX_EXPORT_CHARS) throw new LedgerError('output-too-large');
+    lines.push(line);
+  };
   for (const t of resolveAll(invoices, options)) {
     const d = t.date.slice(5, 7) + '/' + t.date.slice(8, 10) + '/' + t.date.slice(0, 4);
-    lines.push(['TRNS', 'INVOICE', d, iifText(ar), iifText(t.customer), fmt(t, t.totalMinor), iifText(t.id)].join('\t'));
+    const customer = iifText(t.customer);
+    const salesText = iifText(sales);
+    pushLine(['TRNS', 'INVOICE', d, iifText(ar), customer, fmt(t, t.totalMinor), iifText(t.id)].join('\t'));
     for (const l of t.lines)
-      lines.push(['SPL', 'INVOICE', d, iifText(sales), iifText(t.customer), fmt(t, -l.amountMinor), iifText(l.description)].join('\t'));
+      pushLine(['SPL', 'INVOICE', d, salesText, customer, fmt(t, -l.amountMinor), iifText(l.description)].join('\t'));
     if (t.taxMinor > 0n)
-      lines.push(['SPL', 'INVOICE', d, iifText(taxAcc), iifText(t.customer), fmt(t, -t.taxMinor), 'Tax'].join('\t'));
-    lines.push('ENDTRNS');
+      pushLine(['SPL', 'INVOICE', d, iifText(taxAcc), customer, fmt(t, -t.taxMinor), 'Tax'].join('\t'));
+    pushLine('ENDTRNS');
   }
   return lines.join('\r\n') + '\r\n';
 }

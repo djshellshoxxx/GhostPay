@@ -21,7 +21,7 @@ import { isTestChainId } from '@ghostpay/sandbox';
 import { findChain, findToken } from '@ghostpay/chain-adapters';
 import { noPositionals, requireValue, type Parsed } from '../args.js';
 import { OUT_OPTS, type Ctx } from '../ctx.js';
-import { failError, usageError } from '../io.js';
+import { escapeDisplay, failError, usageError } from '../io.js';
 import { readPassphrase, readSecret, secretOpts, type SecretRule } from '../secrets.js';
 import type { Command } from './types.js';
 
@@ -76,7 +76,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
     const wrote = await ctx.writeOut(a, text);
     ctx.out(
       { ok: true, signed: key !== undefined, nonce: invoice.nonce, ...(wrote ? { out: a.values.get('out') } : { result }) },
-      wrote ? `wrote ${a.values.get('out') as string} (${key === undefined ? 'unsigned' : 'signed'}, nonce ${invoice.nonce})` : text,
+      wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)} (${key === undefined ? 'unsigned' : 'signed'}, nonce ${invoice.nonce})` : text,
     );
     return 0;
   } finally {
@@ -94,7 +94,7 @@ async function sign(ctx: Ctx, a: Parsed): Promise<number> {
     const wrote = await ctx.writeOut(a, text);
     ctx.out(
       { ok: true, signer: invoice.signer, ...(wrote ? { out: a.values.get('out') } : { result: signed }) },
-      wrote ? `wrote ${a.values.get('out') as string} (signed by ${invoice.signer})` : text,
+      wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)} (signed by ${invoice.signer})` : text,
     );
     return 0;
   } finally {
@@ -256,7 +256,7 @@ async function link(ctx: Ctx, a: Parsed): Promise<number> {
       : 'warning: this link carries the whole invoice (including line items) in its fragment; share it only with the payer.',
   );
   const wrote = await ctx.writeOut(a, `${url}\n`);
-  ctx.out({ ok: true, encrypted, passphraseProtected: passphrase !== undefined, ...(wrote ? { out: a.values.get('out') } : { link: url }) }, wrote ? `wrote ${a.values.get('out') as string}` : url);
+  ctx.out({ ok: true, encrypted, passphraseProtected: passphrase !== undefined, ...(wrote ? { out: a.values.get('out') } : { link: url }) }, wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)}` : url);
   return 0;
 }
 
