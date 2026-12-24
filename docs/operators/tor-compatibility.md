@@ -77,7 +77,10 @@ aborts. Every attempt gets its own `--tor-timeout-ms` limit, so one hung attempt
 transient) is abandoned and retried on a fresh circuit instead of using up the whole request. A single request is
 still bounded: at most `--tor-timeout-ms` times the number of attempts plus the backoff waits, and an abort ends it at
 once. A request counts once against the per-command call and byte budget however many attempts it took. The command's
-overall time budget is checked before each request starts, so the request that crosses it may run to its own bound.
+overall time budget (the larger of 60 seconds and six times `--tor-timeout-ms`, so 270 seconds by default) is a hard
+limit: it is checked before each request starts, and every attempt and backoff wait of a retried request is cut to
+what is left of it, so no attempt starts after it and no request runs past it. The command clock counts whole seconds,
+so the limit holds to about one second.
 Over Tor the client no longer retries JSON-RPC error
 responses (for example the rate-limit codes `-32005` and `-32097`); run the command again if a provider rate-limits
 you. Transaction submissions are never retried, and the CLI does not broadcast transactions.

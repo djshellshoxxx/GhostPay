@@ -1,9 +1,9 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CHAINS } from '@ghostpay/chain-adapters';
+import { CHAINS, ChainAdapterError, type RpcTransport } from '@ghostpay/chain-adapters';
 import { startHttpEcho, startSocks5Server, type Running, type Socks5Server } from '@ghostpay/net-harness';
-import { createTorTransportFactory } from '@ghostpay/net-transport';
+import { createTorTransportFactory, parseTorConfig, type TorTransportFactory } from '@ghostpay/net-transport';
 import { parseArgs } from './args.js';
 import { diagnosticsRpcCommands } from './commands/chain.js';
 import { Ctx } from './ctx.js';
@@ -310,6 +310,101 @@ describe('CLI over Tor uses the resilient transport (TOR-WP2)', () => {
       expect(up.hits()).toBe(2);
       // backoff = round(600 * (0.5 + 0.5 * jitter)) >= 300 ms (small slack for timer granularity)
       expect(Date.now() - t0).toBeGreaterThanOrEqual(280);
+    });
+  });
+
+  describe('the command session deadline is a hard limit (HD-1)', () => {
+    // max(60 s, 6 x --tor-timeout-ms) with --tor-timeout-ms 45000. The CLI clock (io.now) counts whole seconds.
+    const SESSION_S = 270;
+    const PROXY = 'socks5h://127.0.0.1:9050';
+    const RPC_ARGV = ['--chain', '11155111', '--online', '--rpc-file', 'rpc.txt', '--tor', '--tor-proxy', PROXY, '--tor-timeout-ms', '45000'];
+
+    interface Attempt {
+      readonly method: string;
+      readonly atS: number;
+      readonly timeoutMs: number;
+    }
+
+    /**
+     * Tor factory stub on the fake `io.now` clock. The first request (the chain-id check at client creation)
+     * takes `firstRequestSeconds` and answers; later `eth_chainId` re-checks answer at once; every other
+     * request hangs for its whole per-attempt limit and then fails with the transport timeout, like the
+     * real Tor transport does.
+     */
+    function hangingTor(io: TestIo, firstRequestSeconds: number): { readonly factory: TorTransportFactory; readonly attempts: Attempt[] } {
+      const attempts: Attempt[] = [];
+      const inner: RpcTransport = {
+        send(_url, body, init) {
+          const { id, method } = JSON.parse(body) as { id: number; method: string };
+          attempts.push({ method, atS: io.now, timeoutMs: init.timeoutMs });
+          if (method === 'eth_chainId') {
+            if (attempts.length === 1) io.now += firstRequestSeconds;
+            return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, result: '0xaa36a7' }));
+          }
+          io.now += Math.ceil(init.timeoutMs / 1000);
+          return Promise.reject(new ChainAdapterError('RPC_FAILURE', 'transport timeout'));
+        },
+      };
+      const factory: TorTransportFactory = {
+        config: parseTorConfig({ enabled: true, strict: true, proxyUrl: PROXY }),
+        isBlocked: () => false,
+        selfTest: () => Promise.resolve({ ok: true, checks: [] }),
+        rotateCircuit: () => undefined,
+        rpcTransport: () => inner,
+        fetch: () => {
+          throw new Error('unused');
+        },
+      };
+      return { factory, attempts };
+    }
+
+    function stubbedIo(firstRequestSeconds: number): { readonly io: TestIo; readonly attempts: Attempt[] } {
+      const io = makeIo({ 'rpc.txt': 'https://rpc.example.test/rpc-secret-token' });
+      const tor = hangingTor(io, firstRequestSeconds);
+      Object.assign(io, { env: { ...FAST }, createTorTransport: () => tor.factory });
+      return { io, attempts: tor.attempts };
+    }
+
+    function expectWithinSession(io: TestIo, attempts: readonly Attempt[], startS: number): void {
+      expect(io.now).toBeLessThanOrEqual(startS + SESSION_S);
+      for (const a of attempts) {
+        expect(a.atS).toBeLessThan(startS + SESSION_S);
+        expect(a.atS + a.timeoutMs / 1000).toBeLessThanOrEqual(startS + SESSION_S);
+      }
+    }
+
+    it('a read started at 200 s of the 270 s session, with every attempt hanging, ends by 270 s and starts no attempt after it', async () => {
+      const { io, attempts } = stubbedIo(0);
+      const cmd = diagnosticsRpcCommands.find((c) => c.path.join(' ') === 'diagnostics rpc') as NonNullable<ReturnType<typeof diagnosticsRpcCommands.find>>;
+      const startS = io.now;
+      const session = await rpcSession(new Ctx(io, true), parseArgs(RPC_ARGV, cmd.opts), CHAINS[0] as (typeof CHAINS)[number], 'health');
+      io.now = startS + 200;
+      const before = attempts.length;
+      await expect(session.client.blockNumber()).rejects.toThrow();
+      const late = attempts.slice(before).filter((a) => a.method !== 'eth_chainId');
+      // It did retry (the budget is shared, not skipped), but only inside what was left of the session.
+      expect(late.length).toBeGreaterThanOrEqual(2);
+      expectWithinSession(io, late, startS);
+    });
+
+    it('a command whose first read is slow and whose later reads all hang stops at the session deadline (exit non-zero, no endpoint echoed)', async () => {
+      const { io, attempts } = stubbedIo(150);
+      const startS = io.now;
+      const code = await run(['diagnostics', 'rpc', ...RPC_ARGV, '--json'], io);
+      expect(code).not.toBe(0);
+      expect(attempts.filter((a) => a.method !== 'eth_chainId').length).toBeGreaterThanOrEqual(2);
+      expectWithinSession(io, attempts, startS);
+      expectNoEcho(io, 'rpc.example.test', 'rpc-secret-token');
+    });
+
+    it('a session that is already over starts no attempt at all (the call-entry check is unchanged)', async () => {
+      const { io, attempts } = stubbedIo(0);
+      const cmd = diagnosticsRpcCommands.find((c) => c.path.join(' ') === 'diagnostics rpc') as NonNullable<ReturnType<typeof diagnosticsRpcCommands.find>>;
+      const session = await rpcSession(new Ctx(io, true), parseArgs(RPC_ARGV, cmd.opts), CHAINS[0] as (typeof CHAINS)[number], 'health');
+      io.now += SESSION_S;
+      const before = attempts.length;
+      await expect(session.client.blockNumber()).rejects.toThrow();
+      expect(attempts).toHaveLength(before);
     });
   });
 

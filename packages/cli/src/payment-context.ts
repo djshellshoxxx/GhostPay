@@ -190,6 +190,10 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     : undefined;
   if (secondaryUrl === primary) throw new CliError('config', 'DUPLICATE_PROVIDER', 'the secondary endpoint must differ from the primary endpoint.');
 
+  // The session clock is the CLI's own (`ctx.io.nowSeconds()`, whole seconds), so the limit below holds to about
+  // one second. It starts before the transports exist because the Tor wrappers are given the session deadline.
+  const started = ctx.io.nowSeconds() * 1000;
+  const deadlineMs = torConfig.enabled ? Math.max(RPC_DEADLINE_MS, torConfig.requestTimeoutMs * 6) : RPC_DEADLINE_MS;
   let primaryTransport: RpcTransport;
   let secondaryTransport: RpcTransport;
   if (torConfig.enabled) {
@@ -204,7 +208,15 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
     // Retries live here, not in createClient: this wrapper backs off, rotates the circuit on every retry and
     // retries only transient failures (permanent SOCKS replies, redirects, 4xx and aborts are never retried).
     // Each provider's wrapper owns its factory, so rotating one never touches the other's circuit.
-    const resilience = { maxRetries: torConfig.retries, baseDelayMs: torConfig.baseDelayMs };
+    // `deadlineAtMs` makes the session deadline a hard limit for retried requests too: wrapTransport below only
+    // clamps a call at entry, and the wrapper gives every attempt a fresh per-attempt limit. It is on the same
+    // CLI clock (whole seconds) as `started`, so the wrapper must read that clock rather than Date.now.
+    const resilience = {
+      maxRetries: torConfig.retries,
+      baseDelayMs: torConfig.baseDelayMs,
+      now: () => ctx.io.nowSeconds() * 1000,
+      deadlineAtMs: started + deadlineMs,
+    };
     primaryTransport = createResilientTorTransport(torPrimary, purpose, resilience);
     // Secondary provider uses an independent Tor credential source so two providers never share one circuit.
     secondaryTransport = secondaryUrl === undefined
@@ -225,8 +237,6 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
   // Reserve each outstanding response's *maximum* before starting transport.
   // Both providers share this budget, including their initialization calls.
   let reservedBytes = 0;
-  const started = ctx.io.nowSeconds() * 1000;
-  const deadlineMs = torConfig.enabled ? Math.max(RPC_DEADLINE_MS, torConfig.requestTimeoutMs * 6) : RPC_DEADLINE_MS;
   const wrapTransport = (inner: RpcTransport): RpcTransport => ({
     async send(url, body, init) {
       const remaining = deadlineMs - (ctx.io.nowSeconds() * 1000 - started);
