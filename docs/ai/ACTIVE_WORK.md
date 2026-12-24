@@ -1,3 +1,9 @@
+## Oracle quote, payment pre-flight, permit domain check, and stealth metadata cap (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/quote-payments-stealth-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/chain-adapters/src/{quote,payments,sweep}.ts`, `packages/chain-adapters/src/{quote,payments,sweep}.test.ts`, `packages/core-crypto/src/{stealth.ts,audit-regressions.test.ts}`, this claim.
+Acceptance: (1) `quote.ts` adds optional `PriceReference.sequencerFeed`, forwards `sequencerFeed` and `enforceUsdPeg` to the reference read, bounds `startedAt` and `answeredInRound`, and validates `side`/`fiatMinorUnits`/`fiatCurrency` in `fiatToTokenAmount`; (2) `payments.ts` refuses `head < a.blockNumber` before disclosing block/tx in `readPaymentEvidence`, and checks `client.chainId` and `isSupportedBlockHeight` before `eth_getTransactionReceipt`/`getBlock` in `verifyPaymentByTxHash`; (3) `sweep.ts` validates `domainSeparator()` returns 32-byte hex before calling `.toLowerCase()`; (4) `core-crypto/src/stealth.ts` caps `a.metadata` hex length at 1024 bytes before decoding. Zero overlap with active 2026-12-24 PRs (`#1082–#1114`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
