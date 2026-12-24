@@ -1,6 +1,6 @@
 import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { grossForNet, routerSplit, type BuiltPayment, type Hex } from '@ghostpay/chain-adapters';
+import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
 import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
@@ -35,8 +35,9 @@ import {
   type SweepSimulation,
   type PayContext,
 } from '../lib/pay';
-import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow, type SecondaryReadback } from '../lib/manifest';
+import { SCAN_PRIVACY_KEY, browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
+import { SETTINGS_KEY, loadEffectiveSettings, settingsFromText } from '../lib/settings';
 import {
   approvalGenerationKey,
   clearAllApprovalGenerations,
@@ -116,6 +117,7 @@ function invoiceQrFragment(text: string, baseUrl: string): string | undefined {
   if (fragment === undefined || !/^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) || fragment.length > FRAGMENT_PREFIX.length + encodedLimit) return undefined;
   return fragment;
 }
+// i18n-use: pay.direct.warning pay.direct.warningSecond pay.direct.blocked pay.direct.routeChanged
 // i18n-use: requestFile.summary requestFile.rejected requestFile.reviewAria requestFile.reviewHeading requestFile.open
 interface InvoiceQrPreview {
   readonly source: 'qr' | 'file';
@@ -167,6 +169,18 @@ function supportsInvoice(invoice: ParsedInvoice['invoice'], supportedOnly: boole
 /** A private checkout is erased when its view is revoked or replaced: nothing of that invoice may be kept after it. */
 function privateCheckout(parsed: ParsedInvoice): boolean {
   return parsed.encrypted || parsed.passphraseProtected;
+}
+
+/** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */
+function guardRpc(rpc: RpcClient, assert: () => void): RpcClient {
+  const run = async <T,>(operation: () => Promise<T>): Promise<T> => { assert(); return operation(); };
+  return {
+    chainId: rpc.chainId,
+    request: (...args) => run(() => rpc.request(...args)),
+    blockNumber: () => run(() => rpc.blockNumber()),
+    getBlock: (number) => run(() => rpc.getBlock(number)),
+    getLogs: (filter) => run(() => rpc.getLogs(filter)),
+  };
 }
 
 export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolean } = {}): ReactNode {
@@ -395,6 +409,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setGranted(undefined);
     setApprovalHash(undefined);
     setPermitDeclined(false);
+    directConsent.current = undefined;
     // A replaced invoice takes its request markers with it.
     walletAsked.current = false;
     walletRequestedFor.current = undefined;
@@ -505,6 +520,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     sending.current = false;
     revoking.current = false;
     scheduler.current?.cancel();
+    // Another account or provider would be linked to this IP address: ask again. Keeps no private invoice either.
+    directConsent.current = undefined;
     setWallet(undefined);
     setWallets(undefined);
     setStatus('');
@@ -599,6 +616,69 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       throw new Error('The invoice changed. Review it again before continuing.');
     }
   };
+  // Behind a required private path, checkout contacts the Settings RPCs only after an explicit click. The permission is
+  // kept in memory only, for one opened invoice and the route it was given under.
+  const directConsent = useRef<{ readonly invoice: ParsedInvoice['invoice']; readonly route: string } | undefined>(undefined);
+  /** Both RPC addresses of `chain`, as this tab holds them and as saved now, and the scan privacy settings. */
+  const directRoute = (chain: number): string => {
+    const id = String(chain);
+    const rpcs = [latest.current.settings, loadEffectiveSettings()].map((s) => [s.rpcUrls[id], s.rpcUrlsSecondary[id]]);
+    return JSON.stringify([rpcs, loadScanPrivacy(browserStorage())]);
+  };
+  /** True while a request to the Settings RPC about `invoice` still needs that click. */
+  const directNeedsClick = (invoice: ParsedInvoice['invoice']): boolean => {
+    // A changed route ends an earlier click, also while nothing is held, so changing it back does not revive the click.
+    const given = directConsent.current;
+    if (given !== undefined && given.route !== directRoute(given.invoice.chainId)) directConsent.current = undefined;
+    // Without a saved RPC nothing can be contacted: the usual "configure an RPC" messages apply.
+    if (!privatePathForbidsDirect(loadScanPrivacy(browserStorage())) || latest.current.settings.rpcUrls[String(invoice.chainId)] === undefined) return false;
+    return directConsent.current?.invoice !== invoice;
+  };
+  /**
+   * Captures the route a client is built for. The returned check refuses while a click is needed and, behind a private
+   * path required then or now, once the route differs. Without that requirement, a wallet request already out is still
+   * followed up on the client it started with.
+   */
+  const captureRoute = (invoice: ParsedInvoice['invoice']): (() => void) => {
+    const route = directRoute(invoice.chainId);
+    const builtPrivate = privatePathForbidsDirect(loadScanPrivacy(browserStorage()));
+    const assert = (): void => {
+      if (directNeedsClick(invoice)) throw new UserFacingError({ key: 'pay.direct.blocked' });
+      if ((builtPrivate || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))) && directRoute(invoice.chainId) !== route) {
+        throw new UserFacingError({ key: 'pay.direct.routeChanged' });
+      }
+    };
+    assert();
+    return assert;
+  };
+  /** The only way checkout obtains the Settings RPC. */
+  const settingsRpc = async (invoice: ParsedInvoice['invoice']): Promise<RpcClient | undefined> => {
+    const assert = captureRoute(invoice);
+    const rpc = await app.getRpc(invoice.chainId);
+    assert();
+    return rpc === undefined ? undefined : guardRpc(rpc, assert);
+  };
+  /** The second RPC for the read-back beside `primary` (L2-I4), held and guarded like the first. */
+  const secondaryReadback = async (invoice: ParsedInvoice['invoice'], primary: RpcClient | undefined): Promise<SecondaryReadback> => {
+    // Not opened without a primary (nothing to cross-check) nor beside a required local proxy (as in Scan).
+    if (primary === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))) return NO_SECONDARY;
+    const assert = captureRoute(invoice);
+    const second = await openSecondaryReadback(() => app.getSecondaryRpc(invoice.chainId));
+    assert();
+    return second.kind === 'client' ? { kind: 'client', client: guardRpc(second.client, assert) } : second;
+  };
+  // Another tab can change the route, and change it back, between two reads here. So each such save is taken as it
+  // arrives: it ends an earlier click, and the view renders again to show or lift the hold.
+  useEffect(() => {
+    const rpcs = (text: string | null): string => { const s = settingsFromText(text); return JSON.stringify([s.rpcUrls, s.rpcUrlsSecondary]); };
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== null && event.key !== SCAN_PRIVACY_KEY && event.key !== SETTINGS_KEY) return;
+      if (event.key !== SETTINGS_KEY || rpcs(event.oldValue) !== rpcs(event.newValue)) directConsent.current = undefined;
+      setTick((n) => n + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => { window.removeEventListener('storage', onStorage); };
+  }, []);
   // The saved settings under which the current PayContext (`ctx`) was verified on-chain.
   const contextSettings = useRef(app.settings);
   // A newer check or a connection loss supersedes an in-flight chain verification.
@@ -628,6 +708,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.manifest === m &&
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart &&
+      !directNeedsClick(p.invoice) &&
       supportsInvoice(p.invoice, latest.current.supportedOnly)
     );
     const now = Math.floor(services.nowMs() / 1000);
@@ -638,16 +719,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setTick((n) => n + 1);
       return undefined;
     }
+    if (directNeedsClick(p.invoice)) {
+      // Nothing is sent until the payer allows the direct connection; the warning asks for that.
+      if (!latest.current.keepContext) setCtx(undefined);
+      setCtxError(undefined);
+      return undefined;
+    }
     try {
-      const rpc = await app.getRpc(p.invoice.chainId);
+      const rpc = await settingsRpc(p.invoice);
       if (!current()) return undefined;
       // WEB-APP-01: read the manifest back from the chain before any payment is built from it.
       // A configured second RPC must agree (L2-I4) and an unusable one blocks instead of falling back to one provider.
-      // It is not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted
-      // directly, as in Scan).
-      const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-        ? NO_SECONDARY
-        : await openSecondaryReadback(() => app.getSecondaryRpc(p.invoice.chainId));
+      const secondary = await secondaryReadback(p.invoice, rpc);
       if (!current()) return undefined;
       const checked = await verifyManifestForFlow(m, rpc, secondary, { sleep: services.sleep });
       if (!current()) return undefined;
@@ -802,14 +885,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart
     );
-    const rpc = await app.getRpc(chainId);
-    if (!isCurrentBuffer()) return undefined;
-    if (rpc === undefined) {
-      setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
-      return undefined;
-    }
+    if (invoice === undefined || directNeedsClick(invoice)) return undefined;
     try {
-      if (invoice === undefined) return undefined;
+      const rpc = await settingsRpc(invoice);
+      if (!isCurrentBuffer()) return undefined;
+      if (rpc === undefined) {
+        setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
+        return undefined;
+      }
       // ADR-0023: a v2 invoice's seller policy bounds (or declines) the buffer before it is shown or built.
       const q = applyBufferPolicy(await quoteBuffer(rpc, Math.floor(services.nowMs() / 1000), sweep), invoice);
       if (!isCurrentBuffer()) return undefined;
@@ -821,6 +904,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       return undefined;
     }
   }, [chainId, app, services]);
+
+  // The hold ends with a click, and also when another tab turns the requirement off or removes the RPC. Nothing else
+  // runs the chain check again then, so this does.
+  const held = parsed !== undefined && directNeedsClick(parsed.invoice);
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    if (held) { wasHeld.current = true; return; }
+    if (!wasHeld.current) return;
+    wasHeld.current = false;
+    setError((shown) => (typeof shown === 'object' && shown.key === 'pay.direct.blocked' ? undefined : shown));
+    if (latest.current.ctx === undefined) void refreshRef.current();
+    if (useBuffer && bufferQuote === undefined) void refreshBuffer();
+  }, [held]);
 
   const onPasteSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -1081,10 +1177,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const runtime = useCallback(async (): Promise<Runtime> => {
     const privacyScope = walletPrivacy.capture();
-    const rpc = chainId === undefined ? undefined : await app.getRpc(chainId);
+    const invoice = latest.current.parsed?.invoice;
+    const rpc = invoice === undefined ? undefined : await settingsRpc(invoice);
     privacyScope.assertCurrent();
     return { rpc: rpc === undefined ? undefined : scopeWalletRpc(rpc, privacyScope), nowSeconds: () => Math.floor(services.nowMs() / 1000), sleep: services.sleep };
-  }, [app, chainId, services, walletPrivacy.capture]);
+  }, [app, services, walletPrivacy.capture]);
 
   const onConnect = (w: WalletInfo): void => {
     if (chainId === undefined || (parsed !== undefined && terminalFor.current === parsed.invoice)) return;
@@ -1158,10 +1255,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const rt = await runtime();
         guard();
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
@@ -1328,10 +1423,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
@@ -1539,10 +1632,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         };
         guardRevoke();
         if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           guardRevoke();
@@ -1591,6 +1682,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setRequestedInvoice(undefined);
     walletRequestedFor.current = undefined;
     terminalFor.current = undefined;
+    directConsent.current = undefined;
     flowRevision.current += 1;
     continuingRevision.current += 1;
     setContinuing(false);
@@ -1621,6 +1713,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setUseBuffer(false);
     setBufferQuote(undefined);
     setPhase('input');
+  };
+
+  const allowDirect = (): void => {
+    if (parsed === undefined) return;
+    directConsent.current = { invoice: parsed.invoice, route: directRoute(parsed.invoice.chainId) };
+    // The hold ends with the next render; the effect on `held` then runs the chain check and any buffer quote.
+    setTick((n) => n + 1);
   };
 
   const destinationReview = built === undefined ? undefined : destinationReviews.current.get(built);
@@ -1724,6 +1823,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
         : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
+      {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && held && (
+        <Notice kind="warn">
+          {t(app.settings.rpcUrlsSecondary[String(inv.chainId)] === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))
+            ? 'pay.direct.warning' : 'pay.direct.warningSecond')}
+          <br />
+          <button type="button" className="btn" disabled={!online || phase === 'busy'} onClick={allowDirect}>{t('pay.direct.button')}</button>
+        </Notice>
+      )}
       {review.warnings.length > 0 && (
         <Notice kind="warn" title={t('pay.checkAmount')}>
           {review.warningMessages.map((w) => <p key={w.key}>{displayMessage(w, t)}</p>)}
