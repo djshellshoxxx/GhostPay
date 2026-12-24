@@ -124,10 +124,13 @@ Enforced by `@ghostpay/net-transport` when Tor is enabled:
   authentication.
 - Only read-only JSON-RPC methods (`isIdempotentJsonRpcBody`) are retried, each retry on a fresh circuit and only for
   transient failures (see 2.3); `eth_sendRawTransaction` and other writes run once.
-- Local and private destinations are refused before any SOCKS traffic (`URL_REJECTED`): `localhost`, single-label
-  names and `.local`, `.internal`, `.lan` style names, and loopback, private, link-local, carrier-grade NAT,
-  multicast and reserved IP literals (including IPv4-mapped IPv6 and alternate spellings such as `https://2130706433/`),
-  so an internal name or address is never sent to the Tor exit as a destination.
+- Listed local and private destinations are refused before any SOCKS traffic (`URL_REJECTED`): `localhost`,
+  single-label names, names ending in `.localhost`, `.local`, `.internal`, `.lan`, `.localdomain`, `.home.arpa`,
+  `.intranet`, `.corp` or `.home`, and loopback, private, link-local, carrier-grade NAT, multicast and reserved IP
+  literals (including IPv4-mapped IPv6 and alternate spellings such as `https://2130706433/`). The check reads only
+  the URL and does no DNS lookup, so it cannot detect internal hostnames under other domains (for example
+  `vault.acme.example` or `git.company.net`): those are still sent to the Tor exit as SOCKS destinations. Use a public
+  `https` endpoint or an onion service, never an internal hostname.
 
 Not provided:
 

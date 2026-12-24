@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startSocks5Server, type Running, type Socks5Server } from '@ghostpay/net-harness';
 import { NetTransportError, createTorTransportFactory, parseTorConfig, type TorTransportFactory } from './index.js';
@@ -230,5 +231,35 @@ describe('Tor factory refuses local, private and internal destinations client-si
     const e2 = await errOf(tor2.rpcTransport('quote').send('https://notaonionaddress.onion/', BODY, LIM));
     expect((e2 as NetTransportError).code).toBe('ONION_URL');
     expect(proxy.records).toHaveLength(0);
+  });
+});
+
+/**
+ * The guard is a string and bit check on the URL-normalized host (no DNS, NP-T-3). It cannot know that a name
+ * under a public-looking domain is internal, so those still go to the exit as SOCKS destinations. The operator
+ * doc must say exactly that, not "an internal name is never sent": this block pins both the behavior and the claim.
+ */
+describe('limit of the local-destination guard is pinned and documented (TOR-WP4 review follow-up)', () => {
+  const INTERNAL_NAMES_UNDER_PUBLIC_DOMAINS = [
+    'https://vault.acme.example/',
+    'https://git.company.net/',
+    'https://erp.acme-corp.com:8443/',
+    'https://rpc.dev.example.org/',
+  ];
+
+  it.each(INTERNAL_NAMES_UNDER_PUBLIC_DOMAINS)('cannot detect %s: it is still sent to the proxy as a SOCKS destination', async (url) => {
+    const { proxy, tor } = await setup();
+    const e = await errOf(tor.rpcTransport('read-address').send(url, BODY, LIM));
+    expect((e as NetTransportError).code).toBe('SOCKS_REPLY');
+    expect(proxy.records).toHaveLength(1);
+  });
+
+  it('docs/operators/tor-compatibility.md states what is enforced and what is not, with no "never sent" overclaim', () => {
+    const doc = readFileSync(new URL('../../../docs/operators/tor-compatibility.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    // Match objects keep a failure short: the doc is long and must not be dumped into the test log.
+    expect(doc.match(/.{0,60}never sent to the tor exit.{0,30}/i)?.[0]).toBeUndefined();
+    expect(doc.match(/.{0,60}internal name or address is never.{0,30}/i)?.[0]).toBeUndefined();
+    expect(/cannot detect internal hostnames under other domains/i.test(doc)).toBe(true);
+    expect(/still sent to the Tor exit as (?:a )?SOCKS destinations?/i.test(doc)).toBe(true);
   });
 });
