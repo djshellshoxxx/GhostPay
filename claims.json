@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:13:46Z",
+  "updated_at": "2026-12-24T23:21:20Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -655,8 +655,9 @@
       "scope": "Behavior: batch preview reports a zero-amount payout row instead of dropping it when --min is 0; batch accepts the 10,000 rows it advertises; refunds status tells a nonce that is not reached yet from a consumed one; a JSON syntax error is no longer reported as a rejected invoice.",
       "dependencies": "none",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T14:48:39Z",
-      "claimed_at": "2026-12-24T14:48:39Z"
+      "heartbeat_at": "2026-12-24T23:21:20Z",
+      "claimed_at": "2026-12-24T14:48:39Z",
+      "pr": 1120
     },
     {
       "id": "W3-SCAN-NONEVM",
@@ -676,8 +677,9 @@
       "scope": "Full build profile only, not in the beta. TRON: a scan covers at most 1000 blocks from the chosen first block and offers the next range, instead of refusing. Solana: port of the token-only notice from orphan branch fix/solana-token-only-notice-20261203. docs/user stays with C6.",
       "dependencies": "none",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T14:48:39Z",
-      "claimed_at": "2026-12-24T14:48:39Z"
+      "heartbeat_at": "2026-12-24T23:21:20Z",
+      "claimed_at": "2026-12-24T14:48:39Z",
+      "pr": 1121
     }
   ],
   "observed_external": [
