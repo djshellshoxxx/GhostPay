@@ -155,11 +155,16 @@ reading that value. Pipe or redirect the value from a file or secret manager, or
 a private file path; keys, passphrases and endpoints also accept a named environment
 variable.
 
-`invoice inspect --in -`, `invoice verify --in -` and `receipt verify --invoice -`
-refuse a terminal in the same way, with `INVOICE_STDIN_TERMINAL`: a payment link
-encrypted without a passphrase contains its own decryption key. Other `-` inputs are
-**not** checked. `qr encode --in -` and `qr decode --in -` also accept a payment link,
-so give them a file or a pipe, not typed text.
+`invoice inspect --in -`, `invoice verify --in -`, `receipt verify --invoice -` and,
+with `--kind invoice`, `qr encode --in -`, `qr decode --in -` and `qr decode
+--frame-file -` refuse a terminal in the same way, with `INVOICE_STDIN_TERMINAL`: a
+payment link encrypted without a passphrase contains its own decryption key. Other `-`
+inputs, such as the other `qr` kinds, are **not** checked.
+
+Only one input can come from stdin. `invoice inspect`, `invoice verify` and
+`invoice link` with `--in -`, and `receipt verify` with `--invoice -`, exit 2 with
+`STDIN_TWICE` before they read stdin when the passphrase (`--passphrase-stdin` or
+`--passphrase-file -`) is to come from there too.
 
 On POSIX, secret-file readers require an owned, regular, single-link file with no
 group/other permission bits, normally mode `0600`. Symlinks and nonregular files
