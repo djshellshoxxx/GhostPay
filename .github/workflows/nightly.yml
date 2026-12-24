@@ -100,6 +100,9 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Two clean builds in separate directories must be byte-identical
+        env:
+          # Public keys only (a repository variable, not a secret). Empty means no manifest can verify.
+          GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}
         run: bash scripts/repro-check.sh --head
 
   contract-analysis:

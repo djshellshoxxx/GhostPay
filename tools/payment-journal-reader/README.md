@@ -4,9 +4,11 @@ Use this reader to inspect the GhostPay v1 encrypted wallet attempts saved in a 
 
 This reader needs JavaScript. If scripts are off, keep Tor Browser’s security level and protections unchanged. Use a different trusted browser on the same computer with the network disconnected. The [Node recovery script](../../scripts/recovery/stealth-export-recover.mjs) opens seller keystores and stealth key exports only. It cannot open payment journals.
 
+A backup that contains dismissed payments stores them in the compact guard format described in [attemptJournalGuards.ts](../../apps/web/src/lib/attemptJournalGuards.ts). The reader also opens backups that store them as full records. A reader built from older source refuses the compact format, so build the reader again after updating GhostPay.
+
 ## Inspect an encrypted backup
 
-1. Prepare `payment-journal-reader.html` using the [build instructions](#build-and-verify) before disconnecting. The web release archive excludes this standalone file. Keep a separate trusted record of its SHA-256 digest.
+1. Before disconnecting, download `payment-journal-reader.html` from the GitHub Pages site (Help) or a release, or prepare it using the [build instructions](#build-and-verify). The web release archive excludes this standalone file. Keep a separate trusted record of its SHA-256 digest.
 2. In **Pay**, connect the intended wallet, choose **Back up wallet attempts**, set a strong passphrase and choose **Download encrypted attempts**. Keep `ghostpay-wallet-attempts.txt` and the passphrase separately. Repeat for each account and network, and back up again after further attempts.
 3. On a trusted device, compare the HTML's digest with your trusted record. Disconnect from the network and open the HTML from disk. Under **Encrypted journal file**, select the saved text file, enter the journal passphrase and choose **Open journal**. Use **Clear** and close the tab after review.
 

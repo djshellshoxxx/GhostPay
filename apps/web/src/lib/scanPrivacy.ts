@@ -290,12 +290,22 @@ function blockedPlan(reasonMessage: MessageDescriptor): Extract<ScanPlan, { kind
 }
 
 /**
- * True when the user requires the private path through a local proxy: then nothing may contact the Settings RPCs
- * directly on its own (the scan skips the second RPC, and Sweep reads a balance only when asked), because a direct
- * request would link the user's IP address to what it asks about.
+ * True when the user requires the private path and the app itself would still connect directly (Direct, or a local
+ * proxy that only carries scans): then nothing may contact the Settings RPCs on its own, because a direct request would
+ * link the user's IP address to what it asks about. Sweep reads a balance, and invoice checkout connects, only when
+ * asked. Which providers are contacted then is {@link privatePathSkipsSecondRpc}'s rule, not this one.
  */
 export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
   // Unreadable saved settings may have required the private path: treat them as if they did.
+  // Tor Browser carries every request the page makes, so it needs no hold.
+  return s.unreadable === true || (s.requireProxy && s.transport !== 'tor-browser');
+}
+
+/**
+ * True when the second RPC is not contacted at all: it would go directly, beside a required local proxy (or the saved
+ * settings cannot be read). With Direct transport a required private path does not drop the two-provider cross-check.
+ */
+export function privatePathSkipsSecondRpc(s: ScanPrivacySettings): boolean {
   return s.unreadable === true || (s.requireProxy && s.transport === 'local-proxy');
 }
 
@@ -333,7 +343,7 @@ export function planScan(s: ScanPrivacySettings, chain: ChainConfig, opts?: Onio
     ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
     ...(torResilient ? { torResilient: true } : {}),
     // The second RPC from Settings is contacted directly; behind a required local proxy that would leak the IP.
-    useSecondary: !privatePathForbidsDirect(s),
+    useSecondary: !privatePathSkipsSecondRpc(s),
     indexerUrl,
     window: { windowBlocks, jitterMs: [s.jitterMinMs, s.jitterMaxMs] },
   };
@@ -366,7 +376,7 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { read
   }
   if (s.transport === 'local-proxy') rows.push({ party: { key: 'scanPrivacy.disclosure.proxyParty' }, learns: { key: 'scanPrivacy.disclosure.proxy' } });
   if (s.transport === 'tor-browser') rows.push({ party: { key: 'scanPrivacy.disclosure.torExitParty' }, learns: { key: 'scanPrivacy.disclosure.torExit', values: { notice: { key: 'scanPrivacy.disclosure.torBrowserNotice' } } } });
-  if (o.hasSecondary && !privatePathForbidsDirect(s)) {
+  if (o.hasSecondary && !privatePathSkipsSecondRpc(s)) {
     const secondWindows: MessageDescriptor = s.windowBlocks > 0
       ? { key: 'scanPrivacy.disclosure.secondWindowsFixed', values: { blocks: String(s.windowBlocks) } }
       : { key: 'scanPrivacy.disclosure.secondWindowsExact' };
@@ -399,7 +409,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly has
   }
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });
   if (s.transport === 'tor-browser') rows.push({ party: 'Tor exit', learns: `The destination host, not the TLS content. ${TOR_BROWSER_NOTICE}` });
-  if (o.hasSecondary && !privatePathForbidsDirect(s)) {
+  if (o.hasSecondary && !privatePathSkipsSecondRpc(s)) {
     const secondWindows = s.windowBlocks > 0 ? `the same fixed ${String(s.windowBlocks)}-block windows` : 'the same exact block ranges';
     rows.push({ party: 'Second RPC', learns: `${s.transport === 'local-proxy' ? 'Your IP address (it is contacted directly, not through the proxy)' : ip}; ${secondWindows} for announcements, the same block reads (so it also learns exactly how far you have scanned) and the same verification requests.` });
   }

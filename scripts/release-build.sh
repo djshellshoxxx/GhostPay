@@ -5,7 +5,9 @@
 #   ghostpay-web-<VERSION>.tar.gz   deterministic tarball of apps/web/dist (sorted, owner 0, fixed mtime, gzip -n)
 #   sbom.cdx.json                   CycloneDX SBOM from `npm sbom` (production dependencies)
 #   release-manifest.json           see scripts/gen-release-manifest.mjs
-#   SHA256SUMS                      sha256 of the three files above
+#   ghostpay-offline-recovery.html, payment-journal-reader.html   offline recovery readers built from the same commit;
+#                                   separate assets, never inside apps/web/dist, the tarball or release-manifest.json
+#   SHA256SUMS                      sha256 of the five files above
 #
 # Environment:
 #   VERSION            label used in the tarball name (default: `git describe --tags --always`)
@@ -185,6 +187,9 @@ fi
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 tarball="ghostpay-web-${VERSION}.tar.gz"
+readers=(ghostpay-offline-recovery.html payment-journal-reader.html)
+node tools/offline-recovery/build.mjs "$OUT_DIR/${readers[0]}"
+node tools/payment-journal-reader/build.mjs "$OUT_DIR/${readers[1]}"
 
 # Deterministic tar: sorted names, numeric owner 0, fixed mtime, no atime/ctime pax headers, gzip without name/timestamp.
 tar --sort=name --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
@@ -207,7 +212,7 @@ node "$here/gen-release-manifest.mjs" --out-dir "$OUT_DIR" --tarball "$tarball" 
 channel="$(node -p 'require(process.argv[1]).channel' "$OUT_DIR/release-manifest.json")"
 echo "== release-build: channel=$channel"
 if [ "$channel" = "release" ] && [ "$GP_BUILD_PROFILE" != "lean" ]; then
-  rm -f "$OUT_DIR/$tarball" "$OUT_DIR/sbom.cdx.json" "$OUT_DIR/release-manifest.json"
+  rm -f "$OUT_DIR/$tarball" "$OUT_DIR/sbom.cdx.json" "$OUT_DIR/release-manifest.json" "${readers[@]/#/$OUT_DIR/}"
   gp_die "GP_BUILD_PROFILE=$GP_BUILD_PROFILE is refused for channel=release (official releases must use lean profile)"
 fi
 # Tagged local builds must satisfy the same matrix gate even without GP_REQUIRE_RELEASE.
@@ -219,7 +224,7 @@ if [ "${GP_REQUIRE_RELEASE:-0}" = "1" ] && [ "$channel" != "release" ]; then
   gp_die "GP_REQUIRE_RELEASE=1 but this is a development build (reasons above)"
 fi
 
-( cd "$OUT_DIR" && for f in "$tarball" sbom.cdx.json release-manifest.json; do
+( cd "$OUT_DIR" && for f in "$tarball" sbom.cdx.json release-manifest.json "${readers[@]}"; do
     printf '%s  %s\n' "$(gp_sha256 "$f")" "$f"
   done > SHA256SUMS )
 
