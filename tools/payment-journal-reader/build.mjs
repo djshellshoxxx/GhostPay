@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 
 const [destination, ...extra] = process.argv.slice(2);
-if (!destination || extra.length) throw new Error('Usage: node tools/payment-journal-reader/build.mjs <new-output.html>');
+if (!destination || extra.length || destination.startsWith('-')) throw new Error('Usage: node tools/payment-journal-reader/build.mjs <new-output.html>');
 
 const template = await readFile(new URL('template.html', import.meta.url), 'utf8');
 const result = await build({
@@ -29,7 +29,7 @@ if (outputs.length !== 1 || outputs[0].type !== 'chunk' || outputs[0].imports.le
   throw new Error('Expected a self-contained reader script.');
 }
 const script = outputs[0].code;
-if (/\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket)\b|ghostId\.|https?:\/\//i.test(script)) {
+if (/\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|fetch)\b|\bimport\s*\(|ghostId\.|(?:https?|wss?):\/\//i.test(script)) {
   throw new Error('Offline journal reader unexpectedly includes storage, network or app catalog references.');
 }
 const style = template.match(/<style>([\s\S]*?)<\/style>/)?.[1];
