@@ -408,6 +408,29 @@ describe('CLI over Tor uses the resilient transport (TOR-WP2)', () => {
     });
   });
 
+  describe('diagnostics tor probe time limit (HD-2)', () => {
+    it('`diagnostics tor --tor-timeout-ms 1000` against a hanging RPC fails its probe in about 1 to 2 s, not 30 s, and echoes no endpoint detail', async () => {
+      const hang = track(await startHttpEcho({ hang: true }));
+      const proxy = track(await startSocks5Server({ auth: 'userpass', hosts: { [DDG]: '127.0.0.1' } }));
+      const { io, direct } = torIo({ 'rpc.txt': `http://${DDG}:${String(hang.port)}${SECRET_PATH}` }, {});
+      const t0 = Date.now();
+      const code = await run(
+        [
+          'diagnostics', 'tor', '--online', '--tor-proxy', `socks5h://127.0.0.1:${String(proxy.port)}`, '--tor-timeout-ms', '1000',
+          '--chain', '11155111', '--rpc-file', 'rpc.txt', '--json',
+        ],
+        io,
+      );
+      const elapsed = Date.now() - t0;
+      expect(code).toBe(1);
+      expect(elapsed).toBeGreaterThanOrEqual(900);
+      expect(elapsed).toBeLessThan(3_500);
+      expect(stdoutJson(io)).toMatchObject({ ok: false, proxyReachable: true, rpcChecked: true, rpcChainMatches: false });
+      expect(direct.calls).toBe(0);
+      expectNoEcho(io, String(hang.port));
+    }, 40_000);
+  });
+
   describe('non-Tor path is unchanged', () => {
     it('without Tor the direct transport is used with the same call pattern and no Tor factory is created', async () => {
       const world = paymentWorld();

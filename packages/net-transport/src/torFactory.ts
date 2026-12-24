@@ -179,7 +179,8 @@ function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean
   return parsed;
 }
 
-async function probeChainId(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTestCheck> {
+/** One `eth_chainId` probe through Tor, limited to `timeoutMs` (the factory's request timeout, so `--tor-timeout-ms` applies). */
+async function probeChainId(t: RpcTransport, opts: SelfTestOptions, timeoutMs: number): Promise<SelfTestCheck> {
   const probe = opts.probe as NonNullable<SelfTestOptions['probe']>;
   const sig = opts.signal;
   const isAborted = (): boolean => sig?.aborted === true;
@@ -187,7 +188,7 @@ async function probeChainId(t: RpcTransport, opts: SelfTestOptions): Promise<Sel
   let aborted = false;
   try {
     const req = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
-      timeoutMs: 30_000,
+      timeoutMs,
       maxBytes: 4096,
     });
     let onAbort: (() => void) | undefined;
@@ -284,7 +285,7 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
         });
       }
       if (selfOpts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await probeChainId(rawRpc('health'), selfOpts));
+        checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
       }
       const ok = checks.every((c) => c.ok);
       blocked = !ok;

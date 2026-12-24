@@ -40,7 +40,8 @@ ghostpay diagnostics tor --online --chain 84532 --rpc-file rpc.txt --json
 ```
 
 `diagnostics tor` never contacts an IP-check service. `providerTrustEstablished` is always `false`: a responding
-endpoint is not a trustworthy one.
+endpoint is not a trustworthy one. The `eth_chainId` probe uses `--tor-timeout-ms` (default 45000) as its time limit, so
+`--tor-timeout-ms 1000` makes a hanging endpoint fail the probe after about one second.
 
 ### 2.3 Run online commands over Tor
 
