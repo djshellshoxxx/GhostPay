@@ -1,4 +1,5 @@
 import { decodeMetaAddress } from '@ghostpay/core-crypto';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
   BACKUP_INVENTORY_LIMITS as limits, buildInventoryEntry, checkpointKeyId, createBackupInventory,
   createReconciliationApi, inspectBackupInventoryHeader, inspectTagArchiveHeader, openBackupInventory, PortableVaultError,
@@ -8,6 +9,7 @@ import {
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { inspectJournalBackup } from './attemptJournalPortable';
+import { readJournalCopies } from './attemptJournalStorage';
 import { browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts } from './duplicateAttemptJournal';
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
@@ -44,13 +46,35 @@ async function readFile<T>(file: File, maximum: number, signal: AbortSignal, con
 export interface PaymentJournalState { readonly readable: boolean; readonly unresolved: boolean }
 export type PaymentJournalProbe = () => Promise<PaymentJournalState>;
 
-/** Read-only: takes no lock and writes nothing. Outside a browser there is no journal, so nothing is unresolved. */
+/**
+ * Whether the committed database snapshot, the authoritative copy, holds an active payment attempt. The mirror can be
+ * absent or empty while the snapshot is not. Throws when the snapshot is not a journal list, so the caller fails closed.
+ */
+async function snapshotHoldsPayment(): Promise<boolean> {
+  const { snapshot } = await readJournalCopies();
+  if (snapshot === undefined) return false;
+  const records: unknown = typeof snapshot === 'string' ? parseStrictJson(snapshot) : undefined;
+  if (!Array.isArray(records)) throw new Error('Unreadable journal snapshot');
+  let payment = false;
+  for (const record of records as unknown[]) {
+    if (typeof record !== 'object' || record === null) throw new Error('Unreadable journal snapshot');
+    if ((record as { readonly kind?: unknown }).kind === 'payment') payment = true;
+  }
+  return payment;
+}
+
+/**
+ * Read-only: takes no lock and writes nothing. Outside a browser there is no journal, so nothing is unresolved.
+ * Unresolved means an active payment attempt in any copy: the database snapshot, the mirror, the legacy tab copy or
+ * a returned hash not yet saved. Dismissed payments are not active, as the journal itself defines.
+ */
 export async function readPaymentJournalState(): Promise<PaymentJournalState> {
   try {
     if (browserAttemptStorage() === undefined) return { readable: true, unresolved: false };
     // The mirror alone is no proof of completeness: every copy must be readable and fit together first.
     if (!(await diagnoseAttemptJournal()).complete) return { readable: false, unresolved: false };
-    return { readable: true, unresolved: readAttempts().some((attempt) => attempt.kind === 'payment') };
+    const unresolved = readAttempts().some((attempt) => attempt.kind === 'payment') || await snapshotHoldsPayment();
+    return { readable: true, unresolved };
   } catch {
     return { readable: false, unresolved: false };
   }
