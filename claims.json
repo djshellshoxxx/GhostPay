@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:42:15Z",
+  "updated_at": "2026-12-24T12:42:39Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -602,22 +602,13 @@
       "id": "W3-CODEHASH",
       "title": "Read and pin canonical announcer and registry code on the enabled testnets",
       "worker": "ghostpay-swarm-03",
-      "status": "active",
-      "branch": "claude-web-03/canonical-contract-evidence",
+      "status": "withdrawn",
+      "branch": null,
       "base": "7c72d5dab",
-      "paths": [
-        "scripts/lib/canonical-contracts.mjs",
-        "scripts/testnet/canonical-contracts.json",
-        "scripts/testnet/verify-canonical-contracts.mjs",
-        "scripts/testnet/verify-canonical-contracts.test.mjs",
-        "packages/chain-adapters/config/matrix.json",
-        "docs/operators/chain-matrix.md",
-        "docs/operators/testnet-runbook.md",
-        "docs/chains/SOURCES-2026-12-24.md"
-      ],
-      "notes": "Read only. No deployment, no chain flag change, no CI change.",
+      "paths": [],
+      "notes": "Withdrawn: C3 claimed the same scope at 12:40:20Z, before this entry. No branch was pushed and no file was written. Findings for C3, read 2026-12-24 from 2 to 4 public endpoints per chain at one block each: announcer runtime keccak 0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4 on 11155111, 84532, 11155420, 421614, 97; no code on 80002 and 43113. Registry 0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348 (11155111), 0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9 (84532), 0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237 (11155420), 0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e (421614); no code on 97, 80002, 43113. Registry hashes differ by chain because INITIAL_CHAIN_ID and INITIAL_DOMAIN_SEPARATOR are immutables; replacing both words in the Sepolia code reproduces the other three hashes exactly. Creation code on Sepolia (announcer tx 0xf3056101aea3d66c5c2353a1ae187f1b45f3b14597d4ba3ec5f442f2073db0ba, registry tx 0x4adfb50ac099e57f0464b76e53458d463cebdfe54f81ede2a0c11372b3cded82) with the salts printed in ERC-5564 and ERC-6538 gives exactly the canonical CREATE2 addresses. Re-read before use.",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T12:42:15Z",
+      "heartbeat_at": "2026-12-24T12:42:39Z",
       "claimed_at": "2026-12-24T12:42:15Z"
     }
   ],
