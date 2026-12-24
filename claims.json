@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T12:03:12Z",
+  "updated_at": "2026-12-24T12:07:52Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -417,8 +417,46 @@
       "acceptance": "100 imported plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; other failures keep their message.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T12:03:12Z",
-      "claimed_at": "2026-12-24T12:03:12Z"
+      "heartbeat_at": "2026-12-24T12:07:52Z",
+      "claimed_at": "2026-12-24T12:03:12Z",
+      "pr": 1097,
+      "head": "6e598f67a"
+    },
+    {
+      "id": "W3-PAY-REREAD",
+      "worker": "pay-reread-status",
+      "status": "blocked",
+      "blocked_on": "PR #1090 (holds apps/web/src/views/Pay.tsx)",
+      "branch": "claude-web-03/pay-reread-status",
+      "scope": "Pasting an already refused invoice link again keeps its error instead of an endless 'Reading invoice' status; the passphrase form is not shown beside that status or a later rejection. The #1090 owner may take it instead.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (onPasteSubmit, parse effect, reading status line)",
+        "apps/web/src/views/Pay.test.tsx (additive)"
+      ],
+      "shared_interfaces": "none",
+      "dependencies": "#1090",
+      "integration": "draft PR to main after #1090",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T12:07:52Z",
+      "claimed_at": "2026-12-24T12:07:52Z"
+    },
+    {
+      "id": "W3-SCAN-WITHHELD",
+      "worker": "scan-withheld-rows",
+      "status": "blocked",
+      "blocked_on": "PR #1084 (holds apps/web/src/views/Scan.tsx and Scan.privateCheckpoint.test.tsx)",
+      "branch": "claude-web-03/scan-withheld-rows",
+      "scope": "With the private scan journal, payments already listed stay visible as read-only rows during a re-check and after a failed one, instead of 'No payments found yet.' Payment actions stay withheld. The #1084 owner may take it instead.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (withheld rows in begin, commit, reorg and Matches)",
+        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (additive)"
+      ],
+      "shared_interfaces": "none",
+      "dependencies": "#1084",
+      "integration": "draft PR to main after #1084",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T12:07:52Z",
+      "claimed_at": "2026-12-24T12:07:52Z"
     }
   ],
   "observed_external": [
