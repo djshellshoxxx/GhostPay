@@ -40,7 +40,8 @@ in the root README.
    this directory (it ignores `GHOSTPAY_DEPLOYMENTS_DIR`, which only the Vite build reads). It prints `deployments/: ok`
    and exits 0 when every `<chainId>.json` here verifies against one of the configured keys, or when no manifest is
    present (payments then stay disabled). It exits 1 for a manifest with no configured key, a missing or wrong
-   signature, an invalid manifest or an unexpected file name, and stops with an error for a malformed key. CLI
+   signature, an invalid manifest or an unexpected file name, and stops with an error for a malformed key or, in a
+   release build environment, for a public test key. CLI
    behaviour is pinned by `src/validateDeploymentsScript.test.ts`.
 
 `e2e/fixtures/84532.json` is an obviously fake manifest used only by the Playwright build
