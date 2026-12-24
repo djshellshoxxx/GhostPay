@@ -1,3 +1,9 @@
+## Settings exchange: withhold non-HTTPS/WSS RPC URLs (e.g. Tor v3 http://*.onion) consistently (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/settings-exchange-onion-withhold`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/settingsExchange.ts`, `apps/web/src/lib/settingsExchange.test.ts`, this claim.
+Acceptance: `exportableChains()` matches `@ghostpay/qr-exchange`'s HTTPS/WSS floor (`https:` or `wss:`), so saved `http://*.onion` (or other non-HTTPS/WSS) RPC endpoints are reported in `withheldFromExport()`, reflected in `exportSectionAvailable()`, and omitted from `buildSettingsExport()` instead of causing the whole RPC section export to fail. Zero overlap with active PRs (`#1082–#1118`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
