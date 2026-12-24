@@ -33,6 +33,8 @@ const PENDING = { translation: { key: 'error.sweepState.pending' } };
 const DRY_RUN_REFUSED = { translation: { key: 'error.sweep.blockedADryRunOfThisTransferFailsItWould' } };
 /** anvil resolves `finalized` as best - 64, so a block is finalized once 64 blocks follow it (probed on anvil 1.8.5). */
 const FINAL_DEPTH = 64;
+/** The documented expiry margin, written out so a change of the app constant is a visible, deliberate edit of this test. */
+const MARGIN = 600;
 
 let counter = 0;
 const destination = (): Address => getAddress(privateKeyToAccount(`0x${(0xe100 + (counter += 1)).toString(16).padStart(64, '0')}`).address);
@@ -101,6 +103,22 @@ function useRelayerHarness() {
     const now = await height();
     if (now < target) await chain().mine(target - now);
   };
+  const finalizedBlock = async (): Promise<{ readonly number: number; readonly timestamp: number }> => {
+    const block = await chain().raw('eth_getBlockByNumber', ['finalized', false]) as { number: string; timestamp: string };
+    return { number: Number(BigInt(block.number)), timestamp: Number(BigInt(block.timestamp)) };
+  };
+  /**
+   * Mines one block stamped exactly `at`, then FINAL_DEPTH more that carry the very same stamp (anvil_mine with a zero
+   * interval, so no wall-clock second can tick into a filler block): that block is then the finalized one, with exactly the
+   * time `at`, and so are its fillers. Asserts both, so a different anvil `finalized` rule fails here and not as a silent pass.
+   */
+  async function finalizeBlockStampedAt(at: number): Promise<void> {
+    await chain().raw('evm_setNextBlockTimestamp', [at]);
+    await chain().mine(1);
+    const stamped = await height();
+    await chain().raw('anvil_mine', [`0x${FINAL_DEPTH.toString(16)}`, '0x0']);
+    expect(await finalizedBlock()).toEqual({ number: stamped, timestamp: at });
+  }
   async function waitForReceipt(hash: string): Promise<{ status: string }> {
     for (let i = 0; i < 200; i += 1) {
       const receipt = await chain().raw('eth_getTransactionReceipt', [hash]) as { status: string } | null;
@@ -167,7 +185,7 @@ function useRelayerHarness() {
     expect((await waitForReceipt(hash)).status).toBe('0x0');
   }
 
-  return { chain, origin: journal, height, mineTo, waitForReceipt, paidStealth, relayThroughStore, replayRevert };
+  return { chain, origin: journal, height, mineTo, finalizedBlock, finalizeBlockStampedAt, waitForReceipt, paidStealth, relayThroughStore, replayRevert };
 }
 
 describe.skipIf(!erc20SweepRelayerAvailable)('relayed sweep executed on the real GhostPaySweepRelayer', () => {
@@ -226,7 +244,7 @@ describe.skipIf(!erc20SweepRelayerAvailable)('relayed sweep executed on the real
 describe.skipIf(!erc20SweepRelayerAvailable)('relayed sweep that is signed but never executed expires on the real GhostPaySweepRelayer', () => {
   const h = useRelayerHarness();
 
-  it('an unexecuted order is left unchanged before deadline + margin on the finalized block, expires after, reverts Expired when run late, and a direct sweep then succeeds once', async () => {
+  it('an unexecuted order is left unchanged while the finalized block is within deadline + margin (inside it and exactly at it), expires once it is past, reverts Expired when run late, and a direct sweep then succeeds once', async () => {
     const local = h.chain();
     const { target } = await h.paidStealth();
     const dest = destination();
@@ -251,22 +269,38 @@ describe.skipIf(!erc20SweepRelayerAvailable)('relayed sweep that is signed but n
     expect(await reconcileRelayedOrder(local.rpc, lock)).toEqual(lock);
     expect(await reconcileSweepLock(local.rpc, lock)).toEqual(lock);
 
+    // The margin is what keeps a lock open past the deadline, so the finalized block is walked through it: each step makes
+    // a block stamped exactly so the finalized block, not a wall clock, decides. The order is never expired by a finalized
+    // block that is later than the deadline but not later than deadline + margin (a clock-skew and slow-node allowance).
+    expect(RELAYED_EXPIRY_MARGIN_SECONDS, 'the documented expiry margin changed: update MARGIN and the docs together').toBe(MARGIN);
+    await h.finalizeBlockStampedAt(order.deadline + MARGIN / 2);
+    expect((await h.finalizedBlock()).timestamp).toBeGreaterThan(order.deadline);
+    expect((await h.finalizedBlock()).timestamp).toBeLessThan(order.deadline + MARGIN);
+    expect(await reconcileRelayedOrder(local.rpc, lock)).toEqual(lock);
+    expect(await reconcileSweepLock(local.rpc, lock)).toEqual(lock);
+    // Exactly deadline + margin is still inside it: the order expires strictly after the margin, not at it.
+    await h.finalizeBlockStampedAt(order.deadline + MARGIN);
+    expect(await reconcileRelayedOrder(local.rpc, lock)).toEqual(lock);
+    expect(await reconcileSweepLock(local.rpc, lock)).toEqual(lock);
+    expect(await local.balanceOf(local.usdc, target.owner)).toBe(NET);
+
     // Chain time jumps past deadline + margin. The finalized block is 64 blocks behind, so until 64 blocks follow the
-    // block that carries the new time the finalized block is still old and the order must stay unresolved.
-    const expiresAfter = order.deadline + RELAYED_EXPIRY_MARGIN_SECONDS;
-    await local.raw('evm_setNextBlockTimestamp', [expiresAfter + 5]);
+    // block that carries the new time the finalized block is still the one at exactly deadline + margin and the order
+    // must stay unresolved.
+    const expiresAfter = order.deadline + MARGIN;
+    await local.raw('evm_setNextBlockTimestamp', [expiresAfter + 30]);
     await local.mine(1);
     const jumped = await h.height();
-    expect(await local.timestamp()).toBeGreaterThan(expiresAfter);
+    expect(await local.timestamp()).toBe(expiresAfter + 30);
     expect(await reconcileRelayedOrder(local.rpc, lock)).toEqual(lock);
     await h.mineTo(jumped + FINAL_DEPTH - 1);
+    expect(await h.finalizedBlock()).toEqual({ number: jumped - 1, timestamp: expiresAfter });
     expect(await reconcileRelayedOrder(local.rpc, lock)).toEqual(lock);
     expect(await reconcileSweepLock(local.rpc, lock)).toEqual(lock);
 
     // Once a finalized block is past the margin and still shows the nonce unused (EIP-1898 blockHash + requireCanonical).
     await h.mineTo(jumped + FINAL_DEPTH + 1);
-    const finalized = await local.raw('eth_getBlockByNumber', ['finalized', false]) as { timestamp: string };
-    expect(Number(BigInt(finalized.timestamp))).toBeGreaterThan(expiresAfter);
+    expect((await h.finalizedBlock()).timestamp).toBeGreaterThan(expiresAfter);
     const expired = await reconcileRelayedOrder(local.rpc, lock);
     expect(expired).toMatchObject({ status: 'expired', order });
     expect(await reconcileSweepLock(local.rpc, lock)).toMatchObject({ status: 'expired' });
