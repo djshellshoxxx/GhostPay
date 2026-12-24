@@ -910,6 +910,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.duplicateAttemptJournal.locksUnavailable',
     'error.duplicateAttemptJournal.returnedHashStillSaving',
     'error.duplicateAttemptJournal.combinedOverLimit',
+    'error.duplicateAttemptJournal.dismissedPaymentsFull',
     'error.attemptStatus.replacementRecordChanged',
     'error.attemptStatus.replacementLimit',
     'error.attemptStatus.replacementHashFormat',

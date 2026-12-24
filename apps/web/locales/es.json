@@ -1924,6 +1924,7 @@
     "error.duplicateAttemptJournal.locksUnavailable": "Este navegador no puede bloquear el registro de intentos de billetera frente a otras pestañas. No se inició ninguna solicitud nueva a la billetera.",
     "error.duplicateAttemptJournal.returnedHashStillSaving": "A returned hash for this attempt has not finished saving. Retry saving returned hashes first; nothing was cleared.",
     "error.duplicateAttemptJournal.combinedOverLimit": "Al combinarse, los registros de intentos de la cartera superan el límite de seguridad. Conserva todas las copias y no borres los datos del sitio.",
+    "error.duplicateAttemptJournal.dismissedPaymentsFull": "La lista de pagos borrados está llena. No se ha eliminado nada y todos los pagos que contiene siguen bloqueados para que no se repitan. Conserva todas las copias y no borres los datos del sitio.",
     "error.attemptStatus.replacementRecordChanged": "Este intento de billetera se borró o cambió, o su nonce registrado es distinto. El hash de reemplazo no se guardó.",
     "error.attemptStatus.replacementLimit": "Este intento de billetera ya tiene el número máximo de hashes de reemplazo vinculados.",
     "error.attemptStatus.replacementHashFormat": "Introduce un hash de transacción: 0x seguido de 64 caracteres hexadecimales.",
