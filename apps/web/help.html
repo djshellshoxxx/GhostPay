@@ -379,7 +379,7 @@
           <dt id="term-fragment">Fragment</dt>
           <dd>The part of a URL after <code>#</code>. Browsers do not send it to the server in the request.</dd>
           <dt id="term-idle-lock">Idle lock</dt>
-          <dd>Clears keys from memory after a period without input. Default 15 minutes. Stored records are not erased.</dd>
+          <dd>A lock that runs after a period without input. Default 15 minutes. It clears seller keys from memory only when a verified external copy exists (all three keys imported, or a downloaded keystore you verified). A saved browser vault does not count. Otherwise the keys stay loaded and protected operations are locked. Stored records are not erased.</dd>
           <dt id="term-invoice-signature">Invoice signature</dt>
           <dd>A signature by the seller's invoice-signing key over the invoice fields. It proves the key signed them, not who holds the key.</dd>
           <dt id="term-keystore">Keystore</dt>
