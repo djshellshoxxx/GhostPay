@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T13:45:41Z",
+  "updated_at": "2026-12-24T14:05:04Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -622,6 +622,20 @@
       "dependencies": "Does not edit files held by #1082-#1102 or lanes C2, C4, C5; fixes that belong there go to the owning PR as a comment or a queued follow-up. P-M3 (2026-11-28) names CreateInvoice.tsx and S-DOCS-ACCURACY (2026-11-28) names some docs/user files; the owner assigned those files to C6 on 2026-12-24.",
       "acceptance": "Route by engine by viewport results table with real outcomes; each fixed defect has a failing-then-passing test; before and after speed numbers; skipped tests are reported as skipped.",
       "integration": "one PR to main, marked ready for lane C1; not merged by C6"
+    },
+    {
+      "id": "W3-CLI-README",
+      "status": "active",
+      "title": "CLI README: Tor retries, per-attempt time limits, private stdin from a terminal, repeated i18n locale",
+      "branch": "claude-web-03/cli-readme-tor-limits",
+      "paths": [
+        "packages/cli/README.md (limits table, stdin source rules, i18n check sentence, Tor section)"
+      ],
+      "scope": "Documentation only. Describes behavior that is in PR #1108 (lead, head 0bb54e413), so it must merge after #1108. Text handed over by the lead session on 2026-12-24.",
+      "dependencies": "PR #1108",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T14:05:04Z",
+      "claimed_at": "2026-12-24T14:05:04Z"
     }
   ],
   "observed_external": [
