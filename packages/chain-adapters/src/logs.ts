@@ -103,8 +103,9 @@ const MAX_CANONICAL_BLOCK_READS = 1_000;
 // JSON-RPC codes providers use for eth_getLogs range or result limits (Alchemy, QuickNode and reth -32602; Infura, Besu
 // and Nethermind -32005; others -32600, -32614 or the generic -32000). Any of them only means "ask for a smaller range".
 // HTTP 413 means the same: some providers (QuickNode among them) refuse a range with that status instead.
-// So does HTTP 400 for providers that send the range refusal with it (Conduit among them). The client drops the body of a
-// non-2xx reply, so only the status is known; a 400 that is not a range refusal still fails, at one block.
+// So does HTTP 400 for providers that send the range refusal with it (dRPC's free plan, above 100 blocks, and Conduit). The
+// client drops the body of a non-2xx reply, so only the status is known; a 400 that is not a range refusal still fails, at
+// one block.
 // Not anchored at the end, so a message that adds provider detail after the code still matches.
 const RANGE_LIMIT = /^RPC_FAILURE: (?:json-rpc error -(?:32602|32005|32600|32614|32000)|http status (?:400|413))(?!\d)/;
 // The subset that also means "this response is too large", so a single block is retried for the router lane only.
