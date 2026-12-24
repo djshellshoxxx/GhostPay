@@ -139,7 +139,7 @@
           </table>
         </div>
         <h3>Prepare for offline recovery</h3>
-        <p>Before you go offline, prepare the standalone readers from a trusted copy of the same GhostPay source. The website download excludes them. Follow <code>tools/offline-recovery/README.md</code> for seller keys and archives or <code>tools/payment-journal-reader/README.md</code> for wallet attempts. Keep a trusted SHA-256 digest for each reader separately.</p>
+        <p>Before you go offline, save both standalone readers: <a href="./recovery/ghostpay-offline-recovery.html" download>backup recovery reader</a> for seller keys and archives, and <a href="./recovery/payment-journal-reader.html" download>payment journal reader</a> for wallet attempts. These links work on the GitHub Pages site. For any other copy, take the files from the release downloads, where <code>SHA256SUMS</code> lists them, or build them from source. Instructions are in <code>tools/offline-recovery/README.md</code> and <code>tools/payment-journal-reader/README.md</code>. Do not use a reader straight from a website. Keep a trusted SHA-256 digest for each reader separately.</p>
         <p>Verify the reader before opening it. Disconnect from the network and open the saved HTML file locally. Never upload a backup or enter a passphrase on an unfamiliar site. The journal reader only shows saved records. Restore the file in Pay to recover duplicate checks and check the wallet and chain before retrying a payment.</p>
         <details>
           <summary>Technical details: key protection</summary>

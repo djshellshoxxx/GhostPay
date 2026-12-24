@@ -52,8 +52,8 @@ dev="${GHOSTPAY_PAGES_DEV:-0}"
 case "$dev" in 0 | 1) ;; *) die "GHOSTPAY_PAGES_DEV must be 0 or 1" ;; esac
 if [ "$dev" = 0 ]; then
   [ "$commit" = "$head_sha" ] || die "GP_COMMIT must equal HEAD for a release build"
-  dirty="$(git -C "$ROOT" status --porcelain --untracked-files=normal -- apps/web packages scripts package.json package-lock.json tsconfig.base.json)"
-  [ -z "$dirty" ] || die "release build needs a clean tree (apps/web, packages, scripts); commit or stash first:
+  dirty="$(git -C "$ROOT" status --porcelain --untracked-files=normal -- apps/web packages scripts tools/offline-recovery tools/payment-journal-reader package.json package-lock.json tsconfig.base.json)"
+  [ -z "$dirty" ] || die "release build needs a clean tree (apps/web, packages, scripts, recovery readers); commit or stash first:
 $dirty"
 fi
 
@@ -140,6 +140,15 @@ rm -f "$work/dist/_headers"
 rm -rf "$work/dist/deployments"
 : >"$work/dist/.nojekyll"
 mv "$work/dist" "$site"
+
+# Offline recovery readers from the same commit, offered as downloads (linked from help.html).
+reader_env=(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CI="${CI:-}" TZ=UTC LC_ALL=C)
+mkdir "$site/recovery"
+if ! { "${reader_env[@]}" node tools/offline-recovery/build.mjs "$site/recovery/ghostpay-offline-recovery.html" \
+  && "${reader_env[@]}" node tools/payment-journal-reader/build.mjs "$site/recovery/payment-journal-reader.html"; } >>"$log" 2>&1; then
+  tail -n 60 "$log" >&2
+  die "offline recovery reader build failed"
+fi
 
 # Label the mirror (ADR-0015 item 5): a static, script-free banner above the app root, worded for the payment state.
 cp "$ROOT/scripts/pages/assets/pages-mirror.css" "$site/pages-mirror.css"

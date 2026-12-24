@@ -91,6 +91,8 @@ const SECRET_PATTERNS = [
 ];
 
 const FORBIDDEN_BUNDLE_NAMES = new Set(['.ds_store', 'thumbs.db', 'ghostpay-lean-build.json', '.env', '.env.local']);
+// Separate release assets covered by SHA256SUMS only, never by the web manifest.
+const OFFLINE_READERS = new Set(['ghostpay-offline-recovery.html', 'payment-journal-reader.html']);
 
 export function sha256Hex(buf) {
   return createHash('sha256').update(buf).digest('hex');
@@ -2236,13 +2238,27 @@ export function verifyRelease(options) {
     }
   }
 
+  const readers = [];
   for (const f of order) {
-    if (f === manifestName) continue;
-    if (!manRes.artifacts.has(f)) bad(`${f} is listed in ${sumsName} but not in the manifest`);
+    if (f === manifestName || manRes.artifacts.has(f)) continue;
+    if (!OFFLINE_READERS.has(f)) {
+      bad(`${f} is listed in ${sumsName} but not in the manifest`);
+      continue;
+    }
+    readers.push(f);
+    let snap;
+    try {
+      snap = readRegularFileSnapshot(join(sumDir, f), { maxBytes: LIMITS.MAX_FILE_BYTES });
+    } catch {
+      bad(`${f} (offline reader) is missing next to ${sumsName} or is a symlink`);
+      continue;
+    }
+    if (snap.sha256 === listed.get(f)) ok(`${f} (offline reader) matches ${sumsName}`);
+    else bad(`${f} hash does not match ${sumsName}`);
   }
 
   if (strictDir) {
-    const allowedTop = new Set([tarName, sumsName, manifestName, ...manRes.artifacts.keys()]);
+    const allowedTop = new Set([tarName, sumsName, manifestName, ...manRes.artifacts.keys(), ...readers]);
     if (signaturePath && dirname(resolve(signaturePath)) === sumDir) allowedTop.add(basename(signaturePath));
     if (manifestSignaturePath && dirname(resolve(manifestSignaturePath)) === sumDir) allowedTop.add(basename(manifestSignaturePath));
     for (const entryName of readdirSync(sumDir)) {
@@ -2339,6 +2355,12 @@ export function verifyRelease(options) {
       if (mSigRes.revoked) authRevoked = true;
       badAuth(`detached signature on ${manifestName} failed: ${mSigRes.error}`);
     }
+  }
+
+  // A manifest signature does not cover the offline readers: only a signature over SHA256SUMS does.
+  if (readers.length > 0 && !signaturePath) {
+    if (requireAuthenticity) badAuth(`offline readers are not covered by a signature: sign ${sumsName} (--signature)`);
+    else if (manifestSignaturePath) warn(`the manifest signature does not cover the offline readers (${readers.join(', ')})`);
   }
 
   if (verifyTag) {

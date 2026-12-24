@@ -45,28 +45,24 @@ const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 if (report.format !== 'ghostpay-lean-build/1' || report.profile !== 'lean'
     || !report.chunks?.length || !report.workers?.length) throw new Error('missing lean build evidence');
 NODE
-  # These files must never enter dist, the web tarball or the signed manifest.
+  # release-build.sh also built both offline readers into release-out. They must never enter dist, the web tarball or
+  # the signed manifest.
   (
     cd "$copy"
-    mkdir offline
-    clean_env=(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CI=true TZ=UTC LC_ALL=C)
-    "${clean_env[@]}" node tools/offline-recovery/build.mjs offline/ghostpay-offline-recovery.html
-    "${clean_env[@]}" node tools/payment-journal-reader/build.mjs offline/payment-journal-reader.html
-    "${clean_env[@]}" node scripts/check-chain-matrix.mjs --pending-json > pending.json
+    env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" CI=true TZ=UTC LC_ALL=C \
+      node scripts/check-chain-matrix.mjs --pending-json > pending.json
   )
   cp "$lean_report" "$copy/release-out/ghostpay-lean-build.json"
 done
 first="$tmp/first/source"
 second="$tmp/second/nested/source"
-for file in "$tarball" sbom.cdx.json release-manifest.json ghostpay-lean-build.json SHA256SUMS; do
+for file in "$tarball" sbom.cdx.json release-manifest.json ghostpay-lean-build.json \
+  ghostpay-offline-recovery.html payment-journal-reader.html SHA256SUMS; do
   cmp "$first/release-out/$file" "$second/release-out/$file" || gp_die "two clean builds differ: $file (logs retained)"
-done
-for file in ghostpay-offline-recovery.html payment-journal-reader.html; do
-  cmp "$first/offline/$file" "$second/offline/$file" || gp_die "two clean builds differ: $file"
 done
 cmp "$first/pending.json" "$second/pending.json" || gp_die 'two clean builds differ: pending release cells'
 mkdir "$out/offline"
-cp "$first/offline/"{ghostpay-offline-recovery,payment-journal-reader}.html "$out/offline/"
+cp "$first/release-out/"{ghostpay-offline-recovery,payment-journal-reader}.html "$out/offline/"
 mkdir "$out/candidate"
 cp "$first/release-out/"* "$out/candidate/"
 node --input-type=module - "$out" "$commit" "$tree" "$epoch" "$first/package-lock.json" "$first/pending.json" <<'NODE'

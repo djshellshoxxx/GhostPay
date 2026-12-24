@@ -1,6 +1,7 @@
 // node --test scripts/pages/verify-pages-site.test.mjs
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +17,13 @@ const REPORT = {
   workers: [{ chunks: [{ fileName: 'assets/scanner.worker-x.js', modules: [{ id: 'src/lib/scanner.worker.ts', renderedLength: 5 }] }] }],
 };
 
+const sri = (text) => createHash('sha256').update(text).digest('base64');
+function reader(script = 'document.title = 1;', style = 'body{margin:0}') {
+  const csp = `default-src 'none'; script-src 'sha256-${sri(script)}'; style-src 'sha256-${sri(style)}'; connect-src 'none'; form-action 'none'; base-uri 'none'`;
+  return `<!doctype html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${style}</style></head><body><form></form><script>${script}</script></body>`;
+}
+const READERS = ['recovery/ghostpay-offline-recovery.html', 'recovery/payment-journal-reader.html'];
+
 function site(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'gp-pages-'));
   const files = {
@@ -24,6 +32,8 @@ function site(extra = {}) {
     'favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     'build-info.json': JSON.stringify({ app: 'ghostpay-web', version: '0.1.0', commit: 'a'.repeat(40), manifestsSha256: 'd'.repeat(64) }),
     'assets/index-abc.js': 'console.log(1);',
+    [READERS[0]]: reader(),
+    [READERS[1]]: reader('const a = "<b onclick=x href=y>";'),
     ...extra,
   };
   for (const [rel, body] of Object.entries(files)) {
@@ -197,4 +207,31 @@ test('HTML: comment and script scanning is spec-shaped and fails closed (no sing
   // Still-accepted shapes.
   assert.deepEqual(checkHtml('x.html', `${INDEX}<!-- a --><!---->< !-- not a comment --><!-- <script>x</script> -->`.replace('< !-- not a comment -->', '')), []);
   assert.deepEqual(checkHtml('x.html', INDEX.replace('</script>', '</SCRIPT >')), []);
+});
+
+test('only the two offline recovery readers may carry an inline script, pinned by their own policy', (t) => {
+  const check = (extra) => {
+    const dir = site(extra);
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    return verifySite(dir, REPORT).problems;
+  };
+  assert.deepEqual(check({}), []);
+  assert.ok(check({ [READERS[1]]: null }).some((p) => p === `${READERS[1]}: offline recovery reader missing`));
+  for (const other of ['recovery/other.html', 'payment-journal-reader.html']) {
+    assert.ok(check({ [other]: reader() }).some((p) => p.includes(`${other}: inline <script> without src`)), other);
+  }
+  const good = reader();
+  const cases = [
+    [good.replace('document.title = 1;', 'document.title = 2;'), 'Content-Security-Policy'],
+    [good.replace('body{margin:0}', 'body{margin:1px}'), 'Content-Security-Policy'],
+    [good.replace("connect-src 'none'", 'connect-src https:'), 'Content-Security-Policy'],
+    [good.replace('</body>', '<script>x()</script></body>'), 'exactly one inline <script>'],
+    [good.replace('<script>', '<script src="./assets/index-abc.js">'), 'exactly one inline <script>'],
+    [good.replace('</head>', '<style>a{}</style></head>'), 'exactly one inline <style>'],
+    [good.replace('<head>', '<head><meta http-equiv="refresh" content="0;url=x">'), 'http-equiv'],
+    [good.replace('<form>', '<form action="https://example.test/">'), 'outside its own script'],
+    [good.replace('<form>', '<img src="./x.png"><form>'), 'outside its own script'],
+    [good.replace('<form>', '<form onsubmit="x()">'), 'outside its own script'],
+  ];
+  for (const [html, needle] of cases) assert.ok(check({ [READERS[0]]: html }).some((p) => p.includes(needle)), needle);
 });

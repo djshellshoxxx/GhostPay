@@ -1,3 +1,9 @@
+## Offline recovery readers as Pages downloads and release assets (2026-12-24)
+
+Worker: Claude Code. Branch `claude/recovery-readers`, base `origin/main` `a9a42a256`.
+Owned paths: `scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site.test.mjs,recovery-readers.mjs}`; `scripts/{release-build,verify-release,qualify-lean}.sh`; `scripts/release/verify-release-core.mjs`; `.github/actions/release-verify/verify.sh`; `scripts/tests/{release-verify,release-paused-exclusions}.test.mjs`; the offline recovery paragraph of `apps/web/help.html`; the `paths` filter of `.github/workflows/pages.yml`; one note each in `docs/operators/release-and-verify.md`, `docs/pages/README.md`, `deploy/BUILD-WEB.md` and the two reader READMEs; this entry.
+Acceptance: both readers are built from the released commit, published under `recovery/` on Pages and as release assets, and listed in `SHA256SUMS`. The site verifier allows inline script for exactly those two paths, each pinned by its own CSP hashes. The readers stay out of `apps/web/dist`, the web tarball and `release-manifest.json`. No change to reader code, formats, dependencies or signing.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.

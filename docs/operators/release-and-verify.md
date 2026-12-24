@@ -79,7 +79,8 @@ that carries the git tag named by `VERSION`; `verify-release.sh` rejects develop
 | File | What it is |
 |---|---|
 | `ghostpay-web-<tag>.tar.gz` | `apps/web/dist` as one top-level directory `ghostpay-web/`. Deterministic: sorted names, owner 0, mtime = tag commit time, `gzip -n`. |
-| `SHA256SUMS` | sha256 of the tarball, SBOM and manifest, in `sha256sum -c` format. |
+| `ghostpay-offline-recovery.html`, `payment-journal-reader.html` | The two offline recovery readers, built from the same commit. Separate assets: not part of the tarball or the manifest, so `--manifest-signature` does not cover them. `SHA256SUMS` and the attestation do. |
+| `SHA256SUMS` | sha256 of the tarball, SBOM, manifest and both readers, in `sha256sum -c` format. |
 | `sbom.cdx.json` | CycloneDX SBOM from `npm sbom --omit dev` (production dependency tree). Serial number and timestamp are normalised from the lockfile digest / commit time, and the root component name (npm uses the checkout directory name) from `package.json`, so it is reproducible. |
 | `release-manifest.json` | `channel` (`release` or `development`, with `channelReasons`), `sourceTree` (clean flag, tag commit at build time), commit, tag, `SOURCE_DATE_EPOCH`, tool versions, lockfile digest, artifact hashes, deployment manifests found in `deployments/`, CI run URL, and explicit `not-recorded` entries (IPFS CID, onion hash, source verification, audit summaries). Tool versions differ per machine, so the manifest is not part of the reproducibility comparison. The CI release `build` job holds the signing identity and runs only GitHub-owned actions (`actions/*`, `./`), so it installs no Foundry: `tools.forge` reads `not-installed` in a CI-built manifest, and neither `repro-check.sh` nor `verify-release.sh` reads the tools block (tests run both with differing blocks; `qualify-lean.sh` only copies the block into its receipt as a record). |
 | Attestation | GitHub build-provenance attestation over every line in `SHA256SUMS`, created by `actions/attest-build-provenance` using the workflow's OIDC identity. Stored by GitHub, not in the release assets. |
@@ -113,7 +114,7 @@ Use a machine and network other than the one that serves or runs the app.
    `git -c gpg.ssh.allowedSignersFile=$HOME/ghostpay_allowed_signers -c gpg.minTrustLevel=fully verify-tag v1.2.3`
    (must say `Good "git" signature for <principal>`; "No principal matched" means the key is not the pinned one).
    Also compare your file with `.github/release-signers/allowed_signers` at the tag: a difference is a red flag.
-3. Download `ghostpay-web-v1.2.3.tar.gz`, `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json` into one directory.
+3. Download `ghostpay-web-v1.2.3.tar.gz`, `SHA256SUMS`, `sbom.cdx.json`, `release-manifest.json`, `ghostpay-offline-recovery.html` and `payment-journal-reader.html` into one directory. The checker fails if a listed file is missing. Before using a reader, confirm that `SHA256SUMS` lists it and run the step 5 attestation command on it too.
 4. Run the offline checker with the commit from step 2:
    ```bash
    bash scripts/verify-release.sh ghostpay-web-v1.2.3.tar.gz SHA256SUMS "$commit" release-manifest.json
