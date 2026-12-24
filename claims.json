@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T10:37:01Z",
+  "updated_at": "2026-12-24T10:40:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -272,29 +272,26 @@
     {
       "id": "W3-RECEIPT",
       "worker": "receipt-parse-errors",
-      "status": "pending-sibling-ok",
+      "status": "active",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
       "branch": "claude-web-03/receipt-parse-errors",
-      "scope": "A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL. Waits for the consolidation instance to release the two CLI files.",
+      "scope": "A receipt file that is not JSON throws SignedReceiptError MALFORMED instead of an invoice JsonParseError. Library only.",
       "paths": [
         "packages/invoice-schema/src/receipts.ts",
-        "packages/invoice-schema/src/receipts.test.ts",
-        "packages/cli/src/commands/reconcile.ts (archiveReceipt only)",
-        "packages/cli/src/reconcile-command.test.ts",
-        "apps/web/src/lib/receipts.test.ts"
+        "packages/invoice-schema/src/receipts.test.ts"
       ],
       "shared_interfaces": "parseVerifiedReceipt error type for non-JSON input (JsonParseError becomes SignedReceiptError MALFORMED)",
-      "dependencies": "none",
+      "dependencies": "packages/cli/src/commands/reconcile.ts archiveReceipt must map SignedReceiptError before or together with this change. That file and apps/web/src/lib/receipts.test.ts belong to the consolidation instance (lanes cli-io-safety and web-payment-safety); swarm-03 hands them over as patches and does not push them.",
       "acceptance": "Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.",
-      "integration": "draft PR to main, for the consolidation queue",
+      "integration": "land together with the CLI patch",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
+      "heartbeat_at": "2026-12-24T10:40:30Z",
       "claimed_at": "2026-12-24T10:37:01Z"
     },
     {
       "id": "W3-VECTORS",
       "worker": "attempt-journal-vectors",
-      "status": "pending-sibling-ok",
+      "status": "active",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
       "branch": "claude-web-03/attempt-journal-vectors",
       "scope": "Frozen recovery vectors for the encrypted wallet-attempt journal backup (v1). New files plus a README entry; no source change. Compatible with PR #1080.",
@@ -305,12 +302,32 @@
         "apps/web/src/lib/attemptJournal.vectors.test.ts"
       ],
       "shared_interfaces": "none",
-      "dependencies": "none",
+      "dependencies": "none (test-vectors released to swarm-03 by the consolidation instance, 2026-12-24T10:39Z)",
       "acceptance": "A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
+      "heartbeat_at": "2026-12-24T10:40:30Z",
       "claimed_at": "2026-12-24T10:37:01Z"
+    },
+    {
+      "id": "W3-VECTORS2",
+      "worker": "backup-inventory-vectors",
+      "status": "active",
+      "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
+      "branch": "claude-web-03/backup-inventory-vectors",
+      "scope": "Frozen vectors for the Spec 19 encrypted backup inventory format. New files plus a README entry; no source change.",
+      "paths": [
+        "test-vectors/generate-backup-inventory.mjs",
+        "test-vectors/backup-inventory.json",
+        "packages/ux-vault/src/backup-inventory.vectors.test.ts"
+      ],
+      "shared_interfaces": "none",
+      "dependencies": "stacked on W3-VECTORS (same README file)",
+      "acceptance": "An independent generator reproduces the committed file byte for byte; the real codec opens every positive vector and refuses every negative one with its typed error; synthetic data only.",
+      "integration": "draft PR to main, for the consolidation queue",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T10:40:30Z",
+      "claimed_at": "2026-12-24T10:40:30Z"
     }
   ],
   "observed_external": [
