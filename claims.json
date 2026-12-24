@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:25:59Z",
+  "updated_at": "2026-12-24T23:26:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -693,8 +693,9 @@
       "scope": "With umask 027 or 077, profile and demo wrote container/ files that uid 101 cannot read. Set 0755 and 0644 on the generated container/ folder only. C1 confirmed the finding, makes no fixes and said its claim does not cover this file.",
       "dependencies": "none",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T23:25:59Z",
-      "claimed_at": "2026-12-24T23:25:59Z"
+      "heartbeat_at": "2026-12-24T23:26:58Z",
+      "claimed_at": "2026-12-24T23:25:59Z",
+      "pr": 1123
     }
   ],
   "observed_external": [
