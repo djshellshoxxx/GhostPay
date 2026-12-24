@@ -138,14 +138,13 @@ export function acceptSnapshot(current: HistorySnapshot, incoming: unknown): Sna
   if (key !== current.scopeKey) return reject('scope-mismatch');
   if (generation <= current.generation) return reject('stale-generation');
   if (rows.length > MAX_ACTIVITY_ROWS) return reject('too-many-rows');
-  let copy: unknown;
+  let copy: readonly unknown[];
   try {
-    copy = structuredClone(rows);
+    copy = structuredClone(rows) as readonly unknown[];
   } catch {
     return reject('invalid-snapshot');
   }
-  if (!Array.isArray(copy) || copy.length !== rows.length) return reject('invalid-snapshot');
-  for (const row of copy as readonly unknown[]) {
+  for (const row of copy) {
     if (!isActivityRow(row)) return reject('invalid-snapshot');
     if (row.scopeKey !== key) return reject('row-scope-mismatch');
   }

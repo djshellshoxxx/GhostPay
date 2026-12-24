@@ -17,6 +17,28 @@ function oracleExact(value: bigint, decimals: number): string {
   return frac === '' ? whole : `${whole}.${frac}`;
 }
 
+describe('review regressions', () => {
+  const exactAmount = { kind: 'exact', minorUnits: 1_234_567n, decimals: 6, symbol: 'USDC', symbolFlagged: false, exact: '1.234567', compact: '1.234567', compactIsLossy: false } as const;
+  it.each([['yes'], [1], ['true'], [{}], [[]]])('masks when masked is a truthy non-boolean (%s)', (masked) => {
+    expect(describeAmount(exactAmount, { masked } as never)).toMatchObject({ masked: true });
+    expect(describeFee(exactAmount, { masked } as never)).toMatchObject({ masked: true });
+  });
+  it.each([[null], [5], ['masked']])('masks when the options value itself is not an object (%s)', (options) => {
+    expect(describeAmount(exactAmount, options as never)).toMatchObject({ masked: true });
+    expect(describeFee({ kind: 'not-recorded' }, options as never)).toMatchObject({ masked: true });
+  });
+  it.each([[undefined], [false]])('shows the amount for masked %s and for no options', (masked) => {
+    expect(describeAmount(exactAmount, masked === undefined ? {} : { masked })).toMatchObject({ masked: false });
+    expect(describeAmount(exactAmount)).toMatchObject({ masked: false });
+  });
+  it.each([['ＵＳＤＣ'], ['ﬁat'], ['Ⓤ'], ['USD²']])('flags a compatibility-form symbol (%s)', (symbol) => {
+    expect(sanitizeSymbol(symbol)).toMatchObject({ flagged: true });
+  });
+  it('does not flag an ordinary symbol', () => {
+    expect(sanitizeSymbol('USDC')).toEqual({ text: 'USDC', flagged: false });
+  });
+});
+
 describe('formatExactUnits', () => {
   it.each([
     [0n, 0, '0'], [0n, 18, '0'], [1n, 0, '1'], [1n, 6, '0.000001'], [1n, 18, '0.000000000000000001'],

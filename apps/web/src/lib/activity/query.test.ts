@@ -20,6 +20,57 @@ function fixture(): ActivityRow[] {
   ];
 }
 
+describe('review regressions', () => {
+  it('orders rows that share an id and a second by their whole content, whatever the input order', () => {
+    const a = makeRow({ id: 'in:x', sourceId: 'p', time: block(1_700_000_000) });
+    const b = makeRow({ id: 'in:x', sourceId: 'q', time: recorded(1_700_000_000_500) });
+    const c = makeRow({ id: 'in:x', sourceId: 'q', time: recorded(1_700_000_000_500), fee: { kind: 'not-recorded' } });
+    const all = [a, b, c];
+    const expected = ids(applyActivityQuery(all, {}).rows);
+    const sources = (rows: readonly ActivityRow[]): string => rows.map((r) => `${r.sourceId}|${r.time.kind}|${r.fee.kind}`).join(' ');
+    const reference = sources(applyActivityQuery(all, {}).rows);
+    for (const perm of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+      expect(ids(applyActivityQuery(perm, {}).rows)).toEqual(expected);
+      expect(sources(applyActivityQuery(perm, {}).rows)).toBe(reference);
+    }
+  });
+  it('breaks a content tie the same way whatever the key order of the row objects', () => {
+    const x = makeRow({ id: 'in:z', sourceId: 'm' });
+    const reordered = Object.fromEntries(Object.entries(x).reverse()) as unknown as ActivityRow;
+    expect(compareActivityRows(x, reordered)).toBe(0);
+    expect(compareActivityRows(reordered, x)).toBe(0);
+  });
+  it('sorts by the millisecond: the later of two recordings in one second comes first', () => {
+    const early = makeRow({ id: 'in:e', time: recorded(1_700_000_000_100), txRef: hash(1) });
+    const late = makeRow({ id: 'in:l', time: recorded(1_700_000_000_900), txRef: hash(9) });
+    expect(ids(applyActivityQuery([early, late], {}).rows)).toEqual(['in:l', 'in:e']);
+    expect(ids(applyActivityQuery([late, early], {}).rows)).toEqual(['in:l', 'in:e']);
+    expect(ids(applyActivityQuery([late, early], {}, { order: 'oldest-first' }).rows)).toEqual(['in:e', 'in:l']);
+  });
+  it('refuses a fractional date bound instead of rounding it', () => {
+    for (const dateRange of [{ fromSeconds: 1_700_000_000.5 }, { toSeconds: 0.5 }, { fromSeconds: Number.MAX_SAFE_INTEGER + 2 }]) {
+      expect(applyActivityQuery(fixture(), { dateRange })).toMatchObject({ issue: 'invalid-date-range', rows: [] });
+    }
+  });
+  it('places a row by its whole second', () => {
+    const r = makeRow({ id: 'in:s', time: recorded(1_700_000_000_999) });
+    expect(applyActivityQuery([r], { dateRange: { fromSeconds: 1_700_000_000, toSeconds: 1_700_000_000 } }).matchedCount).toBe(1);
+    expect(applyActivityQuery([r], { dateRange: { fromSeconds: 1_700_000_001 } }).matchedCount).toBe(0);
+  });
+  it('counts a row as excluded only when that limitation alone keeps it out', () => {
+    const noAssetNoTime = makeRow({ id: 'in:n', assetKey: undefined, time: UNKNOWN_TIME });
+    const out = applyActivityQuery([noAssetNoTime], { assets: ['native'], dateRange: { fromSeconds: 0 } });
+    expect(out).toMatchObject({ matchedCount: 0, excludedUnknownAsset: 0, excludedUnknownTime: 0, excludedOtherClock: 0 });
+    // Removing the asset filter alone would not show it, nor would removing the range alone: neither count may claim it.
+    const noAsset = makeRow({ id: 'in:a', assetKey: undefined, time: block(10) });
+    expect(applyActivityQuery([noAsset], { assets: ['native'], dateRange: { fromSeconds: 0 } }).excludedUnknownAsset).toBe(1);
+    expect(applyActivityQuery([noAsset], { assets: ['native'], dateRange: { fromSeconds: 100 } }).excludedUnknownAsset).toBe(0);
+    const wrongClock = makeRow({ id: 'in:c', time: block(10) });
+    expect(applyActivityQuery([wrongClock], { dateRange: { fromSeconds: 100 } }, { dateClock: 'recorded' }).excludedOtherClock).toBe(0);
+    expect(applyActivityQuery([wrongClock], { dateRange: { fromSeconds: 0 } }, { dateClock: 'recorded' }).excludedOtherClock).toBe(1);
+  });
+});
+
 describe('empty states', () => {
   it('reports an empty history, not "no matches", when there are no rows', () => {
     const out = applyActivityQuery([], {});
@@ -144,11 +195,16 @@ describe('filters', () => {
     expect(ids(applyActivityQuery(fixture(), { directions: ['incoming'], chainIds: [BASE_SEPOLIA], statuses: ['pending'] }).rows)).toEqual(['c']);
     expect(applyActivityQuery(fixture(), { directions: ['incoming'], chainIds: [999] }).emptyKind).toBe('no-matches');
   });
-  it('treats an empty filter list as no filter, and an unknown value as matching nothing', () => {
+  it('treats an empty filter list as no filter, and a valid value nobody has as matching nothing', () => {
     expect(applyActivityQuery(fixture(), { directions: [], assets: [], chainIds: [], statuses: [], privacyModes: [] }).matchedCount).toBe(4);
-    expect(applyActivityQuery(fixture(), { statuses: ['finalized'] }).matchedCount).toBe(0);
-    expect(applyActivityQuery(fixture(), { statuses: ['bogus' as never] }).matchedCount).toBe(0);
-    expect(applyActivityQuery(fixture(), { chainIds: [1.5, Number.NaN] }).matchedCount).toBe(0);
+    expect(applyActivityQuery(fixture(), { statuses: ['finalized'] })).toMatchObject({ matchedCount: 0, emptyKind: 'no-matches', issue: null });
+  });
+  it.each([
+    ['status', { statuses: ['bogus'] }], ['direction', { directions: ['sideways'] }], ['privacy mode', { privacyModes: ['public'] }],
+    ['asset', { assets: ['ETH'] }], ['asset address', { assets: [`0x${'g'.repeat(40)}`] }], ['chain id float', { chainIds: [1.5] }],
+    ['chain id NaN', { chainIds: [Number.NaN] }], ['chain id zero', { chainIds: [0] }], ['chain id negative', { chainIds: [-1] }],
+  ] as const)('refuses an unknown %s as a malformed query, not as an empty history', (_name, query) => {
+    expect(applyActivityQuery(fixture(), query as unknown as ActivityQuery)).toMatchObject({ rows: [], emptyKind: null, issue: 'invalid-query', totalCount: 4 });
   });
   it('an undefined query is no query', () => {
     expect(applyActivityQuery(fixture(), undefined as unknown as ActivityQuery).matchedCount).toBe(4);

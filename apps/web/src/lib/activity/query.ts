@@ -6,7 +6,10 @@
  * Invalid or oversized queries fail closed: no rows, an `issue` code, and no `emptyKind`, so a UI shows the problem
  * rather than "no activity".
  */
-import { MAX_ACTIVITY_ROWS, type ActivityDirection, type ActivityPrivacyMode, type ActivityRow, type ActivityStatus } from './types';
+import {
+  ACTIVITY_DIRECTIONS, ACTIVITY_PRIVACY_MODES, ACTIVITY_STATUSES, MAX_ACTIVITY_ROWS,
+  type ActivityDirection, type ActivityPrivacyMode, type ActivityRow, type ActivityStatus,
+} from './types';
 
 /** Longest search text (UTF-16 code units): a 0x-prefixed 32-byte hash is 66; this leaves room for two pasted refs. */
 export const MAX_QUERY_TEXT = 130;
@@ -22,7 +25,10 @@ export interface ActivityQuery {
   readonly chainIds?: readonly number[];
   readonly statuses?: readonly ActivityStatus[];
   readonly privacyModes?: readonly ActivityPrivacyMode[];
-  /** Inclusive unix seconds. Rows with unknown time are excluded and counted. */
+  /**
+   * Inclusive whole unix seconds (integers; a fraction is refused, not rounded). A row is placed by its whole second.
+   * Rows with unknown time are excluded and counted.
+   */
   readonly dateRange?: { readonly fromSeconds?: number; readonly toSeconds?: number };
   /** Transaction reference or invoice digest: case-insensitive substring of the hex, optional `0x`. Nothing else. */
   readonly text?: string;
@@ -79,20 +85,25 @@ function list<T>(value: unknown, isItem: (item: unknown) => item is T): readonly
   if (!Array.isArray(value) || value.length > MAX_FILTER_VALUES || !value.every(isItem)) return null;
   return value.length === 0 ? undefined : value;
 }
-const isString = (item: unknown): item is string => typeof item === 'string';
-const isNumber = (item: unknown): item is number => typeof item === 'number';
-const isBound = (item: unknown): item is number | undefined => item === undefined || (typeof item === 'number' && Number.isFinite(item));
+const ASSET_FILTER = /^(native|0x[0-9a-f]{40})$/i;
+const isDirection = (item: unknown): item is ActivityDirection => typeof item === 'string' && (ACTIVITY_DIRECTIONS as readonly string[]).includes(item);
+const isStatus = (item: unknown): item is ActivityStatus => typeof item === 'string' && (ACTIVITY_STATUSES as readonly string[]).includes(item);
+const isPrivacyMode = (item: unknown): item is ActivityPrivacyMode => typeof item === 'string' && (ACTIVITY_PRIVACY_MODES as readonly string[]).includes(item);
+const isAssetKey = (item: unknown): item is string => typeof item === 'string' && ASSET_FILTER.test(item);
+const isChainId = (item: unknown): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item > 0;
+const isBound = (item: unknown): item is number | undefined => item === undefined || (typeof item === 'number' && Number.isSafeInteger(item));
 
 function parseQuery(query: unknown): Parsed {
   try {
     if (query === undefined) return parseQuery({});
     if (typeof query !== 'object' || query === null || Array.isArray(query)) return INVALID;
     const q = query as Record<string, unknown>;
-    const directions = list(q['directions'], isString);
-    const assets = list(q['assets'], isString);
-    const chainIds = list(q['chainIds'], isNumber);
-    const statuses = list(q['statuses'], isString);
-    const privacyModes = list(q['privacyModes'], isString);
+    // An unknown value is a malformed query, not "no matches": a UI must show the problem, not an empty history.
+    const directions = list(q['directions'], isDirection);
+    const assets = list(q['assets'], isAssetKey);
+    const chainIds = list(q['chainIds'], isChainId);
+    const statuses = list(q['statuses'], isStatus);
+    const privacyModes = list(q['privacyModes'], isPrivacyMode);
     const text = q['text'];
     const range = q['dateRange'];
     if (directions === null || assets === null || chainIds === null || statuses === null || privacyModes === null) return INVALID;
@@ -124,10 +135,16 @@ function parseQuery(query: unknown): Parsed {
   }
 }
 
-/** Seconds on the unix axis, or `undefined` when the row has no usable time. Block and recorded times share the axis. */
+/** Milliseconds on the unix axis, or `undefined` when the row has no usable time. Block and recorded times share the axis. */
+function msOf(time: ActivityRow['time']): number | undefined {
+  const ms = time.kind === 'block' ? time.seconds * 1000 : time.kind === 'recorded' ? time.ms : undefined;
+  return ms !== undefined && Number.isFinite(ms) ? ms : undefined;
+}
+
+/** The whole second a row falls in (what a date range compares), or `undefined` without a usable time. */
 function secondsOf(time: ActivityRow['time']): number | undefined {
-  const seconds = time.kind === 'block' ? time.seconds : time.kind === 'recorded' ? Math.floor(time.ms / 1000) : undefined;
-  return seconds !== undefined && Number.isFinite(seconds) ? seconds : undefined;
+  const ms = msOf(time);
+  return ms === undefined ? undefined : Math.floor(ms / 1000);
 }
 
 const cmp = <T extends string | number>(a: T, b: T): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -137,25 +154,29 @@ function cmpOptional<T extends string | number>(a: T | undefined, b: T | undefin
   return cmp(a, b);
 }
 
-function fingerprint(row: ActivityRow): string {
-  const amount = row.amount.kind === 'unknown' ? '-' : row.amount.minorUnits.toString();
-  return [row.direction, row.kind, row.status, row.assetKey ?? '', row.amount.kind, amount, row.invoiceRef ?? '', row.privacyMode, row.verification, row.scopeKey].join('|');
+/** Key-sorted, bigint-safe text of a value: equal content gives equal text whatever the key order. */
+function canonical(value: unknown): string {
+  if (typeof value === 'bigint') return `${value.toString()}n`;
+  if (value === undefined) return 'u';
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  const record = value as Readonly<Record<string, unknown>>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
 }
 
 /**
- * Total order: time (known before unknown; newest first by default), then chain id, transaction reference (absent last),
- * ordinal (absent last), id, and finally the displayed content, so rows that share an id still order the same way
- * whatever order they arrive in.
+ * Total order: time to the millisecond (known before unknown; newest first by default), then chain id, transaction
+ * reference (absent last), ordinal (absent last), id, and finally the whole content of the row, so rows that share all of
+ * the above still order the same way whatever order they arrive in.
  */
 export function compareActivityRows(a: ActivityRow, b: ActivityRow, order: 'newest-first' | 'oldest-first' = 'newest-first'): number {
-  const ta = secondsOf(a.time);
-  const tb = secondsOf(b.time);
+  const ta = msOf(a.time);
+  const tb = msOf(b.time);
   if (ta !== tb) {
     if (ta === undefined) return 1;
     if (tb === undefined) return -1;
     return order === 'newest-first' ? cmp(tb, ta) : cmp(ta, tb);
   }
-  return cmp(a.chainId, b.chainId) || cmpOptional(a.txRef, b.txRef) || cmpOptional(a.ordinal, b.ordinal) || cmp(a.id, b.id) || cmp(fingerprint(a), fingerprint(b));
+  return cmp(a.chainId, b.chainId) || cmpOptional(a.txRef, b.txRef) || cmpOptional(a.ordinal, b.ordinal) || cmp(a.id, b.id) || cmp(canonical(a), canonical(b));
 }
 
 function refused(issue: QueryIssue, totalCount: number): QueryResult {
@@ -172,8 +193,9 @@ function matchesText(row: ActivityRow, needle: string): boolean {
 /**
  * Filters, searches and sorts `rows`. Never mutates its inputs. The query is treated as untrusted.
  *
- * A row is counted in at most one `excluded*` bucket, and only when it passed every other filter, so each count says how
- * many more rows the user would see if that one limitation did not exist. An empty list for a filter means no filter.
+ * A row is counted in at most one `excluded*` bucket, and only when that limitation is the only thing keeping it out
+ * (it passed every other filter, the date range included), so each count says how many more rows the user would see if
+ * that one limitation did not exist. An empty list for a filter means no filter.
  */
 export function applyActivityQuery(rows: readonly ActivityRow[], query: ActivityQuery, options: QueryOptions = {}): QueryResult {
   // Callers may pass anything at runtime; the helper keeps `rows` typed afterwards.
@@ -198,17 +220,26 @@ export function applyActivityQuery(rows: readonly ActivityRow[], query: Activity
     if (q.statuses !== undefined && !q.statuses.has(row.status)) continue;
     if (q.privacyModes !== undefined && !q.privacyModes.has(row.privacyMode)) continue;
     if (q.needle !== '' && !matchesText(row, q.needle)) continue;
-    if (q.assets !== undefined && (row.assetKey === undefined || !q.assets.has(row.assetKey))) {
-      if (row.assetKey === undefined) excludedUnknownAsset += 1;
-      continue;
-    }
+    const unknownAsset = q.assets !== undefined && row.assetKey === undefined;
+    if (q.assets !== undefined && row.assetKey !== undefined && !q.assets.has(row.assetKey)) continue;
+    let unknownTime = false;
+    let otherClock = false;
     if (ranged) {
       const seconds = secondsOf(row.time);
-      if (seconds === undefined) { excludedUnknownTime += 1; continue; }
-      if (dateClock !== 'any' && row.time.kind !== dateClock) { excludedOtherClock += 1; continue; }
-      if ((q.from !== undefined && seconds < q.from) || (q.to !== undefined && seconds > q.to)) continue;
+      if (seconds === undefined) unknownTime = true;
+      else {
+        if ((q.from !== undefined && seconds < q.from) || (q.to !== undefined && seconds > q.to)) continue;
+        otherClock = dateClock !== 'any' && row.time.kind !== dateClock;
+      }
     }
-    matched.push(row);
+    const limits = Number(unknownAsset) + Number(unknownTime) + Number(otherClock);
+    if (limits === 0) matched.push(row);
+    // Counted only when that one limitation is all that keeps the row out; two at once would not show it anyway.
+    else if (limits === 1) {
+      if (unknownAsset) excludedUnknownAsset += 1;
+      else if (unknownTime) excludedUnknownTime += 1;
+      else excludedOtherClock += 1;
+    }
   }
   matched.sort((a, b) => compareActivityRows(a, b, order));
   const kept = matched.length > maxRows ? matched.slice(0, maxRows) : matched;

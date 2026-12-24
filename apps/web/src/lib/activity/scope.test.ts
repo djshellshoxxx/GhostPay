@@ -148,7 +148,7 @@ describe('acceptSnapshot', () => {
   it('reads a getter-backed scopeKey once, into the copy, so a getter that changes its answer cannot split check from use', () => {
     let reads = 0;
     const row = Object.defineProperties({ ...rowIn(A) }, { scopeKey: { enumerable: true, get(): string { reads += 1; return reads === 1 ? A : B; } } });
-    const result = acceptSnapshot(snap(A, 1), snap(A, 2, [row as ActivityRow]));
+    const result = acceptSnapshot(snap(A, 1), snap(A, 2, [row]));
     expect(result.accepted).toBe(true);
     expect(reads).toBe(1);
     if (result.accepted) expect(result.snapshot.rows[0]?.scopeKey).toBe(A);
@@ -156,10 +156,10 @@ describe('acceptSnapshot', () => {
   });
   it('rejects, not throws, when the copy itself is hostile', () => {
     const row = Object.defineProperties({ ...rowIn(A) }, { scopeKey: { enumerable: true, get(): never { throw new Error('boom'); } } });
-    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [row as ActivityRow]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
+    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [row]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
   });
   it('rejects a Proxy row or array it cannot copy', () => {
-    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [new Proxy(rowIn(A), {}) as ActivityRow]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
+    expect(acceptSnapshot(snap(A, 1), snap(A, 2, [new Proxy(rowIn(A), {})]))).toEqual({ accepted: false, reason: 'invalid-snapshot' });
     expect(acceptSnapshot(snap(A, 1), { scopeKey: A, generation: 2, rows: new Proxy([rowIn(A)], {}) })).toEqual({ accepted: false, reason: 'invalid-snapshot' });
   });
   it('never mutates the current snapshot or the incoming one', () => {

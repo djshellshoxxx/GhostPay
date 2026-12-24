@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { isActivityRow } from './shape';
 import { createMapContext, rowFromReconciliationRecord, rowFromWalletAttempt } from './map';
 import { ACCOUNT, BASE_SEPOLIA, DIGEST, SELLER, SEPOLIA, TX, makeRow, resolution, validAttempt, validRecord } from './testkit.testutil';
-import type { ActivityRow } from './types';
 
 const exact = { kind: 'exact', minorUnits: 5n, decimals: 6, symbol: 'USDC', symbolFlagged: false, exact: '0.000005', compact: '0.000005', compactIsLossy: false } as const;
 const variant = (patch: Record<string, unknown>): unknown => ({ ...makeRow(), ...patch });
@@ -56,6 +55,6 @@ describe('isActivityRow', () => {
     expect(isActivityRow(row)).toBe(false);
     const proxy = new Proxy(makeRow(), { get(): never { throw new Error('boom'); } });
     expect(isActivityRow(proxy)).toBe(false);
-    expect(isActivityRow(makeRow() as ActivityRow)).toBe(true);
+    expect(isActivityRow(makeRow())).toBe(true);
   });
 });

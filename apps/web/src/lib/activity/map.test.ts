@@ -54,6 +54,11 @@ describe('verified-finality input is copied and cannot throw or lie', () => {
     live.add(key);
     expect(rowOf(rowFromReconciliationRecord(validRecord(), c)).status).toBe('observed');
   });
+  it('reads at most 200,000 keys and ignores the rest, so an oversized set finalizes nothing past the bound', () => {
+    const junk = Array.from({ length: 200_000 }, (_, i) => `junk-${String(i)}`);
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), context({ verifiedFinalTx: new Set([key, ...junk]) }))).status).toBe('finalized');
+    expect(rowOf(rowFromReconciliationRecord(validRecord(), context({ verifiedFinalTx: new Set([...junk, key]) }))).status).toBe('observed');
+  });
   it('keeps only string members', () => {
     const c = context({ verifiedFinalTx: new Set<unknown>([5, null, key]) });
     expect(rowOf(rowFromReconciliationRecord(validRecord(), c)).status).toBe('finalized');

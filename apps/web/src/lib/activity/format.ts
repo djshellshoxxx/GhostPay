@@ -93,7 +93,8 @@ export function sanitizeSymbol(raw: unknown): SafeSymbol | undefined {
   const safe = safeText(flat);
   const text = safe.text.trim();
   if (text === '') return undefined;
-  return { text, flagged: safe.flagged || raw.length > MAX_SYMBOL_INPUT || flat !== clipped };
+  // A compatibility form (fullwidth, ligature, circled letters) can pass for another symbol: shown, but flagged.
+  return { text, flagged: safe.flagged || raw.length > MAX_SYMBOL_INPUT || flat !== clipped || clipped.normalize('NFKC') !== clipped };
 }
 
 /** Exact amount fields from bigint minor units, decimals and an untrusted symbol; `undefined` if any is unusable. */
@@ -150,8 +151,16 @@ function plain(kind: Extract<AmountDisplay, { masked: false }>['kind'], text: st
   return { masked: false, kind, text, exactText, ariaLabel, isLossy: false };
 }
 
+/**
+ * Fails closed: anything but an explicit `masked: false` (or no options at all) hides the value, so a truthy non-boolean
+ * from untyped code ('yes', 1) or a non-object options value never shows an amount the user asked to hide.
+ */
+function isMasked(options: unknown): boolean {
+  return typeof options !== 'object' || options === null || ((options as { masked?: unknown }).masked !== undefined && (options as { masked?: unknown }).masked !== false);
+}
+
 export function describeAmount(amount: ActivityAmount, options: DisplayOptions = {}): AmountDisplay {
-  if (options.masked === true) return MASKED;
+  if (isMasked(options)) return MASKED;
   switch (amount.kind) {
     case 'exact': return describeExact('exact', amount);
     case 'unknown-asset':
@@ -161,7 +170,7 @@ export function describeAmount(amount: ActivityAmount, options: DisplayOptions =
 }
 
 export function describeFee(fee: ActivityFee, options: DisplayOptions = {}): AmountDisplay {
-  if (options.masked === true) return MASKED;
+  if (isMasked(options)) return MASKED;
   switch (fee.kind) {
     case 'exact': return describeExact('exact', fee);
     case 'not-recorded': return plain('not-recorded', 'Fee not recorded');

@@ -252,7 +252,7 @@ describe('mapper fuzz', () => {
         if (chance(rand, 0.1)) rec['extra'] = 1;
         if (chance(rand, 0.1)) {
           const hex = pick(rand, ['transactionHash', 'blockHash', 'stealthAddress', 'asset', 'invoiceDigest', 'sellerKeyId']);
-          if (typeof rec[hex] === 'string' && /[a-f]/.test(rec[hex] as string)) rec[hex] = (rec[hex] as string).replace(/^0x/, '0x').toUpperCase().replace(/^0X/, '0x');
+          if (typeof rec[hex] === 'string' && /[a-f]/.test(rec[hex])) rec[hex] = (rec[hex]).replace(/^0x/, '0x').toUpperCase().replace(/^0X/, '0x');
         }
       }
       generated += 1;
@@ -344,7 +344,7 @@ describe('mapper fuzz', () => {
         attempt[pick(rand, keys)] = pick(rand, HOSTILE_VALUES);
         if (chance(rand, 0.2)) delete attempt[pick(rand, keys)];
         if (chance(rand, 0.1)) attempt['extra'] = 1;
-        if (chance(rand, 0.1) && typeof attempt['hash'] === 'string') attempt['hash'] = `0x${(attempt['hash'] as string).slice(2).toUpperCase()}`;
+        if (chance(rand, 0.1) && typeof attempt['hash'] === 'string') attempt['hash'] = `0x${(attempt['hash']).slice(2).toUpperCase()}`;
       }
       let res: unknown;
       const roll = rand();
@@ -403,11 +403,18 @@ function genQuery(rand: Rand): { query: ActivityQuery; options: QueryOptions; ex
   const query: Record<string, unknown> = {};
   let expectedIssue: string | null = null;
   const subset = <T,>(xs: readonly T[]): T[] => xs.filter(() => chance(rand, 0.4));
-  if (chance(rand, 0.35)) query['directions'] = subset(['incoming', 'outgoing', 'sideways']);
-  if (chance(rand, 0.35)) query['chainIds'] = subset([1, 2, 3, 4, 1.5]);
-  if (chance(rand, 0.35)) query['statuses'] = subset([...ACTIVITY_STATUSES, 'bogus']);
-  if (chance(rand, 0.35)) query['privacyModes'] = subset(['stealth', 'standard', 'unknown', 'other']);
-  if (chance(rand, 0.35)) query['assets'] = subset(['native', 'NATIVE', SEPOLIA_USDC.toUpperCase().replace('0X', '0x'), `0x${'ab'.repeat(20)}`, 'bogus']);
+  let malformed = false;
+  // An unknown filter value is a malformed query (issue 'invalid-query'), injected rarely so most queries stay valid.
+  const withBogus = <T,>(xs: readonly T[], bogus: T): T[] => {
+    const picked = subset(xs);
+    if (chance(rand, 0.06)) { picked.push(bogus); malformed = true; }
+    return picked;
+  };
+  if (chance(rand, 0.35)) query['directions'] = withBogus(['incoming', 'outgoing'], 'sideways');
+  if (chance(rand, 0.35)) query['chainIds'] = withBogus([1, 2, 3, 4], 1.5);
+  if (chance(rand, 0.35)) query['statuses'] = withBogus([...ACTIVITY_STATUSES], 'bogus');
+  if (chance(rand, 0.35)) query['privacyModes'] = withBogus(['stealth', 'standard', 'unknown'], 'other');
+  if (chance(rand, 0.35)) query['assets'] = withBogus(['native', 'NATIVE', SEPOLIA_USDC.toUpperCase().replace('0X', '0x'), `0x${'ab'.repeat(20)}`], 'bogus');
   if (chance(rand, 0.45)) {
     const lo = chance(rand, 0.7) ? int(rand, 9) * 100 : undefined;
     const hi = chance(rand, 0.7) ? int(rand, 9) * 100 : undefined;
@@ -419,6 +426,7 @@ function genQuery(rand: Rand): { query: ActivityQuery; options: QueryOptions; ex
     query['text'] = pick(rand, fragments);
     if (chance(rand, 0.03) && expectedIssue === null) { query['text'] = 'a'.repeat(131 + int(rand, 20)); expectedIssue = 'text-too-long'; }
   }
+  if (malformed) expectedIssue = 'invalid-query';
   const options: Record<string, unknown> = {};
   if (chance(rand, 0.3)) options['maxRows'] = 1 + int(rand, 12);
   if (chance(rand, 0.3)) options['order'] = pick(rand, ['newest-first', 'oldest-first']);
@@ -443,30 +451,41 @@ function oracleQuery(rows: readonly ActivityRow[], query: ActivityQuery, options
   let unknownTime = 0;
   let unknownAsset = 0;
   let otherClock = 0;
-  const kept: { row: ActivityRow; secs: number | undefined }[] = [];
+  const kept: { row: ActivityRow; ms: number | undefined }[] = [];
   for (const row of rows) {
-    const secs = row.time.kind === 'block' ? row.time.seconds : row.time.kind === 'recorded' ? Math.floor(row.time.ms / 1000) : undefined;
+    const ms = row.time.kind === 'block' ? row.time.seconds * 1000 : row.time.kind === 'recorded' ? row.time.ms : undefined;
+    const secs = ms === undefined ? undefined : Math.floor(ms / 1000);
     const base = (dirs === undefined || dirs.length === 0 || dirs.includes(row.direction)) &&
       (chains === undefined || chains.length === 0 || chains.includes(row.chainId)) &&
       (statuses === undefined || statuses.length === 0 || statuses.includes(row.status)) &&
       (modes === undefined || modes.length === 0 || modes.includes(row.privacyMode)) &&
       (needle === '' || (row.txRef ?? '').slice(2).includes(needle) && row.txRef !== undefined || (row.invoiceRef ?? '').slice(2).includes(needle) && row.invoiceRef !== undefined);
     if (!base) continue;
+    // Blockers: limitations that exclude a row only because the source does not say enough. A real mismatch drops the row
+    // outright; a row with exactly one blocker is counted in that blocker's bucket; with none it is kept.
+    const blockers: string[] = [];
     if (assets !== undefined && assets.length > 0) {
-      if (row.assetKey === undefined) { unknownAsset += 1; continue; }
-      if (!assets.includes(row.assetKey)) continue;
+      if (row.assetKey === undefined) blockers.push('asset');
+      else if (!assets.includes(row.assetKey)) continue;
     }
     if (range !== undefined && (range.fromSeconds !== undefined || range.toSeconds !== undefined)) {
-      if (secs === undefined) { unknownTime += 1; continue; }
-      if (clock !== 'any' && row.time.kind !== clock) { otherClock += 1; continue; }
-      if (range.fromSeconds !== undefined && secs < range.fromSeconds) continue;
-      if (range.toSeconds !== undefined && secs > range.toSeconds) continue;
+      if (secs === undefined) blockers.push('time');
+      else {
+        if (range.fromSeconds !== undefined && secs < range.fromSeconds) continue;
+        if (range.toSeconds !== undefined && secs > range.toSeconds) continue;
+        if (clock !== 'any' && row.time.kind !== clock) blockers.push('clock');
+      }
     }
-    kept.push({ row, secs });
+    if (blockers.length === 0) kept.push({ row, ms });
+    else if (blockers.length === 1) {
+      if (blockers[0] === 'asset') unknownAsset += 1;
+      else if (blockers[0] === 'time') unknownTime += 1;
+      else otherClock += 1;
+    }
   }
   const sign = (options.order ?? 'newest-first') === 'newest-first' ? -1 : 1;
-  const keyOf = (e: { row: ActivityRow; secs: number | undefined }): (string | number)[] => [
-    e.secs === undefined ? 1 : 0, e.secs === undefined ? 0 : sign * e.secs, e.row.chainId, e.row.txRef === undefined ? 1 : 0, e.row.txRef ?? '',
+  const keyOf = (e: { row: ActivityRow; ms: number | undefined }): (string | number)[] => [
+    e.ms === undefined ? 1 : 0, e.ms === undefined ? 0 : sign * e.ms, e.row.chainId, e.row.txRef === undefined ? 1 : 0, e.row.txRef ?? '',
     e.row.ordinal === undefined ? 1 : 0, e.row.ordinal ?? 0, e.row.id,
   ];
   kept.sort((x, y) => {
