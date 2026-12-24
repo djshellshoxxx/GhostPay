@@ -46,8 +46,8 @@ describe('backup inventory vectors (test-vectors/backup-inventory.json)', () => 
 
   it('has the expected catalogue and matches its generator', () => {
     const numbered = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(3, '0')}`);
-    expect(V.valid.map((v) => v.id)).toEqual(numbered('inventory', 3));
-    expect(V.invalid.map((v) => v.id)).toEqual(numbered('inventory-bad', 34));
+    expect(V.valid.map((v) => v.id)).toEqual(numbered('inventory', 4));
+    expect(V.invalid.map((v) => v.id)).toEqual(numbered('inventory-bad', 36));
     const generator = fileURLToPath(new URL('../../../test-vectors/generate-backup-inventory.mjs', import.meta.url));
     expect(() => execFileSync(process.execPath, [generator, '--check'], { stdio: 'pipe' })).not.toThrow();
   });

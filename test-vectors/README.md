@@ -216,15 +216,15 @@ Encrypted backup inventory `ghostpay-backup-inventory-v1` (`docs/specs/19-backup
   AES-256-GCM, SHA-256, secp256k1 public keys), from the spec text; no `@ghostpay` package is imported, so the consumer test
   is a cross-implementation check. The output has no date or version fields, and `--check` fails unless the committed file
   equals a fresh run byte for byte.
-- **Valid (3):** every artifact kind with both optional entry members, notes, ids that pin code unit order and the
-  production cost N=2^17; an ephemeral-profile file with one entry and a passphrase that needs NFKC normalisation; and a
-  reader-only file (r=1, p=2, 64-byte salt, one-line JSON) that the writer does not produce.
-- **Refusals (34), each with the exact error code:** wrong passphrase; a flipped or missing ciphertext byte; a file cut
+- **Valid (4):** every artifact kind with both optional entry members, notes, ids that pin code unit order and the
+  production cost N=2^17; an ephemeral-profile file with one entry and a passphrase that needs NFKC normalisation; and two
+  reader-only files that the writer does not produce (r=1, p=2, 64-byte salt, one-line JSON; and the highest cost N=2^18).
+- **Refusals (36), each with the exact error code:** wrong passphrase; a flipped or missing ciphertext byte; a file cut
   short; changed version or format; each changed authenticated header field; another AAD domain; KDF, salt, IV, tag and
   ciphertext values outside the spec bounds (refused before any derivation); unknown or duplicate keys; and authentic files
   with a body the reader must refuse.
 - **Consumer:** `packages/ux-vault/src/backup-inventory.vectors.test.ts` opens every valid file with the codec and compares
   the exact header and document, checks that the codec writes the first two files byte for byte from the same salt and IV,
   checks each refusal and whether a key was derived, checks the 262,144-byte file limit and runs the generator in `--check`
-  mode. The upper ciphertext limit is not frozen (it would need a file of about 261 KiB).
+  mode. The upper ciphertext limit is not frozen (it would need a file of about 255 KiB).
 - **Secrets:** TEST-ONLY. Passphrases, salts, IVs, keys and artifact bytes are fixed synthetic values.

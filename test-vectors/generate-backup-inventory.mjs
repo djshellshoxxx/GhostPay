@@ -105,6 +105,10 @@ const files = [
     ...first, id: 'inventory-003', note: 'reader only: r 1, p 2, 64 byte salt, one line JSON', writer: false,
     kdf: { N: 2 ** 14, r: 1, p: 2 }, salt: Buffer.alloc(64, 0x11), indent: 0,
   }),
+  valid({
+    ...first, id: 'inventory-004', note: 'reader only: highest cost N 2^18, r 2', writer: false,
+    kdf: { N: 2 ** 18, r: 2 }, salt: Buffer.alloc(16, 0x22),
+  }),
 ];
 
 // The base of the refusals: one entry, lowest cost, so each derivation is cheap.
@@ -139,6 +143,8 @@ refuse('changed count', WRONG, edit((f) => { f.count = 2; }));
 refuse('changed salt', WRONG, edit((f) => { f.kdf.salt = flipHex(f.kdf.salt); }));
 refuse('changed iv', WRONG, edit((f) => { f.cipher.iv = flipHex(f.cipher.iv); }));
 refuse('changed N within bounds', WRONG, edit((f) => { f.kdf.N = 2 ** 15; }));
+refuse('changed r within bounds', WRONG, edit((f) => { f.kdf.r = 7; }));
+refuse('changed p within bounds', WRONG, edit((f) => { f.kdf.p = 2; }));
 refuse('N above 2^18', INVALID, edit((f) => { f.kdf.N = 2 ** 19; }));
 refuse('N below 2^14', INVALID, edit((f) => { f.kdf.N = 2 ** 13; }));
 refuse('N not a power of two', INVALID, edit((f) => { f.kdf.N = 3 * 2 ** 13; }));
