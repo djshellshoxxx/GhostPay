@@ -1,3 +1,10 @@
+## W3-ADDR: address-exact-checksum (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/address-exact-checksum`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-ADDR` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter. Held: apps/web/src/lib/sweep.test.ts:79 pins the old message and is covered by the registry claim P-M1-sweep-review.
+Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `docs/remote/specs/address-safety.md`, this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code. Lands together with the one-line expectation change in sweep.test.ts, once that claim is released.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
