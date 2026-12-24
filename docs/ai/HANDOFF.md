@@ -1,5 +1,41 @@
 # AI development handoff
 
+## Autonomous Batch 6 — Pages verifier hardening, action SHA-skew guard, PR #1071 & register reconciliation · 2026-12-22 UTC
+
+- **Branch & base:** `autonomous/batch-6-20261222` branched from `origin/main` `a9a42a2562fbdea8e1bb7bd023950b7e7e884e39`. Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: zero new third-party deps, zero lockfile changes, zero edits to stopped products, canceled FHE, paused PPv2, deferred RAILGUN, frozen P14, or active PR `#1074`/`#1075` paths.
+- **Changes completed (all TDD red→green where applicable):**
+  - **Pages static-site verifier hardening (`scripts/pages/verify-pages-site.{mjs,test.mjs}`):**
+    - Expanded `EXCLUDED_MODULE` to match canceled FHE/P13 (`confidential-contracts`, `@fhevm`, `tfhe`, `node-tfhe`, `tkms`, `fhevm`, `fhevmjs`), deferred RAILGUN (`@railgun-community`), paused Privacy Pools (`@0xbow`), frozen P14 ZK deps (`poseidon-lite`, `@zk-kit`, `circomlib`), excluded rails (`chain-evm-extra`, `payer-hiding-contracts`), `.pnpm/` layouts, and `browser-external:node:` prefixes.
+    - Added `normalizeModuleId()` (mirroring `scripts/release/verify-paused-exclusions.mjs`) to strip `\0`/`virtual:`, strip `?query`/`#hash`, decode `file:` URLs, replace `\`→`/`, and run `posix.normalize()` so traversal/encoded/virtual IDs cannot bypass `EXCLUDED_MODULE`.
+    - Enforced finite non-negative numeric `renderedLength` in `checkLeanReport()` (previously `undefined`/`NaN`/`-1`/string silently treated as `0`).
+    - Replaced single-match double-quoted CSP `<meta>` regex in `checkHtml()` with quote-aware multi-tag parser (`parseTagAttrs` + `findCspMetaPolicies`) handling single quotes, unquoted tokens, reversed attribute order, and validating every CSP `<meta>` tag.
+  - **Stopped-product normalization hardening (`apps/web/scripts/stoppedProducts.mjs`, `scripts/tests/release-exclusions.test.mjs`):**
+    - Updated `normalize()` to strip `\0`/`virtual:` and `#hash`, decode `file:` URLs (incl. percent-encoding), replace `\`→`/`, and run `posix.normalize()` (closes bypasses like `../../packages/ux-links/src/sub/../tip.ts#export` and `file:///.../ghost%69d/x.tsx`, and removes false positive on `../../packages/ux-fiat/../core-crypto/dist/index.js`).
+  - **Cross-workflow action SHA-skew guard (`scripts/check-actions-pinned.sh`, new `scripts/tests/check-actions-pinned.test.mjs`):**
+    - Added bash-3.2-safe cross-workflow SHA-skew check keyed by `owner/repo` (catches skew across files and between root and subpath actions like `actions/cache` vs `actions/cache/restore`).
+  - **PR `#1071` port (`.github/workflows/ghostpay-{codex-cloud,parallel-review}.yml`):**
+    - Bumped `openai/codex-action` from `7c536bb5d85a1862fb9196883f1e73ac7f857114` (`v1.15`) to `72a8252ca7bc8723ad872daa57b92783c378dc11` (`v1.16`, verified via `gh api repos/openai/codex-action/tags`).
+  - **Stale recovery-register correction (`docs/audits/fund-recovery-register-20261203.md`):**
+    - Corrected `REC-P1-03` (flagged by PR `#1073`), replacing stale `"no navigator.locks or IndexedDB snapshot"` wording with verified `apps/web/src/lib/sweepAttemptStore.ts` facts (exclusive Web Lock `ghostpay:durable-sweep-attempts:v1` + `strict` IndexedDB snapshot + `apps/web/e2e/sweep-two-page.spec.ts` present on `main`).
+- **Verification executed (Node `v22.23.5`, Python `3.12.16`, offline VM without `registry.npmjs.org`):**
+  - `node --test scripts/pages/verify-pages-site.test.mjs scripts/tests/check-actions-pinned.test.mjs scripts/tests/ghostpay-automation-hardening.test.mjs scripts/tests/ghostpay-codex-cloud-workflow.test.mjs scripts/tests/ghostpay-parallel-review-workflow.test.mjs scripts/tests/workflow-files.test.mjs scripts/tests/workflows.test.mjs`: **58/58 passed** (0 failed, 0 skipped).
+  - `node --test scripts/tests/release-exclusions.test.mjs scripts/tests/release-paused-exclusions.test.mjs scripts/tests/core-privacy-retention.test.mjs`: **56/56 passed** (0 failed, 0 skipped).
+  - `node scripts/release/fuzz-release-integrity.mjs --seed 20261222`: **150,000/150,000 rejected, 50/50 positive controls passed, 0 unexpected accepts, 0 crashes** (17.0s).
+  - `node scripts/release/stress-release-integrity.mjs --seed 20261222 --soak-seconds 30`: **3,900/3,900 ops, 0 errors, 0 leaked temp entries**, all fault injections passed.
+  - `bash scripts/check-actions-pinned.sh` (**129/129 pinned, 0 skewed**), `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/release/verify-core-privacy-retention.mjs` (29 mechanisms: 27 verified, 2 partial, 0 gap), `node scripts/check-tx-origin.mjs` (40 Solidity files), `node docs/tools/third-party-table.mjs --check`, `node scripts/agent/package-map.mjs --check`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1,380 warnings), `python3 scripts/tests/audit-cli.test.py` (**13/13 OK**), `python3 scripts/tests/audit-permissions.test.py` (**16/16 OK**): PASS.
+  - Baseline `node --test scripts/tests/*.test.mjs scripts/agent/*.test.mjs scripts/pages/*.test.mjs` on `a9a42a25`: 585 pass, 6 pre-existing failures solely from absent `node_modules`/`packages/*/dist` (`smoke-walk.test.mjs` ×2, `chain-matrix-cli.test.mjs`, `dependency-tooling.test.mjs`, `network-egress-inventory.test.mjs`, `network-isolation-native.test.mjs`).
+- **Environment blockers & not run:**
+  - `npm ci --ignore-scripts` fails with `EAI_AGAIN registry.npmjs.org` (egress restricted to connected plugin hosts); `node_modules` and `packages/*/dist` absent, so `tsc`, `eslint`, `vitest`, `vite build`, and Playwright were **not run**.
+  - Foundry (`forge`/`anvil`/`solc`) absent in this VM (see active draft PR `#1075` for local Foundry/anvil evidence on `a9a42a25`).
+  - Hosted GitHub Actions remain blocked by the account billing cap.
+- **Verified unmerged donor deltas (for next environment with `npm` + `node_modules`):**
+  - **PR `#940`:** `packages/cli/src/commands/scan.ts` (`--out -`, collision check, checkpoint checks) and `scan-report.ts` (`MAX_INPUT_CHARS`, `DIGEST_HEX`, zero-progress, duplicate `routerOnlyBlocks`, conflicting `blockHash`) are already integrated on `main`; only `packages/cli/src/c08.scanDiscovery.test.ts` remains unported.
+  - **PR `#1035`:** `apps/web/src/lib/{settings,scanPrivacy,defaultServices,torCompat.test}.ts` are already integrated on `main`; `apps/web/src/views/Settings.tor{,Clearnet}.test.tsx` and optional `deploy/tor/torrc.{indexer,relayer}-*.example` remain unported.
+  - **PR `#954`:** `packages/selective-disclosure` encrypted vault `AtomicRecordStore` + IndexedDB backend (dormant, 0 runtime deps, devDep `fake-indexeddb@6.2.9`) remains unmerged — prioritize ahead of optional dormant PRs `#976`/`#977` because selective-disclosure evidence is retained in `AGENTS.md`.
+  - **PR `#1070`:** dev-only `parse5 8.0.1 -> 8.1.1` (`entities 8.1.0 -> 9.0.0`); requires `npm 10.9.x` SBOM check + regenerated `THIRD_PARTY.md`.
+  - **Active sibling PRs untouched:** `#1074` (`packages/address-safety/src/text.ts` + `apps/web/src/lib/displayText.ts`), `#1075` (`docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`).
+  - **Already confirmed on `main` (skip re-porting):** `#950`, `#978`, `#979`, `#981`, `#987`, `#988`, `#993`, `#994`, `#995`, `#1000`, `#1026`, `#1031`, `#920` (`opStackFee`, `destinationWalletScope`, `c12-sweep-safety.spec.ts`).
+
 ## Consolidation Batch 5 (parallel 5-team wave) · 2026-12-22 UTC
 
 - **Branch & base:** `integration/batch-5-20261222` branched from `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`. Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: zero new third-party deps, no locale/lockfile churn, zero changes to the ten stopped products or paused/canceled/frozen cryptography, and all donor branch refs preserved intact on `origin`.

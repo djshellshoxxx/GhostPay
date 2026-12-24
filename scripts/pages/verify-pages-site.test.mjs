@@ -198,3 +198,68 @@ test('HTML: comment and script scanning is spec-shaped and fails closed (no sing
   assert.deepEqual(checkHtml('x.html', `${INDEX}<!-- a --><!---->< !-- not a comment --><!-- <script>x</script> -->`.replace('< !-- not a comment -->', '')), []);
   assert.deepEqual(checkHtml('x.html', INDEX.replace('</script>', '</SCRIPT >')), []);
 });
+
+test('HTML: CSP meta parsing handles single quotes, reversed attributes, unquoted tokens, and multiple CSP tags', () => {
+  const singleQuotedLoose = INDEX.replace(
+    CSP,
+    `<meta http-equiv='Content-Security-Policy' content="default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', singleQuotedLoose).some((p) => p.includes('script-src')));
+
+  const reversedAttrLoose = INDEX.replace(
+    CSP,
+    `<meta content="default-src 'self'; script-src 'unsafe-eval'; object-src 'none'; base-uri 'none'" http-equiv="Content-Security-Policy">`,
+  );
+  assert.ok(checkHtml('x.html', reversedAttrLoose).some((p) => p.includes('script-src')));
+
+  const unquotedHttpEquiv = INDEX.replace(
+    CSP,
+    `<meta http-equiv=Content-Security-Policy content="default-src 'self'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', unquotedHttpEquiv).some((p) => p.includes('script-src')));
+
+  const secondLoose = INDEX.replace(
+    CSP,
+    `${CSP}<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', secondLoose).some((p) => p.includes('script-src')));
+
+  const validReversedSingle = INDEX.replace(
+    CSP,
+    `<meta content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'" http-equiv='Content-Security-Policy' />`,
+  );
+  assert.deepEqual(checkHtml('x.html', validReversedSingle), []);
+});
+
+test('lean report: normalizes traversal, virtual, file URL, query/hash, and checks paused/excluded modules and renderedLength', () => {
+  for (const id of [
+    '../../packages/core/../confidential-amounts/dist/index.js',
+    'file:///repo/packages/policy-scheme/dist/index.js',
+    '\0node:fs',
+    'virtual:node:crypto?raw',
+    'browser-external:node:buffer',
+    '../../packages/confidential-contracts/dist/index.js',
+    '../../packages/chain-evm-extra/dist/index.js',
+    '../../packages/payer-hiding-contracts/dist/index.js',
+    '../../node_modules/@railgun-community/wallet/dist/index.js',
+    '../../node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js',
+    '../../node_modules/@fhevm/sdk/dist/index.js',
+    '../../node_modules/tfhe/tfhe.js',
+    '../../node_modules/node-tfhe/index.js',
+    '../../node_modules/tkms/index.js',
+    '../../node_modules/fhevmjs/lib/index.js',
+    '../../node_modules/poseidon-lite/index.js',
+    '../../node_modules/@zk-kit/imt/dist/index.js',
+    '../../node_modules/circomlib/src/poseidon.js',
+    '../../node_modules/.pnpm/@zama-fhe+sdk@1.0.0/node_modules/@zama-fhe/sdk/index.js',
+    '../../packages/confidential-amounts/dist/index.js?v=1#top',
+  ]) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+
+  for (const badLen of [undefined, null, -1, Number.NaN, Number.POSITIVE_INFINITY, '10']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/main.tsx', renderedLength: badLen }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('renderedLength')), String(badLen));
+  }
+});

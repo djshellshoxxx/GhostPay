@@ -12,6 +12,9 @@
 // identity verification, reconciliation, receipts, recovery, disclosure and consent) live in core modules that no
 // pattern below names. A new pattern must name a product-specific directory, package or file, never a core one.
 
+import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const PKG = String.raw`(?:packages|node_modules\/@ghostpay)\/`;
 const FEATURE = String.raw`\/src\/features\/(?:future\/)?`;
 /** Case-insensitive, anchored at the start of a path segment, tolerant of camelCase, `-` and `_` joins. */
@@ -54,14 +57,28 @@ export const STOPPED_PRODUCTS = Object.freeze([
 ].map((p) => Object.freeze({ ...p, modules: Object.freeze(p.modules) })));
 
 function normalize(id) {
-  const posixId = id.replaceAll('\\', '/').split('?')[0];
-  return posixId.startsWith('/') ? posixId : `/${posixId}`;
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+  if (/^file:/i.test(clean)) {
+    try {
+      clean = fileURLToPath(clean);
+    } catch {
+      clean = clean.replace(/^file:\/{0,2}/i, '');
+      try {
+        clean = decodeURIComponent(clean);
+      } catch {
+        // Keep raw if percent-encoding is malformed; segment checks still run on normalized slashes.
+      }
+    }
+  }
+  clean = clean.replaceAll('\\', '/');
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
 }
 
 /** Returns the stopped product a module id belongs to, or undefined for core and unrelated modules. */
 export function stoppedProductForModule(id) {
   if (typeof id !== 'string' || id === '') return undefined;
-  const path = normalize(id.replace(/^\0/, '').replace(/^virtual:/, ''));
+  const path = normalize(id);
   return STOPPED_PRODUCTS.find((product) => product.modules.some((re) => re.test(path)));
 }
 
