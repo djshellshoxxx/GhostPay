@@ -21,10 +21,10 @@ function storage(): Storage | undefined {
 /** Absent means off. A present but unreadable or invalid value fails closed to masked. */
 export function readPrivacyMode(): boolean {
   if (override !== undefined) return override;
-  const store = storage();
-  if (store === undefined) return false;
+  if (typeof window === 'undefined') return false;
   let raw: string | null;
-  try { raw = store.getItem(PRIVACY_MODE_KEY); } catch { return true; }
+  // Reading the browser's storage property can itself throw when access is denied.
+  try { raw = window.localStorage.getItem(PRIVACY_MODE_KEY); } catch { return true; }
   if (raw === null || raw === '0') return false;
   return true; // '1', or anything this build does not recognise.
 }

@@ -70,10 +70,14 @@ export async function* fetchAnnouncements(
   const indexAddress: string = opts.indexAddress ?? MEMO_PROGRAM;
   const limit = opts.pageLimit ?? 1000;
   const maxPages = opts.maxPages ?? 10_000;
+  const fromSlot = opts.fromSlot;
+  const rawToSlot = opts.toSlot;
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_INPUT');
-  if (opts.fromSlot < 0n) fail('INVALID_INPUT');
-  const toSlot = opts.toSlot ?? (await getSlot(rpc, 'finalized', signal));
-  if (toSlot < opts.fromSlot) fail('INVALID_INPUT');
+  if (!Number.isSafeInteger(maxPages) || maxPages < 1) fail('INVALID_INPUT');
+  if (typeof fromSlot !== 'bigint' || fromSlot < 0n) fail('INVALID_INPUT');
+  if (rawToSlot !== undefined && (typeof rawToSlot !== 'bigint' || rawToSlot < 0n)) fail('INVALID_INPUT');
+  const toSlot = rawToSlot ?? (await getSlot(rpc, 'finalized', signal));
+  if (toSlot < fromSlot) fail('INVALID_INPUT');
   let before: string | undefined;
   for (let page = 0; page < maxPages; page++) {
     checkAbort(signal);
@@ -86,7 +90,7 @@ export async function* fetchAnnouncements(
     for (const s of sigs) {
       checkAbort(signal);
       if (s.slot > toSlot || s.failed) continue;
-      if (s.slot < opts.fromSlot) return;
+      if (s.slot < fromSlot) return;
       const tx = await getTransaction(rpc, s.signature, 'finalized', signal);
       if (tx === null || tx.failed) continue;
       if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
@@ -141,7 +145,9 @@ export function creditsFor(tx: RpcTransaction, owner: string): { lamports: bigin
   const tokens: TokenReceipt[] = [];
   for (const post of tx.postTokenBalances) {
     if (post.owner !== owner) continue;
-    const pre = tx.preTokenBalances.find((p) => p.accountIndex === post.accountIndex);
+    const pre = tx.preTokenBalances.find(
+      (p) => p.accountIndex === post.accountIndex && p.owner === owner && p.mint === post.mint,
+    );
     const delta = post.amount - (pre?.amount ?? 0n);
     const account = tx.accountKeys[post.accountIndex];
     if (delta > 0n && account !== undefined) {

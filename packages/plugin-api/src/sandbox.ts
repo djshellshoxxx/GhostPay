@@ -1,4 +1,6 @@
 import { PluginError } from './errors.js';
+import { HOST_RE, ID_RE, MAX_NETWORK_HOSTS } from './manifest.js';
+import { ShapeError, readArray, readBool, readOwnData, readShape, readString } from './validate.js';
 
 /** Maximum request body a plugin may send, in UTF-16 code units. */
 export const MAX_REQUEST_BODY = 64 * 1024;
@@ -68,9 +70,18 @@ export interface ContextHandle {
 
 const KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const INDEX_KEY = '~index';
+const MAX_URL_LENGTH = 2048;
 // The longest valid serialized index: 64 quoted keys of 64 code units plus commas.
 const MAX_INDEX_LENGTH = MAX_STORAGE_KEYS * 67 + 1;
 const storageQueues = new WeakMap<StoragePort, Map<string, Promise<unknown>>>();
+
+function hasAsciiControl(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 function serialStorage<T>(store: StoragePort, pluginId: string, op: () => Promise<T>): Promise<T> {
   let queues = storageQueues.get(store);
@@ -92,19 +103,22 @@ function namespaced(pluginId: string, key: string): string {
 }
 
 function checkUrl(raw: unknown, hosts: ReadonlySet<string>): string {
-  if (typeof raw !== 'string' || raw.length > 2048) throw new PluginError('PERMISSION', 'network.url');
+  if (typeof raw !== 'string' || raw.length > MAX_URL_LENGTH || hasAsciiControl(raw)) {
+    throw new PluginError('PERMISSION', 'network.url');
+  }
   let u: URL;
   try {
     u = new URL(raw);
   } catch {
     throw new PluginError('PERMISSION', 'network.url');
   }
-  // https only, exact host match, default port, no credentials.
+  // https only, exact host match, default port, no credentials, bounded normalized href.
   if (
     u.protocol !== 'https:' ||
     u.username !== '' ||
     u.password !== '' ||
     u.port !== '' ||
+    u.href.length > MAX_URL_LENGTH ||
     !hosts.has(u.hostname)
   ) {
     throw new PluginError('PERMISSION', 'network.url');
@@ -112,8 +126,8 @@ function checkUrl(raw: unknown, hosts: ReadonlySet<string>): string {
   return u.href;
 }
 
-async function readIndex(port: StoragePort, pluginId: string): Promise<string[]> {
-  const raw = await port.get(namespaced(pluginId, INDEX_KEY));
+async function readIndex(storeGet: StoragePort['get'], pluginId: string): Promise<string[]> {
+  const raw = await storeGet(namespaced(pluginId, INDEX_KEY));
   if (raw === undefined) return [];
   if (typeof raw !== 'string' || raw.length > MAX_INDEX_LENGTH) throw new PluginError('LIMIT', 'storage.index');
   let parsed: unknown;
@@ -147,103 +161,169 @@ export function createContext(
   ports: { readonly network?: NetworkPort | undefined; readonly storage?: StoragePort | undefined },
   clock: () => number,
 ): ContextHandle {
+  if (typeof pluginId !== 'string' || !ID_RE.test(pluginId)) {
+    throw new PluginError('CONFIG', 'pluginId');
+  }
+  if (typeof clock !== 'function') {
+    throw new PluginError('CONFIG', 'clock');
+  }
+  let grantHosts: string[];
+  let grantStorage: boolean;
+  let netRaw: unknown;
+  let storeRaw: unknown;
+  try {
+    const g = readShape(grants, ['network', 'storage'], ['downgrade'], 'grants');
+    const netArr = readArray(g.network, MAX_NETWORK_HOSTS, 'grants.network');
+    grantHosts = netArr.map((h, i) => readString(h, HOST_RE, `grants.network[${i}]`));
+    grantStorage = readBool(g.storage, 'grants.storage');
+    if (typeof ports !== 'object' || ports === null) throw new ShapeError('ports');
+    netRaw = readOwnData(ports, 'network', 'ports.network').value;
+    storeRaw = readOwnData(ports, 'storage', 'ports.storage').value;
+  } catch (e) {
+    if (e instanceof ShapeError) throw new PluginError('CONFIG', e.path);
+    throw e;
+  }
+
   let active = true;
   const guard = (): void => {
     if (!active) throw new PluginError('PERMISSION', 'revoked');
   };
-  const ctx: { pluginId: string; now: () => number; network?: PluginNetwork; storage?: PluginStorage } = {
+  const ctx = Object.assign(Object.create(null) as {
+    pluginId: string;
+    now: () => number;
+    network?: PluginNetwork;
+    storage?: PluginStorage;
+  }, {
     pluginId,
     now: () => {
       guard();
       return clock();
     },
-  };
+  });
 
-  const netPort = ports.network;
-  if (grants.network.length > 0 && netPort !== undefined) {
-    const hosts = new Set(grants.network);
-    ctx.network = Object.freeze({
-      fetch: async (url: string, init?: { method?: 'GET' | 'POST'; body?: string }) => {
-        guard();
-        const href = checkUrl(url, hosts);
-        const method = init?.method ?? 'GET';
-        if (method !== 'GET' && method !== 'POST') throw new PluginError('PERMISSION', 'network.method');
-        const body = init?.body;
-        if (
-          body !== undefined &&
-          (typeof body !== 'string' || body.length > MAX_REQUEST_BODY || method === 'GET')
-        ) {
-          throw new PluginError('LIMIT', 'network.body');
-        }
-        const res = await netPort.fetch(
-          body === undefined ? { url: href, method } : { url: href, method, body },
-        );
-        guard(); // a late response after revoke is not delivered
-        if (typeof res.body !== 'string' || res.body.length > MAX_RESPONSE_BODY)
-          throw new PluginError('LIMIT', 'network.response');
-        return { status: res.status, body: res.body };
-      },
-    });
+  if (grantHosts.length > 0 && typeof netRaw === 'object' && netRaw !== null) {
+    const fetchFn = (netRaw as Partial<NetworkPort>).fetch;
+    if (typeof fetchFn === 'function') {
+      const netFetch = fetchFn.bind(netRaw);
+      const hosts = new Set(grantHosts);
+      ctx.network = Object.freeze({
+        fetch: async (url: string, init?: { method?: 'GET' | 'POST'; body?: string }) => {
+          guard();
+          const href = checkUrl(url, hosts);
+          let method: unknown = 'GET';
+          let body: unknown = undefined;
+          if (init !== undefined) {
+            let initOut: Record<string, unknown>;
+            try {
+              initOut = readShape(init, [], ['method', 'body'], 'network.init');
+            } catch (e) {
+              if (e instanceof ShapeError) throw new PluginError('PERMISSION', e.path);
+              throw e;
+            }
+            if (Object.hasOwn(initOut, 'method')) method = initOut.method === undefined ? 'GET' : initOut.method;
+            if (Object.hasOwn(initOut, 'body')) body = initOut.body;
+          }
+          if (method !== 'GET' && method !== 'POST') throw new PluginError('PERMISSION', 'network.method');
+          if (
+            body !== undefined &&
+            (typeof body !== 'string' || body.length > MAX_REQUEST_BODY || method === 'GET')
+          ) {
+            throw new PluginError('LIMIT', 'network.body');
+          }
+          const req = Object.freeze(body === undefined ? { url: href, method } : { url: href, method, body });
+          const res: unknown = await netFetch(req);
+          guard(); // a late response after revoke is not delivered
+          if (typeof res !== 'object' || res === null) throw new PluginError('LIMIT', 'network.response');
+          let resStatus: unknown;
+          let resBody: unknown;
+          try {
+            resStatus = readOwnData(res, 'status', 'network.response').value;
+            resBody = readOwnData(res, 'body', 'network.response').value;
+          } catch (e) {
+            if (e instanceof ShapeError) throw new PluginError('LIMIT', 'network.response');
+            throw e;
+          }
+          if (
+            typeof resStatus !== 'number' ||
+            !Number.isSafeInteger(resStatus) ||
+            typeof resBody !== 'string' ||
+            resBody.length > MAX_RESPONSE_BODY
+          ) {
+            throw new PluginError('LIMIT', 'network.response');
+          }
+          return Object.freeze({ status: resStatus, body: resBody });
+        },
+      });
+    }
   }
 
-  const store = ports.storage;
-  if (grants.storage && store !== undefined) {
-    const key = (k: unknown): string => {
-      if (typeof k !== 'string' || !KEY_RE.test(k)) throw new PluginError('PERMISSION', 'storage.key');
-      return k;
-    };
-    // Serialize mutations across invocations, not just calls in one context.
-    const serial = <T>(op: () => Promise<T>): Promise<T> => serialStorage(store, pluginId, op);
-    ctx.storage = Object.freeze({
-      get: async (k: string) => {
-        guard();
-        const value = await store.get(namespaced(pluginId, key(k)));
-        guard();
-        if (value !== undefined && (typeof value !== 'string' || value.length > MAX_STORAGE_VALUE))
-          throw new PluginError('LIMIT', 'storage.value');
-        return value;
-      },
-      set: async (k: string, v: string) => {
-        guard();
-        const kk = key(k);
-        if (typeof v !== 'string' || v.length > MAX_STORAGE_VALUE)
-          throw new PluginError('LIMIT', 'storage.value');
-        return serial(async () => {
+  if (grantStorage && typeof storeRaw === 'object' && storeRaw !== null) {
+    const store = storeRaw as Partial<StoragePort>;
+    const getFn = store.get;
+    const setFn = store.set;
+    const deleteFn = store.delete;
+    if (typeof getFn === 'function' && typeof setFn === 'function' && typeof deleteFn === 'function') {
+      const storeRef = storeRaw as StoragePort;
+      const storeGet = getFn.bind(storeRaw);
+      const storeSet = setFn.bind(storeRaw);
+      const storeDelete = deleteFn.bind(storeRaw);
+      const key = (k: unknown): string => {
+        if (typeof k !== 'string' || !KEY_RE.test(k)) throw new PluginError('PERMISSION', 'storage.key');
+        return k;
+      };
+      // Serialize mutations across invocations, not just calls in one context.
+      const serial = <T>(op: () => Promise<T>): Promise<T> => serialStorage(storeRef, pluginId, op);
+      ctx.storage = Object.freeze({
+        get: async (k: string) => {
           guard();
-          const index = await readIndex(store, pluginId);
+          const value = await storeGet(namespaced(pluginId, key(k)));
           guard();
-          if (!index.includes(kk)) {
-            if (index.length >= MAX_STORAGE_KEYS) throw new PluginError('LIMIT', 'storage.keys');
-            index.push(kk);
-            await store.set(namespaced(pluginId, INDEX_KEY), JSON.stringify(index.sort()));
-          }
+          if (value !== undefined && (typeof value !== 'string' || value.length > MAX_STORAGE_VALUE))
+            throw new PluginError('LIMIT', 'storage.value');
+          return value;
+        },
+        set: async (k: string, v: string) => {
           guard();
-          await store.set(namespaced(pluginId, kk), v);
-          guard();
-        });
-      },
-      delete: async (k: string) => {
-        guard();
-        const kk = key(k);
-        return serial(async () => {
-          guard();
-          const index = await readIndex(store, pluginId);
-          guard();
-          await store.delete(namespaced(pluginId, kk));
-          guard();
-          if (index.includes(kk)) {
-            await store.set(namespaced(pluginId, INDEX_KEY), JSON.stringify(index.filter((x) => x !== kk)));
+          const kk = key(k);
+          if (typeof v !== 'string' || v.length > MAX_STORAGE_VALUE)
+            throw new PluginError('LIMIT', 'storage.value');
+          return serial(async () => {
             guard();
-          }
-        });
-      },
-    });
+            const index = await readIndex(storeGet, pluginId);
+            guard();
+            if (!index.includes(kk)) {
+              if (index.length >= MAX_STORAGE_KEYS) throw new PluginError('LIMIT', 'storage.keys');
+              index.push(kk);
+              await storeSet(namespaced(pluginId, INDEX_KEY), JSON.stringify(index.sort()));
+            }
+            guard();
+            await storeSet(namespaced(pluginId, kk), v);
+            guard();
+          });
+        },
+        delete: async (k: string) => {
+          guard();
+          const kk = key(k);
+          return serial(async () => {
+            guard();
+            const index = await readIndex(storeGet, pluginId);
+            guard();
+            await storeDelete(namespaced(pluginId, kk));
+            guard();
+            if (index.includes(kk)) {
+              await storeSet(namespaced(pluginId, INDEX_KEY), JSON.stringify(index.filter((x) => x !== kk)));
+              guard();
+            }
+          });
+        },
+      });
+    }
   }
 
-  return {
+  return Object.freeze({
     context: Object.freeze(ctx),
     revoke: () => {
       active = false;
     },
-  };
+  });
 }

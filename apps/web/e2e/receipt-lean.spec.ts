@@ -28,7 +28,7 @@ test(`receipt creation ${lean ? 'requires a validated invoice (lean)' : 'keeps t
   if (lean) {
     await expect(manual).toHaveCount(0);
     await expect(panel).not.toContainText('entered manually and is not matched');
-    await panel.getByRole('button', { name: 'Sign receipt', exact: true }).click();
+    await panel.getByRole('button', { name: /^Sign receipt\b/ }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'only signs receipts bound to a validated signed invoice' })).toBeVisible();
     await expect(page.getByLabel('Signed receipt JSON')).toHaveCount(0);
   } else {

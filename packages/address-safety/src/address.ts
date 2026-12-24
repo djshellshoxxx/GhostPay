@@ -3,6 +3,13 @@ import { AddressSafetyError, reject, type Reason } from './errors.js';
 
 const HEX40 = /^0x[0-9a-fA-F]{40}$/;
 
+/**
+ * Largest number of addresses any list argument may hold (`known`, `saved`, `ownStealth`, `feeRecipients`,
+ * `recentCounterparties`). Real address books are far smaller; the bound keeps a caller-controlled array-like
+ * from holding the thread in a long scan.
+ */
+export const MAX_ADDRESS_LIST = 10_000;
+
 /** Destination classification, see {@link classifyDestination}. */
 export type DestinationClass = 'saved' | 'own_stealth' | 'fee_recipient' | 'lookalike_of_saved' | 'new';
 
@@ -84,6 +91,20 @@ export function lookalikeScore(a: Address, b: Address): LookalikeScore {
   return scoreNibbles(nibbles(a), nibbles(b));
 }
 
+/** Reads `list.length` exactly once and refuses lengths outside `0..MAX_ADDRESS_LIST`. */
+function listLength(list: readonly unknown[], name: string): number {
+  let len: unknown;
+  try {
+    len = list.length;
+  } catch {
+    throw new AddressSafetyError(`${name} must be a readable array`);
+  }
+  if (typeof len !== 'number' || !Number.isInteger(len) || len < 0 || len > MAX_ADDRESS_LIST) {
+    throw new AddressSafetyError(`${name} must hold at most ${MAX_ADDRESS_LIST} addresses`);
+  }
+  return len;
+}
+
 function checkN(n: number, name: string): void {
   if (!Number.isInteger(n) || n < 1 || n > 20) {
     throw new AddressSafetyError(`${name} must be an integer in 1..20`);
@@ -119,8 +140,9 @@ export function findLookalikes(
   checkN(p, 'prefix');
   checkN(s, 'suffix');
   const cand = nibbles(candidate);
+  const len = listLength(known, 'known addresses');
   const matches: Address[] = [];
-  for (let i = 0; i < known.length; i++) {
+  for (let i = 0; i < len; i++) {
     let k: unknown;
     try {
       k = Object.hasOwn(known, i) ? known[i] : undefined;
@@ -137,8 +159,11 @@ export function findLookalikes(
 
 function readAddressNibbles(list: unknown, name: string): string[] {
   if (!isUnknownArray(list)) throw new AddressSafetyError(`${name} must be an array`);
+  const len = listLength(list, name);
   try {
-    return Array.from(list, (item, i) => nibbles(Object.hasOwn(list, i) ? item : undefined));
+    const out: string[] = [];
+    for (let i = 0; i < len; i++) out.push(nibbles(Object.hasOwn(list, i) ? list[i] : undefined));
+    return out;
   } catch (err) {
     if (err instanceof AddressSafetyError) throw err;
     throw new AddressSafetyError(`${name} contains unreadable entry`);

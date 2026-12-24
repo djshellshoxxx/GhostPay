@@ -43,9 +43,11 @@ async function signed(match = verifiedMatch()) {
 
 describe('ReceiptPanel encrypted archive', () => {
   it('archives the signed receipt in the current seller scope and locks the vault', async () => {
-    const vault = { archiveReceipt: vi.fn().mockResolvedValue(undefined), lock: vi.fn() };
+    const vault = { readState: vi.fn().mockResolvedValue({ records: [] }), archiveReceipt: vi.fn().mockResolvedValue(undefined), lock: vi.fn() };
     factory.create.mockResolvedValue(vault);
     const { seller, user } = await signed();
+    factory.create.mockClear();
+    vault.lock.mockClear();
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
     const done = await screen.findByRole<HTMLButtonElement>('button', { name: 'Receipt archived' });
     expect(done.disabled).toBe(true);
@@ -56,9 +58,11 @@ describe('ReceiptPanel encrypted archive', () => {
   });
 
   it('reports archive failures, still locking the vault, and allows a retry', async () => {
-    const vault = { archiveReceipt: vi.fn().mockRejectedValueOnce(new UserFacingError('At most 500 receipts can be archived.')), lock: vi.fn() };
+    const vault = { readState: vi.fn().mockResolvedValue({ records: [] }), archiveReceipt: vi.fn().mockRejectedValueOnce(new UserFacingError('At most 500 receipts can be archived.')), lock: vi.fn() };
     factory.create.mockResolvedValue(vault);
     const { user } = await signed();
+    factory.create.mockClear();
+    vault.lock.mockClear();
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
     expect(await screen.findByText(/At most 500 receipts/)).toBeTruthy();
     expect(vault.lock).toHaveBeenCalledOnce();
@@ -70,6 +74,7 @@ describe('ReceiptPanel encrypted archive', () => {
 
   it('refuses to archive after the seller keys change', async () => {
     const { user } = await signed();
+    factory.create.mockClear();
     generateSession();
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
     expect(screen.getByText('Seller keys changed. The receipt was not archived.')).toBeTruthy();

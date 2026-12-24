@@ -76,6 +76,8 @@ interface SocksCommon extends Common {
 /** `tor-socks`: SOCKS5h to a local Tor. */
 export interface TorSocksConfig extends SocksCommon {
   readonly id: 'tor-socks';
+  /** Permit canonical v3 `.onion` (`http://` and `https://`) destinations over the Tor proxy. Default false. */
+  readonly allowOnion?: boolean;
 }
 
 /** `onion`: onion-service URLs over SOCKS5h. */
@@ -335,20 +337,25 @@ function socksTransport(
   });
 }
 
-function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon, experimental: boolean): TransportProfile {
+function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon & { readonly allowOnion?: boolean }, experimental: boolean): TransportProfile {
   assertTestnet(cfg.network);
   const proxy = parseProxyUrl(cfg.proxyUrl, cfg.allowNonLoopbackProxy === true ? { allowNonLoopback: true } : {});
   const isolate: Isolation = cfg.isolate ?? (id === 'nym-socks5' ? 'none' : 'per-purpose');
   const src = new CredentialSource(isolate, cfg.rand);
   const timeoutMs = cfg.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   requireConfig(Number.isInteger(timeoutMs) && timeoutMs > 0, 'connectTimeoutMs must be a positive integer');
+  const allowOnion = id === 'tor-socks' && cfg.allowOnion === true;
   const target = (url: string): ReturnType<typeof parseTargetUrl> => {
     if (id === 'onion') {
       const checked = validateOnionUrl(url, { allowHttp: true });
       return parseTargetUrl(checked, { allowPlainHttp: true });
     }
+    if (allowOnion && /^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i.test(url)) {
+      const checked = validateOnionUrl(url, { allowHttp: true });
+      return parseTargetUrl(checked, { allowPlainHttp: true });
+    }
     const t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
-    if (t.host.endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
+    if (t.host.replace(/\.+$/, '').endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
     return t;
   };
   const extras: TlsExtras = { ca: cfg.tlsCa };

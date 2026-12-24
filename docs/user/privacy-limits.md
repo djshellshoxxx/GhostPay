@@ -7,10 +7,11 @@ GhostPay reduces **address reuse**: customers never pay the same address twice, 
 ## What GhostPay hides
 
 - Your receiving address is not on the invoice, and every payment goes to a new one-time address. Someone who only reads your invoice or your public meta-address cannot see your payments on the chain.
-- Your keys never leave your browser. The page that scans for your payments has no network access of its own, and the filter sent to your RPC provider contains no key, address or view tag.
+- The scan worker matches announcements locally using your viewing key. The page requests public logs and checks matches with the provider. These requests can identify payments without sending the private viewing key.
 - There are no accounts, no analytics, no tracking scripts, no remote fonts and no GhostPay server. The app does not phone home. (The test suite checks this: a build that adds an analytics or tracking call fails.)
 - The invoice link's secret part (after the `#`) is not sent to the website that serves the app. The app removes it from the address bar after reading it (you can turn that off).
 - Your saved notes, labels and keys are encrypted in your browser with your passphrase or viewing key.
+- In the lean Pages build, payment labels stay in this browser profile. Clearing site data loses them. The seller keystore does not contain labels. Encrypted tag archives are available only in the full build.
 
 ## What stays public, forever
 
@@ -27,7 +28,8 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 
 | Who | What they learn |
 |---|---|
-| **Your RPC provider** (and your second RPC, if you set one) | Your internet address, when you scan and how far back, **which payments matched your keys** (the app asks for the receipt of each payment that belongs to you), the one-time address (and, for a token balance, the token contract) when you press "Read balance from the Settings RPC" in Sweep (opening Sweep alone does not read it), the destination and amount of a direct sweep, and every transaction you send through it. A second RPC sees the same matches, so it adds a cross-check, not privacy. The opt-in cover lookups below add other payments' receipt lookups; they do not cover the balance read, a sweep or any transaction you send. |
+| **Scan provider and any second RPC used for the scan** | The connecting IP address, timing, block ranges and requests that can reveal **which payments matched your keys**. The opt-in cover lookups below add receipt queries for other payments. |
+| **Primary RPC in Settings** | The requests sent to it, including the one-time address and any token contract when you choose **Read balance from the Settings RPC** in Sweep. It sees the destination and amount of a direct sweep and every transaction sent through it. Cover lookups do not cover these actions. |
 | **A Bitcoin (Esplora) server** | Every block you scan, each output that matched you (it is asked whether it was spent), and what you broadcast. |
 | **A Solana or TRON node** (experimental) | The balance check for each address that matched you. |
 | **The relayer operator**, if you use one | The one-time address, your destination, token, amount, fee, your internet address (stored only as a short-lived hash for rate limiting) and the timing. It can refuse or delay your request. It cannot change the destination or amount you signed. |
@@ -37,7 +39,7 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 | **Anyone with your invoice link** | The whole invoice (it is a bearer link). Anyone with two of your invoices can tell they come from one seller. |
 | **Anyone with a payment receipt** | Payer-side facts, the one-time address, amount and your signing key. Share receipts only with who needs them. |
 | **Public chain analyst** | Everything in "What stays public", plus any link you create by sweeping carelessly. |
-| **Anyone using your computer or phone later** | Your RPC and relayer addresses (stored unencrypted, including any key you put in an RPC web address), which chains you scan and how far, possibly your invoice links in browser history, and, if you paid from this browser, the wallet address and transaction hashes of your payment attempts (kept until you clear them). Not your encrypted keys or notes without your passphrase. |
+| **Anyone using your computer or phone later** | Your RPC and relayer addresses (stored unencrypted, including any key you put in an RPC web address), which chains you scan and how far, possibly your invoice links in browser history, and, if you paid from this browser, the unencrypted wallet addresses and transaction hashes of payment attempts. Clearing a payment from active history retains its record to block duplicates. Restoring an encrypted wallet attempts file also stores these records in the browser profile. Not your encrypted keys or notes without your passphrase. |
 | **Wallet provider or extension** | Transaction requests, chain, connected accounts. |
 | **Fee recipient (project owner)** | Aggregate fees on-chain; nothing beyond public chain data. |
 
@@ -60,9 +62,9 @@ Do these in roughly this order; each helps with one named risk and none gives an
 
 1. **Sweep to a fresh destination every time** (a new address you do not use for anything else). Sweep in batches, not immediately after each payment, knowing this only blurs timing.
 2. **Do not fund a one-time address with gas from a wallet you use elsewhere.** Use the relayer path or the payer's buffer, knowing the relayer sees the sweep.
-3. **Use your own RPC node** if you can run one (the app accepts `https://` or `wss://` addresses only, so a local node needs TLS in front). Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
+3. **Use your own RPC node** if you can run one. Enter an HTTPS URL in Settings. WebSocket URLs are rejected. Your endpoint must allow requests from the app's origin. Otherwise use a provider you trust, and a different one for sweeping than for scanning if you can.
 4. **Do not put an API key in an RPC address** you are not willing to leave unencrypted in your browser.
-5. **Use Tor Browser or a trusted VPN** if you want to hide your internet address from the RPC provider and the website host. The page cannot make you use it, and it does not hide what you send. The optional onion service in `deploy/TOR.md` covers only the app files, not your RPC calls, and has not been tested.
+5. **Use Tor Browser or a trusted VPN** if you want to hide your internet address from the RPC provider and the website host. The page cannot make you use it or check that you do, and Tor does not hide what you send or anything on-chain. The optional onion service in `deploy/TOR.md` covers only the app files, not your RPC calls, and has not been tested. The command-line tool can send its RPC requests through a local Tor client (`--tor`), refusing to fall back to a direct connection; see [Tor compatibility](../operators/tor-compatibility.md).
 6. **Self-host** the app if you do not want the host to see you open it.
 7. **Treat invoice links and receipts as secrets.** Paste links into the Pay page or use a private window; do not post them publicly. A passphrase-protected invoice is much safer than the default; the "encrypt" checkbox keeps the key inside the same link and only deters casual viewers.
 8. **Use a private window** or clear site data on a shared computer.
@@ -71,17 +73,22 @@ Do these in roughly this order; each helps with one named risk and none gives an
 
 ## Opt-in privacy features and what is still library-only
 
-Scan privacy in the web app is **opt-in and off by default**: fixed, grid-aligned scan windows with random order and
-jitter, an optional announcement indexer (block hashes are still checked against your RPC), and a "local proxy" or
-"Tor Browser" mode. A web page cannot open SOCKS or prove it runs in Tor Browser: "Tor Browser" means you say you
-opened the page there, and "local proxy" means a JSON-RPC forwarder you run on loopback. These reduce what one
-provider learns per query; they do not make you anonymous. Decoy-batched reads, per-invoice keys, request padding and
+Scans start in **Direct** mode with fixed 1,000-block announcement windows capped at the chain's log limit.
+Window order is randomized. Added delays and the optional announcement indexer are off by default.
+The app checks indexer block hashes against your RPC. **Tor Browser** uses your browser's existing network route.
+GhostPay cannot start Tor or check the circuit. **Local proxy** expects a loopback JSON-RPC forwarder. On Pages,
+use a trusted HTTPS forwarder because the page blocks cross-origin HTTP, even on loopback. See
+[Tor and RPC setup](../pages/tor-rpc-compatibility.md).
+
+Decoy-batched reads, per-invoice keys, request padding and
 amount rounding exist as libraries but are **not switched on in the web app or the relayer**, so do not assume they
 protect you. See the [threat model](../threat-model/PRIVACY_THREAT_MODEL.md#8-mitigations-available-today-honestly-rated)
 and [seller privacy](seller-privacy.md).
 
 ### What the scan privacy settings cover, and what they do not
 
+- **Require the private path** blocks Direct mode. With Direct or Local proxy selected, it also skips the second RPC.
+  Otherwise a configured second RPC can receive scan queries outside the local proxy.
 - They apply to the requests GhostPay sends while scanning: to the scan RPC or your local proxy, the optional indexer
   and the second RPC. Before each of those requests, and again when its answer arrives, the app checks that the saved
   scan privacy settings and the RPC addresses the scan started with are unchanged. If you change them, in this tab or
@@ -89,9 +96,16 @@ and [seller privacy](seller-privacy.md).
   scan again. Requests that were already sent cannot be recalled.
 - If the saved settings cannot be read exactly as saved (for example, after a manual edit, or because the browser
   refused to read site storage), GhostPay does not guess and does not fall back to Direct. Scanning stays blocked, the
-  second RPC is not contacted and Sweep reads a balance only when you ask, until you review and save the settings.
+  second RPC is not contacted, and Sweep reads a balance and invoice checkout contacts the RPC in Settings only when
+  you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above).
+- With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPC in Settings on
+  its own. It shows a direct-connection warning and checks the chain, prepares, sends or revokes only after you choose
+  **Use the Settings RPC for this invoice**. That choice is not saved. It is asked again for another invoice, after a
+  reload, after the RPC or scan privacy settings change and after the connected wallet changes. It does not send the
+  requests through your proxy. The second RPC is still not contacted. **Check status** on a recorded wallet request
+  asks the RPC in Settings directly when you press it, without this warning.
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor
@@ -155,7 +169,10 @@ to your RPC provider.
 
 ## Local records and providers
 
-Ordinary settings are plaintext, including any credentials embedded in an endpoint path or query. Optional key,
+Saved settings are plaintext, including any credentials embedded in an endpoint path or query. To keep a primary
+or second RPC in page memory, select **this session only** for that endpoint and save. Reloading clears it.
+This option does not cover scan overrides. Settings exchange omits session-only URLs and URLs that look like
+credentials. The check can miss secrets, so review the export. Optional key,
 tag and reconciliation vaults encrypt stored contents; scope identifiers, existence and ciphertext sizes remain
 observable. Unlocked contents are available to the running page. Locking does not delete saved data, and exported
 files must be deleted separately from site storage.
@@ -167,7 +184,8 @@ download history still show that a GhostPay file was saved. The contents are wha
 backup stays encrypted, a receipt or public record does not. Screen-reader announcements and error alerts say what
 happened without reading out a transaction hash, amount or address; the value stays visible on the page.
 
-A second RPC adds comparison and availability while sharing queries with another operator. Explorer lookups also
+A second RPC cross-checks scans. An outage or disagreement can stop scanning. It does not substitute for the
+primary provider or verify payment submission. Explorer lookups also
 reveal the requested address or transaction. A valid receipt signature is a field attestation, and restored history
 is not fresh payment verification. See the [shipped privacy page](../../apps/web/privacy.html) and
 [reconciliation guide](reconciliation-and-receipts.md).

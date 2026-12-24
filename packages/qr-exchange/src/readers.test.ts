@@ -111,6 +111,22 @@ describe('decodeQrImage', () => {
     expect(await decodeQrImage(png(), { env: throwingClose, decoder: { decode: () => 'ok' } })).toBe('ok');
   });
 
+  it.each(['createElement', 'getContext', 'drawImage', 'getImageData', 'decode'])('contains a %s failure and releases image resources', async (step) => {
+    const s = setup();
+    const fail = vi.fn((): never => { throw new Error('private image information'); });
+    if (step === 'createElement') s.createElement.mockImplementation(fail);
+    else if (step === 'getContext') s.canvas.getContext = fail;
+    else if (step !== 'decode') {
+      const context = s.canvas.getContext('2d', { willReadFrequently: true })!;
+      s.canvas.getContext = () => ({ ...context, [step]: fail });
+    }
+    const decoder = { decode: step === 'decode' ? fail : () => 'unreachable' };
+    await expect(decodeQrImage(png(), { env: s.env, decoder })).rejects.toEqual(new QrExchangeError('SCAN_FAILED'));
+    expect(fail).toHaveBeenCalledOnce();
+    expect(s.close).toHaveBeenCalledOnce();
+    expect([s.canvas.width, s.canvas.height]).toEqual([0, 0]);
+  });
+
   it('honours abort before, during and after bitmap decoding and always releases the bitmap', async () => {
     const pre = new AbortController();
     pre.abort();

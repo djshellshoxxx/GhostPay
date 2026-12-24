@@ -1,0 +1,242 @@
+{
+  "previous_capture": "snapshot-delta-20261220.json",
+  "observed_utc": [
+    "2026-12-20T17:50:43Z",
+    "2026-12-20T17:50:54Z"
+  ],
+  "branches": 1187,
+  "pull_requests": 262,
+  "distinct_branch_tips": 1144,
+  "distinct_union": 1144,
+  "sha256_heads": "c07bc22db9650441754c425f98ca4978bb3cb8f752aa7c343387488b7cdeb3c5",
+  "sha256_pulls": "960b3762a6028a24b20bb8e09e35d6fed4bbae4d7eac71ee4a8a7e7f7ee83dda",
+  "changed_branches": [
+    {
+      "ref": "refs/heads/automation/ghostpay-integration-lock",
+      "previous": "fc64e08dfaa078400b71f1b68432ec8006ef73f8",
+      "head": "9bb57656b914228c457b0a72d64fe4bb9d315e9a",
+      "disposition": "superseded",
+      "basis": "Read-only integration lock record, released generation 91.",
+      "github": {
+        "total": 0,
+        "checks": [],
+        "statuses": [],
+        "status_count": 0,
+        "asof": "2026-12-20T17:51:45+00:00"
+      }
+    },
+    {
+      "ref": "refs/heads/main",
+      "previous": "d428dffc57472149bf64bfced016965a972e3b7a",
+      "head": "26af5911131e6596b074e5ee185f1c7f39799374",
+      "disposition": "incorporated",
+      "basis": "Main now has the #1034 routing file and work claim.",
+      "github": {
+        "total": 29,
+        "checks": [
+          [
+            "contracts",
+            "completed",
+            "success",
+            156315084220
+          ],
+          [
+            "ghostid-native (lean-with-flag)",
+            "completed",
+            "success",
+            156314044838
+          ],
+          [
+            "contracts-test",
+            "completed",
+            "success",
+            156314044786
+          ],
+          [
+            "contracts-extra (pool-contracts, packages/pool-contracts, true, true)",
+            "completed",
+            "success",
+            156314044781
+          ],
+          [
+            "ts-test (confidential-contracts)",
+            "completed",
+            "success",
+            156314044771
+          ],
+          [
+            "ts-test (rest-2)",
+            "in_progress",
+            null,
+            156314044763
+          ],
+          [
+            "ghostid-native (default-full)",
+            "completed",
+            "success",
+            156314044760
+          ],
+          [
+            "ghostid-native (opt-in-full)",
+            "completed",
+            "success",
+            156314044752
+          ],
+          [
+            "ts-test (core-crypto)",
+            "completed",
+            "success",
+            156314044738
+          ],
+          [
+            "ts-test (web)",
+            "in_progress",
+            null,
+            156314044716
+          ],
+          [
+            "ts-test (rest-1)",
+            "completed",
+            "success",
+            156314044701
+          ],
+          [
+            "contracts-extra (payer-hiding-contracts, packages/payer-hiding-contracts, true, false)",
+            "completed",
+            "success",
+            156314044697
+          ],
+          [
+            "ts-test (btc-silent-payments)",
+            "completed",
+            "success",
+            156314044674
+          ],
+          [
+            "ts-test (rest-0)",
+            "completed",
+            "success",
+            156314044673
+          ],
+          [
+            "lean-candidate",
+            "completed",
+            "success",
+            156314044668
+          ],
+          [
+            "contracts-slither",
+            "completed",
+            "success",
+            156314044633
+          ],
+          [
+            "contracts-static",
+            "completed",
+            "success",
+            156314044626
+          ],
+          [
+            "contracts-coverage",
+            "completed",
+            "success",
+            156314044625
+          ],
+          [
+            "e2e (full)",
+            "completed",
+            "success",
+            156314044607
+          ],
+          [
+            "ts-lint",
+            "completed",
+            "success",
+            156314044596
+          ],
+          [
+            "ts-check",
+            "completed",
+            "success",
+            156314044570
+          ],
+          [
+            "e2e (lean)",
+            "completed",
+            "success",
+            156314044569
+          ],
+          [
+            "ts-test-relayer",
+            "completed",
+            "success",
+            156314044512
+          ],
+          [
+            "ts-typecheck",
+            "completed",
+            "success",
+            156314044511
+          ],
+          [
+            "Analyze (javascript-typescript)",
+            "completed",
+            "success",
+            156314017800
+          ],
+          [
+            "Analyze (python)",
+            "completed",
+            "success",
+            156314017793
+          ],
+          [
+            "Analyze (actions)",
+            "completed",
+            "success",
+            156314017475
+          ],
+          [
+            "secrets-and-egress",
+            "completed",
+            "success",
+            156314016168
+          ],
+          [
+            "changes",
+            "completed",
+            "success",
+            156314015857
+          ]
+        ],
+        "statuses": [],
+        "status_count": 0,
+        "asof": "2026-12-20T17:51:44+00:00"
+      }
+    }
+  ],
+  "removed_open_prs": [
+    {
+      "number": 1034,
+      "head": "108cf49ed5e7daeaed788c7d5ab2cd0dc2e8fa4c",
+      "merged_at": "2026-12-20T17:38:55Z",
+      "merge_commit": "26af5911131e6596b074e5ee185f1c7f39799374",
+      "disposition": "incorporated",
+      "submitted_reviews": 0,
+      "main_protected": false,
+      "effective_branch_rules": []
+    }
+  ],
+  "added_open_prs": [],
+  "changed_open_prs": [],
+  "preview": {
+    "branch_head": "0085f10d24600184c9f41e180c532943368385b0",
+    "base": "26af5911131e6596b074e5ee185f1c7f39799374",
+    "tree": "93ea4d8e87c1bfb8fea548303a37521f2e1887f9",
+    "extra_paths": [
+      ".github/CODEOWNERS",
+      "docs/ai/ACTIVE_WORK.md"
+    ],
+    "effect": "Read-only Git tree preview. No merge, branch update or approval."
+  }
+}

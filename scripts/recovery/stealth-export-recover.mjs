@@ -28,7 +28,6 @@ export const KEYSTORE_DOMAIN = 'GhostPay.keystore.v1';
 /** Format section 1.6 (keystore: keystore format section 1): bytes of the file text, checked before JSON parsing. */
 export const LIMITS = Object.freeze({ publicRecordBytes: 4096, keypairFileBytes: 1_048_576, masterFileBytes: 8192, sellerKeystoreBytes: 8192, maxPayments: 1024 });
 
-const N_ORDER = secp256k1.Point.Fn.ORDER;
 const MAX_BLOCK_NUMBER = (1n << 64n) - 1n;
 const TAG_BYTES = 16;
 const SCOPES = ['single', 'selected', 'all-discovered'];
@@ -361,8 +360,7 @@ function decodeBody(plain, literals) {
 
 /** A scalar k with 1 <= k < n (secp256k1 order). */
 function inRange(key) {
-  const k = BigInt(`0x${bytesToHex(key)}`);
-  return k >= 1n && k < N_ORDER;
+  return key instanceof Uint8Array && secp256k1.utils.isValidSecretKey(key);
 }
 
 const compressedOf = (key) => `0x${bytesToHex(secp256k1.getPublicKey(key, true))}`;
@@ -603,44 +601,61 @@ export async function decryptSellerKeystore(text, passphrase) {
 
 /**
  * ADR-0001 scheme 1 from the master pair (format section 5): S = p_view*R, s_h = keccak256(S), view tag = s_h[0],
- * p_stealth = (p_spend + s_h) mod n. Ownership is decided only by the address comparison, so a deep-scan payment
+ * p_stealth = (p_spend + s_h) mod n. Ownership requires a matching address and any claimed public key. A deep-scan payment
  * whose announced view tag differs is still recovered. A match is ownership, not payment confirmation or finality.
  * Returns `privateKey` (caller wipes) only when the announcement belongs to this pair.
  */
-export function deriveFromAnnouncement({ spendingKey, viewingKey }, announcement) {
+export function deriveFromAnnouncement(pair, announcement) {
+  if (typeof pair !== 'object' || pair === null || Array.isArray(pair)) fail('invalidFile');
+  const { spendingKey, viewingKey } = pair;
+  if (!(spendingKey instanceof Uint8Array) || spendingKey.byteLength !== 32 || !inRange(spendingKey)) fail('invalidFile');
+  if (!(viewingKey instanceof Uint8Array) || viewingKey.byteLength !== 32 || !inRange(viewingKey)) fail('invalidFile');
   if (typeof announcement !== 'object' || announcement === null || Array.isArray(announcement)) fail('invalidAnnouncement');
+  // A format claim commits to the full public-record schema. Never silently
+  // reinterpret a malformed or later version as a bare announcement.
+  const record = Object.hasOwn(announcement, 'format') ? validateRecord(announcement, 'invalidAnnouncement') : undefined;
   const scheme = announcement.schemeId;
-  if (scheme !== undefined && String(scheme) !== '1') fail('unsupportedScheme');
+  if (scheme !== undefined && scheme !== 1 && scheme !== '1' && scheme !== 1n) fail('unsupportedScheme');
   const eph = typeof announcement.ephemeralPublicKey === 'string' ? announcement.ephemeralPublicKey.toLowerCase() : undefined;
   compressedPoint(eph, 'invalidAnnouncement');
   const announced = announcement.stealthAddress;
   if (typeof announced !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(announced)) fail('invalidAnnouncement');
   const metadata = announcement.metadata;
   if (metadata !== undefined && (typeof metadata !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(metadata))) fail('invalidAnnouncement');
-  const shared = secp256k1.getSharedSecret(viewingKey, hexToBytes(eph.slice(2)), true);
-  const sh = keccak_256(shared);
-  wipe(shared);
-  const k = (BigInt(`0x${bytesToHex(spendingKey)}`) + BigInt(`0x${bytesToHex(sh)}`)) % N_ORDER;
-  const derivedViewTag = `0x${bytesToHex(sh.subarray(0, 1))}`;
-  wipe(sh);
-  if (k === 0n) fail('notOwned');
-  const privateKey = hexToBytes(k.toString(16).padStart(64, '0'));
-  const pub = secp256k1.getPublicKey(privateKey, true);
-  const stealthAddress = addressOfPoint(pub);
-  const owned = stealthAddress.toLowerCase() === announced.toLowerCase();
-  const result = {
-    owned,
-    stealthAddress,
-    publicKey: `0x${bytesToHex(pub)}`,
-    ephemeralPublicKey: eph,
-    derivedViewTag,
-    ...(metadata === undefined ? {} : { announcedViewTag: `0x${metadata.slice(2, 4).toLowerCase()}` }),
-  };
-  if (!owned) {
-    wipe(privateKey);
-    return result;
+  let shared;
+  let sh;
+  let privateKey;
+  let keepKey = false;
+  try {
+    shared = secp256k1.getSharedSecret(viewingKey, hexToBytes(eph.slice(2)), true);
+    sh = keccak_256(shared);
+    const derivedViewTag = `0x${bytesToHex(sh.subarray(0, 1))}`;
+    const field = secp256k1.Point.Fn;
+    // Hash output is not a canonical scalar. Reduce it before adding the secret.
+    const tweak = field.create(field.fromBytes(sh, true));
+    privateKey = field.toBytes(field.add(field.fromBytes(spendingKey), tweak));
+    if (!inRange(privateKey)) fail('notOwned');
+    const pub = secp256k1.getPublicKey(privateKey, true);
+    const publicKey = `0x${bytesToHex(pub)}`;
+    const stealthAddress = addressOfPoint(pub);
+    const owned = stealthAddress.toLowerCase() === announced.toLowerCase()
+      && (record === undefined || record.publicKey.value === publicKey);
+    const announcedViewTag = record?.viewTag ?? metadata?.slice(0, 4).toLowerCase();
+    const result = {
+      owned,
+      stealthAddress,
+      publicKey,
+      ephemeralPublicKey: eph,
+      derivedViewTag,
+      ...(announcedViewTag === undefined ? {} : { announcedViewTag }),
+    };
+    if (!owned) return result;
+    keepKey = true;
+    return { ...result, privateKey };
+  } finally {
+    wipe(shared, sh);
+    if (!keepKey) wipe(privateKey);
   }
-  return { ...result, privateKey };
 }
 
 const RAW_LINES = [
@@ -786,27 +801,48 @@ function readBounded(path, max) {
 function announcementsFrom(values) {
   const out = [];
   for (const v of values) {
+    if (typeof v !== 'string') fail('invalidAnnouncement');
+    let raw;
+    if (v.startsWith('@')) {
+      raw = readBounded(v.slice(1), LIMITS.keypairFileBytes);
+    } else {
+      if (v.length > LIMITS.keypairFileBytes) fail('tooLarge');
+      raw = v;
+    }
     let parsed;
     try {
-      parsed = JSON.parse(v.startsWith('@') ? readBounded(v.slice(1), LIMITS.publicRecordBytes) : v);
-    } catch (error) {
-      if (error instanceof RecoveryError) throw error;
+      if (!ASCII.test(raw)) throw new UsageError('--scan-announcement is not valid JSON');
+      parsed = parseStrictJson(raw);
+    } catch {
       throw new UsageError('--scan-announcement is not valid JSON');
     }
     // Accepts a bare announcement, a public record, or an object wrapping an announcement (as in the vectors).
-    for (const item of Array.isArray(parsed) ? parsed : [parsed]) out.push(item?.ephemeralPublicKey === undefined && item?.announcement?.ephemeralPublicKey !== undefined ? item.announcement : item);
+    for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (out.length >= LIMITS.maxPayments) fail('tooLarge');
+      const wrapped = item?.format === undefined && item?.ephemeralPublicKey === undefined
+        && item?.announcement?.ephemeralPublicKey !== undefined;
+      out.push(wrapped ? item.announcement : item);
+    }
   }
   return out;
 }
+
+export const MAX_PASSPHRASE_BYTES = 4096;
 
 /** Passphrase from stdin (one trailing newline removed) or a raw-mode terminal prompt that echoes nothing. */
 async function readPassphrase(stdin, stderr) {
   if (!stdin.isTTY) {
     const chunks = [];
     let all;
+    let totalBytes = 0;
     try {
-      for await (const c of stdin) chunks.push(c);
-      all = Buffer.concat(chunks);
+      for await (const c of stdin) {
+        const buf = c instanceof Uint8Array ? c : Buffer.from(String(c), 'utf8');
+        chunks.push(buf);
+        totalBytes += buf.byteLength;
+        if (totalBytes > MAX_PASSPHRASE_BYTES) throw new UsageError('passphrase too long');
+      }
+      all = Buffer.concat(chunks, totalBytes);
       const text = all.toString('utf8').replace(/\r?\n$/, '');
       if (text === '') throw new UsageError('no passphrase on standard input');
       return text;
@@ -817,34 +853,68 @@ async function readPassphrase(stdin, stderr) {
     }
   }
   stderr.write('Passphrase (not echoed): ');
-  stdin.setRawMode(true);
-  stdin.resume();
-  stdin.setEncoding('utf8');
+  let rawModeEnabled = false;
   try {
+    stdin.setRawMode(true);
+    rawModeEnabled = true;
+    stdin.resume();
+    stdin.setEncoding('utf8');
     return await new Promise((ok, reject) => {
       let pass = '';
+      let settled = false;
+      const cleanup = () => {
+        stdin.off('data', onData);
+        stdin.off('end', onEnd);
+        stdin.off('close', onEnd);
+        stdin.off('error', onError);
+      };
+      const succeed = (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        pass = '';
+        ok(value);
+      };
+      const failPrompt = (error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        pass = '';
+        reject(error);
+      };
+      const onEnd = () => failPrompt(new UsageError('cancelled'));
+      const onError = () => failPrompt(new UsageError('cancelled'));
       const onData = (chunk) => {
-        for (const ch of chunk) {
+        const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+        for (const ch of text) {
           if (ch === '\r' || ch === '\n') {
-            stdin.off('data', onData);
-            ok(pass);
+            succeed(pass);
             return;
           }
           if (ch === '\u0003' || ch === '\u0004') {
-            stdin.off('data', onData);
-            reject(new UsageError('cancelled'));
+            failPrompt(new UsageError('cancelled'));
             return;
           }
           // Erase a whole code point: slicing one UTF-16 unit would leave half of an emoji in the passphrase. No
           // RegExp here: its legacy static properties would keep the unerased passphrase reachable.
           if (ch === '\u007f' || ch === '\b') pass = pass.slice(0, (pass.codePointAt(pass.length - 2) ?? 0) > 0xffff ? -2 : -1);
-          else pass += ch;
+          else {
+            const nextPass = pass + ch;
+            if (Buffer.byteLength(nextPass, 'utf8') > MAX_PASSPHRASE_BYTES) {
+              failPrompt(new UsageError('passphrase too long'));
+              return;
+            }
+            pass = nextPass;
+          }
         }
       };
       stdin.on('data', onData);
+      stdin.on('end', onEnd);
+      stdin.on('close', onEnd);
+      stdin.on('error', onError);
     });
   } finally {
-    stdin.setRawMode(false);
+    if (rawModeEnabled) stdin.setRawMode(false);
     stdin.pause();
     stderr.write('\n');
   }

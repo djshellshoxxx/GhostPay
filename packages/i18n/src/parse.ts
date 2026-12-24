@@ -142,6 +142,7 @@ class Parser {
       this.ws();
       if (this.src.charAt(this.pos) === '}') break;
       if (this.pos >= this.src.length) this.err('syntax', 'unterminated plural');
+      this.count();
       const ss = this.pos;
       let isExact = false;
       if (this.src.charAt(this.pos) === '=') {

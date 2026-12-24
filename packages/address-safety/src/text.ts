@@ -1,11 +1,17 @@
 import { reject, type Reason } from './errors.js';
 
 const MAX_TEXT = 4096;
+/** Most consecutive nonspacing or enclosing marks accepted (the limit browsers apply to domain labels). */
+const MAX_STACKED_MARKS = 4;
+/** U+2800 BRAILLE PATTERN BLANK: not default-ignorable, but it renders as nothing. */
+const BRAILLE_BLANK = '\u2800';
 
 const BIDI = /\p{Bidi_Control}/u;
 const TAG = /[\u{E0000}-\u{E007F}]/u;
 const IGNORABLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u;
 const PRIVATE = /\p{Co}/u;
+const NONCHARACTER = /\p{Noncharacter_Code_Point}/u;
+const MARK = /[\p{Mn}\p{Me}]/u;
 const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 const SURROGATE = /\p{Cs}/u;
 const LATIN = /\p{Script=Latin}/u;
@@ -37,6 +43,8 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
   if (BIDI.test(ch)) return reject('bidi_control');
   if (TAG.test(ch)) return reject('tag_character');
   if (PRIVATE.test(ch)) return reject('private_use');
+  if (NONCHARACTER.test(ch)) return reject('noncharacter');
+  if (ch === BRAILLE_BLANK) return reject('default_ignorable');
   if (CONTROL.test(ch)) return reject('control_character');
   if (IGNORABLE.test(ch)) {
     const joiner =
@@ -59,8 +67,9 @@ function badChar(ch: string, prev: string, next: string, allowZwj: boolean): Rea
  * @param s Text to check.
  * @param policy Optional {@link SanitizePolicy}.
  * @returns NFC text with visible markers on mixed-script tokens, or a {@link Reason} for bidi
- * controls, default-ignorable or format characters (`Cf`), private-use, tag, control or line/paragraph
- * separator characters, unpaired surrogates, or text over 4096 UTF-16 units.
+ * controls, default-ignorable or format characters (`Cf`), U+2800 (blank Braille), private-use, tag, control or
+ * line/paragraph separator characters, noncharacters, unpaired surrogates, more than four consecutive
+ * nonspacing/enclosing marks, or text over 4096 UTF-16 units.
  * @security Property classes come from the JS engine (`\p{..}`), all patterns are linear-time.
  * Same-script homoglyphs (for example within Cyrillic only) are NOT detected; render with
  * `unicode-bidi: isolate` as well.
@@ -77,9 +86,17 @@ export function sanitizeDisplayText(s: string, policy: SanitizePolicy = {}): San
     }
   }
   const chars = Array.from(s);
+  let markRun = 0;
   for (let i = 0; i < chars.length; i++) {
-    const bad = badChar(chars[i] ?? '', chars[i - 1] ?? '', chars[i + 1] ?? '', allowZwj);
+    const ch = chars[i] ?? '';
+    const bad = badChar(ch, chars[i - 1] ?? '', chars[i + 1] ?? '', allowZwj);
     if (bad !== null) return bad;
+    if (MARK.test(ch)) {
+      if (++markRun > MAX_STACKED_MARKS) return reject('excessive_marks');
+    } else if (ch !== '\u200D') {
+      // An allowed joiner does not break a run, so it cannot be used to restart the count.
+      markRun = 0;
+    }
   }
   const normalized = s.normalize('NFC');
   if (normalized.length > MAX_TEXT) return reject('too_long');

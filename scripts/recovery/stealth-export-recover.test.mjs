@@ -142,6 +142,17 @@ test('master backup: recovers the seller pair and every vector announcement, inc
     assert.equal(d.announcedViewTag, a.expected.announcedViewTag);
     assert.ok(hex(d.privateKey) === a.expected.privateKey, `${a.id}: derived key differs from the vector`);
   }
+  const publicRecord = JSON.parse(files.public.text);
+  const matched = deriveFromAnnouncement(master, publicRecord);
+  try {
+    assert.equal(matched.owned, true);
+    assert.equal(matched.publicKey, publicRecord.publicKey.value);
+  } finally {
+    matched.privateKey?.fill(0);
+  }
+  assert.throws(() => deriveFromAnnouncement(master, { ...publicRecord, version: 2 }), { code: 'unsupportedVersion' });
+  assert.throws(() => deriveFromAnnouncement(master, { ...publicRecord, publicKey: null }), { code: 'invalidAnnouncement' });
+  assert.throws(() => deriveFromAnnouncement(master, { ...byId('a1').announcement, schemeId: [1] }), { code: 'unsupportedScheme' });
   const foreign = deriveFromAnnouncement(master, { ...byId('a1').announcement, stealthAddress: byId('a2').expected.stealthAddress });
   assert.equal(foreign.owned, false);
   assert.equal(foreign.privateKey, undefined);
@@ -255,6 +266,28 @@ test('cross-implementation: files freshly written by the built @ghostpay/ux-vaul
   for (const item of items) item.secret.fill(0);
 });
 
+test('cross-implementation: the built codec recognizes a later spec 18 format version exactly where this decoder does', async () => {
+  const { createStealthExportApi } = await import('@ghostpay/ux-vault/portable');
+  const api = createStealthExportApi();
+  const claim = (format) => JSON.stringify({ format, version: 2 }, null, 2);
+  const texts = [files.public.text, files.single.text, files.archive.text, files.master.text, files.rawPrivateKey.text, '', '{', 'null', '[]', '{"format":2}'];
+  for (const family of ['public', 'keypair', 'master', 'wallet']) {
+    for (const version of ['1', '2', '10', '0', '01', '', '2x', '-2']) texts.push(claim(`ghostpay-stealth-${family}-v${version}`));
+  }
+  texts.push(claim('GHOSTPAY-STEALTH-KEYPAIR-V2'), claim('ghostpay-stealth-keypair-v2 '), '{"format":"ghostpay-stealth-keypair-v2","format":"x"}');
+  texts.push('{"format":"ghostpay-stealth-keypair-v2","version":1.5}', `{"format":"ghostpay-stealth-keypair-v2","pad":"${'x'.repeat(LIMITS.keypairFileBytes)}"}`);
+  let later = 0;
+  for (const text of texts) {
+    const reference = detectFormat(text) === 'unsupported';
+    if (reference) later++;
+    assert.equal(api.isUnsupportedStealthExportVersion(text), reference, text.slice(0, 80));
+  }
+  assert.equal(later, 3 * 4);
+  // A seller keystore has no `format`: its own `v` check reports a later keystore version, outside the spec 18 helper.
+  assert.equal(detectFormat('{"v":2}'), 'unsupported');
+  assert.equal(api.isUnsupportedStealthExportVersion('{"v":2}'), false);
+});
+
 // --- CLI ------------------------------------------------------------------------------------------------------------
 
 const dir = mkdtempSync(join(tmpdir(), 'gp-recover-'));
@@ -324,6 +357,11 @@ test('CLI: master --scan-announcement recovers the archive-omitted a3 address; k
   assert.ok(got.privateKey === a3.expected.privateKey, 'revealed a3 key differs');
   const master = [V.seller.spendingPrivateKey, V.seller.viewingPrivateKey].map((k) => k.slice(2));
   assert.ok(!master.some((k) => revealed.stdout.includes(k)), 'master keys must never be printed');
+  const nested = { announcement: { ...JSON.parse(files.public.text), version: 2 } };
+  const refused = cli([path, '--scan-announcement', JSON.stringify(nested), '--reveal-private-keys'], PASS);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stdout, '');
+  assert.match(refused.stderr, /unsupportedVersion/);
   const foreign = cli([path, '--scan-announcement', JSON.stringify({ ...JSON.parse(ann), stealthAddress: byId('a2').expected.stealthAddress })], PASS);
   assert.equal(foreign.status, 1);
   assert.equal(JSON.parse(foreign.stdout).announcements[0].owned, false);

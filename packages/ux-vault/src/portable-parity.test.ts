@@ -12,8 +12,8 @@ import '../../../apps/web/src/lib/reconciliationVault.invoices.test.ts';
 import '../../../apps/web/src/lib/tagArchive.test.ts';
 import '../../../apps/web/src/lib/tagArchive.vectors.test.ts';
 
-import { describe, expect, it } from 'vitest';
-import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, checkpointKeyId } from './portable.js';
+import { describe, expect, it, vi } from 'vitest';
+import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, inspectTagArchiveHeader, PortableVaultError, checkpointKeyId } from './portable.js';
 
 describe('portable operator diagnostics', () => {
   it('reports only public descriptors without retaining the supplied secret', () => {
@@ -38,8 +38,13 @@ describe('portable operator diagnostics', () => {
     const api = createTagArchiveApi();
     const bytes = new Uint8Array(52);
     bytes.set(new TextEncoder().encode('GPA1')); bytes.set([1, 17, 8, 1], 4);
+    const copy = vi.spyOn(bytes, 'slice');
     expect(api.inspectArchive(bytes)).toEqual({ version: 1, bytes: 52, kdf: 'scrypt', N: 131072, r: 8, p: 1, cipher: 'AES-256-GCM' });
+    expect(inspectTagArchiveHeader(bytes)).toEqual(api.inspectArchive(bytes));
+    expect(copy).not.toHaveBeenCalled();
     bytes[5] = 30;
     expect(() => api.inspectArchive(bytes)).toThrow(PortableVaultError);
+    expect(() => inspectTagArchiveHeader(bytes)).toThrow(PortableVaultError);
+    expect(() => inspectTagArchiveHeader(bytes.subarray(0, 51))).toThrow(PortableVaultError);
   });
 });

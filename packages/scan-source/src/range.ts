@@ -67,6 +67,17 @@ export function createRangeSource(o: RangeSourceOptions): PublicLogSource {
         }
         if (all.length > maxLogs) throw new ScanSourceError('TRUNCATED', 'log budget exceeded');
       }
+      // One answer must describe one chain: two hashes for a block, or a record at the head block under another hash,
+      // mean a reorg or a lying server mixed forks, and one side would credit a payment that is not on the chain.
+      const hashes = new Map<bigint, string>();
+      const headHash = typeof head.hash === 'string' ? head.hash.toLowerCase() : undefined;
+      for (const a of all) {
+        const seen = hashes.get(a.blockNumber);
+        if ((seen !== undefined && seen !== a.blockHash) || (a.blockNumber === head.number && headHash !== a.blockHash)) {
+          throw new ScanSourceError('HEAD_MISMATCH', 'inconsistent block hashes in result');
+        }
+        hashes.set(a.blockNumber, a.blockHash);
+      }
       const norm = normalizeSet(all, padded.from, to);
       return {
         announcements: norm.announcements,

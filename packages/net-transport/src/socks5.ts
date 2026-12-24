@@ -100,11 +100,20 @@ export async function socksNegotiate(reader: SocketReader, sock: net.Socket, cre
   if (res[0] !== 1 || res[1] !== 0) throw new NetTransportError('PROXY_AUTH', 'proxy rejected the credentials');
 }
 
-/** Dials the proxy (IP literal, so no DNS) and returns the socket plus its reader. */
+/** Maximum bytes accepted from a SOCKS5 proxy during greeting/auth/reply handshake. */
+const MAX_SOCKS5_HANDSHAKE_BYTES = 4096;
+
+/** Dials the proxy (IP literal, so no DNS) with a fail-closed lookup guard and bounded handshake reader. */
 function dialProxy(proxy: ProxyEndpoint, timeoutMs: number): { sock: net.Socket; reader: SocketReader } {
-  const sock = net.connect({ host: proxy.host, port: proxy.port });
+  const sock = net.connect({
+    host: proxy.host,
+    port: proxy.port,
+    lookup: (_hostname, _opts, cb) => {
+      cb(new NetTransportError('PROXY_LOCAL_DNS', 'local DNS resolution is forbidden'), '', 4);
+    },
+  });
   sock.setNoDelay(true);
-  return { sock, reader: new SocketReader(sock, timeoutMs) };
+  return { sock, reader: new SocketReader(sock, timeoutMs, 'PROXY_CONNECT', MAX_SOCKS5_HANDSHAKE_BYTES, 'SOCKS_REPLY') };
 }
 
 /**

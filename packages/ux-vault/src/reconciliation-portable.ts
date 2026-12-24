@@ -1,5 +1,5 @@
 import type { ScannedAnnouncement } from '@ghostpay/chain-adapters';
-import type { ParsedMetadata } from '@ghostpay/core-crypto';
+import { parseCompressedPoint, type ParsedMetadata } from '@ghostpay/core-crypto';
 import { parseStrictJson, invoiceDigest, receiptJson, validateReceiptPayload, verifyReceipt, type Invoice, type SignedReceipt } from '@ghostpay/invoice-schema';
 import { grossForNet, routerNet } from '@ghostpay/chain-adapters';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -115,6 +115,15 @@ export interface ReconciliationVaultStore {
   compareAndSwap(key: string, expected: string | null, next: string, guard: () => void): Promise<boolean>;
 }
 
+/**
+ * What the store holds for this scope, judged by opening it with the unlocked key. `unreadable` covers text that is not
+ * this vault's envelope, an envelope the key cannot authenticate, and an authentic one whose document fails validation.
+ */
+export type StoredVaultState =
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'readable' }
+  | { readonly kind: 'unreadable' };
+
 export interface ReconciliationState {
   readonly records: readonly VaultRecord[];
   readonly readOnly: boolean;
@@ -133,6 +142,17 @@ export interface ReconciliationImportPreview {
    * local one (the local receipt is kept). Always set by the vault; callers should disclose a nonzero count.
    */
   readonly receiptSkippedCount?: number;
+  /** Observations the vault would hold after activation, from the same merge activation applies; backup observations it already holds count once. */
+  readonly mergedRecordCount: number;
+  /** The most observations one vault holds. */
+  readonly recordLimit: number;
+  /** Whether `mergedRecordCount` exceeds `recordLimit`. Activation then refuses with its own error and writes nothing. */
+  readonly overRecordLimit: boolean;
+  /** Present only if registration, receipt or serialized size limits would prevent activation. */
+  readonly overArchiveLimit?: boolean;
+  /** For size refusals, the same public error as the serializer or encrypted envelope writer. */
+  readonly archiveByteError?: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit'
+    | 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit';
 }
 
 export interface Cutoff {
@@ -168,17 +188,25 @@ proposals(current?: readonly ReconciliationRecord[]): Promise<ReadonlyMap<string
 registerInvoice(value: RegisteredInvoice): Promise<void>;
 removeInvoice(invoiceDigest: string): Promise<void>;
 clearInvoices(): Promise<void>;
-archiveReceipt(receipt: SignedReceipt, archivedAt?: number): Promise<void>;
+archiveReceipt(receipt: SignedReceipt, archivedAt?: number, expectedSignerPublicKey?: string): Promise<void>;
 removeReceipt(signature: string): Promise<void>;
 clearReceipts(): Promise<void>;
 exportReceipts(): Promise<string>;
 invalidateFrom(block: bigint, observed: readonly ReconciliationRecord[], canonicalHash: (height: bigint) => Promise<string>): Promise<void>;
 clearRecords(): Promise<void>;
 exportEncrypted(): Promise<string>;
+/** The exact stored text, never decrypted, so an unreadable vault can still be kept before it is discarded. */
+exportRaw(): Promise<string>;
+inspectStored(): Promise<StoredVaultState>;
+/**
+ * Replaces exactly `expectedText` with an encrypted empty vault, only if the store still holds that text and it still
+ * cannot be opened. The empty vault carries a local invalidation cutoff (every block, every record recorded before now).
+ */
+discardUnreadable(expectedText: string): Promise<void>;
 previewImport(text: string): Promise<ReconciliationImportPreview>;
 activateImport(preview: ReconciliationImportPreview): Promise<void>;
 }
-export type ReconciliationVaultConstructor = new (store: ReconciliationVaultStore, scope: ReconciliationScope, sessionGuard: () => void, now?: () => number) => ReconciliationVaultHandle;
+export type ReconciliationVaultConstructor = new (store: ReconciliationVaultStore, scope: ReconciliationScope, sessionGuard: () => void, now?: () => number, signerPublicKey?: string) => ReconciliationVaultHandle;
 
 
 export interface VerifiedReconciliationMatch {
@@ -252,16 +280,23 @@ function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
 }
 
 
-function serialize(document: ReconciliationLedgerDocument): string {
+function utf8Length(value: string): number {
+  const bytes = encoder.encode(value);
+  const length = bytes.byteLength;
+  bytes.fill(0);
+  return length;
+}
+
+function serialize(document: ReconciliationLedgerDocument): string | undefined {
   const value = JSON.stringify({ version: 1, records: document.records });
-  if (new TextEncoder().encode(value).byteLength > MAX_LEDGER_BYTES) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' });
-  return value;
+  return utf8Length(value) > MAX_LEDGER_BYTES ? undefined : value;
 }
 
 
 function exportReconciliationLedger(records: readonly ReconciliationRecord[]): string {
   if (!isArrayValue(records) || records.length > MAX_RECONCILIATION_RECORDS) return fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerHasTooManyRecordsToExport' });
-  return serialize({ version: 1, records: records.map(validateReconciliationRecord) });
+  return serialize({ version: 1, records: records.map(validateReconciliationRecord) })
+    ?? fail({ key: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' });
 }
 
 
@@ -423,6 +458,9 @@ function proposeInvoiceMatch(
 
 /** Only ciphertext and public seller/chain scope identifiers are persisted. No plaintext document is cached. */
 const MAX_VAULT_BYTES = 8_000_000;
+const SALT_BYTES = 32;
+const IV_BYTES = 12;
+const TAG_BITS = 128;
 
 /** Canonical block-hash reads in flight during a reorg check (a rollback to genesis can cover every stored height). */
 const CANONICAL_READS_IN_FLIGHT = 8;
@@ -493,6 +531,16 @@ function scopeKey(scope: ReconciliationScope): string {
 function assertScope(scope: ReconciliationScope): void {
   if (!object(scope) || !/^[a-f0-9]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0)
     fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+}
+function assertSignerPublicKey(signerPublicKey: string): string {
+  if (typeof signerPublicKey !== 'string' || !/^(02|03)[0-9a-f]{64}$/.test(signerPublicKey))
+    fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+  try {
+    parseCompressedPoint(hexToBytes(signerPublicKey));
+  } catch {
+    fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+  }
+  return signerPublicKey;
 }
 
 function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
@@ -754,6 +802,35 @@ function mergeImport(document: Document, imported: Document): Document {
   };
 }
 
+const exceedsArchiveLimit = (merged: Document): boolean =>
+  merged.invoices.length > MAX_REGISTERED_INVOICES || merged.receipts.length > MAX_ARCHIVED_RECEIPTS;
+
+function ledgerRecords(document: Document): ReconciliationRecord[] {
+  return document.records.map(({ provenance, ...record }) => { void provenance; return record; });
+}
+
+function envelopeHeader(scope: ReconciliationScope, salt: string, iv: string): Omit<Envelope, 'ciphertext'> {
+  return { format: 'ghostpay-reconciliation', version: 1, ...scope, salt, iv };
+}
+
+function envelopeText(header: Omit<Envelope, 'ciphertext'>, ciphertext: string): string {
+  return JSON.stringify({ ...header, ciphertext });
+}
+
+/** Preserve activation's count errors before measuring the already validated merged records. */
+function previewArchiveLimits(merged: Document, scope: ReconciliationScope): Pick<ReconciliationImportPreview, 'overArchiveLimit' | 'archiveByteError'> {
+  if (exceedsArchiveLimit(merged)) return { overArchiveLimit: true };
+  if (merged.records.length > MAX_RECONCILIATION_RECORDS) return {};
+  if (serialize({ version: 1, records: ledgerRecords(merged) }) === undefined)
+    return { overArchiveLimit: true, archiveByteError: 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit' };
+  // The header and hexadecimal ciphertext are ASCII. AES-GCM appends one tag and has no padding.
+  const header = envelopeHeader(scope, '0'.repeat(SALT_BYTES * 2), '0'.repeat(IV_BYTES * 2));
+  const wireBytes = envelopeText(header, '').length + 2 * (utf8Length(JSON.stringify(merged)) + TAG_BITS / 8);
+  if (wireBytes > MAX_VAULT_BYTES)
+    return { overArchiveLimit: true, archiveByteError: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' };
+  return {};
+}
+
 const invalidCount = (document: Document): number =>
   document.records.filter((r) => r.evidenceStatus === 'invalidated-after-reorg').length;
 
@@ -762,6 +839,7 @@ class ReconciliationVault {
   private base: CryptoKey | undefined;
   private revision = 0;
   private readonly scope: ReconciliationScope;
+  private readonly signerPublicKey: string | undefined;
   private readonly previews = new WeakMap<
     ReconciliationImportPreview,
     { readonly text: string; readonly revision: number }
@@ -771,9 +849,11 @@ class ReconciliationVault {
     scope: ReconciliationScope,
     private readonly sessionGuard: () => void,
     private readonly now: () => number = () => Date.now(),
+    signerPublicKey?: string,
   ) {
     assertScope(scope);
     this.scope = Object.freeze({ ...scope });
+    this.signerPublicKey = signerPublicKey === undefined ? undefined : assertSignerPublicKey(signerPublicKey);
   }
   private guard(revision = this.revision): void {
     this.sessionGuard();
@@ -834,7 +914,7 @@ class ReconciliationVault {
     try {
       plaintext = new Uint8Array(
         await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv: hexToBytes(envelope.iv), additionalData: this.aad(header), tagLength: 128 },
+          { name: 'AES-GCM', iv: hexToBytes(envelope.iv), additionalData: this.aad(header), tagLength: TAG_BITS },
           key,
           hexToBytes(ciphertext),
         ),
@@ -869,30 +949,18 @@ class ReconciliationVault {
     this.guard(revision);
     validateDocument(document, this.scope);
     // Also apply the legacy record byte bound before allocation/encryption.
-    exportReconciliationLedger(
-      document.records.map((value) => {
-        const { provenance, ...record } = value;
-        void provenance;
-        return record;
-      }),
-    );
-    const header = {
-      format: 'ghostpay-reconciliation' as const,
-      version: 1 as const,
-      ...this.scope,
-      salt: bytesToHex(random(32)),
-      iv: bytesToHex(random(12)),
-    };
+    exportReconciliationLedger(ledgerRecords(document));
+    const header = envelopeHeader(this.scope, bytesToHex(random(SALT_BYTES)), bytesToHex(random(IV_BYTES)));
     const key = await this.aes(header.salt);
     const plaintext = encoder.encode(JSON.stringify(document));
     try {
       const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: hexToBytes(header.iv), additionalData: this.aad(header), tagLength: 128 },
+        { name: 'AES-GCM', iv: hexToBytes(header.iv), additionalData: this.aad(header), tagLength: TAG_BITS },
         key,
         plaintext,
       );
       this.guard(revision);
-      const result = JSON.stringify({ ...header, ciphertext: bytesToHex(new Uint8Array(ciphertext)) });
+      const result = envelopeText(header, bytesToHex(new Uint8Array(ciphertext)));
       if (result.length > MAX_VAULT_BYTES) fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
       return result;
     } finally {
@@ -1307,9 +1375,21 @@ class ReconciliationVault {
    * again is a no-op without a write, so a full or failing store cannot report an already durable receipt as lost. A
    * different receipt for an already archived payment is refused: the archive keeps one authoritative receipt per payment.
    */
-  public async archiveReceipt(receipt: SignedReceipt, archivedAt = this.now()): Promise<void> {
+  public async archiveReceipt(
+    receipt: SignedReceipt,
+    archivedAt = this.now(),
+    expectedSignerPublicKey?: string,
+  ): Promise<void> {
+    const boundSigner =
+      expectedSignerPublicKey === undefined
+        ? this.signerPublicKey
+        : assertSignerPublicKey(expectedSignerPublicKey);
+    if (this.signerPublicKey !== undefined && boundSigner !== this.signerPublicKey)
+      fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
     const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
+    if (boundSigner !== undefined && entry.receipt.signerPublicKey !== boundSigner)
+      fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     await this.change((document) => {
       if (document.receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt))) return document;
       if (document.saturated) throw new UserFacingError(READ_ONLY_MESSAGE);
@@ -1431,6 +1511,62 @@ class ReconciliationVault {
     const { text, document } = await this.snapshot();
     return text ?? this.encrypt(document);
   }
+  /** The stored text exactly as held, with no decryption, parsing or validation; refused when nothing is stored. */
+  public async exportRaw(): Promise<string> {
+    const revision = this.revision;
+    this.guard(revision);
+    const text = await this.store.read(scopeKey(this.scope));
+    this.guard(revision);
+    if (text === null) return fail({ key: 'error.reconciliationVault.noStoredReconciliationDataToExport' });
+    return text;
+  }
+  public async inspectStored(): Promise<StoredVaultState> {
+    const revision = this.revision;
+    this.guard(revision);
+    const text = await this.store.read(scopeKey(this.scope));
+    this.guard(revision);
+    if (text === null) return { kind: 'absent' };
+    return (await this.opens(text, revision)) ? { kind: 'readable' } : { kind: 'unreadable' };
+  }
+  /**
+   * Whether `text` opens with the unlocked key. A failure after which the vault is locked, replaced or its session ended
+   * is rethrown: only a failure of the data itself counts as unreadable, so a guard failure can never lead to a discard.
+   */
+  private async opens(text: string, revision: number): Promise<boolean> {
+    try {
+      await this.decrypt(text);
+      return true;
+    } catch {
+      this.guard(revision);
+      return false;
+    }
+  }
+  /**
+   * Explicit recovery for a vault that cannot be opened. One compare-and-swap of exactly `expectedText` (the text the
+   * caller exported) for an empty document, through the same store contract as every other write; a stale text, a lost
+   * race, a readable vault and a failed guard all leave the stored text untouched, each with its own error. The reorg tombstones and cutoff the
+   * old vault held are gone with it, so the empty document marks every block and every record recorded before now:
+   * a backup taken earlier restores as invalidated, and only a fresh verified scan can bring an observation back.
+   */
+  public async discardUnreadable(expectedText: string): Promise<void> {
+    const revision = this.revision;
+    this.guard(revision);
+    if (typeof expectedText !== 'string') fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+    const key = scopeKey(this.scope);
+    const text = await this.store.read(key);
+    this.guard(revision);
+    if (text === null || text !== expectedText)
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
+    if (await this.opens(text, revision))
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded' });
+    const next = await this.encrypt({ ...empty(), invalidatedFrom: '0', invalidatedAt: this.now() });
+    this.guard(revision);
+    // A lost swap is its own error: the text was what the caller exported when it was read, and changed after that.
+    if (!(await this.store.compareAndSwap(key, text, next, () => this.guard(revision))))
+      fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedWhileDiscardingAndWasNotDiscarded' });
+    this.guard(revision);
+    announce();
+  }
   public async previewImport(text: string): Promise<ReconciliationImportPreview> {
     const revision = this.revision;
     const document = await this.decrypt(text);
@@ -1446,6 +1582,10 @@ class ReconciliationVault {
       invoiceCount: document.invoices.length,
       receiptCount: document.receipts.length,
       receiptSkippedCount: document.receipts.length - (merged.receipts.length - current.receipts.length),
+      mergedRecordCount: merged.records.length,
+      recordLimit: MAX_RECONCILIATION_RECORDS,
+      overRecordLimit: merged.records.length > MAX_RECONCILIATION_RECORDS,
+      ...previewArchiveLimits(merged, this.scope),
     });
     // Retain encrypted input only. Activation decrypts and validates again against the current database.
     this.previews.set(preview, { text, revision: this.revision });
@@ -1465,10 +1605,16 @@ class ReconciliationVault {
         throw new UserFacingError(
           { key: 'error.reconciliationVault.theReconciliationSafetyStateChangedPreviewThisBackupAgainBefore' },
         );
-      if (merged.invoices.length > MAX_REGISTERED_INVOICES || merged.receipts.length > MAX_ARCHIVED_RECEIPTS)
+      if (exceedsArchiveLimit(merged))
         throw new UserFacingError(
           { key: 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive' },
         );
+      // Counted on the merge of the vault as it is now, so a preview that fitted before another tab wrote still refuses here.
+      if (merged.records.length > MAX_RECONCILIATION_RECORDS)
+        throw new UserFacingError({
+          key: 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit',
+          values: { count: String(merged.records.length), limit: String(MAX_RECONCILIATION_RECORDS) },
+        });
       return merged;
     });
     this.previews.delete(preview);

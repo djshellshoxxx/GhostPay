@@ -1,8 +1,10 @@
 import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { compress, liftX, parseHex } from './ecc.js';
+import { compress, liftX, MAX_HEX_BYTES, parseHex } from './ecc.js';
+import { fail } from './errors.js';
+import { isRecord, requireOwnProp, snapshotArray, snapshotBytes } from './guards.js';
+import { defineChainParams, type InputType, type ChainParams } from './params.js';
 import { parseCompressedPoint, type CompressedPoint } from './secret.js';
-import type { InputType, ChainParams } from './params.js';
 import type { TxInput } from './tx.js';
 
 /** The key a transaction input contributes to the shared secret. */
@@ -43,6 +45,19 @@ function isP2TR(s: Uint8Array): boolean {
   return s.length === 34 && s[0] === 0x51 && s[1] === 0x20;
 }
 
+function classifyScript(s: Uint8Array): InputType | null {
+  if (isP2PKH(s)) return 'p2pkh';
+  if (isP2SH(s)) return 'p2sh-p2wpkh';
+  if (isP2WPKH(s)) return 'p2wpkh';
+  if (isP2TR(s)) return 'p2tr';
+  return null;
+}
+
+function readSpk(input: TxInput): Uint8Array {
+  if (!isRecord(input)) return fail('INVALID_INPUT');
+  return snapshotBytes(requireOwnProp(input, 'prevoutScriptPubKey', 'INVALID_INPUT'), 0, MAX_HEX_BYTES, 'INVALID_INPUT');
+}
+
 function compressedKeyOrNull(bytes: Uint8Array | undefined): CompressedPoint | null {
   if (bytes === undefined || bytes.length !== 33) return null;
   try {
@@ -56,23 +71,21 @@ function compressedKeyOrNull(bytes: Uint8Array | undefined): CompressedPoint | n
  * Classifies a spent `scriptPubKey` into a BIP-352 input type (before key extraction).
  *
  * @returns The type, or `null` for any other script.
+ * @throws {BtcFamilyError} `INVALID_INPUT` on malformed input objects or invalid buffers.
  * @security Public data only.
  */
 export function classifyInput(input: TxInput): InputType | null {
-  const s = input.prevoutScriptPubKey;
-  if (isP2PKH(s)) return 'p2pkh';
-  if (isP2SH(s)) return 'p2sh-p2wpkh';
-  if (isP2WPKH(s)) return 'p2wpkh';
-  if (isP2TR(s)) return 'p2tr';
-  return null;
+  return classifyScript(readSpk(input));
 }
 
 /**
  * True when the spent output is a SegWit program of version 2 to 16. BIP-352 says a transaction
  * that spends such an output MUST NOT be scanned (clean upgrade path for future versions).
+ *
+ * @throws {BtcFamilyError} `INVALID_INPUT` on malformed input objects or invalid buffers.
  */
 export function spendsFutureSegwit(input: TxInput): boolean {
-  const s = input.prevoutScriptPubKey;
+  const s = readSpk(input);
   return (
     s.length >= 4 &&
     s.length <= 42 &&
@@ -97,16 +110,20 @@ export function spendsFutureSegwit(input: TxInput): boolean {
  * @param params Chain parameters: input types not listed in `eligibleInputTypes` return `null`.
  * @param input Input with the spent output's script.
  * @returns The key, or `null` when the input is not eligible.
+ * @throws {BtcFamilyError} `INVALID_PARAMS`, `INVALID_INPUT` on malformed inputs or buffers.
  * @security Public data only.
  */
 export function extractInputPublicKey(params: ChainParams, input: TxInput): EligibleInputKey | null {
-  const spk = input.prevoutScriptPubKey;
-  const type = classifyInput(input);
-  if (type === null || !params.eligibleInputTypes.includes(type)) return null;
+  const chain = defineChainParams(params);
+  const spk = readSpk(input);
+  const type = classifyScript(spk);
+  if (type === null || !chain.eligibleInputTypes.includes(type)) return null;
   if (type === 'p2pkh') {
     const want = spk.subarray(3, 23);
-    const sig = input.scriptSig;
+    const sig = snapshotBytes(requireOwnProp(input, 'scriptSig', 'INVALID_INPUT'), 0, MAX_HEX_BYTES, 'INVALID_INPUT');
     for (let end = sig.length; end >= 33; end--) {
+      const prefix = sig[end - 33];
+      if (prefix !== 0x02 && prefix !== 0x03) continue;
       const window = sig.subarray(end - 33, end);
       if (!equalBytes(hash160(window), want)) continue;
       const key = compressedKeyOrNull(window);
@@ -115,19 +132,36 @@ export function extractInputPublicKey(params: ChainParams, input: TxInput): Elig
     return null;
   }
   if (type === 'p2sh-p2wpkh') {
-    const sig = input.scriptSig;
+    const sig = snapshotBytes(requireOwnProp(input, 'scriptSig', 'INVALID_INPUT'), 0, MAX_HEX_BYTES, 'INVALID_INPUT');
     if (sig.length !== 23 || sig[0] !== 0x16) return null;
     const redeem = sig.subarray(1);
     if (!isP2WPKH(redeem) || !equalBytes(hash160(redeem), spk.subarray(2, 22))) return null;
-    const key = compressedKeyOrNull(input.witness[input.witness.length - 1]);
+    const witness = snapshotArray(
+      requireOwnProp(input, 'witness', 'INVALID_INPUT'),
+      (item) => snapshotBytes(item, 0, MAX_HEX_BYTES, 'INVALID_INPUT'),
+      Number.MAX_SAFE_INTEGER,
+      'INVALID_INPUT',
+    );
+    const key = compressedKeyOrNull(witness[witness.length - 1]);
     return key === null ? null : { publicKey: key, type: 'p2sh-p2wpkh', isTaproot: false };
   }
   if (type === 'p2wpkh') {
-    const key = compressedKeyOrNull(input.witness[input.witness.length - 1]);
+    const witness = snapshotArray(
+      requireOwnProp(input, 'witness', 'INVALID_INPUT'),
+      (item) => snapshotBytes(item, 0, MAX_HEX_BYTES, 'INVALID_INPUT'),
+      Number.MAX_SAFE_INTEGER,
+      'INVALID_INPUT',
+    );
+    const key = compressedKeyOrNull(witness[witness.length - 1]);
     return key === null ? null : { publicKey: key, type: 'p2wpkh', isTaproot: false };
   }
   // type === 'p2tr'
-  const stack = [...input.witness];
+  const stack = snapshotArray(
+    requireOwnProp(input, 'witness', 'INVALID_INPUT'),
+    (item) => snapshotBytes(item, 0, MAX_HEX_BYTES, 'INVALID_INPUT'),
+    Number.MAX_SAFE_INTEGER,
+    'INVALID_INPUT',
+  );
   if (stack.length === 0) return null;
   const last = stack[stack.length - 1] as Uint8Array;
   if (stack.length > 1 && last.length > 0 && last[0] === 0x50) stack.pop();

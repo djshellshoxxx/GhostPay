@@ -22,6 +22,8 @@ export interface FetchTransportOptions {
   readonly fetchImpl?: FetchLike | undefined;
   /** Permit `http://localhost|127.0.0.1|[::1]` (development). */
   readonly allowInsecureLocalhost?: boolean | undefined;
+  /** Permit canonical Tor v3 `http://<56-base32>.onion` URLs (when reached over Tor / an onion mirror). */
+  readonly allowOnionHttp?: boolean | undefined;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface FetchTransportOptions {
  * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
- * loopback http only with the flag) and must be http(s) (this transport cannot do `wss`).
+ * loopback http or canonical v3 `.onion` http only with explicit flags), so it is always http(s).
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {
@@ -40,20 +42,34 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
           !Number.isSafeInteger(init.maxBytes) || init.maxBytes < 1) {
         throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
       }
-      const checked = validateRpcUrl(url, o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {});
+      const checked = validateRpcUrl(url, {
+        ...(o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {}),
+        ...(o.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
+      });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
       const failure = new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
+      const abortError = new DOMException('request aborted', 'AbortError');
+      const isCallerAborted = (): boolean => init.signal?.aborted === true;
+      if (isCallerAborted()) throw abortError;
       let responseError: ChainAdapterError | RpcHttpError | undefined;
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let onCallerAbort: (() => void) | undefined;
       const deadline = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           ctl.abort();
           reject(failure);
         }, init.timeoutMs);
+        if (init.signal !== undefined) {
+          onCallerAbort = (): void => {
+            ctl.abort();
+            reject(abortError);
+          };
+          init.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
       });
       const read = async (): Promise<string> => {
         const res = await f(checked, {
@@ -69,7 +85,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         // An injected SDK may ignore AbortSignal. Discard late results without starting body consumption.
         if (ctl.signal.aborted) {
           if (res.body !== null) cancelQuietly(res.body);
-          throw failure;
+          throw isCallerAborted() ? abortError : failure;
         }
         if (!Number.isInteger(res.status) || res.status < 200 || res.status > 599 || res.ok !== (res.status < 300)) {
           if (res.body !== null) cancelQuietly(res.body);
@@ -90,7 +106,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         let total = 0;
         for (;;) {
           const { done, value } = await bodyReader.read();
-          if (ctl.signal.aborted) throw failure;
+          if (ctl.signal.aborted) throw isCallerAborted() ? abortError : failure;
           if (done) break;
           total += value.length;
           if (total > init.maxBytes) {
@@ -109,14 +125,18 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       };
       try {
         // Abort alone cannot settle a noncompliant fetch/stream; the deadline covers fetch AND body reads.
-        return await Promise.race([read(), deadline]);
+        const pending = read();
+        void pending.catch(() => undefined);
+        return await Promise.race([pending, deadline]);
       } catch (e) {
+        if (isCallerAborted() || e === abortError) throw abortError;
         // Only errors constructed in this request are safe to expose. Even a real imported error class may
         // carry URL/request data when thrown by an injected fetch, stream or SDK.
         if (responseError !== undefined && e === responseError) throw e;
         throw failure;
       } finally {
         clearTimeout(timer);
+        if (onCallerAbort !== undefined) init.signal?.removeEventListener('abort', onCallerAbort);
         ctl.abort();
         if (reader !== undefined) {
           cancelQuietly(reader);

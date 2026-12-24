@@ -13,6 +13,10 @@ export class SocketReader {
   private wake: (() => void) | undefined;
   private readonly timer: NodeJS.Timeout;
   private readonly onData = (d: Buffer): void => {
+    if (this.maxBufferedBytes !== undefined && this.buf.length + d.length > this.maxBufferedBytes) {
+      this.fail(this.overflowCode, 'proxy handshake exceeded size limit');
+      return;
+    }
     this.buf = Buffer.concat([this.buf, d]);
     this.notify();
   };
@@ -27,11 +31,15 @@ export class SocketReader {
    * @param sock Connected or connecting socket.
    * @param timeoutMs Deadline for everything read through this reader.
    * @param timeoutCode Code used when the deadline passes.
+   * @param maxBufferedBytes Optional hard cap on buffered handshake bytes before failing closed.
+   * @param overflowCode Error code used when `maxBufferedBytes` is exceeded.
    */
   public constructor(
     private readonly sock: net.Socket,
     timeoutMs: number,
     timeoutCode: NetTransportErrorCode = 'PROXY_CONNECT',
+    private readonly maxBufferedBytes?: number,
+    private readonly overflowCode: NetTransportErrorCode = 'SOCKS_REPLY',
   ) {
     sock.on('data', this.onData);
     sock.on('close', this.onEnd);

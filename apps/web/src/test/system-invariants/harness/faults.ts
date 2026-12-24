@@ -135,7 +135,8 @@ export function createDeferredKeyVaultStore(initial?: string): DeferredKeyVaultS
       if (store.ciphertext !== undefined) throw new Error('ConstraintError: vault already exists');
       store.ciphertext = ciphertext;
     },
-    async delete(expected: string): Promise<void> {
+    async delete(expected: string, stillCurrent: () => void): Promise<void> {
+      stillCurrent();
       const gate = deleteGate;
       deleteGate = undefined;
       if (gate !== undefined) await gate.promise;
@@ -144,6 +145,7 @@ export function createDeferredKeyVaultStore(initial?: string): DeferredKeyVaultS
         store.failNextDelete = undefined;
         throw err;
       }
+      stillCurrent();
       if (store.ciphertext !== expected) throw new VaultChangedError();
       store.ciphertext = undefined;
     },

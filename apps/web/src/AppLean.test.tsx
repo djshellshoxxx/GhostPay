@@ -76,6 +76,31 @@ describe('one-EVM AppLean boundary', () => {
     expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
   });
 
+  it('checks storage on lean Seller keys, asking for persistence only after explicit consent', async () => {
+    const persisted = vi.fn(() => Promise.resolve(false));
+    const persist = vi.fn(() => Promise.resolve(false));
+    const estimate = vi.fn(() => Promise.resolve({ usage: 9, quota: 10 }));
+    Object.defineProperty(navigator, 'storage', { value: { persisted, persist, estimate }, configurable: true });
+    try {
+      generateSession();
+      const user = userEvent.setup();
+      renderWith(<AppLean />);
+      expect(persisted).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
+      const storage = screen.getByRole('region', { name: 'Browser storage (not a backup)' });
+      expect(await within(storage).findByText('Little space left')).toBeTruthy();
+      expect(persist).not.toHaveBeenCalled();
+      await user.click(within(storage).getByRole('button', { name: 'Ask this browser to keep storage for this site' }));
+      expect(await within(storage).findByText(/The browser did not agree/)).toBeTruthy();
+      expect(persist).toHaveBeenCalledOnce();
+      expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
+      expect(screen.queryByTestId('backup-panel')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Download encrypted tag archive' })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, 'storage');
+    }
+  });
+
   it('retains the create-invoice backup gate', async () => {
     generateSession();
     const user = userEvent.setup();

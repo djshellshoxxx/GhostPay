@@ -65,7 +65,11 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
   if (a === null || typeof a !== 'object') fail('INVALID_ANNOUNCEMENT');
   if (a.schemeId !== undefined && a.schemeId !== 1n) fail('INVALID_ANNOUNCEMENT');
   const address = assertAddress(a.stealthAddress, 'INVALID_ANNOUNCEMENT');
-  const ephemeral = parseCompressedPoint(strictHexToBytes(a.ephemeralPublicKey, 'INVALID_ANNOUNCEMENT'));
+  const encodedPoint = a.ephemeralPublicKey;
+  // Reject oversized input before decoding. Keep the existing error for short, valid hex.
+  if (typeof encodedPoint !== 'string') fail('INVALID_ANNOUNCEMENT');
+  if (encodedPoint.length > 68) fail('INVALID_POINT');
+  const ephemeral = parseCompressedPoint(strictHexToBytes(encodedPoint, 'INVALID_ANNOUNCEMENT'));
   const metadata = strictHexToBytes(a.metadata, 'INVALID_ANNOUNCEMENT');
   const tag = metadata[0];
   if (tag === undefined) return fail('INVALID_ANNOUNCEMENT');
@@ -78,12 +82,17 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
  */
 function sharedHash(secret: Uint8Array, point: Uint8Array): { tag: number; h: bigint } {
   const shared = secp256k1.getSharedSecret(secret, point, true);
-  const digest = keccak_256(shared);
-  const tag = digest[0] as number;
-  const h = bytesToNumberBE(digest) % CURVE_ORDER;
-  zeroize(shared, digest);
-  if (h === 0n) fail('ZERO_HASH');
-  return { tag, h };
+  let digest: Uint8Array | undefined;
+  try {
+    digest = keccak_256(shared);
+    const tag = digest[0] as number;
+    const h = bytesToNumberBE(digest) % CURVE_ORDER;
+    if (h === 0n) fail('ZERO_HASH');
+    return { tag, h };
+  } finally {
+    zeroize(shared);
+    if (digest !== undefined) zeroize(digest);
+  }
 }
 
 /** @internal EIP-55 address of a (non-infinity) point. */

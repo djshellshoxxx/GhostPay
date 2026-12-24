@@ -41,6 +41,24 @@ An unknown broadcast outcome may already have been sent. Check the wallet and an
 before clearing an attempt or retrying. Clearing local state cannot cancel an on-chain transaction. An approval
 or permit is separate from the payment and may remain effective if a later payment step fails.
 
+## Back up wallet attempts
+
+Clearing a payment from the list hides it but keeps the record that blocks another payment of the same invoice.
+It can reappear after a reload. Clearing other actions, such as approvals, can allow a repeat request.
+
+GhostPay keeps that record for up to 10,000 cleared payments, or about 5 MB of records. If the list is full,
+clearing and restoring refuse with a message and remove nothing. Older copies of GhostPay cannot read the
+compact list of cleared payments: once this version has saved it, an older copy in the same browser refuses new
+wallet requests, and it cannot restore a backup that contains cleared payments.
+
+1. In **Pay**, connect the wallet you used and choose **Back up wallet attempts**. Set a strong, unique passphrase of at least 14 characters.
+2. Check that the encrypted file was saved. Keep the passphrase separately. Repeat for each account and network, and make a new backup after further attempts.
+3. Before paying from a new browser profile, open **Pay** and select **Restore wallet attempts**. Choose your own file, enter its passphrase and select **Restore and merge attempts**. This step works offline once the page has loaded.
+4. Connect the matching wallet to review the records. Check the wallet and chain separately for the actual outcome. The file cannot recover keys or prove payment.
+
+Closing a private session, using New Identity in Tor Browser or clearing site data can erase local records.
+A backup only covers attempts it contains. Other devices can still send the same payment.
+
 ## Optional extras (off by default)
 
 - **Payment delay:** a random wait in a range you choose. Timing friction only; keep the tab open. Not anonymity.

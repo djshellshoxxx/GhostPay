@@ -86,11 +86,16 @@ const LOCALES: Readonly<Record<string, Seps>> = {
  *
  * @returns `null` for unknown or malformed tags.
  */
+function own<T>(rec: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(rec, key) ? rec[key] : undefined;
+}
+
 export function separatorsForLocale(tag: string): { decimal: string; groups: string } | null {
+  if (typeof tag !== 'string') return null;
   if (!/^[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,8})*$/.test(tag)) return null;
   let t = tag.toLowerCase().replace(/_/g, '-');
   for (;;) {
-    const seps = LOCALES[t];
+    const seps = own(LOCALES, t);
     if (seps !== undefined) return { ...seps };
     const end = t.lastIndexOf('-');
     if (end < 0) return null;
@@ -151,27 +156,87 @@ const WORD_SET = new Set([
 ]);
 const RESERVED = new Set([...WORD_SET, ...Object.keys(MULTIPLIERS), 'minus', 'negative']);
 
-function validateAssets(opts: NlAmountOptions): void {
+interface SnapNlOptions {
+  readonly assets: readonly AssetSpec[];
+  readonly locale?: string;
+  readonly defaultAsset?: string;
+  readonly allowZero: boolean;
+  readonly maxBase: bigint;
+}
+
+function snapshotOptions(opts: NlAmountOptions): SnapNlOptions {
+  const rawOpts: unknown = opts;
+  if (rawOpts === null || typeof rawOpts !== 'object' || Array.isArray(rawOpts)) {
+    throw new TypeError('invalid options');
+  }
+  const rawAssets: unknown = opts.assets;
+  if (!Array.isArray(rawAssets)) {
+    throw new TypeError('invalid options');
+  }
+  const rawMaxBase: unknown = opts.maxBase;
+  if (rawMaxBase !== undefined && (typeof rawMaxBase !== 'bigint' || rawMaxBase < 0n)) {
+    throw new TypeError('invalid maxBase');
+  }
+  const rawLocale: unknown = opts.locale;
+  const rawDefaultAsset: unknown = opts.defaultAsset;
+  const rawAllowZero: unknown = opts.allowZero;
+
+  const assets: readonly unknown[] = rawAssets;
   const seen = new Set<string>();
-  for (const a of opts.assets) {
-    if (
-      !/^[A-Z][A-Z0-9]{1,11}$/.test(a.symbol) ||
-      !Number.isInteger(a.decimals) ||
-      a.decimals < 0 ||
-      a.decimals > 18
-    ) {
-      throw new TypeError(`invalid asset spec: ${a.symbol}`);
+  const validatedAssets: AssetSpec[] = [];
+  for (let i = 0; i < assets.length; i++) {
+    if (!Object.hasOwn(assets, i)) throw new TypeError('sparse assets array');
+    const item = assets[i];
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      throw new TypeError('invalid asset spec');
     }
-    for (const name of [a.symbol.toLowerCase(), ...(a.aliases ?? [])]) {
+    const spec = item as { readonly symbol?: unknown; readonly decimals?: unknown; readonly aliases?: unknown };
+    const symbol = spec.symbol;
+    const decimals = spec.decimals;
+    const rawAliasesField = spec.aliases;
+    if (
+      typeof symbol !== 'string' ||
+      !/^[A-Z][A-Z0-9]{1,11}$/.test(symbol) ||
+      typeof decimals !== 'number' ||
+      !Number.isInteger(decimals) ||
+      decimals < 0 ||
+      decimals > 18
+    ) {
+      throw new TypeError('invalid asset spec');
+    }
+    const aliases: string[] = [];
+    if (rawAliasesField !== undefined) {
+      if (!Array.isArray(rawAliasesField)) throw new TypeError('invalid asset aliases');
+      const rawAliases: readonly unknown[] = rawAliasesField;
+      for (let j = 0; j < rawAliases.length; j++) {
+        if (!Object.hasOwn(rawAliases, j) || typeof rawAliases[j] !== 'string') {
+          throw new TypeError('invalid asset aliases');
+        }
+        aliases.push(rawAliases[j] as string);
+      }
+    }
+    for (const name of [symbol.toLowerCase(), ...aliases]) {
       if (!/^[a-z][a-z0-9]{1,15}$/.test(name) || RESERVED.has(name) || seen.has(name)) {
         throw new TypeError(`invalid or duplicate asset name: ${name}`);
       }
       seen.add(name);
     }
+    validatedAssets.push({ symbol, decimals, aliases });
   }
-  if (opts.defaultAsset !== undefined && !opts.assets.some((a) => a.symbol === opts.defaultAsset)) {
-    throw new TypeError('defaultAsset not in allowlist');
+  let defaultAsset: string | undefined;
+  if (rawDefaultAsset !== undefined) {
+    if (typeof rawDefaultAsset !== 'string' || !validatedAssets.some((a) => a.symbol === rawDefaultAsset)) {
+      throw new TypeError('defaultAsset not in allowlist');
+    }
+    defaultAsset = rawDefaultAsset;
   }
+  return {
+    assets: validatedAssets,
+    ...(rawLocale === undefined ? {} : { locale: rawLocale as string }),
+    ...(defaultAsset === undefined ? {} : { defaultAsset }),
+    allowZero: rawAllowZero === true,
+    maxBase: rawMaxBase ?? U128,
+  };
 }
 
 interface Decimal {
@@ -239,9 +304,9 @@ function wordInt(tokens: readonly string[]): bigint | null {
   let slot: 'none' | 'ones' | 'tens' | 'hundred' | 'and' = 'none';
   let lastScale = 10n ** 12n;
   for (const tok of tokens) {
-    const one = ONES[tok];
-    const ten = TENS[tok];
-    const scale = SCALES[tok];
+    const one = own(ONES, tok);
+    const ten = own(TENS, tok);
+    const scale = own(SCALES, tok);
     if (one !== undefined) {
       if (one === 0) return null;
       if (slot === 'tens') {
@@ -285,7 +350,7 @@ function parseWords(tokens: readonly string[]): Decimal | null {
   if (int === null) return null;
   let frac = '';
   for (const t of fracTokens) {
-    const d = ONES[t];
+    const d = own(ONES, t);
     if (d === undefined || d > 9) return null;
     frac += String(d);
   }
@@ -317,7 +382,7 @@ function formatUnits(v: bigint, decimals: number): string {
  * display the parsed asset and amount back to the user for confirmation.
  */
 export function parseNlAmount(input: unknown, opts: NlAmountOptions): Result<NlAmount, NlErrorCode> {
-  validateAssets(opts);
+  const snap = snapshotOptions(opts);
   if (typeof input !== 'string') return err('not-string');
   if (input.length > MAX_NL_CHARS) return err('too-long');
   const text = input.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
@@ -327,8 +392,8 @@ export function parseNlAmount(input: unknown, opts: NlAmountOptions): Result<NlA
   for (const ch of text) if (ch > '~' && !EXTRA_ALLOWED.has(ch)) return err('non-ascii');
 
   let seps: Seps | null = null;
-  if (opts.locale !== undefined) {
-    seps = separatorsForLocale(opts.locale);
+  if (snap.locale !== undefined) {
+    seps = separatorsForLocale(snap.locale);
     if (seps === null) return err('unsupported-locale');
   }
   const lower = text.toLowerCase();
@@ -353,7 +418,7 @@ export function parseNlAmount(input: unknown, opts: NlAmountOptions): Result<NlA
     const first = rest[0]?.toLowerCase();
     if (attached) {
       if (first === undefined || first.length !== 1 || !'kmb'.includes(first)) return err('unexpected-token');
-      mult = MULTIPLIERS[first] as bigint;
+      mult = own(MULTIPLIERS, first) as bigint;
       rest = rest.slice(1);
     } else if (first !== undefined && Object.hasOwn(MULTIPLIERS, first)) {
       mult = MULTIPLIERS[first] as bigint;
@@ -376,11 +441,11 @@ export function parseNlAmount(input: unknown, opts: NlAmountOptions): Result<NlA
   let asset: AssetSpec | undefined;
   const tok = rest[0]?.toLowerCase();
   if (tok === undefined) {
-    if (opts.defaultAsset === undefined) return err('missing-asset');
-    asset = opts.assets.find((a) => a.symbol === opts.defaultAsset);
+    if (snap.defaultAsset === undefined) return err('missing-asset');
+    asset = snap.assets.find((a) => a.symbol === snap.defaultAsset);
   } else {
     if (!/^[a-z][a-z0-9]{1,15}$/.test(tok)) return err('unexpected-token');
-    asset = opts.assets.find((a) => a.symbol.toLowerCase() === tok || a.aliases?.includes(tok) === true);
+    asset = snap.assets.find((a) => a.symbol.toLowerCase() === tok || a.aliases?.includes(tok) === true);
     if (asset === undefined) return err('asset-not-allowed');
   }
   const a = asset as AssetSpec;
@@ -388,8 +453,8 @@ export function parseNlAmount(input: unknown, opts: NlAmountOptions): Result<NlA
   const div = 10n ** BigInt(dec.scale);
   if (scaled % div !== 0n) return err('too-many-decimals');
   const amount = scaled / div;
-  if (amount === 0n && opts.allowZero !== true) return err('zero');
-  if (amount > (opts.maxBase ?? U128)) return err('too-large');
+  if (amount === 0n && !snap.allowZero) return err('zero');
+  if (amount > snap.maxBase) return err('too-large');
   return ok({
     amount,
     symbol: a.symbol,

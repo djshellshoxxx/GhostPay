@@ -26,13 +26,15 @@ export type BackupInput =
 
 /** File names and embedded fields never become output paths; only explicit CLI arguments do. */
 export function inspectBackup(bytes: Uint8Array): BackupInput {
+  if (!(bytes instanceof Uint8Array)) throw failError('BACKUP_INVALID', 'the backup is not valid UTF-8 or a supported binary archive.');
   const prefix = new TextDecoder().decode(bytes.subarray(0, 5));
-  if (prefix.startsWith('GPA') && !prefix.startsWith('GPA1')) throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'unsupported tag archive version.');
+  if (/^GPA[0-9]/.test(prefix) && !prefix.startsWith('GPA1')) throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'unsupported tag archive version.');
   if (prefix.startsWith('GPVT')) { parseHeader(defaultCryptoDeps(), bytes, 'backup'); return { format: 'address-book', bytes, blob: bytes }; }
   if (prefix.startsWith('GPA1')) {
     tagArchiveApi.inspectArchive(bytes);
     return { format: 'tag-archive', bytes };
   }
+  if (bytes.byteLength > reconciliationApi.MAX_VAULT_BYTES) throw failError('BACKUP_TOO_LARGE', 'encrypted backup exceeds the format limit.');
   const text = decodeText(bytes);
   if (/^GPVB[0-9]+\./.test(text.trim()) && !text.trim().startsWith('GPVB1.')) throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'unsupported address-book backup version.');
   if (text.trim().startsWith('GPVB1.')) {
@@ -41,10 +43,13 @@ export function inspectBackup(bytes: Uint8Array): BackupInput {
     return { format: 'address-book', bytes, blob };
   }
   if (text.length > reconciliationApi.MAX_VAULT_BYTES) throw failError('BACKUP_TOO_LARGE', 'encrypted backup exceeds the format limit.');
-  const raw: unknown = parseStrictJson(text);
+  let raw: unknown;
+  try { raw = parseStrictJson(text); }
+  catch { throw failError('BACKUP_INVALID', 'the backup is not valid UTF-8 or a supported binary archive.'); }
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     const object = raw as Record<string, unknown>;
-    if ((object['kdf'] === 'scrypt' && object['v'] !== 1) || (object['format'] === 'ghostpay-reconciliation' && object['version'] !== 1))
+    if ((typeof object['v'] === 'number' && Number.isInteger(object['v']) && object['v'] !== 1 && object['format'] === undefined)
+      || (object['format'] === 'ghostpay-reconciliation' && typeof object['version'] === 'number' && Number.isInteger(object['version']) && object['version'] !== 1))
       throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'unsupported encrypted backup version.');
   }
   // Try strict existing codecs. Neither parser decrypts or accepts arbitrary extension fields.
@@ -70,6 +75,14 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
     if (error instanceof CliError) throw error;
     if (error instanceof PortableVaultError) {
       const code = error.code;
+      if (code === 'error.reconciliationVault.thisBackupWouldExceedTheInvoiceRegistrationOrReceiptArchive')
+        throw failError('RECONCILIATION_ARCHIVE_LIMIT', 'the merged history exceeds the invoice registration or receipt archive limit.');
+      if (code === 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit')
+        throw failError('RECONCILIATION_RECORD_LIMIT', 'the merged history exceeds the observation limit.');
+      if (code === 'error.reconciliationLedger.theLocalReconciliationLedgerReachedItsStorageLimit')
+        throw failError('RECONCILIATION_STORAGE_LIMIT', 'the local reconciliation ledger exceeded its storage size limit.');
+      if (code === 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit')
+        throw failError('RECONCILIATION_SIZE_LIMIT', 'the encrypted reconciliation data exceeds its safety size limit.');
       if (/wrongPassphrase|authentication|couldNotDecrypt/.test(code))
         throw failError('BACKUP_AUTHENTICATION_FAILED', 'backup authentication failed: wrong credentials or modified data.');
       if (/passphraseShort|passphraseWeak/.test(code)) throw usageError('BAD_PASSPHRASE', 'the new passphrase does not satisfy the existing backup strength policy.');

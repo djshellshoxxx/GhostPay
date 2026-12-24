@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BACKUP_INVENTORY_FILENAME } from '@ghostpay/ux-vault/portable';
 import { PAYMENT_REQUEST_FILE_NAME } from '@ghostpay/invoice-schema';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -22,6 +23,11 @@ describe('neutral download names (#286 item 5)', () => {
       if (name === PAYMENT_REQUEST_FILE_NAME) expect(name).toBe('ghostpay-request.gpr.json');
       else expect(name).toMatch(/^ghostpay(?:-[a-z]+)+\.(?:json|svg|gpa|txt)$/);
     }
+  });
+
+  it('uses the fixed inventory filename for all backup sets', () => {
+    expect(BACKUP_INVENTORY_FILENAME).toBe('ghostpay-backup-inventory.json');
+    expect(DOWNLOAD_NAMES).toContain(BACKUP_INVENTORY_FILENAME);
   });
 
   it('includes the documented fixed request-file name', () => {
@@ -106,9 +112,10 @@ describe('every download call site requests a fixed name', () => {
       'components/TagArchive.tsx: out.filename',
       // Fixed request-file constant, pinned and allowlisted above; the real helper is covered by its component test.
       'components/PaymentRequestDownload.tsx: PAYMENT_REQUEST_FILE_NAME',
+      'components/BackupInventory.tsx: BACKUP_INVENTORY_FILENAME',
     ]);
     // Exact, so that a new call site, or one the pattern stops matching after a rewrite, has to be looked at here.
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(18);
     for (const call of calls) {
       const name = literal.exec(call)?.[1];
       if (name !== undefined) expect(DOWNLOAD_NAMES, call).toContain(name);

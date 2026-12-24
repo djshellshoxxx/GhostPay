@@ -1,6 +1,12 @@
 # Pages HTTPS, Tor and RPC compatibility
 
-Scope: the lean EVM Pages client at `f76904301cff0b24d65ea4e31cbf37d470db4d95`. Opening a signed invoice and submitting a payment have different network requirements. A fresh browser can load, create and review invoices from the static site alone. Chain operations require an explicitly configured provider and a verified deployment. A buyer also needs a compatible wallet to authorize a transaction.
+## Current setup for the lean EVM Pages client
+
+Source review on 2026-12-20 at `a7639d9fa310e6695a371ae0531329df43ff8f6f`, including the changes from #847 and #836. This describes the code. It does not establish browser, wallet or network compatibility.
+
+Use HTTPS for both RPC fields in Settings. WebSocket URLs are rejected. Replace any older WSS entry with HTTPS. An unusable stored second RPC blocks scans that need it. To avoid saving a URL in plaintext, select **this session only** for that endpoint and save the settings. The choice applies separately to the primary and second RPC. Scan overrides remain stored separately.
+
+Opening a signed invoice and submitting a payment have different network requirements. A fresh browser can load, create and review invoices from the static site alone. Chain operations require an explicitly configured provider and a verified deployment. A buyer also needs a compatible wallet to authorize a transaction.
 
 | Connection | When it occurs | What the operator can observe or influence |
 | --- | --- | --- |
@@ -14,10 +20,13 @@ Scope: the lean EVM Pages client at `f76904301cff0b24d65ea4e31cbf37d470db4d95`. 
 
 - **Direct** uses the configured scan endpoint or the per-chain Settings RPC. The normal client verifies `eth_chainId`; a wrong chain is refused. Some transient errors are retried on the same endpoint. A second provider is a cross-check, not automatic failover. Failure to read a receipt leaves settlement uncertain.
 - **Tor Browser** records the user's selected scan mode. The page uses the browser's ambient networking. It cannot start Tor, check a circuit or detect direct routing. With no scan override, this mode uses Settings RPC and can also use a configured second RPC. Choosing the setting in ordinary Chromium still uses Chromium's route.
-- **Local proxy** takes a loopback HTTP(S) **JSON-RPC forwarder**, not a SOCKS port. A missing or failed proxy blocks the scan. The page cannot verify the forwarder's upstream. A required proxy protects the scan path. Settings tests and other actions have their own network paths. Endpoint URLs, including any project key in a path or query, are stored in plaintext browser preferences.
+- **Local proxy** expects a JSON-RPC forwarder on `localhost`, `127.0.0.1` or `[::1]`. A SOCKS port cannot serve JSON-RPC. The scan validator allows loopback HTTP, but the Pages content security policy blocks cross-origin HTTP requests. Use HTTPS with a certificate the browser trusts and allow the app origin via CORS. If using an indexer in this mode, it must also be on loopback. A missing or failed proxy blocks the scan. The page cannot verify the forwarder's upstream.
+- **Require the private path** blocks Direct mode. With Direct or Local proxy selected, it also skips the direct second RPC, and invoice checkout contacts the RPC in Settings only after you allow it for that invoice. Without that requirement, a configured second provider receives scan requests outside the proxy. Settings tests, payments and Sweep have separate network paths. The second RPC cross-checks scans only. A disagreement can prevent the scan checkpoint from advancing.
 - The host, RPC and wallet are independent trust decisions. A clearnet HTTPS endpoint reached through Tor can see the exit address, request details and timing. An onion service has no exit hop. Hosting the files on an onion service alone says nothing about a wallet's route or on-chain linkability.
 
-## Documentation discrepancies on the reviewed commit
+## Historical observations from 2026-11-23
+
+These findings refer to `f76904301cff0b24d65ea4e31cbf37d470db4d95`. For current setup, use the instructions above.
 
 | Published wording | Observed implementation and operator consequence |
 | --- | --- |

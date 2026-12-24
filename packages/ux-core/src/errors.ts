@@ -45,6 +45,7 @@ export const ADAPTER_CODES = [
   'INVALID_LOG',
   'QUOTE_FAILED',
   'SIGNING_FAILED',
+  'ABORTED',
 ] as const;
 
 /** Codes of `GhostPayCryptoError` (packages/core-crypto). */
@@ -452,7 +453,7 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
   ),
   RPC_URL_REJECTED: E(
     'That RPC address was rejected.',
-    'RPC addresses must use https or wss, with no username, password or fragment.',
+    'RPC addresses must use https, with no username, password or fragment.',
     ['checkRpc', 'docs'],
     'error',
     'pre',
@@ -501,6 +502,14 @@ const CATALOG: Readonly<Record<string, Entry>> = Object.freeze({
     'error',
     'never',
     'signing',
+  ),
+  ABORTED: E(
+    'The operation was cancelled.',
+    'The request was stopped before it finished.',
+    ['noChange'],
+    'info',
+    'unknown',
+    'rpc',
   ),
   // Crypto
   INVALID_SCALAR: E(

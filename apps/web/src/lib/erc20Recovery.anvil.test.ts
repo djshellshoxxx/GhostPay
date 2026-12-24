@@ -84,7 +84,7 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 sweep and backup recovery on a rea
     const { match, net, buffer, parsed } = await bufferedPayment();
     const stealth = match.stealthAddress;
     // A buffered payment is still one router payment of exactly the invoice net: the receipt binds to it as usual.
-    const binding = withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys, realNow()));
+    const binding = withSessionSecrets((s) => receiptBindingForInvoice(parsed, match, getSessionPublic()!.signerPublicKey, s.keys));
     expect(binding).toMatchObject({ asset: local.usdc.toLowerCase(), amountMinorUnits: net.toString(), stealthAddress: stealth.toLowerCase() });
     expect(await local.balanceOf(local.usdc, stealth)).toBe(net);
     expect(await local.ethBalance(stealth)).toBe(buffer);

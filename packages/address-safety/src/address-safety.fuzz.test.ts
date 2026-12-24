@@ -53,6 +53,8 @@ const VALID_REASONS = new Set<ReasonCode>([
   'bidi_control',
   'default_ignorable',
   'private_use',
+  'noncharacter',
+  'excessive_marks',
   'tag_character',
   'control_character',
   'unpaired_surrogate',

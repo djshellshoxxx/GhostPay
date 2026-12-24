@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { run, COMMANDS, VERSION } from './index.js';
-import { allOutput, KEY_HEX, makeIo, NOW, SECRET_HEX, SIGNER, SPEC, stdoutJson, type TestIo } from './fixtures.testutil.js';
+import { allOutput, G, KEY_HEX, makeIo, NOW, SECRET_HEX, SIGNER, SPEC, stdoutJson, type TestIo } from './fixtures.testutil.js';
 
 async function cli(io: TestIo, ...argv: string[]): Promise<number> {
   return run(argv, io);
@@ -138,6 +138,13 @@ describe('invoice create / sign', () => {
     const io = makeIo({ 'key.txt': KEY_HEX });
     io.stdinText = spec();
     expect(await cli(io, 'invoice', 'create', '--in', '-', '--key-file', 'key.txt')).toBe(0);
+  });
+  it.each([SIGNER + G, G + SIGNER])('refuses to sign with a receiving key and leaves no signed file (%#)', async (keys) => {
+    const io = makeIo({ 'spec.json': spec({ metaAddress: `st:eth:0x${keys}` }), 'key.txt': KEY_HEX });
+    expect(await cli(io, 'invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', 'signed.json')).toBe(1);
+    expect(io.err.join('')).toContain('SIGNING');
+    expect(io.files.has('signed.json')).toBe(false);
+    expect(allOutput(io)).not.toContain(KEY_HEX);
   });
   it('rejects signer/key mismatch, unsigned spec without signer, non-object spec', async () => {
     const mismatch = makeIo({ 'spec.json': spec({ signer: SIGNER.replace(/.$/, '0') }), 'key.txt': KEY_HEX });
@@ -301,6 +308,14 @@ describe('invoice verify and link', () => {
     expect(await cli(noSig, 'invoice', 'link', '--in', 'signed.json', '--base', 'https://p.example/', '--out', 'l.txt')).toBe(3);
     expect(noSig.err.join('')).toContain('--force');
     expect(await cli(noSig, 'invoice', 'link', '--in', 'signed.json', '--base', 'https://p.example/', '--out', 'l.txt', '--force')).toBe(0);
+  });
+  it('protects the signing key from output replacement even with --force', async () => {
+    const io = makeIo({ 'spec.json': spec(), 'key.txt': KEY_HEX });
+    expect(await cli(io, 'invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', 'key.txt', '--force', '--json')).toBe(2);
+    expect(io.err.join('')).toContain('OVERWRITE_REFUSED');
+    expect(allOutput(io)).not.toContain(KEY_HEX);
+    expect(io.files.get('key.txt')).toBe(KEY_HEX);
+    expect(io.out).toHaveLength(0);
   });
   it('output refuses overwrite without --force, and reports write failures', async () => {
     const io = makeIo({ 'spec.json': spec({ signer: SIGNER }), 'out.json': 'old' });

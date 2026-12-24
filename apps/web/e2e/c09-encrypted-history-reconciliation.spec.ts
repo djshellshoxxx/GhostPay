@@ -100,8 +100,15 @@ test('encrypted reconciliation keeps ciphertext-only IDB, refuses tampered/wrong
     };
   });
 
-  expect(storageAudit.idbEntries).toHaveLength(1);
-  const rawStored = storageAudit.idbEntries[0]!.value;
+  // The shared vault store also holds the scan-checkpoint slot, which an opened scanner registers as a random tombstone
+  // (CAS history, no observations). Any other extra row is still a failure.
+  const scanSlots = storageAudit.idbEntries.filter((entry) => entry.key.startsWith('ghostpay.scan.checkpoint.v5.'));
+  for (const slot of scanSlots) {
+    expect(JSON.parse(slot.value as string)).toEqual({ version: 1, forgotten: true, nonce: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  }
+  const vaultEntries = storageAudit.idbEntries.filter((entry) => !scanSlots.includes(entry));
+  expect(vaultEntries).toHaveLength(1);
+  const rawStored = vaultEntries[0]!.value;
   expect(typeof rawStored).toBe('string');
   const storedString = rawStored as string;
   const parsedEnvelope = JSON.parse(storedString) as { format: string; version: number; chainId: number; ciphertext: string };
