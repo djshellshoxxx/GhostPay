@@ -116,10 +116,16 @@ export interface InvoiceInput {
   readonly passphraseProtected: boolean;
 }
 
-/** Bounded local input only. Even when given a URL, no network request is made. */
+/**
+ * Bounded local input only. Even when given a URL, no network request is made.
+ *
+ * The passphrase is resolved before the document is read, so a passphrase source that cannot work (a terminal
+ * on stdin) is refused at once instead of after the user has typed the document, and a document and a passphrase
+ * that both want the single stdin fail with the explicit `STDIN_TWICE` usage error.
+ */
 export async function readInvoiceInput(ctx: Ctx, a: Parsed, path = requireValue(a, 'in')): Promise<InvoiceInput> {
-  const text = (await ctx.read(path)).trim();
   const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
+  const text = (await ctx.read(path)).trim();
   return parseInvoiceInput(text, { allowInsecureLocalhost: a.flags.has('allow-insecure-localhost'), ...(passphrase === undefined ? {} : { passphrase }) });
 }
 
