@@ -54,6 +54,33 @@ test('a minimal lean site passes and SHA256SUMS lists every file sorted', (t) =>
   assert.deepEqual(sums.map((l) => l.split('  ./')[1]), [...files].sort());
 });
 
+test('only the two offline recovery readers may carry an inline script, pinned by their own policy', (t) => {
+  const check = (extra) => {
+    const dir = site(extra);
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    return verifySite(dir, REPORT).problems;
+  };
+  assert.deepEqual(check({}), []);
+  assert.ok(check({ [READERS[1]]: null }).some((p) => p === `${READERS[1]}: offline recovery reader missing`));
+  for (const other of ['recovery/other.html', 'payment-journal-reader.html']) {
+    assert.ok(check({ [other]: reader() }).some((p) => p.includes(`${other}: inline <script> without src`)), other);
+  }
+  const good = reader();
+  const cases = [
+    [good.replace('document.title = 1;', 'document.title = 2;'), 'Content-Security-Policy'],
+    [good.replace('body{margin:0}', 'body{margin:1px}'), 'Content-Security-Policy'],
+    [good.replace("connect-src 'none'", 'connect-src https:'), 'Content-Security-Policy'],
+    [good.replace('</body>', '<script>x()</script></body>'), 'exactly one inline <script>'],
+    [good.replace('<script>', '<script src="./assets/index-abc.js">'), 'exactly one inline <script>'],
+    [good.replace('</head>', '<style>a{}</style></head>'), 'exactly one inline <style>'],
+    [good.replace('<head>', '<head><meta http-equiv="refresh" content="0;url=x">'), 'http-equiv'],
+    [good.replace('<form>', '<form action="https://example.test/">'), 'outside its own script'],
+    [good.replace('<form>', '<img src="./x.png"><form>'), 'outside its own script'],
+    [good.replace('<form>', '<form onsubmit="x()">'), 'outside its own script'],
+  ];
+  for (const [html, needle] of cases) assert.ok(check({ [READERS[0]]: html }).some((p) => p.includes(needle)), needle);
+});
+
 test('missing .nojekyll, index.html or build-info.json fails', (t) => {
   const dir = site({ '.nojekyll': null, 'index.html': null, 'build-info.json': null });
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -207,31 +234,4 @@ test('HTML: comment and script scanning is spec-shaped and fails closed (no sing
   // Still-accepted shapes.
   assert.deepEqual(checkHtml('x.html', `${INDEX}<!-- a --><!---->< !-- not a comment --><!-- <script>x</script> -->`.replace('< !-- not a comment -->', '')), []);
   assert.deepEqual(checkHtml('x.html', INDEX.replace('</script>', '</SCRIPT >')), []);
-});
-
-test('only the two offline recovery readers may carry an inline script, pinned by their own policy', (t) => {
-  const check = (extra) => {
-    const dir = site(extra);
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    return verifySite(dir, REPORT).problems;
-  };
-  assert.deepEqual(check({}), []);
-  assert.ok(check({ [READERS[1]]: null }).some((p) => p === `${READERS[1]}: offline recovery reader missing`));
-  for (const other of ['recovery/other.html', 'payment-journal-reader.html']) {
-    assert.ok(check({ [other]: reader() }).some((p) => p.includes(`${other}: inline <script> without src`)), other);
-  }
-  const good = reader();
-  const cases = [
-    [good.replace('document.title = 1;', 'document.title = 2;'), 'Content-Security-Policy'],
-    [good.replace('body{margin:0}', 'body{margin:1px}'), 'Content-Security-Policy'],
-    [good.replace("connect-src 'none'", 'connect-src https:'), 'Content-Security-Policy'],
-    [good.replace('</body>', '<script>x()</script></body>'), 'exactly one inline <script>'],
-    [good.replace('<script>', '<script src="./assets/index-abc.js">'), 'exactly one inline <script>'],
-    [good.replace('</head>', '<style>a{}</style></head>'), 'exactly one inline <style>'],
-    [good.replace('<head>', '<head><meta http-equiv="refresh" content="0;url=x">'), 'http-equiv'],
-    [good.replace('<form>', '<form action="https://example.test/">'), 'outside its own script'],
-    [good.replace('<form>', '<img src="./x.png"><form>'), 'outside its own script'],
-    [good.replace('<form>', '<form onsubmit="x()">'), 'outside its own script'],
-  ];
-  for (const [html, needle] of cases) assert.ok(check({ [READERS[0]]: html }).some((p) => p.includes(needle)), needle);
 });
