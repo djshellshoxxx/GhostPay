@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-11-28T02:37:09Z",
+  "updated_at": "2026-12-24T10:17:03Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -161,6 +161,21 @@
       "shared_interfaces": "none (documentation only)",
       "acceptance": "Every changed sentence cites source evidence in the PR body; no forbidden wording; links resolve; no code change; hosted CI green; independent review; merge under the integration lock.",
       "integration": "pending"
+    },
+    {
+      "id": "W3-COORD",
+      "worker": "lead",
+      "status": "active",
+      "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
+      "branch": "(none: read-only discovery; each implementation gets its own W3-* entry before any edit)",
+      "scope": "Third parallel GhostPay instance, session session_01KtKj8mUFxvzc3z5QtCEhZT, branch prefix claude-web-03/. Supporting components, integration gaps, orphaned work and developer utilities that no other instance holds. Does not merge; hands draft PRs to the consolidation instance. Treats PRs #1073 to #1081, #1026, #1027, #1031, #1032, #1035 and the #1077 lanes as occupied.",
+      "paths": [],
+      "shared_interfaces": "none",
+      "dependencies": "none",
+      "integration": "n/a",
+      "coordinator": "ghostpay-swarm-03",
+      "heartbeat_at": "2026-12-24T10:17:03Z",
+      "claimed_at": "2026-12-24T10:17:03Z"
     }
   ],
   "observed_external": [
