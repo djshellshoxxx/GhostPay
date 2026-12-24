@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T11:40:07Z",
+  "updated_at": "2026-12-24T11:49:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -211,6 +211,7 @@
         "packages/light-indexer/src/contract.test.ts",
         "packages/light-indexer/src/page.ts (comment only)",
         "packages/light-indexer/DEVIATIONS.md",
+        "packages/light-indexer/README.md",
         "docs/specs/indexer-logs-api-v1.md",
         "docs/adr/ADR-LOG.md (additive amendment to ADR-0031)",
         "docs/threat-model/light-indexer-delta.md"
@@ -220,8 +221,10 @@
       "acceptance": "First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "heartbeat_at": "2026-12-24T11:49:44Z",
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1095,
+      "head": "80c14da3a"
     },
     {
       "id": "W3-SDK",
@@ -239,8 +242,10 @@
       "acceptance": "Failing sign emits the code only, rethrows the same error, and leaks no invoice or key material.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "heartbeat_at": "2026-12-24T11:49:44Z",
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1093,
+      "head": "f3a77ae0e"
     },
     {
       "id": "W3-TOOLS",
@@ -261,8 +266,10 @@
       "acceptance": "Reads Git objects only (no fetch, no network, no ref change); behavioural tests in temporary repositories.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:37:01Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "heartbeat_at": "2026-12-24T11:49:44Z",
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1094,
+      "head": "e50d1fcb5"
     },
     {
       "id": "W3-RECEIPT",
@@ -283,8 +290,10 @@
       "acceptance": "Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:41:10Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "heartbeat_at": "2026-12-24T11:49:44Z",
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1096,
+      "head": "569c703e2"
     },
     {
       "id": "W3-VECTORS",
@@ -304,7 +313,7 @@
       "acceptance": "A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T11:40:07Z",
+      "heartbeat_at": "2026-12-24T11:49:44Z",
       "claimed_at": "2026-12-24T10:37:01Z"
     },
     {
@@ -312,7 +321,7 @@
       "worker": "backup-inventory-vectors",
       "status": "active",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
-      "branch": "claude-web-03/backup-inventory-vectors",
+      "branch": "claude-web-03/attempt-journal-vectors",
       "scope": "Frozen vectors for the Spec 19 encrypted backup inventory format. New files plus a README entry; no source change.",
       "paths": [
         "test-vectors/generate-backup-inventory.mjs",
@@ -324,7 +333,7 @@
       "acceptance": "An independent generator reproduces the committed file byte for byte; the real codec opens every positive vector and refuses every negative one with its typed error; synthetic data only.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:40:30Z",
+      "heartbeat_at": "2026-12-24T11:49:44Z",
       "claimed_at": "2026-12-24T10:40:30Z"
     },
     {
@@ -366,7 +375,7 @@
       "acceptance": "A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T10:41:43Z",
+      "heartbeat_at": "2026-12-24T11:49:44Z",
       "claimed_at": "2026-12-24T10:41:43Z"
     },
     {
@@ -387,8 +396,10 @@
       "dependencies": "none",
       "integration": "draft PR to main, for the consolidation queue",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T11:40:07Z",
-      "claimed_at": "2026-12-24T11:40:07Z"
+      "heartbeat_at": "2026-12-24T11:49:44Z",
+      "claimed_at": "2026-12-24T11:40:07Z",
+      "pr": 1092,
+      "head": "2ecd787ad"
     }
   ],
   "observed_external": [
