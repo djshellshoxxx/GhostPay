@@ -2,7 +2,7 @@
 
 The web app is a static SPA (`apps/web/dist`). Serve exactly the released bytes.
 
-**Option A (recommended): use a release tarball.** Download `ghostpay-web-<ver>.tar.gz`, `SHA256SUMS`, `release-manifest.json` on a different machine than the server. Verify the signed tag, get the commit it points at, run the checks there and note the tarball's SHA-256:
+**Option A (recommended): use a release tarball.** Download `ghostpay-web-<ver>.tar.gz` and `SHA256SUMS`, with every other file that `SHA256SUMS` lists (`release-manifest.json`, `sbom.cdx.json` and the two offline recovery readers), into one directory on a different machine than the server. The server needs the listed files beside `SHA256SUMS` too. Verify the signed tag, get the commit it points at, run the checks there and note the tarball's SHA-256:
 ```
 scripts/verify-release.sh ghostpay-web-<ver>.tar.gz SHA256SUMS <40-hex-commit> release-manifest.json   # separate machine
 gh attestation verify ghostpay-web-<ver>.tar.gz --repo <owner>/<repo> \

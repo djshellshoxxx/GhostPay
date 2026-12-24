@@ -23,6 +23,8 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 
 The lean EVM profile only: Seller keys, Create invoice, Pay, Scan and receive, Sweep, Public registry (ERC-6538, testnet), Settings and About. Bitcoin, Solana, TRON, the experimental policy account (scheme 2), the tag archive and merchant embedding are not part of this build.
 
+The site also offers the two offline recovery readers as downloads under `recovery/`, built from the same commit. Help links to them on this copy only. Save them and open the saved copy with the network off.
+
 Payment labels in the lean build stay encrypted in the browser profile. Clearing site data loses them. The seller keystore does not include labels. Only the full build offers encrypted tag archive export and import.
 
 A yellow banner at the top says that you are on the GitHub Pages mirror and whether payments are enabled:

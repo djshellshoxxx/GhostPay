@@ -28,8 +28,9 @@ Environment: `VERSION` (default `git describe --tags --always`), `SOURCE_DATE_EP
 `GP_COMMIT` (needed when the tree has no `.git`), `OUT_DIR` (default `release-out/`), `GP_SKIP_INSTALL=1`.
 
 Steps: `npm ci --ignore-scripts` -> delete every `packages/*/dist` and `apps/web/dist` (a pre-existing `dist` is never trusted)
--> `npm run build:libs` -> `npm run build -w @ghostpay/web` (type-check, Vite build, bundle scan) -> deterministic tar of
-`apps/web/dist` renamed to `ghostpay-web/` -> CycloneDX SBOM -> `release-manifest.json` -> `SHA256SUMS`.
+-> `npm run build:libs` -> `npm run build -w @ghostpay/web` (type-check, Vite build, bundle scan) -> the two offline
+recovery readers -> deterministic tar of `apps/web/dist` renamed to `ghostpay-web/` -> CycloneDX SBOM ->
+`release-manifest.json` -> `SHA256SUMS`.
 
 What makes it reproducible:
 
@@ -43,8 +44,9 @@ What makes it reproducible:
 
 Outputs: `ghostpay-web-<VERSION>.tar.gz`, `sbom.cdx.json`, `release-manifest.json` (commit, tag, epoch, tool versions,
 lockfile hash, artifact hashes, deployment manifests found in `deployments/`, CI run URL, and explicit `not-recorded` entries for
-IPFS CID, onion hash, source verification, audit summaries), and `SHA256SUMS` over those three. The release manifest contains
-tool versions and so is **not** part of the reproducibility comparison.
+IPFS CID, onion hash, source verification, audit summaries), `ghostpay-offline-recovery.html`, `payment-journal-reader.html`,
+and `SHA256SUMS` over those five. The readers are in neither the tarball nor the release manifest. The release manifest
+contains tool versions and so is **not** part of the reproducibility comparison.
 
 ## 3. Proving reproducibility
 
