@@ -1,9 +1,9 @@
 name: Setup Foundry for packages/contracts
-description: Pinned Foundry, the pinned solc (cached), and the forge build cache for the contracts package.
+description: Pinned Foundry and the pinned solc (cached, hash-checked). Contracts are always compiled from source, which takes about 20 seconds.
 inputs:
   cache-name:
-    description: Distinguishes forge caches whose compiler settings differ (test vs coverage).
-    required: true
+    description: Unused. It named a cache of packages/contracts/out, which no longer exists; some callers still pass it.
+    required: false
 runs:
   using: composite
   steps:
@@ -24,13 +24,3 @@ runs:
           [[ -e "$f" ]] || continue
           echo "$expected  $f" | sha256sum -c --quiet - || { echo "::error::cached solc 0.8.28 hash mismatch: $f"; exit 1; }
         done
-    # forge re-checks content hashes recorded in its cache file, so a partial restore (restore-keys) only
-    # skips recompilation of unchanged sources; it cannot serve a stale artifact.
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          packages/contracts/out
-          packages/contracts/cache
-        key: forge-${{ inputs.cache-name }}-${{ runner.os }}-${{ hashFiles('packages/contracts/src/**', 'packages/contracts/test/**', 'packages/contracts/script/**', 'packages/contracts/lib/**', 'packages/contracts/foundry.toml', 'packages/contracts/remappings.txt') }}
-        restore-keys: |
-          forge-${{ inputs.cache-name }}-${{ runner.os }}-
