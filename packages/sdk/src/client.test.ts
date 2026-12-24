@@ -59,7 +59,7 @@ describe('createClient', () => {
       thrown = e;
     }
     expect(thrown).toBeInstanceOf(SdkInvoiceError);
-    expect(events.slice(start)).toEqual([{ type: 'invoice.rejected', at: events[start]?.at, invoiceCode: (thrown as SdkInvoiceError).invoiceCode }]);
+    expect(events.slice(start)).toEqual([{ type: 'invoice.rejected', at: expect.any(Number) as number, invoiceCode: (thrown as SdkInvoiceError).invoiceCode }]);
     expect(events.filter((e) => e.type === 'invoice.rejected')).toHaveLength(7);
     start = events.length;
     client.invoices.sign(inv, SIGNING_KEY);
