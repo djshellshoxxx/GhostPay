@@ -93,6 +93,7 @@ Stop, change nothing and keep the output when any of these happens.
 | Any | A line with `FAIL`, `REFUSED`, `STOP` or `Error`, or no go-ahead line at the end | Stop at that step. The rows below cover the usual causes. |
 | 1 | `announcer codehash differs`, `no code` at the announcer, or `RPC_URL reports chain id` | The RPC endpoint is wrong or lying. Do not work around the check. |
 | 1 | `FEE_RECIPIENT equals the broadcaster`, `AddressNotChecksummed`, or the fee recipient has code and nobody has tested that it accepts ETH | Fix the address before anything else. |
+| 1 | `lack of funds` | The deployer has no Base Sepolia ETH, or `DEPLOYER_ADDRESS` is wrong. Compare the address first, then fund it and repeat step 1. |
 | 1 | The commit is not the reviewed one, or a check is red | Get the right commit reviewed first. |
 | 2 | `run-latest.json already exists`, or it stopped before `DEPLOYED` and that file exists | Do not delete the file or switch to another clone. Use the recovery block in step 2. |
 | 2 | The file does not exist but the deployer nonce has changed | Something was sent from elsewhere. Look the deployer up on the explorer before anything else. |
