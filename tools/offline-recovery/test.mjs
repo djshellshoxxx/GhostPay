@@ -649,6 +649,85 @@ test('detectRecoveryFormat: accurately detects every GhostPay recovery format an
   assert.equal(detectRecoveryFormat(utf8ToBytes('not a ghostpay file')).format, 'unknown');
 });
 
+// --- 7b. Wrong-tool guidance: the payment attempts journal is not a recovery backup ---------------------------------
+
+// The offline recovery utility cannot import @ghostpay/* (see the independence test), so the journal's fixed v1
+// domain is duplicated into crypto-core.ts. Read the authoritative value from the app source and prove the copy.
+const journalSource = readFileSync(resolve(repoRoot, 'apps/web/src/lib/attemptJournalPortable.ts'), 'utf8');
+const JOURNAL_DOMAIN = /^const DOMAIN = '([^']+)';$/m.exec(journalSource)?.[1];
+
+test('detectRecoveryFormat: a payment attempts journal is recognized as a distinct unsupported format', () => {
+  assert.equal(
+    JOURNAL_DOMAIN,
+    'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.',
+    'apps/web journal DOMAIN moved: update the copy in crypto-core.ts and this test together',
+  );
+  const sample = `${JOURNAL_DOMAIN}${'ab'.repeat(16 + 12 + 16 + 40)}`;
+  for (const text of [sample, JOURNAL_DOMAIN, `${sample}\r\n`, `${sample}\n`]) {
+    assert.deepEqual(detectRecoveryFormat(utf8ToBytes(text)), {
+      format: 'paymentJournal',
+      label: 'Encrypted Payment Attempts Journal (not a recovery backup)',
+      encrypted: true,
+      supported: false,
+    });
+  }
+  // Journals the app can write are far below the 1 MiB ASCII detection window; a prefix inside it is enough.
+  const nearWindow = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length));
+  assert.equal(nearWindow.byteLength, LIMITS.keypairFileBytes);
+  assert.equal(detectRecoveryFormat(nearWindow).format, 'paymentJournal');
+});
+
+test('detectRecoveryFormat: near-miss journal prefixes stay unknown (no wrong-tool guidance for other files)', () => {
+  assert.ok(JOURNAL_DOMAIN);
+  const near = {
+    'wrong version v2': JOURNAL_DOMAIN.replace('.v1.', '.v2.'),
+    'wrong version v10': JOURNAL_DOMAIN.replace('.v1.', '.v10.'),
+    'missing trailing dot': JOURNAL_DOMAIN.slice(0, -1),
+    'truncated': JOURNAL_DOMAIN.slice(0, 30),
+    'leading space': ` ${JOURNAL_DOMAIN}abcd`,
+    'leading newline': `\n${JOURNAL_DOMAIN}abcd`,
+    'extra leading char': `x${JOURNAL_DOMAIN}abcd`,
+    'upper-cased': JOURNAL_DOMAIN.toUpperCase(),
+    'changed scrypt cost': JOURNAL_DOMAIN.replace('131072', '262144'),
+    'changed cipher': JOURNAL_DOMAIN.replace('aes-256-gcm', 'aes-128-gcm'),
+  };
+  for (const [name, text] of Object.entries(near)) {
+    const detected = detectRecoveryFormat(utf8ToBytes(`${text}${'ab'.repeat(8)}`));
+    assert.equal(detected.format, 'unknown', name);
+    assert.equal(detected.supported, false, name);
+  }
+  // A single BOM is accepted for seller keystores only, and the reader refuses a BOM-prefixed journal, so pointing
+  // at the reader would be wrong. Non-ASCII bytes and inputs beyond the ASCII window are never journals either.
+  const bom = (text) => Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8ToBytes(text)]);
+  assert.equal(detectRecoveryFormat(bom(`${JOURNAL_DOMAIN}abcd`)).format, 'unknown');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}ab\u00e9d`)).format, 'unknown');
+  const oversize = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length + 1));
+  assert.equal(detectRecoveryFormat(oversize).format, 'unknown');
+});
+
+test('detectRecoveryFormat: journal prefix parity with apps/web and no regression for the existing JSON formats', () => {
+  assert.ok(JOURNAL_DOMAIN);
+  // The same string the application writes must be what the utility recognizes, byte for byte.
+  assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}00`)).format, 'paymentJournal');
+  assert.notEqual(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN.slice(0, -2)}x.00`)).format, 'paymentJournal');
+  // The journal check must not shadow any file the utility already opens.
+  assert.equal(detectRecoveryFormat(utf8ToBytes(K.files.valid.text)).format, 'sellerKeystore');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(S.files.single.text)).format, 'keypair');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(S.files.rawPrivateKey.text)).format, 'rawPrivateKey');
+});
+
+test('app.ts: a recognized payment journal gets one fixed wrong-tool message and no passphrase prompt', () => {
+  const appSrc = readFileSync(join(here, 'app.ts'), 'utf8');
+  for (const fragment of [
+    "'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '",
+    "'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.'",
+  ]) assert.ok(appSrc.includes(fragment), `fixed journal message missing from app.ts: ${fragment}`);
+  assert.match(appSrc, /detected\.format === 'paymentJournal'/);
+  // Fixed string only: it must not interpolate file contents, names or parser errors.
+  assert.doesNotMatch(appSrc, /wrongTool[^\n]*\$\{/);
+  assert.equal(appSrc.split('wrongTool:').length - 1, 1);
+});
+
 // --- 8. Deterministic reproducible single-file HTML build ----------------------------------------------------------
 
 test('build.mjs: produces byte-identical deterministic HTML with valid strict SHA-256 CSP and no external URLs', () => {
