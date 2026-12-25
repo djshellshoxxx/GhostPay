@@ -142,10 +142,14 @@ function useSweepHarness(chainId: number) {
     throw new Error(`no receipt for ${hash}`);
   }
 
-  /** The fee market moves (an empty block lowers the base fee), so the same sweep re-signed now has different bytes and hash. */
+  /** The fee market moves (an empty block lowers the base fee, or steps off Anvil's floor after deep finality), so the same sweep re-signed now has different bytes and hash. */
   async function moveFeeMarket(): Promise<void> {
     const before = await gasPrice();
     await chain().mine(1);
+    if (await gasPrice() === before) {
+      await chain().raw('anvil_setNextBlockBaseFeePerGas', [`0x${(before + 1_000_000_000n).toString(16)}`]);
+      await chain().mine(1);
+    }
     expect(await gasPrice(), 'an empty block must change eth_gasPrice, otherwise the re-sign is byte-identical').not.toBe(before);
   }
 

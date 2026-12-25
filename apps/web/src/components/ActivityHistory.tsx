@@ -448,12 +448,14 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
       setSearch('');
       setExpandedExactIds(new Set());
     }
-    if (propDidUnlock && lockedBySignal) {
+    const shouldClearSignalLock = propDidUnlock || (scopeDidChange && props.locked !== true);
+    if (shouldClearSignalLock && lockedBySignal) {
       setLockedBySignal(false);
     }
 
     const currentScope = activeScopeRef.current;
-    if (isLocked || currentScope === undefined) {
+    const effectivelyLocked = props.locked === true || (lockedBySignal && !shouldClearSignalLock);
+    if (effectivelyLocked || currentScope === undefined) {
       if (!stateRef.current.locked) {
         const lockedNext = lockActivityState(stateRef.current);
         if (lockedNext.accepted) {

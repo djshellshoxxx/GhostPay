@@ -28,7 +28,7 @@ import {
   type ScanProgress,
 } from './scanClient';
 
-const baseChain = CHAINS.find((c) => c.chainId === 84532) as ChainConfig;
+const baseChain: ChainConfig = { ...(CHAINS.find((c) => c.chainId === 84532) as ChainConfig), finalityDepth: 100 };
 const manifest = fakeManifest(84532);
 const PAYER = '0x2222222222222222222222222222222222222222' as Address;
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -427,7 +427,10 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
       hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
       onMethod: (method, params) => {
         const blockTag = params[0];
-        if (method === 'eth_getBlockByNumber' && typeof blockTag === 'string' && /^0x[0-9a-fA-F]+$/.test(blockTag) && BigInt(blockTag) === rollbackHeight) {
+        const tagHeight = typeof blockTag === 'bigint'
+          ? blockTag
+          : (typeof blockTag === 'string' && /^0x[0-9a-fA-F]+$/.test(blockTag) ? BigInt(blockTag) : undefined);
+        if (method === 'eth_getBlockByNumber' && tagHeight === rollbackHeight) {
           secondaryBlockReads += 1;
           if (secondaryBlockReads >= 2) secondarySwitched = true;
         }

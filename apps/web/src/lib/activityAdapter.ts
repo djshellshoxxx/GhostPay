@@ -453,10 +453,13 @@ export function applyActivitySnapshot(
   if (current.locked || current.scope === undefined) {
     return { accepted: false, reason: 'scope-mismatch', state: current };
   }
-  const built = isBuiltSnapshot(incoming) ? incoming : undefined;
-  const rawSnapshot = built === undefined ? incoming : built.snapshot;
-  const nextDiagnostics = diagnostics ?? built?.diagnostics ?? EMPTY_ACTIVITY_DIAGNOSTICS;
+  const rawSnapshot: HistorySnapshot = isBuiltSnapshot(incoming) ? incoming.snapshot : incoming;
+  const nextDiagnostics =
+    diagnostics ?? (isBuiltSnapshot(incoming) ? incoming.diagnostics : EMPTY_ACTIVITY_DIAGNOSTICS);
 
+  if (rawSnapshot.scopeKey !== current.scope.key) {
+    return { accepted: false, reason: 'scope-mismatch', state: current };
+  }
   if (rawSnapshot.generation < current.lastGeneration) {
     return { accepted: false, reason: 'stale-generation', state: current };
   }

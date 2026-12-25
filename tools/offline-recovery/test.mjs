@@ -734,7 +734,9 @@ test('detectRecoveryFormat: near-miss journal prefixes stay unknown (no wrong-to
   assert.equal(detectRecoveryFormat(bom(`${JOURNAL_DOMAIN}abcd`)).format, 'unknown');
   assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}ab\u00e9d`)).format, 'unknown');
   const oversize = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length + 1));
-  assert.equal(detectRecoveryFormat(oversize).format, 'unknown');
+  const oversizeDetected = detectRecoveryFormat(oversize);
+  assert.equal(oversizeDetected.format, 'tooLarge');
+  assert.equal(oversizeDetected.supported, false);
 });
 
 test('detectRecoveryFormat: journal prefix parity with apps/web and no regression for the existing JSON formats', () => {

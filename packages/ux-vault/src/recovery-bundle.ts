@@ -1112,7 +1112,7 @@ export async function verifyRecoveryBundle(
         inventoryMissing.push(`inventory-entry:${entry.id}:${entry.kind}`);
       }
       for (const extra of invVerdict.extra) {
-        inventoryMissing.push(`inventory-extra:${extra}`);
+        inventoryMissing.push(`inventory-extra:${extra.filename}`);
       }
       inventoryStatus = 'authenticated';
     }
