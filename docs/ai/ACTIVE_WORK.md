@@ -1,3 +1,9 @@
+## UX links: redactUri userinfo/encoded-key secret redaction and own-property snapshotting (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-ux-links-redact-and-hasown`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/ux-links/src/{uri,validate,hardening.regressions.test}.ts`, this claim.
+Acceptance: `redactUri` strips URL authority userinfo credentials in linear time and redacts percent-encoded, bracketed, and semicolon-delimited secret query parameters while preserving existing redaction behavior; `snapshotFields` uses `Object.hasOwn` so prototype properties are never inherited. All hosted CI checks green.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
