@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T03:33:36Z",
+  "updated_at": "2026-12-25T03:52:26Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -762,7 +762,7 @@
       "worker": "swarm-a-consolidation",
       "status": "active",
       "claimed_at": "2026-12-25T03:33:36Z",
-      "heartbeat_at": "2026-12-25T03:33:36Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
       "base_sha": "35071c230cb864f19aaf614d417c34ca58a18fbd",
       "branch": "nodata/affectionate-wozniak-cbf0mn",
       "scope": "Integration candidate only. Merges open PR heads into this one branch by ancestry (git merge of the exact head SHA, never cherry-pick or rewrite), so a PR merged to main on its own later stays compatible. Conflict resolution and CI repair happen on this branch only. Does not push to, rebase or close any other branch or PR; does not take over C1 to C6 or W3 entries.",
@@ -774,7 +774,7 @@
       "shared_interfaces": "none added",
       "dependencies": "Reads every open PR head; holders keep their files. A holder who pushes again is re-merged at the new head. Stopped products, paused or frozen cryptography, contracts and Dependabot majors are left out.",
       "acceptance": "Each merged head is recorded with its exact SHA; typecheck, lint and affected tests pass locally; hosted CI green on the exact candidate head before any merge to main; merge to main only with the owner's explicit go.",
-      "integration": "One draft PR from nodata/affectionate-wozniak-cbf0mn. This lane does not merge to main without the owner's explicit approval."
+      "integration": "Draft PR #1133 from nodata/affectionate-wozniak-cbf0mn, head 1070d76a2 after 35 ancestry merges. This lane does not merge to main without the owner's explicit approval."
     },
     {
       "id": "SWB-TOR-QUAL-20261225",
@@ -782,7 +782,7 @@
       "worker": "swarm-b-tor-qualification",
       "status": "active",
       "claimed_at": "2026-12-25T03:33:36Z",
-      "heartbeat_at": "2026-12-25T03:33:36Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
       "base_sha": "35071c230cb864f19aaf614d417c34ca58a18fbd",
       "branch": "nodata/affectionate-wozniak-cbf0mn (worker commits land here)",
       "scope": "Native Tor qualification harness: real Tor Browser binary and onion-service routing on a private local Tor test network, never the public network, no onion service published. New files only.",
@@ -794,6 +794,97 @@
       "dependencies": "Reads apps/web, deploy/tor, tools/portable-hosting-kit; edits none of them. Further SWB-TOR-* entries follow once the per-area file map is known.",
       "acceptance": "Each check states which layer was real (Tor Browser, onion routing on a private network) and which was simulated; nothing is reported as qualified that did not run.",
       "integration": "Same draft PR as SWA-CONSOL-20261225."
+    },
+    {
+      "id": "SWB-TOR-WEB-20261225",
+      "coordinator": "swarm-20261225-tor",
+      "worker": "swarm-b-tor-web",
+      "status": "active",
+      "claimed_at": "2026-12-25T03:52:26Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
+      "base_sha": "1070d76a2 (candidate head on nodata/affectionate-wozniak-cbf0mn)",
+      "branch": "nodata/affectionate-wozniak-cbf0mn (PR #1133; worker commits land here)",
+      "scope": "Tor Browser behaviour of the lean web app: warning before pay when records may be erased, checkout hold until click on onion origins, external-wallet handoff when no wallet exists, pasted tx-hash verification, attempt-journal salvage and evidence export, check one payment by hash on Scan, sweep gas-funding request and linkage notice, transport policy by origin and mode, fail-closed capability notices, honest network failure text, QR readback detection. Presentation and new behaviour only; existing review, signing and guard logic is not changed.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (new notices, checkout network gate, external handoff; not onPasteSubmit, the parse effect or the reading status line held by W3-PAY-REREAD; not the manifest call site of P-M4)",
+        "apps/web/src/views/Scan.tsx (one mount point for check-by-hash; not lines ~219-251 of S-SCAN-ROUTE, not the withheld rows of W3-SCAN-WITHHELD)",
+        "apps/web/src/views/Sweep.tsx (gas-funding request and linkage notice around, not inside, the direct-mode review and signing of P-M1)",
+        "apps/web/src/views/Settings.tsx (endpoint-not-permitted message, onion-to-clearnet confirmation)",
+        "apps/web/src/components/{WalletAttempts,WalletAttemptsBackup,BrowserChecks,CameraImporter}.tsx, apps/web/src/AppShell.tsx (capability alert only), apps/web/src/features/registry/RegistryView.tsx",
+        "apps/web/src/lib/{scanClient,scanCursorSlot,privateScanStore,scanPrivacy,defaultServices,boundedRequest,services,workerFactory,tags,errors,payExec,privacyDowngrade,attemptJournalStorage,attemptJournalPortable}.ts, duplicateAttemptJournal.ts (v2 envelope only; not mergeRecords or capacity handling of S-REV-I6)",
+        "new files: apps/web/src/components/{EphemeralRecordsNotice,ExternalWalletHandoff,NoWalletNotice}.tsx, apps/web/src/lib/{externalHandoff,checkoutNetworkGate,attemptJournalSalvage,unavailableTagStore,cspAllows}.ts and their tests",
+        "packages/qr-exchange/src/{readers,errors}.ts"
+      ],
+      "shared_interfaces": "apps/web/locales/*.json and apps/web/src/i18n/{securityKeys,sourceCatalog}.ts: additive keys only",
+      "dependencies": "Builds on the heads merged in SWA-CONSOL-20261225 (#1097, #1099, #1108, #1118, #1127, #1129 among them). Holders of the named regions keep them.",
+      "acceptance": "Regression tests first; adversarial review of each worker branch before it is merged into the candidate; nothing reported as verified that did not run.",
+      "integration": "Draft PR #1133. No merge to main without the owner's explicit go."
+    },
+    {
+      "id": "SWB-TOR-TRANSPORT-20261225",
+      "coordinator": "swarm-20261225-tor",
+      "worker": "swarm-b-tor-transport",
+      "status": "active",
+      "claimed_at": "2026-12-25T03:52:26Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
+      "base_sha": "1070d76a2 (candidate head on nodata/affectionate-wozniak-cbf0mn)",
+      "branch": "nodata/affectionate-wozniak-cbf0mn (PR #1133; worker commits land here)",
+      "scope": "Tor-tolerant RPC and transport: Retry-After, bounded retries without amplification, per-attempt timeouts, cancellation, typed failures that survive to the scanner, provider capability and history probe, lag tolerance separate from finality depth, completed scan windows kept on failure.",
+      "paths": [
+        "packages/chain-adapters/src/{rpc,errors,index,verify,logs}.ts, new capabilities.ts, packages/chain-adapters/DEVIATIONS.md (logs.ts builds on W3-LOGS #1099, merged here)",
+        "packages/net-transport/src/{fetchTransport,resilience,request,torFactory}.ts, packages/net-transport/README.md",
+        "packages/cli/src/payment-context.ts and its Tor tests (the #1100 merge resolution)",
+        "apps/relayer/src/sourceChecks.ts (lag bound only)"
+      ],
+      "shared_interfaces": "apps/web/locales/*.json and apps/web/src/i18n/{securityKeys,sourceCatalog}.ts: additive keys only",
+      "dependencies": "Builds on #1108 and #1099 as merged in the candidate; #1100 is merged with a resolution.",
+      "acceptance": "Regression tests first; adversarial review of each worker branch before it is merged into the candidate; nothing reported as verified that did not run.",
+      "integration": "Draft PR #1133. No merge to main without the owner's explicit go."
+    },
+    {
+      "id": "SWB-TOR-RECOVERY-20261225",
+      "coordinator": "swarm-20261225-tor",
+      "worker": "swarm-b-tor-recovery",
+      "status": "active",
+      "claimed_at": "2026-12-25T03:52:26Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
+      "base_sha": "1070d76a2 (candidate head on nodata/affectionate-wozniak-cbf0mn)",
+      "branch": "nodata/affectionate-wozniak-cbf0mn (PR #1133; worker commits land here)",
+      "scope": "Offline and independent recovery: offline recovery tool bulk raw-log import and the #1101 hardening, attempt-journal format v2 (not frozen until owner review; v1 stays readable, v1 vectors untouched), independent Node decoder and format specification, backup status with checked export.",
+      "paths": [
+        "tools/offline-recovery/**",
+        "tools/payment-journal-reader/{reader.ts,messages.ts,test.mjs,README.md,build.mjs}",
+        "scripts/recovery/** (new attempt-journal-recover.mjs; stealth-export-recover.mjs raw-log input)",
+        "new: test-vectors/attempt-journal-v2.json and its generator, docs/specs/20-wallet-attempt-journal-v1-format.md and the v2 spec; test-vectors/README.md",
+        "test-vectors/attempt-journal-v1.json and backup-inventory.json are read only (W3-VECTORS)"
+      ],
+      "shared_interfaces": "apps/web/locales/*.json and apps/web/src/i18n/{securityKeys,sourceCatalog}.ts: additive keys only",
+      "dependencies": "#1101 is merged with a resolution against #1108. packages/ux-vault/** and backupInventory.ts (C4, #1126) are not edited in this wave.",
+      "acceptance": "Regression tests first; adversarial review of each worker branch before it is merged into the candidate; nothing reported as verified that did not run.",
+      "integration": "Draft PR #1133. No merge to main without the owner's explicit go."
+    },
+    {
+      "id": "SWB-TOR-HOSTING-20261225",
+      "coordinator": "swarm-20261225-tor",
+      "worker": "swarm-b-tor-hosting",
+      "status": "active",
+      "claimed_at": "2026-12-25T03:52:26Z",
+      "heartbeat_at": "2026-12-25T03:52:26Z",
+      "base_sha": "1070d76a2 (candidate head on nodata/affectionate-wozniak-cbf0mn)",
+      "branch": "nodata/affectionate-wozniak-cbf0mn (PR #1133; worker commits land here)",
+      "scope": "Onion and static hosting preparation only (nothing is published): build-time opt-in for exact onion or loopback connect-src origins with the default CSP unchanged, static-only self-host profile with an onion identity guard, compression, hermetic release build, verification without repo tooling, built-artifact privacy audit.",
+      "paths": [
+        "apps/web/scripts/{csp.mjs,csp.d.mts,scan-bundle.mjs}, apps/web/vite.config.ts, apps/web/index.html (CSP and noscript), apps/web/help.html, apps/web/public/_headers, apps/web/DEVIATIONS.md",
+        "deploy/** , infra/proxy/** , infra/web/Dockerfile, docs/operators/{hosting,tor-compatibility,release-and-verify}.md",
+        "tools/portable-hosting-kit/src/serve/headers.mjs and src/profiles/nginx.mjs with their tests, tools/portable-hosting-kit/docs/TOR.md (on top of C1 batch 2 and W3-KIT-UMASK #1123, both merged here)",
+        "scripts/{release-build.sh,repro-check.sh,gen-release-manifest.mjs,verify-release.sh}, scripts/release/**, scripts/tests/release-*.test.mjs, new scripts/tests/deploy-static.test.mjs",
+        "new scripts/qualification/tor-privacy-audit/** , docs/privacy/network-egress-inventory.json, scripts/tests/network-egress-inventory.test.mjs",
+        "no file under .github/workflows/** (C2 holds them)"
+      ],
+      "shared_interfaces": "apps/web/locales/*.json and apps/web/src/i18n/{securityKeys,sourceCatalog}.ts: additive keys only",
+      "dependencies": "No onion service is published and no key or real onion hostname enters the repo.",
+      "acceptance": "Regression tests first; adversarial review of each worker branch before it is merged into the candidate; nothing reported as verified that did not run.",
+      "integration": "Draft PR #1133. No merge to main without the owner's explicit go."
     }
   ],
   "observed_external": [
