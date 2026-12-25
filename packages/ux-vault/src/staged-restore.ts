@@ -225,21 +225,44 @@ function parseLimits(raw: unknown): StagedRestoreLimits | undefined {
   return Object.freeze(values);
 }
 
-function isValidStorageContract(raw: unknown): raw is AtomicRestoreStorage {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
-  const s = raw as Record<string, unknown>;
-  if (
-    typeof s['readSnapshot'] !== 'function' ||
-    typeof s['compareAndSwapEmpty'] !== 'function' ||
-    typeof s['writeStaging'] !== 'function' ||
-    typeof s['clearStaging'] !== 'function' ||
-    typeof s['verifyEmpty'] !== 'function'
-  ) {
-    return false;
+function snapshotStorageContract(raw: unknown): AtomicRestoreStorage | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  try {
+    const s = raw as Record<string, unknown>;
+    const readSnapshot = s['readSnapshot'];
+    const compareAndSwapEmpty = s['compareAndSwapEmpty'];
+    const compareAndSwap = s['compareAndSwap'];
+    const readStaging = s['readStaging'];
+    const writeStaging = s['writeStaging'];
+    const clearStaging = s['clearStaging'];
+    const verifyEmpty = s['verifyEmpty'];
+    if (
+      typeof readSnapshot !== 'function' ||
+      typeof compareAndSwapEmpty !== 'function' ||
+      typeof writeStaging !== 'function' ||
+      typeof clearStaging !== 'function' ||
+      typeof verifyEmpty !== 'function'
+    ) {
+      return undefined;
+    }
+    if (compareAndSwap !== undefined && typeof compareAndSwap !== 'function') return undefined;
+    if (readStaging !== undefined && typeof readStaging !== 'function') return undefined;
+    return Object.freeze({
+      readSnapshot: (readSnapshot as AtomicRestoreStorage['readSnapshot']).bind(raw),
+      compareAndSwapEmpty: (compareAndSwapEmpty as AtomicRestoreStorage['compareAndSwapEmpty']).bind(raw),
+      ...(compareAndSwap === undefined
+        ? {}
+        : { compareAndSwap: (compareAndSwap as NonNullable<AtomicRestoreStorage['compareAndSwap']>).bind(raw) }),
+      ...(readStaging === undefined
+        ? {}
+        : { readStaging: (readStaging as NonNullable<AtomicRestoreStorage['readStaging']>).bind(raw) }),
+      writeStaging: (writeStaging as AtomicRestoreStorage['writeStaging']).bind(raw),
+      clearStaging: (clearStaging as AtomicRestoreStorage['clearStaging']).bind(raw),
+      verifyEmpty: (verifyEmpty as AtomicRestoreStorage['verifyEmpty']).bind(raw),
+    });
+  } catch {
+    return undefined;
   }
-  if (s['compareAndSwap'] !== undefined && typeof s['compareAndSwap'] !== 'function') return false;
-  if (s['readStaging'] !== undefined && typeof s['readStaging'] !== 'function') return false;
-  return true;
 }
 
 function buildRestoreView(verified: VerifiedRecoveryBundle): StagedRestoreView {
@@ -356,7 +379,7 @@ export async function stageAndPublishRestore(
     });
   }
 
-  const storage = optsSnap['storage'];
+  const storage = snapshotStorageContract(optsSnap['storage']);
   const validateRestored = optsSnap['validateRestored'];
   const rawVerifyOptions = optsSnap['verifyOptions'] as VerifyRecoveryBundleOptions | undefined;
   const verifyOptions: VerifyRecoveryBundleOptions | undefined =
@@ -366,7 +389,7 @@ export async function stageAndPublishRestore(
   const rawLimits = optsSnap['limits'];
   const mergeStrategy = optsSnap['mergeStrategy'];
 
-  if (!isValidStorageContract(storage) || typeof validateRestored !== 'function') {
+  if (storage === undefined || typeof validateRestored !== 'function') {
     return makeReceipt({
       status: 'refused-invalid',
       reason: 'invalid-options',

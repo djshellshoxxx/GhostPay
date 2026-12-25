@@ -491,6 +491,100 @@ describe('web recovery coordinator', () => {
     expect(await adapter.readSnapshot()).toBe('snapshot-3');
     await adapter.clearStaging('restore:1');
     expect(await adapter.verifyEmpty()).toBe(true);
-    expect(lockCalls.length).toBe(4);
+    expect(lockCalls.length).toBe(6);
+
+    // Non-reentrant Web Lock manager (matching browser navigator.locks): restoreFromRecoveryBundle must
+    // hold the lock once across the entire staged-restore lifecycle, serialize concurrent restores, and
+    // never deadlock via nested lock acquisition.
+    const serializedStorage = makeFakeWebStorage();
+    let maxConcurrent = 0;
+    let active = 0;
+    let acquisitions = 0;
+    let queue: Promise<void> = Promise.resolve();
+    const nonReentrantLockManager = {
+      request: <T>(_name: string, cb: () => Promise<T>): Promise<T> => {
+        const run = queue.then(async () => {
+          acquisitions++;
+          active++;
+          if (active > maxConcurrent) maxConcurrent = active;
+          try {
+            return await cb();
+          } finally {
+            active--;
+          }
+        });
+        queue = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
+    };
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const exported = exportPortableRecoveryBundle({
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_PRIMARY,
+      keystoreText: shared.keystoreText,
+      deployments: [binding],
+    });
+    const [first, second] = await Promise.all([
+      restoreFromRecoveryBundle(exported.bundleJson, {
+        storage: serializedStorage,
+        lockManager: nonReentrantLockManager,
+      }),
+      restoreFromRecoveryBundle(exported.bundleJson, {
+        storage: serializedStorage,
+        lockManager: nonReentrantLockManager,
+      }),
+    ]);
+    expect(maxConcurrent).toBe(1);
+    expect(acquisitions).toBe(2);
+    expect(first.receipt.status).toBe('published');
+    expect(second.receipt.status).toBe('refused-occupied');
+
+    // Explicitly assert non-reentrancy: a lockManager that throws on nested re-entry succeeds on full restore & discard
+    let locked = false;
+    let strictAcquisitions = 0;
+    const strictNonReentrantLock = {
+      request: async <T>(_name: string, cb: () => Promise<T>): Promise<T> => {
+        if (locked) throw new Error('non-reentrant lock deadlock');
+        locked = true;
+        strictAcquisitions++;
+        try {
+          return await cb();
+        } finally {
+          locked = false;
+        }
+      },
+    };
+    const strictStorage = makeFakeWebStorage({ [RECOVERY_STAGING_STORAGE_KEY]: '{"stagingId":"stale"}' });
+    const strictCoord = createRecoveryCoordinator({
+      storage: strictStorage,
+      lockManager: strictNonReentrantLock,
+      currentOrigin: ORIGIN_MIRROR,
+    });
+    expect(await strictCoord.discardInterruptedStaging()).toEqual({ cleared: true });
+    const strictOutcome = await strictCoord.restoreBundle(exported.bundleJson);
+    expect(strictOutcome.receipt.status).toBe('published');
+    expect(strictAcquisitions).toBe(2);
+
+    // Throwing storage.getItem fails closed as corrupt-snapshot (never empty-needs-recovery) and undefined rescan plan
+    const brokenReadStorage: RecoveryWebStorage = {
+      getItem: () => {
+        throw new Error('storage read denied');
+      },
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    };
+    expect(await inspectRecoveryStorageState(brokenReadStorage)).toEqual({
+      state: 'corrupt-snapshot',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: true,
+    });
+    expect(await planHistoricalRescanFromStorage(brokenReadStorage)).toBeUndefined();
   });
 });
