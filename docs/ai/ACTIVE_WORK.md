@@ -114,6 +114,11 @@ Acceptance: accounting exports bound total line items (5,000), field lengths, an
 Worker: Antigravity. Branch `fix/antigravity-offline-json-bounds`. Base: `origin/main` `35071c23`.
 Owned paths: `tools/offline-recovery/crypto-core.ts` (`parseStrictJson`, `decryptTagArchive`, `decryptBackupInventory` only), this claim. (Unclaimed disjoint slice from PR `#1101`.)
 Acceptance: `decryptTagArchive` and `decryptBackupInventory` pass `maxArrayItems` and `maxNodes` budgets to `parseStrictJson` so crafted archives fail fast before allocating huge ASTs.
+## Scan chain-identity verification, secondary-RPC lag decoupling & cancellation safety (2026-12-25)
+
+Worker: Antigravity Team 1 (Discovery & Cross-Provider Integrity Specialist — Missions C + G). Branch `feat/antigravity-scan-chain-and-lag-integrity`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/test/mockRpc.ts`, new `apps/web/src/lib/scanClient.criticalPath.test.ts`, `apps/relayer/src/sourceChecks.ts`, new `apps/relayer/src/sourceChecks.lag.test.ts`, this claim.
+Acceptance: `assertServesChain` verifies `eth_chainId` after every fetched page (before reorg reporting, checkpoint writes, or finishing) and inside `canonicalHashAt` before accepting reorg evidence (respecting abort signals immediately); secondary-RPC lag thresholds in `scanClient.ts` (`maxSecondaryLagBlocks`) and `apps/relayer/src/sourceChecks.ts` (optional `maxLagBlocks` plus bounded default) decouple lag tolerance from multi-thousand-block L2 `finalityDepth` without weakening small-finality chains; aborting `signal` halts further RPC/verification work immediately without advancing checkpoints past unverified blocks or marking incomplete scans finished. Targeted Vitest suites, `@ghostpay/web` and `@ghostpay/relayer` typecheck/lint, secret scan, and `git diff --check` pass.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
