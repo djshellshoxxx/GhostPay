@@ -16,54 +16,78 @@ async function loadWallet() {
   return { user };
 }
 
+function shownUris(): string[] {
+  return screen.queryAllByText(/^bitcoin:\?sp=tsp1/).map((e) => e.textContent ?? '');
+}
+
 function shownUri(): string {
   const mono = screen.getAllByText(/^bitcoin:\?sp=tsp1/)[0];
   return mono?.textContent ?? '';
 }
 
 describe('BtcView amount parsing', () => {
-  it('never silently rounds sub-satoshi decimals or accepts scientific notation or >21M BTC', async () => {
+  it('accepts exact plain decimals and suppresses the payment URI with an error alert on invalid inputs', async () => {
     const { user } = await loadWallet();
     const input = screen.getByLabelText(/Optional amount/);
 
-    // Sub-satoshi precision must NOT round 0.000000009 up to 0.00000001 via Math.round(Number(x)*1e8).
-    await user.type(input, '0.000000009');
+    // Invalid inputs must never silently round, coerce, or fall back to an amountless payment URI:
+    // the payment URI must be suppressed and an explicit error alert must be shown.
+    const invalid = [
+      '0.000000009',
+      '0.000000005',
+      '21000000.00000001',
+      '100000000',
+      '1e-5',
+      '1e2',
+      '0x1',
+      '0b11',
+      '0',
+      '-1',
+      '+1',
+      '1,5',
+      '0,5',
+      '01',
+      '1.',
+      '.5',
+    ];
+    for (const bad of invalid) {
+      await user.clear(input);
+      await user.type(input, bad);
+      expect(shownUris(), `input=${bad} must suppress URI`).toEqual([]);
+      expect(screen.queryAllByRole('alert').length, `input=${bad} must show error alert`).toBeGreaterThan(0);
+    }
+
+    // Empty amount restores the amountless request with no error.
+    await user.clear(input);
     expect(shownUri()).not.toContain('amount=');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
 
     // Exact 1 satoshi works cleanly.
-    await user.clear(input);
     await user.type(input, '0.00000001');
     expect(shownUri()).toContain('amount=0.00000001');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
 
-    // Precision check at 8 decimal places (avoid float drift like 0.00100001 / large values).
+    // Common decimal amount works cleanly.
+    await user.clear(input);
+    await user.type(input, '0.001');
+    expect(shownUri()).toContain('amount=0.001');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+
+    // Maximum supply works cleanly without float drift.
     await user.clear(input);
     await user.type(input, '21000000');
     expect(shownUri()).toContain('amount=21000000');
-
-    // Above 21M MAX_MONEY is omitted.
-    await user.clear(input);
-    await user.type(input, '21000000.00000001');
-    expect(shownUri()).not.toContain('amount=');
-
-    // Scientific notation is omitted rather than parsed with Number().
-    await user.clear(input);
-    await user.type(input, '1e-5');
-    expect(shownUri()).not.toContain('amount=');
-
-    // Zero, negative, comma, leading-zero, and trailing-dot inputs are omitted.
-    for (const bad of ['0', '-1', '+1', '1,5', '01', '1.', '.5']) {
-      await user.clear(input);
-      await user.type(input, bad);
-      expect(shownUri(), `input=${bad}`).not.toContain('amount=');
-    }
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
 
     // Trimmed spaces and full 8-decimal precision preserve exact satoshis without float drift.
     await user.clear(input);
     await user.type(input, ' 1.5 ');
     expect(shownUri()).toContain('amount=1.5');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
 
     await user.clear(input);
     await user.type(input, '12345678.90123456');
     expect(shownUri()).toContain('amount=12345678.90123456');
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
 });
