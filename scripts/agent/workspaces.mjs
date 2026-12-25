@@ -25,6 +25,9 @@ export const GLOBAL_PATHS = [
   '.github/actions/',
 ];
 
+// Directories with Node test suites supported by affected.mjs.
+export const SCRIPT_TEST_DIRS = ['scripts/testnet', 'scripts/regtest', 'scripts/agent', 'scripts/tests', 'scripts/pages'];
+
 // Paths that never need a test run.
 const DOC_ONLY = /(^docs\/)|(\.md$)/;
 
@@ -81,7 +84,10 @@ export function dependents(workspaces) {
 
 /** Topological order (dependencies first) of the given locations, restricted to that set. Throws on a cycle. */
 export function topoOrder(workspaces, subset) {
-  const edges = internalDeps(workspaces);
+  return sortSubset(internalDeps(workspaces), subset);
+}
+
+function sortSubset(edges, subset) {
   const want = new Set(subset);
   const done = new Set();
   const visiting = new Set();
@@ -101,7 +107,7 @@ export function topoOrder(workspaces, subset) {
 
 /**
  * Classify changed paths.
- * Returns { global, direct: Set<location>, forge: Set<project>, nodeScripts: boolean, unmapped: string[] }.
+ * Returns { global, direct: Set<location>, forge: Set<project>, nodeScripts: boolean, scriptDirs: Set<string>, unmapped: string[] }.
  * `direct` are workspaces containing a changed file; dependents are added by affectedSet().
  */
 export function classifyChanges(files, { workspaces, forge }) {
@@ -109,7 +115,7 @@ export function classifyChanges(files, { workspaces, forge }) {
     .map((w) => w.location)
     .concat(forge)
     .sort((a, b) => b.length - a.length);
-  const out = { global: false, direct: new Set(), forge: new Set(), nodeScripts: false, unmapped: [] };
+  const out = { global: false, direct: new Set(), forge: new Set(), nodeScripts: false, scriptDirs: new Set(), unmapped: [] };
   for (const raw of files) {
     const f = raw.replace(/^\.\//, '');
     if (!f) continue;
@@ -125,7 +131,9 @@ export function classifyChanges(files, { workspaces, forge }) {
       else out.direct.add(owner);
       continue;
     }
-    if (/^scripts\/(testnet|regtest|agent|tests)\//.test(f)) {
+    const dir = SCRIPT_TEST_DIRS.find((d) => f.startsWith(`${d}/`));
+    if (dir) {
+      out.scriptDirs.add(dir);
       out.nodeScripts = true;
       continue;
     }
@@ -139,18 +147,21 @@ export function classifyChanges(files, { workspaces, forge }) {
   return out;
 }
 
-/** Direct workspaces plus every transitive dependent, sorted. */
-export function affectedSet(workspaces, direct) {
-  const rev = dependents(workspaces);
+function reachable(edges, roots) {
   const seen = new Set();
-  const stack = [...direct];
+  const stack = [...roots];
   while (stack.length) {
     const loc = stack.pop();
     if (seen.has(loc)) continue;
     seen.add(loc);
-    for (const d of rev.get(loc) ?? []) stack.push(d);
+    for (const d of edges.get(loc) ?? []) stack.push(d);
   }
-  return [...seen].sort();
+  return seen;
+}
+
+/** Direct workspaces plus every transitive dependent, sorted. */
+export function affectedSet(workspaces, direct) {
+  return [...reachable(dependents(workspaces), direct)].sort();
 }
 
 /**
@@ -160,16 +171,8 @@ export function affectedSet(workspaces, direct) {
  */
 export function buildsNeeded(workspaces, affected) {
   const edges = internalDeps(workspaces);
-  const byLoc = new Map(workspaces.map((w) => [w.location, w]));
-  const need = new Set();
-  const stack = [...affected];
-  while (stack.length) {
-    for (const d of edges.get(stack.pop()) ?? [])
-      if (!need.has(d)) {
-        need.add(d);
-        stack.push(d);
-      }
-  }
-  // `need` already includes affected workspaces that other affected workspaces import (e.g. a changed library).
-  return topoOrder(workspaces, [...need]).filter((l) => byLoc.get(l).scripts.includes('build'));
+  // Start one edge out. An affected library needs a build only if another target consumes it.
+  const roots = [...affected].flatMap((loc) => edges.get(loc) ?? []);
+  const buildable = new Set(workspaces.filter((w) => w.scripts.includes('build')).map((w) => w.location));
+  return sortSubset(edges, reachable(edges, roots)).filter((loc) => buildable.has(loc));
 }
