@@ -83,6 +83,12 @@ Scope: Indexer scan source follows the server's next page, so a window with more
 Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/indexer.test.ts`, `packages/light-indexer/src/contract.test.ts`, `packages/light-indexer/src/page.ts` (comment only), `packages/light-indexer/DEVIATIONS.md`, `packages/light-indexer/README.md` (one env row), `docs/specs/indexer-logs-api-v1.md`, `docs/adr/ADR-LOG.md` (additive amendment to ADR-0031), `docs/threat-model/light-indexer-delta.md`, this claim.
 Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
 Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
+## W3-RECEIPT: receipt-parse-errors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/receipt-parse-errors`. Base: `origin/main` `a9a42a256`. Registry entry `W3-RECEIPT` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL. The consolidation instance granted the CLI and web test paths (2026-12-24T10:40Z). Integrate the library and CLI fix commits together: with the library commit alone, `ghostpay reconcile archive-receipt` reports INTERNAL for a receipt file that is not JSON.
+Owned paths: `packages/invoice-schema/src/receipts.ts`, `packages/invoice-schema/src/receipts.test.ts`, `packages/cli/src/commands/reconcile.ts` (archiveReceipt only), `packages/cli/src/reconcile-command.test.ts`, `apps/web/src/lib/receipts.test.ts`, this claim.
+Acceptance: Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.

@@ -1,4 +1,4 @@
-import { parseStrictJson, parseVerifiedReceipt, validateInvoice, verifyInvoiceSignature } from '@ghostpay/invoice-schema';
+import { parseStrictJson, validateInvoice, verifyInvoiceSignature } from '@ghostpay/invoice-schema';
 import { noPositionals, requireValue, type Parsed } from '../args.js';
 import type { Ctx } from '../ctx.js';
 import { failError, usageError } from '../io.js';
@@ -8,6 +8,7 @@ import { configuredChain, MANIFEST_OPTS, ONLINE_OPTS } from '../payment-context.
 import { record } from '../payment-input.js';
 import { currentObservations, freshCanonicalContext, immutableOutput, loadSeller, operatorVault, unchangedInput, unchangedObservations } from '../reconcile-session.js';
 import { historyState } from './history.js';
+import { readReceipt } from './receipt.js';
 import type { Command } from './types.js';
 
 const CREDENTIALS = { keystore: 'value', ...secretOpts('passphrase'), ...secretOpts('viewing-key') } as const;
@@ -253,7 +254,7 @@ async function archiveReceipt(ctx: Ctx, a: Parsed): Promise<number> {
   return withBackupErrors(async () => {
     const op = await operatorVault(ctx, a, true);
     try {
-      const receipt = parseVerifiedReceipt(await ctx.read(requireValue(a, 'receipt')));
+      const receipt = await readReceipt(ctx, requireValue(a, 'receipt'));
       if (receipt.signerPublicKey !== op.seller!.signer) throw failError('RECEIPT_SIGNER_MISMATCH', 'the signed receipt does not belong to this authenticated seller signer.');
       await op.vault.archiveReceipt(receipt, ctx.io.nowSeconds() * 1000);
       await unchangedInput(ctx, a, op.input);
