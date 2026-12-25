@@ -73,6 +73,13 @@ const INVOICE_TEXT: Readonly<Record<string, MessageKey>> = {
   PASSPHRASE_POLICY: 'error.invoice.passphrasePolicy',
 };
 
+/**
+ * Exact allowlist of public structural invoice field paths safe to name in validation errors (C6 C2 / #286 item 5).
+ * Bounds line-item indices to the schema's MAX_LINE_ITEMS (0..49) and refuses arbitrary JSON property names, values,
+ * addresses, hashes, or other untrusted strings.
+ */
+const SAFE_INVOICE_FIELD_RE = /^(?:memo|lineItems(?:\[(?:[0-9]|[1-4][0-9])\](?:\.(?:description|quantity|unitMinorUnits))?)?)$/;
+
 /** A safe render-time value: no arbitrary exception or sensitive cause is retained. */
 export type DisplayMessage = string | MessageDescriptor;
 
@@ -82,6 +89,9 @@ export function captureUserMessage(error: unknown): DisplayMessage {
   if (error instanceof UserFacingError) return error.translation ?? error.message;
   if (error instanceof InvoiceError) {
     const key = INVOICE_TEXT[error.code] ?? 'error.invoice.rejected';
+    if (error.path !== undefined && SAFE_INVOICE_FIELD_RE.test(error.path)) {
+      return { key: 'error.invoice.field', values: { message: { key }, field: error.path } };
+    }
     return { key };
   }
   if (error instanceof ChainAdapterError) return { key: 'error.chain', values: { code: error.code } };
