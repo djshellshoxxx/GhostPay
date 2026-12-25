@@ -869,10 +869,14 @@ export class Vault {
   /**
    * Imports a bundle into an empty storage (header included) and opens it.
    *
-   * @param storage Empty backend.
+   * @param storage Empty, disposable backend exclusively owned by the caller during import and cleanup.
    * @param bundle Text from {@link exportBundle}.
    * @param passphrase Passphrase of the exported vault.
-   * @throws ExternalPoolError VAULT_CORRUPT, VAULT_BAD_PASSPHRASE.
+   * @throws ExternalPoolError VAULT_CORRUPT, VAULT_BAD_PASSPHRASE, or the original backend error after verified cleanup.
+   * @security This backend has no transaction or compare-and-swap guarantee. Keep it unpublished until all
+   *   required records are independently verified. A failed import attempts to delete every attempted write;
+   *   if cleanup cannot be verified, discard the target and retain the original backup. This is not atomic
+   *   publication, durable crash rollback, or validation of every encrypted record in a successful import.
    */
   public static async importBundle(storage: VaultStorage, bundle: string, passphrase: string): Promise<Vault> {
     if (typeof bundle !== 'string') return fail('VAULT_CORRUPT', 'bundle is not valid JSON');
@@ -887,11 +891,29 @@ export class Vault {
     if (!entries.every(([k, v]) => SLOT_KEY_RE.test(k) && typeof v === 'string')) {
       return fail('VAULT_CORRUPT', 'bundle has a bad record');
     }
-    for (const [k, v] of entries) await storage.set(k, v as string);
+    const attempted: string[] = [];
     try {
+      for (const [k, v] of entries) {
+        // A backend may write successfully and then reject its acknowledgement.
+        attempted.push(k);
+        await storage.set(k, v as string);
+      }
       return await Vault.open(storage, passphrase);
     } catch (e) {
-      for (const [k] of entries) await storage.delete(k);
+      let clean = true;
+      for (const k of attempted) {
+        try {
+          await storage.delete(k);
+        } catch {
+          clean = false;
+        }
+      }
+      try {
+        if ((await storage.keys()).length !== 0) clean = false;
+      } catch {
+        clean = false;
+      }
+      if (!clean) return fail('VAULT_CORRUPT', 'import failed; discard target storage');
       throw e;
     }
   }
