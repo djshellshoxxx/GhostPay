@@ -18,6 +18,18 @@ Scope: full build profile only, test networks only. A TRON scan covers at most 1
 Owned paths: `apps/web/src/features/tron/{scan.ts,TronView.tsx}`, `apps/web/src/features/solana/{scan.ts,SolanaView.tsx}`, their tests and fixtures, the `tron.*` and `sol.*` keys in `apps/web/locales/*.json` and `apps/web/src/i18n/securityKeys.ts`, this claim. The guides in `docs/user/` stay with lane C6.
 Acceptance: a payment more than 1000 blocks behind the head can be found; blocks that were not scanned are named; no automatic scan; new tests fail on the old code.
 
+## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
+
+Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
+Owned paths: `scripts/beta/browser-devnet.sh`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `packages/contracts/script/devnet/DeployDevnet.s.sol`.
+Acceptance: the real-chain browser journey passes again; the app's canonical-announcer rule is unchanged.
+
+## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
+
+Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
+Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
