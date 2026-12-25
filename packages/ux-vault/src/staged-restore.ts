@@ -358,7 +358,11 @@ export async function stageAndPublishRestore(
 
   const storage = optsSnap['storage'];
   const validateRestored = optsSnap['validateRestored'];
-  const verifyOptions = optsSnap['verifyOptions'] as VerifyRecoveryBundleOptions | undefined;
+  const rawVerifyOptions = optsSnap['verifyOptions'] as VerifyRecoveryBundleOptions | undefined;
+  const verifyOptions: VerifyRecoveryBundleOptions | undefined =
+    rawVerifyOptions === undefined ? undefined : { ...rawVerifyOptions };
+  const snapshotAllowedChainIds =
+    verifyOptions?.allowedChainIds === undefined ? undefined : [...verifyOptions.allowedChainIds];
   const rawLimits = optsSnap['limits'];
   const mergeStrategy = optsSnap['mergeStrategy'];
 
@@ -602,13 +606,14 @@ export async function stageAndPublishRestore(
       });
     }
 
-    // If the existing snapshot is itself a valid recovery bundle, ensure the merge preserves its seller and deployments too.
+    // If the existing snapshot is itself a recovery bundle, ensure the merge preserves its seller and deployments too.
     try {
       const existingVerified = await verifyRecoveryBundle(current, {
-        ...(verifyOptions?.allowedChainIds === undefined ? {} : { allowedChainIds: verifyOptions.allowedChainIds }),
+        ...(snapshotAllowedChainIds === undefined ? {} : { allowedChainIds: snapshotAllowedChainIds }),
       });
       if (
         existingVerified.sellerIdentity.sellerKeyId !== mergedVerified.sellerIdentity.sellerKeyId ||
+        existingVerified.sellerIdentity.metaAddress !== mergedVerified.sellerIdentity.metaAddress ||
         !preservesDeployments(existingVerified.deployments, mergedVerified.deployments)
       ) {
         return makeReceipt({
@@ -621,7 +626,25 @@ export async function stageAndPublishRestore(
           publishedAtTarget: 'unchanged',
         });
       }
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof RecoveryBundleError &&
+        (error.code === 'BUNDLE_UNSUPPORTED_VERSION' ||
+          error.code === 'BUNDLE_INVALID_DEPLOYMENT' ||
+          error.code === 'BUNDLE_DEPLOYMENT_MISMATCH' ||
+          error.code === 'BUNDLE_IDENTITY_MISMATCH')
+      ) {
+        return makeReceipt({
+          status: 'refused-invalid',
+          reason: 'merge-validation-failed',
+          errorCode: error.code,
+          bundleDigest: verified.bundleDigest,
+          completeness: verified.completeness,
+          stagingCleaned: true,
+          requiresExplicitDiscard: false,
+          publishedAtTarget: 'unchanged',
+        });
+      }
       // Existing occupied snapshot is not a v1 bundle; caller's validated merge strategy + validator still govern below.
     }
 

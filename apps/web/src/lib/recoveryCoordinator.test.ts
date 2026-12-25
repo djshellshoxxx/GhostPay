@@ -310,7 +310,16 @@ describe('web recovery coordinator', () => {
     expect(outcome.reconstructableFromChain).toBe(true);
     expect(outcome.missingArtifacts).toContain(`reconciliation-ledger:${BASE_SEPOLIA_CHAIN_ID}`);
 
-    const rescanPlans = await coordinator.planHistoricalRescan();
+    const unverifiedPlans = await coordinator.planHistoricalRescan();
+    expect(unverifiedPlans?.find((p) => p.chainId === SEPOLIA_CHAIN_ID)).toMatchObject({
+      requiresFullChainRescan: true,
+      startBlock: 5_000_000,
+      reason: 'missing-checkpoint',
+    });
+
+    const rescanPlans = await coordinator.planHistoricalRescan({
+      verifiedCheckpoints: { [SEPOLIA_CHAIN_ID]: 5_002_500 },
+    });
     expect(rescanPlans).toEqual([
       {
         chainId: BASE_SEPOLIA_CHAIN_ID,

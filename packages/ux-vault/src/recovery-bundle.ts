@@ -638,7 +638,9 @@ export function computeReconstructionPlan(
     const cpMap = readOwnDataMap(rawCheckpoints, 'BUNDLE_MALFORMED');
     for (const [key, val] of Object.entries(cpMap)) {
       if (!/^[1-9][0-9]{0,15}$/.test(key) || !isSafeNonNegativeInt(val)) fail('BUNDLE_MALFORMED');
-      checkpointOverrides.set(Number(key), val);
+      const chainId = Number(key);
+      if (!isSafePositiveInt(chainId) || String(chainId) !== key) fail('BUNDLE_MALFORMED');
+      checkpointOverrides.set(chainId, val);
     }
   }
 
@@ -657,11 +659,11 @@ export function computeReconstructionPlan(
 
     const ledgerCheckpoint = ledger?.checkpointBlock;
     const overrideCheckpoint = checkpointOverrides.get(dep.chainId);
+    // Outer ledger.checkpointBlock is plaintext and unauthenticated; require caller-supplied verifiedCheckpoints
+    // before skipping any blocks, clamping conservatively with Math.min when both are present.
     let effectiveCheckpoint: number | null = null;
-    if (ledgerCheckpoint !== undefined && overrideCheckpoint !== undefined) {
+    if (overrideCheckpoint !== undefined && ledgerCheckpoint !== undefined) {
       effectiveCheckpoint = Math.min(ledgerCheckpoint, overrideCheckpoint);
-    } else if (ledgerCheckpoint !== undefined) {
-      effectiveCheckpoint = ledgerCheckpoint;
     } else if (overrideCheckpoint !== undefined) {
       effectiveCheckpoint = overrideCheckpoint;
     }
@@ -1103,8 +1105,14 @@ export async function verifyRecoveryBundle(
       if (invVerdict.tampered.length > 0) fail('BUNDLE_DIGEST_MISMATCH');
       if (invVerdict.blockers.includes('meta-address-mismatch')) fail('BUNDLE_IDENTITY_MISMATCH');
       if (invVerdict.blockers.includes('chain-mismatch')) fail('BUNDLE_DEPLOYMENT_MISMATCH');
+      for (const blocker of invVerdict.blockers) {
+        inventoryMissing.push(`inventory-blocker:${blocker}`);
+      }
       for (const entry of invVerdict.missing) {
         inventoryMissing.push(`inventory-entry:${entry.id}:${entry.kind}`);
+      }
+      for (const extra of invVerdict.extra) {
+        inventoryMissing.push(`inventory-extra:${extra}`);
       }
       inventoryStatus = 'authenticated';
     }

@@ -208,14 +208,20 @@ export function createStorageAtomicRestoreAdapter(
       return withOptionalLock(lockManager, () => {
         if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return Promise.resolve(false);
         storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
-        return Promise.resolve(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) === payload);
+        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== payload) {
+          throw new Error('post-write readback mismatch');
+        }
+        return Promise.resolve(true);
       });
     },
     compareAndSwap(expected: string, next: string): Promise<boolean> {
       return withOptionalLock(lockManager, () => {
         if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== expected) return Promise.resolve(false);
         storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
-        return Promise.resolve(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) === next);
+        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== next) {
+          throw new Error('post-write readback mismatch');
+        }
+        return Promise.resolve(true);
       });
     },
     readStaging(): Promise<string | undefined> {
@@ -232,7 +238,17 @@ export function createStorageAtomicRestoreAdapter(
       storage.setItem(RECOVERY_STAGING_STORAGE_KEY, marker);
       return Promise.resolve();
     },
-    clearStaging(): Promise<void> {
+    clearStaging(stagingId?: string): Promise<void> {
+      if (stagingId !== undefined) {
+        const current = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+        if (current === null) return Promise.resolve();
+        try {
+          const parsed = JSON.parse(current) as { readonly stagingId?: unknown };
+          if (parsed.stagingId !== stagingId) return Promise.resolve();
+        } catch {
+          return Promise.resolve();
+        }
+      }
       storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
       return Promise.resolve();
     },
@@ -425,12 +441,22 @@ export async function restoreFromRecoveryBundle(
 
   let keystorePassphraseVerified = false;
   let lastView: StagedRestoreView | undefined;
+  let candidateJson = bundleJson;
+
+  const wrappedMergeStrategy: StagedRestoreMergeStrategy | undefined =
+    options.mergeStrategy === undefined
+      ? undefined
+      : async (existing, incoming, verified) => {
+          const merged = await options.mergeStrategy!(existing, incoming, verified);
+          candidateJson = merged;
+          return merged;
+        };
 
   const validateRestored: StagedRestoreValidator = async (view) => {
     lastView = view;
     if (options.keystorePassphrase !== undefined) {
       keystorePassphraseVerified = await verifyKeystorePassphraseInMemory(
-        bundleJson,
+        candidateJson,
         options.keystorePassphrase,
         options.allowedChainIds,
       );
@@ -446,7 +472,7 @@ export async function restoreFromRecoveryBundle(
     storage: adapter,
     verifyOptions,
     validateRestored,
-    ...definedEntries({ mergeStrategy: options.mergeStrategy }),
+    ...definedEntries({ mergeStrategy: wrappedMergeStrategy }),
   });
 
   const summarySource = receipt.verifiedBundle ?? lastView;

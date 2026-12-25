@@ -380,9 +380,21 @@ describe('portable recovery bundle v1', () => {
     });
     expect(fromDate.document.createdAt).toBe(CREATED_AT);
 
+    const verifiedUnverifiedCp = await verifyRecoveryBundle(fx.created.json, {
+      targetOrigin: ORIGIN_A,
+      inventoryPassphrase: INV_PASS,
+    });
+    expect(verifiedUnverifiedCp.completeness).toBe('complete');
+    expect(verifiedUnverifiedCp.requiredActions).toEqual(['full-chain-rescan', 'reconcile-chain-state']);
+    expect(verifiedUnverifiedCp.reconstructionPlans.every((p) => p.requiresFullChainRescan && p.startBlock === p.deploymentBlock && p.reason === 'missing-checkpoint')).toBe(true);
+
     const verified = await verifyRecoveryBundle(fx.created.json, {
       targetOrigin: ORIGIN_A,
       inventoryPassphrase: INV_PASS,
+      verifiedCheckpoints: {
+        [BASE_SEPOLIA_CHAIN_ID]: 10_000_050,
+        [SEPOLIA_CHAIN_ID]: 5_001_500,
+      },
     });
 
     expect(verified.completeness).toBe('complete');
@@ -513,8 +525,10 @@ describe('portable recovery bundle v1', () => {
     const sepoliaPlan = verified.reconstructionPlans.find((p) => p.chainId === SEPOLIA_CHAIN_ID);
     expect(basePlan?.requiresFullChainRescan).toBe(true);
     expect(basePlan?.startBlock).toBe(10_000_000);
-    expect(sepoliaPlan?.requiresFullChainRescan).toBe(false);
-    expect(sepoliaPlan?.startBlock).toBe(5_002_000 - 64);
+    // Outer ledger.checkpointBlock is unauthenticated and must not suppress a full chain rescan on its own.
+    expect(sepoliaPlan?.requiresFullChainRescan).toBe(true);
+    expect(sepoliaPlan?.startBlock).toBe(5_000_000);
+    expect(sepoliaPlan?.reason).toBe('missing-checkpoint');
   });
 
   it('handles incomplete local records: missing payer attempt journal flags verification action', async () => {
