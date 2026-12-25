@@ -35,19 +35,19 @@ function setupPair(chainId: number, primaryTip: bigint, secondaryTip: bigint, fi
 
 describe('CanonicalSourceChecks secondary-RPC lag decoupling (C3)', () => {
   it('flags a stalled secondary on a high-finality L2 (Base Sepolia, finalityDepth 10_000) well below finalityDepth', async () => {
-    const baseSepolia = 84532; // blockTimeMs = 2000 -> 3 min = 90 blocks
-    const ok = setupPair(baseSepolia, 50_000n, 49_910n, 10_000);
+    const baseSepolia = 84532; // blockTimeMs = 200 -> 3 min = 900 blocks
+    const ok = setupPair(baseSepolia, 50_000n, 49_100n, 10_000);
     await ok.checks.ensureAgreement(baseSepolia);
-    expect(ok.primary.getBlock).toHaveBeenCalledWith(39_911n);
+    expect(ok.primary.getBlock).toHaveBeenCalledWith(39_101n);
     expect(ok.events).toEqual([]);
 
-    const stalled = setupPair(baseSepolia, 50_000n, 49_909n, 10_000);
+    const stalled = setupPair(baseSepolia, 50_000n, 49_099n, 10_000);
     await expect(stalled.checks.ensureAgreement(baseSepolia)).rejects.toMatchObject({ code: 'rpc_unavailable', status: 503 });
     expect(stalled.events).toEqual([]);
     expect(stalled.primary.getBlock).not.toHaveBeenCalled();
 
     // Also catches symmetric lag when primary falls behind secondary.
-    const primaryStalled = setupPair(baseSepolia, 49_500n, 50_000n, 10_000);
+    const primaryStalled = setupPair(baseSepolia, 48_500n, 50_000n, 10_000);
     await expect(primaryStalled.checks.ensureAgreement(baseSepolia)).rejects.toMatchObject({ code: 'rpc_unavailable', status: 503 });
     expect(primaryStalled.primary.getBlock).not.toHaveBeenCalled();
   });

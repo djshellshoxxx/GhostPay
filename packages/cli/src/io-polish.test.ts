@@ -71,7 +71,7 @@ describe('SECRET_STDIN_TERMINAL says only what is true for the source that raise
     expect(await run(['scan', 'inspect', '--in', 'scan.json', '--json'], io)).toBe(0);
     expect(stdoutJson(io)).toMatchObject({ ok: true, complete: false });
     io.out.length = 0;
-    state.head = '0xc8';
+    state.head = '0x12c';
     const next = RUN_ARGS.map(v => v === 'scan.json' ? 'next.json' : v);
     expect(await run(['scan', 'run', ...next, '--resume', 'scan.json', '--json'], io)).toBe(0);
     // The environment form named for options that have one (--rpc-env).
