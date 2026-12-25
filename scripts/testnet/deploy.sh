@@ -6,8 +6,9 @@
 #              | polygon-amoy (80002) | hoodi (560048)
 #   simulate : (default) forge script WITHOUT --broadcast against RPC_URL. Sends nothing, needs no key.
 #   rehearse : full dry run on a throw-away LOCAL anvil that reports the target chain id (no fork, no network):
-#              etches the reference announcer at the canonical address, runs the real Deploy.s.sol with the public
-#              anvil dev key, builds + validates a manifest into a temp dir, then discards everything.
+#              etches the locally compiled reference announcer (or REHEARSE_ANNOUNCER_RUNTIME_HEX if supplied) at the
+#              canonical address, runs the real Deploy.s.sol with the public anvil dev key, builds + validates a
+#              manifest into a temp dir, then discards everything.
 #   broadcast: REAL deployment. Refuses unless CONFIRM_BROADCAST=1 AND a signer is supplied by the human.
 #
 # Env:
@@ -17,7 +18,12 @@
 #   PRIVATE_KEY        broadcast signer alternative, supplied by the human (visible in `ps` while forge runs: prefer keystore)
 #   DEPLOYER_ADDRESS   simulate: REQUIRED public address of your funded testnet deployer (forge needs a funded sender to estimate gas)
 #   CONFIRM_BROADCAST  must be exactly 1 for broadcast
+#   GAS_MULTIPLIER     optional integer percentage in 100..1000 forwarded to `forge script` as `--gas-estimate-multiplier`
+#                      (unset uses forge's default; e.g. 800 on Ethereum Sepolia when broadcast needs extra gas headroom)
+#   REHEARSE_ANNOUNCER_RUNTIME_HEX : optional non-empty 0x runtime bytecode hex etched in `rehearse` instead of the
+#                      locally compiled ERC5564Announcer.json artifact (preserves EXPECTED_ANNOUNCER_CODEHASH when set)
 #   ANNOUNCER / ALLOW_CUSTOM_ANNOUNCER / EXPECTED_ANNOUNCER_CODEHASH : see packages/contracts/script/Deploy.s.sol
+#                      (never bypassed in simulate or broadcast)
 # No key, address or RPC URL is stored by this script. Exit codes: 0 ok, 1 failed check, 2 usage.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -41,14 +47,38 @@ case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$mode
 
 die() { echo "REFUSED: $*" >&2; exit 1; }
 [[ "${FEE_RECIPIENT:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "FEE_RECIPIENT must be set to a 0x address"
+gas_args=()
+if [[ -n "${GAS_MULTIPLIER:-}" ]]; then
+  [[ "$GAS_MULTIPLIER" =~ ^[1-9][0-9]{2,3}$ ]] || die "GAS_MULTIPLIER must be an integer percentage in 100..1000"
+  if (( 10#$GAS_MULTIPLIER < 100 || 10#$GAS_MULTIPLIER > 1000 )); then
+    die "GAS_MULTIPLIER must be an integer percentage in 100..1000"
+  fi
+  gas_args=(--gas-estimate-multiplier "$GAS_MULTIPLIER")
+fi
 command -v forge >/dev/null || die "forge not on PATH"
+command -v cast >/dev/null || die "cast not on PATH"
 BROADCAST_DIR="$CONTRACTS/broadcast/Deploy.s.sol/$chain_id"
 
 # ---------------------------------------------------------------- rehearse (local anvil, no network)
 if [[ "$mode" == rehearse ]]; then
   command -v anvil >/dev/null || die "anvil not on PATH"
   [[ ! -e "$BROADCAST_DIR/run-latest.json" ]] || die "$BROADCAST_DIR/run-latest.json exists (a real deployment record?); move it away before a rehearsal"
+  rehearse_env_cmd=()
+  if [[ -n "${REHEARSE_ANNOUNCER_RUNTIME_HEX:-}" ]]; then
+    [[ "$REHEARSE_ANNOUNCER_RUNTIME_HEX" =~ ^0x([0-9a-fA-F]{2})+$ ]] || die "REHEARSE_ANNOUNCER_RUNTIME_HEX must be non-empty even-length 0x hex bytecode"
+    runtime="$REHEARSE_ANNOUNCER_RUNTIME_HEX"
+  else
+    announcer_artifact="$CONTRACTS/out/ERC5564Announcer.sol/ERC5564Announcer.json"
+    [[ -f "$announcer_artifact" ]] || die "missing forge artifact; run 'forge build' in packages/contracts"
+    runtime="$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(j.deployedBytecode?.object ?? "")' "$announcer_artifact")"
+    [[ -n "$runtime" ]] || die "missing forge artifact; run 'forge build' in packages/contracts"
+    if [[ -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" ]]; then
+      echo "WARN: rehearse etches locally compiled reference ERC5564Announcer bytecode; ignoring EXPECTED_ANNOUNCER_CODEHASH (set REHEARSE_ANNOUNCER_RUNTIME_HEX to rehearse with pinned canonical bytecode)" >&2
+      rehearse_env_cmd=(env -u EXPECTED_ANNOUNCER_CODEHASH)
+    fi
+  fi
   port="${REHEARSE_PORT:-18546}"
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) || die "REHEARSE_PORT must be a valid TCP port (1..65535)"
   tmp="$(mktemp -d)"
   anvil --host 127.0.0.1 --port "$port" --chain-id "$chain_id" --silent >"$tmp/anvil.log" 2>&1 &
   apid=$!
@@ -57,11 +87,9 @@ if [[ "$mode" == rehearse ]]; then
   local_rpc="http://127.0.0.1:$port"
   for _ in $(seq 1 50); do cast chain-id --rpc-url "$local_rpc" >/dev/null 2>&1 && break; sleep 0.2; done
   [[ "$(cast chain-id --rpc-url "$local_rpc")" == "$chain_id" ]] || die "local anvil did not come up with chain id $chain_id"
-  runtime="$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(j.deployedBytecode.object)' "$CONTRACTS/out/ERC5564Announcer.sol/ERC5564Announcer.json")"
-  [[ -n "$runtime" ]] || die "missing forge artifact; run 'forge build' in packages/contracts"
   cast rpc anvil_setCode "$CANONICAL_ANNOUNCER" "$runtime" --rpc-url "$local_rpc" >/dev/null
   # Same flags a real run uses, only the signer (public dev key) and RPC differ.
-  (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$local_rpc" --broadcast --slow --private-key "$DEV_KEY")
+  (cd "$CONTRACTS" && ${rehearse_env_cmd[@]+"${rehearse_env_cmd[@]}"} forge script script/Deploy.s.sol --rpc-url "$local_rpc" --broadcast --slow --private-key "$DEV_KEY" ${gas_args[@]+"${gas_args[@]}"})
   out="$tmp/$chain_id.json"
   node "$ROOT/scripts/testnet/make-manifest.mjs" --rpc "$local_rpc" --broadcast "$BROADCAST_DIR/run-latest.json" --out "$out"
   ROUTER="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).router)' "$out")"
@@ -80,7 +108,7 @@ SENDER="${DEPLOYER_ADDRESS:-}" FEE_RECIPIENT="$FEE_RECIPIENT" RPC_URL="$RPC_URL"
 
 if [[ "$mode" == simulate ]]; then
   [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "simulate needs DEPLOYER_ADDRESS (public address of the funded deployer)"
-  (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER_ADDRESS")
+  (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER_ADDRESS" ${gas_args[@]+"${gas_args[@]}"})
   echo "SIMULATION ONLY: nothing was broadcast."
   exit 0
 fi
@@ -92,12 +120,13 @@ if [[ -n "${KEYSTORE_ACCOUNT:-}" && -n "${PRIVATE_KEY:-}" ]]; then die "set only
 if [[ -n "${KEYSTORE_ACCOUNT:-}" ]]; then signer_args=(--account "$KEYSTORE_ACCOUNT")
 elif [[ -n "${PRIVATE_KEY:-}" ]]; then
   [[ "$PRIVATE_KEY" =~ ^(0x)?[0-9a-fA-F]{64}$ ]] || die "PRIVATE_KEY is not a 32-byte hex key"
-  [[ "$PRIVATE_KEY" != "$DEV_KEY" ]] || die "refusing the public anvil dev key on a public network"
+  pk_norm="$(printf '%s' "${PRIVATE_KEY#0x}" | tr '[:upper:]' '[:lower:]')"
+  [[ "$pk_norm" != "${DEV_KEY#0x}" ]] || die "refusing the public anvil dev key on a public network"
   signer_args=(--private-key "$PRIVATE_KEY")
 else die "no signer: set KEYSTORE_ACCOUNT (preferred) or PRIVATE_KEY"; fi
 [[ ! -e "$BROADCAST_DIR/run-latest.json" ]] || die "$BROADCAST_DIR/run-latest.json already exists (earlier deployment). Archive it or use --resume manually"
 
-(cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow "${signer_args[@]}")
+(cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast --slow "${signer_args[@]}" ${gas_args[@]+"${gas_args[@]}"})
 
 manifest_args=(--rpc "$RPC_URL" --broadcast "$BROADCAST_DIR/run-latest.json" --out "$ROOT/deployments/$chain_id.json")
 node "$ROOT/scripts/testnet/make-manifest.mjs" "${manifest_args[@]}"

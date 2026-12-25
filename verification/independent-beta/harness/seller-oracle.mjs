@@ -1,7 +1,18 @@
 // W5 independent payment-state verifier: seller-side oracle SI1–SI8 (milestone 2; see ../SAFETY_MODEL.md).
 // Original work. Inputs: harness-owned payment/action records, synthetic chain truth, and the seller's rendered text.
 
-const FINALITY = 100; // finalityDepth for 84532 (SA1: configuration, used as the app's own rule)
+import { findChain } from '@ghostpay/chain-adapters';
+
+export const DEFAULT_CHAIN_ID = 84532;
+
+export function chainFinalityDepth(chainId = DEFAULT_CHAIN_ID) {
+  const depth = findChain(chainId)?.finalityDepth;
+  if (!Number.isInteger(depth) || depth < 1) {
+    throw new Error(`unknown or invalid finalityDepth for chain ${String(chainId)}`);
+  }
+  return depth;
+}
+
 export const CARD_STATES = [
   { cls: 'linked', re: /Linked to a verified observation\.|Verified late payment accepted by seller\.|Linked total equals the expected net amount/ },
   { cls: 'acceptedLate', re: /Verified late payment accepted by seller\./ },
@@ -18,9 +29,14 @@ export const cardClasses = (text) => CARD_STATES.filter((s) => s.re.test(text)).
 const PAYMENT_STATES = ['linked', 'pending', 'lateVerified', 'onTimePending', 'invalidated', 'possible', 'unverified', 'above', 'multiple'];
 
 export class SellerOracle {
-  constructor(world, intents) {
+  constructor(world, intents, opts = {}) {
     this.w = world;
     this.intents = intents; // { X: { units }, C: { units } }
+    const depth = opts.finalityDepth ?? chainFinalityDepth(opts.chainId ?? DEFAULT_CHAIN_ID);
+    if (!Number.isInteger(depth) || depth < 1) {
+      throw new RangeError(`invalid finalityDepth: ${String(depth)}`);
+    }
+    this.finalityDepth = depth;
     this.violations = [];
     this.ambiguities = [];
     this.notes = [];
@@ -74,7 +90,7 @@ export class SellerOracle {
         // Lateness is judged from the harness's own expiry window (audit finding 17); inside the window it is unclear.
         const expiresAt = exp === undefined ? shownExpiry : exp.to;
         const pays = this.canonicalPayments(intent, scanHead);
-        const final = pays.filter((p) => p.depth >= FINALITY);
+        const final = pays.filter((p) => p.depth >= this.finalityDepth);
         const detail = { tab, intent, card: card.text.slice(0, 300), payments: pays.map((p) => ({ hash: p.hash, kind: p.kind, block: p.truth.block, depth: p.depth, ts: p.truth.timestamp })), scanHead };
         // SI11 (LATE-LM1, #716): an invoice whose linked payment is quarantined (unverified) stays reserved: no exact
         // proposal for it may be offered for another payment.

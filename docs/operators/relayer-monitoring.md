@@ -25,7 +25,10 @@ Alert deliveries deduplicate by event and chain for 15 minutes. Each attempt has
 | `price_stale` | Configured native/USD feed timestamp exceeds its allowed lifetime | Check feed status and configured maximum age. Feed mode never falls back to fixed pricing. |
 
 The last two signals require explicit source configuration: a distinct `secondaryRpcUrl`/`secondaryRpcUrlEnv`, or
-`nativeUsdFeed: { "maxAgeSeconds": 300 }` instead of `nativeUsdPrice`. No new endpoint or feed is selected by default.
+`nativeUsdFeed: { "maxAgeSeconds": 1500 }` instead of `nativeUsdPrice`. Size `maxAgeSeconds` to `heartbeat + 300`
+(`3900` for Ethereum Sepolia's 1-hour ETH/USD heartbeat; `1500` for Base Sepolia's 20-minute ETH/USD heartbeat); a
+shorter cap such as `300` routinely triggers `price_stale` on healthy feeds (~90% of the time on Ethereum Sepolia and
+~38% on Base Sepolia). No new endpoint or feed is selected by default.
 The feed address comes from the existing chain-adapters native/USD registry, with runtime round/decimal checks;
 missing registry data refuses startup. Distinct URLs do not prove provider independence. The RPC check covers a
 common finalized header's number/hash/parent/timestamp, not every contract-state answer. An unavailable source or

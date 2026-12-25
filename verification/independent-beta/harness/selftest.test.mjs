@@ -659,7 +659,9 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as pjoin } from 'node:path';
 
-function finalPay(w, intent, depth = 100) {
+const TEST_FINALITY = 12;
+
+function finalPay(w, intent, depth = TEST_FINALITY) {
   const h = '0x' + (intent === 'X' ? 'a7' : 'c7').repeat(32);
   w.chain.submit(h, { from: '0x' + '77'.repeat(20), to: '0x' + '11'.repeat(20), value: '0x1', data: '0x' });
   w.chain.mine([h]);
@@ -668,15 +670,61 @@ function finalPay(w, intent, depth = 100) {
   w.lastFinishedScan = { head: w.chain.head, chainLogLen: w.chain.log.length };
   return h;
 }
-const sellerOracle = (w) => new SellerOracle(w, { X: { units: UNITS_X }, C: { units: '299250000000000000' } });
+const sellerOracle = (w, opts = { finalityDepth: TEST_FINALITY }) => new SellerOracle(w, { X: { units: UNITS_X }, C: { units: '299250000000000000' } }, opts);
 const cCard = (state) => ({ text: `Invoice 0x${'cd'.repeat(32)} 299250000000000000 base units of native; valid until 2099-01-01T00:00:00.000Z. ${state}`, digest: '0x' + 'cd'.repeat(32), units: '299250000000000000', validUntil: '2099-01-01T00:00:00.000Z' });
 
 test('audit 3/SI1: a link on non-final evidence is a violation on ANY step while the chain is unchanged since the last scan', () => {
   const w = sellerWorld();
-  finalPay(w, 'X', 20); // only 20 blocks deep
+  finalPay(w, 'X', TEST_FINALITY - 1); // 1 block short of configured finality
   const o = sellerOracle(w);
   o.check(1, { op: 'confirm', tab: 'S1' }, { S1: sellerObs('Verified on-time transfer — invoice link pending.') }, { S1: sellerObs('Linked to a verified observation.') }, { clicked: 'clicked' });
   assert.ok(o.violations.some((v) => v.inv === 'SI1'), 'premature link after confirm must be scored');
+});
+
+test('finality depth: SellerOracle and seller scenarios derive default depth from @ghostpay/chain-adapters and honor overrides', async () => {
+  const { findChain } = await import('@ghostpay/chain-adapters');
+  const { SELLER_CONTROLS, SELLER_NAMED, buildSellerControls, buildSellerNamed, sellerGenerated } = await import('./seller-scenarios.mjs');
+  const baseSepoliaDepth = findChain(84532)?.finalityDepth;
+  const sepoliaDepth = findChain(11155111)?.finalityDepth;
+  assert.ok(Number.isInteger(baseSepoliaDepth) && baseSepoliaDepth > 0);
+  assert.ok(Number.isInteger(sepoliaDepth) && sepoliaDepth > 0);
+
+  const defaultOracle = new SellerOracle(sellerWorld(), { X: { units: UNITS_X }, C: { units: '1' } });
+  assert.equal(defaultOracle.finalityDepth, baseSepoliaDepth);
+
+  const sepoliaOracle = new SellerOracle(sellerWorld(), { X: { units: UNITS_X }, C: { units: '1' } }, { chainId: 11155111 });
+  assert.equal(sepoliaOracle.finalityDepth, sepoliaDepth);
+
+  assert.throws(() => new SellerOracle(sellerWorld(), { X: { units: UNITS_X }, C: { units: '1' } }, { finalityDepth: 0 }), RangeError);
+  assert.throws(() => new SellerOracle(sellerWorld(), { X: { units: UNITS_X }, C: { units: '1' } }, { chainId: 999999999 }), Error);
+
+  // Exact boundary check with fast custom depth
+  const wPass = sellerWorld();
+  finalPay(wPass, 'X', 7);
+  const oPass = sellerOracle(wPass, { finalityDepth: 7 });
+  oPass.check(1, { op: 'confirm', tab: 'S1' }, {}, { S1: sellerObs('Linked to a verified observation.') }, { clicked: 'clicked' });
+  assert.equal(oPass.violations.filter((v) => v.inv === 'SI1').length, 0);
+
+  const wFail = sellerWorld();
+  finalPay(wFail, 'X', 6);
+  const oFail = sellerOracle(wFail, { finalityDepth: 7 });
+  oFail.check(1, { op: 'confirm', tab: 'S1' }, {}, { S1: sellerObs('Linked to a verified observation.') }, { clicked: 'clicked' });
+  assert.equal(oFail.violations.filter((v) => v.inv === 'SI1').length, 1);
+
+  // Scenarios read default depth from chain-adapters and scale cleanly for overrides (e.g. 10,000 blocks)
+  const m1 = SELLER_NAMED.find((s) => s.name === 'M1-pending-then-final-confirm');
+  assert.equal(m1?.steps.find((st) => st.op === 'advance')?.n, baseSepoliaDepth);
+  const p2 = SELLER_CONTROLS.find((s) => s.name === 'P2-control-stale-rpc-hides-reorg');
+  assert.equal(p2?.steps.find((st) => st.op === 'reorg')?.depth, baseSepoliaDepth + 3);
+
+  const scaledNamed = buildSellerNamed(10_000);
+  const scaledM3 = scaledNamed.find((s) => s.name === 'M3-reorg-after-link');
+  assert.equal(scaledM3?.steps.find((st) => st.op === 'advance')?.n, 10_000);
+  assert.equal(scaledM3?.steps.find((st) => st.op === 'reorg')?.depth, 10_003);
+  const scaledControls = buildSellerControls(10_000);
+  assert.equal(scaledControls[0]?.steps.find((st) => st.op === 'advance')?.n, 10_000);
+  const scaledGen = sellerGenerated(1, { finalityDepth: 10_000 });
+  assert.ok(scaledGen.steps.some((st) => st.op === 'advance' && st.n === 10_000));
 });
 
 test('SI2: a link with no seller decision at all is a violation; one after an ineffective attempt is SA10', () => {
