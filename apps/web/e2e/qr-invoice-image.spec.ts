@@ -15,7 +15,9 @@ test('reads the QR rendered by Create invoice and rejects damaged images and uns
       await route.abort();
       return;
     }
-    await route.fulfill({ response: await route.fetch({ url: ORIGIN + url.pathname + url.search }) });
+    const headers = { ...route.request().headers() };
+    delete headers['host'];
+    await route.fulfill({ response: await route.fetch({ url: ORIGIN + url.pathname + url.search, headers }) });
   });
   await page.addInitScript(() => { Object.defineProperty(window, 'BarcodeDetector', { value: undefined }); });
   await page.goto(appOrigin);

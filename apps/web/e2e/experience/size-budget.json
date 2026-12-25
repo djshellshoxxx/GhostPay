@@ -1,0 +1,11 @@
+{
+  "index.js": 530000,
+  "ar.js": 103700,
+  "es.js": 96000,
+  "ja.js": 102700,
+  "jsqr-1.4.0.js": 48000,
+  "scanner.worker.js": 22700,
+  "style.css": 5200,
+  "pngFrame.js": 1200,
+  "*": 4096
+}
