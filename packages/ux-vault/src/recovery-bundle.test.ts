@@ -1207,5 +1207,70 @@ describe('portable recovery bundle v1', () => {
     expect(
       await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(dupJournals), { inventoryPassphrase: INV_PASS })),
     ).toBe('BUNDLE_ARTIFACT_INVALID');
+
+    // Extra supplied artifact not listed in backup inventory surfaces `inventory-extra:<filename>` (never `[object Object]`)
+    const withExtraArtifact = createRecoveryBundle({
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: [fx.deployments[0]!],
+      keystore: { filename: 'ghostpay-keystore.json', payload: fx.keystorePayload },
+      backupInventory: { filename: 'ghostpay-backup-inventory.json', payload: fx.noJournalInventoryPayload },
+      reconciliationLedgers: [
+        {
+          filename: 'ghostpay-reconciliation-11155111.json',
+          chainId: SEPOLIA_CHAIN_ID,
+          payload: fx.sepoliaLedgerPayload,
+        },
+      ],
+      payerAttemptJournals: [{ filename: 'ghostpay-wallet-attempts.txt', payload: fx.attemptJournalPayload }],
+    });
+    const verifiedExtra = await verifyRecoveryBundle(withExtraArtifact.json, { inventoryPassphrase: INV_PASS });
+    expect(verifiedExtra.completeness).toBe('partial-recoverable');
+    expect(verifiedExtra.missingArtifacts).toContain('inventory-extra:ghostpay-wallet-attempts.txt');
+
+    // Backup inventory missing a key-backup entry surfaces `inventory-blocker:missing-key-backup`
+    const noKeyInvPayload = await sealFastInventory(
+      createBackupInventory({
+        sessionProfile: 'standard',
+        createdAt: CREATED_AT,
+        entries: [
+          buildInventoryEntry({
+            id: '002-ledger-sepolia',
+            kind: 'reconciliation-vault-v1',
+            filename: 'ghostpay-reconciliation-11155111.json',
+            bytes: utf8ToBytes(fx.sepoliaLedgerPayload),
+            chainId: SEPOLIA_CHAIN_ID,
+            required: true,
+          }),
+        ],
+      }),
+    );
+    const withNoKeyInv = createRecoveryBundle({
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: [fx.deployments[0]!],
+      keystore: { filename: 'ghostpay-keystore.json', payload: fx.keystorePayload },
+      backupInventory: { filename: 'ghostpay-backup-inventory.json', payload: noKeyInvPayload },
+      reconciliationLedgers: [
+        {
+          filename: 'ghostpay-reconciliation-11155111.json',
+          chainId: SEPOLIA_CHAIN_ID,
+          payload: fx.sepoliaLedgerPayload,
+        },
+      ],
+    });
+    const verifiedNoKeyInv = await verifyRecoveryBundle(withNoKeyInv.json, { inventoryPassphrase: INV_PASS });
+    expect(verifiedNoKeyInv.completeness).toBe('partial-recoverable');
+    expect(verifiedNoKeyInv.missingArtifacts).toContain('inventory-blocker:missing-key-backup');
+    expect(verifiedNoKeyInv.missingArtifacts).toContain('inventory-extra:ghostpay-keystore.json');
+
+    // Non-safe-integer chainId key in verifiedCheckpoints fails closed with BUNDLE_MALFORMED
+    expect(
+      await errorCodeOf(() =>
+        verifyRecoveryBundle(fx.created.json, {
+          verifiedCheckpoints: Object.fromEntries([['9007199254740993', 5_001_500]]),
+        }),
+      ),
+    ).toBe('BUNDLE_MALFORMED');
   });
 });

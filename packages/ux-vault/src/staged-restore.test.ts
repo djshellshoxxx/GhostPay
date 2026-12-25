@@ -865,5 +865,38 @@ describe('atomic staged restore engine', () => {
     expect(legacyMerged.status).toBe('published');
     expect(legacyMerged.mergedWithExisting).toBe(true);
     expect(legacyOccupied.snapshot).toBe(fx.singleChainBundle.json);
+
+    // Getter-TOCTOU on storage methods: each method property is read once at admission, and throwing getters fail closed
+    const backing = createMemoryRestoreStorage();
+    let readSnapshotGetterCalls = 0;
+    const toctouStorage: AtomicRestoreStorage = {
+      get readSnapshot() {
+        readSnapshotGetterCalls++;
+        if (readSnapshotGetterCalls > 1) return () => Promise.resolve('forged-on-second-read');
+        return () => backing.readSnapshot();
+      },
+      compareAndSwapEmpty: (payload) => backing.compareAndSwapEmpty(payload),
+      writeStaging: (id, payload) => backing.writeStaging(id, payload),
+      clearStaging: (id) => backing.clearStaging(id),
+      verifyEmpty: () => backing.verifyEmpty(),
+    };
+    const snapshotted = await stageAndPublishRestore(fx.singleChainBundle.json, {
+      storage: toctouStorage,
+      validateRestored: () => true,
+    });
+    expect(snapshotted.status).toBe('published');
+    expect(readSnapshotGetterCalls).toBe(1);
+
+    const throwingStorageGetter = {
+      get readSnapshot(): never {
+        throw new Error('storage getter boom');
+      },
+    };
+    const badGetterStorage = await stageAndPublishRestore(fx.singleChainBundle.json, {
+      storage: throwingStorageGetter as unknown as AtomicRestoreStorage,
+      validateRestored: () => true,
+    });
+    expect(badGetterStorage.status).toBe('refused-invalid');
+    expect(badGetterStorage.reason).toBe('invalid-options');
   });
 });

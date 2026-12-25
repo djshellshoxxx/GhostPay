@@ -191,38 +191,27 @@ function withOptionalLock<T>(
   return lockManager === undefined ? action() : lockManager.request(RECOVERY_RESTORE_LOCK_NAME, action);
 }
 
-/**
- * Creates an `AtomicRestoreStorage` adapter backed by Web `Storage`.
- * Persists ONLY encrypted recovery bundle envelopes and digest-only staging markers (never plaintext secrets).
- */
-export function createStorageAtomicRestoreAdapter(
-  storage: RecoveryWebStorage,
-  lockManager?: RecoveryLockManager,
-): AtomicRestoreStorage {
+function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage): AtomicRestoreStorage {
   return {
     readSnapshot(): Promise<string | undefined> {
       const value = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
       return Promise.resolve(value === null ? undefined : value);
     },
     compareAndSwapEmpty(payload: string): Promise<boolean> {
-      return withOptionalLock(lockManager, () => {
-        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return Promise.resolve(false);
-        storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
-        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== payload) {
-          throw new Error('post-write readback mismatch');
-        }
-        return Promise.resolve(true);
-      });
+      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return Promise.resolve(false);
+      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
+      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== payload) {
+        throw new Error('post-write readback mismatch');
+      }
+      return Promise.resolve(true);
     },
     compareAndSwap(expected: string, next: string): Promise<boolean> {
-      return withOptionalLock(lockManager, () => {
-        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== expected) return Promise.resolve(false);
-        storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
-        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== next) {
-          throw new Error('post-write readback mismatch');
-        }
-        return Promise.resolve(true);
-      });
+      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== expected) return Promise.resolve(false);
+      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
+      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== next) {
+        throw new Error('post-write readback mismatch');
+      }
+      return Promise.resolve(true);
     },
     readStaging(): Promise<string | undefined> {
       const value = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
@@ -255,6 +244,31 @@ export function createStorageAtomicRestoreAdapter(
     verifyEmpty(): Promise<boolean> {
       return Promise.resolve(storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null);
     },
+  };
+}
+
+/**
+ * Creates an `AtomicRestoreStorage` adapter backed by Web `Storage`.
+ * Persists ONLY encrypted recovery bundle envelopes and digest-only staging markers (never plaintext secrets).
+ */
+export function createStorageAtomicRestoreAdapter(
+  storage: RecoveryWebStorage,
+  lockManager?: RecoveryLockManager,
+): AtomicRestoreStorage {
+  const unlocked = createUnlockedStorageAtomicRestoreAdapter(storage);
+  if (lockManager === undefined) return unlocked;
+  return {
+    readSnapshot: () => unlocked.readSnapshot(),
+    compareAndSwapEmpty: (payload: string) =>
+      withOptionalLock(lockManager, () => unlocked.compareAndSwapEmpty(payload)),
+    compareAndSwap: (expected: string, next: string) =>
+      withOptionalLock(lockManager, () => unlocked.compareAndSwap!(expected, next)),
+    readStaging: () => unlocked.readStaging!(),
+    writeStaging: (stagingId: string, payload: string) =>
+      withOptionalLock(lockManager, () => unlocked.writeStaging(stagingId, payload)),
+    clearStaging: (stagingId?: string) =>
+      withOptionalLock(lockManager, () => unlocked.clearStaging(stagingId)),
+    verifyEmpty: () => unlocked.verifyEmpty(),
   };
 }
 
@@ -305,8 +319,19 @@ export async function inspectRecoveryStorageState(
   options: InspectRecoveryStorageOptions = {},
 ): Promise<RecoveryStorageState> {
   const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
-  const stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
-  const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+  let stagingMarker: string | null;
+  let snapshot: string | null;
+  try {
+    stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+    snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+  } catch {
+    return Object.freeze({
+      state: 'corrupt-snapshot',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: true,
+    });
+  }
 
   if (stagingMarker !== null) {
     return Object.freeze({
@@ -359,13 +384,18 @@ export async function inspectRecoveryStorageState(
 }
 
 /** Explicitly clears an interrupted staging marker without touching any published snapshot. */
-export function discardInterruptedStaging(storage: RecoveryWebStorage): Promise<{ readonly cleared: boolean }> {
-  try {
-    storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
-    return Promise.resolve(Object.freeze({ cleared: storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null }));
-  } catch {
-    return Promise.resolve(Object.freeze({ cleared: false }));
-  }
+export function discardInterruptedStaging(
+  storage: RecoveryWebStorage,
+  lockManager?: RecoveryLockManager,
+): Promise<{ readonly cleared: boolean }> {
+  return withOptionalLock(lockManager, () => {
+    try {
+      storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
+      return Promise.resolve(Object.freeze({ cleared: storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null }));
+    } catch {
+      return Promise.resolve(Object.freeze({ cleared: false }));
+    }
+  }).catch(() => Object.freeze({ cleared: false }));
 }
 
 /** Computes historical payment rescan plans from the currently published snapshot in storage. */
@@ -373,9 +403,9 @@ export async function planHistoricalRescanFromStorage(
   storage: RecoveryWebStorage,
   options: HistoricalRescanOptions = {},
 ): Promise<readonly ChainReconstructionPlan[] | undefined> {
-  const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
-  if (snapshot === null) return undefined;
   try {
+    const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+    if (snapshot === null) return undefined;
     const verified = await verifyRecoveryBundle(
       snapshot,
       definedEntries({
@@ -425,7 +455,9 @@ export async function restoreFromRecoveryBundle(
   options: RestoreFromBundleOptions,
 ): Promise<RecoveryRestoreOutcome> {
   const targetOrigin = resolveCurrentOrigin(options.targetOrigin);
-  const adapter = createStorageAtomicRestoreAdapter(options.storage, options.lockManager);
+  // Hold the restore lock across the full staged-restore critical section (not per-operation),
+  // using an unlocked internal adapter so non-reentrant Web Locks cannot deadlock.
+  const adapter = createUnlockedStorageAtomicRestoreAdapter(options.storage);
 
   const verifyOptions: VerifyRecoveryBundleOptions = {
     targetOrigin,
@@ -468,12 +500,14 @@ export async function restoreFromRecoveryBundle(
     return true;
   };
 
-  const receipt = await stageAndPublishRestore(bundleJson, {
-    storage: adapter,
-    verifyOptions,
-    validateRestored,
-    ...definedEntries({ mergeStrategy: wrappedMergeStrategy }),
-  });
+  const receipt = await withOptionalLock(options.lockManager, () =>
+    stageAndPublishRestore(bundleJson, {
+      storage: adapter,
+      verifyOptions,
+      validateRestored,
+      ...definedEntries({ mergeStrategy: wrappedMergeStrategy }),
+    }),
+  );
 
   const summarySource = receipt.verifiedBundle ?? lastView;
   return Object.freeze({
@@ -552,7 +586,7 @@ export function createRecoveryCoordinator(config: {
       );
     },
     discardInterruptedStaging() {
-      return discardInterruptedStaging(config.storage);
+      return discardInterruptedStaging(config.storage, config.lockManager);
     },
   });
 }
