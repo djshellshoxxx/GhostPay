@@ -156,6 +156,9 @@ Encrypted backup:
 - Import is a preview then activate (`previewImport`, `activateImport`). Activation decrypts the backup again against
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
+- An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
+  has no link of its own, states the same transfer, neither copy is invalidated and no other payment here holds that
+  invoice. The order of restoring and scanning therefore does not change which invoice a payment belongs to.
 - The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
   does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
   each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit
