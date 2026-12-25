@@ -10,6 +10,12 @@ Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c
 Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
 Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
 
+## Payer proof download recovery (2026-12-25)
+
+Worker: Codex Session C, payment. Branch `feature/complete-payment-proof-download`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: new `apps/web/src/components/ProofDownload.tsx`, only the payer proof download button and imports of `PaymentRequestQr.tsx`, `PaymentRequestQr.test.tsx`, this claim. No edits to the Tor W1 textarea, Pay view or seller receipt panel (#1156).
+Acceptance: blocked proof downloads report a fixed action without exposing identifiers. Keep the existing copy and QR alternatives and retry the same local file. Clear stale errors on successful retry or a changed proof. Run focused tests, web typecheck, lint and build.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
