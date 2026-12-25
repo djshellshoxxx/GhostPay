@@ -49,7 +49,8 @@ Until then a new family should follow the Bitcoin pattern. Steps:
    copying `package.json`, `tsconfig.json` (extends `tsconfig.base.json`), `tsconfig.build.json`, `vitest.config.ts` (thresholds
    95/90/95/95) from a sibling. Workspaces glob `packages/*`, so run `npm install --package-lock-only` to update the lockfile and
    pin every dependency to an exact version. Add a `THIRD_PARTY.md` entry for each runtime dependency
-   (`node docs/tools/third-party-table.mjs --write`). Add the package to `build:libs` only if other workspaces import it.
+   (`node docs/tools/third-party-table.mjs --write`). `npm run build:libs` discovers packages with a `build` script
+   automatically. Declare workspace dependencies in the manifest to set build order.
 3. **Types, errors, secrets**: one error class with a stable code union and fixed messages; use a redacting `SecretScalar` (copy
    the pattern, do not share brands across packages without converting at the boundary); `zeroize` after use; CSPRNG with
    rejection sampling and an injectable `rng`.

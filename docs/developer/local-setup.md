@@ -24,19 +24,25 @@ and forge-std are vendored in `packages/contracts/lib/` (no git submodules, no `
 
 ```bash
 git clone <repo> ghostpay && cd ghostpay
-npm ci --ignore-scripts      # exactly what package-lock.json says; install scripts are never run
-npm run build:libs           # REQUIRED before typecheck / test / app build
-npm run typecheck
-npm run lint
-npm test                     # every workspace: vitest + v8 coverage thresholds
+npm ci --ignore-scripts      # use the lockfile and skip install scripts
 ```
 
-Why `build:libs`: workspaces resolve each other through `dist/` (`main`/`types` point there). `build:libs` runs
-`npm run build -w @ghostpay/core-crypto -w @ghostpay/invoice-schema && npm run build -w @ghostpay/chain-adapters`.
-Without it you get `Cannot find module '@ghostpay/core-crypto'` or missing `.d.ts` errors. The build is `tsc -p
-tsconfig.build.json`. It does **not** build `policy-scheme`, `btc-silent-payments`, `relayer` or `web`; build those when
-you need their `dist/` (`npm run build -w @ghostpay/policy-scheme`, which also builds core-crypto first;
-`npm run build -w @ghostpay/relayer`, which builds chain-adapters first; `npm run build -w @ghostpay/web`).
+Workspaces often resolve dependencies through `dist/`. After installation or a dependency edit, choose **one** scope.
+
+- For focused tests or development, run `node scripts/agent/affected.mjs --prepare apps/web` from the root.
+  Supply multiple directories together, e.g. `--prepare apps/web packages/cli`, to share prerequisite builds.
+  This runs no checks and builds a requested workspace only if another target needs it.
+- For repository-wide checks, `npm run build:libs` builds the libraries under `packages/` in dependency order,
+  including `policy-scheme` and `btc-silent-payments`. Build apps separately when you need their output.
+
+```bash
+# Repository-wide checks
+npm run build:libs
+npm run typecheck
+npm run lint
+npm test
+```
+
 Tests in `chain-adapters`, `policy-scheme` and `relayer` alias `@ghostpay/*` to `src/` through `vitest.config.ts`, so they
 run against sources even when `dist/` is stale; `typecheck` for those packages uses tsconfig `paths` the same way.
 
@@ -63,7 +69,8 @@ web app uses 90/85/90/90. Baseline test counts and caveats are in the root READM
 ## 3. Web app (dev, preview)
 
 ```bash
-npm run build:libs
+# Skip preparation if the libraries are already current.
+node scripts/agent/affected.mjs --prepare apps/web
 npm run dev -w @ghostpay/web           # vite dev server; the dev plugin strips the meta CSP (React Refresh uses inline scripts)
 npm run build -w @ghostpay/web         # tsc --noEmit && vite build, then postbuild: apps/web/scripts/scan-bundle.mjs
 npm run preview -w @ghostpay/web
@@ -131,7 +138,7 @@ No test forks a live chain or needs a live RPC.
 ## 6. Playwright (web e2e)
 
 ```bash
-npm run build:libs
+npm run build:libs                                # only if the libraries need building
 npx playwright install --with-deps chromium        # CI does this; skip if a Chromium build is already present
 npm run test:e2e -w @ghostpay/web                   # NOT part of `npm test`
 ```
@@ -178,5 +185,5 @@ committed env files and key material.
 | relayer e2e skipped although `anvil` is installed | `ANVIL_BIN` is not an existing absolute path, or `packages/contracts/out` lacks `PermitToken` / `GhostPaySweepRelayer` artifacts |
 | `playwright` cannot launch a browser | set `GHOSTPAY_CHROMIUM` or run `npx playwright install chromium`; port 4173 must be free |
 | `npm ci` runs lifecycle scripts | you omitted `--ignore-scripts`; repeat with it (the only lockfile install script is optional `fsevents`) |
-| `npm run build:libs` slow or stale after edits to `core-crypto` | `chain-adapters`' build rebuilds core-crypto and invoice-schema first; `dist/` is git-ignored |
+| Slow library builds during local iteration | Run `node scripts/agent/affected.mjs --prepare apps/web` for web prerequisites alone. Substitute your target directories. |
 | coverage threshold failure after adding code | add tests; thresholds are enforced per workspace (section 2) |

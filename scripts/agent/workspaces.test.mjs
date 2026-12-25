@@ -122,3 +122,16 @@ test('real repo: graph loads, is acyclic, and the committed package map is curre
   );
   assert.equal(committed, render(real), 'PACKAGE_MAP.md is stale: run node scripts/agent/package-map.mjs');
 });
+
+test('shared dependencies build once, through workspaces with no build', () => {
+  const graph = [ws('packages/a'), ws('packages/b', ['a'], []), ws('packages/c', ['b', 'a']), ws('apps/web', ['c', 'a'])];
+  assert.deepEqual(buildsNeeded(graph, ['apps/web', 'packages/c']), ['packages/a', 'packages/c']);
+  assert.deepEqual(buildsNeeded(graph, ['packages/c']), ['packages/a']);
+  assert.deepEqual(topoOrder(graph, ['apps/web', 'packages/a']), ['packages/a', 'apps/web']);
+});
+
+test('script changes identify distinct suites, including Pages, without matching prefixes', () => {
+  const c = classifyChanges(['scripts/pages/a.mjs', 'scripts/pages/b.mjs', 'scripts/agent/x.mjs', 'scripts/pages2/a.mjs'], repo);
+  assert.deepEqual([...c.scriptDirs], ['scripts/pages', 'scripts/agent']);
+  assert.deepEqual(c.unmapped, ['scripts/pages2/a.mjs']);
+});
