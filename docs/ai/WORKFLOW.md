@@ -1,17 +1,11 @@
 # AI development workflow
 
-1. **Discover:** Record default branch HEAD, current task branch HEAD, relevant PRs, active writers, existing tests and deployment target.
-2. **Scope:** Define one deliverable, owned paths, dependencies, acceptance criteria and out-of-scope changes.
-3. **Implement:** Use an isolated branch or worktree; write regression tests; make small coherent commits.
-4. **Verify:** Run targeted tests, then applicable build/lint/integration checks. Report skipped checks explicitly.
-5. **Integrate:** Recheck heads and conflicting PRs; do not overwrite another worker; request review and let required CI gate merging.
-6. **Handoff:** Record exact SHAs, evidence, incomplete work, blockers and next independent task.
+1. Even on older branches, read current main [AGENTS.md](../../AGENTS.md), [stop-work directive](STOP_WORK_20261125.md), [owner decision](OWNER_SCOPE_20261215_PPV2_HOLD.md) and [reconciliation](SCOPE_RECONCILIATION_20261216.md). Within a session, reuse prior readings after verifying the files are unchanged against the last read SHA.
+2. Scan `grep -n '^#' docs/ai/HANDOFF.md` and read matching entries. Record main and task SHAs, PRs, CI, writers and deployment target. Search [claims](ACTIVE_WORK.md) by path and branch, including on PR heads. Check diffs too. Redirect overlaps.
+3. From the root try `node scripts/agent/find.mjs backups`. Omit the name to list topics or add `--json`. Inspect [reverse dependencies](../../.claude/skills/ghostpay-package-map/PACKAGE_MAP.md). Use [specs](../specs/) and workspace deviations for requirements. Check source for behavior. Old prompts, completion trackers, handoffs, audits and branch lists are dated evidence. Only owner decisions can restart excluded work.
+4. Use small commits. Use Node 22+. For workspace tests run `npm ci --ignore-scripts` once and refresh imported `dist/` files (e.g. `npm run build -w packages/invoice-schema` for SDK, `npm run build:libs` for all libraries). Run the focused check. Plan with `node scripts/agent/affected.mjs --base <sha>`. Add `--run --checks typecheck,lint,test` before review. Check unmapped paths separately.
+5. Request review and respect required CI. Hand off exact SHAs, results, skips, blockers and next independent work.
 
-## Model routing
-Use stronger reasoning models for architecture, cryptographic correctness, security, difficult bugs and integration. Use faster models for bounded docs, simple tests and mechanical cleanup, subject to review.
+Use stronger models for design, security, cryptography, difficult bugs and integration. Delegate only independent tasks with review. Reserve integration for the lead.
 
-## Release discipline
-For GitHub Pages, verify static build, browser wallet/provider behavior, failure states, network selection, accessibility, and documentation against actual source. Do not claim private RPC, relayer availability or scheduled backend work from static hosting.
-
-## Conflict policy
-If ownership is unclear, inspect active PRs and handoffs first. Prefer a nonoverlapping task rather than changing files claimed by another worker.
+Local checks never replace qualification. For Pages verify static output, wallet/provider behavior, failure states, network selection, accessibility and docs. Static hosting supplies no private RPC, relayer or scheduled jobs.

@@ -1,18 +1,14 @@
 # GhostPay AI engineering instructions
 
-Read this file before changing code. Read docs/ai/WORKFLOW.md and docs/ai/HANDOFF.md next. Inspect the current branch, commit SHA, open PRs, CI and relevant source before acting. Do not assume an old handoff is current.
+Before changing code, read this file and follow the [workflow](docs/ai/WORKFLOW.md) for required owner sections and relevant [handoff](docs/ai/HANDOFF.md) entries. Start with `node scripts/agent/find.mjs` for task names. Check source, branch heads, open PRs and CI before acting. A dated handoff is evidence for its pin only.
 
 ## Release focus
 Prioritize the static GitHub Pages browser beta. Do not introduce hosted relayers, server jobs, native applications, CLI, or contract changes under a Pages-only task. Preserve other work without broadening scope.
 
-## Parallel work
-Use a dedicated branch per task. Before edits, record worker, branch, base SHA, owned paths, and acceptance criteria in docs/ai/ACTIVE_WORK.md on the task branch. Treat claims in other branches and open PRs as active until verified otherwise. Do not overwrite another worker's changes. Reinspect heads before integration.
+## Parallel work and quality
+Use a dedicated task branch. Before edits, record worker, branch, base SHA, owned paths and acceptance criteria in docs/ai/ACTIVE_WORK.md on that branch. Treat claims on other branches and open PRs as active until verified otherwise. Never overwrite another worker's changes or force-push shared branches. Recheck heads and dependencies before integration.
 
-## Quality
-Prefer minimal changes. Add regression tests for behavioral fixes; run relevant tests, build, lint and security checks when available. Report commands and actual outcomes; never claim unrun checks passed. No secrets in commits. Do not mark a feature complete without acceptance evidence.
-
-## Integration
-Do not force-push shared branches or merge failing changes. Check PR overlap, dependencies and release behavior. Keep handoffs source-pinned, concise and current.
+Prefer minimal changes. Add regression tests for behavioral fixes. Run relevant tests, build, lint and security checks when available. Report commands and actual outcomes, including skips. No secrets in commits. Require acceptance evidence for completion. Never merge failing changes. Keep handoffs concise, current and source-pinned.
 
 ## Owner stop-work directive — 2026-11-25, expanded 2026-11-25 (overrides all earlier plans)
 GhostPay's beta/v1.0 is a privacy payment and recovery client. This directive supersedes older specs, handoffs, task queues, completion, consolidation, restart, feature and worker instructions. Read it together with the owner clarification below, which governs shared-core privacy.
