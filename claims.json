@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T00:16:28Z",
+  "updated_at": "2026-12-25T00:29:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -546,9 +546,9 @@
       "integration": "one PR to main, marked ready for lane C1; not merged by this lane",
       "coordinator": "C3",
       "claimed_at": "2026-12-24T12:40:20Z",
-      "heartbeat_at": "2026-12-25T00:16:28Z",
+      "heartbeat_at": "2026-12-25T00:29:49Z",
       "pr": 1127,
-      "head_sha": "79b3f182afd016210ac4c45c7d4dea4d51e26a86"
+      "head_sha": "05ea6e58d20ead888f7fe5bd04e726c913df1063"
     },
     {
       "id": "C4",
