@@ -30,8 +30,10 @@ import {
   type ActivityRow,
   type ActivityStatus,
   type ActivityVerification,
+  type AmountDisplay,
   type AssetResolver,
   type AttemptResolutionTag,
+  type ExactAmountFields,
   type QueryIssue,
 } from '../lib/activity';
 import {
@@ -212,6 +214,63 @@ function IsolatedMemo({ raw }: { readonly raw: string }): ReactNode {
   );
 }
 
+function ExactValueDisplay({
+  value,
+  display,
+  rowSummaryId,
+  exactExpanded,
+  onToggleExact,
+  buttonLabel,
+  exactPrefix,
+}: {
+  readonly value: ExactAmountFields;
+  readonly display: AmountDisplay;
+  readonly rowSummaryId: string;
+  readonly exactExpanded: boolean;
+  readonly onToggleExact: () => void;
+  readonly buttonLabel: string;
+  readonly exactPrefix: string;
+}): ReactNode {
+  const exactBtnId = useId();
+  const tiny = value.compact.startsWith('<');
+  const approximate = !display.masked && display.isLossy && !tiny;
+  const isLossy = !display.masked && display.isLossy;
+  return (
+    <div>
+      <span>
+        {approximate ? '≈ ' : ''}
+        <span dir="ltr">{value.compact}</span>{' '}
+        <bdi dir="auto">{value.symbol}</bdi>
+      </span>
+      {value.symbolFlagged && (
+        <>
+          {' '}
+          <span className="status-badge" data-tone="warn">Untrusted symbol</span>
+        </>
+      )}
+      {isLossy && (
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            id={exactBtnId}
+            aria-expanded={exactExpanded}
+            aria-labelledby={`${exactBtnId} ${rowSummaryId}`}
+            onClick={onToggleExact}
+          >
+            {buttonLabel}
+          </button>
+        </div>
+      )}
+      {isLossy && exactExpanded && (
+        <p className="hint">
+          {exactPrefix}: <Mono>{value.exact}</Mono> <bdi dir="auto">{value.symbol}</bdi>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AmountCell({
   row,
   rowSummaryId,
@@ -223,46 +282,19 @@ function AmountCell({
   readonly exactExpanded: boolean;
   readonly onToggleExact: () => void;
 }): ReactNode {
-  const exactBtnId = useId();
   const display = describeAmount(row.amount, { masked: false });
 
   if (row.amount.kind === 'exact') {
-    const tiny = row.amount.compact.startsWith('<');
-    const approximate = !display.masked && display.isLossy && !tiny;
-    const isLossy = !display.masked && display.isLossy;
     return (
-      <div>
-        <span>
-          {approximate ? '≈ ' : ''}
-          <span dir="ltr">{row.amount.compact}</span>{' '}
-          <bdi dir="auto">{row.amount.symbol}</bdi>
-        </span>
-        {row.amount.symbolFlagged && (
-          <>
-            {' '}
-            <span className="status-badge" data-tone="warn">Untrusted symbol</span>
-          </>
-        )}
-        {isLossy && (
-          <div className="actions">
-            <button
-              type="button"
-              className="btn"
-              id={exactBtnId}
-              aria-expanded={exactExpanded}
-              aria-labelledby={`${exactBtnId} ${rowSummaryId}`}
-              onClick={onToggleExact}
-            >
-              Exact amount
-            </button>
-          </div>
-        )}
-        {isLossy && exactExpanded && (
-          <p className="hint">
-            Exact amount: <Mono>{row.amount.exact}</Mono> <bdi dir="auto">{row.amount.symbol}</bdi>
-          </p>
-        )}
-      </div>
+      <ExactValueDisplay
+        value={row.amount}
+        display={display}
+        rowSummaryId={rowSummaryId}
+        exactExpanded={exactExpanded}
+        onToggleExact={onToggleExact}
+        buttonLabel="Exact amount"
+        exactPrefix="Exact amount"
+      />
     );
   }
 
@@ -277,8 +309,31 @@ function AmountCell({
   return <span>{display.text}</span>;
 }
 
-function FeeCell({ row }: { readonly row: ActivityRow }): ReactNode {
+function FeeCell({
+  row,
+  rowSummaryId,
+  exactExpanded,
+  onToggleExact,
+}: {
+  readonly row: ActivityRow;
+  readonly rowSummaryId: string;
+  readonly exactExpanded: boolean;
+  readonly onToggleExact: () => void;
+}): ReactNode {
   const display = describeFee(row.fee, { masked: false });
+  if (row.fee.kind === 'exact') {
+    return (
+      <ExactValueDisplay
+        value={row.fee}
+        display={display}
+        rowSummaryId={rowSummaryId}
+        exactExpanded={exactExpanded}
+        onToggleExact={onToggleExact}
+        buttonLabel="Exact fee"
+        exactPrefix="Exact fee"
+      />
+    );
+  }
   return <span>{display.text}</span>;
 }
 
@@ -290,6 +345,8 @@ function ActivityRowItem({
   timeZone,
   exactExpanded,
   onToggleExact,
+  feeExactExpanded,
+  onToggleFeeExact,
 }: {
   readonly row: ActivityRow;
   readonly position: number;
@@ -298,6 +355,8 @@ function ActivityRowItem({
   readonly timeZone: string | undefined;
   readonly exactExpanded: boolean;
   readonly onToggleExact: () => void;
+  readonly feeExactExpanded: boolean;
+  readonly onToggleFeeExact: () => void;
 }): ReactNode {
   const summaryId = useId();
   const directionLabel = row.direction === 'incoming' ? 'Incoming' : 'Outgoing';
@@ -335,7 +394,12 @@ function ActivityRowItem({
           </dd>
           <dt>Fee</dt>
           <dd>
-            <FeeCell row={row} />
+            <FeeCell
+              row={row}
+              rowSummaryId={summaryId}
+              exactExpanded={feeExactExpanded}
+              onToggleExact={onToggleFeeExact}
+            />
           </dd>
           <dt>Time</dt>
           <dd>
@@ -400,6 +464,7 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
   const [adapterState, setAdapterState] = useState<ActivityAdapterState>(stateRef.current);
   const prevLockedPropRef = useRef<boolean | undefined>(props.locked);
   const prevScopeKeyRef = useRef<string | undefined>(undefined);
+  const prevIdentityKeyRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
 
   const parsedScope = useMemo(
@@ -408,12 +473,20 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
   );
   const activeScope = parsedScope?.ok ? parsedScope.scope : undefined;
   const activeScopeKey = activeScope?.key;
+  const activeIdentityKey =
+    activeScope === undefined ? undefined : `${activeScope.sellerKeyId ?? ''}|${activeScope.account ?? ''}`;
   const activeScopeRef = useRef(activeScope);
   activeScopeRef.current = activeScope;
 
-  // Reset app-lock override only when caller explicitly transitions locked: true -> false.
+  // Reset app-lock override only on explicit locked: true -> false or when switching to a distinct account/seller identity
+  // (never on a chain-only switch of the same locked account).
   const unlockedByProp = prevLockedPropRef.current === true && props.locked !== true;
-  const effectiveSignalLocked = lockedBySignal && !unlockedByProp;
+  const unlockedByIdentitySwitch =
+    prevIdentityKeyRef.current !== undefined &&
+    activeIdentityKey !== undefined &&
+    prevIdentityKeyRef.current !== activeIdentityKey &&
+    props.locked !== true;
+  const effectiveSignalLocked = lockedBySignal && !unlockedByProp && !unlockedByIdentitySwitch;
   const isLocked = props.locked === true || effectiveSignalLocked || activeScope === undefined;
 
   // Subscribe to global appLock signal so vault lock immediately discards rows and clears local search state.
@@ -441,21 +514,25 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
   useLayoutEffect(() => {
     const scopeDidChange = prevScopeKeyRef.current !== activeScopeKey;
     const propDidUnlock = prevLockedPropRef.current === true && props.locked !== true;
+    const identityDidUnlock =
+      prevIdentityKeyRef.current !== undefined &&
+      activeIdentityKey !== undefined &&
+      prevIdentityKeyRef.current !== activeIdentityKey &&
+      props.locked !== true;
     prevScopeKeyRef.current = activeScopeKey;
+    prevIdentityKeyRef.current = activeIdentityKey;
     prevLockedPropRef.current = props.locked;
 
     if (scopeDidChange || propDidUnlock) {
       setSearch('');
       setExpandedExactIds(new Set());
     }
-    const shouldClearSignalLock = propDidUnlock || (scopeDidChange && props.locked !== true);
-    if (shouldClearSignalLock && lockedBySignal) {
+    if (propDidUnlock || identityDidUnlock) {
       setLockedBySignal(false);
     }
 
     const currentScope = activeScopeRef.current;
-    const effectivelyLocked = props.locked === true || (lockedBySignal && !shouldClearSignalLock);
-    if (effectivelyLocked || currentScope === undefined) {
+    if (isLocked || currentScope === undefined) {
       if (!stateRef.current.locked) {
         const lockedNext = lockActivityState(stateRef.current);
         if (lockedNext.accepted) {
@@ -534,9 +611,9 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     setLoading(false);
     setLoadFailed(false);
   }, [
+    activeIdentityKey,
     activeScopeKey,
     isLocked,
-    lockedBySignal,
     props.assets,
     props.attemptResolutions,
     props.incomingRecords,
@@ -802,6 +879,10 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
                       exactExpanded={expandedExactIds.has(row.id)}
                       onToggleExact={() => {
                         toggleExact(row.id);
+                      }}
+                      feeExactExpanded={expandedExactIds.has(`fee:${row.id}`)}
+                      onToggleFeeExact={() => {
+                        toggleExact(`fee:${row.id}`);
                       }}
                     />
                   ))}
