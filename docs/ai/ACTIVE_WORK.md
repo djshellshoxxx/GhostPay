@@ -224,6 +224,12 @@ Worker: Claude Code, lane `bl06`. Branch `nodata/determined-curie-bc4agx-bl06-th
 Owned paths: `THIRD_PARTY.md`, `docs/tools/third-party-table.mjs`, new `scripts/tests/third-party-register.test.mjs`, and this additive claim. `.github/workflows/ci.yml` is not edited: the new test runs through the existing `scripts/tests/*.test.mjs` step.
 Acceptance: `node docs/tools/third-party-table.mjs --check` exits 0; curated note for `@bufbuild/protobuf` 2.17.0 (runtime dependency of `packages/btc-silent-payments`); the install-script facts name every lockfile entry with an install script (`fsevents`, `keccak`, `secp256k1`, all dev only) instead of claiming `fsevents` is the only one; a script test fails on drift and its message says that every dependency-bump PR must run `--write`. No new dependency, no workflow change, no change to any shipped package.
 Known limitation (review repair): the drift test does not run on docs-only pull requests, because `.github/workflows/ci.yml` treats `THIRD_PARTY.md` and `docs/tools/third-party-table.mjs` as docs and skips `ts-test`; it runs on pushes to `main` and on any pull request that changes a non-docs file (every dependency bump). Closing it needs a `ci.yml` filter change, left to the lead. The generator sorts rows by code unit, so `--write` and `--check` no longer depend on the machine locale.
+## Hosting kit ZIP writer cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-zip`. Base: `d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc`.
+Owned paths: `tools/portable-hosting-kit/src/core/zip{,-format,-writer}.mjs`, `tools/portable-hosting-kit/test/core/zip.test.mjs` and this entry.
+Acceptance: separate deterministic archive creation from reading, remove repeated header encoding and preserve exact bytes, public exports, limits and validation. Verify with kit checks and baseline comparisons. Session A owns integration.
+
 # BL-07 dependency tooling guards: single resolved viem and an isolated viem Dependabot group (2026-12-16)
 
 Worker: Claude Code subagent (BL-07). Branch `nodata/determined-curie-bc4agx-bl07-dependency-tooling-guards`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
