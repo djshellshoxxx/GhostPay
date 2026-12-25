@@ -89,12 +89,18 @@ test('Pages changes run new tests, direct mode scopes script checks, deleted tes
   assert.match(full, /other suite ran/);
 });
 
-test('--prepare runs only prerequisite builds in order without a Git base or checks', (t) => {
-  const { cwd, env, cli } = fixture(t);
+function buildFixture(t) {
+  const f = fixture(t);
+  const { cwd, env } = f;
   mkdirSync(join(cwd, 'node_modules'));
   writeFileSync(join(cwd, 'npm'), "#!/usr/bin/env node\nconsole.log('stub npm', ...process.argv.slice(2));\n", { mode: 0o755 });
   env.PATH = cwd + delimiter + env.PATH;
 
+  return f;
+}
+
+test('--prepare runs only prerequisite builds in order without a Git base or checks', (t) => {
+  const { cli } = buildFixture(t);
   const output = cli('--prepare', 'packages/c');
   assert.deepEqual(output.match(/^stub npm .+$/gm), [
     'stub npm run build -w packages/a',
@@ -109,4 +115,41 @@ test('--prepare rejects invalid targets and mixed modes before running anything'
   assert.throws(() => cli('--prepare', 'packages/unknown'), /Unknown workspace/);
   assert.throws(() => cli('--prepare', 'packages/a', '--run'), /--prepare WORKSPACE alone/);
   assert.throws(() => cli('--files', 'package.json', '--prepare', 'packages/a'), /--prepare WORKSPACE alone/);
+});
+
+test('iteration skips only repeated TypeScript builds and preserves custom commands and hooks', (t) => {
+  const { cwd, cli, write } = buildFixture(t);
+  const tsc = 'tsc -p tsconfig.build.json';
+  const nested = 'npm run build -w a -w b --if-present && ' + tsc;
+  const manifest = (name, scripts, dependencies = {}) =>
+    write(`packages/${name}/package.json`, JSON.stringify({ name, scripts, dependencies }));
+  const consumer = (scripts) => manifest('c', scripts, { a: '*', b: '*' });
+  manifest('a', { build: tsc });
+  manifest('b', { build: tsc });
+  consumer({ build: nested });
+  mkdirSync(join(cwd, 'apps', 'web'));
+  write('apps/web/package.json', JSON.stringify({ name: 'web', dependencies: { c: '*' } }));
+  const prepare = () => cli('--prepare', 'apps/web').match(/^stub npm .+$/gm);
+  const optimized = prepare();
+  assert.deepEqual(optimized, [
+    'stub npm run build -w packages/a',
+    'stub npm run build -w packages/b',
+    'stub npm exec --offline --no -w packages/c -- tsc -p tsconfig.build.json',
+  ]);
+
+  const run = (...args) => cli('--files', 'apps/web/main.ts', '--run', ...args).match(/^stub npm .+$/gm);
+  assert.deepEqual(run('--direct'), optimized);
+  assert.equal(run().at(-1), 'stub npm run build -w packages/c');
+
+  for (const scripts of [
+    { build: nested, postbuild: 'hook' },
+    { build: nested + ' && check' },
+    { build: nested.replace('-w b', '-w other') },
+  ]) {
+    consumer(scripts);
+    assert.equal(prepare().at(-1), 'stub npm run build -w packages/c');
+  }
+  consumer({ build: nested });
+  manifest('a', { prebuild: 'hook', build: tsc });
+  assert.equal(prepare().at(-1), 'stub npm run build -w packages/c');
 });

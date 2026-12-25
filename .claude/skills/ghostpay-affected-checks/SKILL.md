@@ -36,7 +36,8 @@ base, both sides of renames, staged and unstaged edits and non-ignored untracked
 
 For a single test, run `node scripts/agent/affected.mjs --prepare apps/web` from the root after install
 or dependency changes. Substitute the workspace directory. This standalone command builds only its
-prerequisites and runs no checks. Run `npx --no -- vitest run <path> --coverage=false` inside the workspace.
+prerequisites and runs no checks. Both `--prepare` and `--direct` reuse plain TypeScript builds completed
+in that invocation. Custom scripts and lifecycle hooks still run through npm. Run `npx --no -- vitest run <path> --coverage=false` inside the workspace.
 For Solidity use `forge test --match-path test/X.t.sol --match-test name` inside a Foundry project.
 
 Before push run `bash scripts/scan-secrets.sh`. For contract changes also run

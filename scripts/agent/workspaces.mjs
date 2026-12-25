@@ -45,6 +45,7 @@ export function loadRepo(root) {
         name: m.name,
         description: m.description ?? '',
         scripts: Object.keys(m.scripts ?? {}),
+        build: m.scripts?.build,
         license: m.license ?? '',
         deps: Object.keys({
           ...m.dependencies,

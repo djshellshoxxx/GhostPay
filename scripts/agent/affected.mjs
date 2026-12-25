@@ -86,11 +86,33 @@ function hasCmd(name) {
   return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 }
 
-function buildPrerequisites(builds) {
+function buildPrerequisites(builds, workspaces, localIteration) {
   if (!existsSync(join(root, 'node_modules'))) {
     throw new Error('node_modules missing. Run: npm ci --ignore-scripts');
   }
-  for (const loc of builds) run('npm', ['run', 'build', '-w', loc]);
+  // Several standalone builds first recompile their dependencies. Only reuse plain TypeScript
+  // builds that succeeded in this invocation. Hooks and any other script shape stay with npm run.
+  const byLocation = new Map(workspaces.map((w) => [w.location, w]));
+  const names = new Set(workspaces.map((w) => w.name));
+  const compiled = new Set();
+  const tsc = 'tsc -p tsconfig.build.json';
+  for (const loc of builds) {
+    const w = byLocation.get(loc);
+    const plain = localIteration && !w.scripts.includes('prebuild') && !w.scripts.includes('postbuild');
+    const deps = w.deps.filter((name) => names.has(name));
+    const prefix = deps.map((name) => '-w ' + name).join(' ');
+    if (
+      plain && deps.length > 0 &&
+      deps.every((name) => compiled.has(name)) &&
+      w.build === `npm run build ${prefix} --if-present && ${tsc}`
+    ) {
+      run('npm', ['exec', '--offline', '--no', '-w', loc, '--', 'tsc', '-p', 'tsconfig.build.json']);
+      compiled.add(w.name);
+    } else {
+      run('npm', ['run', 'build', '-w', loc]);
+      if (plain && w.build === tsc) compiled.add(w.name);
+    }
+  }
 }
 
 function main() {
@@ -100,7 +122,7 @@ function main() {
     if (!repo.workspaces.some((w) => w.location === opts.prepare))
       throw new Error(`Unknown workspace directory "${opts.prepare}". Use a path such as apps/web.`);
     const builds = buildsNeeded(repo.workspaces, [opts.prepare]);
-    buildPrerequisites(builds);
+    buildPrerequisites(builds, repo.workspaces, true);
     console.log(`Built ${builds.length} prerequisites for ${opts.prepare}. No target build or checks ran.`);
     return;
   }
@@ -150,7 +172,7 @@ function main() {
   }
   if (!opts.run) return;
 
-  if (affected.length) buildPrerequisites(builds);
+  if (affected.length) buildPrerequisites(builds, repo.workspaces, directOnly);
   const scripts = new Map(repo.workspaces.map((w) => [w.location, w.scripts]));
   for (const check of opts.checks) {
     const targets = affected.filter((loc) => scripts.get(loc).includes(check));
