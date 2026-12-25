@@ -36,11 +36,40 @@ The aggregate gates run with `if: always()` and accept only `success` or `skippe
 job included). `failure`, `cancelled`, or any unknown result fails the gate. Skipped passes only for the docs-only case,
 because a failed `changes` job is itself a failing result.
 
-## Integration (`integration.yml`)
+## Qualification workflows
 
-Docker stack with anvil, bitcoind regtest and solana-test-validator. Runs nightly, on manual dispatch, and on pull
-requests that touch the paths listed in the workflow. Runs are queued, not cancelled, on purpose: each run is slow and
-every result is useful. Locally: `bash scripts/integration/run-all.sh up && bash scripts/integration/run-all.sh test`.
+These run beside `ci.yml` on the pull requests whose files they test. They share three rules, all tested by
+`scripts/tests/ci-qualification-workflows.test.mjs`:
+
+- A draft starts none of their jobs. Marking the pull request ready starts them on the same commit, and so does every
+  later push while it stays ready.
+- A newer push cancels the superseded pull request run. Manual, scheduled and called runs have a group of their own, so
+  no other run cancels or replaces them.
+- The path filter lists what the workflow builds or executes. For beta acceptance and the CLI that includes the workspace
+  dependency closure, and for the mobile run the specs with their helpers. The test fails when one is missing.
+
+| Workflow | Starts for | What only it runs | Also runs |
+| --- | --- | --- | --- |
+| `integration.yml` | Docker stack, `scripts/devnet`, Bitcoin and Solana packages | Bitcoin regtest and Solana validator suites, the EVM suite in containers | nightly |
+| `beta-acceptance.yml` | web, relayer, CLI and their closure, contracts, devnet scripts | CLI devnet journey, browser journey against real contracts | manual |
+| `mobile-browser-qualification.yml` | mobile specs, camera, restore and browser-check code | phone and tablet profiles, WebKit | manual |
+| `tor-browser-compatibility.yml` | Tor scripts, session, key vault, QR readers | Tor Browser at three security levels, onion origin | manual |
+| `cli-operator.yml` | CLI and its closure | compiled CLI tests, CLI suite on Windows and macOS | manual |
+| `contract-analysis.yml` | contract sources, analyzer harnesses and scripts | Echidna, Mythril | nightly, release |
+| `p13-settlement-browser.yml`, `p13-tfhe-qualification.yml` | their own files only (canceled FHE) | receipt check in Chrome on Windows and macOS, offline TFHE run | nightly |
+
+Tests that used to run twice for the same pull request now run once:
+
+- The Linux leg of `cli-operator.yml` skips the CLI unit tests, its typecheck and `build-cli.test.mjs`, which `ci.yml`
+  runs on Linux. On a manual run it still runs them.
+- `p13-tfhe-qualification.yml` no longer repeats `qualification/*.test.mjs`, the first half of
+  `npm test -w packages/confidential-amounts`. It keeps the evidence hash check, because `ci.yml` does not run for a
+  change to the evidence files alone.
+- `tor-browser-compatibility.yml` builds the static site once and both origins test that artifact.
+- A relayer, contract or chain-adapter change no longer starts `integration.yml`. The same EVM script runs in
+  `beta-acceptance.yml`, the relayer e2e runs in `ci.yml`, and `integration.yml` still runs every suite at night.
+
+Integration locally: `bash scripts/integration/run-all.sh up && bash scripts/integration/run-all.sh test`.
 
 ## Pages mirror (`pages.yml`)
 
@@ -49,8 +78,8 @@ job rebuilds `apps/web`, runs the bundle scan, and checks the CSP meta and the a
 
 ## Contract analysis (`contract-analysis.yml`)
 
-Echidna 2.2.7 and Mythril 0.24.8 run in the reusable `contract-analysis.yml` workflow, which is triggered by pull
-requests that touch contract, analyzer or caller-workflow paths, is called by `nightly.yml`, and is called by
+Echidna 2.2.7 and Mythril 0.24.8 run in the reusable `contract-analysis.yml` workflow, which is triggered by ready pull
+requests that touch contract sources, analyzer harnesses or analyzer scripts, is called by `nightly.yml`, and is called by
 `release.yml` on every `v*` tag. The release `build` job needs it and re-checks this run's uploaded metadata for exactly
 the tagged commit, so a failed, cancelled, skipped or absent analyzer result blocks the release. Per-push `ci.yml` does
 not run these analyzers. Pull-request runs cancel superseded runs; release and nightly runs are never cancelled by a
@@ -88,3 +117,5 @@ locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6
 - No dependency review on PRs. `.github/CODEOWNERS` names the release-gate paths; it is enforced only once branch
   protection on `main` requires code-owner review (`docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`).
 - Integration only runs on PRs for the path filter above, so a change outside it relies on the nightly run.
+- The mobile and Tor filters list the code those checks exercise directly, not the whole web app, and neither workflow
+  has a schedule. Start them by hand before a release.

@@ -91,6 +91,11 @@ Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection
 Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
 Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
 Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
+## Lane C2: CI throughput, qualification workflows (2026-12-24)
+
+Worker: Claude Code. Branch `nodata/gallant-feynman-qiwag9`. Base: `origin/main` `7c72d5dab`. Claim C2 on `automation/ghostpay-work-claims`.
+Owned paths: `.github/workflows/{integration,beta-acceptance,mobile-browser-qualification,tor-browser-compatibility,cli-operator,contract-analysis,p13-settlement-browser,p13-tfhe-qualification}.yml`, new `scripts/tests/workflow-model.mjs` and `scripts/tests/ci-qualification-workflows.test.mjs`, the qualification sections of `docs/developer/ci.md`, this entry. The companion branch `nodata/gallant-feynman-qiwag9-ci-gate` (stacked on `claude/release-pubkeys-ci`) owns the `ci.yml`, `nightly.yml` and `hosting-kit.yml` part.
+Acceptance: drafts start none of these jobs; a newer push cancels the superseded pull request run; each path filter covers the dependency closure of what it builds; every test removed as a duplicate still runs in a named job; script tests, action pin check and actionlint pass.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
