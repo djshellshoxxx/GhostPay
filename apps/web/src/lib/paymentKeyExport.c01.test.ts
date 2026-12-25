@@ -129,4 +129,14 @@ describe('paymentKeyExport C01 role isolation, byte recovery, and version errors
       expect((caught as UserFacingError).translation?.key).toBe('error.stealthExport.unsupportedVersion');
     }
   });
+
+  it('rejects an invalid runtime export scope before authorization or RPC eth_getCode calls', async () => {
+    const match = vectorMatch('a1');
+    const rpc = codeRpc(VECTOR_CHAIN);
+    const cred: SecretExportCredential = { kind: 'vault', passphrase: EXPORT_PASS };
+    await expect(
+      exportPaymentArchive([match], 'invalid-scope' as never, cred, EXPORT_PASS, { rpc, N: TEST_N }),
+    ).rejects.toMatchObject({ translation: { key: 'error.stealthExport.scopeMismatch' } });
+    expect(rpc.calls).toHaveLength(0);
+  });
 });
