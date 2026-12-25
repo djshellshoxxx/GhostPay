@@ -6,7 +6,8 @@ description: Select local workspace, script and Foundry checks for changed files
 # GhostPay affected checks
 
 Plan from the root without installing. For workspace tests run `npm ci --ignore-scripts` once. The runner
-builds workspace dependencies in order because consumers read `dist/`.
+builds workspace dependencies in order because consumers read `dist/`. Web checks also need
+`ux-receipts` and `relayer-guard` through tests outside the web manifest.
 
 Node script tests import built libraries outside the workspace graph. After install or relevant changes,
 run `npm run build -w packages/chain-adapters` before the full script suite or direct `tests` / `testnet`
@@ -34,10 +35,11 @@ base, both sides of renames, staged and unstaged edits and non-ignored untracked
   without `ANVIL_BIN` (CI sets `REQUIRE_ANVIL=1`). Report skips explicitly.
 - Inspect unmapped paths and documentation separately. No local selection replaces CI or release checks.
 
-For a single test, run `node scripts/agent/affected.mjs --prepare apps/web` from the root after install
-or dependency changes. Substitute the workspace directory. This standalone command builds only its
-prerequisites and runs no checks. Both `--prepare` and `--direct` reuse plain TypeScript builds completed
-in that invocation. Custom scripts and lifecycle hooks still run through npm. Run `npx --no -- vitest run <path> --coverage=false` inside the workspace.
+For focused tests, run `node scripts/agent/affected.mjs --prepare apps/web` after install or dependency
+changes. Pass multiple directories together, e.g. `--prepare apps/web packages/cli`, to share prerequisite
+builds. This standalone command runs no checks. It builds a requested workspace only when another target
+depends on it. Both `--prepare` and `--direct` reuse plain TypeScript builds completed in that invocation.
+Custom scripts and lifecycle hooks still run through npm. Run `npx --no -- vitest run <path> --coverage=false` inside the workspace.
 For Solidity use `forge test --match-path test/X.t.sol --match-test name` inside a Foundry project.
 
 Before push run `bash scripts/scan-secrets.sh`. For contract changes also run

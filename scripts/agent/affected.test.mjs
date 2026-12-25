@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 function fixture(t) {
@@ -110,9 +111,33 @@ test('--prepare runs only prerequisite builds in order without a Git base or che
   assert.doesNotMatch(cli('--prepare', 'packages/a'), /stub npm/);
 });
 
+test('--prepare shares prerequisites in dependency order across targets and duplicates', (t) => {
+  const { cwd, cli, write } = buildFixture(t);
+  mkdirSync(join(cwd, 'packages/d'));
+  write('packages/d/package.json', JSON.stringify({ name: 'd', dependencies: { a: '*' }, scripts: { build: 'tsc' } }));
+  mkdirSync(join(cwd, 'apps/web'));
+  write('apps/web/package.json', JSON.stringify({ name: 'web', dependencies: { d: '*' }, scripts: { build: 'vite' } }));
+  const targets = ['apps/web', 'packages/c', 'packages/b', 'packages/c'];
+  for (const paths of [targets, targets.toReversed()]) {
+    const output = cli('--prepare', ...paths);
+    assert.deepEqual(output.match(/^stub npm .+$/gm), [
+      'stub npm run build -w packages/a',
+      'stub npm run build -w packages/b',
+      'stub npm run build -w packages/d',
+    ]);
+    assert.doesNotMatch(output, /No target build/);
+  }
+});
+
 test('--prepare rejects invalid targets and mixed modes before running anything', (t) => {
-  const { cli } = fixture(t);
+  const { cli } = buildFixture(t);
+  assert.throws(() => cli('--prepare'), /--prepare WORKSPACE alone/);
   assert.throws(() => cli('--prepare', 'packages/unknown'), /Unknown workspace/);
+  assert.throws(() => cli('--prepare', 'packages/c', 'packages/unknown'), (error) => {
+    assert.match(error.stderr, /Unknown workspace directory "packages\/unknown"/);
+    assert.equal(error.stdout, '');
+    return true;
+  });
   assert.throws(() => cli('--prepare', 'packages/a', '--run'), /--prepare WORKSPACE alone/);
   assert.throws(() => cli('--files', 'package.json', '--prepare', 'packages/a'), /--prepare WORKSPACE alone/);
 });
@@ -152,4 +177,16 @@ test('iteration skips only repeated TypeScript builds and preserves custom comma
   consumer({ build: nested });
   manifest('a', { prebuild: 'hook', build: tsc });
   assert.equal(prepare().at(-1), 'stub npm run build -w packages/c');
+});
+
+test('web checks include test-only receipt imports and the relayer harness dependencies', () => {
+  const plan = (path) => JSON.parse(execFileSync(process.execPath, [
+    fileURLToPath(new URL('affected.mjs', import.meta.url)), '--json', '--files', path,
+  ], { encoding: 'utf8' }));
+  const web = plan('apps/web/src/test/system-invariants/lifecycle.regressions.test.ts');
+  for (const dep of ['packages/ux-receipts', 'packages/relayer-guard']) {
+    assert.ok(web.builds.includes(dep), dep);
+    assert.ok(plan(dep + '/src/index.ts').affected.includes('apps/web'), dep);
+  }
+  assert.ok(!web.builds.includes('apps/relayer'));
 });
