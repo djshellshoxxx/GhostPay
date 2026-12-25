@@ -7394,3 +7394,11 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+---
+
+# CODEOWNERS and branch-protection script for the beta release gates (2026-12-14)
+
+Worker: Claude Code thread session (single worker). Branch `chore/codeowners-release-gates`, base `main` `2dc73377bb61f8286cd8b8de7eed9911cf85dfb4`.
+Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md` (script refreshed; 2026-12-21: private-repo and plan preflight added, `.github/CODEOWNERS` dropped from this branch because `main` already has it from `13252a60`); one line in `docs/developer/ci.md`; this additive claim.
+Acceptance: CODEOWNERS covers workflows, actions, dependabot config, release-signers, `scripts/verify-tag.sh`, the Mythril registry, checker and runner; the protection script verifies every required check on `main`'s head before applying, backs up settings, is idempotent and prints rollback. No repository setting is changed by this PR (owner action). Docs and config only; no code or workflow change.
