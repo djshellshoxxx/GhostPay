@@ -1,3 +1,9 @@
+## Payment UX, wallet focus, reorg truthfulness, invoice field precision and gas/quote bounds (2026-12-25)
+
+Worker: Antigravity Team 2 (Payment State Machine, Wallet Focus & Error Precision Specialist; Missions B + H + E). Branch `feat/antigravity-payment-ux-and-reorg-integrity`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/components/WalletDisclosure.tsx`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/lib/errors.ts`, `apps/web/src/lib/pay.ts`, new `apps/web/src/components/WalletDisclosure.focus.test.tsx`, new `apps/web/src/components/WalletAttempts.reorg.test.tsx`, new `apps/web/src/lib/errors.invoiceField.test.ts`, new `apps/web/src/lib/pay.gasBounds.test.ts`, this claim.
+Acceptance: (1) P1 `WalletDisclosure.tsx` focuses `main h2` -> `main h1` -> `h2` -> `h1` with guarded `scrollIntoView({ block: 'nearest' })` while preserving opener restoration and `#355`/`#286` masked privacy-control focus; (2) HD-6 `WalletAttempts.tsx` propagates completed resolutions via optional `onResolved`, truthfully clears/updates included status on reorg/replacement/nonce-consumed/RPC failure without auto-resubmitting, and drops stale outcomes on identity/chain/account/replacement changes; (3) C2 `errors.ts` renders allowlisted structural invoice field paths (`memo`, `lineItems`, `lineItems[0..49]` and their subfields) with `error.invoice.field` while rejecting untrusted/hostile paths (`#286` item 5); (4) C3-PAY `pay.ts` clamps Chainlink `maxAgeSeconds` by `feed.heartbeatSec` when set and models direct vs relayed sweep gas bounds without breaking existing caps or tests.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
