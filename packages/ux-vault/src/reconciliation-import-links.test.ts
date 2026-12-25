@@ -115,6 +115,46 @@ describe('restoring a backup over a payment that is already saved', () => {
     expect(await vault.read()).toMatchObject([{ invoiceDigest: A.invoiceDigest, lateAcceptedAt: AT }]);
   });
 
+  it('takes over the link of a payment that a reorg moved to another block before the restore', async () => {
+    const moved = payment();
+    const orphan: ReconciliationRecord = { ...moved, blockHash: hex64(0xdead), id: moved.id.replace(hex64(0xb000), hex64(0xdead)) };
+    const vault = await fresh();
+    await vault.registerInvoice(A);
+    await vault.registerInvoice(B);
+    await vault.confirmProposal(orphan, A.invoiceDigest).catch(() => vault.save({ ...orphan, invoiceDigest: A.invoiceDigest }));
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(moved.blockHash));
+    await vault.save(moved);
+    await restore(vault, await linkedBackup(moved));
+    expect((await vault.read()).find((r) => r.id === moved.id)).toMatchObject({ invoiceDigest: A.invoiceDigest, evidenceStatus: 'verified-at-scan' });
+    expect((await vault.proposals()).get(moved.id)).toEqual({ kind: 'none' });
+  });
+
+  it('does not take over a late decision for a payment that was never verified here', async () => {
+    const late = payment(1, '2500');
+    const vault = await fresh();
+    await vault.registerInvoice(A);
+    await vault.observeInvoicePayments([{ ...late, evidenceStatus: 'unverified-at-scan', evidenceSource: 'router-scan-candidate' }]);
+    await restore(vault, await linkedBackup(late, true));
+    const [kept] = await vault.read();
+    expect(kept).toMatchObject({ evidenceStatus: 'unverified-at-scan' });
+    expect(kept!.invoiceDigest).toBeUndefined();
+    expect(kept!.lateAcceptedAt).toBeUndefined();
+  });
+
+  it('changes no saved payment once the reorg history is full and the vault is read-only', async () => {
+    const vault = await fresh();
+    await vault.save(payment());
+    const orphans = Array.from({ length: 2_001 }, (_, n): ReconciliationRecord => {
+      const p = payment(0x1000 + n);
+      return { ...p, blockNumber: '101', blockHash: hex64(0xdead), id: p.id.replace(hex64(0xb000), hex64(0xdead)) };
+    });
+    await vault.invalidateFrom(101n, orphans, () => Promise.resolve(hex64(0xc000))).catch(() => undefined); // reports the full history
+    expect((await vault.readState()).readOnly).toBe(true);
+    const before = await vault.read();
+    await restore(vault, await linkedBackup());
+    expect(await vault.read()).toEqual(before);
+  });
+
   it('does not take over a link for other facts, or for a payment that a reorg removed', async () => {
     const other = await fresh();
     await other.save({ ...payment(), amountMinorUnits: '99' });
