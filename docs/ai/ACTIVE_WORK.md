@@ -7396,8 +7396,8 @@ Acceptance: red tests first; list checks read each length once and refuse lists 
 
 ## Lane C4: payment recovery qualification (2026-12-24)
 
-Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `automation/ghostpay-work-claims`. Branch `nodata/gallant-lovelace-4kuvid`, stacked on [#1083](https://github.com/djshellshoxxx/GhostPay/pull/1083) `211f0f8ef` because real-chain browser runs need its canonical announcer; rebase once it is on main.
+Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `automation/ghostpay-work-claims`. Branch `nodata/gallant-lovelace-4kuvid`, on main `51d46e50d`, which includes [#1083](https://github.com/djshellshoxxx/GhostPay/pull/1083) and its canonical announcer for real-chain browser runs.
 
-Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new test, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
+Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
