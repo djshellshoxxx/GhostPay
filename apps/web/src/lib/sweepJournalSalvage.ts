@@ -41,9 +41,10 @@ function splitArrayItems(text: string): readonly string[] | undefined {
 
 /** The lock one raw record decodes to, judged by the journal's own strict reader; undefined when it is unreadable. */
 function decodeOne(record: string): SweepLock | undefined {
-  if (!record.trimStart().startsWith('{')) return undefined;
+  const trimmed = record.trim();
+  if (!trimmed.startsWith('{')) return undefined;
   try {
-    return parseSweepJournal(`[${record}]`)[0];
+    return parseSweepJournal(`[${trimmed}]`)[0];
   } catch {
     return undefined;
   }

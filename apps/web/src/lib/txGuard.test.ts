@@ -240,6 +240,32 @@ describe('router payment review before the wallet prompt', () => {
       }),
     });
     expect(() => guardRouterPayment(unlistedBuilt.tx, unlistedBuilt.preview, manifest, NOW)).toThrow(/TOKEN_NOT_ALLOWLISTED/);
+
+    // Invalid clock fails closed rather than bypassing deadline checks or throwing raw RangeError.
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, -1)).toThrow(/INVALID_INPUT/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, Number.NaN)).toThrow(/INVALID_INPUT/);
+    expect(() => guardRouterPayment(built.tx, built.preview, manifest, 1.5)).toThrow(/INVALID_INPUT/);
+
+    // Tampered buffer value or maxBufferWei differing from preview or exceeding MAX_BUFFER_WEI (10^16) is refused.
+    expect(() => guardRouterPayment({ ...built.tx, value: built.tx.value - 1n }, built.preview, manifest, NOW)).toThrow(/MISMATCH_VALUE/);
+    const oversizedBuilt = buildPaymentTx({
+      chain: chainCfg,
+      deployment: manifest,
+      invoice: { chainId: 84532, token: USDC_84532 },
+      payment: {
+        stealthAddress: built.preview.stealth,
+        ephemeralPublicKey: parseCompressedPoint(eph),
+        viewTag: Uint8Array.of(Number.parseInt(built.preview.metadata.slice(2, 4), 16)),
+      },
+      grossAmount: built.preview.gross,
+      deadline: built.preview.deadline,
+      now: BigInt(NOW),
+      buffer: { bufferWei: 10n ** 16n + 1n, maxBufferWei: 10n ** 16n + 1n },
+    });
+    const { value: omittedValue, maxBufferWei: omittedMaxBuffer, ...previewWithoutBuffer } = oversizedBuilt.preview;
+    void omittedValue;
+    void omittedMaxBuffer;
+    expect(() => guardRouterPayment(oversizedBuilt.tx, previewWithoutBuffer, manifest, NOW)).toThrow(/FEE_PER_GAS_ABOVE_CAP/);
   });
 });
 

@@ -272,6 +272,13 @@ describe('same-token transfer estimate (spec 05 D3)', () => {
       client: unfiltered, chain, token: TOKEN, amount: 1_000_000n, head,
     });
     expect(wrongWindow).toEqual({ status: 'unknown', reason: 'error' });
+
+    const removed = { ...transfer(49_990, 1_000_000n, 3), removed: true };
+    expect(await estimateSimilarTransfers({ client: clientWith([removed]), chain, token: TOKEN, amount: 1_000_000n, head }))
+      .toEqual({ status: 'unknown', reason: 'error' });
+    const badRemoved = { ...transfer(49_990, 1_000_000n, 4), removed: 'true' as unknown as boolean };
+    expect(await estimateSimilarTransfers({ client: clientWith([badRemoved]), chain, token: TOKEN, amount: 1_000_000n, head }))
+      .toEqual({ status: 'unknown', reason: 'error' });
   });
 
   it('reports unknown when the provider repeats a log position, so duplicates cannot inflate the estimate', async () => {

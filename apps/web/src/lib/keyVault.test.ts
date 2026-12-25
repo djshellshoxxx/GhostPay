@@ -518,4 +518,18 @@ describe('INV-C07: a vault unlock confirms the record after decrypting it', () =
     expect(later).toBe(0);
     expect(getSessionPublic()).toBeUndefined();
   });
+
+  it('refuses passphrase-free export authorization and deletion for an unsupported future-version vault', async () => {
+    const store = new MemoryKeyVaultStore();
+    const future = JSON.stringify({ v: 2, futureField: true });
+    await store.putIfEmpty(future, () => undefined);
+    generateSession();
+    await expect(authorizeKeyExport('', store)).rejects.toMatchObject({
+      translation: { key: 'error.keystore.unsupportedVersion' },
+    });
+    await expect(deleteEncryptedVault(future, store)).rejects.toMatchObject({
+      translation: { key: 'error.keystore.unsupportedVersion' },
+    });
+    expect(await store.get()).toBe(future);
+  });
 });

@@ -210,6 +210,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
     order = { relayer, nonce: orderNonce, deadline };
   }
 
+  if (nonce !== undefined && order !== undefined) throw new SweepJournalUnavailableError();
   if (expectedHash === undefined && order === undefined) throw new SweepJournalUnavailableError();
 
   let otherHashes: readonly Hex[] | undefined;
@@ -217,7 +218,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
     if (!Array.isArray(rawOtherHashes)) throw new SweepJournalUnavailableError();
     const rawList: unknown[] = Array.from(rawOtherHashes);
     if (rawList.length > 0) {
-      if (nonce === undefined || expectedHash === undefined || rawList.length > MAX_OTHER_HASHES) {
+      if (nonce === undefined || expectedHash === undefined || order !== undefined || rawList.length > MAX_OTHER_HASHES) {
         throw new SweepJournalUnavailableError();
       }
       const normalizedList: Hex[] = [];
@@ -327,8 +328,24 @@ export function writeSweepAttempt(attempt: SweepLock, storage: SweepJournalStora
   }
 }
 
+function canonicalStored(a: SweepLock): Record<string, unknown> {
+  const encoded = encode(a);
+  const canonical: Record<string, unknown> = {
+    ...encoded,
+    ...(typeof encoded['owner'] === 'string' ? { owner: encoded['owner'].toLowerCase() } : {}),
+  };
+  const order = encoded['order'];
+  if (isPlainObject(order) && typeof order['relayer'] === 'string') {
+    canonical['order'] = { ...order, relayer: order['relayer'].toLowerCase() };
+  }
+  if (Array.isArray(encoded['otherHashes'])) {
+    canonical['otherHashes'] = [...(encoded['otherHashes'] as string[])].sort();
+  }
+  return canonical;
+}
+
 function sameStored(a: SweepLock, b: SweepLock): boolean {
-  return JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+  return JSON.stringify(canonicalStored(a)) === JSON.stringify(canonicalStored(b));
 }
 
 /**
@@ -430,7 +447,32 @@ export function reconcileSweepJournals(
     const key = sweepAttemptKey(local.chainId, local.owner);
     const held = merged.get(key);
     if (held === undefined) merged.set(key, local);
-    else if (sameSweepAttempt(local, held) || !isUnresolvedSweepLock(local)) continue;
+    else if (sameSweepAttempt(local, held)) {
+      if (
+        isUnresolvedSweepLock(local)
+        && isUnresolvedSweepLock(held)
+        && held.order === undefined
+        && local.order === undefined
+        && held.nonce !== undefined
+        && held.expectedHash !== undefined
+        && local.nonce !== undefined
+        && local.otherHashes !== undefined
+        && local.otherHashes.length > 0
+      ) {
+        const heldExpected = held.expectedHash.toLowerCase();
+        const heldOther = held.otherHashes ?? [];
+        const mergedOther = [...new Set<Hex>([
+          ...heldOther.map((h) => h.toLowerCase() as Hex),
+          ...(local.expectedHash === undefined ? [] : [local.expectedHash.toLowerCase() as Hex]),
+          ...local.otherHashes.map((h) => h.toLowerCase() as Hex),
+        ])].filter((h) => h !== heldExpected);
+        if (mergedOther.length > MAX_OTHER_HASHES) throw new SweepJournalUnavailableError();
+        if (mergedOther.length > heldOther.length) {
+          merged.set(key, { ...held, otherHashes: mergedOther });
+        }
+      }
+      continue;
+    } else if (!isUnresolvedSweepLock(local)) continue;
     else if (!isUnresolvedSweepLock(held)) merged.set(key, local);
     else throw new SweepJournalUnavailableError();
   }

@@ -106,4 +106,41 @@ describe('IndexedDB connection recovery', () => {
     requests[1]!.onsuccess?.();
     await expect(retry).resolves.toEqual({ records: [], revision: 0 });
   });
+
+  it('requests strict durability on applyBatch and falls back only on TypeError', async () => {
+    const { requests } = installFactory();
+    const calls: unknown[][] = [];
+    const makeTx = () => {
+      const tx = {
+        oncomplete: undefined as (() => void) | undefined,
+        objectStore: () => ({
+          get: () => ({ result: undefined }),
+          getAll: () => ({ result: [] }),
+          put: () => undefined,
+          clear: () => undefined,
+          delete: () => undefined,
+        }),
+      };
+      queueMicrotask(() => { tx.oncomplete?.(); });
+      return tx;
+    };
+    const db = {
+      close: vi.fn(),
+      transaction: vi.fn((...args: unknown[]) => {
+        calls.push(args);
+        if (calls.length === 2 && args.length === 3) throw new TypeError('unsupported options');
+        return makeTx();
+      }),
+    } as unknown as IDBDatabase;
+    const store = new IdbTagStore();
+    const first = store.clear();
+    requests[0]!.result = db;
+    requests[0]!.onsuccess?.();
+    await first;
+    expect(calls[0]).toEqual([['records', 'meta'], 'readwrite', { durability: 'strict' }]);
+
+    await store.clear();
+    expect(calls[1]).toEqual([['records', 'meta'], 'readwrite', { durability: 'strict' }]);
+    expect(calls[2]).toEqual([['records', 'meta'], 'readwrite']);
+  });
 });

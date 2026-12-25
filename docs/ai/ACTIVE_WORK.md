@@ -1,3 +1,20 @@
+## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
+
+Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
+Incorporated via `git merge --no-ff` (16/16 candidates; zero skipped; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- Group A (9 Antigravity hardening PRs): `#1111` (`5fa19410db24`), `#1112` (`4c124994165d`), `#1113` (`a1b0592f14ae`), `#1114` (`e49a8169a544`), `#1115` (`052bd5933cd2` — verified disjoint from `#1127` in `quote.ts`: lines 153–290 vs JSDoc lines 48–51), `#1116` (`b9d865a41699`), `#1117` (`3ef4052a9648` — verified zero conflict/regression with merged `#1080`), `#1118` (`6e433c598962` — verified disjoint from `#1127` in `scanSpam.test.ts`), `#1119` (`a7e07ec11b22`).
+- Group B (7 `claude-web-03` bugfix/vector PRs): `#1092` (`2ecd787ad8af`), `#1093` (`f3a77ae0e11b`), `#1095` (`80c14da3a36b`), `#1097` (`6e598f67af98`), `#1099` (`bc047a42e102`), `#1102` (`a4cc7731ff19`), `#1128` (`6b5ec0a0e5da` — verified disjoint from `#1105` in `packages/address-safety/README.md` lines 5 vs 11 and from `#1126` in `apps/web/src/lib/sweep.test.ts` lines 77–82 vs 983+).
+- Excluded by design (overlap with active peers): `#1110` (superseded by `#1126`), `#1098`/`#1100`/`#1101` (overlap `#1108`).
+- Follow-ups & integration verification fixes committed on top: `1f01cd1e` (`#1127` follow-ups in `packages/chain-adapters/src/logs.ts`: Tatum `-16412` and Nodies `-32001` range-limit codes + 300s time-bounded cursor-ahead-of-head cap `min(finalityDepth, ceil(300s / blockTimeMs))` with failing-first tests in `logs.test.ts` and `DEVIATIONS.md` update); `aa72a1cf` (resolved offline-authored regressions surfaced by local verification: removed 2 unnecessary casts in `packages/invoice-schema/src/merchantProfile.ts` from `#1116`, aligned 2 synthetic `startedAt <= updatedAt` staleness fixtures in `packages/chain-adapters/src/{quote,quote.guards}.test.ts` for `#1115`, restored `head=1` truncation round-trip in `packages/ux-receipts/src/{address.ts,core.test.ts}` from `#1113`, imported/typed `vi` spy in `apps/web/src/lib/privateScanStore.test.ts` from `#1118`, fixed `exactOptionalPropertyTypes` and redundant cast in `apps/web/src/lib/txGuard.test.ts` from `#1111`).
+Local verification: all library workspaces + `@ghostpay/web` built (`scan-bundle.mjs` 22 files passed); full `typecheck` PASS on all 12 touched workspaces; full `lint` PASS on all 11 touched library workspaces; targeted `eslint` PASS on all 34 touched `apps/web/src/**` files (full `npm -w @ghostpay/web run lint` hit the 10-min command timeout under shared-VM load); Vitest PASS on all 11 touched libraries (`core-crypto` 14/14 113/113, `invoice-schema` 21/21 920/920, `chain-adapters` 37/37 768 passed / 23 anvil-skipped, `ux-vault` 34/34 926/926, `ux-receipts` 15/15 258/258, `tx-review` 10/10 200/200, `payment-uri` 20/20 328/328, `sdk` 12/12 123/123, `scan-source` 16/16 228/228, `light-indexer` 12/12 90 passed / 3 anvil-skipped, `address-safety` 8/8 139/139), `@ghostpay/web` targeted 43/43 files 901/901 tests (incl. all `#1080` `duplicateAttemptJournal*`, `attemptJournal.vectors`, `WalletAttemptsBackup`, `scanClient`, `sweepAttemptJournal*`, `keyVault*`, `privateScanStore`, `scannerCore`, `settingsExchange*`, `attemptStatus`, `txGuard*`), and `apps/relayer/src/feedPricing.test.ts` 10/10; `generate-attempt-journal.mjs --check`, `generate-backup-inventory.mjs --check`, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh` (129/129), and `git diff --check origin/main` all PASS.
+
+## W3-ADDR: address-exact-checksum (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/address-exact-checksum`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-ADDR` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter.
+Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `packages/address-safety/README.md`, `docs/remote/specs/address-safety.md`, the test "validates the destination" in `apps/web/src/lib/sweep.test.ts` (released by C4 on 2026-12-25), this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
@@ -9,6 +26,110 @@ Acceptance: the real-chain browser journey passes again; the app's canonical-ann
 Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
 Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
 Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
+## Core payment state and txGuard hardening (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/core-attemptstatus-txguard-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.ts`, `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.test.ts`, this claim.
+Acceptance: (1) `attemptStatus.ts`: stale conflicting inclusion + reorg + higher nonce returns `rpc-error` even when a linked replacement is pending; (2) `txGuard.ts`: `guardRouterPayment` buffer branch validates `now` is a non-negative safe integer, caps `tx.value` and `maxBufferWei` at `MAX_BUFFER_WEI_CAP` (`10^16`), and checks `tx.value`/`maxBufferWei` against optional preview fields when provided; (3) `transactionOutcome.ts`: `approvedPaymentOutcome` preserves `outcome.hash` and `verification-incomplete` phase and never emits `paymentNotSent` for a broadcast-phase `TransactionOutcomeError`. Zero overlap with active 2026-12-24 PRs (`#1082–#1110`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Key vault future-version safety, durability, export scope and keystore meta snapshot (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/keyvault-future-version-and-durability`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/{keyVault,paymentKeyExport}.ts`, `apps/web/src/lib/{keyVault,keystore,paymentKeyExport.c01}.test.ts`, `packages/ux-vault/src/keystore-portable.ts`, this claim.
+Acceptance: (1) `keyVault.ts` refuses passphrase-free deletion and step-up bypass for unsupported future-version vaults (`error.keystore.unsupportedVersion`), uses `{ durability: 'strict' }` (with `TypeError` fallback) on `readwrite` transactions, and bounds `indexedDB.open` with a 10 s timeout; (2) `paymentKeyExport.ts` validates runtime `scope` before `authorize()` and RPC `eth_getCode` calls; (3) `keystore-portable.ts` rejects extra `meta` keys and snapshots `{ metaAddress, signer }` once for both AAD and serialized envelope. Zero overlap with active 2026-12-24 PRs (`#1082–#1111`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Receipt verification and address-matching hardening (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/ux-receipts-verification-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/ux-receipts/src/{address,verify}.ts`, `packages/ux-receipts/src/{core,verify.rcpt-i1}.test.ts`, this claim.
+Acceptance: (1) `matchesAddress` rejects empty head/tail, extra `'...'`, and mismatched `0x`/`0X` prefix presence; (2) `verifyReceipt` snapshots and validates `opts`, `opts.nowMs`, and `opts.maxSkewMs` inside `try/catch` (failing closed to `invalid` on non-finite/negative values instead of bypassing future-date checks); (3) `checkChain` requires `isAddress` on `facts.sender`/`facts.recipient`, non-blank `facts.blockHash`, rejects contradictory `confirmed: true` with `confirmations: 0` when `minConfirmations` is omitted (preserving explicit `minConfirmations: 0`), and requires matching at least one of `amount`, `sender`, or `recipient` before returning `chain_confirmed`. Zero overlap with active 2026-12-24 PRs (`#1082–#1112`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## tx-review sweep distinctness and router decode minNet lower bound (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/tx-review-and-router-invariants`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/tx-review/src/{decode.ts,hardening.regressions.test.ts}`, `packages/chain-adapters/src/{router.ts,router.test.ts}`, this claim.
+Acceptance: (1) `decodeTypedData()` rejects relayed `Sweep` typed data where `feeTo === owner`, `feeTo === destination`, or any of `token`/`owner`/`destination`/`feeTo` equals `verifyingContract` (matching `packages/chain-adapters/src/sweep.ts`); (2) `decodePaymentCalldata()` rejects `minNet < 1n` (matching `buildPaymentTx`). Zero overlap with active 2026-12-24 PRs (`#1082–#1113`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Oracle quote, payment pre-flight, permit domain check, and stealth metadata cap (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/quote-payments-stealth-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/chain-adapters/src/{quote,payments,sweep}.ts`, `packages/chain-adapters/src/{quote,payments,sweep}.test.ts`, `packages/core-crypto/src/{stealth.ts,audit-regressions.test.ts}`, this claim.
+Acceptance: (1) `quote.ts` adds optional `PriceReference.sequencerFeed`, forwards `sequencerFeed` and `enforceUsdPeg` to the reference read, bounds `startedAt` and `answeredInRound`, and validates `side`/`fiatMinorUnits`/`fiatCurrency` in `fiatToTokenAmount`; (2) `payments.ts` refuses `head < a.blockNumber` before disclosing block/tx in `readPaymentEvidence`, and checks `client.chainId` and `isSupportedBlockHeight` before `eth_getTransactionReceipt`/`getBlock` in `verifyPaymentByTxHash`; (3) `sweep.ts` validates `domainSeparator()` returns 32-byte hex before calling `.toLowerCase()`; (4) `core-crypto/src/stealth.ts` caps `a.metadata` hex length at 1024 bytes before decoding. Zero overlap with active 2026-12-24 PRs (`#1082–#1114`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Sweep journal normalization/reconciliation and merchant profile snapshot hardening (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/sweep-journal-and-merchant-profile-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/sweepAttemptJournal.ts`, `apps/web/src/lib/sweepAttemptJournal.test.ts`, `apps/web/src/lib/sweepAttemptJournal.reconcile.test.ts`, `packages/invoice-schema/src/merchantProfile.ts`, `packages/invoice-schema/src/merchantProfile.test.ts`, this claim.
+Acceptance: (1) `sweepAttemptJournal.ts` lowercases `owner` and `order.relayer` in `toSweepLock` while keeping `decode` accepting legacy mixed-case stored records, rejects mutually exclusive `nonce`+`order` and `order`+`otherHashes` in `toSweepLock`, compares normalized lowercase addresses and sorted `otherHashes` in `sameStored`, and unions `otherHashes` (throwing `SweepJournalUnavailableError` over `MAX_OTHER_HASHES`) when reconciling two unresolved direct locks matching `sameSweepAttempt`; (2) `merchantProfile.ts` rejects `input.length > MAX_PROFILE_BYTES` before UTF-8 encoding, restricts `isRec` to `Object.prototype`/`null` prototypes, requires own data descriptors in `exactKeys`, and snapshots `chains`/`tokens`/`templates`/`origins` into fresh arrays from own enumerable data descriptors. Zero overlap with active PRs (`#1082–#1115`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Attempt journal v2 upgrade blocking, tag store strict durability, and sweep salvage whitespace (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/storage-durability-and-salvage-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/attemptJournalStorage.ts`, `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`, `apps/web/src/lib/idbStore.ts`, `apps/web/src/lib/idbStore.test.ts`, `apps/web/src/lib/sweepJournalSalvage.ts`, `apps/web/src/lib/sweepJournalSalvage.test.ts`, this claim.
+Acceptance: (1) `attemptJournalStorage.ts` waits up to `OPEN_TIMEOUT_MS` on `onblocked` during `openJournal(true)` v1->v2 upgrades, guards `onsuccess` with `settled`, and attaches `db.onversionchange = () => db.close()` on returned handles in `openJournal` and `openExistingJournal`; (2) `idbStore.ts` opens `applyBatch` transactions with `{ durability: 'strict' }` and falls back only on `TypeError`; (3) `sweepJournalSalvage.ts` trims each split record before checking `{` and calling `parseSweepJournal`. Zero overlap with active PRs (`#1082–#1116`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Scanner memo/batch safety, reorged transfer exclusion, private scan vault CAS/case fixes, and sweep destination normalization (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/scanner-privacy-and-destination-reuse-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/{scannerCore,scanSpam,privateScanStore,destinationReuse}.ts`, `apps/web/src/lib/{scannerCore,scanSpam,privateScanStore,destinationReuse}.test.ts`, this claim.
+Acceptance: (1) `scannerCore.ts` lowercases `ephemeralPublicKey` in `memoKey` (keeping raw `stealthAddress`), guards non-array `logs` and null/non-object entries in `processBatch`, and catches unexpected `processBatch` errors in `ScanProtocol.handle` posting `{ type: 'error', code: 'BAD_BATCH' }`; (2) `scanSpam.ts` fails closed (`{ status: 'unknown', reason: 'error' }`) on `removed === true` or non-boolean `removed`; (3) `privateScanStore.ts` lowercases `ephemeralPublicKey` in `savedMatch`, validates `cursor.last` before `.number.toString()` in `encodeState` (`'invalid'`, not `'unavailable'`), and guards `load`/`save`/`forget`/`swap` with a monotonic `opSeq` so overlapping operations cannot overwrite `this.expected` with stale state; (4) `destinationReuse.ts` rejects blank/non-string `metaAddress` for `kind: 'sweep'` and hashes trimmed lowercase `metaAddress`. Zero overlap with active PRs (`#1082–#1117`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Settings exchange: withhold non-HTTPS/WSS RPC URLs (e.g. Tor v3 http://*.onion) consistently (2026-12-24)
+
+Worker: Antigravity. Branch: `fix/settings-exchange-onion-withhold`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/settingsExchange.ts`, `apps/web/src/lib/settingsExchange.test.ts`, this claim.
+Acceptance: `exportableChains()` matches `@ghostpay/qr-exchange`'s HTTPS/WSS floor (`https:` or `wss:`), so saved `http://*.onion` (or other non-HTTPS/WSS) RPC endpoints are reported in `withheldFromExport()`, reflected in `exportSectionAvailable()`, and omitted from `buildSettingsExport()` instead of causing the whole RPC section export to fail. Zero overlap with active PRs (`#1082–#1118`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## W3-URI: payment-uri-parsing (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/payment-uri-parsing`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-URI` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: payment-uri accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter, so EIP-681 and EIP-3770 strings that GhostPay built parse again. BIP-21 requests that carry a signet BOLT11 invoice (lntbs) parse.
+Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/bitcoin.ts`, `packages/payment-uri/src/vectors.test.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts`, `packages/payment-uri/DEVIATIONS.md`, this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test and gives NETWORK_MISMATCH with a mainnet address.
+
+## W3-SDK: sdk-sign-rejected-event (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/sdk-sign-rejected-event`. Base: `origin/main` `a9a42a256`. Registry entry `W3-SDK` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: SDK invoices.sign emits invoice.rejected on failure like build, parseLink, toLink and verify.
+Owned paths: `packages/sdk/src/client.ts` (invoices.sign only), `packages/sdk/src/client.test.ts`, this claim.
+Acceptance: Failing sign emits the code only, rethrows the same error, and leaks no invoice or key material.
+
+## W3-IDX: indexer-pagination (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/indexer-pagination`. Base: `origin/main` `a9a42a256`. Registry entry `W3-IDX` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Indexer scan source follows the server's next page, so a window with more than one page of announcements no longer fails the scan. Client side only; no server behaviour change.
+Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/indexer.test.ts`, `packages/light-indexer/src/contract.test.ts`, `packages/light-indexer/src/page.ts` (comment only), `packages/light-indexer/DEVIATIONS.md`, `packages/light-indexer/README.md` (one env row), `docs/specs/indexer-logs-api-v1.md`, `docs/adr/ADR-LOG.md` (additive amendment to ADR-0031), `docs/threat-model/light-indexer-delta.md`, this claim.
+Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
+Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
+
+## W3-RESTORE-LIMIT: restore-combined-limit (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-limit`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-RESTORE-LIMIT` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
+Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
+Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+
+## W3-LOGS: getlogs-http-400 (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/getlogs-http-400`. Base: `origin/main` `a9a42a256`. Registry entry `W3-LOGS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: An eth_getLogs range refusal that a provider sends with HTTP 400 halves the window like HTTP 413 does, instead of failing the whole scan.
+Owned paths: `packages/chain-adapters/src/logs.ts`, `packages/chain-adapters/src/logs.test.ts`, `packages/chain-adapters/DEVIATIONS.md`, this claim.
+Acceptance: A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.
+
+## W3-VECTORS: attempt-journal-vectors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/attempt-journal-vectors`. Base: `origin/main` `a9a42a256`. Registry entry `W3-VECTORS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Frozen recovery vectors for the encrypted wallet-attempt journal backup (v1). New files plus a README entry; no source change. Includes the compact dismissed-guard plaintext that PR #1080 (on main) writes inside the same v1 envelope.
+Owned paths: `test-vectors/generate-attempt-journal.mjs`, `test-vectors/attempt-journal-v1.json`, `test-vectors/README.md`, `apps/web/src/lib/attemptJournal.vectors.test.ts`, this claim.
+Acceptance: A change to the domain string, KDF cost or envelope layout fails the vector test; synthetic data only.
+
+## W3-VECTORS2: backup inventory vectors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/attempt-journal-vectors`. Base: `origin/main` `7c72d5dab`.
+Scope: Frozen vectors for the Spec 19 encrypted backup inventory. New files plus a README entry; no source change.
+Owned paths: `test-vectors/generate-backup-inventory.mjs`, `test-vectors/backup-inventory.json`, `test-vectors/README.md`, `packages/ux-vault/src/backup-inventory.vectors.test.ts`, this claim.
+Acceptance: a change to the AAD domain, KDF cost or passphrase normalisation fails the vector test; synthetic data only.
 
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
