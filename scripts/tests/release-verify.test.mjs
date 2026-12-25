@@ -113,6 +113,29 @@ test('good path: python3 manifest reader agrees', (t) => {
   });
 });
 
+test('offline readers: listed in SHA256SUMS only, checked by both readers; any other extra file is refused', (t) => {
+  const python = spawnSync('python3', ['--version']).status === 0;
+  if (!python) t.diagnostic('python3 not installed: node reader only');
+  for (const env of [{}, ...(python ? [{ GP_VERIFY_JSON: 'python3' }] : [])]) {
+    const withExtra = (name, fn) => withRelease({}, (rel) => {
+      writeFileSync(join(rel.dir, name), 'reader');
+      writeSums(rel.dir, [rel.tarball, 'sbom.cdx.json', 'release-manifest.json', name]);
+      fn(rel);
+    });
+    for (const name of ['ghostpay-offline-recovery.html', 'payment-journal-reader.html']) {
+      withExtra(name, (rel) => {
+        const res = verify(rel, { env });
+        assert.equal(res.status, 0, res.out);
+        writeFileSync(join(rel.dir, name), 'changed');
+        expectFail(verify(rel, { env }), /payment-journal-reader\.html hash does not match|ghostpay-offline-recovery\.html hash does not match/);
+        rmSync(join(rel.dir, name));
+        expectFail(verify(rel, { env }), /is missing next to SHA256SUMS/);
+      });
+    }
+    withExtra('other.html', (rel) => expectFail(verify(rel, { env }), /other\.html is listed in SHA256SUMS but not in the manifest/));
+  }
+});
+
 test('the manifest must be named: a 3-argument call is a usage error, never a pass (audit L7-M2)', () => {
   withRelease({}, (rel) => {
     const res = verify(rel, { manifestArg: false });

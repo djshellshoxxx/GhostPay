@@ -6,7 +6,7 @@ This reader needs JavaScript. With scripts off, keep Tor Browser’s protections
 
 ## Before going offline
 
-Prepare `ghostpay-offline-recovery.html` separately using the [build instructions](#build-and-check). The web release archive excludes this standalone file. Keep the HTML and a separately trusted record of its SHA-256 digest. The HTML requires no installation on the recovery device.
+Download `ghostpay-offline-recovery.html` from the GitHub Pages site (Help) or a release, or prepare it using the [build instructions](#build-and-check). The web release archive excludes this standalone file. Keep the HTML and a separately trusted record of its SHA-256 digest. The HTML requires no installation on the recovery device.
 
 In **Seller keys**, choose **Download encrypted keystore** and keep `ghostpay-keystore.json`. Use **Verify backup** with the saved file before closing the session. Store the passphrase separately. **Download master backup** saves only spending and viewing keys in `ghostpay-stealth-master.json`. Keep the keystore to preserve the invoice signer.
 
