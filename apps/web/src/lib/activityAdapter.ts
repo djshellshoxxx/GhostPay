@@ -453,17 +453,22 @@ export function applyActivitySnapshot(
   if (current.locked || current.scope === undefined) {
     return { accepted: false, reason: 'scope-mismatch', state: current };
   }
-  const built = isBuiltSnapshot(incoming) ? incoming : undefined;
-  const rawSnapshot = built === undefined ? incoming : built.snapshot;
-  const nextDiagnostics = diagnostics ?? built?.diagnostics ?? EMPTY_ACTIVITY_DIAGNOSTICS;
-
-  if (rawSnapshot.generation < current.lastGeneration) {
-    return { accepted: false, reason: 'stale-generation', state: current };
+  let rawSnapshot: HistorySnapshot;
+  let builtDiagnostics: ActivityInputDiagnostics | undefined;
+  if (isBuiltSnapshot(incoming)) {
+    rawSnapshot = incoming.snapshot;
+    builtDiagnostics = incoming.diagnostics;
+  } else {
+    rawSnapshot = incoming;
   }
+  const nextDiagnostics = diagnostics ?? builtDiagnostics ?? EMPTY_ACTIVITY_DIAGNOSTICS;
 
   const result = acceptSnapshot(current.snapshot, rawSnapshot);
   if (!result.accepted) {
     return { accepted: false, reason: result.reason, state: current };
+  }
+  if (result.snapshot.generation < current.lastGeneration) {
+    return { accepted: false, reason: 'stale-generation', state: current };
   }
 
   return {

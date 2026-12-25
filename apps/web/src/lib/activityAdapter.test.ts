@@ -409,6 +409,11 @@ describe('scope switching, vault lock, and stale async generation rejection', ()
     expect(snap1.ok && snap2.ok).toBe(true);
     if (!snap1.ok || !snap2.ok) return;
 
+    // Older load arriving after beginActivityLoad(req2) but BEFORE snap2 settles is still rejected as stale-generation
+    const staleBeforeNew = applyActivitySnapshot(req2.state, snap1);
+    expect(staleBeforeNew.accepted).toBe(false);
+    if (!staleBeforeNew.accepted) expect(staleBeforeNew.reason).toBe('stale-generation');
+
     // Newer load finishes first -> accepted
     const after2 = applyActivitySnapshot(req2.state, snap2);
     expect(after2.accepted).toBe(true);

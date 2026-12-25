@@ -475,7 +475,20 @@ describe('ActivityHistory scope isolation, vault lock, zero F04 analytics, and z
     });
     expect(screen.queryByText(TX)).toBeNull();
 
-    // Failing loader renders value-free alert without leaking thrown error text
+    // Switching only the chain on the SAME locked account must NOT bypass appLock
+    const chainSwitchLoader = vi.fn((): Promise<ActivityAsyncLoadPayload> =>
+      Promise.resolve({ outgoingAttempts: [validAttempt({ id: ATTEMPT_2_ID, account: ACCOUNT, chainId: BASE_SEPOLIA, hash: TX_2 })] }),
+    );
+    rerender(
+      <ActivityHistory
+        scope={{ account: ACCOUNT, chainId: BASE_SEPOLIA }}
+        loadSnapshot={chainSwitchLoader}
+      />,
+    );
+    expect(chainSwitchLoader).not.toHaveBeenCalled();
+    expect(screen.queryByText(TX_2)).toBeNull();
+
+    // Switching to a distinct account starts a fresh session; failing loader renders value-free alert without leaking error text
     const secretErr = `secret failure ${TX} ${ACCOUNT}`;
     const failingLoader = vi.fn((): Promise<ActivityAsyncLoadPayload> => Promise.reject(new Error(secretErr)));
     rerender(
@@ -487,6 +500,7 @@ describe('ActivityHistory scope isolation, vault lock, zero F04 analytics, and z
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Local activity data could not be loaded');
     });
+    expect(failingLoader).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert').textContent).not.toContain(TX);
     expect(screen.getByRole('alert').textContent).not.toContain(ACCOUNT);
   });
