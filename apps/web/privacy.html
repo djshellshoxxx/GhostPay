@@ -44,7 +44,7 @@
                 <th scope="row">Generate a seller key set <span class="status status-implemented">Implemented</span></th>
                 <td>Keys in memory only, until you export or save them</td>
                 <td>No network request carries the keys</td>
-                <td>Lost when the tab closes without a backup. Idle lock clears them from memory</td>
+                <td>Lost when the tab closes without a backup. Idle lock clears them from memory only when a verified external copy exists. A saved browser vault does not count. Otherwise the keys stay loaded and protected operations are locked</td>
               </tr>
               <tr>
                 <th scope="row">Download an encrypted keystore <span class="status status-implemented">Implemented</span></th>
@@ -175,7 +175,7 @@
         <h2 id="local">What stays in this browser</h2>
         <ul>
           <li>Saved settings, including scan overrides, relayer URL and pinned signer keys, are stored without encryption in localStorage. A credential inside an endpoint path or query is visible in the browser profile. For a primary or second RPC, tick <strong>this session only</strong> and save to keep it in page memory until reload or close.</li>
-          <li>Seller private keys stay in memory while the key set is loaded. Saving the optional browser vault stores only the keystore ciphertext in IndexedDB. An exported keystore is a separate encrypted file.</li>
+          <li>Seller private keys stay in memory while the key set is loaded. Idle lock clears them only when a verified external copy exists: all three keys imported, or a downloaded keystore you verified. A saved browser vault is not an external backup. Without a verified external copy, the keys stay loaded and protected operations are locked. Closing the tab then loses the copy in memory, so verify a keystore first. Saving the optional browser vault stores only the keystore ciphertext in IndexedDB. An exported keystore is a separate encrypted file.</li>
           <li>Tags and reconciliation records are encrypted in IndexedDB. Some record existence and size may remain visible to anyone who can inspect the browser profile. Unlocked content is readable by the running page.</li>
           <li>Wallet and sweep attempt records keep transaction references and unresolved outcomes. They are not key backups, and clearing them cannot cancel an on-chain action.</li>
           <li>Imported historical observations and stored receipts do not gain independent payment verification merely by being stored or restored.</li>

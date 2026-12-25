@@ -140,7 +140,8 @@ Keep original files and browser data until the restored identity and history hav
     `dangerouslySetInnerHTML:`/`=` use, source maps, `@font-face`, remote CSS, inline HTML, shipped manifests and any URL host not in
     `ALLOWED_URLS`. React DOM and viem legitimately contain inert strings: SVG/XLink/MathML namespace identifiers (`w3.org`), React's
     error-decoder text (`react.dev/errors/`), and viem error-message hints (`viem.sh`, `4byte.sourcify.dev`). None is ever fetched; each is
-    listed with its reason in the script. React DOM's own `innerHTML` uses (creating a `<script>` element through a div, and applying the
+    listed with its reason in the script. Every built HTML page gets the inline-code, CSP, referrer and host checks. Pages other than `index.html`
+    may also contain plain `https:` links, and `help.html` may show one fixed origin as text (`ALLOWED_PAGE_TEXT`). React DOM's own `innerHTML` uses (creating a `<script>` element through a div, and applying the
     `dangerouslySetInnerHTML` prop) are matched by exact fingerprints; the app source is separately scanned and ESLint-forbidden from using them.
     Release boundary (audit L8-04): the scan also fails on fixed strings of preserved code (PIR client and scan sources, light-client,
     quorum, scan-mode claims, `groth16`, `privacy-pools`), and ESLint forbids importing `createScanSource`, `createPir2Source`,

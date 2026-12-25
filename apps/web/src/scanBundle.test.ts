@@ -190,6 +190,48 @@ describe('scan-bundle', () => {
     expect(scan(build())).toEqual([]);
   });
 
+  // Every HTML entry of the output gets the inline-code and CSP checks, not just index.html.
+  it.each(['help.html', 'privacy.html', 'nested/extra.html', 'custom.HTM'])('checks %s like index.html', (name) => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    expect(scan(build({ [`dist/${name}`]: help }))).toEqual([]);
+    const bad = (html: string): string => scan(build({ [`dist/${name}`]: html })).join('\n');
+    expect(bad(help.replace('</body>', '<script>alert(1)</script></body>'))).toContain(`${name}: inline <script>`);
+    expect(bad(help.replace(/<meta http-equiv[^>]*>/, ''))).toContain(`${name}: meta CSP missing`);
+    expect(bad(help.replace('<body>', '<body onload="x()">'))).toContain(`${name}: inline event handler attribute`);
+    expect(bad(help.replace('</body>', '<style>a{}</style></body>'))).toContain(`${name}: inline <style>`);
+    expect(bad(help.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"))).toContain(`${name}: CSP allows unsafe-inline/eval scripts`);
+    expect(bad(help.replace('</head>', '<script src="https://cdn.example/a.js"></script></head>'))).toContain(`${name}: remote script`);
+  });
+
+  // Static help pages link to external documentation as plain navigation; anything else external still fails.
+  it('allows external https navigation links in pages other than index.html, but no external resources', () => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const page = (body: string): string[] => scan(build({ 'dist/help.html': help.replace('<body></body>', `<body>${body}</body>`) }));
+    expect(page('<a href="https://github.com/example/GhostPay" rel="noopener noreferrer">source</a> <a href="https://eips.ethereum.org/EIPS/eip-5564">EIP</a>')).toEqual([]);
+    expect(page('<img src="https://tracker.example/p.png">').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    expect(page('<a href="http://insecure.example/">x</a>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<p>see https://tracker.example/x</p>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<a href="https://ok.example/"><img src="https://tracker.example/p.png"></a>').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    // index.html stays strict: an external navigation link fails there.
+    const indexWith = (body: string): string => scan(build({}, { html: GOOD_HTML.replace('<body></body>', `<body>${body}</body>`) })).join();
+    expect(indexWith('<a href="https://github.com/example">x</a>')).toMatch(/index\.html: unexpected origin/);
+  });
+
+  it('keeps the actual static pages compatible with the gate, naming the shared Pages origin only as the reviewed guide text', () => {
+    const real = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+    const text = '<code>https://djshellshoxxx.github.io</code>';
+    expect(real('help.html')).toContain(text);
+    expect(scan(build({ 'dist/help.html': real('help.html'), 'dist/privacy.html': real('privacy.html') }))).toEqual([]);
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const page = (name: string, body: string): string => scan(build({ [`dist/${name}`]: help.replace('<body></body>', `<body>${body}</body>`) })).join();
+    expect(page('help.html', text)).toBe('');
+    expect(page('privacy.html', text)).toMatch(/privacy\.html: unexpected origin/);
+    expect(page('nested/help.html', text)).toMatch(/nested\/help\.html: unexpected origin/);
+    expect(page('help.html', '<p>https://djshellshoxxx.github.io</p>')).toMatch(/help\.html: unexpected origin/);
+    expect(page('help.html', '<code>https://djshellshoxxx.github.io.example</code>')).toMatch(/help\.html: unexpected origin/);
+    expect(page('help.html', '<img src="https://djshellshoxxx.github.io/p.png">')).toMatch(/help\.html: unexpected origin/);
+  });
+
   it('requires a hardened _headers file', () => {
     expect(scan(build({}, { headers: null })).join()).toMatch(/_headers missing/);
     expect(scan(build({}, { headers: '/*\n  X: y\n' })).join()).toMatch(/_headers: missing default-src/);
