@@ -1,3 +1,10 @@
+## TRON scan reaches older payments; Solana token-only payments are not called swept (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/tron-solana-scan-notices`. Base: `origin/main` `7c72d5dab`.
+Scope: full build profile only, test networks only. A TRON scan covers at most 1000 blocks from the chosen first block and names the newer blocks it did not scan, instead of refusing. A Solana payment with token receipts and no SOL is counted as tokens, not as already swept (web part of the unmerged branch `fix/solana-token-only-notice-20261203`).
+Owned paths: `apps/web/src/features/tron/{scan.ts,TronView.tsx}`, `apps/web/src/features/solana/{scan.ts,SolanaView.tsx}`, their tests and fixtures, the `tron.*` and `sol.*` keys in `apps/web/locales/*.json` and `apps/web/src/i18n/securityKeys.ts`, this claim. Lane C6 released the scan step of `docs/user/tron-payments.md` and `docs/user/solana-payments.md` to this PR on 2026-12-25; the rest of `docs/user/` stays with C6.
+Acceptance: a payment more than 1000 blocks behind the head can be found; blocks that were not scanned are named; no automatic scan; new tests fail on the old code.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.

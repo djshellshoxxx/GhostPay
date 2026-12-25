@@ -378,6 +378,7 @@ export function SolanaView(): ReactNode {
                   ? t('chainView.noneFound')
                   : t('chainView.foundCount', { count: String(scan.found.length) })}
                 {scan.emptiedCount > 0 && ` ${t('chainView.alreadySwept', { count: String(scan.emptiedCount) })}`}
+                {scan.tokenCount > 0 && ` ${t('sol.tokens', { count: String(scan.tokenCount) })}`}
               </p>
               {scan.found.length > 0 && (
                 <div className="table-wrap">
