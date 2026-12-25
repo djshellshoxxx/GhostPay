@@ -12,8 +12,12 @@ export interface PadPlan {
   readonly padChars: number;
 }
 
+function isPlainArray(v: unknown): boolean {
+  return Array.isArray(v);
+}
+
 function assertPlaintextBuckets(buckets: readonly number[]): void {
-  requireInput(Array.isArray(buckets) && buckets.length > 0, 'bad buckets');
+  requireInput(isPlainArray(buckets) && buckets.length > 0, 'bad buckets');
   for (let i = 0; i < buckets.length; i++) {
     const b = buckets[i];
     requireInput(
@@ -61,7 +65,7 @@ export function padPrivatePart(
   canonicalize: (v: unknown) => string,
   buckets: readonly number[] = DEFAULT_PLAINTEXT_BUCKETS,
 ): Record<string, unknown> {
-  requireInput(typeof part === 'object' && part !== null && !Array.isArray(part), 'private part must be an object');
+  requireInput(typeof part === 'object' && part !== null && !isPlainArray(part), 'private part must be an object');
   requireInput(!('pad' in part), 'private part already has pad');
   const base = canonicalize(part);
   const plan = padLengthFor(enc.encode(base).length, buckets, base === '{}');

@@ -73,6 +73,10 @@ const MAX_BODY_BYTES = 16 * 1024;
 const PAD_OVERHEAD = 9; // ,"pad":""
 const enc = new TextEncoder();
 
+function isPlainArray(v: unknown): boolean {
+  return Array.isArray(v);
+}
+
 /**
  * MH-REL-3: pads a JSON object so its serialised UTF-8 length is exactly a bucket size, by adding
  * a `pad` member of random lowercase hex.
@@ -88,9 +92,9 @@ export function padBody(
   buckets: readonly number[] = DEFAULT_BODY_BUCKETS,
   rng?: RandomSource,
 ): string {
-  requireInput(typeof body === 'object' && body !== null && !Array.isArray(body), 'body must be an object');
+  requireInput(typeof body === 'object' && body !== null && !isPlainArray(body), 'body must be an object');
   requireInput(!('pad' in body), 'body already has a pad member');
-  requireInput(Array.isArray(buckets) && buckets.length > 0, 'bad buckets');
+  requireInput(isPlainArray(buckets) && buckets.length > 0, 'bad buckets');
   for (let i = 0; i < buckets.length; i++) {
     const b = buckets[i];
     requireInput(
