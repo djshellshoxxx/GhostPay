@@ -26,6 +26,8 @@ on:
       - "packages/**"
       - "scripts/pages/**"
       - "scripts/release/**"
+      - "tools/offline-recovery/**"
+      - "tools/payment-journal-reader/**"
       - "docs/privacy/**"
       - "scripts/beta/browser-devnet.sh"
       - "scripts/build-workspaces.mjs"
