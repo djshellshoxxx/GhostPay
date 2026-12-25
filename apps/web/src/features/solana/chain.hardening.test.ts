@@ -295,6 +295,52 @@ describe('Solana scan of older slots and interrupted scans', () => {
     wipeFound(all.found);
   });
 
+  describe('a stopped scan with an unread transaction above its slot, continued on another server', () => {
+    const lost = { signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[9] gpst1:abc' };
+    const old = (n: number, slot = 400) => Array.from({ length: n }, (_, i) => ({ signature: `old${i}`, slot, err: null, memo: '[2] hi' }));
+    /** Stops at slot 400 with one unread transaction, then hands over to server B. */
+    async function stopped(serverB: Parameters<typeof twoPages>[0] = {}) {
+      const a = twoPages({
+        getSignaturesForAddress: (params) => ((params[1] as { before?: string }).before === undefined ? [lost, ...old(FILLER - 1)] : refuse()),
+        getTransaction: () => null,
+      });
+      const previous = await scanForPayments({ rpc: a.rpc, wallet: a.wallet, fromSlot: 0n });
+      expect([previous.stopped?.slot, previous.unread.size]).toEqual([400n, 1]);
+      const b = twoPages(serverB);
+      return { ...b, previous, wallet: a.wallet };
+    }
+
+    it('says that the server cannot start there, and keeps the payment it did return', async () => {
+      const { rpc, wallet, previous, calls } = await stopped({
+        getBlocks: () => { throw new SolanaStealthError('RPC_ERROR', { rpcCode: -32601 }); },
+        getSignaturesForAddress: () => old(FILLER, 550),
+      });
+      const part = await scanForPayments({ rpc, wallet, fromSlot: 0n, previous });
+      expect(calls.filter((c) => c.method === 'getSignaturesForAddress')).toHaveLength(700);
+      expect(part.found.map((f) => f.signature)).toEqual([SIG]);
+      expect(part.stopped?.slot).toBe(400n);
+      expect(solErrorMessage(part.stopped?.error)).toMatch(/could not start at slot 400/);
+      wipeFound(part.found);
+    });
+
+    it.each(['RPC_ERROR', 'INVALID_RESPONSE'] as const)('checks the slots that are left although asking for it ends in %s', async (code) => {
+      const { rpc, wallet, previous } = await stopped({
+        getTransaction: () => { throw new SolanaStealthError(code); },
+        getSignaturesForAddress: () => old(1),
+      });
+      const all = await scanForPayments({ rpc, wallet, fromSlot: 0n, previous });
+      expect(all.stopped).toBeUndefined();
+      expect([...all.unread.keys()]).toEqual([SIG]);
+    });
+
+    it('stops when the connection fails while asking for it', async () => {
+      const { rpc, wallet, previous, calls } = await stopped({ getTransaction: refuse });
+      await expect(scanForPayments({ rpc, wallet, fromSlot: 0n, previous })).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
+      expect(calls.some((c) => c.method === 'getSignaturesForAddress')).toBe(false);
+      expect(previous.unread.size).toBe(1);
+    });
+  });
+
   it('says that the server is behind instead of finishing without the newest payments', async () => {
     vi.useFakeTimers();
     try {

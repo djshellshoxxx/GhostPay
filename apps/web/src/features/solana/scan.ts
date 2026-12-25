@@ -146,7 +146,11 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   });
   async function* records(): AsyncGenerator<AnnouncementRecord> {
     for (const [signature, slot] of [...unread]) {
-      const again = await readAnnouncements(rpc, { signature, slot }, signal);
+      const again = await readAnnouncements(rpc, { signature, slot }, signal).catch((e: unknown) => {
+        // An error for this transaction alone says nothing about the slots that are left: it stays unread.
+        if (e instanceof SolanaStealthError && (e.code === 'RPC_ERROR' || e.code === 'INVALID_RESPONSE')) return null;
+        throw e;
+      });
       if (again === null) continue;
       yield* again;
       // Only now: when the scan stops before the balance is known, the next one asks again.
@@ -188,14 +192,15 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
     if (previous !== undefined && (reached === undefined || reached > start))
       throw new SolViewError({ key: 'sol.continue.noHistory', values: { slot: String(start) } });
   } catch (e) {
-    const error = isServerBehind(e) ? new SolViewError({ key: 'sol.error.behind', values: { slot: String(start) } }) : e;
+    let error = e;
+    if (isServerBehind(e)) error = new SolViewError({ key: 'sol.error.behind', values: { slot: String(start) } });
+    else if (reached !== undefined && reached > start && e instanceof SolanaStealthError && e.code === 'UNSUPPORTED')
+      // Without a usable block lookup the pages started at the head and ran out before the last slot.
+      error = new SolViewError({ key: 'sol.lastSlot.unreached', values: { slot: String(start) } });
     if (reached !== undefined && reached <= start) return result({ stopped: { slot: reached, error } });
     // Stopped within the first page: keep what was read, but the whole range is still to be checked.
     if (checked.size > (previous?.checked.size ?? 0)) return result({ stopped: { slot: start, error } });
     wipeFound(found);
-    if (reached !== undefined && error instanceof SolanaStealthError && error.code === 'UNSUPPORTED')
-      // Without a usable block lookup the pages started at the head and ran out before the last slot.
-      throw new SolViewError({ key: 'sol.lastSlot.unreached', values: { slot: String(start) } });
     throw error;
   }
   return result(await history(rpc, fromSlot, reached ?? start + 1n, signal));
