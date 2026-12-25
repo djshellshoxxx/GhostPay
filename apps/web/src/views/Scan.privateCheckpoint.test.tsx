@@ -286,6 +286,33 @@ describe('private seller checkpoint UI', () => {
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });
 
+  it('keeps a typed start block through deep scan, an RPC change and a visit to Settings, and scans from it', async () => {
+    const s = setup();
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open(s.services);
+    const field = () => screen.getByLabelText<HTMLInputElement>('Start block');
+    const ready = () => waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await user.type(field(), '100');
+    await user.click(screen.getByLabelText(/Deep scan/));
+    await ready();
+    expect(field().value).toBe('100');
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    await ready();
+    expect(field().value).toBe('100');
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
+    // A block number belongs to one chain: the view reopens on the default chain, which has its own empty field.
+    expect(field().value).toBe('');
+    await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    await ready();
+    expect(field().value).toBe('100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Finished\./);
+    expect(runner.mock.calls[0]?.[0].cursor).toEqual({ nextBlock: 100n });
+  });
+
   it('never marks a replay complete or restores payment actions after a ledger write fails', async () => {
     const s = setup();
     const { user } = await open(s.services);

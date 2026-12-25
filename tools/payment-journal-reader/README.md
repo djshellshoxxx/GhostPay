@@ -8,7 +8,7 @@ A backup that contains dismissed payments stores them in the compact guard forma
 
 ## Inspect an encrypted backup
 
-1. Prepare `payment-journal-reader.html` using the [build instructions](#build-and-verify) before disconnecting. The web release archive excludes this standalone file. Keep a separate trusted record of its SHA-256 digest.
+1. Before disconnecting, download `payment-journal-reader.html` from the GitHub Pages site (Help) or a release, or prepare it using the [build instructions](#build-and-verify). The web release archive excludes this standalone file. Keep a separate trusted record of its SHA-256 digest.
 2. In **Pay**, connect the intended wallet, choose **Back up wallet attempts**, set a strong passphrase and choose **Download encrypted attempts**. Keep `ghostpay-wallet-attempts.txt` and the passphrase separately. Repeat for each account and network, and back up again after further attempts.
 3. On a trusted device, compare the HTML's digest with your trusted record. Disconnect from the network and open the HTML from disk. Under **Encrypted journal file**, select the saved text file, enter the journal passphrase and choose **Open journal**. Use **Clear** and close the tab after review.
 

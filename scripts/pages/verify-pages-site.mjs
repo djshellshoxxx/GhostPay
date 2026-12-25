@@ -7,6 +7,7 @@
 //   - no source maps, no `_headers` (Pages ignores it; shipping it would suggest protection that does not exist);
 //   - every HTML entry carries the meta CSP with `script-src 'self'`, no inline <script> body, no inline handler, and
 //     only relative same-site references (the site is served under /<repo>/, so absolute paths would break);
+//     the only exceptions are the two offline recovery readers, checked by ./recovery-readers.mjs;
 //   - no secret-shaped strings, no public anvil development keys, no RPC provider URLs with embedded API keys;
 //   - the lean module report names only supported EVM modules (no relayer service, BTC, Solana, TRON, policy, pools,
 //     Node built-ins), and has worker evidence;
@@ -17,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RECOVERY_READERS, checkRecoveryReader } from './recovery-readers.mjs';
 
 /** EVM testnets the app knows (packages/chain-adapters/src/config/chains.ts, `testnet: true`). 84532 also backs devnet. */
 export const TESTNET_CHAIN_IDS = Object.freeze([11155111, 84532, 11155420, 421614, 80002, 97, 43113]);
@@ -314,6 +316,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
   if (files.includes('index.html') && !/<p class="gp-pages-mirror" role="note" id="gp-pages-mirror">/.test(readFileSync(join(root, 'index.html'), 'utf8'))) {
     problems.push('index.html: GitHub Pages mirror banner missing');
   }
+  for (const rel of RECOVERY_READERS) if (!files.includes(rel)) problems.push(`${rel}: offline recovery reader missing`);
   for (const rel of files) {
     const name = rel.split('/').pop() ?? '';
     if (FORBIDDEN_NAMES.has(name)) problems.push(`${rel}: must not be published on Pages`);
@@ -323,7 +326,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
     if (['.html', '.js', '.css', '.json', '.svg', '.txt'].includes(ext)) {
       const text = readFileSync(join(root, rel), 'utf8');
       problems.push(...checkText(rel, text));
-      if (ext === '.html') problems.push(...checkHtml(rel, text));
+      if (ext === '.html') problems.push(...(RECOVERY_READERS.includes(rel) ? checkRecoveryReader(rel, scanHtml(text)) : checkHtml(rel, text)));
       if (ext === '.js' && /\/\/# sourceMappingURL=/.test(text)) problems.push(`${rel}: sourceMappingURL comment`);
     }
   }
