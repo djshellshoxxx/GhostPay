@@ -89,6 +89,45 @@ describe('Settings', () => {
     expect(JSON.stringify(stored())).not.toMatch(/secret|private|seed/i);
   });
 
+  it('shows unsaved edits, removes the stale save confirmation, and recognizes a reverted edit', async () => {
+    const user = await open();
+    const timeout = screen.getByLabelText<HTMLInputElement>(/Idle lock after minutes/);
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    await user.click(save);
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+
+    fireEvent.change(timeout, { target: { value: '27' } });
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(stored()['lockTimeoutMin']).toBe(15);
+
+    fireEvent.change(timeout, { target: { value: '15' } });
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+  });
+
+  it('tracks a session-only change even when the normalized second RPC has not changed', async () => {
+    const user = await open();
+    const input = screen.getByLabelText<HTMLInputElement>('Base Sepolia second RPC URL (optional)');
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    fireEvent.change(input, { target: { value: 'https://second.example' } });
+    await user.click(save);
+    expect(input.value).toBe('https://second.example/');
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+
+    const toggle = screen.getByLabelText(/Keep the second Base Sepolia endpoint for this session only/);
+    await user.click(toggle);
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    await user.click(save);
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY)).not.toContain('second.example');
+    await user.click(toggle);
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(isRpcSessionOnly('secondary', '84532', input.value)).toBe(true);
+  });
+
   it('saves a validated second RPC per chain (WEB-APP-04)', async () => {
     const user = await open();
     await user.type(screen.getByLabelText('Base Sepolia second RPC URL (optional)'), 'https://rpc2.example');
