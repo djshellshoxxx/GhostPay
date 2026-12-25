@@ -3,14 +3,14 @@ import { base58 } from '@scure/base';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Address } from '@solana/kit';
 import { createSolanaAdapter, SOLANA_FEES, solanaChainId } from './adapter.js';
-import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo } from './announcement.js';
+import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo, MAX_ANNOUNCEMENT_MEMO_LEN } from './announcement.js';
 import { SolanaStealthError } from './errors.js';
 import { findAssociatedTokenAddress } from './instructions.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
 import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
-import { getTransaction, type SolanaRpc } from './rpc.js';
+import { getTransaction, type RpcTransaction, type SolanaRpc } from './rpc.js';
 import {
   creditsFor,
   fetchAnnouncements,
@@ -475,6 +475,17 @@ describe('Solana adapter scan over mock RPC', () => {
       expect(await code(() => seekScan(rpc, 450n))).toBe(failure);
       expect(listings(rpc)).toEqual([]);
     });
+  });
+
+  it('does not decode memo data that is too long or too much for a real announcement', () => {
+    const tx = (data: string[]) => ({
+      signature: 's', slot: 1n, failed: false, accountKeys: [MEMO_PROGRAM], preBalances: [], postBalances: [], preTokenBalances: [], postTokenBalances: [],
+      instructions: data.map((d) => ({ programIdIndex: 0, accounts: [], data: d })),
+    }) as unknown as RpcTransaction;
+    const text = (length: number) => base58.encode(new TextEncoder().encode('~'.repeat(length)));
+    expect(memosOf(tx([text(MAX_ANNOUNCEMENT_MEMO_LEN), text(MAX_ANNOUNCEMENT_MEMO_LEN * 2), text(1)]))).toEqual(['~'.repeat(MAX_ANNOUNCEMENT_MEMO_LEN), '~']);
+    expect(memosOf(tx([base58.encode(new Uint8Array(MAX_ANNOUNCEMENT_MEMO_LEN).fill(0x7f))]))).toHaveLength(1);
+    expect(memosOf(tx(Array.from({ length: 5000 }, () => text(1))))).toHaveLength(64);
   });
 
   it('reports each finished page with the oldest slot reached', async () => {

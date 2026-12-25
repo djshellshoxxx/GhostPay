@@ -1,5 +1,5 @@
 import { base58 } from '@scure/base';
-import { ANNOUNCEMENT_PREFIX, parseAnnouncementMemo, type Announcement } from './announcement.js';
+import { ANNOUNCEMENT_PREFIX, MAX_ANNOUNCEMENT_MEMO_LEN, parseAnnouncementMemo, type Announcement } from './announcement.js';
 import type { PublicPoint } from './ed25519.js';
 import { fail, SolanaStealthError } from './errors.js';
 import { MEMO_PROGRAM, SCANNED_MEMO_PROGRAMS } from './programs.js';
@@ -86,13 +86,25 @@ function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted === true) fail('ABORTED');
 }
 
-/** Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). */
+/** Base58 length of `MAX_ANNOUNCEMENT_MEMO_LEN` bytes: log(256) / log(58) characters for each byte. */
+const MAX_MEMO_DATA_CHARS = Math.ceil(MAX_ANNOUNCEMENT_MEMO_LEN * 1.3658);
+/** Solana runs at most 64 instructions per transaction. */
+const MAX_MEMOS_PER_TX = 64;
+
+/**
+ * Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). Data too long for an
+ * announcement is left out before it is decoded: decoding time grows with the square of the length, and 40,000
+ * characters from a bad server block a browser tab for about 15 s.
+ */
 export function memosOf(tx: RpcTransaction): string[] {
   const out: string[] = [];
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  let decoded = 0;
   for (const ix of tx.instructions) {
     const program = tx.accountKeys[ix.programIdIndex];
     if (program === undefined || !SCANNED_MEMO_PROGRAMS.includes(program as never)) continue;
+    if (ix.data.length > MAX_MEMO_DATA_CHARS) continue;
+    if (++decoded > MAX_MEMOS_PER_TX) break;
     try {
       out.push(decoder.decode(base58.decode(ix.data)));
     } catch {
