@@ -198,6 +198,8 @@ jobs:
           VERSION: ${{ github.ref_name }}
           OUT_DIR: ${{ github.workspace }}/release-out
           GP_REQUIRE_RELEASE: "1"   # fail unless the manifest channel is "release" (tagged commit, clean tree)
+          # Public keys only (a repository variable, not a secret). Empty means no manifest can verify.
+          GHOSTPAY_RELEASE_PUBKEYS: ${{ vars.GHOSTPAY_RELEASE_PUBKEYS }}
         run: bash scripts/release-build.sh
       - name: Self-check the produced artifacts
         env:
