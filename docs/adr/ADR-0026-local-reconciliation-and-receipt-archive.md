@@ -53,8 +53,9 @@ deleting old data.
      (`proposeInvoiceMatch`, `claimed`).
    - More than one candidate invoice: `ambiguous`, reason `multiple-invoices`.
    - For the single candidate invoice, another eligible observation that is also a candidate: `ambiguous`, reason
-     `multiple-payments` (`competing`). When this observation and every competing one are verified and late, the reason
-     is `late-observation` instead, because only the late acceptance action can link any of them.
+     `multiple-payments` (`competing`). When this observation is verified and late, and every competing one is late and
+     either verified or a claim that a scan could not verify (a router call through a smart wallet), the reason is
+     `late-observation` instead, because only the late acceptance action can link any of them.
    - A canonical block timestamp at or after `expiresAt`: `ambiguous`, reason `late-observation`.
    - Otherwise `exact`. The exact window is `[createdAt - 5 min, expiresAt)`, measured by canonical block timestamp.
      Late scans can still match when their verified payment block is before expiry.
@@ -67,7 +68,7 @@ deleting old data.
    carry `metadata.netAmount` through `recordFromVerifiedMatch` (`apps/web/src/lib/reconciliationLedger.ts`).
 6. **Confirmation re-runs matching inside the write.** `ReconciliationVault.confirmProposal` applies `withSaved` and
    then `proposeInvoiceMatch` on the current decrypted document and supplied unsaved scan observations inside `change()`.
-   Context records are bounded and validated for this seller and chain; stored provenance/invalidation takes precedence
+   Context records are bounded (20,000, the most one scan session holds) and validated for this seller and chain; stored provenance/invalidation takes precedence
    on duplicates. It links only when the result is `exact` and names the requested digest; anything else throws the
    "no longer has a single exact invoice match" message.
 7. **Archive is opt-in and never evidence.** The receipt panel offers an archive action (`ReceiptPanel.tsx`,
@@ -157,8 +158,10 @@ Encrypted backup:
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
-  has no link of its own, states the same transfer, neither copy is invalidated and no other payment here holds that
-  invoice. The order of restoring and scanning therefore does not change which invoice a payment belongs to.
+  has no link of its own, states the same transfer, neither copy is invalidated and no payment that only this vault
+  linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
+  belongs to. One exception: a link without a late decision is not taken over when the invoice is registered here (or in
+  the backup) and the payment is late for it, so the seller can still accept it.
 - The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
   does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
   each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit

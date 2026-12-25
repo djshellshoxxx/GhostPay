@@ -47,6 +47,22 @@ describe('one scanned page with more payments than the vault may store', () => {
     expect((await vault.readState()).records[0]?.evidenceStatus).toBe('unverified-at-scan');
   });
 
+  it('lets the seller decide about a payment while the scan holds thousands of unrelated ones', async () => {
+    const vault = await vaultWithInvoice();
+    const late = observation(19_999, '100', '2500');
+    const current = [...many(19_999, '1'), late];
+    await vault.confirmProposal(late, invoice.invoiceDigest, { current, acceptLate: true });
+    expect(await vault.read()).toMatchObject([{ id: late.id, invoiceDigest: invoice.invoiceDigest, lateAcceptedAt: 1_700_000_000_000 }]);
+
+    const exact = await vaultWithInvoice();
+    const onTime = observation(5_000, '100');
+    await exact.confirmProposal(onTime, invoice.invoiceDigest, { current: [...many(5_000, '1'), onTime] });
+    expect(await exact.read()).toMatchObject([{ id: onTime.id, invoiceDigest: invoice.invoiceDigest }]);
+
+    await expect((await vaultWithInvoice()).confirmProposal(late, invoice.invoiceDigest, { current: many(20_001, '1'), acceptLate: true }))
+      .rejects.toMatchObject({ translation: { key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' } });
+  });
+
   it('refuses more observations than one scan can return, and never stores more than the storage cap', async () => {
     const vault = await vaultWithInvoice();
     await expect(vault.observeInvoicePayments(many(10_001, '1'), undefined, page)).rejects.toMatchObject({

@@ -2,6 +2,7 @@
 // Without it the payment looks unclaimed and is offered as the exact payment of another invoice. Synthetic data only.
 import { describe, expect, it } from 'vitest';
 import type { ReconciliationRecord, RegisteredInvoice } from './portable.js';
+import { summarizeInvoicePayments } from './reconciliation-amounts.js';
 import { hex64, MemoryCasStore, openVault, scope } from './reconciliation-receipts.testutil.js';
 
 const AT = 1_700_000_000_000;
@@ -12,15 +13,16 @@ const invoice = (n: number): RegisteredInvoice => ({
 const A = invoice(1);
 const B = invoice(2);
 
-function payment(n = 1, blockTimestamp = '1500'): ReconciliationRecord {
+function payment(n = 1, blockTimestamp = '1500', amountMinorUnits = '100'): ReconciliationRecord {
   const stealthAddress = `0x${'66'.repeat(20)}`;
   return {
     version: 1, ...scope, transactionHash: hex64(n), blockNumber: '100', blockHash: hex64(0xb000), blockTimestamp, logIndex: 0,
-    stealthAddress, asset: 'native', amountMinorUnits: '100', viewTagMatched: true, recordedAt: AT,
+    stealthAddress, asset: 'native', amountMinorUnits, viewTagMatched: true, recordedAt: AT,
     evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
     id: `${scope.sellerKeyId}:${String(scope.chainId)}:${hex64(n)}:${stealthAddress}:${hex64(0xb000)}:0`,
   };
 }
+const part = (n: number, amount: string): ReconciliationRecord => payment(n, '1500', amount);
 type Vault = Awaited<ReturnType<typeof openVault>>;
 const fresh = (): Promise<Vault> => openVault(new MemoryCasStore(), { now: () => AT });
 const restore = async (vault: Vault, backup: string): Promise<void> => { await vault.activateImport(await vault.previewImport(backup)); };
@@ -77,6 +79,40 @@ describe('restoring a backup over a payment that is already saved', () => {
     await vault.save(payment());
     await restore(vault, await linkedBackup());
     expect((await vault.read()).filter((r) => r.invoiceDigest === A.invoiceDigest).map((r) => r.id)).toEqual([payment(2).id]);
+  });
+
+  it.each([
+    ['both parts', [1, 2]],
+    ['only the first part', [1]],
+    ['only the second part', [2]],
+  ])('keeps every link of an invoice paid in two parts with %s scanned first', async (_name, scanned) => {
+    const parts = [part(1, '60'), part(2, '40')] as const;
+    const source = await fresh();
+    await source.registerInvoice(A);
+    for (const paid of parts) await source.save({ ...paid, invoiceDigest: A.invoiceDigest });
+    const vault = await fresh();
+    const other: RegisteredInvoice = { ...B, expectedNetMinorUnits: '40' };
+    await vault.registerInvoice(other);
+    for (const n of scanned) await vault.save(parts[n - 1]!);
+    await restore(vault, await source.exportEncrypted());
+    expect((await vault.read()).map((r) => r.invoiceDigest)).toEqual([A.invoiceDigest, A.invoiceDigest]);
+    await expect(vault.confirmProposal(parts[1], other.invoiceDigest)).rejects.toThrow();
+    for (const paid of parts) await vault.save(paid);
+    expect(summarizeInvoicePayments(A, await vault.read(), scope)).toMatchObject({ kind: 'equal' });
+  });
+
+  it('leaves a late payment open for the seller\'s decision when the backup linked it without one', async () => {
+    const late = payment(1, '2500');
+    const source = await fresh();
+    await source.save({ ...late, invoiceDigest: A.invoiceDigest }); // A is not registered there, so its expiry was unknown
+    const backup = await source.exportEncrypted();
+    const vault = await fresh();
+    await vault.registerInvoice(A);
+    await vault.save(late);
+    await restore(vault, backup);
+    expect((await vault.read())[0]!.invoiceDigest).toBeUndefined();
+    await vault.confirmProposal(late, A.invoiceDigest, { current: [late], acceptLate: true });
+    expect(await vault.read()).toMatchObject([{ invoiceDigest: A.invoiceDigest, lateAcceptedAt: AT }]);
   });
 
   it('does not take over a link for other facts, or for a payment that a reorg removed', async () => {

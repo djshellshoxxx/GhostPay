@@ -198,6 +198,38 @@ describe('REC-P1-04: an expired invoice paid more than once after its expiry', (
     await expect(vault.confirmProposal(first, expired.invoiceDigest, { current, acceptLate: true })).rejects.toThrow(/SingleExact/);
   });
 
+  it('is not blocked by a late payment through a smart wallet, which a scan can never verify', async () => {
+    const vault = await unlocked();
+    await vault.registerInvoice(expired);
+    const claimed = { ...first, evidenceStatus: 'unverified-at-scan' as const, evidenceSource: 'router-scan-candidate' as const };
+    const current = [claimed, second];
+    await vault.observeInvoicePayments(current);
+    expect((await vault.proposals(current)).get(second.id)).toMatchObject({ kind: 'ambiguous', reason: 'late-observation' });
+    await vault.confirmProposal(second, expired.invoiceDigest, { current, acceptLate: true });
+    const { records } = await vault.readState();
+    expect(records.find((r) => r.id === claimed.id)).not.toHaveProperty('invoiceDigest');
+    expect(summarizeInvoicePayments(expired, records, scope).kind).toBe('equal');
+  });
+
+  it('keeps the late payment under review while a payment that lost its verification competes', async () => {
+    const vault = await unlocked();
+    await vault.registerInvoice(expired);
+    await vault.observeInvoicePayments([first, second]);
+    await vault.quarantineInvoicePayments(BigInt(first.blockNumber));
+    const current = [{ ...first, evidenceStatus: 'unverified-at-scan' as const }, payment(84, 3_300)];
+    expect((await vault.proposals(current)).get(current[1]!.id)).toMatchObject({ kind: 'ambiguous', reason: 'multiple-payments' });
+  });
+
+  it('keeps an on-time payment under review while a late one competes for the invoice', async () => {
+    const vault = await unlocked();
+    await vault.registerInvoice(expired);
+    const onTime = payment(82, 1_500);
+    const current = [first, onTime];
+    await vault.observeInvoicePayments(current);
+    expect((await vault.proposals(current)).get(onTime.id)).toMatchObject({ kind: 'ambiguous', reason: 'multiple-payments' });
+    await expect(vault.confirmProposal(onTime, expired.invoiceDigest, { current })).rejects.toThrow(/SingleExact/);
+  });
+
   it.each([
     ['an on-time payment', payment(82, 1_500)],
     ['a payment that is not final yet', { ...payment(83, 3_200), evidenceStatus: 'pending-at-scan' as const, evidenceSource: 'router-scan-candidate' as const }],
