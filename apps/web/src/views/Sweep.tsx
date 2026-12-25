@@ -22,6 +22,7 @@ import { useServices } from '../lib/services';
 import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
 import { MAX_OTHER_HASHES, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
+import type { MessageKey } from '../i18n/catalog';
 
 /** The saved RPCs (plus this tab's session-only ones) and scan privacy settings. Another tab can change them meanwhile. */
 const savedRoute = (): string => JSON.stringify([loadEffectiveSettings().rpcUrls, loadScanPrivacy(browserStorage())]);

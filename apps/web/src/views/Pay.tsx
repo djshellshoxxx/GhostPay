@@ -2215,7 +2215,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
               : <Notice kind="error">
                   {displayMessage(error, t)}
-                  {error.key === 'error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn' && <>{' '}{t('pay.duplicate.newInvoice')}</>}
+                  {typeof error !== 'string' && error.key === 'error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn' && <>{' '}{t('pay.duplicate.newInvoice')}</>}
                 </Notice>}
         </div>
       )}
