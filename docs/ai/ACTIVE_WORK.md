@@ -64,6 +64,12 @@ Scope: payment-uri accepts an EVM address that exactly equals its EIP-55 form ev
 Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/bitcoin.ts`, `packages/payment-uri/src/vectors.test.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts`, `packages/payment-uri/DEVIATIONS.md`, this claim.
 Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test and gives NETWORK_MISMATCH with a mainnet address.
 
+## W3-SDK: sdk-sign-rejected-event (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/sdk-sign-rejected-event`. Base: `origin/main` `a9a42a256`. Registry entry `W3-SDK` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: SDK invoices.sign emits invoice.rejected on failure like build, parseLink, toLink and verify.
+Owned paths: `packages/sdk/src/client.ts` (invoices.sign only), `packages/sdk/src/client.test.ts`, this claim.
+Acceptance: Failing sign emits the code only, rethrows the same error, and leaks no invoice or key material.
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
