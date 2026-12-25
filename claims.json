@@ -733,7 +733,8 @@
       "dependencies": "#1121, #1124",
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T23:48:11Z",
-      "claimed_at": "2026-12-24T23:48:11Z"
+      "claimed_at": "2026-12-24T23:48:11Z",
+      "pr": 1125
     }
   ],
   "observed_external": [
