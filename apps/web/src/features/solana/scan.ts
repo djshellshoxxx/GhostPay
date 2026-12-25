@@ -32,8 +32,13 @@ export interface ScanResult {
   readonly emptiedCount: number;
 }
 
-/** Signature pages per scan: each page is up to 1000 transactions fetched one by one. */
-export const MAX_SCAN_PAGES = 3;
+/**
+ * Signature pages per scan: each page lists up to 1000 memo transactions, and only those with a GhostPay memo are
+ * fetched. Public devnet fills a page in about 6 minutes and serves about one page per second (measured 2026-12-24),
+ * so this reaches back almost 3 days in about 12 minutes: less than the default idle lock (15 minutes), which forgets
+ * the wallet and with it the scan.
+ */
+export const MAX_SCAN_PAGES = 700;
 
 export interface ScanParams {
   readonly rpc: SolanaRpc;
@@ -41,6 +46,8 @@ export interface ScanParams {
   readonly fromSlot: bigint;
   readonly signal?: AbortSignal;
   readonly onFound?: (slot: bigint) => void;
+  /** Called after each page with the oldest slot checked so far (the scan runs from the head backwards). */
+  readonly onProgress?: (oldestSlot: bigint) => void;
 }
 
 /** Best-effort wipe of the tweak secrets held by scan results. */
@@ -61,6 +68,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
     fromSlot,
     toSlot,
     maxPages: MAX_SCAN_PAGES,
+    onPage: (page) => { p.onProgress?.(page.oldestSlot); },
     ...(signal === undefined ? {} : { signal }),
   });
   const found: FoundPayment[] = [];
