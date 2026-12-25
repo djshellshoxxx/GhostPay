@@ -1,3 +1,10 @@
+## W3-ADDR: address-exact-checksum (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/address-exact-checksum`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-ADDR` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter.
+Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `packages/address-safety/README.md`, `docs/remote/specs/address-safety.md`, the test "validates the destination" in `apps/web/src/lib/sweep.test.ts` (released by C4 on 2026-12-25), this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
