@@ -95,7 +95,7 @@ wired for Chromium only.
 | Low | A refused invoice or camera error could appear just below the visible area | `ebb357f51` |
 | Low | Forced colors: the current tab differed only by font weight, and QR frames kept the dark theme's colours | `3b233f1d5` |
 | Test | Firefox was missing from the native config after the crashes in #613. It is back after repeated full runs without a crash | `ef836530b` |
-| Docs | 13 user guides corrected against the running app. The worst ones: how payments are matched (block time, not scan time), what counts as a backup, the missing payment steps, and what happens after you reject a payment | `1d9f23cc0` |
+| Docs | 14 user guides corrected, 13 of them against the running app and the Bitcoin one against the recorded regtest run. The worst ones: how payments are matched (block time, not scan time), what counts as a backup, the missing payment steps, and what happens after you reject a payment | `1d9f23cc0` and the commit after the handoff |
 
 Every code fix has a test that failed before it.
 
