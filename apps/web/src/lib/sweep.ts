@@ -498,6 +498,8 @@ async function nonceUsedAt(rpc: Rpc, owner: Address, order: RelayedOrderRef, blo
  * - `expired` only when the **finalized** block is more than {@link RELAYED_EXPIRY_MARGIN_SECONDS} past the deadline
  *   and the nonce is still unused at that exact canonical block (EIP-1898 `blockHash` + `requireCanonical`), so a
  *   reorg cannot later include the order;
+ * - `unknown-after-handoff` when a previously `included` order is no longer used at `latest` before finalized expiry
+ *   (for example after a reorg);
  * - otherwise unchanged.
  * @throws {UserFacingError} when the RPC fails or answers malformed data (including no `finalized` support): the
  *   outcome is then unknown and must not be reported as "not executed".
@@ -506,12 +508,14 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
   const order = lock.order;
   if (order === undefined) return lock;
   try {
-    if (await nonceUsedAt(rpc, lock.owner, order, 'latest')) return { ...lock, status: 'included' };
+    if (await nonceUsedAt(rpc, lock.owner, order, 'latest')) return lock.status === 'included' ? lock : { ...lock, status: 'included' };
     const block = (await rpc.request('eth_getBlockByNumber', ['finalized', false])) as { hash?: unknown; timestamp?: unknown } | null;
     if (block === null || typeof block.hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(block.hash) || typeof block.timestamp !== 'string') {
       throw new Error('no finalized block');
     }
-    if (parseQuantity(block.timestamp) <= BigInt(order.deadline + RELAYED_EXPIRY_MARGIN_SECONDS)) return lock;
+    if (parseQuantity(block.timestamp) <= BigInt(order.deadline + RELAYED_EXPIRY_MARGIN_SECONDS)) {
+      return lock.status === 'included' ? { ...lock, status: 'unknown-after-handoff' } : lock;
+    }
     const used = await nonceUsedAt(rpc, lock.owner, order, { blockHash: block.hash as Hex, requireCanonical: true });
     return { ...lock, status: used ? 'included' : 'expired' };
   } catch {
@@ -530,8 +534,9 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
  * A direct lock none of whose hashes has a receipt resolves as `replaced` once the owner's nonce is used at the
  * finalized block: another transaction with that nonce was mined, and none can follow it. That takes an explicit "no
  * receipt" answer for every hash, read after the nonce check; a failed nonce read, or a failed or malformed receipt
- * read, keeps signing locked and reports uncertainty. A submitted transaction that the RPC no longer knows may be
- * re-signed only with its original nonce; absence never releases the lock.
+ * read, keeps signing locked and reports uncertainty. A submitted or previously `included` transaction that the RPC no
+ * longer knows (for example after a reorg) returns to `unknown-after-handoff` and may be re-signed only with its
+ * original nonce; a previously `included` transaction still known to the RPC (unmined) returns to `submitted`.
  */
 export async function reconcileSweepLock<T extends SweepLock>(rpc: Rpc, lock: T): Promise<T> {
   if (rpc.chainId !== undefined && rpc.chainId !== lock.chainId) {
@@ -546,11 +551,17 @@ export async function reconcileSweepLock<T extends SweepLock>(rpc: Rpc, lock: T)
     if (first.mined.status === 'reverted' && lock.nonce === undefined) return lock;
     return first.mined.status === lock.status && first.mined.hash === expectedHash ? lock : settled(lock, first.mined);
   }
-  if (lock.nonce === undefined || !isUnresolvedAttempt(lock) || !(await nonceFinal(rpc, lock.owner, lock.nonce))) {
+  if (lock.nonce === undefined || !(isUnresolvedAttempt(lock) || lock.status === 'included') || !(await nonceFinal(rpc, lock.owner, lock.nonce))) {
     if (!first.allAbsent) throw uncertainReceipt();
-    if (lock.nonce !== undefined && lock.status === 'submitted' && await transactionsAbsent(rpc, hashes)) {
-      // The configured RPC may have forgotten them, but another node may still include one. Keep the same nonce lock.
-      return { ...lock, status: 'unknown-after-handoff' };
+    if (lock.nonce !== undefined && (lock.status === 'submitted' || lock.status === 'included')) {
+      if (await transactionsAbsent(rpc, hashes)) {
+        // The configured RPC may have forgotten them, but another node may still include one. Keep the same nonce lock.
+        return { ...lock, status: 'unknown-after-handoff' };
+      }
+      if (lock.status === 'included') {
+        // Reorged back to unmined while still known to the RPC (or unconfirmed): re-lock signing as submitted.
+        return { ...lock, status: 'submitted' };
+      }
     }
     return lock;
   }
