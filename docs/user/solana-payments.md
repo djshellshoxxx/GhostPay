@@ -45,6 +45,7 @@ Source: `docs/chains/solana.md`, read from `@solana-program/*` packages on 2026-
 ## Limits
 
 - The web view only receives, scans and sweeps SOL. There is no payer flow, no invoice flow, no SPL sweep and no router. Fees from [Fees](fees.md) are not applied on Solana.
+- A found payment that received SPL tokens and holds no SOL is not in the list of payments. The view only says how many there are. It cannot sweep the tokens and does not check whether they are still there.
 - Token-2022 mints with extensions (transfer fees, hooks and similar) are unsupported. Do not use them with this package.
 - The announcement memo is public. Anyone can see that a one-time address received a payment from a given sender.
 - The sponsored fee payer is a new trust point. The sponsor sees the transaction it pays for.
