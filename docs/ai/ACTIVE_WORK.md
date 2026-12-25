@@ -144,6 +144,11 @@ Acceptance: canonical `sameRpcUrl`/`areIndependentRpcUrls` in `settings.ts` (C5-
 Worker: Antigravity. Branch `fix/antigravity-tor-env-whitespace`. Base: `origin/main` `35071c23`.
 Owned paths: `packages/net-transport/src/torConfig.ts`, `packages/net-transport/src/torConfig.test.ts`, this claim.
 Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVALID_CONFIG', ...)` instead of silently leaving Tor disabled; empty string remains unset.
+## Dependabot: scan composite actions under .github/actions/* (2026-12-25)
+
+Worker: Antigravity. Branch `chore/antigravity-dependabot-actions`. Base: `origin/main` `35071c23`.
+Owned paths: `.github/dependabot.yml`, this claim. (Unclaimed slice from PR `#212`.)
+Acceptance: `github-actions` update block scans both `/` and `/.github/actions/*`; existing `npm` `viem` isolation guard remains intact.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
