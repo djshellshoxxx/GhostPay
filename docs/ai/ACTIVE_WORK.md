@@ -1,3 +1,9 @@
+## Dependabot: scan composite actions under .github/actions/* (2026-12-25)
+
+Worker: Antigravity. Branch `chore/antigravity-dependabot-actions`. Base: `origin/main` `35071c23`.
+Owned paths: `.github/dependabot.yml`, this claim. (Unclaimed slice from PR `#212`.)
+Acceptance: `github-actions` update block scans both `/` and `/.github/actions/*`; existing `npm` `viem` isolation guard remains intact.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
