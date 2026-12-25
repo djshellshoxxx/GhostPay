@@ -75,6 +75,11 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/hosting-kit-conta
 Scope: with umask 027 or 077, `profile` and `demo` wrote files in `container/` that the container user (uid 101) cannot read. The generated `container/` folder now always gets modes 0755 and 0644; everything else keeps the operator's umask.
 Owned paths: `tools/portable-hosting-kit/src/cli.mjs` (`generateProfiles` only), `tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs` (one new test), this claim.
 Acceptance: the new test fails on the old code; the output directory itself stays 0700; no key or other private file is ever written to `container/`.
+## C3: testnet activation readiness (2026-12-24)
+
+Worker: Claude Code. Branch `nodata/fervent-bardeen-c92xvk`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `packages/chain-adapters/{config,src/config,src/quote.ts,TODO-VERIFY.md}`, `scripts/check-chain-matrix.mjs`, `scripts/lib/chain-matrix.mjs` and their tests, new `scripts/testnet/{evidence,collect-evidence,rehearse-fork}{,.test}.mjs`, `docs/chains`, `docs/operators/chain-*.md`. Also one section in `docs/user/receive-and-scan.md` and the chain, quote and adapter text in `docs/developer/api/chain-adapters.md`. Test-only edits that follow the new finality depths: `apps/web/src/{lib,test,views}`, `apps/web/e2e`, `packages/cli/{src,test}`.
+Acceptance: a matrix cell is verified only by two agreeing operators at a recorded block and, for finality, the network's own documentation; every open cell states why; deploy, manifest, verify, pay, scan and sweep pass on local forks with throwaway keys; one-page Base Sepolia run sheet. Nothing is broadcast, signed with a real key or enabled.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 

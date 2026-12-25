@@ -11,7 +11,7 @@ import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, memoryCheckpoints, renderApp } from '../test/render';
 import type { Services } from '../lib/services';
 import type { RpcLog } from '@ghostpay/chain-adapters';
@@ -62,7 +62,7 @@ afterEach(() => {
 
 /** A chain whose head and announcement list can grow between scans, and whose RPC can be made to fail. */
 function growingChain(logs: RpcLog[]): { services: Services; setHead: (n: number) => void; fail: (on: boolean) => void } {
-  let head = 500;
+  let head = MOCK_HEAD;
   let failing = false;
   const rpc = chainWithLogs(84532, 0, logs, (method) => {
     if (failing) throw new Error('rpc down');
@@ -108,9 +108,9 @@ describe('Scan: automatic re-check while the page is open', () => {
     const chain = growingChain(logs);
     await startScan(chain.services, true);
     expect(screen.getByText(first.stealthAddress)).toBeTruthy();
-    const second = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 700, index: 0, caller: FAKE_ROUTER, amount: 1_000_000n });
+    const second = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: MOCK_HEAD + 200, index: 0, caller: FAKE_ROUTER, amount: 1_000_000n });
     logs.push(second.log);
-    chain.setHead(1000);
+    chain.setHead(MOCK_HEAD + 500);
     expect(await screen.findByText(second.stealthAddress, {}, { timeout: 5000 })).toBeTruthy();
     // Merged, not replaced: the earlier payment is still listed (it may be the one the seller is about to sweep).
     expect(screen.getByText(first.stealthAddress)).toBeTruthy();
@@ -129,7 +129,7 @@ describe('Scan: automatic re-check while the page is open', () => {
     expect(screen.getByText(first.stealthAddress)).toBeTruthy();
     // The router claim could not be verified, so the saved checkpoint retries its block.
     logs.length = 0;
-    chain.setHead(550);
+    chain.setHead(MOCK_HEAD + 50);
     visibility = 'visible';
     await screen.findByText(/Finished\. 0 announcements checked/);
     await user.click(screen.getByLabelText(AUTO));

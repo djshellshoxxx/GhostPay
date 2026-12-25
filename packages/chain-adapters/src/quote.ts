@@ -45,9 +45,11 @@ export interface FeedConfig {
 
 /**
  * Chainlink feed registry (testnets only). An entry exists only when its proxy address, `decimals` and `heartbeat`
- * were read from saved Chainlink reference data (SOURCES-2026-11-04.md); everything else, mainnets included, stays
+ * were read from saved Chainlink reference data (SOURCES-2026-11-04.md) and, on 2026-12-24, from the live proxies
+ * (docs/chains/EVIDENCE-2026-12-24.md); everything else, mainnets included, stays
  * absent so pricing fails closed. `heartbeatSec` is source metadata, not a freshness guarantee: `readPrice` still
- * enforces an explicit `maxAgeSeconds` on every read.
+ * enforces an explicit `maxAgeSeconds` on every read. A round starts at the heartbeat and lands up to a minute later, so a
+ * limit equal to the heartbeat refuses healthy feeds now and then.
  */
 export const FEEDS: readonly FeedConfig[] = Object.freeze([
   {

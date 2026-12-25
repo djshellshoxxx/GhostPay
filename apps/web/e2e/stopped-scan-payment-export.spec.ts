@@ -28,7 +28,7 @@ test('a cancelled scan keeps unsaved payments hidden, then the rescanned payment
   await page.getByRole('button', { name: 'Save encrypted vault in this browser' }).click();
   await expect(page.getByRole('main').getByText('Encrypted seller vault saved in this browser. The passphrase was cleared.', { exact: true })).toBeVisible({ timeout: 60_000 });
 
-  // The fixture head is 500 and its finality depth is 100. Hold the checkpoint read at 400 after the payment was
+  // The fixture head is 400 blocks above the finality depth. Hold the checkpoint read at 400 after the payment was
   // verified, so Cancel always acts on a live scan. With encrypted scan history a payment stays provisional (no row, no
   // receipt or export authority) until its checkpoint commits, so the cancelled scan shows nothing and a completed
   // rescan then offers the row for export.

@@ -11,7 +11,7 @@ import { SETTINGS_KEY } from '../lib/settings';
 import { FAKE_ANNOUNCER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeLog } from '../test/announcements';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 import type { RpcLog } from '@ghostpay/chain-adapters';
 import type { FromWorker, ToWorker } from '../lib/scannerCore';
@@ -85,14 +85,14 @@ describe('private scan under a flood of public claims', () => {
     const saved1 = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: `0x${'8'.repeat(40)}` });
     const claims = flood(saved1.log, [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009], 1000);
     const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 2000, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
-    let rpc = chainWithLogs(84532, 400, [saved1.log]);
+    let rpc = chainWithLogs(84532, MOCK_HEAD - 100, [saved1.log]);
     const store = memoryStore();
     const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
     const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new MatchAllWorker(), checkpoints: legacy, privateScanStore: store.store });
     const { user } = await open(services);
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Finished\./);
-    rpc = chainWithLogs(84532, 2500, [saved1.log, ...claims, payment.log]);
+    rpc = chainWithLogs(84532, MOCK_HEAD + 2000, [saved1.log, ...claims, payment.log]);
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false), { timeout: 240_000 });
     // The 10,000-claim page commits: the durable cursor moves past it (a clean per-run limit stop may follow).
@@ -112,7 +112,7 @@ describe('private scan under a flood of public claims', () => {
     const template = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 100, index: 0, caller: `0x${'8'.repeat(40)}` });
     const claims = flood(template.log, Array.from({ length: 20 }, (_, i) => 1000 + i * 50), 1000);
     const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 3000, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
-    const rpc = chainWithLogs(84532, 3500, [...claims, payment.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD + 3000, [...claims, payment.log]);
     const store = memoryStore();
     const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
     const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new MatchAllWorker(), checkpoints: legacy, privateScanStore: store.store });

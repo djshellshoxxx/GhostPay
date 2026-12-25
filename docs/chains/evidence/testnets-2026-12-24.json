@@ -1,0 +1,3500 @@
+{
+  "chains": [
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "ethereum-sepolia-rpc.publicnode.com",
+            "rpc.sepolia.ethpandaops.io"
+          ],
+          "failed": []
+        },
+        "hash": "0xd09dde421a4930432d5483c76b9480e1b3ba6465db253634056930708f3bce1b",
+        "number": "12403662",
+        "timestamp": "1798124460"
+      },
+      "cells": [
+        {
+          "path": "chains[11155111].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/",
+          "status": "verified",
+          "value": 128
+        },
+        {
+          "path": "chains[11155111].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[11155111].announcer",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        {
+          "path": "chains[11155111].registry",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+            "codehash": "0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348"
+          }
+        },
+        {
+          "path": "chains[11155111].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[11155111].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155111].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155111].tokens[EURC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[11155111].tokens[EURC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155111].tokens[EURC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155111].feeds[ETH/USD].acceptance",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155111].feeds[USDC/USD].acceptance",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 11155111,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": {
+            "bytes": 709,
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "expected": "0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348",
+          "status": "agreed",
+          "value": {
+            "bytes": 3147,
+            "codehash": "0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348"
+          }
+        }
+      },
+      "feeds": [
+        {
+          "address": "0x694AA1769357215DE4FAC081bf1f309aDC325306",
+          "ageSeconds": "1512",
+          "aggregator": "0x719E22E3D4b690E5d96cCb40619180B5427F14AE",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "code": {
+            "bytes": 6992,
+            "codehash": "0x9190afba2a699a9627d64ed68c7cc60e4005a8830b33183c4413b4e1a93b9ccd"
+          },
+          "decimals": 8,
+          "description": "ETH / USD",
+          "heartbeatSec": 3600,
+          "pair": "ETH/USD",
+          "problem": null,
+          "round": {
+            "answer": "156306104706",
+            "answeredInRound": "18446744073709590433",
+            "roundId": "18446744073709590433",
+            "startedAt": "1798122948",
+            "updatedAt": "1798122948"
+          },
+          "status": "agreed"
+        },
+        {
+          "address": "0xA2F78ab2355fe2f984D808B5CeE7FD0A93D5270E",
+          "ageSeconds": "19692",
+          "aggregator": "0x0524b20f305e2e2F7990B9AfE28B4D5e4a76eA0C",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "code": {
+            "bytes": 6992,
+            "codehash": "0x9190afba2a699a9627d64ed68c7cc60e4005a8830b33183c4413b4e1a93b9ccd"
+          },
+          "decimals": 8,
+          "description": "USDC / USD",
+          "heartbeatSec": 86400,
+          "pair": "USDC/USD",
+          "problem": null,
+          "round": {
+            "answer": "99982002",
+            "answeredInRound": "18446744073709553295",
+            "roundId": "18446744073709553295",
+            "startedAt": "1798104768",
+            "updatedAt": "1798104768"
+          },
+          "status": "agreed"
+        }
+      ],
+      "finality": {
+        "documented": {
+          "basis": "Slots of 12 s, epochs of 32 slots, checkpoints finalized two epochs later: a block can wait about 3 epochs (97 blocks). Rounded up to 4 epochs so that one late epoch is still covered.",
+          "depth": 128,
+          "retrieved": "2026-12-24",
+          "source": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 83,
+          "providers": [
+            {
+              "host": "ethereum-sepolia-rpc.publicnode.com",
+              "maxLag": 83,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            },
+            {
+              "host": "rpc.sepolia.ethpandaops.io",
+              "maxLag": 83,
+              "operator": "ethPandaOps",
+              "samples": 1
+            }
+          ],
+          "samples": 2
+        },
+        "sampled": {
+          "chainId": 11155111,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 19,
+          "intervalSeconds": 60,
+          "maxLag": 92,
+          "providers": [
+            {
+              "host": "sepolia.drpc.org",
+              "maxLag": 92,
+              "operator": "dRPC (aggregator)",
+              "samples": 115
+            },
+            {
+              "host": "ethereum-sepolia.gateway.tatum.io",
+              "maxLag": 92,
+              "operator": "Tatum",
+              "samples": 106
+            },
+            {
+              "host": "ethereum-sepolia-rpc.publicnode.com",
+              "maxLag": 92,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            }
+          ],
+          "rounds": 120,
+          "samples": 341,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 12403583,
+          "host": "ethereum-sepolia-rpc.publicnode.com",
+          "latest": 12403666,
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "finalized": 12403583,
+          "host": "rpc.sepolia.ethpandaops.io",
+          "latest": 12403666,
+          "operator": "ethPandaOps"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "event": "Mint(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 39,
+              "digest": "0xc548f8ae0dde08d804f53b769afcd7e2340590ba0df3f0fa702029f411db925e"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "ethereum-sepolia-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "rpc.sepolia.ethpandaops.io",
+            "operator": "ethPandaOps",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "ethereum-sepolia-rpc.publicnode.com",
+                "rpc.sepolia.ethpandaops.io"
+              ],
+              "failed": []
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "ethereum-sepolia-rpc.publicnode.com",
+                "rpc.sepolia.ethpandaops.io"
+              ],
+              "failed": []
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "ethereum-sepolia-rpc.publicnode.com",
+                "rpc.sepolia.ethpandaops.io"
+              ],
+              "failed": []
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "ethereum-sepolia-rpc.publicnode.com",
+                "rpc.sepolia.ethpandaops.io"
+              ],
+              "failed": []
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "Ethereum Sepolia",
+      "providers": [
+        {
+          "host": "ethereum-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "rpc.sepolia.ethpandaops.io",
+          "operator": "ethPandaOps",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0xDa317C1d3E835dD5F1BE459006471aCAA1289068",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0xf4898b096a273d86cda13cce6503404da4005565fae6026a94919b231229d85b"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0x9d2E76E96b295f45f2F5B02a6b150526Be94A66D"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0xb90e5057db141a932946e64d09ccb7ffc9b00bd79fec26f698d29af0c83320a6"
+            },
+            "name": {
+              "value": "USDC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0xcd3f29e2ea9c61dadd48bfeaf8b2884b6de9dfee7bf45329452c4c33d0868ceb"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x000000000000000000000000da317c1d3e835dd5f1be459006471acaa1289068"
+        },
+        {
+          "address": "0x08210F9170F89Ab7658F0B5E3fF39b0E03C594D4",
+          "agreement": {
+            "agreed": [
+              "ethereum-sepolia-rpc.publicnode.com",
+              "rpc.sepolia.ethpandaops.io"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0x76a1b9E4712E45C4c3D0ac6e2c3028ee0ce4d3b0",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0xe20f5a42bcde0a182a277bfe694acd95826306995618c35e209128021c979470"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0xF9D66FAa2F5d99C0D1E5b643d142Bf4cb8F5e94C"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x94cfe799c9cae17cac3300418a4fc1764866b921f66f762b61d5e523fef9e5b6"
+            },
+            "name": {
+              "value": "EURC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "EURC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0xc1295f71f0bd929d23a7cecad00759f4a7701483ac08e55bfb6117bebf01dc4c"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "EURC",
+          "zeppelinosSlot": "0x00000000000000000000000076a1b9e4712e45c4c3d0ac6e2c3028ee0ce4d3b0"
+        }
+      ]
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "sepolia.base.org",
+            "base-sepolia-rpc.publicnode.com",
+            "base-sepolia.api.onfinality.io"
+          ],
+          "failed": []
+        },
+        "hash": "0xd405462717ad850de1af7e6154c655b1b105096f9dabf77df990aaa119717c21",
+        "number": "76013038",
+        "timestamp": "1798124476"
+      },
+      "cells": [
+        {
+          "path": "chains[84532].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.base.org/specifications/transactions/transaction-finality",
+          "status": "verified",
+          "value": 10000
+        },
+        {
+          "path": "chains[84532].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[84532].announcer",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        {
+          "path": "chains[84532].registry",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+            "codehash": "0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9"
+          }
+        },
+        {
+          "path": "chains[84532].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[84532].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[84532].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[84532].tokens[EURC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[84532].tokens[EURC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[84532].tokens[EURC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[84532].feeds[ETH/USD].acceptance",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[84532].feeds[USDC/USD].acceptance",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 84532,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": {
+            "bytes": 709,
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9",
+          "status": "agreed",
+          "value": {
+            "bytes": 3147,
+            "codehash": "0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9"
+          }
+        }
+      },
+      "feeds": [
+        {
+          "address": "0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1",
+          "ageSeconds": "15",
+          "aggregator": "0xa24A68DD788e1D7eb4CA517765CFb2b7e217e7a3",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "code": {
+            "bytes": 9571,
+            "codehash": "0xbd6f524cdc4268b6bd1bb6f77a8821faeea9c52ee9e0afa0b6d948ce82c966c2"
+          },
+          "decimals": 8,
+          "description": "ETH / USD",
+          "heartbeatSec": 1200,
+          "pair": "ETH/USD",
+          "problem": null,
+          "round": {
+            "answer": "157774109588",
+            "answeredInRound": "18446744073709861081",
+            "roundId": "18446744073709861081",
+            "startedAt": "1798124461",
+            "updatedAt": "1798124461"
+          },
+          "status": "agreed"
+        },
+        {
+          "address": "0xd30e2101a97dcbAeBCBC04F14C3f624E67A35165",
+          "ageSeconds": "55328",
+          "aggregator": "0xf3138B59cAcbA1a4d7d24fA7b184c20B3941433e",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "code": {
+            "bytes": 9571,
+            "codehash": "0xbd6f524cdc4268b6bd1bb6f77a8821faeea9c52ee9e0afa0b6d948ce82c966c2"
+          },
+          "decimals": 8,
+          "description": "USDC / USD",
+          "heartbeatSec": 86400,
+          "pair": "USDC/USD",
+          "problem": null,
+          "round": {
+            "answer": "99985000",
+            "answeredInRound": "18446744073709552910",
+            "roundId": "18446744073709552910",
+            "startedAt": "1798069148",
+            "updatedAt": "1798069148"
+          },
+          "status": "agreed"
+        }
+      ],
+      "finality": {
+        "documented": {
+          "basis": "L1 batch finality about 20 minutes, native block every 200 ms. The OP Stack upper figure of 30 minutes is 9000 blocks; 10000 leaves room for a late Ethereum epoch.",
+          "depth": 10000,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.base.org/specifications/transactions/transaction-finality"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 5585,
+          "providers": [
+            {
+              "host": "sepolia.base.org",
+              "maxLag": 5583,
+              "operator": "Base",
+              "samples": 1
+            },
+            {
+              "host": "base-sepolia-rpc.publicnode.com",
+              "maxLag": 5585,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            }
+          ],
+          "samples": 2
+        },
+        "sampled": {
+          "chainId": 84532,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 68,
+          "intervalSeconds": 60,
+          "maxLag": 8557,
+          "providers": [
+            {
+              "host": "sepolia.base.org",
+              "maxLag": 6332,
+              "operator": "Base",
+              "samples": 120
+            },
+            {
+              "host": "base-sepolia-rpc.publicnode.com",
+              "maxLag": 7233,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            },
+            {
+              "host": "base-sepolia.drpc.org",
+              "maxLag": 8557,
+              "operator": "dRPC (aggregator)",
+              "samples": 52
+            }
+          ],
+          "rounds": 120,
+          "samples": 292,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 76007679,
+          "host": "sepolia.base.org",
+          "latest": 76013262,
+          "operator": "Base"
+        },
+        {
+          "finalized": 76007679,
+          "host": "base-sepolia-rpc.publicnode.com",
+          "latest": 76013264,
+          "operator": "Allnodes (PublicNode)"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "agreement": {
+            "agreed": [
+              "base-sepolia-rpc.publicnode.com",
+              "base-sepolia.api.onfinality.io"
+            ],
+            "failed": [
+              {
+                "host": "sepolia.base.org",
+                "reason": "RPC_FAILURE: http status 413"
+              }
+            ]
+          },
+          "event": "Transfer(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 151,
+              "digest": "0x9ac627b5667ef71e2fe7add2280074051cdf516386b457bd2aad4d7e9150ab63"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "sepolia.base.org",
+            "operator": "Base",
+            "spans": [
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: http status 413",
+                "span": 1000
+              }
+            ]
+          },
+          {
+            "host": "base-sepolia-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "base-sepolia.api.onfinality.io",
+            "operator": "OnFinality",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "base-sepolia-rpc.publicnode.com",
+                "base-sepolia.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "sepolia.base.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "base-sepolia-rpc.publicnode.com",
+                "base-sepolia.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "sepolia.base.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "base-sepolia-rpc.publicnode.com",
+                "base-sepolia.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "sepolia.base.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "base-sepolia-rpc.publicnode.com",
+                "base-sepolia.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "sepolia.base.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "Base Sepolia",
+      "providers": [
+        {
+          "host": "sepolia.base.org",
+          "operator": "Base",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "base-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "base-sepolia.api.onfinality.io",
+          "logsOnly": true,
+          "operator": "OnFinality",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0xd74cc5d436923b8ba2c179b4bCA2841D8A52C5B5",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0x1254951e5483b882fd5def9452f58fe786eb3380c0bf9bb2744fa21a0a97a16c"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0xC8FB65310937cC8790C04Bd85f30Dbacea2E34b1"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x71f17a3b2ff373b803d70a5a07c046c1a2bc8e89c09ef722fcb047abe94c9818"
+            },
+            "name": {
+              "value": "USDC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0xedc5281a85c0efecd49999a1ef668390c59b88702f2d4a07029d7f5d63059d6c"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x000000000000000000000000d74cc5d436923b8ba2c179b4bca2841d8a52c5b5"
+        },
+        {
+          "address": "0x808456652fdb597867f38412077A9182bf77359F",
+          "agreement": {
+            "agreed": [
+              "sepolia.base.org",
+              "base-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0xd74cc5d436923b8ba2c179b4bCA2841D8A52C5B5",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0x1254951e5483b882fd5def9452f58fe786eb3380c0bf9bb2744fa21a0a97a16c"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0x2C8cB92Be847B7cbD73A57E0C3AF2e690A5efA0f"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x0f014fc929bd4eb3577a01319a281f49da27c70057520f1e1debc8272d1ac57e"
+            },
+            "name": {
+              "value": "EURC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "EURC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0xdc7d03167b2b33566fa1cf50046e5bf4828f6d401678ed832d2cd7973ea17380"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "EURC",
+          "zeppelinosSlot": "0x000000000000000000000000d74cc5d436923b8ba2c179b4bca2841d8a52c5b5"
+        }
+      ]
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "sepolia.optimism.io",
+            "optimism-sepolia-rpc.publicnode.com"
+          ],
+          "failed": []
+        },
+        "hash": "0xd357f340aeeac75a5934cfd2ab0902648ba71531a4f63ed3cda7b0478ba4bee6",
+        "number": "53160968",
+        "timestamp": "1798124476"
+      },
+      "cells": [
+        {
+          "path": "chains[11155420].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.optimism.io/op-stack/transactions/transaction-finality",
+          "status": "verified",
+          "value": 1200
+        },
+        {
+          "path": "chains[11155420].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[11155420].announcer",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        {
+          "path": "chains[11155420].registry",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+            "codehash": "0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237"
+          }
+        },
+        {
+          "path": "chains[11155420].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[11155420].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[11155420].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 11155420,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "sepolia.optimism.io",
+              "optimism-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": {
+            "bytes": 709,
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "sepolia.optimism.io",
+              "optimism-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237",
+          "status": "agreed",
+          "value": {
+            "bytes": 3147,
+            "codehash": "0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237"
+          }
+        }
+      },
+      "feeds": [],
+      "finality": {
+        "documented": {
+          "basis": "Finalized within about 15 to 30 minutes of submission (stated for OP Mainnet). 30 minutes of 2 s blocks is 900; one late Ethereum epoch adds 192. Rounded up to 1200.",
+          "depth": 1200,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.optimism.io/op-stack/transactions/transaction-finality"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 573,
+          "providers": [
+            {
+              "host": "sepolia.optimism.io",
+              "maxLag": 572,
+              "operator": "OP Labs",
+              "samples": 1
+            },
+            {
+              "host": "optimism-sepolia-rpc.publicnode.com",
+              "maxLag": 573,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            }
+          ],
+          "samples": 2
+        },
+        "sampled": {
+          "chainId": 11155420,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 7,
+          "intervalSeconds": 60,
+          "maxLag": 835,
+          "providers": [
+            {
+              "host": "optimism-sepolia-rpc.publicnode.com",
+              "maxLag": 708,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            },
+            {
+              "host": "sepolia.optimism.io",
+              "maxLag": 835,
+              "operator": "OP Labs",
+              "samples": 120
+            },
+            {
+              "host": "optimism-sepolia.drpc.org",
+              "maxLag": 835,
+              "operator": "dRPC (aggregator)",
+              "samples": 113
+            }
+          ],
+          "rounds": 120,
+          "samples": 353,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 53160410,
+          "host": "sepolia.optimism.io",
+          "latest": 53160982,
+          "operator": "OP Labs"
+        },
+        {
+          "finalized": 53160410,
+          "host": "optimism-sepolia-rpc.publicnode.com",
+          "latest": 53160983,
+          "operator": "Allnodes (PublicNode)"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x5fd84259d66Cd46123540766Be93DFE6D43130D7",
+          "agreement": {
+            "agreed": [
+              "sepolia.optimism.io",
+              "optimism-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "event": "Transfer(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 32,
+              "digest": "0x53e0e1d9650961083e115b52993b586549eaa65c937859ba178402829cd6b1fb"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "sepolia.optimism.io",
+            "operator": "OP Labs",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "optimism-sepolia-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia.optimism.io",
+                "optimism-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia.optimism.io",
+                "optimism-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia.optimism.io",
+                "optimism-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia.optimism.io",
+                "optimism-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "OP Sepolia",
+      "providers": [
+        {
+          "host": "sepolia.optimism.io",
+          "operator": "OP Labs",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "optimism-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x5fd84259d66Cd46123540766Be93DFE6D43130D7",
+          "agreement": {
+            "agreed": [
+              "sepolia.optimism.io",
+              "optimism-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0x101e1C9757C99867a39Ceb41117B44F2292cB253",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0x0f1d1d330ed412e2280e12a39e138522cfbdd2534b2fe9bbd49c5b3f9e60f0e1"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0xDfA43e27a41446FACB168D21Fd6F5c237DA0FCEc"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x09d038a3e46040fc37eb01174dbbcdb7981fbd8eafd9e1a857b1c67805dfb29e"
+            },
+            "name": {
+              "value": "USDC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0x4fcc070c04b626ec98d9bf8a6d8b04ed093419a9d7e5336e1706c6651a3e4106"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x000000000000000000000000101e1c9757c99867a39ceb41117b44f2292cb253"
+        }
+      ]
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "sepolia-rollup.arbitrum.io",
+            "arbitrum-sepolia-rpc.publicnode.com"
+          ],
+          "failed": []
+        },
+        "hash": "0x58f6615471766c1988c0eb5759e92af2663275c6e386d948ad8dbc7fff60331b",
+        "number": "340602583",
+        "timestamp": "1798124476"
+      },
+      "cells": [
+        {
+          "path": "chains[421614].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs",
+          "status": "verified",
+          "value": 14400
+        },
+        {
+          "path": "chains[421614].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[421614].announcer",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        {
+          "path": "chains[421614].registry",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+            "codehash": "0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e"
+          }
+        },
+        {
+          "path": "chains[421614].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[421614].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[421614].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 421614,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "sepolia-rollup.arbitrum.io",
+              "arbitrum-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": {
+            "bytes": 709,
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "sepolia-rollup.arbitrum.io",
+              "arbitrum-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e",
+          "status": "agreed",
+          "value": {
+            "bytes": 3147,
+            "codehash": "0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e"
+          }
+        }
+      },
+      "feeds": [],
+      "finality": {
+        "documented": {
+          "basis": "Time to post the batch plus Ethereum finality (12 to 15 minutes), counted as 30 minutes. Under load the chain makes up to 8 blocks per second (https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad14f200a2c7e29a6e9dd8223ee1893994c/content/docs/how-arbitrum-works/deep-dives/sequencer.mdx#L30), so 30 minutes can hold 14400 blocks.",
+          "depth": 14400,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 4101,
+          "providers": [
+            {
+              "host": "sepolia-rollup.arbitrum.io",
+              "maxLag": 4088,
+              "operator": "Offchain Labs",
+              "samples": 1
+            },
+            {
+              "host": "arbitrum-sepolia-rpc.publicnode.com",
+              "maxLag": 4101,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            }
+          ],
+          "samples": 2
+        },
+        "sampled": {
+          "chainId": 421614,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 24,
+          "intervalSeconds": 60,
+          "maxLag": 4911,
+          "providers": [
+            {
+              "host": "sepolia-rollup.arbitrum.io",
+              "maxLag": 4911,
+              "operator": "Offchain Labs",
+              "samples": 120
+            },
+            {
+              "host": "arbitrum-sepolia-rpc.publicnode.com",
+              "maxLag": 4814,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            },
+            {
+              "host": "arbitrum-sepolia.drpc.org",
+              "maxLag": 4814,
+              "operator": "dRPC (aggregator)",
+              "samples": 96
+            }
+          ],
+          "rounds": 120,
+          "samples": 336,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 340598602,
+          "host": "sepolia-rollup.arbitrum.io",
+          "latest": 340602690,
+          "operator": "Offchain Labs"
+        },
+        {
+          "finalized": 340598602,
+          "host": "arbitrum-sepolia-rpc.publicnode.com",
+          "latest": 340602703,
+          "operator": "Allnodes (PublicNode)"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+          "agreement": {
+            "agreed": [
+              "sepolia-rollup.arbitrum.io",
+              "arbitrum-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "event": "Transfer(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 13,
+              "digest": "0x8dd5ba34f445e99502a434a17fbdd5aa830044cecdc65b3b5acf9c4476e9ebe4"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "sepolia-rollup.arbitrum.io",
+            "operator": "Offchain Labs",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "arbitrum-sepolia-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia-rollup.arbitrum.io",
+                "arbitrum-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia-rollup.arbitrum.io",
+                "arbitrum-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia-rollup.arbitrum.io",
+                "arbitrum-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "sepolia-rollup.arbitrum.io",
+                "arbitrum-sepolia-rpc.publicnode.com"
+              ],
+              "failed": []
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "Arbitrum Sepolia",
+      "providers": [
+        {
+          "host": "sepolia-rollup.arbitrum.io",
+          "operator": "Offchain Labs",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "arbitrum-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+          "agreement": {
+            "agreed": [
+              "sepolia-rollup.arbitrum.io",
+              "arbitrum-sepolia-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0xFBb8Ee011Af0F15eE171E79C0688d05a58f7f566",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0x0e90de50f17240a727ae2996a1f5f77d29b8945e26a83b0d9f175f2d4ca3082e"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0x0e5bB15ac8ca6372E6999B154Ab7095f5e4fc551"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x85944e1292d007732838d6eadfa67589b78ffcededbd4df60488d0af251308bb"
+            },
+            "name": {
+              "value": "USD Coin"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0x9a736af6aac290d9196883e8686fc1d127ff657ca534fe4b88d6d40dc0bc6750"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x000000000000000000000000fbb8ee011af0f15ee171e79c0688d05a58f7f566"
+        }
+      ]
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "polygon-amoy-bor-rpc.publicnode.com",
+            "polygon-amoy-public.nodies.app",
+            "api.zan.top",
+            "polygon-amoy.api.onfinality.io"
+          ],
+          "failed": []
+        },
+        "hash": "0xa688eef33639e224161095d4b9fb1d02eaf6ce9f081d646e78f2de22eb056979",
+        "number": "56301618",
+        "timestamp": "1798124477"
+      },
+      "cells": [
+        {
+          "path": "chains[80002].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.polygon.technology/pos/concepts/finality/finality",
+          "status": "verified",
+          "value": 128
+        },
+        {
+          "path": "chains[80002].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[80002].announcer",
+          "reason": "no contract code at the announcer address",
+          "status": "unverified",
+          "value": null
+        },
+        {
+          "path": "chains[80002].registry",
+          "reason": "no contract code at the registry address",
+          "status": "unverified",
+          "value": null
+        },
+        {
+          "path": "chains[80002].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[80002].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[80002].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 80002,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "polygon-amoy-bor-rpc.publicnode.com",
+              "polygon-amoy-public.nodies.app",
+              "api.zan.top"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": null
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "polygon-amoy-bor-rpc.publicnode.com",
+              "polygon-amoy-public.nodies.app",
+              "api.zan.top"
+            ],
+            "failed": []
+          },
+          "expected": "0xdb2b70717c40a7a015b84991e3a964bd9416b7482553bf460b4fe8b874c70313",
+          "status": "agreed",
+          "value": null
+        }
+      },
+      "feeds": [],
+      "finality": {
+        "documented": {
+          "basis": "Milestones finalize in 2 to 5 seconds of 1 s blocks. The configured 128 is deeper and also covers two producer rotations without milestones (about 84 blocks), so it stays.",
+          "depth": 128,
+          "retrieved": "2026-12-24",
+          "source": "https://docs.polygon.technology/pos/concepts/finality/finality"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 4,
+          "providers": [
+            {
+              "host": "polygon-amoy-bor-rpc.publicnode.com",
+              "maxLag": 3,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            },
+            {
+              "host": "polygon-amoy-public.nodies.app",
+              "maxLag": 4,
+              "operator": "Nodies",
+              "samples": 1
+            },
+            {
+              "host": "api.zan.top",
+              "maxLag": 3,
+              "operator": "ZAN",
+              "samples": 1
+            }
+          ],
+          "samples": 3
+        },
+        "sampled": {
+          "chainId": 80002,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 166,
+          "intervalSeconds": 60,
+          "maxLag": 6,
+          "providers": [
+            {
+              "host": "polygon-amoy.drpc.org",
+              "maxLag": 6,
+              "operator": "dRPC (aggregator)",
+              "samples": 74
+            },
+            {
+              "host": "polygon-amoy-bor-rpc.publicnode.com",
+              "maxLag": 5,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            }
+          ],
+          "rounds": 120,
+          "samples": 194,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 56301645,
+          "host": "polygon-amoy-bor-rpc.publicnode.com",
+          "latest": 56301648,
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "finalized": 56301641,
+          "host": "polygon-amoy-public.nodies.app",
+          "latest": 56301645,
+          "operator": "Nodies"
+        },
+        {
+          "finalized": 56301643,
+          "host": "api.zan.top",
+          "latest": 56301646,
+          "operator": "ZAN"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582",
+          "agreement": {
+            "agreed": [
+              "polygon-amoy-bor-rpc.publicnode.com",
+              "polygon-amoy.api.onfinality.io"
+            ],
+            "failed": [
+              {
+                "host": "polygon-amoy-public.nodies.app",
+                "reason": "RPC_FAILURE: json-rpc error -32001"
+              },
+              {
+                "host": "api.zan.top",
+                "reason": "RPC_FAILURE: http status 403"
+              }
+            ]
+          },
+          "event": "Transfer(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 20,
+              "digest": "0x09e3ec4ab5dcd0ada8a182ee2e0a6c29e7991645a0c0f3a1aed8534a9a6b28bd"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "polygon-amoy-bor-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "polygon-amoy-public.nodies.app",
+            "operator": "Nodies",
+            "spans": [
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: json-rpc error -32001",
+                "span": 1000
+              }
+            ]
+          },
+          {
+            "host": "api.zan.top",
+            "operator": "ZAN",
+            "spans": [
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: http status 403",
+                "span": 1000
+              }
+            ]
+          },
+          {
+            "host": "polygon-amoy.api.onfinality.io",
+            "operator": "OnFinality",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "polygon-amoy-bor-rpc.publicnode.com",
+                "polygon-amoy.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "polygon-amoy-public.nodies.app",
+                  "reason": "refused"
+                },
+                {
+                  "host": "api.zan.top",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "polygon-amoy-bor-rpc.publicnode.com",
+                "polygon-amoy.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "polygon-amoy-public.nodies.app",
+                  "reason": "refused"
+                },
+                {
+                  "host": "api.zan.top",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "polygon-amoy-bor-rpc.publicnode.com",
+                "polygon-amoy.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "polygon-amoy-public.nodies.app",
+                  "reason": "refused"
+                },
+                {
+                  "host": "api.zan.top",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "polygon-amoy-bor-rpc.publicnode.com",
+                "polygon-amoy.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "polygon-amoy-public.nodies.app",
+                  "reason": "refused"
+                },
+                {
+                  "host": "api.zan.top",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "Polygon Amoy",
+      "providers": [
+        {
+          "host": "polygon-amoy-bor-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "polygon-amoy-public.nodies.app",
+          "operator": "Nodies",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "api.zan.top",
+          "operator": "ZAN",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "polygon-amoy.api.onfinality.io",
+          "logsOnly": true,
+          "operator": "OnFinality",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582",
+          "agreement": {
+            "agreed": [
+              "polygon-amoy-bor-rpc.publicnode.com",
+              "polygon-amoy-public.nodies.app"
+            ],
+            "failed": [
+              {
+                "host": "api.zan.top",
+                "reason": "RPC_FAILURE: http status 403"
+              }
+            ]
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0xC8A087Ac4BAb015261DfC3469201F1169b8a5E00",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0xad1e08cab219e5b3cc17b8f22f8a415112f37b9520b2fc339d91da09a319e291"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0xcDFfa4c6b0b33532d95aEA8e653CC5293A78B72f"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0x5cddc98319864e897e4469bd1d13c2288c677047b54b8cca12bd342adb6be9eb"
+            },
+            "name": {
+              "value": "USDC"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1798,
+            "codehash": "0xaab3cdd83735aac2126baf8481dd19d744ecfadd5a9b1d12a6148e800967385c"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x000000000000000000000000c8a087ac4bab015261dfc3469201f1169b8a5e00"
+        }
+      ]
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "bsc-testnet.bnbchain.org",
+            "bsc-testnet-rpc.publicnode.com",
+            "bnb-testnet.api.onfinality.io"
+          ],
+          "failed": []
+        },
+        "hash": "0xc954adcdcf89a3899da425e4a5229bad3cda066b748cee8848536984b049ea47",
+        "number": "150363834",
+        "timestamp": "1798124477"
+      },
+      "cells": [
+        {
+          "path": "chains[97].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://github.com/bnb-chain/BEPs/blob/be0d859d041aa05cbb94d803bd1f0fcfa753598f/BEPs/BEP-619.md",
+          "status": "verified",
+          "value": 240
+        },
+        {
+          "path": "chains[97].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[97].announcer",
+          "reason": null,
+          "status": "verified",
+          "value": {
+            "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        {
+          "path": "chains[97].registry",
+          "reason": "no contract code at the registry address",
+          "status": "unverified",
+          "value": null
+        }
+      ],
+      "chainId": 97,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "bsc-testnet.bnbchain.org",
+              "bsc-testnet-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": {
+            "bytes": 709,
+            "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4"
+          }
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "bsc-testnet.bnbchain.org",
+              "bsc-testnet-rpc.publicnode.com"
+            ],
+            "failed": []
+          },
+          "expected": "0x86e8290f195fcc2377489a4dc8142df9e010dde78e3a0a31acf905e772b294dd",
+          "status": "agreed",
+          "value": null
+        }
+      },
+      "feeds": [],
+      "finality": {
+        "documented": {
+          "basis": "Fast finality takes 2 blocks. Without enough votes the chain falls back to confirmations: 2/3 of the validators is 240 blocks with mainnet's 21 validators and fewer on the testnet. A fixed depth cannot see which mode is active, so it uses the larger.",
+          "depth": 240,
+          "retrieved": "2026-12-24",
+          "source": "https://github.com/bnb-chain/BEPs/blob/be0d859d041aa05cbb94d803bd1f0fcfa753598f/BEPs/BEP-619.md"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 4,
+          "providers": [
+            {
+              "host": "bsc-testnet.bnbchain.org",
+              "maxLag": 4,
+              "operator": "BNB Chain",
+              "samples": 1
+            },
+            {
+              "host": "bsc-testnet-rpc.publicnode.com",
+              "maxLag": 4,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            }
+          ],
+          "samples": 2
+        },
+        "sampled": {
+          "chainId": 97,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 45,
+          "intervalSeconds": 60,
+          "maxLag": 9,
+          "providers": [
+            {
+              "host": "bsc-testnet-rpc.publicnode.com",
+              "maxLag": 2,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            },
+            {
+              "host": "bsc-testnet.bnbchain.org",
+              "maxLag": 8,
+              "operator": "BNB Chain",
+              "samples": 120
+            },
+            {
+              "host": "bsc-testnet.drpc.org",
+              "maxLag": 9,
+              "operator": "dRPC (aggregator)",
+              "samples": 75
+            }
+          ],
+          "rounds": 120,
+          "samples": 315,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 150363871,
+          "host": "bsc-testnet.bnbchain.org",
+          "latest": 150363875,
+          "operator": "BNB Chain"
+        },
+        {
+          "finalized": 150363878,
+          "host": "bsc-testnet-rpc.publicnode.com",
+          "latest": 150363882,
+          "operator": "Allnodes (PublicNode)"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x0000000000000000000000000000000000001000",
+          "agreement": {
+            "agreed": [
+              "bsc-testnet-rpc.publicnode.com",
+              "bnb-testnet.api.onfinality.io"
+            ],
+            "failed": [
+              {
+                "host": "bsc-testnet.bnbchain.org",
+                "reason": "RPC_FAILURE: json-rpc error -32005"
+              }
+            ]
+          },
+          "event": "validatorDeposit(address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 610,
+              "digest": "0xef82e166d5c7196d1a439041253e88e2270a4d9926a6f3077bb32d41cd5ea90e"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "bsc-testnet.bnbchain.org",
+            "operator": "BNB Chain",
+            "spans": [
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: json-rpc error -32005",
+                "span": 1000
+              }
+            ]
+          },
+          {
+            "host": "bsc-testnet-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "bnb-testnet.api.onfinality.io",
+            "operator": "OnFinality",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: json-rpc error -32602",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "bsc-testnet-rpc.publicnode.com",
+                "bnb-testnet.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "bsc-testnet.bnbchain.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "bsc-testnet-rpc.publicnode.com",
+                "bnb-testnet.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "bsc-testnet.bnbchain.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "bsc-testnet-rpc.publicnode.com",
+                "bnb-testnet.api.onfinality.io"
+              ],
+              "failed": [
+                {
+                  "host": "bsc-testnet.bnbchain.org",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "bsc-testnet-rpc.publicnode.com"
+              ],
+              "failed": [
+                {
+                  "host": "bsc-testnet.bnbchain.org",
+                  "reason": "refused"
+                },
+                {
+                  "host": "bnb-testnet.api.onfinality.io",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 10000,
+            "status": "insufficient"
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "BNB Smart Chain Testnet",
+      "providers": [
+        {
+          "host": "bsc-testnet.bnbchain.org",
+          "operator": "BNB Chain",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "bsc-testnet-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "bnb-testnet.api.onfinality.io",
+          "logsOnly": true,
+          "operator": "OnFinality",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": []
+    },
+    {
+      "block": {
+        "agreement": {
+          "agreed": [
+            "api.avax-test.network",
+            "avalanche-fuji-c-chain-rpc.publicnode.com",
+            "avalanche-fuji.gateway.tenderly.co"
+          ],
+          "failed": []
+        },
+        "hash": "0xa10c99cd5090b51ebc453f224c9f3ebb7dd6b589ae0f12aafb0439da51a54c53",
+        "number": "63201464",
+        "timestamp": "1798124468"
+      },
+      "cells": [
+        {
+          "path": "chains[43113].finalityDepth",
+          "reason": null,
+          "retrieved": "2026-12-24",
+          "source": "https://build.avax.network/docs/primary-network/exchange-integration",
+          "status": "verified",
+          "value": 12
+        },
+        {
+          "path": "chains[43113].getLogsMaxRange",
+          "reason": null,
+          "status": "verified",
+          "value": 1000
+        },
+        {
+          "path": "chains[43113].announcer",
+          "reason": "no contract code at the announcer address",
+          "status": "unverified",
+          "value": null
+        },
+        {
+          "path": "chains[43113].registry",
+          "reason": "no contract code at the registry address",
+          "status": "unverified",
+          "value": null
+        },
+        {
+          "path": "chains[43113].tokens[USDC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[43113].tokens[USDC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[43113].tokens[USDC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[43113].tokens[EURC].permit",
+          "reason": null,
+          "status": "verified",
+          "value": "erc2612"
+        },
+        {
+          "path": "chains[43113].tokens[EURC].blacklist",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        },
+        {
+          "path": "chains[43113].tokens[EURC].eip3009",
+          "reason": null,
+          "status": "verified",
+          "value": true
+        }
+      ],
+      "chainId": 43113,
+      "contracts": {
+        "announcer": {
+          "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+          "agreement": {
+            "agreed": [
+              "api.avax-test.network",
+              "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "avalanche-fuji.gateway.tenderly.co"
+            ],
+            "failed": []
+          },
+          "expected": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+          "status": "agreed",
+          "value": null
+        },
+        "registry": {
+          "address": "0x6538E6bf4B0eBd30A8Ea093027Ac2422ce5d6538",
+          "agreement": {
+            "agreed": [
+              "api.avax-test.network",
+              "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "avalanche-fuji.gateway.tenderly.co"
+            ],
+            "failed": []
+          },
+          "expected": "0xe335e11d3349f4681abc76ae5e4c4c5743f608e0dd255c59449ef8f9de6061e4",
+          "status": "agreed",
+          "value": null
+        }
+      },
+      "feeds": [],
+      "finality": {
+        "documented": {
+          "basis": "Final when consensus accepts the block, about 1 second, no re-orgs. 12 also stays behind the settled block that the finalized tag names.",
+          "depth": 12,
+          "retrieved": "2026-12-24",
+          "source": "https://build.avax.network/docs/primary-network/exchange-integration"
+        },
+        "now": {
+          "failed": 0,
+          "maxLag": 5,
+          "providers": [
+            {
+              "host": "api.avax-test.network",
+              "maxLag": 2,
+              "operator": "Ava Labs",
+              "samples": 1
+            },
+            {
+              "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "maxLag": 5,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 1
+            },
+            {
+              "host": "avalanche-fuji.gateway.tenderly.co",
+              "maxLag": 5,
+              "operator": "Tenderly",
+              "samples": 1
+            }
+          ],
+          "samples": 3
+        },
+        "sampled": {
+          "chainId": 43113,
+          "endedAt": "2026-12-24T14:41:56.570Z",
+          "failed": 6,
+          "intervalSeconds": 60,
+          "maxLag": 7,
+          "providers": [
+            {
+              "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "maxLag": 6,
+              "operator": "Allnodes (PublicNode)",
+              "samples": 120
+            },
+            {
+              "host": "api.avax-test.network",
+              "maxLag": 6,
+              "operator": "Ava Labs",
+              "samples": 120
+            },
+            {
+              "host": "avalanche-fuji.drpc.org",
+              "maxLag": 7,
+              "operator": "dRPC (aggregator)",
+              "samples": 114
+            }
+          ],
+          "rounds": 120,
+          "samples": 354,
+          "startedAt": "2026-12-24T12:42:52.449Z"
+        }
+      },
+      "heads": [
+        {
+          "finalized": 63201491,
+          "host": "api.avax-test.network",
+          "latest": 63201493,
+          "operator": "Ava Labs"
+        },
+        {
+          "finalized": 63201491,
+          "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+          "latest": 63201496,
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "finalized": 63201489,
+          "host": "avalanche-fuji.gateway.tenderly.co",
+          "latest": 63201494,
+          "operator": "Tenderly"
+        }
+      ],
+      "logs": {
+        "address": "0x55649E01B5Df198D18D95b5cc5051630cfD45564",
+        "control": {
+          "address": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "agreement": {
+            "agreed": [
+              "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "avalanche-fuji.gateway.tenderly.co"
+            ],
+            "failed": [
+              {
+                "host": "api.avax-test.network",
+                "reason": "RPC_FAILURE: json-rpc error -32602"
+              }
+            ]
+          },
+          "event": "Transfer(address,address,uint256)",
+          "span": 1000,
+          "status": "agreed",
+          "value": {
+            "announcer": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "control": {
+              "count": 8,
+              "digest": "0x6d55db385718ecb51fd9da24a59fdaf3085b2e555a06c6ee5e7d79d37820ba04"
+            }
+          }
+        },
+        "providers": [
+          {
+            "host": "api.avax-test.network",
+            "operator": "Ava Labs",
+            "spans": [
+              {
+                "outcome": "refused",
+                "reason": "RPC_FAILURE: json-rpc error -32602",
+                "span": 1000
+              }
+            ]
+          },
+          {
+            "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+            "operator": "Allnodes (PublicNode)",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          },
+          {
+            "host": "avalanche-fuji.gateway.tenderly.co",
+            "operator": "Tenderly",
+            "spans": [
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 1000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 2000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 5000
+              },
+              {
+                "count": 0,
+                "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "outcome": "served",
+                "span": 10000
+              }
+            ]
+          }
+        ],
+        "spans": [
+          {
+            "agreement": {
+              "agreed": [
+                "avalanche-fuji-c-chain-rpc.publicnode.com",
+                "avalanche-fuji.gateway.tenderly.co"
+              ],
+              "failed": [
+                {
+                  "host": "api.avax-test.network",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 1000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "avalanche-fuji-c-chain-rpc.publicnode.com",
+                "avalanche-fuji.gateway.tenderly.co"
+              ],
+              "failed": [
+                {
+                  "host": "api.avax-test.network",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 2000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "avalanche-fuji-c-chain-rpc.publicnode.com",
+                "avalanche-fuji.gateway.tenderly.co"
+              ],
+              "failed": [
+                {
+                  "host": "api.avax-test.network",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 5000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "agreement": {
+              "agreed": [
+                "avalanche-fuji-c-chain-rpc.publicnode.com",
+                "avalanche-fuji.gateway.tenderly.co"
+              ],
+              "failed": [
+                {
+                  "host": "api.avax-test.network",
+                  "reason": "refused"
+                }
+              ]
+            },
+            "span": 10000,
+            "status": "agreed",
+            "value": {
+              "count": 0,
+              "digest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "topic": "0x5f0eab8057630ba7676c49b4f21a0231414e79474595be8e4c432fbf6bf0f4e7"
+      },
+      "name": "Avalanche Fuji",
+      "providers": [
+        {
+          "host": "api.avax-test.network",
+          "operator": "Ava Labs",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "avalanche-fuji-c-chain-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)",
+          "reason": null,
+          "status": "used"
+        },
+        {
+          "host": "avalanche-fuji.gateway.tenderly.co",
+          "operator": "Tenderly",
+          "reason": null,
+          "status": "used"
+        }
+      ],
+      "tokens": [
+        {
+          "address": "0x5425890298aed601595a70AB815c96711a31Bc65",
+          "agreement": {
+            "agreed": [
+              "api.avax-test.network",
+              "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "avalanche-fuji.gateway.tenderly.co"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0x6F3c4787bAB4EeEbf62eFB8C35Dc9259FDc9D9f4",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0xc9be597fce5c5fb237b780beb22a5c1684238ea6129488762d126ad6384fa51b"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0x9E73387476398A7e777Ac07C6baf9A1950405754"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0xfe9fa105a0e9629446730e544caa6b8d05d8d4fc93451750dc50e2ddd6d374b3"
+            },
+            "name": {
+              "value": "USD Coin"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "USDC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1852,
+            "codehash": "0x7140a935aa3bb55d334d6d325fea277e47674770b10823feefa6f8b2c58af5fc"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "USDC",
+          "zeppelinosSlot": "0x0000000000000000000000006f3c4787bab4eeebf62efb8c35dc9259fdc9d9f4"
+        },
+        {
+          "address": "0x5E44db7996c682E92a960b65AC713a54AD815c6B",
+          "agreement": {
+            "agreed": [
+              "api.avax-test.network",
+              "avalanche-fuji-c-chain-rpc.publicnode.com",
+              "avalanche-fuji.gateway.tenderly.co"
+            ],
+            "failed": []
+          },
+          "eip1967Slot": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "implementation": "0x6F3c4787bAB4EeEbf62eFB8C35Dc9259FDc9D9f4",
+          "implementationCode": {
+            "bytes": 23464,
+            "codehash": "0xc9be597fce5c5fb237b780beb22a5c1684238ea6129488762d126ad6384fa51b"
+          },
+          "probes": {
+            "authorizationBadSignature": {
+              "revert": "FiatTokenV2: invalid signature"
+            },
+            "authorizationExpired": {
+              "revert": "FiatTokenV2: authorization is expired"
+            },
+            "authorizationState": {
+              "value": false
+            },
+            "authorizationTypehash": {
+              "value": "0x7c7c6cdb67a18743f49ec6fa9b35f50d52ed05cbed4cc592e13b44501c1a2267"
+            },
+            "blacklistedTransfer": {
+              "revert": "Blacklistable: account is blacklisted"
+            },
+            "blacklister": {
+              "value": "0x2ddE91c5589dFD4d1DBB858D6f2b861b9145c57b"
+            },
+            "decimals": {
+              "value": 6
+            },
+            "domainSeparator": {
+              "value": "0xb3ef8bca38c6b9787ed4fe10dbf62424e1635faa65e2575d7938387bd1dbc26e"
+            },
+            "name": {
+              "value": "EUR Coin"
+            },
+            "nonce": {
+              "value": "0"
+            },
+            "paused": {
+              "value": false
+            },
+            "permitBadSignature": {
+              "revert": "EIP2612: invalid signature"
+            },
+            "permitExpired": {
+              "revert": "FiatTokenV2: permit is expired"
+            },
+            "permitTypehash": {
+              "value": "0x6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c9"
+            },
+            "probeBlacklisted": {
+              "value": false
+            },
+            "symbol": {
+              "value": "EURC"
+            },
+            "tokenBlacklisted": {
+              "value": true
+            },
+            "version": {
+              "value": "2"
+            }
+          },
+          "proxy": {
+            "bytes": 1852,
+            "codehash": "0x42a47b737fee964fdbcf73dd74b14defc4ad7e9c78763772f7cdb9ca31bf3710"
+          },
+          "proxyKind": "zeppelinos",
+          "status": "agreed",
+          "symbol": "EURC",
+          "zeppelinosSlot": "0x0000000000000000000000006f3c4787bab4eeebf62efb8c35dc9259fdc9d9f4"
+        }
+      ]
+    }
+  ],
+  "retrieved": "2026-12-24",
+  "schemaVersion": 1
+}

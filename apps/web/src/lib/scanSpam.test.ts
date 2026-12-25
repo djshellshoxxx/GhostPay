@@ -7,7 +7,7 @@ import {
   anonymitySet, describeAnonymitySet, estimateSimilarTransfers, loadScanLanes, sanitizeScanLanes, saveScanLanes, splitLanes,
 } from './scanSpam';
 
-const chain = CHAINS.find((c) => c.chainId === 84532)!; // 2 s blocks: 7 days = 302,400 blocks
+const chain = { ...CHAINS.find((c) => c.chainId === 84532)!, blockTimeMs: 2000 }; // 2 s blocks: 7 days = 302,400 blocks
 const ROUTER = '0x1111111111111111111111111111111111111111';
 const META_OK = `0x${Array.from(buildErc20Metadata(0xaa, '0x036CbD53842c5426634e7929541eC2318f3dCF7e', 1_000_000n), (b) => b.toString(16).padStart(2, '0')).join('')}`; // 57 bytes
 

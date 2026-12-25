@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "announcer": {
+    "codehash": "0x80ed491c57edc6d92b5a85cc7db2dfeb40bbab52476b5b09b9b21c5c907b77c4",
+    "source": "https://github.com/ScopeLift/stealth-address-erc-contracts/blob/a0e91a954da6033b59bc23891fa5afbd2a68518f/src/ERC5564Announcer.sol",
+    "retrieved": "2026-12-24",
+    "build": "solc 0.8.23, evmVersion paris, optimizer 10000000 runs, bytecode_hash none; CREATE2 salt from ERC-5564"
+  },
+  "registry": {
+    "source": "https://github.com/ScopeLift/stealth-address-erc-contracts/blob/a0e91a954da6033b59bc23891fa5afbd2a68518f/src/ERC6538Registry.sol",
+    "retrieved": "2026-12-24",
+    "build": "solc 0.8.23, evmVersion paris, optimizer 10000000 runs, bytecode_hash none; CREATE2 salt from ERC-6538. The runtime hash differs per chain, because chain id and domain separator are immutables."
+  },
+  "chains": [
+    {
+      "chainId": 11155111,
+      "registryCodehash": "0x6d369f3703602b1af1b4d58aa6316d715a69f871b93a2ea126dbd1e4a58c4348",
+      "logControl": {
+        "address": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "event": "Mint(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 128,
+        "source": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/",
+        "retrieved": "2026-12-24",
+        "basis": "Slots of 12 s, epochs of 32 slots, checkpoints finalized two epochs later: a block can wait about 3 epochs (97 blocks). Rounded up to 4 epochs so that one late epoch is still covered."
+      },
+      "providers": [
+        {
+          "url": "https://ethereum-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "url": "https://rpc.sepolia.ethpandaops.io",
+          "operator": "ethPandaOps"
+        }
+      ]
+    },
+    {
+      "chainId": 84532,
+      "registryCodehash": "0x26ad07ceb72a12357cb5da06b964c956ce11911eab53a4749afbba460eea54f9",
+      "logControl": {
+        "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "event": "Transfer(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 10000,
+        "source": "https://docs.base.org/specifications/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "basis": "L1 batch finality about 20 minutes, native block every 200 ms. The OP Stack upper figure of 30 minutes is 9000 blocks; 10000 leaves room for a late Ethereum epoch."
+      },
+      "providers": [
+        {
+          "url": "https://sepolia.base.org",
+          "operator": "Base"
+        },
+        {
+          "url": "https://base-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "url": "https://base-sepolia.api.onfinality.io/public",
+          "operator": "OnFinality",
+          "logsOnly": true
+        }
+      ]
+    },
+    {
+      "chainId": 11155420,
+      "registryCodehash": "0xccb3ea6161059a07a55bd9d5820b050585da411184fcc816cdd909565d1d1237",
+      "logControl": {
+        "address": "0x5fd84259d66Cd46123540766Be93DFE6D43130D7",
+        "event": "Transfer(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 1200,
+        "source": "https://docs.optimism.io/op-stack/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "basis": "Finalized within about 15 to 30 minutes of submission (stated for OP Mainnet). 30 minutes of 2 s blocks is 900; one late Ethereum epoch adds 192. Rounded up to 1200."
+      },
+      "providers": [
+        {
+          "url": "https://sepolia.optimism.io",
+          "operator": "OP Labs"
+        },
+        {
+          "url": "https://optimism-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        }
+      ]
+    },
+    {
+      "chainId": 421614,
+      "registryCodehash": "0x4a4c69448b6933677eef87b311d883d33622bf1eb245abac5077eeec9e14a33e",
+      "logControl": {
+        "address": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+        "event": "Transfer(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 14400,
+        "source": "https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs",
+        "retrieved": "2026-12-24",
+        "basis": "Time to post the batch plus Ethereum finality (12 to 15 minutes), counted as 30 minutes. Under load the chain makes up to 8 blocks per second (https://github.com/OffchainLabs/arbitrum-docs/blob/1036aad14f200a2c7e29a6e9dd8223ee1893994c/content/docs/how-arbitrum-works/deep-dives/sequencer.mdx#L30), so 30 minutes can hold 14400 blocks."
+      },
+      "providers": [
+        {
+          "url": "https://sepolia-rollup.arbitrum.io/rpc",
+          "operator": "Offchain Labs"
+        },
+        {
+          "url": "https://arbitrum-sepolia-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        }
+      ]
+    },
+    {
+      "chainId": 80002,
+      "registryCodehash": "0xdb2b70717c40a7a015b84991e3a964bd9416b7482553bf460b4fe8b874c70313",
+      "logControl": {
+        "address": "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582",
+        "event": "Transfer(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 128,
+        "source": "https://docs.polygon.technology/pos/concepts/finality/finality",
+        "retrieved": "2026-12-24",
+        "basis": "Milestones finalize in 2 to 5 seconds of 1 s blocks. The configured 128 is deeper and also covers two producer rotations without milestones (about 84 blocks), so it stays."
+      },
+      "providers": [
+        {
+          "url": "https://polygon-amoy-bor-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "url": "https://polygon-amoy-public.nodies.app",
+          "operator": "Nodies"
+        },
+        {
+          "url": "https://api.zan.top/polygon-amoy",
+          "operator": "ZAN"
+        },
+        {
+          "url": "https://polygon-amoy.api.onfinality.io/public",
+          "operator": "OnFinality",
+          "logsOnly": true
+        }
+      ]
+    },
+    {
+      "chainId": 97,
+      "registryCodehash": "0x86e8290f195fcc2377489a4dc8142df9e010dde78e3a0a31acf905e772b294dd",
+      "logControl": {
+        "address": "0x0000000000000000000000000000000000001000",
+        "event": "validatorDeposit(address,uint256)"
+      },
+      "finality": {
+        "depth": 240,
+        "source": "https://github.com/bnb-chain/BEPs/blob/be0d859d041aa05cbb94d803bd1f0fcfa753598f/BEPs/BEP-619.md",
+        "retrieved": "2026-12-24",
+        "basis": "Fast finality takes 2 blocks. Without enough votes the chain falls back to confirmations: 2/3 of the validators is 240 blocks with mainnet's 21 validators and fewer on the testnet. A fixed depth cannot see which mode is active, so it uses the larger."
+      },
+      "providers": [
+        {
+          "url": "https://bsc-testnet.bnbchain.org",
+          "operator": "BNB Chain"
+        },
+        {
+          "url": "https://bsc-testnet-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "url": "https://bnb-testnet.api.onfinality.io/public",
+          "operator": "OnFinality",
+          "logsOnly": true
+        }
+      ]
+    },
+    {
+      "chainId": 43113,
+      "registryCodehash": "0xe335e11d3349f4681abc76ae5e4c4c5743f608e0dd255c59449ef8f9de6061e4",
+      "logControl": {
+        "address": "0x5425890298aed601595a70AB815c96711a31Bc65",
+        "event": "Transfer(address,address,uint256)"
+      },
+      "finality": {
+        "depth": 12,
+        "source": "https://build.avax.network/docs/primary-network/exchange-integration",
+        "retrieved": "2026-12-24",
+        "basis": "Final when consensus accepts the block, about 1 second, no re-orgs. 12 also stays behind the settled block that the finalized tag names."
+      },
+      "providers": [
+        {
+          "url": "https://api.avax-test.network/ext/bc/C/rpc",
+          "operator": "Ava Labs"
+        },
+        {
+          "url": "https://avalanche-fuji-c-chain-rpc.publicnode.com",
+          "operator": "Allnodes (PublicNode)"
+        },
+        {
+          "url": "https://avalanche-fuji.gateway.tenderly.co",
+          "operator": "Tenderly"
+        }
+      ]
+    }
+  ]
+}
