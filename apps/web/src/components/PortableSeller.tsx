@@ -1,0 +1,173 @@
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { BACKUP_INVENTORY_LIMITS, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
+import { createFailureMessage } from '../lib/backupInventory';
+import { displayMessage, type DisplayMessage } from '../lib/errors';
+import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDeployments } from '../lib/portableSeller';
+import { downloadText, Field, Notice } from './Common';
+import { SensitiveContent } from './SensitiveContent';
+import { newPassphraseProblem, useExportOperation, useExportT } from './StealthExportCommon';
+
+interface Props {
+  readonly importing: boolean;
+  readonly load?: (text: string, password: string) => void;
+  readonly cancel: () => void;
+}
+
+/** Preview lives only in this panel. The existing seller import owns the single
+ * session change, including decryption, revision checks, focus and cancellation. */
+export function PortableSeller(props: Props): ReactNode {
+  const t = useExportT();
+  const details = useRef<HTMLDetailsElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const pass = useRef<HTMLInputElement>(null);
+  const repeat = useRef<HTMLInputElement>(null);
+  const temporary = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [packing, setPacking] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [bundle, setBundle] = useState<string>();
+  const [preview, setPreview] = useState<VerifiedRecoveryBundle>();
+  const [busy, setBusy] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [error, setError] = useState<DisplayMessage>();
+  const reset = (): void => {
+    form.current?.reset();
+    setFiles([]); setBundle(undefined); setPreview(undefined);
+    setBusy(false); setDownloaded(false); setError(undefined);
+  };
+  const operation = useExportOperation(reset);
+  const clear = (): void => { props.cancel(); operation.stop(); reset(); };
+  const active = busy || props.importing;
+
+  const run = (action: (signal: AbortSignal) => Promise<() => void>, failure: (e: unknown) => DisplayMessage): void => {
+    const controller = operation.start();
+    setBusy(true); setError(undefined); setDownloaded(false);
+    void action(controller.signal).then(apply => {
+      if (operation.current(controller) && details.current?.open) apply();
+    }).catch((e: unknown) => {
+      if (operation.current(controller)) setError(failure(e));
+    }).finally(() => { if (operation.current(controller)) setBusy(false); });
+  };
+
+  const save = (download: () => void): void => {
+    setError(undefined); setDownloaded(false);
+    try { download(); setDownloaded(true); }
+    catch { setError({ key: 'stealthExport.downloadBlocked' }); }
+  };
+
+  const select = (input: HTMLInputElement): void => {
+    const chosen = input.files;
+    if (!chosen?.length || active) return;
+    const maximum = packing ? BACKUP_INVENTORY_LIMITS.maxEntries : 1;
+    if (chosen.length + files.length > maximum) {
+      setError({ key: 'backupInventory.tooMany', values: { maximum } });
+    } else if (packing) {
+      setError(undefined); setDownloaded(false);
+      setFiles([...files, ...Array.from(chosen)]);
+    } else {
+      const file = chosen[0]!;
+      reset();
+      run(async signal => {
+        const json = await readSellerBundle(file, signal);
+        return () => { setBundle(json); };
+      }, () => ({ key: 'portableSeller.invalid' }));
+    }
+    input.value = '';
+  };
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (active || !details.current?.open) return;
+    const secret = pass.current?.value ?? '';
+    const pass2 = repeat.current?.value ?? '';
+    const ephemeral = temporary.current?.checked === true;
+    if (pass.current) pass.current.value = '';
+    if (repeat.current) repeat.current.value = '';
+    setError(undefined); setDownloaded(false);
+    if (packing) {
+      const problem = newPassphraseProblem({ pass: secret, pass2, suggested: undefined });
+      if (problem) { setError(problem); return; }
+      run(async signal => {
+        const json = await packageSellerFiles(files, secret, ephemeral, signal);
+        return () => save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
+      }, createFailureMessage);
+    } else if (preview?.bundle.artifacts.keystore) {
+      props.load?.(preview.bundle.artifacts.keystore.payload, secret);
+    } else if (bundle) {
+      run(async () => {
+        const checked = await previewSellerBundle(bundle, secret);
+        return () => { setPreview(checked); setBundle(undefined); };
+      }, () => ({ key: 'backupInventory.checkFailed' }));
+    }
+  };
+
+  const artifacts = preview?.bundle.artifacts;
+  const canPack = useMemo(() => open && recoveryDeployments().length > 0, [open]);
+  return <details className="panel" ref={details} onToggle={e => {
+    setOpen(e.currentTarget.open);
+    if (!e.currentTarget.open) clear();
+  }}>
+    <summary>{t('portableSeller.title')}</summary>
+    {open && <>
+      <p>{t('portableSeller.intro')}</p>
+      <div className="actions">
+        <button type="button" className="btn" aria-pressed={!packing} disabled={active} onClick={() => { clear(); setPacking(false); }}>{t('portableSeller.open')}</button>
+        <button type="button" className="btn" aria-pressed={packing} disabled={active || !canPack} onClick={() => { clear(); setPacking(true); }}>{t('portableSeller.pack')}</button>
+      </div>
+      {!canPack && <p className="hint">{t('portableSeller.noDeployment')}</p>}
+      <form ref={form} className="stack" autoComplete="off" onSubmit={submit}>
+        {!preview && <>
+          {packing && <Notice kind="warn">{t('portableSeller.privacy')}</Notice>}
+          <Field label={packing ? t('portableSeller.files') : t('portableSeller.file')}>{id =>
+            <input id={id} type="file" multiple={packing} disabled={active} onChange={e => { select(e.currentTarget); }} />}
+          </Field>
+          {files.length > 0 && <p role="status">{t('backupInventory.count', { count: files.length })}</p>}
+          {packing && <label><input type="checkbox" disabled={active} ref={temporary} /> {t('backupInventory.temporary')}</label>}
+          {(packing || bundle) && <>
+            <Field label={t('backupInventory.passphrase')}>{id =>
+              <input id={id} type="password" required disabled={active} ref={pass} autoComplete={packing ? 'new-password' : 'off'} />}
+            </Field>
+            {packing && <Field label={t('backupInventory.repeat')}>{id =>
+              <input id={id} type="password" required disabled={active} ref={repeat} autoComplete="new-password" />}
+            </Field>}
+            <button className="btn btn-primary" type="submit" disabled={active || (packing && !files.length)}>
+              {packing ? t('portableSeller.download') : t('portableSeller.preview')}
+            </button>
+          </>}
+        </>}
+        {preview && artifacts && <>
+          <p role="status">{t('portableSeller.checked')}</p>
+          <Notice kind="warn">{t('portableSeller.next')}</Notice>
+          <SensitiveContent>
+            <p className="mono"><bdi>{preview.sellerIdentity.metaAddress}</bdi></p>
+            <div className="actions">
+              <button type="button" className="btn" onClick={() => save(() => { downloadText('ghostpay-keystore.json', artifacts.keystore!.payload, 'application/json'); })}>{t('portableSeller.keys')}</button>
+              <button type="button" className="btn" onClick={() => save(() => { downloadText('ghostpay-backup-inventory.json', artifacts.backupInventory!.payload, 'application/json'); })}>{t('backupInventory.download')}</button>
+            </div>
+            {preview.deployments.map(({ chainId }) => {
+              const ledger = artifacts.reconciliationLedgers?.find(item => item.chainId === chainId);
+              return ledger ? <button type="button" className="btn" key={chainId} onClick={() => save(() => {
+                downloadText('ghostpay-reconciliation-encrypted.json', ledger.payload, 'application/json');
+              })}>{t('portableSeller.ledger', { chainId })}</button> : <p key={chainId}>{t('portableSeller.missingLedger', { chainId })}</p>;
+            })}
+            {artifacts.payerAttemptJournals?.map((item, index) =>
+              <button type="button" className="btn" key={index} onClick={() => save(() => {
+                downloadText('ghostpay-wallet-attempts.txt', item.payload, 'text/plain');
+              })}>{t('portableSeller.journal', { index: index + 1 })}</button>) ?? <p>{t('portableSeller.missingJournal')}</p>}
+          </SensitiveContent>
+          {props.load ? <>
+            <Field label={t('portableSeller.password')}>{id =>
+              <input id={id} type="password" autoComplete="off" ref={pass} required disabled={active} />}
+            </Field>
+            <button type="submit" className="btn btn-primary" disabled={active}>{t('portableSeller.load')}</button>
+          </> : <p>{t('portableSeller.occupied')}</p>}
+        </>}
+        <button type="button" className="btn" onClick={clear}>{props.importing ? t('sellerKeys.cancelKeystore') : t('backupInventory.clear')}</button>
+        {active && <p role="status">{t('walletAttempts.backup.busy')}</p>}
+        {downloaded && <p role="status">{t('portableSeller.saved')}</p>}
+        {error && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+      </form>
+    </>}
+  </details>;
+}
+// i18n-use: portableSeller.invalid
