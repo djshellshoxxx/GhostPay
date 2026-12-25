@@ -262,7 +262,9 @@ describe('router payment review before the wallet prompt', () => {
       now: BigInt(NOW),
       buffer: { bufferWei: 10n ** 16n + 1n, maxBufferWei: 10n ** 16n + 1n },
     });
-    expect(() => guardRouterPayment(oversizedBuilt.tx, { ...oversizedBuilt.preview, value: undefined, maxBufferWei: undefined }, manifest, NOW)).toThrow(/FEE_PER_GAS_ABOVE_CAP/);
+    // Omit the two optional fields rather than set them to undefined (exactOptionalPropertyTypes).
+    const { value: _value, maxBufferWei: _maxBufferWei, ...previewWithoutBuffer } = oversizedBuilt.preview;
+    expect(() => guardRouterPayment(oversizedBuilt.tx, previewWithoutBuffer, manifest, NOW)).toThrow(/FEE_PER_GAS_ABOVE_CAP/);
   });
 });
 
