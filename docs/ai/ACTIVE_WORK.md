@@ -7892,3 +7892,10 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+## Integration repairs for #1156
+
+Codex integration workers on `fix/stack-sweep-ci-1156` at `f3c8d0b8c40cd71536bd8686be2a7632baf6b4da`, stacked on the existing #1152, #1155 and #1156 branches. No donor branch edits.
+- Recovery UI worker owns Sweep.tsx, Sweep view tests, sweep.spec.ts and localized disclosure text. Require pre-review RPC disclosure, accurate handoff status and retained signing safeguards in both builds.
+- Store worker owns sweepAttemptStore, state.sweep.multitab and related tests. Require cross-tab refusal on real conflicts and retention of replacement hashes.
+- Coordinator owns AppShell scroll integration, lib/sweep and interrupted sweep test fixtures, associated tests and release Anvil parity. Require accurate outcomes, green focused lint and tests, and no reduced gate coverage.
