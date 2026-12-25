@@ -110,10 +110,8 @@ function parseShape(raw: unknown): MerchantProfile | undefined {
   if (typeof name !== 'string' || name.length < 1 || name.length > 64 || FORBIDDEN.test(name) || name !== name.normalize('NFC') || name !== name.trim()) return undefined;
   const chainItems = snapshotArray(chains, 1, 8);
   if (chainItems === undefined || !chainItems.every((c) => int(c, 1, 2 ** 32 - 1))) return undefined;
-  const chainList = chainItems as number[];
   const tokenItems = snapshotArray(tokens, 1, 8);
   if (tokenItems === undefined || !tokenItems.every((t) => str(t, /^[A-Z0-9]{2,12}$/))) return undefined;
-  const tokenList = tokenItems as string[];
   if (allowAmount !== undefined && typeof allowAmount !== 'boolean') return undefined;
   const templateItems = snapshotArray(templates, 0, 16);
   if (templateItems === undefined) return undefined;
@@ -145,8 +143,8 @@ function parseShape(raw: unknown): MerchantProfile | undefined {
     merchantId,
     name,
     signer,
-    chains: chainList,
-    tokens: tokenList,
+    chains: chainItems,
+    tokens: tokenItems,
     templates: tpls,
     origins: orgs,
     ...(allowAmount === undefined ? {} : { allowAmount }),

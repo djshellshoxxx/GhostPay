@@ -228,14 +228,15 @@ describe('migrating the legacy tab-scoped journal', () => {
     expect(() => { migrateLegacySweepJournal({ getItem: () => { throw new Error('denied'); }, setItem: () => undefined }, legacy); }).toThrow(SweepJournalUnavailableError);
   });
 
-  it('normalizes mixed-case owner/relayer on write and merges legacy mixed-case/reordered locks without false corruption', () => {
+  it('preserves persisted owner/relayer casing while merging legacy mixed-case/reordered locks without false corruption', () => {
     const upperOwner = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' as `0x${string}`;
+    const lowerOwner = upperOwner.toLowerCase() as `0x${string}`;
     const upperRelayer = '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' as `0x${string}`;
     const durable = storage();
     const legacy = legacyStore();
 
-    writeSweepAttempt({ chainId: 84532, owner: upperOwner, nonce: 3, expectedHash: `0x${'ab'.repeat(32)}`, otherHashes: [other(1), other(2)], status: 'unknown-after-handoff' }, durable);
-    expect(readSweepAttempts(durable)[0]?.owner).toBe(upperOwner.toLowerCase());
+    writeSweepAttempt({ chainId: 84532, owner: lowerOwner, nonce: 3, expectedHash: `0x${'ab'.repeat(32)}`, otherHashes: [other(1), other(2)], status: 'unknown-after-handoff' }, durable);
+    expect(readSweepAttempts(durable)[0]?.owner).toBe(lowerOwner);
 
     legacy.data.set(SWEEP_JOURNAL_KEY, JSON.stringify([{
       chainId: 84532, owner: upperOwner, nonce: 3, expectedHash: `0x${'ab'.repeat(32)}`, otherHashes: [other(2), other(1)], status: 'unknown-after-handoff',
@@ -245,7 +246,8 @@ describe('migrating the legacy tab-scoped journal', () => {
 
     const relayerLock: SweepLock = { chainId: 84532, owner: upperOwner, order: { relayer: upperRelayer, nonce: 1n, deadline: 1_800_000_000 }, status: 'submitted' };
     writeSweepAttempt(relayerLock, durable);
-    expect(readSweepAttempts(durable)[0]?.order?.relayer).toBe(upperRelayer.toLowerCase());
+    expect(readSweepAttempts(durable)[0]?.owner).toBe(upperOwner);
+    expect(readSweepAttempts(durable)[0]?.order?.relayer).toBe(upperRelayer);
 
     expect(() => {
       writeSweepAttempt({ chainId: 84532, owner: owner(4), nonce: 1, expectedHash: `0x${'ab'.repeat(32)}`, order: { relayer: upperRelayer, nonce: 1n, deadline: 1_800_000_000 }, status: 'submitted' }, durable);

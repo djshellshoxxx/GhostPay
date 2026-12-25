@@ -23,8 +23,8 @@ describe('readPrice', () => {
     expect(await readPrice(reader(round()), FEED, opts)).toEqual({ answer: 2_000_00000000n, decimals: 8, updatedAt: NOW - 10n, roundId: 100n });
   });
   it('boundary: age exactly maxAge is ok, +1 is stale', async () => {
-    await expect(readPrice(reader(round({ updatedAt: NOW - 3600n })), FEED, opts)).resolves.toBeDefined();
-    await rejects(round({ updatedAt: NOW - 3601n }), /stale/);
+    await expect(readPrice(reader(round({ startedAt: NOW - 3600n, updatedAt: NOW - 3600n })), FEED, opts)).resolves.toBeDefined();
+    await rejects(round({ startedAt: NOW - 3601n, updatedAt: NOW - 3601n }), /stale/);
   });
   it('accepts small future skew, rejects large', async () => {
     await expect(readPrice(reader(round({ updatedAt: NOW + 60n })), FEED, opts)).resolves.toBeDefined();

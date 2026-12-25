@@ -100,14 +100,29 @@ const MAX_LOGS_PER_FETCH = 10_000;
 // performs at most 1,000 distinct event-block lookups, plus the bounded window checks and fixed
 // head/checkpoint reads documented below.
 const MAX_CANONICAL_BLOCK_READS = 1_000;
+/**
+ * Maximum tolerated lead of a scan cursor ahead of the reported chain head (5 minutes).
+ * Bounds cursor-lead checks independently of `finalityDepth` (which can span 26–60+ minutes on
+ * Ethereum and L2 rollups), while still keeping `finalityDepth` as the ceiling when tighter.
+ */
+const MAX_CURSOR_LEAD_SECONDS = 300;
+const FALLBACK_BLOCK_TIME_MS = 12_000;
+
+function maxCursorLeadBlocks(chain: Pick<ChainConfig, 'finalityDepth' | 'blockTimeMs'>): bigint {
+  const finality = Number.isSafeInteger(chain.finalityDepth) && chain.finalityDepth >= 0 ? BigInt(chain.finalityDepth) : 0n;
+  const blockTimeMs = Number.isFinite(chain.blockTimeMs) && chain.blockTimeMs >= 1 ? chain.blockTimeMs : FALLBACK_BLOCK_TIME_MS;
+  const timeBounded = BigInt(Math.max(1, Math.ceil((MAX_CURSOR_LEAD_SECONDS * 1_000) / blockTimeMs)));
+  return finality < timeBounded ? finality : timeBounded;
+}
 // JSON-RPC codes providers use for eth_getLogs range or result limits (Alchemy, QuickNode and reth -32602; Infura, Besu
-// and Nethermind -32005; others -32600, -32614 or the generic -32000). Any of them only means "ask for a smaller range".
+// and Nethermind -32005; Tatum -16412; Nodies -32001; others -32600, -32614 or the generic -32000). Any of them only
+// means "ask for a smaller range".
 // HTTP 413 means the same: some providers (QuickNode among them) refuse a range with that status instead.
 // So does HTTP 400 for providers that send the range refusal with it (dRPC's free plan, above 100 blocks, and Conduit). The
 // client drops the body of a non-2xx reply, so only the status is known; a 400 that is not a range refusal still fails, at
 // one block.
 // Not anchored at the end, so a message that adds provider detail after the code still matches.
-const RANGE_LIMIT = /^RPC_FAILURE: (?:json-rpc error -(?:32602|32005|32600|32614|32000)|http status (?:400|413))(?!\d)/;
+const RANGE_LIMIT = /^RPC_FAILURE: (?:json-rpc error -(?:32602|32005|32600|32614|32000|32001|16412)|http status (?:400|413))(?!\d)/;
 // The subset that also means "this response is too large", so a single block is retried for the router lane only.
 const SIZE_LIMIT = /^RPC_FAILURE: (?:json-rpc error -(?:32602|32005)|http status 413)(?!\d)/;
 // -32005 ("limit exceeded") is also the rate-limit code of Infura and others: alone it does not prove a block too large.
@@ -279,7 +294,7 @@ export function validateAnnouncementLog(
  *   block), each completed window doubles the window again, up to the cap, until a refusal halves it; after
  *   any other halving the window keeps its size, so a fixed range limit does not cost a refused request on
  *   every window.
- * - A cursor more than `finalityDepth` blocks beyond the reported head is refused (`RPC_FAILURE`).
+ * - A cursor more than `min(finalityDepth, ceil(300s / blockTimeMs))` blocks beyond the reported head is refused (`RPC_FAILURE`).
  * - Duplicate logs (same `blockHash:logIndex`) within a call are dropped when identical and rejected (`INVALID_LOG`) when conflicting.
  * - `maxRequests` bounds `eth_getLogs` calls (at most 50); `maxLogs` bounds accepted logs (at most
  *   10,000). Canonical event-block lookups have a separate 1,000-read cap. Window boundary checks
@@ -309,7 +324,7 @@ export async function fetchAnnouncements(opts: FetchOptions): Promise<FetchResul
   const maxRequests = Math.max(1, Math.min(MAX_REQUESTS_PER_FETCH, Number.isSafeInteger(o.maxRequests) ? (o.maxRequests as number) : MAX_REQUESTS_PER_FETCH));
   const maxLogs = Math.max(1, Math.min(MAX_LOGS_PER_FETCH, Number.isSafeInteger(o.maxLogs) ? (o.maxLogs as number) : MAX_LOGS_PER_FETCH));
   const cap = BigInt(Math.max(1, Math.min(o.maxRange ?? o.chain.getLogsMaxRange, o.chain.getLogsMaxRange)));
-  const depth = BigInt(o.chain.finalityDepth);
+  const maxCursorLead = maxCursorLeadBlocks(o.chain);
 
   let next = o.cursor.nextBlock;
   let reorg: FetchResult['reorg'];
@@ -325,9 +340,9 @@ export async function fetchAnnouncements(opts: FetchOptions): Promise<FetchResul
   const head = await o.client.blockNumber();
   checkAborted();
   if (!isSupportedBlockHeight(head)) return fail('RPC_FAILURE', 'implausible chain head');
-  // A cursor more than finalityDepth beyond the reported head is poisoned (earlier lying head) or the provider lies low:
-  // fail closed rather than save a cursor that silently skips the real blocks.
-  if (o.cursor.nextBlock - 1n > head + depth) return fail('RPC_FAILURE', 'cursor is ahead of the chain head; clear the checkpoint and rescan');
+  // A cursor far beyond the reported head (more than ~5 min of blocks, or finalityDepth when tighter) is poisoned
+  // (earlier lying head) or the provider lies low: fail closed rather than save a cursor that silently skips real blocks.
+  if (o.cursor.nextBlock - 1n > head + maxCursorLead) return fail('RPC_FAILURE', 'cursor is ahead of the chain head; clear the checkpoint and rescan');
   // A provider that cannot return the checkpoint block (lagging, pruned or load-balanced) is unavailable, not
   // evidence of a fork: retry later and invalidate nothing.
   if (checkpoint === null) return fail('RPC_FAILURE', 'checkpoint block unavailable');

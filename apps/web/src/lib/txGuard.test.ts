@@ -251,7 +251,7 @@ describe('router payment review before the wallet prompt', () => {
     const oversizedBuilt = buildPaymentTx({
       chain: chainCfg,
       deployment: manifest,
-      invoice: { chainId: 84532, token: USDC_84532 as Address },
+      invoice: { chainId: 84532, token: USDC_84532 },
       payment: {
         stealthAddress: built.preview.stealth,
         ephemeralPublicKey: parseCompressedPoint(eph),
@@ -262,8 +262,9 @@ describe('router payment review before the wallet prompt', () => {
       now: BigInt(NOW),
       buffer: { bufferWei: 10n ** 16n + 1n, maxBufferWei: 10n ** 16n + 1n },
     });
-    // Omit the two optional fields rather than set them to undefined (exactOptionalPropertyTypes).
-    const { value: _value, maxBufferWei: _maxBufferWei, ...previewWithoutBuffer } = oversizedBuilt.preview;
+    const { value: omittedValue, maxBufferWei: omittedMaxBuffer, ...previewWithoutBuffer } = oversizedBuilt.preview;
+    void omittedValue;
+    void omittedMaxBuffer;
     expect(() => guardRouterPayment(oversizedBuilt.tx, previewWithoutBuffer, manifest, NOW)).toThrow(/FEE_PER_GAS_ABOVE_CAP/);
   });
 });

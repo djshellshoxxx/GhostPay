@@ -183,7 +183,6 @@ export function toSweepLock(a: SweepLock): SweepLock {
 
   if (typeof chainId !== 'number' || !Number.isSafeInteger(chainId) || chainId <= 0) throw new SweepJournalUnavailableError();
   if (!isAddress(owner)) throw new SweepJournalUnavailableError();
-  const normalizedOwner = owner.toLowerCase() as Address;
   if (typeof status !== 'string' || !STATUSES.includes(status)) throw new SweepJournalUnavailableError();
   if (nonce !== undefined && (typeof nonce !== 'number' || !Number.isSafeInteger(nonce) || nonce < 0)) {
     throw new SweepJournalUnavailableError();
@@ -208,7 +207,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
     if (!isAddress(relayer)) throw new SweepJournalUnavailableError();
     if (typeof orderNonce !== 'bigint' || orderNonce < 0n || orderNonce > MAX_UINT256) throw new SweepJournalUnavailableError();
     if (typeof deadline !== 'number' || !Number.isSafeInteger(deadline) || deadline <= 0) throw new SweepJournalUnavailableError();
-    order = { relayer: relayer.toLowerCase() as Address, nonce: orderNonce, deadline };
+    order = { relayer, nonce: orderNonce, deadline };
   }
 
   if (nonce !== undefined && order !== undefined) throw new SweepJournalUnavailableError();
@@ -236,7 +235,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
 
   return {
     chainId,
-    owner: normalizedOwner,
+    owner,
     status: status as SweepLockStatus,
     ...(nonce === undefined ? {} : { nonce }),
     ...(expectedHash === undefined ? {} : { expectedHash }),
@@ -331,10 +330,18 @@ export function writeSweepAttempt(attempt: SweepLock, storage: SweepJournalStora
 
 function canonicalStored(a: SweepLock): Record<string, unknown> {
   const encoded = encode(a);
-  if (Array.isArray(encoded['otherHashes'])) {
-    return { ...encoded, otherHashes: [...(encoded['otherHashes'] as string[])].sort() };
+  const canonical: Record<string, unknown> = {
+    ...encoded,
+    ...(typeof encoded['owner'] === 'string' ? { owner: encoded['owner'].toLowerCase() } : {}),
+  };
+  const order = encoded['order'];
+  if (isPlainObject(order) && typeof order['relayer'] === 'string') {
+    canonical['order'] = { ...order, relayer: order['relayer'].toLowerCase() };
   }
-  return encoded;
+  if (Array.isArray(encoded['otherHashes'])) {
+    canonical['otherHashes'] = [...(encoded['otherHashes'] as string[])].sort();
+  }
+  return canonical;
 }
 
 function sameStored(a: SweepLock, b: SweepLock): boolean {

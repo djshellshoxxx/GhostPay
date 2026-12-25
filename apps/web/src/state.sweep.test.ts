@@ -126,7 +126,8 @@ describe('L2-F2: a same-nonce re-sign takes over the unresolved direct lock by c
     await expect(beginSweepAttempt({ chainId: 84532, owner: OWNER, expectedHash: H2, status: 'unknown-after-handoff' }, locked)).rejects.toThrow(/changed|pending/);
     await expect(beginSweepAttempt(resigned, { ...locked, expectedHash: H2 })).rejects.toThrow(/changed/);
     await expect(beginSweepAttempt({ ...resigned, chainId: 11155111 }, locked)).rejects.toThrow(/changed/);
-    await expect(beginSweepAttempt({ ...resigned, order: { relayer: order.relayer, nonce: 7n, deadline: order.deadline } }, locked)).rejects.toThrow(/changed/);
+    await expect(beginSweepAttempt({ chainId: 84532, owner: OWNER, order: { relayer: order.relayer, nonce: 7n, deadline: order.deadline }, status: 'unknown-after-handoff' }, locked)).rejects.toThrow(/changed/);
+    await expect(beginSweepAttempt({ ...resigned, order: { relayer: order.relayer, nonce: 7n, deadline: order.deadline } }, locked)).rejects.toThrow(/unavailable or invalid/);
     // Without `replaces` an unresolved lock still refuses any new signature, same nonce or not.
     await expect(beginSweepAttempt(resigned)).rejects.toThrow(/may still be pending/);
     expect(window.localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(journal);
