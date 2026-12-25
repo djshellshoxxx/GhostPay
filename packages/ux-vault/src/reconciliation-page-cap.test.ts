@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import type { ReconciliationRecord, RegisteredInvoice } from './portable.js';
+import { MemoryCasStore, openVault, scope } from './reconciliation-receipts.testutil.js';
+
+const invoice: RegisteredInvoice = {
+  version: 1, invoiceDigest: `0x${'b'.repeat(64)}`, nonce: 'c'.repeat(32), chainId: scope.chainId, asset: 'native',
+  expectedNetMinorUnits: '100', createdAt: 1_000, expiresAt: 2_000, registeredAt: 1_000_000,
+};
+const blockHash = `0x${'8'.repeat(64)}`;
+const page = { from: 1n, through: 1_000n, canonicalHash: () => Promise.resolve(blockHash) };
+
+function observation(index: number, amountMinorUnits: string, blockTimestamp = '1500'): ReconciliationRecord {
+  const transactionHash = `0x${index.toString(16).padStart(64, '0')}`;
+  const stealthAddress = `0x${(index + 1).toString(16).padStart(40, '0')}`;
+  return {
+    version: 1, ...scope, transactionHash, blockNumber: '100', blockHash, logIndex: index, stealthAddress,
+    asset: 'native', amountMinorUnits, viewTagMatched: true, blockTimestamp, recordedAt: 1_700_000_000_000,
+    evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
+    id: `${scope.sellerKeyId}:${scope.chainId}:${transactionHash}:${stealthAddress}:${blockHash}:${index}`,
+  };
+}
+const many = (count: number, amount: string, timestamp?: string): ReconciliationRecord[] =>
+  Array.from({ length: count }, (_, index) => observation(index, amount, timestamp));
+
+async function vaultWithInvoice() {
+  const vault = await openVault(new MemoryCasStore(), { now: () => 1_700_000_000_000 });
+  await vault.registerInvoice(invoice);
+  return vault;
+}
+
+describe('one scanned page with more payments than the vault may store', () => {
+  it('accepts unrelated payments above the storage cap and still records the related late one', async () => {
+    const vault = await vaultWithInvoice();
+    const late = observation(9_999, '100', '2500');
+    await vault.observeInvoicePayments([...many(9_999, '1'), late], undefined, page);
+    expect((await vault.readState()).records.map((record) => record.id)).toEqual([late.id]);
+  });
+
+  it('still withholds credit for a contradiction found past the old cap', async () => {
+    const vault = await vaultWithInvoice();
+    const saved = observation(9_000, '100');
+    await vault.save(saved);
+    const values = [...many(2_500, '1'), saved, { ...saved, blockTimestamp: '1600' }];
+    await expect(vault.observeInvoicePayments(values, undefined, page)).rejects.toMatchObject({
+      translation: { key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' },
+    });
+    expect((await vault.readState()).records[0]?.evidenceStatus).toBe('unverified-at-scan');
+  });
+
+  it('refuses more observations than one scan can return, and never stores more than the storage cap', async () => {
+    const vault = await vaultWithInvoice();
+    await expect(vault.observeInvoicePayments(many(10_001, '1'), undefined, page)).rejects.toMatchObject({
+      translation: { key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' },
+    });
+    await expect(vault.observeInvoicePayments(many(2_001, '100', '2500'), undefined, page)).rejects.toMatchObject({
+      translation: { key: 'error.reconciliationVault.invalidReconciliationDocumentOrRecordLimit' },
+    });
+    expect((await vault.readState()).records).toEqual([]);
+  });
+});

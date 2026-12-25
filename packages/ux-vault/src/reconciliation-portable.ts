@@ -221,6 +221,8 @@ export function createReconciliationApi(options: { readonly Error?: PortableErro
   const announce = options.notify ?? (() => undefined);
 
 const MAX_RECONCILIATION_RECORDS = 2_000;
+/** One scanned page can hold more payments than the vault may store; the scanner itself stops at this many matches. */
+const MAX_PAGE_OBSERVATIONS = 10_000;
 
 const MAX_LEDGER_BYTES = 2_000_000;
 
@@ -1091,7 +1093,7 @@ class ReconciliationVault {
   public async observeInvoicePayments(
     values: readonly ReconciliationRecord[], actionGuard?: () => void, page?: ScannedPaymentPage,
   ): Promise<void> {
-    if (!isArrayValue(values) || values.length > MAX_RECONCILIATION_RECORDS)
+    if (!isArrayValue(values) || values.length > MAX_PAGE_OBSERVATIONS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     if (
       page !== undefined &&
