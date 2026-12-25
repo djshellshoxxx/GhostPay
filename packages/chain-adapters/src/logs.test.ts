@@ -267,7 +267,7 @@ describe('fetchAnnouncements', () => {
     const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);
     expect(isLogLimitError(rpc('http status 413'))).toBe(true);
     expect(isLogSizeError(rpc('http status 413'))).toBe(true);
-    for (const status of [400, 429, 500, 4130]) expect(isLogLimitError(rpc(`http status ${String(status)}`))).toBe(false);
+    for (const status of [429, 500, 4130]) expect(isLogLimitError(rpc(`http status ${String(status)}`))).toBe(false);
   });
   it('narrows the block range when the provider refuses it with HTTP 413 and still finds the payment', async () => {
     const chain = mkChain({ logs: [mkLog({}, 5, 0)] });
@@ -283,6 +283,49 @@ describe('fetchAnnouncements', () => {
     const r = await fetchWith(c, { nextBlock: 0n });
     expect(r.announcements.map((a) => a.blockNumber)).toEqual([5n]);
     expect(r).toMatchObject({ truncated: false, cursor: { nextBlock: 21n } });
+  });
+  it('classifies HTTP 400, which some providers send for an eth_getLogs range refusal, as a range limit but not a size limit', () => {
+    const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);
+    expect(isLogLimitError(rpc('http status 400'))).toBe(true);
+    expect(isLogSizeError(rpc('http status 400'))).toBe(false);
+    expect(isLogLimitError(rpc('http status 4000'))).toBe(false);
+  });
+  it('narrows the block range when the provider refuses it with HTTP 400 and still finds the payment', async () => {
+    const chain = mkChain({ logs: [mkLog({}, 5, 0)] });
+    const c = await client(chain, {
+      eth_getLogs: (p) => {
+        const f = p[0] as { fromBlock: string; toBlock: string };
+        const from = BigInt(f.fromBlock);
+        const to = BigInt(f.toBlock);
+        if (to - from + 1n > 3n) throw new RpcHttpError(400);
+        return chain.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to);
+      },
+    });
+    const r = await fetchWith(c, { nextBlock: 0n });
+    expect(r.announcements.map((a) => a.blockNumber)).toEqual([5n]);
+    expect(r).toMatchObject({ truncated: false, cursor: { nextBlock: 21n } });
+  });
+  it('a persistent HTTP 400 still fails: no block is skipped and the router lane is never asked', async () => {
+    const chain = mkChain({ head: 9, logs: [mkLog({}, 1), mkLog({}, 5)] });
+    const queries: { from: bigint; to: bigint; routerLane: boolean }[] = [];
+    const c = await client(chain, {
+      eth_getLogs: (p) => {
+        const f = p[0] as { fromBlock: string; toBlock: string; topics: (string | null)[] };
+        const [from, to] = [BigInt(f.fromBlock), BigInt(f.toBlock)];
+        queries.push({ from, to, routerLane: f.topics[3] != null });
+        if (from <= 5n && to >= 5n) throw new RpcHttpError(400);
+        return chain.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to);
+      },
+    });
+    const first = await fetchWith(c, { nextBlock: 0n }, { router: FAKE.router });
+    expect(first).toMatchObject({ truncated: true, cursor: { nextBlock: 5n } });
+    expect(first.announcements.map((a) => a.blockNumber)).toEqual([1n]);
+    expect(first.routerOnlyBlocks).toBeUndefined();
+    queries.length = 0;
+    await expect(fetchWith(c, first.cursor, { router: FAKE.router })).rejects.toThrow('RPC_FAILURE: http status 400');
+    // The window halves from 10 to 5, 2 and 1 (the first two both end at the head): four requests instead of one.
+    expect(queries.map((q) => [q.from, q.to])).toEqual([[5n, 9n], [5n, 9n], [5n, 6n], [5n, 5n]]);
+    expect(queries.some((q) => q.routerLane)).toBe(false);
   });
   it('classifies provider limits by code, also when the message carries provider detail (L4-01)', () => {
     const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);

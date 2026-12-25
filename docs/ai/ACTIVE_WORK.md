@@ -95,6 +95,12 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-
 Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
 Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
 Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+## W3-LOGS: getlogs-http-400 (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/getlogs-http-400`. Base: `origin/main` `a9a42a256`. Registry entry `W3-LOGS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: An eth_getLogs range refusal that a provider sends with HTTP 400 halves the window like HTTP 413 does, instead of failing the whole scan.
+Owned paths: `packages/chain-adapters/src/logs.ts`, `packages/chain-adapters/src/logs.test.ts`, `packages/chain-adapters/DEVIATIONS.md`, this claim.
+Acceptance: A provider that refuses wide ranges with 400 is scanned to the head; a persistent 400 still fails with the same error and skips no block; size and rate limit handling unchanged.
 
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
