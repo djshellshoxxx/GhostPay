@@ -276,7 +276,11 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   announcements have no automatic invoice attribution through this scanner. Completing a scan or waiting for a
   timeout is insufficient evidence for reissuance.
 - Manual links are seller annotations. They cannot substitute for the late acceptance action on a registered
-  invoice.
+  invoice. Lateness is judged by the named invoice when the payment does not predate it (within the matching
+  clock-skew allowance), so an older expired invoice with the same amount does not block a link to a registered
+  invoice the payment is on time for. A payment that predates the named invoice, such as a reissue created after a
+  late payment, is judged like an unregistered digest: the link is refused while a compatible registered invoice that
+  no other payment holds had expired by the payment's block time. The check uses the block time that will be stored.
 
 ## Consequences
 

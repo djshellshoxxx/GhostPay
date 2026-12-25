@@ -400,14 +400,35 @@ function eligible(record: ContextRecord): boolean {
 }
 
 
+/** The payment's block time is not before the invoice's creation, within the matching clock skew. */
+function paymentNotBefore(invoice: RegisteredInvoice, record: ContextRecord): boolean {
+  return record.blockTimestamp === undefined ||
+    BigInt(record.blockTimestamp) * 1000n >= BigInt(invoice.createdAt * 1000 - MATCH_CLOCK_SKEW_MS);
+}
+
 function candidate(invoice: RegisteredInvoice, record: ContextRecord): boolean {
   return (
     invoice.chainId === record.chainId &&
     invoice.asset === record.asset &&
     invoice.expectedNetMinorUnits === record.amountMinorUnits &&
-    (record.blockTimestamp === undefined ||
-      BigInt(record.blockTimestamp) * 1000n >= BigInt(invoice.createdAt * 1000 - MATCH_CLOCK_SKEW_MS))
+    paymentNotBefore(invoice, record)
   );
+}
+
+/** Verified block time at or after expiry. A record without a block time is not late here; callers review it separately. */
+function lateFor(invoice: RegisteredInvoice, blockTimestamp: string | undefined): boolean {
+  return blockTimestamp !== undefined && BigInt(blockTimestamp) >= BigInt(invoice.expiresAt);
+}
+
+/**
+ * A live linked record keeps its invoice while it can still be restored: quarantined (unverified) or pending evidence
+ * is reversible, so releasing the invoice would let a second payment be linked and double-count it. Only a reorg
+ * tombstone (invalidated-after-reorg) frees the invoice.
+ */
+function reservesInvoice(r: ContextRecord): boolean {
+  return r.invoiceDigest !== undefined && (verifiedLiveObservation(r) ||
+    ((r.evidenceStatus === 'unverified-at-scan' || r.evidenceStatus === 'pending-at-scan') &&
+      (r.provenance === undefined || r.provenance === 'live-scan')));
 }
 
 
@@ -429,12 +450,6 @@ function proposeInvoiceMatch(
   const byId = new Map<string, ContextRecord>();
   for (const item of [...context, record]) byId.set(item.id, item);
   const all = [...byId.values()];
-  // A live linked record keeps its invoice while it can still be restored: quarantined (unverified) or pending evidence
-  // is reversible, so releasing the invoice would let a second payment be linked and double-count it. Only a reorg
-  // tombstone (invalidated-after-reorg) frees the invoice.
-  const reservesInvoice = (r: ContextRecord): boolean => r.invoiceDigest !== undefined && (verifiedLiveObservation(r) ||
-    ((r.evidenceStatus === 'unverified-at-scan' || r.evidenceStatus === 'pending-at-scan') &&
-      (r.provenance === undefined || r.provenance === 'live-scan')));
   const claimed = new Set(all.filter(reservesInvoice).map((r) => r.invoiceDigest));
   const open = invoices.filter((invoice) => !claimed.has(invoice.invoiceDigest));
   const candidates = open.filter((invoice) => candidate(invoice, record));
@@ -450,7 +465,7 @@ function proposeInvoiceMatch(
   // Wall-clock scan time cannot establish invoice timing. Missing legacy block time stays ambiguous.
   if (record.blockTimestamp === undefined)
     return { kind: 'ambiguous', candidates, reason: 'missing-block-time' };
-  if (BigInt(record.blockTimestamp) >= BigInt(invoice.expiresAt))
+  if (lateFor(invoice, record.blockTimestamp))
     return { kind: 'ambiguous', candidates, reason: 'late-observation' };
   return { kind: 'exact', invoice };
 }
@@ -1021,10 +1036,24 @@ class ReconciliationVault {
     if (record.evidenceStatus !== 'verified-at-scan')
       fail({ key: 'error.reconciliationVault.onlyACurrentVerifiedScanObservationCanBeSaved' });
     await this.change((document) => {
-      if (record.invoiceDigest !== undefined && record.blockTimestamp !== undefined &&
-          document.invoices.some((invoice) => (invoice.invoiceDigest === record.invoiceDigest || candidate(invoice, record)) &&
-            BigInt(record.blockTimestamp!) >= BigInt(invoice.expiresAt)))
-        fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+      // Judge lateness with the block time that will be stored: a re-save that omits it keeps the stored time.
+      const prior = document.records.find((r) => r.id === record.id);
+      const keepsTime = prior !== undefined && prior.evidenceStatus === 'verified-at-scan' &&
+        (prior.provenance === undefined || prior.provenance === 'live-scan');
+      const blockTimestamp = record.blockTimestamp ?? (keepsTime ? prior.blockTimestamp : undefined);
+      if (record.invoiceDigest !== undefined && blockTimestamp !== undefined) {
+        // A manual link names one invoice. When the payment does not predate it, only that invoice's expiry decides
+        // lateness, so an older expired invoice with the same amount cannot block the link that resolves an ambiguous
+        // match. A payment that predates the named invoice (a reissue created after a late payment) is judged like an
+        // unregistered digest: it cannot bypass late acceptance for any compatible invoice that is still open.
+        const timed = { ...record, blockTimestamp };
+        const target = document.invoices.find((invoice) => invoice.invoiceDigest === record.invoiceDigest);
+        const claimed = new Set(document.records.filter((r) => r.id !== record.id && reservesInvoice(r)).map((r) => r.invoiceDigest));
+        const refused = target !== undefined && (lateFor(target, blockTimestamp) || paymentNotBefore(target, timed))
+          ? lateFor(target, blockTimestamp)
+          : document.invoices.some((invoice) => !claimed.has(invoice.invoiceDigest) && candidate(invoice, timed) && lateFor(invoice, blockTimestamp));
+        if (refused) fail({ key: 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch' });
+      }
       return withSaved(document, record);
     }, actionGuard);
   }
