@@ -69,6 +69,12 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-devne
 Scope: the Solana (test) scan stopped with HTTP 429 after about 11 downloads on public devnet, and any version 1 transaction stopped it too. It now downloads only transactions whose listed memo can be a GhostPay announcement, waits and repeats a read after HTTP 429, accepts version 1 transactions, shows how far it has come and reads up to 700 pages.
 Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/{rpc,scan}.ts`, `SolanaView.tsx` and tests, `sol.slot.hint`, `sol.error.unsupported` and `sol.progress` in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
 Acceptance: the same payments are found with and without listed memos; a server that lists no memos never hides a payment; a send is never repeated.
+## Hosting kit: container profile readable whatever the umask (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/hosting-kit-container-modes`. Base: `origin/main` `7c72d5dab`.
+Scope: with umask 027 or 077, `profile` and `demo` wrote files in `container/` that the container user (uid 101) cannot read. The generated `container/` folder now always gets modes 0755 and 0644; everything else keeps the operator's umask.
+Owned paths: `tools/portable-hosting-kit/src/cli.mjs` (`generateProfiles` only), `tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs` (one new test), this claim.
+Acceptance: the new test fails on the old code; the output directory itself stays 0700; no key or other private file is ever written to `container/`.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
