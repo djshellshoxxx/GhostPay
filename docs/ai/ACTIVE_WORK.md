@@ -1,3 +1,9 @@
+## net-transport: reject blank GHOSTPAY_TOR_PROXY (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-tor-env-whitespace`. Base: `origin/main` `35071c23`.
+Owned paths: `packages/net-transport/src/torConfig.ts`, `packages/net-transport/src/torConfig.test.ts`, this claim.
+Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVALID_CONFIG', ...)` instead of silently leaving Tor disabled; empty string remains unset.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
