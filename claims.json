@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T00:14:07Z",
+  "updated_at": "2026-12-25T00:16:28Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -516,7 +516,7 @@
     {
       "id": "C3",
       "worker": "testnet-activation-readiness",
-      "status": "active",
+      "status": "ready for review",
       "base_sha": "7c72d5dab32ac600a59aa4e72dff73e094c8b3d2",
       "branch": "nodata/fervent-bardeen-c92xvk",
       "scope": "Testnet activation readiness: read-only evidence collector, chain matrix cells closed by recorded evidence (finality, log range, announcer/registry code hash, token capabilities, feeds), local/fork rehearsal, owner run sheet for Base Sepolia. No broadcast, no keys, no signing, no chain enablement, no mainnet.",
@@ -532,15 +532,20 @@
         "scripts/testnet/* (new files only; not sign-manifest*)",
         "docs/chains/**",
         "docs/operators/chain-*.md",
-        "docs/ai/ACTIVE_WORK.md (one additive entry)"
+        "docs/ai/ACTIVE_WORK.md (one additive entry)",
+        "docs/user/receive-and-scan.md (one table and one sentence)",
+        "docs/developer/api/chain-adapters.md (chain, quote and adapter text)",
+        "test-only edits that follow the new finality depths: apps/web/src/{lib,test,views} tests, apps/web/e2e, packages/cli/{src,test} tests (C4: one or two lines in lib/privateScan* tests; C6: no production file touched)"
       ],
-      "shared_interfaces": "CHAINS finalityDepth / getLogsMaxRange values (consumers: scanner, web, relayer)",
+      "shared_interfaces": "CHAINS finalityDepth of the seven testnets changed (128, 10000, 1200, 14400, 128, 240, 12); consumers: scanner, web, relayer",
       "dependencies": "none; keeps clear of #1082, #1083, #1098, #1099, #217",
       "acceptance": "Every closed cell has a source URL, date and checked-in evidence from at least two independent providers; disagreement or missing evidence stays unverified; check-chain-matrix schema gate passes; collector tested on fixtures.",
       "integration": "one PR to main, marked ready for lane C1; not merged by this lane",
       "coordinator": "C3",
       "claimed_at": "2026-12-24T12:40:20Z",
-      "heartbeat_at": "2026-12-24T12:40:20Z"
+      "heartbeat_at": "2026-12-25T00:16:28Z",
+      "pr": 1127,
+      "head_sha": "79b3f182afd016210ac4c45c7d4dea4d51e26a86"
     },
     {
       "id": "C4",
