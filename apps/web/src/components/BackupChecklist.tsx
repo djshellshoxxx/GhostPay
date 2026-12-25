@@ -1,10 +1,12 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { SessionBackup } from '../lib/session';
 
 /** Ids already rendered by SellerKeys for the keystore download heading and the verify panel heading. */
 export const DOWNLOAD_TARGET_ID = 'keystore-backup-h';
 export const VERIFY_TARGET_ID = 'verify-backup-h';
+/** This checklist's own heading: where SellerKeys puts focus when new keys need a backup. */
+export const CHECKLIST_HEADING_ID = 'backup-checklist-h';
 
 export type ChecklistStep = 'download' | 'verify' | 'complete';
 
@@ -17,10 +19,10 @@ export function nextBackupStep(backup: SessionBackup | undefined): ChecklistStep
 function focusTarget(id: string): void {
   const heading = document.getElementById(id);
   if (heading === null) return;
-  // The verify heading is not focusable itself; its form's first control is the next thing to do.
-  const target = heading.tabIndex >= 0 || heading.hasAttribute('tabindex')
-    ? heading
-    : heading.closest('section')?.querySelector<HTMLElement>('input, button') ?? heading;
+  // In the verify panel the form's first control is the next thing to do, not the heading.
+  const target = id === VERIFY_TARGET_ID
+    ? heading.closest('section')?.querySelector<HTMLElement>('input, button') ?? heading
+    : heading;
   target.focus(); // focus() also scrolls the target into view
 }
 
@@ -30,7 +32,6 @@ function focusTarget(id: string): void {
  */
 export function BackupChecklist(props: { readonly backup: SessionBackup | undefined }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
-  const heading = useId();
   const next = nextBackupStep(props.backup);
   if (next === 'complete') {
     return (
@@ -44,8 +45,8 @@ export function BackupChecklist(props: { readonly backup: SessionBackup | undefi
     { step: 'verify', label: t('backupChecklist.verify'), done: false, target: VERIFY_TARGET_ID, go: t('backupChecklist.goVerify') },
   ];
   return (
-    <section className="panel backup-checklist" aria-labelledby={heading} data-backup-step={next}>
-      <h3 id={heading}>{t('backupChecklist.title')}</h3>
+    <section className="panel backup-checklist" aria-labelledby={CHECKLIST_HEADING_ID} data-backup-step={next}>
+      <h3 id={CHECKLIST_HEADING_ID} tabIndex={-1}>{t('backupChecklist.title')}</h3>
       {/* Imported spending and viewing keys already have an outside copy: only the signer is at risk (lib/session.ts). */}
       <p>{t(props.backup?.signerOnly === true ? 'backupChecklist.whySigner' : 'backupChecklist.why')}</p>
       <ol className="checklist">

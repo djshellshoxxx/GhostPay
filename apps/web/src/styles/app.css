@@ -136,6 +136,8 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
   box-shadow: inset 0 -3px 0 var(--accent);
   font-weight: var(--font-weight-semibold);
 }
+/* Forced colours drop the tint and the shadow and paint every tab border the same. */
+@media (forced-colors: active) { .nav-btn[aria-current='page'] { border-block-end: 4px solid Highlight; } }
 .nav-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Buttons. Primary: filled, one dominant action per step. Secondary (.btn): outlined. Tertiary (.link-btn): text.
@@ -250,6 +252,11 @@ textarea { resize: vertical; }
 .table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 table { border-collapse: collapse; width: 100%; }
 caption { text-align: start; font-weight: 600; padding: 8px 12px; }
+/* `main` may break anywhere, so a long description would squeeze the other columns to one letter per line. */
+.table-wrap table:has(td.wrap) th { overflow-wrap: break-word; }
+.table-wrap td.wrap ~ td { white-space: nowrap; }
+.stack-label { display: block; }
+.stack-label > textarea { display: block; inline-size: 100%; }
 th, td { text-align: start; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--border); }
 
 .plain-list { padding-inline-start: 20px; }
