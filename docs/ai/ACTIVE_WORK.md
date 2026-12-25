@@ -12,7 +12,7 @@ Acceptance: the three failing browser tests pass; the two "no Sign receipt butto
 
 ## Shared privacy integration for #1153 and #1154
 
-Codex coordinator on `fix/integrate-privacy-1153-1154` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Own only integration of the metadata-hardening and ux-links heads at `a08dc57557c05b190bf878c9d92c81139fd9173d` and `57c704fd600326f5a1c6bee96b49b580a7fc3c29` and the additive ledger resolution. Preserve both claims and exact package trees. Verify build, lint, typecheck and unit coverage for both packages, with no change to runtime scope or dependencies.
+Codex coordinator on `fix/integrate-privacy-1153-1154` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Own only integration of the metadata-hardening and ux-links heads at `a08dc57557c05b190bf878c9d92c81139fd9173d` and `57c704fd600326f5a1c6bee96b49b580a7fc3c29` and the additive ledger resolution. Preserve both claims and donor changes. Reconcile query-value masking with the existing privacy guarantee in packages/ux-links/src/{uri.ts,hardening.regressions.test.ts}. Verify build, lint, typecheck and unit coverage for both packages, with no change to runtime scope or dependencies.
 
 ## Metadata hardening: CSP injection, signerMode/asset fail-closed, tag/scan/change/padding fixes (2026-12-25)
 

@@ -90,6 +90,20 @@ describe('redactUri security hardening', () => {
     expect(redactUri('https://pay.test/p?contact=a@b.test')).toBe('https://pay.test/p?contact=a@b.test');
   });
 
+  it('keeps semicolons inside a masked value unless a new parameter follows', () => {
+    for (const separator of [';', '%3B', '%253b']) {
+      expect(redactUri(`https://pay.test/?k=part${separator}tail&amount=2`)).toBe(
+        'https://pay.test/?k=[redacted]&amount=2',
+      );
+    }
+    expect(redactUri('https://pay.test/?k=part%3Btail=value&amount=2')).toBe(
+      'https://pay.test/?k=[redacted]&amount=2',
+    );
+    expect(redactUri('https://pay.test/?a=1;k=part;token=tail;b=2')).toBe(
+      'https://pay.test/?a=1;k=[redacted];token=[redacted];b=2',
+    );
+  });
+
   it('ignores prototype-inherited fields in snapshotFields', () => {
     const inherited = Object.create({ memo: 'inherited-memo', secret: 'A'.repeat(32) }) as { target: string };
     inherited.target = META_A;

@@ -244,7 +244,9 @@ function redactQuerySecrets(s: string): string {
     }
     const valStart = m.index + m[0].length;
     const rem = s.slice(valStart);
-    const stopMatch = /(?:&|;|#|%26|%3[bB]|%23|%2526|%253[bB]|%2523|\s)/.exec(rem);
+    // Only end masking at a literal semicolon followed by a new name=value pair.
+    // An encoded semicolon can be part of the secret, even when its suffix contains '='.
+    const stopMatch = /(?:&|;(?=[A-Za-z0-9_.[\]-]+=)|#|%26|%23|%2526|%2523|\s)/.exec(rem);
     const valEnd = stopMatch === null ? s.length : valStart + stopMatch.index;
     out += s.slice(pos, m.index + (m[1] as string).length + name.length) + '=[redacted]';
     pos = valEnd;
