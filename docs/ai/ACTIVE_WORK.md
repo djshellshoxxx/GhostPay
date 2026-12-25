@@ -86,6 +86,12 @@ Known limit, not fixed here: the claim is about those three controls only, never
 
 ---
 
+## Notification responsibilities cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-notify`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: packages/ux-notify/src/notification.ts, notification.test.ts and new internal notification-*.ts modules and this entry.
+Acceptance: Separate presentation from queue state, preserve API, snapshot format, redaction and privacy checks. No product activation. Package checks and regression evidence. Session A owns integration.
+
 # BL-08 No-RPC first run: localized manifest refusal reasons and an Open Settings action (2026-12-16)
 
 Worker: Claude Code BL-08 lane. Branch `nodata/determined-curie-bc4agx-bl08-no-rpc-first-run`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
