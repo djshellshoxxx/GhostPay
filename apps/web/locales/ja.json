@@ -2154,7 +2154,7 @@
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "このノンスのトランザクションはすでにオンチェーンにあるため、置き換えが取り込まれることはありません。保留中のスイープの状態を確認してください。",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "残高がネットワーク手数料に足りません。",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "残高が、L1 データ手数料を含むネットワーク手数料に足りません。",
-    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "ステルスアドレスにガス用のネイティブコインがありません。リレイヤーを使うか、先に少額のネイティブコインを送ってください。",
+    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "The stealth address has no native coin for gas. Use the relayer, or send a small amount of native coin to it first. Sending gas from a known wallet publicly links that wallet to this payment.",
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "ステルスアドレスに、L1 データ手数料を含むネットワーク手数料に足りるネイティブコインがありません。リレイヤーを使うか、先に少額のネイティブコインを送ってください。",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "保存されたスイープ試行記録が利用できないか無効です。署名は無効のままで、スイープが保留中の可能性があります。再度署名する前に、スイープ元のすべてのアドレスをブロックエクスプローラーで確認してください。",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "保留中のスイープが多すぎます。別のスイープに署名する前に、それらの状態を確認してください。",
@@ -2910,6 +2910,9 @@
     "sweep.announceReviewDirect": "Direct sweep review opened.",
     "sweep.announceReviewReplacement": "Replacement sweep review opened.",
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
-    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice."
+    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice.",
+    "receipt.downloadFailed": "The receipt download could not start. Try again or copy the signed receipt JSON.",
+    "sweep.direct.gasPrivacyWarning": "Funding gas from a known wallet publicly links that wallet to this payment.",
+    "sweep.direct.rpcDisclosure": "Reviewing sends the one-time address, destination and token to your configured RPC provider."
   }
 }

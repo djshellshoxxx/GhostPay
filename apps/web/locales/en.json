@@ -2154,7 +2154,7 @@
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "A transaction with this nonce is already on chain, so a replacement could never be included. Check the status of the pending sweep.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "The balance does not cover the network fee.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "The balance does not cover the network fee, including the L1 data fee.",
-    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "The stealth address has no native coin for gas. Use the relayer, or send a small amount of native coin to it first.",
+    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "The stealth address has no native coin for gas. Use the relayer, or send a small amount of native coin to it first. Sending gas from a known wallet publicly links that wallet to this payment.",
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "The stealth address does not hold enough native coin for the network fee, including the L1 data fee. Use the relayer, or send a small amount of native coin to it first.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "The saved sweep attempt record is unavailable or invalid. Signing stays disarmed; a sweep may still be pending. Check every address you swept from on a block explorer before signing again.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "Too many sweeps are still pending. Check their status before signing another.",
@@ -2910,6 +2910,9 @@
     "sweep.announceReviewDirect": "Direct sweep review opened.",
     "sweep.announceReviewReplacement": "Replacement sweep review opened.",
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
-    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice."
+    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice.",
+    "receipt.downloadFailed": "The receipt download could not start. Try again or copy the signed receipt JSON.",
+    "sweep.direct.gasPrivacyWarning": "Funding gas from a known wallet publicly links that wallet to this payment.",
+    "sweep.direct.rpcDisclosure": "Reviewing sends the one-time address, destination and token to your configured RPC provider."
   }
 }

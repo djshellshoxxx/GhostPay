@@ -2154,7 +2154,7 @@
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "توجد بالفعل معاملة بهذا الرقم المؤقت (nonce) على السلسلة، لذا لا يمكن أبدًا تضمين معاملة بديلة. تحقق من حالة تحويل الرصيد المعلّق.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "الرصيد لا يغطي رسوم الشبكة.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "الرصيد لا يغطي رسوم الشبكة، بما في ذلك رسوم بيانات L1.",
-    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "لا يحتوي العنوان الخفي على عملة أصلية للغاز. استخدم المُرحِّل، أو أرسل إليه مبلغًا صغيرًا من العملة الأصلية أولًا.",
+    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "The stealth address has no native coin for gas. Use the relayer, or send a small amount of native coin to it first. Sending gas from a known wallet publicly links that wallet to this payment.",
     "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "لا يحتوي العنوان الخفي على ما يكفي من العملة الأصلية لرسوم الشبكة، بما في ذلك رسوم بيانات L1. استخدم المُرحِّل، أو أرسل إليه مبلغًا صغيرًا من العملة الأصلية أولًا.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "سجل محاولات تحويل الرصيد المحفوظ غير متاح أو غير صالح. يبقى التوقيع معطّلًا وقد يكون هناك تحويل معلّق. تحقق في مستكشف الكتل من كل عنوان حوّلت منه قبل التوقيع مجددًا.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "عدد كبير جدًا من عمليات تحويل الرصيد لا يزال معلّقًا. تحقق من حالتها قبل توقيع عملية أخرى.",
@@ -2910,6 +2910,9 @@
     "sweep.announceReviewDirect": "Direct sweep review opened.",
     "sweep.announceReviewReplacement": "Replacement sweep review opened.",
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
-    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice."
+    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice.",
+    "receipt.downloadFailed": "The receipt download could not start. Try again or copy the signed receipt JSON.",
+    "sweep.direct.gasPrivacyWarning": "Funding gas from a known wallet publicly links that wallet to this payment.",
+    "sweep.direct.rpcDisclosure": "Reviewing sends the one-time address, destination and token to your configured RPC provider."
   }
 }

@@ -546,6 +546,7 @@ function SweepPanel(): ReactNode {
         {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
       </button>
       {needsBalance && <p className="hint" id={balanceReasonId}>{t('sweep.reviewNeedsBalance')}</p>}
+      {tokenAddr !== 'native' && <Notice kind="warn">{t('sweep.direct.gasPrivacyWarning')}</Notice>}
       {terms !== undefined && <div ref={reviewRegionRef} tabIndex={-1} className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
         <dl className="details">
           <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
@@ -559,6 +560,7 @@ function SweepPanel(): ReactNode {
           <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
         </dl>
         <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
+        <p className="hint">{t('sweep.direct.rpcDisclosure')}</p>
         {terms.simulation === 'unavailable'
           ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
           : <p>{t('sweep.simulationOk')}</p>}
