@@ -632,9 +632,9 @@ describe('private seller checkpoint UI', () => {
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
     expect(refusals).toBe(1);
-    await screen.findByText(/Finished\./);
+    await screen.findByText(/1 saved payment observations were not re-checked in this run/);
+    expect(screen.queryByText(/Finished\.|Scan finished\.|Completed through block/)).toBeNull();
     expect(screen.getByText(later.stealthAddress)).toBeTruthy();
-    expect(screen.getByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
     // The unreplayed observation is still in saved history (not dropped), next to the new one.
     second.view.unmount();
     await open(services);
