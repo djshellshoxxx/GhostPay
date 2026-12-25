@@ -191,7 +191,10 @@ export function SolanaView(): ReactNode {
         }
         setPicked((now) => now ?? res.found[0]?.stealthAddress);
       } catch (e) {
-        if (live()) setError(captureSolErrorMessage(e));
+        if (live()) {
+          setScanNote(undefined);
+          setError(captureSolErrorMessage(e));
+        }
       } finally {
         if (live()) setScanning(false);
       }
@@ -408,6 +411,12 @@ export function SolanaView(): ReactNode {
           {scan?.historyFrom !== undefined && (
             <Notice kind="warn"><p role="status">{t('sol.historyStart', { slot: String(scan.historyFrom) })}</p></Notice>
           )}
+          {scan?.listEnd !== undefined && (
+            <Notice kind="warn"><p role="status">{t('sol.listEnd', { slot: String(scan.listEnd) })}</p></Notice>
+          )}
+          {scan !== undefined && scan.unread.size > 0 && (
+            <Notice kind="warn"><p role="status">{t('sol.unread', { count: String(scan.unread.size) })}</p></Notice>
+          )}
           {scan !== undefined && (
             <>
               <p>
@@ -498,7 +507,7 @@ export function SolanaView(): ReactNode {
               </dl>
               {review.warnings.map((w) => <Notice key={w.key} kind="warn">{displayMessage(w, t)}</Notice>)}
               <label>
-                <input type="checkbox" checked={approved} onChange={(e) => { if (!e.target.checked) clearSigning(); else setApproved(true); }} />{' '}
+                <input type="checkbox" checked={approved} disabled={scanning} onChange={(e) => { if (!e.target.checked) clearSigning(); else setApproved(true); }} />{' '}
                 {t('btc.review.approve')}
               </label>
               <p>

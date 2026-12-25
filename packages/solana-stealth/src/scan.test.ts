@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { base58 } from '@scure/base';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Address } from '@solana/kit';
@@ -10,7 +10,7 @@ import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
 import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
-import { getTransaction, type RpcTransaction, type SolanaRpc } from './rpc.js';
+import { createHttpRpc, getTransaction, isServerBehind, type RpcTransaction, type SolanaRpc } from './rpc.js';
 import {
   creditsFor,
   fetchAnnouncements,
@@ -404,6 +404,7 @@ describe('Solana adapter scan over mock RPC', () => {
   });
 
   describe('seek', () => {
+    afterEach(() => { vi.useRealTimers(); });
     /** Adds block lookups: every transaction of the chain is the only one of its block. */
     function withBlocks(txs: ChainTx[], head = 1000) {
       const inner = chainRpc(txs, head);
@@ -468,6 +469,63 @@ describe('Solana adapter scan over mock RPC', () => {
       expect(listings(rpc)).toEqual(['unknown', undefined]);
     });
 
+    it('lists again from the head when the server refuses the start signature, but not when it is behind', async () => {
+      const { txs } = await fixtureChain();
+      const inner = chainRpc(txs);
+      const refusing = (rpcCode: number) => {
+        const rpc = withBlocks(txs);
+        Object.assign(rpc.over, {
+          getBlocks: () => [451],
+          getBlock: () => ({ signatures: ['unknown'] }),
+          getSignaturesForAddress: (params: readonly unknown[]) => {
+            if ((params[1] as { before?: string }).before === 'unknown') throw new SolanaStealthError('RPC_ERROR', { rpcCode });
+            return inner.request('getSignaturesForAddress', params);
+          },
+        });
+        return rpc;
+      };
+      const expected = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, toSlot: 450n }));
+      const rpc = refusing(-32020); // answer of public devnet to a signature that it does not know
+      expect((await seekScan(rpc, 450n)).map((r) => r.signature)).toEqual(expected.map((r) => r.signature));
+      expect(listings(rpc)).toEqual(['unknown', undefined]);
+      vi.useFakeTimers();
+      const behind = refusing(-32016);
+      const failure = code(() => seekScan(behind, 450n));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await failure).toBe('RPC_ERROR');
+      expect(new Set(listings(behind))).toEqual(new Set(['unknown']));
+    });
+
+    it('tries the next block when the server lists one that it cannot return', async () => {
+      const { txs } = await fixtureChain();
+      const rpc = withBlocks(txs);
+      const byBlock = rpc.over['getBlock']!;
+      Object.assign(rpc.over, {
+        getBlocks: () => [451, 500],
+        getBlock: (params: readonly unknown[]) => {
+          if (params[0] === 451) throw new SolanaStealthError('RPC_ERROR', { rpcCode: -32009 });
+          return byBlock(params);
+        },
+      });
+      await seekScan(rpc, 450n);
+      expect(listings(rpc)).toEqual(['failed']);
+    });
+
+    it.each([[403, 'NO_THROW'], [404, 'NO_THROW'], [408, 'TRANSPORT_FAILURE'], [429, 'TRANSPORT_FAILURE'], [503, 'TRANSPORT_FAILURE']])(
+      'treats HTTP %i for the block lookup as %s', async (status, outcome) => {
+        const { txs } = await fixtureChain();
+        const inner = chainRpc(txs);
+        const http = createHttpRpc({
+          url: 'https://rpc.invalid',
+          fetch: async (_url, init) => {
+            const { id, method, params } = JSON.parse(init?.body as string) as { id: number; method: string; params: unknown[] };
+            if (method === 'getBlocks') return new Response('no', { status });
+            return new Response(JSON.stringify({ id, result: await inner.request(method, params) }));
+          },
+        });
+        expect(await code(() => seekScan(http, 450n))).toBe(outcome);
+      });
+
     it.each(['ABORTED', 'TRANSPORT_FAILURE'] as const)('stops on %s during the block lookup', async (failure) => {
       const { txs } = await fixtureChain();
       const rpc = withBlocks(txs);
@@ -497,13 +555,67 @@ describe('Solana adapter scan over mock RPC', () => {
     expect(pages.at(-1)?.oldestSlot).toBe(slots.at(-1));
   });
 
-  it('skips transactions the RPC no longer returns', async () => {
+  it('skips transactions the RPC no longer returns and names them', async () => {
     const { txs } = await fixtureChain();
     const rpc = chainRpc(txs);
     const orig = rpc.request.bind(rpc);
     rpc.request = (m, p) => (m === 'getTransaction' && p[0] === 'sol' ? Promise.resolve(null) : orig(m, p));
-    const recs = await collect(fetchAnnouncements(rpc, { fromSlot: 0n }));
+    const unread: unknown[] = [];
+    const recs = await collect(fetchAnnouncements(rpc, { fromSlot: 0n, onUnread: (tx) => unread.push(tx) }));
     expect(recs.map((r) => r.signature)).not.toContain('sol');
+    expect(unread).toEqual([{ signature: 'sol', slot: 100n }]);
+  });
+
+  it('ends at the first slot also when only failed transactions follow, and says that it got there', async () => {
+    const { txs } = await fixtureChain();
+    const pages: bigint[] = [];
+    const rpc = chainRpc(txs);
+    // Page 1 holds slots 500 (failed) and 400; the scan is asked for nothing before 600.
+    await collect(fetchAnnouncements(rpc, { fromSlot: 600n, pageLimit: 2, onPage: (p) => pages.push(p.oldestSlot) }));
+    expect(pages).toEqual([600n]);
+    const failedOnly = chainRpc(txs.map((t) => ({ ...t, failed: true })));
+    await collect(fetchAnnouncements(failedOnly, { fromSlot: 600n, pageLimit: 2 }));
+    expect(failedOnly.calls.filter((c) => c.method === 'getSignaturesForAddress')).toHaveLength(1);
+  });
+
+  describe('a server that has not reached the newest slot', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /** Refuses the list `refusals` times like a server that is behind; records the slot asked for. */
+    const lagging = async (refusals: number) => {
+      const { txs } = await fixtureChain();
+      const rpc = chainRpc(txs);
+      const orig = rpc.request.bind(rpc);
+      const asked: unknown[] = [];
+      rpc.request = (m, p) => {
+        if (m !== 'getSignaturesForAddress') return orig(m, p);
+        asked.push((p[1] as { minContextSlot?: number }).minContextSlot);
+        return asked.length <= refusals ? Promise.reject(new SolanaStealthError('RPC_ERROR', { rpcCode: -32016 })) : orig(m, p);
+      };
+      return { rpc, asked };
+    };
+
+    it('is asked again until it has', async () => {
+      vi.useFakeTimers();
+      const { rpc, asked } = await lagging(3);
+      const recs = collect(fetchAnnouncements(rpc, { fromSlot: 150n, pageLimit: 100 }));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect((await recs).map((r) => r.signature)).toEqual(['spoof', 'bob', 'spl']);
+      expect(asked).toEqual([1000, 1000, 1000, 1000]);
+    });
+
+    it('ends the scan with an error when it stays behind, and the wait can be cancelled', async () => {
+      vi.useFakeTimers();
+      const { rpc, asked } = await lagging(99);
+      const failure = collect(fetchAnnouncements(rpc, { fromSlot: 0n })).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(isServerBehind(await failure)).toBe(true);
+      expect(asked).toHaveLength(6);
+      const ac = new AbortController();
+      const cancelled = code(() => collect(fetchAnnouncements(rpc, { fromSlot: 0n, signal: ac.signal })));
+      await vi.advanceTimersByTimeAsync(1000);
+      ac.abort();
+      expect(await cancelled).toBe('ABORTED');
+    });
   });
 
   it('memosOf and creditsFor', async () => {

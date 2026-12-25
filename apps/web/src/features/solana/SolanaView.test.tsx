@@ -232,16 +232,43 @@ describe('SolanaView', () => {
     // The fields may change meanwhile: a continued scan keeps its own slots.
     const more = await screen.findByRole('button', { name: 'Check the older slots' });
     await user.clear(screen.getByLabelText(/First slot/));
+    await review(user);
+    await user.click(screen.getByRole('checkbox', { name: /I checked the destination/ }));
     await user.click(more);
     await waitFor(() => { expect(hold).toBeDefined(); });
+    // Taking the approval back ends whatever runs, so it has to wait like the other sweep controls.
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /I checked the destination/ }).disabled).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('radio').disabled).toBe(true);
     expect(screen.getByLabelText<HTMLInputElement>('Destination address').disabled).toBe(true);
     await user.type(screen.getByLabelText(/RPC server URL/), '/'); // gives the scan up
     expect(await screen.findByRole('button', { name: 'Check the older slots' })).toBeTruthy();
-    await review(user);
+    await user.click(screen.getByRole('button', { name: 'Review sweep' }));
     await user.click(screen.getByRole('checkbox', { name: /I checked the destination/ }));
     await user.click(screen.getByRole('button', { name: 'Sign with software key' }));
     expect(await screen.findByText('Signed transaction')).toBeTruthy();
+  });
+
+  it('names transactions that the server did not return and a list that ended for an unknown reason', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let complete = false;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (complete || (method !== 'getTransaction' && method !== 'getFirstAvailableBlock')) return inner(url, init);
+        const answer = method === 'getTransaction' ? { result: null } : { error: { code: -32601, message: 'no such method' } };
+        return Promise.resolve(new Response(JSON.stringify({ id, ...answer })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/did not return 1 listed transaction/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`listed nothing before slot ${FUNDED_SLOT} and did not say`))).toBeTruthy();
+    complete = true;
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(/1 funded payment/);
+    expect(screen.queryByText(/did not return|did not say/)).toBeNull();
   });
 
   it('checks the last slot before it scans', async () => {

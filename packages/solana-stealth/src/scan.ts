@@ -9,7 +9,10 @@ import {
   getSignaturesForAddress,
   getSlot,
   getTransaction,
+  isServerBehind,
+  pause,
   type RpcTransaction,
+  type SignatureInfo,
   type SolanaRpc,
 } from './rpc.js';
 import type { SecretScalar } from './secret.js';
@@ -26,7 +29,10 @@ export interface AnnouncementRecord {
 /** Options of {@link fetchAnnouncements}. */
 export interface FetchAnnouncementsOptions {
   readonly fromSlot: bigint;
-  /** Inclusive; defaults to the finalized head. */
+  /**
+   * Inclusive; defaults to the finalized head. A server that has not reached this slot is asked again for some seconds and
+   * then reported as an error, because its list would leave out the newest payments without saying so.
+   */
   readonly toSlot?: bigint;
   /** Address whose history is paged (default: the SPL memo program). */
   readonly indexAddress?: string;
@@ -40,12 +46,17 @@ export interface FetchAnnouncementsOptions {
   readonly signal?: AbortSignal;
   /** Called after each page of signatures has been checked. */
   readonly onPage?: (progress: ScanProgress) => void;
+  /** Called for a listed transaction that can hold an announcement and that the server does not return. It is skipped. */
+  readonly onUnread?: (tx: { readonly signature: string; readonly slot: bigint }) => void;
 }
 
 /** How far {@link fetchAnnouncements} has come. */
 export interface ScanProgress {
   readonly pages: number;
-  /** Slot of the oldest transaction on the last checked page: everything newer has been checked. */
+  /**
+   * Slot of the oldest transaction on the last checked page, or `fromSlot` once the list went past it: everything newer
+   * has been checked.
+   */
   readonly oldestSlot: bigint;
 }
 
@@ -66,20 +77,52 @@ const SEEK_BLOCKS = 3;
 
 /**
  * A signature from which the listing goes down to `slot` and everything before it: the first transaction of a block
- * after `slot`. `undefined` when the server shows no such block or does not answer these requests usefully, so the
- * caller pages from the head. A transport failure is thrown: paging down from the head instead could take very long.
+ * after `slot`. `undefined` when the server shows no such block or refuses these requests, so the caller pages from the
+ * head. A transport failure is thrown: paging down from the head instead could take very long.
  */
 async function signatureAfter(rpc: SolanaRpc, slot: bigint, signal: AbortSignal | undefined): Promise<string | undefined> {
-  try {
-    const blocks = await getBlocks(rpc, slot + 1n, slot + SEEK_SLOTS, signal);
-    for (const block of blocks.filter((b) => b > slot).slice(0, SEEK_BLOCKS)) {
-      const first = (await getBlockSignatures(rpc, block, signal))[0];
-      if (first !== undefined) return first;
-    }
-  } catch (e) {
-    if (!(e instanceof SolanaStealthError && (e.code === 'RPC_ERROR' || e.code === 'INVALID_RESPONSE'))) throw e;
+  const blocks = await unlessRefused(getBlocks(rpc, slot + 1n, slot + SEEK_SLOTS, signal));
+  for (const block of (blocks ?? []).filter((b) => b > slot).slice(0, SEEK_BLOCKS)) {
+    // A listed block can still be missing on the server that answers this request: try the next one.
+    const first = (await unlessRefused(getBlockSignatures(rpc, block, signal)))?.[0];
+    if (first !== undefined) return first;
   }
   return undefined;
+}
+
+/** The answer, or `undefined` when the server was reached but does not serve this request. Other failures are thrown. */
+async function unlessRefused<T>(answer: Promise<T>): Promise<T | undefined> {
+  try {
+    return await answer;
+  } catch (e) {
+    if (!(e instanceof SolanaStealthError)) throw e;
+    const status = e.httpStatus ?? 0;
+    // Some providers refuse a method with an HTTP status. 408 and 429 are about this moment, not about the method.
+    const refusedStatus = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    if (e.code === 'RPC_ERROR' || e.code === 'INVALID_RESPONSE' || refusedStatus) return undefined;
+    throw e;
+  }
+}
+
+/** Servers behind one address are usually a few slots (0.4 s each) apart. */
+const BEHIND_WAIT_MS = 2000;
+const BEHIND_RETRIES = 5;
+
+/** One page of the list from a server that has reached `minContextSlot`. */
+async function listPage(
+  rpc: SolanaRpc,
+  address: string,
+  opts: { readonly limit: number; readonly before?: string; readonly minContextSlot: bigint },
+  signal: AbortSignal | undefined,
+): Promise<SignatureInfo[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await getSignaturesForAddress(rpc, address, opts, signal);
+    } catch (e) {
+      if (attempt >= BEHIND_RETRIES || !isServerBehind(e)) throw e;
+    }
+    await pause(BEHIND_WAIT_MS, signal);
+  }
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -146,12 +189,15 @@ export async function* fetchAnnouncements(
   let sought = before !== undefined;
   for (let page = 0; page < maxPages; page++) {
     checkAbort(signal);
-    const sigs = await getSignaturesForAddress(
-      rpc,
-      indexAddress,
-      before === undefined ? { limit } : { limit, before },
-      signal,
-    );
+    let sigs: SignatureInfo[];
+    try {
+      const at = before === undefined ? {} : { before };
+      sigs = await listPage(rpc, indexAddress, { limit, minContextSlot: toSlot, ...at }, signal);
+    } catch (e) {
+      // Public servers answer a signature that they do not know with an error (-32020), others with an empty list.
+      if (!sought || !(e instanceof SolanaStealthError) || e.code !== 'RPC_ERROR' || isServerBehind(e)) throw e;
+      sigs = [];
+    }
     if (sought && sigs.length === 0) {
       // Nothing below the start: the listing may not know that signature, so do not take it as the end of the history.
       sought = false;
@@ -162,10 +208,15 @@ export async function* fetchAnnouncements(
     const pageListsMemos = sigs.some((s) => typeof s.memo === 'string');
     for (const s of sigs) {
       checkAbort(signal);
-      if (s.slot > toSlot || s.failed) continue;
-      if (s.slot < fromSlot) return;
+      if (s.slot > toSlot) continue;
+      if (s.slot < fromSlot) {
+        onPage?.({ pages: page + 1, oldestSlot: fromSlot });
+        return;
+      }
+      if (s.failed) continue;
       if (!mayAnnounce(s.memo, pageListsMemos)) continue;
       const tx = await getTransaction(rpc, s.signature, 'finalized', signal);
+      if (tx === null) opts.onUnread?.({ signature: s.signature, slot: s.slot });
       if (tx === null || tx.failed) continue;
       if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
       for (const memo of memosOf(tx)) {

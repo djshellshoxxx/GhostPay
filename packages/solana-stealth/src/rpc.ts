@@ -34,8 +34,8 @@ function rateLimitWaitMs(retryAfter: string | null): number {
   return Math.min(Math.max(s, 1), MAX_RATE_LIMIT_WAIT_S) * 1000 + 500;
 }
 
-/** Resolves after `ms`; an abort ends the wait at once with `ABORTED`. */
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+/** @internal Resolves after `ms`; an abort ends the wait at once with `ABORTED`. */
+export function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
@@ -185,6 +185,7 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
     const timer = setTimeout(abort, timeoutMs);
     let text: string;
     let received: Response | undefined;
+    let refusal: { readonly httpStatus?: number } = {};
     try {
       const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
       const res = await interruptible(() => doFetch(url, {
@@ -205,7 +206,11 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
         cancelBody(res.body);
         return { waitMs: rateLimitWaitMs(res.headers.get('retry-after')) };
       }
-      if (!res.ok) { cancelBody(res.body); return fail('TRANSPORT_FAILURE'); }
+      if (!res.ok) {
+        cancelBody(res.body);
+        refusal = { httpStatus: res.status };
+        return fail('TRANSPORT_FAILURE');
+      }
       text = await readCapped(res, MAX_BODY_BYTES, controller.signal);
       if (controller.signal.aborted) return fail(isAborted(signal) ? 'ABORTED' : 'TRANSPORT_FAILURE');
     } catch (e) {
@@ -213,7 +218,8 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
       // Abort can race the promise continuation after fetch has supplied an unread response.
       if (received !== undefined && !received.bodyUsed) cancelBody(received.body);
       if (isAborted(signal)) return fail('ABORTED');
-      return fail(e === RESPONSE_LIMIT_FAILURE ? 'INVALID_RESPONSE' : 'TRANSPORT_FAILURE');
+      if (e === RESPONSE_LIMIT_FAILURE) return fail('INVALID_RESPONSE');
+      throw new SolanaStealthError('TRANSPORT_FAILURE', refusal);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
@@ -227,7 +233,10 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
     if (typeof body !== 'object' || body === null) return fail('INVALID_RESPONSE');
     const b = body as { id?: unknown; result?: unknown; error?: unknown };
     if (b.id !== id) return fail('INVALID_RESPONSE');
-    if (b.error !== undefined && b.error !== null) return fail('RPC_ERROR');
+    if (b.error !== undefined && b.error !== null) {
+      const rpcCode = (b.error as { code?: unknown }).code;
+      throw new SolanaStealthError('RPC_ERROR', Number.isSafeInteger(rpcCode) ? { rpcCode: rpcCode as number } : {});
+    }
     if (!('result' in b)) return fail('INVALID_RESPONSE');
     return { result: b.result };
   };
@@ -241,6 +250,14 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
       }
     },
   };
+}
+
+/** Server error number for "minimum context slot has not been reached". */
+const MIN_CONTEXT_SLOT_NOT_REACHED = -32016;
+
+/** Whether the server refused a request because it has not reached the slot that the request needs. */
+export function isServerBehind(e: unknown): boolean {
+  return e instanceof SolanaStealthError && e.rpcCode === MIN_CONTEXT_SLOT_NOT_REACHED;
 }
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -332,16 +349,20 @@ export interface SignatureInfo {
   readonly memo: string | null | undefined;
 }
 
-/** `getSignaturesForAddress` (newest first). */
+/**
+ * `getSignaturesForAddress` (newest first). With `minContextSlot` a server that has not reached that slot answers with an
+ * error ({@link isServerBehind}) instead of a list without the newest entries.
+ */
 export async function getSignaturesForAddress(
   rpc: SolanaRpc,
   address: string,
-  opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment },
+  opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment; readonly minContextSlot?: bigint },
   signal?: AbortSignal,
 ): Promise<SignatureInfo[]> {
   const before = opts.before;
   const cfg: Record<string, unknown> = { limit: opts.limit, commitment: opts.commitment ?? 'finalized' };
   if (before !== undefined) cfg['before'] = before;
+  if (opts.minContextSlot !== undefined) cfg['minContextSlot'] = slotParam(opts.minContextSlot);
   const r = await rpc.request('getSignaturesForAddress', [address, cfg], signal);
   if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
   return r.map((e) => {

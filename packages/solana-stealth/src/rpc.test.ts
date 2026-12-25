@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SolanaStealthError } from './errors.js';
 import {
   createHttpRpc,
+  isServerBehind,
   getBlocks,
   getBlockSignatures,
   getFirstAvailableBlock,
@@ -211,6 +212,22 @@ describe('rate limits (HTTP 429)', () => {
 });
 
 describe('json + typed helpers', () => {
+  it('keeps the numbers of a refusal, but not its text', async () => {
+    const failure = async (res: (id: number) => Response): Promise<SolanaStealthError> => {
+      const doFetch: typeof fetch = (_url, init) => Promise.resolve(res((JSON.parse(init?.body as string) as { id: number }).id));
+      return createHttpRpc({ url: 'https://rpc.invalid', fetch: doFetch }).request('getSlot', []).then(() => { throw new Error('no refusal'); }, (e: unknown) => e as SolanaStealthError);
+    };
+    const refused = await failure(() => new Response('secret text', { status: 403 }));
+    expect(refused).toMatchObject({ code: 'TRANSPORT_FAILURE', httpStatus: 403, rpcCode: undefined });
+    const answered = await failure((id) => new Response(JSON.stringify({ id, error: { code: -32016, message: 'secret text', data: 'secret text' } })));
+    expect(answered).toMatchObject({ code: 'RPC_ERROR', httpStatus: undefined, rpcCode: -32016 });
+    expect(isServerBehind(answered)).toBe(true);
+    const odd = await failure((id) => new Response(JSON.stringify({ id, error: { code: 'secret text' } })));
+    expect(odd).toMatchObject({ code: 'RPC_ERROR', rpcCode: undefined });
+    for (const e of [refused, answered, odd]) expect(JSON.stringify({ ...e, m: e.message })).not.toContain('secret text');
+    expect(isServerBehind(odd) || isServerBehind(refused) || isServerBehind(new Error('x'))).toBe(false);
+  });
+
   it('parseJsonLossless', () => {
     expect(parseJsonLossless('{"a":9007199254740993}')).toEqual({ a: 9007199254740993n });
     expect(parseJsonLossless('[1,2.5]')).toEqual([1, 2.5]);

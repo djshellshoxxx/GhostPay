@@ -11,8 +11,9 @@ Solana support lives in `packages/solana-stealth` (design in [ADR-0017](../adr/A
 3. Give the payer your `st:sol:` meta-address. The payer needs separate tooling that sends SOL with the `gpst1:` announcement memo.
 4. Enter a **First slot** a little before the payment and scan. The scan starts at the newest slot, or at the **Last slot** if you enter one, goes back to the first slot and shows how far it got. Then choose the found payment, review the sweep, sign and broadcast.
    - One scan reads at most 700 pages of up to 1000 memo transactions. On public devnet that was almost 3 days on 2026-12-24. For an older payment, enter a **Last slot** shortly after it. The server can then tell roughly when you expect the payment.
-   - If the scan stops early, because of an error, **Cancel** or the page limit, the payments found so far stay in the list. The view says which slots are not fully checked, and **Check the older slots** continues there.
-   - If the server no longer keeps blocks as old as your first slot, the view says so. Use a server with a longer history for older payments.
+   - If the scan stops early, because of an error, **Cancel** or the page limit, the payments found so far stay in the list. The view says which slots are not fully checked, and **Check the older slots** continues there. A scan that stops before it has found a payment or finished its first page shows only the error; start it again.
+   - If the server no longer keeps blocks as old as your first slot, does not say how old its blocks are, or does not return a transaction that it lists, the view says so. Payments can then be missing. Use a server with a longer history for older payments.
+   - Listed balances are from the time of the scan. Signing reads the balance again.
    - Public servers limit requests. The app then waits some seconds and asks again, so a long scan can take more than 10 minutes. The app lock (after 15 minutes without input by default) ends a scan and forgets the keys.
 
 ## Clusters
