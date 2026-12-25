@@ -991,6 +991,12 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
       expect(sends(rpc)).toBe(0);
     });
 
+  it('REC-P1-07: refuses a pending count below the mined one, whose nonce could never be mined', async () => {
+    const rpc = chainRpc(84532, { pending: '0x6', latest: '0x7' }, {});
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc })).rejects.toThrow(/RPC_NONCE_BEHIND/);
+    expect(sends(rpc)).toBe(0);
+  });
+
   it('refuses a re-sign once a transaction with that nonce is mined (a replacement could never be included)', async () => {
     const rpc = chainRpc(84532, { latest: '0x8' }, {});
     await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, replaceNonce: 7 })).rejects.toThrow(/already on chain/);

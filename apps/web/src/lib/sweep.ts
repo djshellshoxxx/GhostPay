@@ -642,6 +642,8 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
     // its record was lost) already swept. A second sweep of the same funds behind it must not be signed.
     const mined = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
     if (pending > mined) throw new UserFacingError({ key: 'error.sweepState.pending' });
+    // The reverse is an inconsistent RPC. The sweep lock would keep a nonce that can never be mined.
+    if (pending < mined) throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_BEHIND' } });
     return Number(pending);
   }
   if (!Number.isSafeInteger(i.replaceNonce) || i.replaceNonce < 0) throw new UserFacingError({ key: 'error.sweep.invalidNonceForAReplacementTransaction' });
