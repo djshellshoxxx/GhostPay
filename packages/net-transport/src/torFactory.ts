@@ -1,3 +1,4 @@
+import net from 'node:net';
 import type { RpcTransport } from '@ghostpay/chain-adapters';
 import { CredentialSource, PURPOSES, type Purpose, type RandomBytes } from './credentials.js';
 import { NetTransportError, requireConfig } from './errors.js';
@@ -81,6 +82,84 @@ function extractBody(input: BodyInit | null | undefined): string | Uint8Array | 
   throw new NetTransportError('INVALID_CONFIG', 'unsupported request body type');
 }
 
+/** Non-public IPv4 ranges: the plain dotted-quad check, and the source of the embedded-IPv4 IPv6 ranges below. */
+const NON_PUBLIC_V4: ReadonlyArray<readonly [string, number]> = [
+  ['0.0.0.0', 8], // "this network", includes 0.0.0.0
+  ['10.0.0.0', 8], // RFC 1918
+  ['100.64.0.0', 10], // carrier-grade NAT, RFC 6598
+  ['127.0.0.0', 8], // loopback
+  ['169.254.0.0', 16], // link-local, cloud metadata
+  ['172.16.0.0', 12], // RFC 1918
+  ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.0.2.0', 24], // TEST-NET-1
+  ['192.168.0.0', 16], // RFC 1918
+  ['198.18.0.0', 15], // benchmarking
+  ['198.51.100.0', 24], // TEST-NET-2
+  ['203.0.113.0', 24], // TEST-NET-3
+  ['224.0.0.0', 4], // multicast
+  ['240.0.0.0', 4], // reserved, includes broadcast
+];
+
+/** The two 16-bit hex groups (no padding) of a dotted quad, as used inside an IPv6 literal. */
+function v4Groups(v4: string): readonly [string, string] {
+  const [a, b, c, d] = v4.split('.').map(Number) as [number, number, number, number];
+  return [((a << 8) | b).toString(16), ((c << 8) | d).toString(16)];
+}
+
+/** Destination ranges a Tor exit can never legitimately reach and must never be told about. */
+function buildNonPublicRanges(): net.BlockList {
+  const list = new net.BlockList();
+  for (const [addr, prefix] of NON_PUBLIC_V4) list.addSubnet(addr, prefix, 'ipv4');
+  // IPv6 forms that carry an IPv4 address are refused when the carried address is non-public, so a private
+  // destination cannot be reached by respelling it. IPv4-mapped `::ffff:a.b.c.d` is matched against the IPv4
+  // subnets above by `BlockList.check`; NAT64, 6to4 and IPv4-translated `::ffff:0:a.b.c.d` are not, so each
+  // non-public IPv4 range is also added at its position inside those three prefixes. Public embeddings stay allowed, as public IPv6 does. Teredo
+  // (2001::/32) and ISATAP identifiers are not decoded: they follow the plain IPv6 rule.
+  for (const [addr, prefix] of NON_PUBLIC_V4) {
+    const [hi, lo] = v4Groups(addr);
+    list.addSubnet(`64:ff9b::${hi}:${lo}`, 96 + prefix, 'ipv6'); // NAT64 well-known prefix, RFC 6052 (IPv4 in bits 96-127)
+    list.addSubnet(`2002:${hi}:${lo}::`, 16 + prefix, 'ipv6'); // 6to4, RFC 3056 (IPv4 in bits 16-47)
+    list.addSubnet(`::ffff:0:${hi}:${lo}`, 96 + prefix, 'ipv6'); // IPv4-translated (SIIT) ::ffff:0:0:0/96, RFC 2765 / RFC 7915 (IPv4 in bits 96-127)
+  }
+  const v6: ReadonlyArray<readonly [string, number]> = [
+    ['::', 96], // unspecified, loopback and deprecated IPv4-compatible forms
+    ['64:ff9b:1::', 48], // local-use NAT64
+    ['100::', 64], // discard-only
+    ['2001:db8::', 32], // documentation
+    ['fc00::', 7], // unique local
+    ['fe80::', 10], // link-local
+    ['fec0::', 10], // deprecated site-local
+    ['ff00::', 8], // multicast
+  ];
+  for (const [addr, prefix] of v6) list.addSubnet(addr, prefix, 'ipv6');
+  return list;
+}
+
+const NON_PUBLIC_RANGES = buildNonPublicRanges();
+
+/** Final labels (and `home.arpa`) that name a local or private network, never a public Tor exit target. */
+const LOCAL_SUFFIXES = ['localhost', 'local', 'internal', 'lan', 'localdomain', 'home.arpa', 'intranet', 'corp', 'home'] as const;
+
+/**
+ * True when the URL-normalized `host` is a loopback, private, link-local, unspecified, multicast or
+ * reserved IP literal (IPv4-mapped IPv6 included), `localhost`, a single-label name, or a name under a
+ * local-network suffix. Pure string and bit arithmetic: no `dns.*` call (NP-T-3).
+ *
+ * @remarks `host` comes from `new URL(...).hostname`, so integer, hex, octal, short and full-width
+ * spellings of an IPv4 address and percent-escaped names are already normalized.
+ */
+function isNonPublicHost(host: string): boolean {
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const v6 = host.slice(1, -1);
+    return !net.isIPv6(v6) || NON_PUBLIC_RANGES.check(v6, 'ipv6');
+  }
+  const name = host.replace(/\.+$/, '').toLowerCase();
+  if (name === '') return true;
+  if (net.isIPv4(name)) return NON_PUBLIC_RANGES.check(name, 'ipv4');
+  if (!name.includes('.')) return true;
+  return LOCAL_SUFFIXES.some((suffix) => name === suffix || name.endsWith(`.${suffix}`));
+}
+
 function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean): Target {
   if (/^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i.test(url)) {
     if (!allowOnion) throw new NetTransportError('ONION_URL', 'onion destinations are disabled');
@@ -91,10 +170,17 @@ function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean
   if (parsed.host.replace(/\.+$/, '').endsWith('.onion')) {
     throw new NetTransportError('ONION_URL', 'onion destinations require valid v3 onion URLs');
   }
+  // A Tor exit cannot reach a local or private destination, and sending its name or address as a SOCKS
+  // destination tells the exit about the user's internal network. Refuse here, before any SOCKS traffic.
+  // Fixed message: never echoes the host.
+  if (isNonPublicHost(parsed.host)) {
+    throw new NetTransportError('URL_REJECTED', 'destination is a local or private network address');
+  }
   return parsed;
 }
 
-async function probeChainId(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTestCheck> {
+/** One `eth_chainId` probe through Tor, limited to `timeoutMs` (the factory's request timeout, so `--tor-timeout-ms` applies). */
+async function probeChainId(t: RpcTransport, opts: SelfTestOptions, timeoutMs: number): Promise<SelfTestCheck> {
   const probe = opts.probe as NonNullable<SelfTestOptions['probe']>;
   const sig = opts.signal;
   const isAborted = (): boolean => sig?.aborted === true;
@@ -102,7 +188,7 @@ async function probeChainId(t: RpcTransport, opts: SelfTestOptions): Promise<Sel
   let aborted = false;
   try {
     const req = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
-      timeoutMs: 30_000,
+      timeoutMs,
       maxBytes: 4096,
     });
     let onAbort: (() => void) | undefined;
@@ -199,7 +285,7 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
         });
       }
       if (selfOpts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await probeChainId(rawRpc('health'), selfOpts));
+        checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
       }
       const ok = checks.every((c) => c.ok);
       blocked = !ok;
