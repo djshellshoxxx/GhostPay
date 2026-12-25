@@ -335,6 +335,12 @@ describe('accessibility', () => {
     expect(a11yLabel(COMMANDS[0] as Command, 'other')).toBe('Open command palette, shortcut Ctrl plus K');
     expect(a11yLabel(cmd({ id: 'zz', title: 'Plain' }), 'other')).toBe('Plain');
   });
+  it('palette options expose visible and spoken shortcuts together', () => {
+    const commands = [...COMMANDS, cmd({ id: 'plain', title: 'Plain' })];
+    const { options } = paletteView(commands, '', 0, 'other');
+    expect(options[0]).toMatchObject({ shortcutHint: 'Ctrl+K', label: 'Open command palette, shortcut Ctrl plus K' });
+    expect(options.at(-1)).toMatchObject({ shortcutHint: '', label: 'Plain' });
+  });
   it('paletteView builds listbox model with clamped selection and announcements', () => {
     const v = paletteView(COMMANDS, 'go', 99, 'other');
     expect(v.activeIndex).toBe(v.options.length - 1);
