@@ -2,6 +2,7 @@ import { assertTestnetChain, MetadataHardeningError, requireInput } from './guar
 
 /** Plaintext buckets in bytes (spec MH-INV-1). */
 export const DEFAULT_PLAINTEXT_BUCKETS: readonly number[] = [256, 1024, 4096];
+const MAX_PLAINTEXT_BUCKET_BYTES = 64 * 1024;
 const PAD_OVERHEAD = 9; // ,"pad":""
 const enc = new TextEncoder();
 
@@ -11,18 +12,38 @@ export interface PadPlan {
   readonly padChars: number;
 }
 
+function assertPlaintextBuckets(buckets: readonly number[]): void {
+  requireInput(Array.isArray(buckets) && buckets.length > 0, 'bad buckets');
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i];
+    requireInput(
+      Object.hasOwn(buckets, i) &&
+        typeof b === 'number' &&
+        Number.isInteger(b) &&
+        b > 0 &&
+        b <= MAX_PLAINTEXT_BUCKET_BYTES,
+      'bad buckets',
+    );
+  }
+}
+
 /**
  * MH-INV-1: pad length so a canonical private-part plaintext reaches the next bucket.
  *
  * @param plaintextBytes Canonical UTF-8 length of the private part WITHOUT padding (>= 2).
  * @throws {MetadataHardeningError} `LIMIT_EXCEEDED` when it exceeds the largest bucket.
  */
-export function padLengthFor(plaintextBytes: number, buckets: readonly number[] = DEFAULT_PLAINTEXT_BUCKETS): PadPlan {
+export function padLengthFor(
+  plaintextBytes: number,
+  buckets: readonly number[] = DEFAULT_PLAINTEXT_BUCKETS,
+  empty = false,
+): PadPlan {
   requireInput(Number.isInteger(plaintextBytes) && plaintextBytes >= 2, 'plaintext length out of range');
-  requireInput(buckets.length > 0 && buckets.every((b) => Number.isInteger(b) && b > 0), 'bad buckets');
-  const target = buckets.slice().sort((a, b) => a - b).find((b) => b >= plaintextBytes + PAD_OVERHEAD);
+  assertPlaintextBuckets(buckets);
+  const overhead = empty ? PAD_OVERHEAD - 1 : PAD_OVERHEAD;
+  const target = buckets.slice().sort((a, b) => a - b).find((b) => b >= plaintextBytes + overhead);
   if (target === undefined) throw new MetadataHardeningError('LIMIT_EXCEEDED', 'private part exceeds the largest bucket');
-  return { target, padChars: target - plaintextBytes - PAD_OVERHEAD };
+  return { target, padChars: target - plaintextBytes - overhead };
 }
 
 /**
@@ -40,8 +61,10 @@ export function padPrivatePart(
   canonicalize: (v: unknown) => string,
   buckets: readonly number[] = DEFAULT_PLAINTEXT_BUCKETS,
 ): Record<string, unknown> {
+  requireInput(typeof part === 'object' && part !== null && !Array.isArray(part), 'private part must be an object');
   requireInput(!('pad' in part), 'private part already has pad');
-  const plan = padLengthFor(enc.encode(canonicalize(part)).length, buckets);
+  const base = canonicalize(part);
+  const plan = padLengthFor(enc.encode(base).length, buckets, base === '{}');
   const out = { ...part, pad: '0'.repeat(plan.padChars) };
   if (enc.encode(canonicalize(out)).length !== plan.target) {
     throw new MetadataHardeningError('INVALID_INPUT', 'canonicalizer does not produce bucket-sized output');

@@ -88,8 +88,16 @@ export function padBody(
   buckets: readonly number[] = DEFAULT_BODY_BUCKETS,
   rng?: RandomSource,
 ): string {
+  requireInput(typeof body === 'object' && body !== null && !Array.isArray(body), 'body must be an object');
   requireInput(!('pad' in body), 'body already has a pad member');
-  requireInput(buckets.length > 0 && buckets.every((b) => Number.isInteger(b) && b > 0 && b <= MAX_BODY_BYTES), 'bad buckets');
+  requireInput(Array.isArray(buckets) && buckets.length > 0, 'bad buckets');
+  for (let i = 0; i < buckets.length; i++) {
+    const b = buckets[i];
+    requireInput(
+      Object.hasOwn(buckets, i) && typeof b === 'number' && Number.isInteger(b) && b > 0 && b <= MAX_BODY_BYTES,
+      'bad buckets',
+    );
+  }
   const base = JSON.stringify(body);
   const baseLen = enc.encode(base).length;
   const empty = base === '{}';
