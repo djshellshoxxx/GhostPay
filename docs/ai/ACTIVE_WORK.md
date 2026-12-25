@@ -7900,3 +7900,4 @@ Codex integration workers on `fix/stack-sweep-ci-1156` at `f3c8d0b8c40cd71536bd8
 - Store worker owns sweepAttemptStore, state.sweep.multitab and related tests. Require cross-tab refusal on real conflicts and retention of replacement hashes.
 - Coordinator owns AppShell scroll integration, lib/sweep and interrupted sweep test fixtures, associated tests and release Anvil parity. Require accurate outcomes, green focused lint and tests, and no reduced gate coverage.
 - Coordinator follow-up for #1147 and #846 on this same base owns only the BTC amount view test and btc-silent-payments deviation note. Retain split parser tests and restore the invalid-to-empty test and the existing output allowlist rationale.
+- Coordinator also owns recovery-matrix/fixtures.ts for the #1126 and #1127 finality conflict on this stack. Verify the threshold against chain-adapters and exercise payer and reorg cases with local Anvil.
