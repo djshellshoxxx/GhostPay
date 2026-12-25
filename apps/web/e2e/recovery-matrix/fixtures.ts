@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { test as base, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, findChain, type Address, type Hex } from '@ghostpay/chain-adapters';
 import { getAddress } from 'viem';
 import { ANVIL_ACCOUNTS, APP_RPC, Anvil, RpcError, loadDevnet, type DevnetState } from '../devnet/chain';
 import { PAGES_BASE, PagesNetwork, PagesWallet, type PagesNetworkOptions } from '../devnet/pages';
@@ -21,7 +21,7 @@ export { ANVIL_ACCOUNTS, APP_RPC } from '../devnet/chain';
 export const PRICE = 500_000_000_000_000_000n; // 0.5 ETH: every matrix invoice's fixed native amount
 export const FEE = (PRICE * 25n) / 10_000n; // the router's fixed 25 bps
 export const NET = PRICE - FEE;
-export const FINALITY = 100; // Base Sepolia finalityDepth in chain-adapters
+export const FINALITY = findChain(84532)!.finalityDepth;
 /**
  * Records a known defect that this case runs into and that is fixed in another file's own pull request. The case asserts
  * what still holds; `seen` is what the page shows now, so the runner reports the defect as open or as no longer there.
@@ -306,7 +306,10 @@ export const test = base.extend<{ matrix: Matrix }>({
   matrix: async ({ playwright, baseURL, launchOptions }, use) => {
     if (baseURL === undefined || !baseURL.endsWith(PAGES_BASE)) throw new Error('Expected the built /GhostPay/ Pages site.');
     process.env['GHOSTPAY_DEVNET_STATE'] = join(workDir(), 'devnet.json');
-    const anvil = await startAnvil(84532, ['--load-state', join(workDir(), 'chain.json')]);
+    // Deep reorg cases need the parent state of a finalized payment on the local chain.
+    const anvil = await startAnvil(84532, [
+      '--load-state', join(workDir(), 'chain.json'), '--prune-history', String(FINALITY + 256),
+    ]);
     const others: ChildProcess[] = [];
     const root = mkdtempSync(join(tmpdir(), 'ghostpay-matrix-case-'));
     const profiles: Profile[] = [];

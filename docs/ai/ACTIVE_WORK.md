@@ -4,6 +4,13 @@ Worker: Antigravity coordinator (`fix/c1-residuals-20261225`). Base: `fix/beta-w
 Owned paths: `scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site-cli.test.mjs,build-pages-guard.test.mjs}`, `scripts/beta/browser-devnet.sh`, `scripts/integration/run-in-runner.sh`, `infra/devnet/Dockerfile.web`, `apps/web/playwright.devnet.config.ts`, `apps/web/scripts/localBuildProfile.test.mjs`, `scripts/tests/npx-no-install.test.mjs`, `apps/web/src/components/{ReceiptPanel.tsx,ReceiptPanel.downloadFailed.test.tsx}`, `apps/web/src/views/{Sweep.tsx,Sweep.gasPrivacy.test.tsx}`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/ai/{ACTIVE_WORK,HANDOFF}.md`.
 Acceptance: strict `--expect-commit <40-hex>` CLI parsing and resolved output-path refusal for `apps/web`; `npx --no --` across active build/test scripts; visible recovery error when receipt JSON download fails; gas-linkability warning for direct token sweeps and RPC disclosure inside direct sweep review; zero edits to stopped products, contracts, deps, or paused/canceled/frozen cryptography.
 
+## Complete #835 local tool guards for Node scripts (2026-12-25)
+
+Codex integration worker on `fix/835-npx-guard`, based on `c8506e78a3995e007f6c48f2cc35732f72b5c90e`, owns only the `npx` calls in `scripts/devnet/e2e.mjs`, `scripts/regtest/e2e.mjs`, `scripts/release/verify-core-privacy-retention.mjs` and the corresponding guard in `scripts/tests/npx-no-install.test.mjs`.
+Recover the argument-array guard from #835 (`1b091ad86182e61f167327815cbee27a32c22d2f`). Missing local tools must fail without an automatic installation. Keep the existing commands, test selections, shell guards and release requirements.
+
+The same worker continues at `de5cdd77f1c2a1cfd209e7681c2bc836a9597ee4` for the #835 build commands in `apps/web/e2e/embed-iframe.spec.ts`, `docs/remote/pages-site/build-site.sh`, `infra/integration/Dockerfile.{runner,solana}` and `scripts/regtest/Dockerfile.bitcoind`. Require local Vite and HTTPS for both downloads and redirects. Keep all existing versions and digest checks.
+
 ## Beta recovery (HD-3..HD-13) and browser UX/a11y (C6 P1/P2/P3/P4/P5/H1/S1/S2/S3/N1/B1/A1) follow-up (2026-12-25)
 
 Worker: Antigravity coordinator with 3 disjoint parallel workers (`fix/beta-webkit-hd-c6-20261225`). Base: `origin/integration/consolidation-20261225` `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd` (PR #1152).
@@ -417,11 +424,23 @@ Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a4
 Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/scanPrivacy.ts` (`privatePathForbidsDirect` only), new `apps/web/src/views/Pay.privacy.test.tsx`, additive `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one sentence in `docs/pages/tor-rpc-compatibility.md`, this claim.
 Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check, gas buffer, Prepare, Send, Revoke) sends nothing to the Settings RPC until the payer presses an explicit button under a direct-connection warning. The permission is memory only and ends with another invoice, a changed RPC or scan privacy setting, or a wallet change. The second RPC stays uncontacted. No new dependency or egress. Not covered: the explicit **Check status** button in `WalletAttempts`, which still asks the Settings RPC without this warning.
 
+## Recover invoice line limit and unsaved Settings feedback from #770 and #789 (2026-12-25)
+
+Worker: Codex integration, branch `fix/770-form-feedback`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/views/{Settings,CreateInvoice}{,.test}.tsx`, the two new keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, and this entry.
+Acceptance: restore the item limit status and unsaved draft feedback from `b37a97002`, preserving focus, validation, downgrade confirmation, session-only endpoints and cross-tab edits. Verify the focused tests and translations.
+
 ## Wallet attempt journal: dismissed payment cap (2026-12-24)
 
 Worker: Claude Code. Branch `claude/attempt-journal-cap`. Base `origin/main` `a9a42a256`.
 Owned paths: `apps/web/src/lib/duplicateAttemptJournal.ts`, new `apps/web/src/lib/attemptJournalGuards.ts`, new `apps/web/src/lib/duplicateAttemptJournal.guards.test.ts`, the dismissed-row assertions in `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts`, `apps/web/src/components/WalletAttemptsBackup.tsx` (limit message only), one additive `error.duplicateAttemptJournal.*` key in the four locale catalogs and `apps/web/src/i18n/securityKeys.ts`, `tools/payment-journal-reader/README.md`, `docs/guides/getting-started-payers.md` (backup section) and this claim.
 Acceptance: more than 256 cleared payments never block clearing or new payments; every dismissed payment keeps a permanent guard (compact format 2, cap 10,000 and 5,000,000 bytes, clear error at the cap, nothing evicted); existing full records and existing backups load without loss; unreadable data is refused; older builds refuse the new format. Expected overlap with open PRs #908 and #991 (same journal file and locale catalogs) and #1004 (offline reader README).
+
+## Browser payment and recovery integration (2026-12-25)
+
+Worker: Codex integration coordinator, branch `fix/qualify-browser-1107-1129`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: integrate the already reviewed scope of #1107 and #1129, resolve this claims file only. Preserve the original C5 and C6 claims.
+Acceptance: retain both donor diffs and main's inventory test split and card selectors. Check receipt retry and refusal, seller outcomes and browser regressions. Require fresh CI before merging.
 
 ## Light source: verify posted-record block hashes (2026-12-24)
 
@@ -536,6 +555,12 @@ Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf
 - Overlap check: open PRs listed 2026-11-25; none adds indexer service code. #527/#523 touch scan-source range/validate tests only. PR #70 is not open.
 - Acceptance: service serves `/v1/logs` per a versioned wire contract; indexes only ERC-5564 Announcer events; rollback-safe persistence (block hashes, common-ancestor rollback); bounded window, record count, bytes and block-boundary pagination; oversized/malformed queries rejected; no per-user parameters, no IP or per-request logging. Contract tests run the existing `createIndexerSource` client against the service on anvil (`REQUIRE_ANVIL=1` in CI, skip is not a pass); reorg, malformed request, oversized window and header-gap tests; coverage thresholds; ADR, threat-model delta, DEVIATIONS.md, package map. Unaudited, testnet-only, not deployed.
 - 2026-12-10 update: the owner overrode D8b (archive) in this session and approved merging on green CI. Branch refreshed onto main `5517b129`; ADR renumbered to ADR-0031 (main took 0030); the service now serves every well-formed announcer log so the current client's `posted` path matches an RPC read. Still optional, unwired, testnet-only, not deployed.
+
+---
+## Receipt accessibility recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847` owns the ReceiptPanel QR, issue time and archive controls, their focused component tests and the three related entries in the web catalogs and security keys.
+Recover the applicable changes from #770 (`0a158a51`) with keyboard dismissal, localized UTC display and separate archive progress for a prior receipt. Preserve signed bytes, match-card names, invalid-time handling and #1159's separate download recovery.
 
 ---
 # Vault receipt archive signer binding — 2026-12-10
@@ -1300,6 +1325,13 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+
+Codex integration coordinator on `fix/recover-receipt-770` at `9f8b0975438752392ff65c0fcac22711e1506aff` also owns the ReceiptPanel download handler, focused regression, security key and four catalogs. Preserve the signed JSON and retry path after a blocked download, combining #1156 and #770.
+
+## Static help and privacy navigation recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `ff4428cdb0285596e6032068fda64b21e2f05f7a` owns the internal links, payment request file guidance and keyboard coverage in `apps/web/{help.html,privacy.html,e2e/static-help.spec.ts}`.
+Restore the #770 walkthrough and privacy links without JavaScript, match the Pay file picker and size limit, and retain the verified external backup requirements from #1086.
 
 # Static guide footer keyboard navigation
 
@@ -7892,3 +7924,14 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+## Integration repairs for #1156
+
+Codex integration workers on `fix/stack-sweep-ci-1156` at `f3c8d0b8c40cd71536bd8686be2a7632baf6b4da`, stacked on the existing #1152, #1155 and #1156 branches. No donor branch edits.
+- Recovery UI worker owns Sweep.tsx, Sweep view tests, sweep.spec.ts and localized disclosure text. Require pre-review RPC disclosure, accurate handoff status and retained signing safeguards in both builds.
+- Store worker owns sweepAttemptStore, state.sweep.multitab and related tests. Require cross-tab refusal on real conflicts and retention of replacement hashes.
+- Coordinator owns AppShell scroll integration, lib/sweep and interrupted sweep test fixtures, associated tests and release Anvil parity. Require accurate outcomes, green focused lint and tests, and no reduced gate coverage.
+- Coordinator follow-up for #1147 and #846 on this same base owns only the BTC amount view test and btc-silent-payments deviation note. Retain split parser tests and restore the invalid-to-empty test and the existing output allowlist rationale.
+- Coordinator also owns recovery-matrix/fixtures.ts for the #1126 and #1127 finality conflict on this stack. Verify the threshold against chain-adapters and exercise payer and reorg cases with local Anvil.
+- Codex coordinator at `a99acdd16f68b60e0d94fb4e0f56630f285ae1b0` on the same integration branch. Reconcile #1169 claims, then #1170 ReceiptPanel, translated download notices, form feedback and guide changes with #1155 and #1156. Retain every existing owner claim, the download and archive rejection tests, and newer help guidance. Verify combined receipt, settings and invoice regressions.
+- Codex integration coordinator, follow-up at `c8506e78a3995e007f6c48f2cc35732f72b5c90e` on this branch. Own only the #1155 duplicate attempt hint condition in Pay.tsx and its existing matrix regression. Retain unknown status, refusal, zero repeat sends and the new invoice guidance in P2b. No network, paste or manifest flow edits.

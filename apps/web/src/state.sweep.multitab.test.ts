@@ -64,7 +64,9 @@ describe('FABLE-P1: linearizable sweep admission across tabs', () => {
     // Tab B resolves A's lock and begins a new one for the same owner; tab A's cached view never sees either write.
     // `true` is the seam commit's synchronous return value; the repaired store answers 'recorded'.
     expect(['recorded', true]).toContain(await settle(() => b.store.resolve(from, { ...from, status: 'included' })));
-    const fresh = await settle(() => b.store.begin(L_B));
+    // A same-nonce retry now retains A's hash (HD-4). Use the next nonce for an independent attempt.
+    const fresh = await settle(() => b.store.begin({ ...L_B, nonce: 1 }));
+    expect(fresh).toEqual({ ...L_B, nonce: 1 });
     const late = await settle(() => a.store.resolve(from, { ...from, status: 'reverted' }));
     expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([{ ...fresh }]);
     expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...fresh }]);
@@ -72,6 +74,21 @@ describe('FABLE-P1: linearizable sweep admission across tabs', () => {
     // Nothing is written; A refuses every journal operation until it reloads or the user discards after review.
     expect(late).toBe('unavailable');
     expect(a.store.isBroken()).toBe(true);
+  });
+
+  it('a lagging resolve cannot release a same-nonce successor that retains the old hash', async () => {
+    const a = origin.openTab({ lagging: true });
+    const b = origin.openTab();
+    const from = await a.store.begin(L_A);
+    expect(await b.store.resolve(from, { ...from, status: 'included' })).toBe('recorded');
+    const successor = await b.store.begin(L_B);
+    expect(successor).toEqual({ ...L_B, otherHashes: [HASH_ORIG] });
+    expect(await a.store.resolve(from, { ...from, status: 'reverted' })).toBe('changed');
+    expect(a.store.isBroken()).toBe(false);
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(successor);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([successor]);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([successor]);
+    await expect(a.store.begin(L_A)).rejects.toMatchObject({ translation: { key: PENDING } });
   });
 
   it('a late resolve keeps the other tab\'s new lock and returns changed (O4)', async () => {
@@ -268,17 +285,41 @@ describe('FABLE-P1: ordering, release and memory', () => {
     await expect(a.store.begin(L_A)).resolves.toEqual(L_A);
   });
 
-  it('B resolves then re-begins while A missed the intermediate storage event: A not broken, shows L_B', async () => {
+  it('B resolves then begins at the next nonce while A missed the intermediate storage event', async () => {
     const a = origin.openTab({ dropEvents: true });
     const b = origin.openTab();
     const first = await a.store.begin(L_A);
     expect(await b.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
-    const next = await b.store.begin(L_B);
+    const next = await b.store.begin({ ...L_B, nonce: 1 });
+    expect(next).toEqual({ ...L_B, nonce: 1 });
     a.deliver(SWEEP_JOURNAL_KEY); // only the last event reaches A
     expect(a.store.get(CHAIN, OWNER1)).toEqual(first); // memory keeps its unresolved lock until the authority decides
     await a.store.refresh();
     expect(a.store.isBroken()).toBe(false);
     expect(a.store.get(CHAIN, OWNER1)).toEqual(next);
+  });
+
+  it('a same-nonce successor arriving without the intermediate event must keep every held hash', async () => {
+    const a = origin.openTab({ dropEvents: true });
+    const b = origin.openTab();
+    const first = await a.store.begin(L_A);
+    expect(await b.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+    const next = await b.store.begin(L_B);
+    expect(next).toEqual({ ...L_B, otherHashes: [HASH_ORIG] });
+    a.deliver(SWEEP_JOURNAL_KEY);
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(next);
+    // A stale mirror writer kept the latest hash but lost its predecessor. With IndexedDB evicted,
+    // the in-memory copy is now the only remaining evidence of the original transaction.
+    const empty = createSweepOrigin();
+    vi.stubGlobal('indexedDB', empty.indexedDB);
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([L_B]));
+    a.deliver(SWEEP_JOURNAL_KEY);
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(next);
+    await a.store.refresh();
+    expect(a.store.isBroken()).toBe(true);
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(next);
+    expect(await empty.readSnapshot()).toBeUndefined();
+    await expect(a.store.begin(L_A)).rejects.toMatchObject({ translation: { key: INVALID } });
   });
 
   it('tab crash after the IndexedDB commit, before the mirror write: after reload every tab shows the lock (O6)', async () => {

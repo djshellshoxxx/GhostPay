@@ -115,6 +115,16 @@ function readRaw(storage: SweepJournalStorage | undefined): string | null {
   try { return storage.getItem(SWEEP_JOURNAL_KEY); } catch { throw new SweepJournalUnavailableError(); }
 }
 
+/** A same-nonce successor can change the primary hash, but must retain the entire replacement history. */
+function coversAttempt(prior: SweepLock, candidate: SweepLock): boolean {
+  if (!sameSweepAttempt(prior, candidate)) return false;
+  if (prior.order !== undefined && prior.expectedHash !== undefined && candidate.expectedHash?.toLowerCase() !== prior.expectedHash.toLowerCase()) return false;
+  if (prior.otherHashes === undefined) return true;
+  const hashes = new Set<string>((candidate.otherHashes ?? []).map((h) => h.toLowerCase()));
+  if (candidate.expectedHash !== undefined) hashes.add(candidate.expectedHash.toLowerCase());
+  return prior.otherHashes.every((h) => hashes.has(h.toLowerCase()));
+}
+
 /**
  * True when a mirror write that appeared while IndexedDB committed is already represented in `records` (a lagging
  * tab seeing another tab's earlier commit late, HD-5): either the exact serialized snapshot or a strictly earlier
@@ -140,15 +150,9 @@ function mirrorAlreadyCovered(
     const held = byKey.get(keyOf(local));
     if (held === undefined) return false;
     if (sameLock(local, held)) continue;
-    if (!sameSweepAttempt(local, held)) return false;
+    if (!coversAttempt(local, held)) return false;
     if (!isUnresolvedSweepLock(local)) return false;
     if (local.status === 'submitted' && held.status === 'unknown-after-handoff') return false;
-    if (local.order !== undefined && local.expectedHash !== undefined && held.expectedHash?.toLowerCase() !== local.expectedHash.toLowerCase()) return false;
-    const heldHashes = new Set<string>([
-      ...(held.expectedHash === undefined ? [] : [held.expectedHash.toLowerCase()]),
-      ...(held.otherHashes ?? []).map((h) => h.toLowerCase()),
-    ]);
-    if ((local.otherHashes ?? []).some((h) => !heldHashes.has(h.toLowerCase()))) return false;
   }
   return true;
 }
@@ -271,9 +275,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
 
   /** True when `candidate` keeps a held unresolved lock active without downgrading submitted status or dropping its hash. */
   function preservesHeldLock(held: SweepLock, candidate: SweepLock | undefined): boolean {
-    if (candidate === undefined || !isUnresolvedSweepLock(candidate) || !sameSweepAttempt(held, candidate)) return false;
+    if (candidate === undefined || !isUnresolvedSweepLock(candidate) || !coversAttempt(held, candidate)) return false;
     if (held.status === 'submitted' && candidate.status !== 'submitted') return false;
-    if (held.expectedHash !== undefined && candidate.expectedHash === undefined) return false;
     return true;
   }
 

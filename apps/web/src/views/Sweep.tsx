@@ -541,13 +541,16 @@ function SweepPanel(): ReactNode {
     const blocked = busy || locked || balance === undefined || balance === 0n;
     const needsBalance = !busy && !locked && balance === undefined;
     const balanceReasonId = resign ? resignBalanceReasonId : directBalanceReasonId;
+    const disclosureId = `${balanceReasonId}-rpc`;
+    const disclosure = <p className="hint" id={disclosureId}>{t('sweep.direct.rpcDisclosure')}</p>;
     const feeSymbol = findChain(chainId)?.nativeSymbol ?? '';
     return <>
-      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked} aria-describedby={needsBalance ? balanceReasonId : undefined}>
+      {!locked && tokenAddr !== 'native' && <Notice kind="warn">{t('sweep.direct.gasPrivacyWarning')}</Notice>}
+      {!locked && terms === undefined && disclosure}
+      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked} aria-describedby={needsBalance ? balanceReasonId : blocked ? undefined : disclosureId}>
         {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
       </button>
       {needsBalance && <p className="hint" id={balanceReasonId}>{t('sweep.reviewNeedsBalance')}</p>}
-      {tokenAddr !== 'native' && <Notice kind="warn">{t('sweep.direct.gasPrivacyWarning')}</Notice>}
       {terms !== undefined && <div ref={reviewRegionRef} tabIndex={-1} className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
         <dl className="details">
           <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
@@ -561,7 +564,7 @@ function SweepPanel(): ReactNode {
           <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
         </dl>
         <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
-        <p className="hint">{t('sweep.direct.rpcDisclosure')}</p>
+        {disclosure}
         {terms.simulation === 'unavailable'
           ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
           : <p>{t('sweep.simulationOk')}</p>}

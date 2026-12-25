@@ -154,6 +154,14 @@ function refusedAfterEarlierRequest(error: unknown): MessageDescriptor {
   return { key: 'transaction.walletUnknown', values: { diagnostic: { key: detail } } };
 }
 
+// After a lost wallet response the same duplicate refusal is nested in the unknown-outcome warning.
+function isDuplicateRefusal(error: DisplayMessage): boolean {
+  if (typeof error === 'string') return false;
+  if (error.key === DUPLICATE_ATTEMPT_MESSAGE) return true;
+  const detail = error.key === 'transaction.walletUnknown' ? error.values?.['diagnostic'] : undefined;
+  return typeof detail === 'object' && 'key' in detail && detail.key === DUPLICATE_ATTEMPT_MESSAGE;
+}
+
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
 function isOfflineRefusal(error: unknown): boolean {
   return error instanceof UserFacingError && error.translation?.key === 'pay.offlineCheck';
@@ -2215,7 +2223,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
               : <Notice kind="error">
                   {displayMessage(error, t)}
-                  {typeof error !== 'string' && error.key === 'error.duplicateAttemptJournal.aPreviousWalletAttemptForThisActionAlreadyExistsIn' && <>{' '}{t('pay.duplicate.newInvoice')}</>}
+                  {isDuplicateRefusal(error) && <>{' '}{t('pay.duplicate.newInvoice')}</>}
                 </Notice>}
         </div>
       )}

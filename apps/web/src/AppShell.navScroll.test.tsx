@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from './lib/session';
 import { renderApp, setHash } from './test/render';
 
+const rectDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
+const scrollDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+
 beforeEach(() => {
+  vi.stubGlobal('innerHeight', 640);
   clearSession();
   window.localStorage.clear();
   setHash('');
@@ -13,8 +17,11 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-  Reflect.deleteProperty(Element.prototype, 'getBoundingClientRect');
+  vi.unstubAllGlobals();
+  for (const [name, descriptor] of [['scrollIntoView', scrollDescriptor], ['getBoundingClientRect', rectDescriptor]] as const) {
+    if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name);
+    else Object.defineProperty(Element.prototype, name, descriptor);
+  }
 });
 
 describe('AppShell navigation scrolling (C6 H1)', () => {
