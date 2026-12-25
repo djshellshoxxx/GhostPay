@@ -4,6 +4,11 @@ Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/m
 Owned paths: `scripts/beta/browser-devnet.sh`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `packages/contracts/script/devnet/DeployDevnet.s.sol`.
 Acceptance: the real-chain browser journey passes again; the app's canonical-announcer rule is unchanged.
 
+## Recover native QR upload cancellation (2026-12-25)
+
+Codex integration worker on `fix/recover-qr-cancel`, based on main `b5fb316329c1958c8f77c4c75b6e1a35c885e847`, owns the native detector waits in `packages/qr-exchange/src/readers.ts` and `readers.image-cancel.test.ts` in the same directory.
+Port `027d5858d31f27e98fef51e677f23a86850245fb` from `fix/qr-image-cancel-20261201`. A cancelled upload must settle before a pending detector returns, close any acquired bitmap exactly once and ignore late results or failures. Preserve the existing PNG fallback, including #1151's separate changes to it.
+
 ## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
 
 Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
