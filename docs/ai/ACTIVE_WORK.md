@@ -1,3 +1,9 @@
+## Export output bounds and payer-sponsor ABI word validation (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-export-bounds-and-sponsor-abi`. Base: `origin/main` `35071c23`.
+Owned paths: `packages/merchant-ledger/src/{export,ledger.test}.ts`, `packages/cli/src/{commands/export,node-io,cli2.test}.ts`, `packages/payer-sponsor/src/sponsor/{service,service.test}.ts`, this claim. (Unclaimed zero-overlap slice from PR `#1100`.)
+Acceptance: accounting exports bound total line items (5,000), field lengths, and output size (16 MiB) with hoisted formatting; `writeTextFile` enforces `MAX_BINARY_BYTES` on UTF-8 strings; `payer-sponsor` rejects dirty high bytes and non-hex 32-byte ABI words.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
