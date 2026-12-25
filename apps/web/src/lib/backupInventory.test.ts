@@ -20,14 +20,20 @@ const publicFile = new File([stealth.files.public.text], 'ghostpay-stealth-publi
 const historyFile = new File([history.valid[0]!.envelope], 'ghostpay-reconciliation-encrypted.json');
 const signal = new AbortController().signal;
 
+/** Every kind of export and its inventory, sealed once: each seal or open derives a key, which is slow on a busy runner. */
+let everyExport: Promise<{ readonly files: readonly File[]; readonly sealed: string }> | undefined;
+const sealedExports = () => (everyExport ??= (async () => {
+  const journal = await sealJournal(passphrase, () => Promise.resolve('[[],[]]'));
+  const files = [seller, master, publicFile, tagFile,
+    new File([stealth.files.single.text], 'ghostpay-stealth-keypair.json'),
+    new File([stealth.files.archive.text], 'ghostpay-stealth-keypairs.json'),
+    new File([journal], 'ghostpay-wallet-attempts.txt')];
+  return { files, sealed: await createSavedInventory(files, 'tor-ephemeral', passphrase, signal) };
+})());
+
 describe('inventory of separately saved browser exports', () => {
   it('opens the browser writer in both the portable codec and the independent offline reader', async () => {
-    const journal = await sealJournal(passphrase, () => Promise.resolve('[[],[]]'));
-    const files = [seller, master, publicFile, tagFile,
-      new File([stealth.files.single.text], 'ghostpay-stealth-keypair.json'),
-      new File([stealth.files.archive.text], 'ghostpay-stealth-keypairs.json'),
-      new File([journal], 'ghostpay-wallet-attempts.txt')];
-    const sealed = await createSavedInventory(files, 'tor-ephemeral', passphrase, signal);
+    const { files, sealed } = await sealedExports();
     expect(sealed).not.toContain(seller.name);
     expect(sealed).not.toContain(keys.seller.metaAddress);
     expect(sealed).not.toContain(passphrase);
@@ -41,6 +47,10 @@ describe('inventory of separately saved browser exports', () => {
     const bytes = await Promise.all(files.map(async (file) => ({ filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
     expect(verifyBackupInventory(independent, bytes).ok).toBe(true);
     expect(verifyBackupInventory(independent, bytes.slice(1)).ok).toBe(false);
+  }, 120_000);
+
+  it('accepts exactly the saved files, in any order, and only with the right passphrase', async () => {
+    const { files, sealed } = await sealedExports();
     const inventory = new File([sealed], 'ghostpay-backup-inventory.json');
     await expect(compareBackupFiles(inventory, [...files].reverse(), passphrase, signal)).resolves.toBe(true);
     await expect(compareBackupFiles(inventory, files.slice(1), passphrase, signal)).resolves.toBe(false);
