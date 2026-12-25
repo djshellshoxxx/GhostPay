@@ -1,0 +1,487 @@
+import { manifestDigest, type DeploymentManifest } from '@ghostpay/chain-adapters';
+import { encodeMetaAddress, generateKeySet, unsafeRevealSecret } from '@ghostpay/core-crypto';
+import { signerPublicKeyHex } from '@ghostpay/invoice-schema';
+import {
+  ATTEMPT_JOURNAL_V1_DOMAIN,
+  CANONICAL_RECOVERY_ANNOUNCER,
+  buildInventoryEntry,
+  checkpointKeyId,
+  createBackupInventory,
+  createKeystoreApi,
+  createReconciliationApi,
+  sealBackupInventory,
+  type ReconciliationVaultStore,
+  type StagedRestoreValidator,
+} from '@ghostpay/ux-vault/portable';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  RECOVERY_SNAPSHOT_STORAGE_KEY,
+  RECOVERY_STAGING_STORAGE_KEY,
+  createRecoveryCoordinator,
+  createStorageAtomicRestoreAdapter,
+  deploymentBindingFromManifest,
+  discardInterruptedStaging,
+  exportPortableRecoveryBundle,
+  inspectRecoveryBundle,
+  inspectRecoveryStorageState,
+  planHistoricalRescanFromStorage,
+  resolveCurrentOrigin,
+  restoreFromRecoveryBundle,
+  type RecoveryWebStorage,
+} from './recoveryCoordinator';
+
+const FAST_N = 1 << 14;
+const KEYSTORE_PASS = 'cobalt-lantern-cedar-harbor-river-stone';
+const INVENTORY_PASS = 'velvet-orchard-quartz-meadow-breeze-flint';
+const CREATED_AT = '2026-12-25T03:00:00Z';
+const SEPOLIA_CHAIN_ID = 11155111;
+const BASE_SEPOLIA_CHAIN_ID = 84532;
+const ORIGIN_PRIMARY = 'https://primary.ghostpay.test';
+const ORIGIN_MIRROR = 'https://mirror.ghostpay.test';
+
+const keystoreApi = createKeystoreApi();
+const reconciliationApi = createReconciliationApi();
+
+function deterministicRng(seedByte: number) {
+  let ctr = seedByte;
+  return {
+    getRandomValues: <T extends ArrayBufferView | null>(out: T): T => {
+      if (out !== null) {
+        const view = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+        for (let i = 0; i < view.length; i++) view[i] = (ctr++ * 41 + 13) & 0xff;
+      }
+      return out;
+    },
+  };
+}
+
+function makeFakeWebStorage(initial?: Record<string, string>): RecoveryWebStorage & { readonly entries: Map<string, string> } {
+  const entries = new Map<string, string>(Object.entries(initial ?? {}));
+  return {
+    entries,
+    getItem(key: string) {
+      return entries.has(key) ? entries.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      entries.set(key, value);
+    },
+    removeItem(key: string) {
+      entries.delete(key);
+    },
+  };
+}
+
+function makeSampleManifest(chainId: number, router: `0x${string}`): DeploymentManifest {
+  return {
+    chainId,
+    announcer: '0x55649E01B5Df198D18D95b5cc5051630cfD45564',
+    router,
+    sweepRelayer: '0x3333333333333333333333333333333333333333',
+    feeRecipient: '0x4444444444444444444444444444444444444444',
+    feeBps: 25,
+    deployTx: {
+      router: `0x${'11'.repeat(32)}`,
+      sweepRelayer: `0x${'22'.repeat(32)}`,
+    },
+    solcVersion: '0.8.28',
+    commit: 'a'.repeat(40),
+    bytecodeHashes: {
+      router: `0x${'33'.repeat(32)}`,
+      sweepRelayer: `0x${'44'.repeat(32)}`,
+    },
+    date: CREATED_AT,
+  };
+}
+
+interface SellerArtifactsFixture {
+  readonly sellerKeyId: string;
+  readonly metaAddress: string;
+  readonly spendHex: string;
+  readonly viewHex: string;
+  readonly signHex: string;
+  readonly keystoreText: string;
+  readonly sepoliaLedgerText: string;
+  readonly attemptJournalText: string;
+  readonly backupInventoryText: string;
+}
+
+describe('web recovery coordinator', () => {
+  let shared: SellerArtifactsFixture;
+
+  beforeAll(async () => {
+    const keys = generateKeySet(deterministicRng(1));
+    const signerKeys = generateKeySet(deterministicRng(54));
+    const spendBytes = new Uint8Array(unsafeRevealSecret(keys.spendingSecret));
+    const viewBytes = new Uint8Array(unsafeRevealSecret(keys.viewingSecret));
+    const signBytes = new Uint8Array(unsafeRevealSecret(signerKeys.spendingSecret));
+
+    const metaAddress = encodeMetaAddress({
+      spendingPublicKey: keys.spendingPublicKey,
+      viewingPublicKey: keys.viewingPublicKey,
+    });
+    const signerPubHex = signerPublicKeyHex(signerKeys.spendingSecret);
+    const sellerKeyId = checkpointKeyId(bytesToHex(keys.spendingPublicKey), bytesToHex(keys.viewingPublicKey));
+
+    const keystoreText = await keystoreApi.encryptKeystore(
+      { spendingKey: spendBytes, viewingKey: viewBytes, signingKey: signBytes },
+      { metaAddress, signer: signerPubHex },
+      KEYSTORE_PASS,
+      { N: FAST_N },
+    );
+
+    const data = new Map<string, string>();
+    const store: ReconciliationVaultStore = {
+      read: (k) => Promise.resolve(data.get(k) ?? null),
+      compareAndSwap: (k, e, n, g) => {
+        g();
+        if ((data.get(k) ?? null) !== e) return Promise.resolve(false);
+        data.set(k, n);
+        return Promise.resolve(true);
+      },
+    };
+    const vault = new reconciliationApi.ReconciliationVault(store, { sellerKeyId, chainId: SEPOLIA_CHAIN_ID }, () => undefined);
+    await vault.unlock(viewBytes);
+    await vault.clearRecords();
+    const sepoliaLedgerText = await vault.exportEncrypted();
+    vault.lock();
+
+    const attemptJournalText = `${ATTEMPT_JOURNAL_V1_DOMAIN}${'d2'.repeat(60)}`;
+    const invDoc = createBackupInventory({
+      sessionProfile: 'standard',
+      createdAt: CREATED_AT,
+      entries: [
+        buildInventoryEntry({
+          id: '001-keystore',
+          kind: 'seller-keystore-v1',
+          filename: 'ghostpay-keystore.json',
+          bytes: utf8ToBytes(keystoreText),
+          metaAddress,
+        }),
+        buildInventoryEntry({
+          id: '002-ledger-sepolia',
+          kind: 'reconciliation-vault-v1',
+          filename: 'ghostpay-reconciliation-11155111.json',
+          bytes: utf8ToBytes(sepoliaLedgerText),
+          chainId: SEPOLIA_CHAIN_ID,
+        }),
+        buildInventoryEntry({
+          id: '003-attempts',
+          kind: 'payment-journal-v1',
+          filename: 'ghostpay-wallet-attempts.txt',
+          bytes: utf8ToBytes(attemptJournalText),
+        }),
+      ],
+    });
+    const backupInventoryText = await sealBackupInventory(invDoc, { passphrase: INVENTORY_PASS, N: FAST_N });
+
+    shared = {
+      sellerKeyId,
+      metaAddress,
+      spendHex: bytesToHex(spendBytes),
+      viewHex: bytesToHex(viewBytes),
+      signHex: bytesToHex(signBytes),
+      keystoreText,
+      sepoliaLedgerText,
+      attemptJournalText,
+      backupInventoryText,
+    };
+  }, 60_000);
+
+  it('resolves browser, file://, and offline origins safely without hardcoded hosts', () => {
+    expect(resolveCurrentOrigin(ORIGIN_PRIMARY)).toBe(ORIGIN_PRIMARY);
+    expect(resolveCurrentOrigin()).toBe('offline');
+
+    const prevLocation = (globalThis as { location?: unknown }).location;
+    try {
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { protocol: 'file:', origin: 'null' },
+      });
+      expect(resolveCurrentOrigin()).toBe('file://');
+
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { protocol: 'https:', origin: ORIGIN_MIRROR },
+      });
+      expect(resolveCurrentOrigin()).toBe(ORIGIN_MIRROR);
+
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { protocol: 'about:', origin: 'null' },
+      });
+      expect(resolveCurrentOrigin()).toBe('offline');
+    } finally {
+      if (prevLocation === undefined) delete (globalThis as { location?: unknown }).location;
+      else Object.defineProperty(globalThis, 'location', { configurable: true, value: prevLocation });
+    }
+  });
+
+  it('converts a validated DeploymentManifest into a canonical lowercase RecoveryDeploymentBinding and rejects invalid blocks', () => {
+    const manifest = makeSampleManifest(SEPOLIA_CHAIN_ID, '0xAbCdEf1111111111111111111111111111111111');
+    const binding = deploymentBindingFromManifest(manifest, 7_000_000);
+
+    expect(binding).toEqual({
+      chainId: SEPOLIA_CHAIN_ID,
+      announcer: CANONICAL_RECOVERY_ANNOUNCER,
+      router: '0xabcdef1111111111111111111111111111111111',
+      deploymentBlock: 7_000_000,
+      manifestDigest: manifestDigest(manifest).toLowerCase(),
+    });
+    expect(Object.isFrozen(binding)).toBe(true);
+    expect(() => deploymentBindingFromManifest(manifest, -1)).toThrow(RangeError);
+    expect(() => deploymentBindingFromManifest(manifest, -0)).toThrow(RangeError);
+    expect(() => deploymentBindingFromManifest(manifest, 1.5)).toThrow(RangeError);
+  });
+
+  it('simulates end-to-end browser data-loss & cross-origin restoration with original wallet/deployment binding and zero plaintext secret persistence', async () => {
+    const sepoliaBinding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const baseBinding = deploymentBindingFromManifest(
+      makeSampleManifest(BASE_SEPOLIA_CHAIN_ID, '0x2222222222222222222222222222222222222222'),
+      12_000_000,
+    );
+
+    const originACoord = createRecoveryCoordinator({
+      storage: makeFakeWebStorage(),
+      currentOrigin: ORIGIN_PRIMARY,
+    });
+    const exported = originACoord.exportBundle({
+      createdAt: CREATED_AT,
+      keystoreText: shared.keystoreText,
+      backupInventoryText: shared.backupInventoryText,
+      deployments: [sepoliaBinding, baseBinding],
+      reconciliationLedgers: [
+        {
+          filename: 'ghostpay-reconciliation-11155111.json',
+          chainId: SEPOLIA_CHAIN_ID,
+          payload: shared.sepoliaLedgerText,
+          checkpointBlock: 5_002_500,
+        },
+      ],
+      payerAttemptJournals: [{ filename: 'ghostpay-wallet-attempts.txt', payload: shared.attemptJournalText }],
+    });
+
+    // Brand-new browser origin (simulating complete browser data loss + mirror/offline host migration)
+    const freshStorage = makeFakeWebStorage();
+    const coordinator = createRecoveryCoordinator({
+      storage: freshStorage,
+      currentOrigin: ORIGIN_MIRROR,
+    });
+
+    expect(await coordinator.inspectStorage()).toEqual({
+      state: 'empty-needs-recovery',
+      hasPublishedSnapshot: false,
+      hasInterruptedStaging: false,
+    });
+    expect(await coordinator.planHistoricalRescan()).toBeUndefined();
+
+    // Read-only preflight inspection must not write to storage
+    const preview = await coordinator.inspectBundle(exported.bundleJson);
+    expect(preview.originMigration.migrated).toBe(true);
+    expect(freshStorage.entries.size).toBe(0);
+
+    // Restore on the new origin with passphrase verification and deployment pinning
+    const outcome = await coordinator.restoreBundle(exported.bundleJson, {
+      inventoryPassphrase: INVENTORY_PASS,
+      keystorePassphrase: KEYSTORE_PASS,
+      expectedSellerIdentity: {
+        sellerKeyId: shared.sellerKeyId,
+        metaAddress: shared.metaAddress,
+      },
+      expectedDeployments: [sepoliaBinding, baseBinding],
+    });
+
+    expect(outcome.receipt.status).toBe('published');
+    expect(outcome.receipt.requiresChainReconciliation).toBe(true);
+    expect(outcome.receipt.canSpendWithoutVerification).toBe(false);
+    expect(outcome.receipt.publishedAtTarget).toBe('confirmed');
+    expect(outcome.receipt.stagingCleaned).toBe(true);
+    expect(outcome.keystorePassphraseVerified).toBe(true);
+    expect(outcome.originMigration).toEqual({
+      recordedOrigin: ORIGIN_PRIMARY,
+      targetOrigin: ORIGIN_MIRROR,
+      migrated: true,
+      offlineTarget: false,
+    });
+    expect(outcome.completeness).toBe('partial-recoverable');
+    expect(outcome.reconstructableFromChain).toBe(true);
+    expect(outcome.missingArtifacts).toContain(`reconciliation-ledger:${BASE_SEPOLIA_CHAIN_ID}`);
+
+    const rescanPlans = await coordinator.planHistoricalRescan();
+    expect(rescanPlans).toEqual([
+      {
+        chainId: BASE_SEPOLIA_CHAIN_ID,
+        announcer: CANONICAL_RECOVERY_ANNOUNCER,
+        router: baseBinding.router,
+        deploymentBlock: 12_000_000,
+        startBlock: 12_000_000,
+        checkpointBlock: null,
+        finalityMargin: 100,
+        hasReconciliationLedger: false,
+        requiresFullChainRescan: true,
+        reason: 'missing-reconciliation-ledger',
+        manifestDigest: baseBinding.manifestDigest,
+      },
+      {
+        chainId: SEPOLIA_CHAIN_ID,
+        announcer: CANONICAL_RECOVERY_ANNOUNCER,
+        router: sepoliaBinding.router,
+        deploymentBlock: 5_000_000,
+        startBlock: 5_002_436,
+        checkpointBlock: 5_002_500,
+        finalityMargin: 64,
+        hasReconciliationLedger: true,
+        requiresFullChainRescan: false,
+        reason: 'checkpoint-floor-with-finality-margin',
+        manifestDigest: sepoliaBinding.manifestDigest,
+      },
+    ]);
+
+    const forcedPlans = await coordinator.planHistoricalRescan({ forceFullRescan: true });
+    expect(forcedPlans?.every((p) => p.requiresFullChainRescan && p.startBlock === p.deploymentBlock)).toBe(true);
+
+    const after = await coordinator.inspectStorage();
+    expect(after.state).toBe('restored');
+    if (after.state === 'restored') {
+      expect(after.sellerKeyId).toBe(shared.sellerKeyId);
+      expect(after.recordedOrigin).toBe(ORIGIN_PRIMARY);
+      expect(after.currentOrigin).toBe(ORIGIN_MIRROR);
+      expect(after.originChanged).toBe(true);
+    }
+
+    // CRITICAL SECURITY INVARIANT: ZERO plaintext secrets or passphrases persisted in Storage or outcome!
+    const allStoredText = [...freshStorage.entries.entries()].map(([k, v]) => `${k}=${v}`).join('\n');
+    const serializedOutcome = JSON.stringify(outcome);
+    for (const secret of [KEYSTORE_PASS, INVENTORY_PASS, shared.spendHex, shared.viewHex, shared.signHex]) {
+      expect(allStoredText).not.toContain(secret);
+      expect(serializedOutcome).not.toContain(secret);
+    }
+    expect(freshStorage.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+    expect(freshStorage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(exported.bundleJson);
+  });
+
+  it('refuses restoration before touching storage on wrong keystore passphrase, bad bundle, or rejecting/non-boolean custom validator', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const exported = exportPortableRecoveryBundle({
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_PRIMARY,
+      keystoreText: shared.keystoreText,
+      deployments: [binding],
+    });
+
+    const storage = makeFakeWebStorage();
+    const wrongPass = 'wrong-passphrase-canary-do-not-leak-0001';
+    const outcome = await restoreFromRecoveryBundle(exported.bundleJson, {
+      storage,
+      targetOrigin: 'file://',
+      keystorePassphrase: wrongPass,
+    });
+    expect(outcome.receipt.status).toBe('refused-invalid');
+    expect(outcome.receipt.reason).toBe('validator-rejected');
+    expect(outcome.keystorePassphraseVerified).toBe(false);
+    expect(storage.entries.size).toBe(0);
+    expect(JSON.stringify(outcome)).not.toContain(wrongPass);
+
+    // Custom validator returning non-boolean is refused with validator-invalid-return
+    const nonBool = await restoreFromRecoveryBundle(exported.bundleJson, {
+      storage,
+      validateRestored: (() => 'yes') as unknown as StagedRestoreValidator,
+    });
+    expect(nonBool.receipt.status).toBe('refused-invalid');
+    expect(nonBool.receipt.reason).toBe('validator-invalid-return');
+    expect(storage.entries.size).toBe(0);
+
+    // Malformed bundle JSON fails safely with empty summary arrays
+    const badJson = await restoreFromRecoveryBundle('{invalid', { storage });
+    expect(badJson.receipt.status).toBe('refused-invalid');
+    expect(badJson.missingArtifacts).toEqual([]);
+    expect(badJson.reconstructableFromChain).toBe(false);
+    expect(badJson.reconstructionPlans).toEqual([]);
+  });
+
+  it('detects interrupted restore staging markers, supports explicit discard (and handles failing removeItem), and flags corrupt snapshots without overwriting', async () => {
+    const storage = makeFakeWebStorage({
+      [RECOVERY_STAGING_STORAGE_KEY]: JSON.stringify({ stagingId: 'restore:interrupted', digest: `0x${'aa'.repeat(32)}` }),
+    });
+    const coord = createRecoveryCoordinator({ storage, currentOrigin: ORIGIN_MIRROR });
+
+    expect(await coord.inspectStorage()).toEqual({
+      state: 'interrupted-restore-detected',
+      hasPublishedSnapshot: false,
+      hasInterruptedStaging: true,
+      requiresCleanupOrDiscard: true,
+    });
+
+    expect(await coord.discardInterruptedStaging()).toEqual({ cleared: true });
+    expect((await inspectRecoveryStorageState(storage)).state).toBe('empty-needs-recovery');
+
+    // Failing removeItem reports cleared: false safely
+    const throwingStorage: RecoveryWebStorage = {
+      getItem: () => 'stuck',
+      setItem: () => undefined,
+      removeItem: () => {
+        throw new Error('storage locked');
+      },
+    };
+    expect(await discardInterruptedStaging(throwingStorage)).toEqual({ cleared: false });
+
+    // Corrupt snapshot must be reported cleanly and never overwritten on restore
+    const corruptStorage = makeFakeWebStorage({
+      [RECOVERY_SNAPSHOT_STORAGE_KEY]: '{not-valid-recovery-bundle',
+    });
+    expect(await inspectRecoveryStorageState(corruptStorage)).toEqual({
+      state: 'corrupt-snapshot',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: true,
+    });
+    expect(await planHistoricalRescanFromStorage(corruptStorage)).toBeUndefined();
+
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const exported = exportPortableRecoveryBundle({
+      keystoreText: shared.keystoreText,
+      deployments: [binding],
+    });
+    const inspected = await inspectRecoveryBundle(exported.bundleJson);
+    expect(inspected.originMigration.offlineTarget).toBe(true);
+
+    const refused = await restoreFromRecoveryBundle(exported.bundleJson, { storage: corruptStorage });
+    expect(refused.receipt.status).toBe('refused-occupied');
+    expect(corruptStorage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe('{not-valid-recovery-bundle');
+  });
+
+  it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
+    const storage = makeFakeWebStorage();
+    const lockCalls: string[] = [];
+    const lockManager = {
+      request: async <T>(name: string, cb: () => Promise<T>): Promise<T> => {
+        lockCalls.push(name);
+        return cb();
+      },
+    };
+    const adapter = createStorageAtomicRestoreAdapter(storage, lockManager);
+    expect(await adapter.readSnapshot()).toBeUndefined();
+    expect(await adapter.readStaging?.()).toBeUndefined();
+    expect(await adapter.verifyEmpty()).toBe(true);
+    await adapter.writeStaging('restore:1', '{"test":1}');
+    expect(await adapter.readStaging?.()).toContain('restore:1');
+    expect(await adapter.verifyEmpty()).toBe(false);
+    expect(await adapter.compareAndSwapEmpty('snapshot-1')).toBe(true);
+    expect(await adapter.compareAndSwapEmpty('snapshot-2')).toBe(false);
+    expect(await adapter.compareAndSwap?.('wrong-preimage', 'snapshot-3')).toBe(false);
+    expect(await adapter.compareAndSwap?.('snapshot-1', 'snapshot-3')).toBe(true);
+    expect(await adapter.readSnapshot()).toBe('snapshot-3');
+    await adapter.clearStaging('restore:1');
+    expect(await adapter.verifyEmpty()).toBe(true);
+    expect(lockCalls.length).toBe(4);
+  });
+});

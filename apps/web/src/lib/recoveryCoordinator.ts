@@ -1,0 +1,532 @@
+import { manifestDigest, type DeploymentManifest } from '@ghostpay/chain-adapters';
+import { zeroize } from '@ghostpay/core-crypto';
+import {
+  computeReconstructionPlan,
+  createKeystoreApi,
+  createRecoveryBundle,
+  sha256Hex,
+  stageAndPublishRestore,
+  verifyRecoveryBundle,
+  type AtomicRestoreStorage,
+  type ChainReconstructionPlan,
+  type OriginMigrationVerdict,
+  type RecoveryBundleCompleteness,
+  type RecoveryDeploymentBinding,
+  type RecoveryRequiredAction,
+  type RecoverySellerIdentity,
+  type StagedRestoreMergeStrategy,
+  type StagedRestoreReceipt,
+  type StagedRestoreValidator,
+  type StagedRestoreView,
+  type VerifiedRecoveryBundle,
+  type VerifyRecoveryBundleOptions,
+} from '@ghostpay/ux-vault/portable';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
+
+/**
+ * Browser recovery coordinator connecting `@ghostpay/ux-vault`'s portable recovery bundle
+ * and atomic staged restore engine to Web Storage with zero network egress and zero
+ * plaintext secret persistence.
+ */
+export const RECOVERY_SNAPSHOT_STORAGE_KEY = 'ghostpay.recovery.bundle.v1' as const;
+export const RECOVERY_STAGING_STORAGE_KEY = 'ghostpay.recovery.staging.v1' as const;
+export const RECOVERY_RESTORE_LOCK_NAME = 'ghostpay:recovery-restore:v1' as const;
+
+export interface RecoveryWebStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface RecoveryLockManager {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+}
+
+export type RecoveryStorageState =
+  | {
+      readonly state: 'empty-needs-recovery';
+      readonly hasPublishedSnapshot: false;
+      readonly hasInterruptedStaging: false;
+    }
+  | {
+      readonly state: 'interrupted-restore-detected';
+      readonly hasPublishedSnapshot: boolean;
+      readonly hasInterruptedStaging: true;
+      readonly requiresCleanupOrDiscard: true;
+    }
+  | {
+      readonly state: 'corrupt-snapshot';
+      readonly hasPublishedSnapshot: true;
+      readonly hasInterruptedStaging: false;
+      readonly requiresExplicitDiscard: true;
+    }
+  | {
+      readonly state: 'restored';
+      readonly hasPublishedSnapshot: true;
+      readonly hasInterruptedStaging: false;
+      readonly bundleDigest: string;
+      readonly sellerKeyId: string;
+      readonly recordedOrigin: string;
+      readonly currentOrigin: string;
+      readonly originChanged: boolean;
+      readonly completeness: RecoveryBundleCompleteness;
+      readonly missingArtifacts: readonly string[];
+      readonly reconstructableFromChain: boolean;
+      readonly requiredActions: readonly RecoveryRequiredAction[];
+      readonly reconstructionPlans: readonly ChainReconstructionPlan[];
+    };
+
+export interface ExportRecoveryBundleInput {
+  readonly keystoreText: string;
+  readonly deployments: readonly RecoveryDeploymentBinding[];
+  readonly recordedOrigin?: string;
+  readonly createdAt?: Date | string;
+  readonly backupInventoryText?: string;
+  readonly reconciliationLedgers?: readonly {
+    readonly filename?: string;
+    readonly chainId: number;
+    readonly payload: string;
+    readonly checkpointBlock?: number;
+  }[];
+  readonly payerAttemptJournals?: readonly { readonly filename?: string; readonly payload: string }[];
+  readonly allowedChainIds?: readonly number[];
+}
+
+export interface ExportedRecoveryBundle {
+  readonly bundleJson: string;
+  readonly bundleDigest: string;
+  readonly sellerIdentity: RecoverySellerIdentity;
+  readonly deployments: readonly RecoveryDeploymentBinding[];
+  readonly reconstructionPlans: readonly ChainReconstructionPlan[];
+}
+
+export interface RestoreFromBundleOptions {
+  readonly storage: RecoveryWebStorage;
+  readonly lockManager?: RecoveryLockManager;
+  readonly targetOrigin?: string;
+  readonly inventoryPassphrase?: string;
+  /**
+   * Optional passphrase used strictly in memory to prove the encrypted keystore can decrypt.
+   * Decrypted secret scalars are zeroized immediately in `finally` and are NEVER persisted.
+   */
+  readonly keystorePassphrase?: string;
+  readonly allowedChainIds?: readonly number[];
+  readonly expectedSellerIdentity?: Partial<RecoverySellerIdentity>;
+  readonly expectedDeployments?: readonly RecoveryDeploymentBinding[];
+  readonly verifiedCheckpoints?: Readonly<Record<number, number>>;
+  readonly forceFullRescan?: boolean;
+  readonly validateRestored?: StagedRestoreValidator;
+  readonly mergeStrategy?: StagedRestoreMergeStrategy;
+}
+
+export interface RecoveryRestoreOutcome {
+  readonly receipt: StagedRestoreReceipt;
+  readonly originMigration?: OriginMigrationVerdict;
+  readonly completeness?: RecoveryBundleCompleteness;
+  readonly missingArtifacts: readonly string[];
+  readonly reconstructableFromChain: boolean;
+  readonly requiredActions: readonly RecoveryRequiredAction[];
+  readonly reconstructionPlans: readonly ChainReconstructionPlan[];
+  readonly keystorePassphraseVerified: boolean;
+}
+
+export interface InspectRecoveryStorageOptions {
+  readonly currentOrigin?: string;
+  readonly allowedChainIds?: readonly number[];
+  readonly verifiedCheckpoints?: Readonly<Record<number, number>>;
+}
+
+export interface HistoricalRescanOptions {
+  readonly allowedChainIds?: readonly number[];
+  readonly verifiedCheckpoints?: Readonly<Record<number, number>>;
+  readonly forceFullRescan?: boolean;
+}
+
+const keystoreApi = createKeystoreApi();
+
+type DefinedProperties<T extends Record<string, unknown>> = {
+  [K in keyof T]?: Exclude<T[K], undefined>;
+};
+
+function definedEntries<T extends Record<string, unknown>>(obj: T): DefinedProperties<T> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out as DefinedProperties<T>;
+}
+
+/** Resolves the current browser/offline origin string safely without network calls or hardcoded hosts. */
+export function resolveCurrentOrigin(explicitOrigin?: string): string {
+  if (typeof explicitOrigin === 'string' && explicitOrigin.length > 0) return explicitOrigin;
+  const loc = (globalThis as { location?: { readonly origin?: unknown; readonly protocol?: unknown } }).location;
+  if (loc !== undefined) {
+    if (loc.protocol === 'file:') return 'file://';
+    if (typeof loc.origin === 'string' && loc.origin.length > 0 && loc.origin !== 'null') return loc.origin;
+  }
+  return 'offline';
+}
+
+/** Converts an approved `DeploymentManifest` into a canonical lowercase `RecoveryDeploymentBinding`. */
+export function deploymentBindingFromManifest(
+  manifest: DeploymentManifest,
+  deploymentBlock: number,
+): RecoveryDeploymentBinding {
+  if (!Number.isSafeInteger(deploymentBlock) || Object.is(deploymentBlock, -0) || deploymentBlock < 0) {
+    throw new RangeError('deploymentBlock must be a non-negative safe integer');
+  }
+  return Object.freeze({
+    chainId: manifest.chainId,
+    announcer: manifest.announcer.toLowerCase(),
+    router: manifest.router.toLowerCase(),
+    deploymentBlock,
+    manifestDigest: manifestDigest(manifest).toLowerCase(),
+  });
+}
+
+function withOptionalLock<T>(
+  lockManager: RecoveryLockManager | undefined,
+  action: () => Promise<T>,
+): Promise<T> {
+  return lockManager === undefined ? action() : lockManager.request(RECOVERY_RESTORE_LOCK_NAME, action);
+}
+
+/**
+ * Creates an `AtomicRestoreStorage` adapter backed by Web `Storage`.
+ * Persists ONLY encrypted recovery bundle envelopes and digest-only staging markers (never plaintext secrets).
+ */
+export function createStorageAtomicRestoreAdapter(
+  storage: RecoveryWebStorage,
+  lockManager?: RecoveryLockManager,
+): AtomicRestoreStorage {
+  return {
+    readSnapshot(): Promise<string | undefined> {
+      const value = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+      return Promise.resolve(value === null ? undefined : value);
+    },
+    compareAndSwapEmpty(payload: string): Promise<boolean> {
+      return withOptionalLock(lockManager, () => {
+        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return Promise.resolve(false);
+        storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
+        return Promise.resolve(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) === payload);
+      });
+    },
+    compareAndSwap(expected: string, next: string): Promise<boolean> {
+      return withOptionalLock(lockManager, () => {
+        if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== expected) return Promise.resolve(false);
+        storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
+        return Promise.resolve(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) === next);
+      });
+    },
+    readStaging(): Promise<string | undefined> {
+      const value = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+      return Promise.resolve(value === null ? undefined : value);
+    },
+    writeStaging(stagingId: string, payload: string): Promise<void> {
+      const bytes = utf8ToBytes(payload);
+      const marker = JSON.stringify({
+        stagingId,
+        digest: sha256Hex(bytes),
+        byteLength: bytes.byteLength,
+      });
+      storage.setItem(RECOVERY_STAGING_STORAGE_KEY, marker);
+      return Promise.resolve();
+    },
+    clearStaging(): Promise<void> {
+      storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
+      return Promise.resolve();
+    },
+    verifyEmpty(): Promise<boolean> {
+      return Promise.resolve(storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null);
+    },
+  };
+}
+
+/** Builds a portable v1 recovery bundle from existing encrypted GhostPay artifacts without decrypting secrets. */
+export function exportPortableRecoveryBundle(input: ExportRecoveryBundleInput): ExportedRecoveryBundle {
+  const created = createRecoveryBundle({
+    createdAt: input.createdAt ?? new Date(),
+    recordedOrigin: resolveCurrentOrigin(input.recordedOrigin),
+    deployments: input.deployments,
+    keystore: { filename: 'ghostpay-keystore.json', payload: input.keystoreText },
+    ...definedEntries({
+      backupInventory:
+        input.backupInventoryText === undefined
+          ? undefined
+          : { filename: 'ghostpay-backup-inventory.json', payload: input.backupInventoryText },
+      reconciliationLedgers: input.reconciliationLedgers,
+      payerAttemptJournals: input.payerAttemptJournals,
+      allowedChainIds: input.allowedChainIds,
+    }),
+  });
+
+  return Object.freeze({
+    bundleJson: created.json,
+    bundleDigest: created.bundleDigest,
+    sellerIdentity: created.document.sellerIdentity,
+    deployments: created.document.deployments,
+    reconstructionPlans: computeReconstructionPlan(created.document),
+  });
+}
+
+/** Read-only preflight verification of an external recovery bundle before touching browser storage. */
+export function inspectRecoveryBundle(
+  bundleJson: string,
+  options: VerifyRecoveryBundleOptions = {},
+): Promise<VerifiedRecoveryBundle> {
+  return verifyRecoveryBundle(bundleJson, {
+    ...options,
+    targetOrigin: resolveCurrentOrigin(options.targetOrigin),
+  });
+}
+
+/**
+ * Inspects browser recovery storage without mutating it, distinguishing empty/data-loss state,
+ * interrupted restore staging markers, corrupt snapshots, and valid restored snapshots.
+ */
+export async function inspectRecoveryStorageState(
+  storage: RecoveryWebStorage,
+  options: InspectRecoveryStorageOptions = {},
+): Promise<RecoveryStorageState> {
+  const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
+  const stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+  const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+
+  if (stagingMarker !== null) {
+    return Object.freeze({
+      state: 'interrupted-restore-detected',
+      hasPublishedSnapshot: snapshot !== null,
+      hasInterruptedStaging: true,
+      requiresCleanupOrDiscard: true,
+    });
+  }
+
+  if (snapshot === null) {
+    return Object.freeze({
+      state: 'empty-needs-recovery',
+      hasPublishedSnapshot: false,
+      hasInterruptedStaging: false,
+    });
+  }
+
+  try {
+    const verified = await verifyRecoveryBundle(snapshot, {
+      targetOrigin: currentOrigin,
+      ...definedEntries({
+        allowedChainIds: options.allowedChainIds,
+        verifiedCheckpoints: options.verifiedCheckpoints,
+      }),
+    });
+    return Object.freeze({
+      state: 'restored',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      bundleDigest: verified.bundleDigest,
+      sellerKeyId: verified.sellerIdentity.sellerKeyId,
+      recordedOrigin: verified.originMigration.recordedOrigin,
+      currentOrigin: verified.originMigration.targetOrigin,
+      originChanged: verified.originMigration.migrated,
+      completeness: verified.completeness,
+      missingArtifacts: verified.missingArtifacts,
+      reconstructableFromChain: verified.reconstructableFromChain,
+      requiredActions: verified.requiredActions,
+      reconstructionPlans: verified.reconstructionPlans,
+    });
+  } catch {
+    return Object.freeze({
+      state: 'corrupt-snapshot',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: true,
+    });
+  }
+}
+
+/** Explicitly clears an interrupted staging marker without touching any published snapshot. */
+export function discardInterruptedStaging(storage: RecoveryWebStorage): Promise<{ readonly cleared: boolean }> {
+  try {
+    storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
+    return Promise.resolve(Object.freeze({ cleared: storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null }));
+  } catch {
+    return Promise.resolve(Object.freeze({ cleared: false }));
+  }
+}
+
+/** Computes historical payment rescan plans from the currently published snapshot in storage. */
+export async function planHistoricalRescanFromStorage(
+  storage: RecoveryWebStorage,
+  options: HistoricalRescanOptions = {},
+): Promise<readonly ChainReconstructionPlan[] | undefined> {
+  const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+  if (snapshot === null) return undefined;
+  try {
+    const verified = await verifyRecoveryBundle(
+      snapshot,
+      definedEntries({
+        allowedChainIds: options.allowedChainIds,
+        verifiedCheckpoints: options.verifiedCheckpoints,
+        forceFullRescan: options.forceFullRescan,
+      }),
+    );
+    return verified.reconstructionPlans;
+  } catch {
+    return undefined;
+  }
+}
+
+async function verifyKeystorePassphraseInMemory(
+  bundleJson: string,
+  passphrase: string,
+  allowedChainIds: readonly number[] | undefined,
+): Promise<boolean> {
+  // Structural verification without inventoryPassphrase avoids repeating inventory scrypt;
+  // decrypted secrets are zeroized immediately in `finally` and never leave memory.
+  const structural = await verifyRecoveryBundle(
+    bundleJson,
+    definedEntries({ allowedChainIds }),
+  );
+  const ksPayload = structural.bundle.artifacts.keystore?.payload;
+  if (ksPayload === undefined) return false;
+  let secrets: Awaited<ReturnType<typeof keystoreApi.decryptKeystore>> | undefined;
+  try {
+    secrets = await keystoreApi.decryptKeystore(ksPayload, passphrase);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (secrets !== undefined) {
+      zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey);
+    }
+  }
+}
+
+/**
+ * Verifies, optionally proves keystore passphrase decryption in memory (zeroizing all decrypted scalars),
+ * and atomically publishes a portable recovery bundle into browser storage.
+ */
+export async function restoreFromRecoveryBundle(
+  bundleJson: string,
+  options: RestoreFromBundleOptions,
+): Promise<RecoveryRestoreOutcome> {
+  const targetOrigin = resolveCurrentOrigin(options.targetOrigin);
+  const adapter = createStorageAtomicRestoreAdapter(options.storage, options.lockManager);
+
+  const verifyOptions: VerifyRecoveryBundleOptions = {
+    targetOrigin,
+    ...definedEntries({
+      inventoryPassphrase: options.inventoryPassphrase,
+      allowedChainIds: options.allowedChainIds,
+      expectedSellerIdentity: options.expectedSellerIdentity,
+      expectedDeployments: options.expectedDeployments,
+      verifiedCheckpoints: options.verifiedCheckpoints,
+      forceFullRescan: options.forceFullRescan,
+    }),
+  };
+
+  let keystorePassphraseVerified = false;
+  let lastView: StagedRestoreView | undefined;
+
+  const validateRestored: StagedRestoreValidator = async (view) => {
+    lastView = view;
+    if (options.keystorePassphrase !== undefined) {
+      keystorePassphraseVerified = await verifyKeystorePassphraseInMemory(
+        bundleJson,
+        options.keystorePassphrase,
+        options.allowedChainIds,
+      );
+      if (!keystorePassphraseVerified) return false;
+    }
+    if (options.validateRestored !== undefined) {
+      return await options.validateRestored(view);
+    }
+    return true;
+  };
+
+  const receipt = await stageAndPublishRestore(bundleJson, {
+    storage: adapter,
+    verifyOptions,
+    validateRestored,
+    ...definedEntries({ mergeStrategy: options.mergeStrategy }),
+  });
+
+  const summarySource = receipt.verifiedBundle ?? lastView;
+  return Object.freeze({
+    receipt,
+    ...definedEntries({
+      originMigration: summarySource?.originMigration,
+      completeness: summarySource?.completeness,
+    }),
+    missingArtifacts: summarySource?.missingArtifacts ?? Object.freeze([]),
+    reconstructableFromChain: summarySource?.reconstructableFromChain ?? false,
+    requiredActions: summarySource?.requiredActions ?? Object.freeze([]),
+    reconstructionPlans: summarySource?.reconstructionPlans ?? Object.freeze([]),
+    keystorePassphraseVerified,
+  });
+}
+
+/** Bound browser recovery coordinator for one storage backend and origin context. */
+export function createRecoveryCoordinator(config: {
+  readonly storage: RecoveryWebStorage;
+  readonly lockManager?: RecoveryLockManager;
+  readonly currentOrigin?: string;
+  readonly allowedChainIds?: readonly number[];
+}) {
+  return Object.freeze({
+    inspectStorage(options: Omit<InspectRecoveryStorageOptions, 'currentOrigin' | 'allowedChainIds'> = {}) {
+      return inspectRecoveryStorageState(config.storage, {
+        ...options,
+        ...definedEntries({
+          currentOrigin: config.currentOrigin,
+          allowedChainIds: config.allowedChainIds,
+        }),
+      });
+    },
+    exportBundle(input: Omit<ExportRecoveryBundleInput, 'recordedOrigin' | 'allowedChainIds'> & { readonly recordedOrigin?: string }) {
+      return exportPortableRecoveryBundle({
+        ...input,
+        ...definedEntries({
+          recordedOrigin: input.recordedOrigin ?? config.currentOrigin,
+          allowedChainIds: config.allowedChainIds,
+        }),
+      });
+    },
+    inspectBundle(bundleJson: string, options: VerifyRecoveryBundleOptions = {}) {
+      return inspectRecoveryBundle(bundleJson, {
+        ...options,
+        ...definedEntries({
+          targetOrigin: options.targetOrigin ?? config.currentOrigin,
+          allowedChainIds: options.allowedChainIds ?? config.allowedChainIds,
+        }),
+      });
+    },
+    restoreBundle(
+      bundleJson: string,
+      options: Omit<RestoreFromBundleOptions, 'storage' | 'lockManager' | 'targetOrigin' | 'allowedChainIds'> & {
+        readonly targetOrigin?: string;
+        readonly allowedChainIds?: readonly number[];
+      } = {},
+    ) {
+      return restoreFromRecoveryBundle(bundleJson, {
+        ...options,
+        storage: config.storage,
+        ...definedEntries({
+          lockManager: config.lockManager,
+          targetOrigin: options.targetOrigin ?? config.currentOrigin,
+          allowedChainIds: options.allowedChainIds ?? config.allowedChainIds,
+        }),
+      });
+    },
+    planHistoricalRescan(options: Omit<HistoricalRescanOptions, 'allowedChainIds'> = {}) {
+      return planHistoricalRescanFromStorage(
+        config.storage,
+        {
+          ...options,
+          ...definedEntries({ allowedChainIds: config.allowedChainIds }),
+        },
+      );
+    },
+    discardInterruptedStaging() {
+      return discardInterruptedStaging(config.storage);
+    },
+  });
+}
