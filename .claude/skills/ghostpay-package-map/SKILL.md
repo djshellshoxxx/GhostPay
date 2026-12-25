@@ -5,9 +5,10 @@ description: Which GhostPay workspace owns a feature, what it depends on, and wh
 
 # GhostPay package map
 
-Read [PACKAGE_MAP.md](PACKAGE_MAP.md) first. It is generated from every `package.json` and lists each
-workspace's purpose, internal dependencies (Uses), reverse dependencies (Used by) and non-standard scripts.
-Only open a package's own README or source after the map has narrowed the search.
+For one task run `node scripts/agent/find.mjs <task>` from the root. Omit the name to list topics.
+For an individual workspace, filter the [generated map](PACKAGE_MAP.md), for example
+`grep -F 'sdk' .claude/skills/ghostpay-package-map/PACKAGE_MAP.md`.
+Columns give purpose, internal dependencies, dependents and extra scripts. Read the full map for cross-package work.
 
 ## Rules
 
