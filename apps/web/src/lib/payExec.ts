@@ -346,7 +346,7 @@ export async function classifyPayerPermit(ctx: PayContext, session: WalletSessio
   assertWalletChainMatches(session, ctx, rt);
   const token = ctx.review.token;
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
-  if (token === undefined || token.address === 'native') return 'unsupported_token';
+  if (token === undefined || token.address === 'native' || token.config?.permit !== true) return 'unsupported_token';
   const have = await readAllowance(rt.rpc, token.address, session.account, ctx.manifest.router);
   if (have >= ctx.request.grossAmount) return 'already_allowed';
   if (have > 0n) return 'partial_allowance';
@@ -473,6 +473,7 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     return buildFinal(ctx, { nowSeconds: now, ...(opts.buffer === undefined ? {} : { buffer: opts.buffer }) });
   }
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
+  if (token.config?.permit !== true) throw new PermitRejectedError('unsupported_token');
   // One deadline for the signed permit and the router calldata, bounded by invoice/fiat validity (never clamped later).
   const deadline = boundedDeadline(ctx.review.invoice, now);
   const td = await buildPermit(rt.rpc, {

@@ -75,4 +75,27 @@ describe('merchant profile', () => {
       if (r.ok) expect(r.profile).toEqual(good);
     }
   });
+  it('rejects non-plain prototypes, accessor properties, and isolates returned chains/tokens arrays', () => {
+    const customProto = Object.assign(Object.create({ inherited: true }) as Record<string, unknown>, good);
+    expect(verifyMerchantProfile(customProto, NOW)).toEqual({ ok: false, reason: 'format' });
+
+    const getterProfile = { ...good };
+    Object.defineProperty(getterProfile, 'name', { enumerable: true, get: () => good.name });
+    expect(verifyMerchantProfile(getterProfile, NOW)).toEqual({ ok: false, reason: 'format' });
+
+    const getterChains: number[] = [];
+    Object.defineProperty(getterChains, '0', { enumerable: true, get: () => 8453 });
+    expect(verifyMerchantProfile(tampered({ chains: getterChains }), NOW)).toEqual({ ok: false, reason: 'format' });
+
+    const inputChains = [...good.chains];
+    const inputTokens = [...good.tokens];
+    const res = verifyMerchantProfile(tampered({ chains: inputChains, tokens: inputTokens }), NOW);
+    expect(res).toEqual({ ok: true, profile: good });
+    inputChains[0] = 1;
+    inputTokens[0] = 'DAI';
+    if (res.ok) {
+      expect(res.profile.chains).toEqual([8453]);
+      expect(res.profile.tokens).toEqual(['USDC']);
+    }
+  });
 });

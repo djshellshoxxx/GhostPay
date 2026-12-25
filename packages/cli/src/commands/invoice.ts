@@ -21,7 +21,7 @@ import { isTestChainId } from '@ghostpay/sandbox';
 import { findChain, findToken } from '@ghostpay/chain-adapters';
 import { noPositionals, requireValue, type Parsed } from '../args.js';
 import { OUT_OPTS, type Ctx } from '../ctx.js';
-import { failError, usageError } from '../io.js';
+import { escapeDisplay, failError, usageError } from '../io.js';
 import { readPassphrase, readSecret, secretOpts, type SecretRule } from '../secrets.js';
 import type { Command } from './types.js';
 
@@ -76,7 +76,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
     const wrote = await ctx.writeOut(a, text);
     ctx.out(
       { ok: true, signed: key !== undefined, nonce: invoice.nonce, ...(wrote ? { out: a.values.get('out') } : { result }) },
-      wrote ? `wrote ${a.values.get('out') as string} (${key === undefined ? 'unsigned' : 'signed'}, nonce ${invoice.nonce})` : text,
+      wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)} (${key === undefined ? 'unsigned' : 'signed'}, nonce ${invoice.nonce})` : text,
     );
     return 0;
   } finally {
@@ -94,7 +94,7 @@ async function sign(ctx: Ctx, a: Parsed): Promise<number> {
     const wrote = await ctx.writeOut(a, text);
     ctx.out(
       { ok: true, signer: invoice.signer, ...(wrote ? { out: a.values.get('out') } : { result: signed }) },
-      wrote ? `wrote ${a.values.get('out') as string} (signed by ${invoice.signer})` : text,
+      wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)} (signed by ${invoice.signer})` : text,
     );
     return 0;
   } finally {
@@ -116,10 +116,30 @@ export interface InvoiceInput {
   readonly passphraseProtected: boolean;
 }
 
-/** Bounded local input only. Even when given a URL, no network request is made. */
+/** True when exactly one passphrase source is given and it is stdin (`--passphrase-stdin` or `--passphrase-file -`). */
+function passphraseOnStdin(a: Parsed): boolean {
+  const file = a.values.get('passphrase-file');
+  const stdin = a.flags.has('passphrase-stdin');
+  const given = Number(file !== undefined) + Number(a.values.has('passphrase-env')) + Number(stdin);
+  return given === 1 && (stdin || file === '-');
+}
+
+/**
+ * Bounded local input only. Even when given a URL, no network request is made.
+ *
+ * Nothing is read until the arguments are known to be usable. A document and a passphrase that both want the single
+ * stdin are refused up front with the `STDIN_TWICE` usage error, on a pipe and on a terminal alike: the passphrase
+ * would otherwise swallow the whole piped document (a real link or signed JSON is far over the 1024-byte passphrase
+ * limit and would fail as `BAD_PASSPHRASE`, hiding the real cause), and a terminal would wait for typed input first.
+ * The passphrase is then resolved before the document is read, so a passphrase source that cannot work (a terminal
+ * on stdin) is refused at once instead of after the user has typed the document. An ambiguous passphrase source is
+ * left to `readPassphrase`, which reports it as before.
+ */
 export async function readInvoiceInput(ctx: Ctx, a: Parsed, path = requireValue(a, 'in')): Promise<InvoiceInput> {
-  const text = (await ctx.read(path)).trim();
+  if (path === '-' && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
   const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
+  const text = (await ctx.invoiceInput(path)).trim();
   return parseInvoiceInput(text, { allowInsecureLocalhost: a.flags.has('allow-insecure-localhost'), ...(passphrase === undefined ? {} : { passphrase }) });
 }
 
@@ -242,10 +262,18 @@ async function inspect(ctx: Ctx, a: Parsed): Promise<number> {
 
 async function link(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
-  const signed = signedOf(await readJson(ctx, requireValue(a, 'in')));
+  const path = requireValue(a, 'in');
+  // Same order as readInvoiceInput: a document and a passphrase that both want the single stdin are refused before
+  // any read, and the passphrase is resolved before the document, so a passphrase source that cannot work (a
+  // terminal on stdin) is refused at once instead of after the signed invoice has been typed or piped.
+  if (path === '-' && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
+  const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
+  // The document is a plain signed invoice JSON and carries no decryption key, so it keeps `read` and is not guarded
+  // by INVOICE_STDIN_TERMINAL (that guard is for the payment links read by inspect and verify).
+  const signed = signedOf(await readJson(ctx, path));
   const allow = a.flags.has('allow-insecure-localhost');
   const base = assertBaseUrl(requireValue(a, 'base'), { allowInsecureLocalhost: allow });
-  const passphrase = await readPassphrase(ctx, a, 'passphrase', false);
   const encrypted = a.flags.has('encrypt') || passphrase !== undefined;
   const fragment = await encodeFragment(signed, { encrypt: encrypted, rng: ctx.io.random, ...(passphrase === undefined ? {} : { passphrase }) });
   const url = `${base.href}${fragment}`;
@@ -256,7 +284,7 @@ async function link(ctx: Ctx, a: Parsed): Promise<number> {
       : 'warning: this link carries the whole invoice (including line items) in its fragment; share it only with the payer.',
   );
   const wrote = await ctx.writeOut(a, `${url}\n`);
-  ctx.out({ ok: true, encrypted, passphraseProtected: passphrase !== undefined, ...(wrote ? { out: a.values.get('out') } : { link: url }) }, wrote ? `wrote ${a.values.get('out') as string}` : url);
+  ctx.out({ ok: true, encrypted, passphraseProtected: passphrase !== undefined, ...(wrote ? { out: a.values.get('out') } : { link: url }) }, wrote ? `wrote ${escapeDisplay(a.values.get('out') as string)}` : url);
   return 0;
 }
 
@@ -268,7 +296,7 @@ export const invoiceCommands: readonly Command[] = [
   {
     path: ['invoice', 'inspect'],
     summary: 'inspect invoice fields, version, signature and expiry without verifying payment',
-    usage: 'ghostpay invoice inspect --in FILE|- [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice inspect --in invoice.json --json\n  Accepts bare/signed JSON, a payment URL or an invoice fragment. Expired invoices remain readable.',
+    usage: 'ghostpay invoice inspect --in FILE|- [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice inspect --in invoice.json --json\n  Accepts bare/signed JSON, a payment URL or an invoice fragment. Expired invoices remain readable. From a terminal, give a file path: "-" is refused because a link may carry its key.',
     opts: { in: 'value', 'allow-insecure-localhost': 'flag', ...PASSPHRASE_OPTS, ...EXPECT_OPTS },
     handler: inspect,
   },
@@ -289,7 +317,7 @@ export const invoiceCommands: readonly Command[] = [
   {
     path: ['invoice', 'verify'],
     summary: 'verify a signed invoice, payment link or fragment (offline)',
-    usage: 'ghostpay invoice verify --in FILE|- [--pin SIGNER_PUBKEY]... [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice verify --in invoice.json --expected-chain 84532 --expected-asset native --json\n  FILE holds signed JSON, a #gpi=v1. fragment or a payment URL. Exit 1 if the signature is bad, the invoice expired or no supplied pin matches. A matching pin confirms the expected key, not real-world seller identity or payment.',
+    usage: 'ghostpay invoice verify --in FILE|- [--pin SIGNER_PUBKEY]... [--allow-insecure-localhost] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--expected-chain ID] [--expected-asset ASSET] [--expected-recipient META] [--expected-amount BASE_UNITS]\n  Example: ghostpay invoice verify --in invoice.json --expected-chain 84532 --expected-asset native --json\n  FILE holds signed JSON, a #gpi=v1. fragment or a payment URL. Exit 1 if the signature is bad, the invoice expired or no supplied pin matches. A matching pin confirms the expected key, not real-world seller identity or payment. From a terminal, give a file path: "-" is refused because a link may carry its key.',
     opts: { in: 'value', pin: 'multi', 'allow-insecure-localhost': 'flag', ...PASSPHRASE_OPTS, ...EXPECT_OPTS },
     handler: verify,
   },

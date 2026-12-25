@@ -34,7 +34,8 @@ vi.mock('@ghostpay/chain-adapters', async (importOriginal) => {
   return { ...real, fetchAnnouncements: (o: FetchOptions): Promise<FetchResult> => Promise.resolve(fakeFetch(o)) };
 });
 
-const chain = CHAINS.find((c) => c.chainId === 84532)!;
+// Pinned below PAGE, whatever the network's configured depth is: a deeper replay tail would eat the budget on every resume.
+const chain = { ...CHAINS.find((c) => c.chainId === 84532)!, finalityDepth: 100 };
 const manifest = fakeManifest(84532);
 const KEY = checkpointKeyId('02aa', '03bb');
 // Blocks 0..HEAD: 100,000 blocks of 10 spam announcements each.

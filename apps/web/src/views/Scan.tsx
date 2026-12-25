@@ -15,11 +15,12 @@ import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { routerDeploymentBlock } from '../lib/scanStart';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, SCAN_LANES_KEY, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
-import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
+import { captureSessionGuard, revealViewingKey, subscribeSession, type SessionPublic } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { subscribeAppLock } from '../lib/appLock';
@@ -58,6 +59,7 @@ type ScanText = { readonly key: MessageKey; readonly values?: MessageValues } | 
 // i18n-use: scan.error.manifestDisagree scan.error.manifestUnreadable scan.error.noRpc scan.error.secondRpc scan.error.startBlock scan.error.manifestMismatch scan.error.noManifest
 // i18n-use: scan.error.discrepancy scan.error.backlog scan.error.limitReached scan.error.keysChanged scan.lag
 // i18n-use: scan.done.note scan.done.cancelled scan.done.limit scan.done.finished scan.done.cancelledEarly scan.done.indexerCaveat
+// i18n-use: scan.start.deployment scan.start.saved scan.start.fallback
 const msg = (key: MessageKey, values?: MessageValues): ScanText => (values === undefined ? { key } : { key, values });
 const show = (m: ScanText, t: T): string => ('error' in m ? displayMessage(m.error, t) : t(m.key, m.values));
 
@@ -121,6 +123,12 @@ function describePrivacySet(a: AnonymitySet, t: T): string {
 export const AUTO_RESCAN_MIN_MS = 60_000;
 export const AUTO_RESCAN_MAX_MS = 90_000;
 
+/**
+ * Start blocks the user typed, per key set and chain, in memory only. Kept outside the view and never reset by it, so a
+ * later default cannot replace one: it survives deep scan, setting and RPC changes and a visit to Settings.
+ */
+const typedStarts = new WeakMap<SessionPublic, Readonly<Record<number, string>>>();
+
 export function Scan(): ReactNode {
   const t = useScanT();
   const latestT = useLatestScanT(t);
@@ -131,7 +139,14 @@ export function Scan(): ReactNode {
   const snapshot = app.scanSnapshot?.session === app.session ? app.scanSnapshot : undefined;
   const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
   const startInput = useRef<HTMLInputElement>(null);
-  const [start, setStart] = useState(services.privateScanStore === undefined ? '' : '0');
+  // Empty means: begin at the router's deployment block (or where the saved history being replaced began).
+  const [, setStartRevision] = useState(0);
+  const start = (app.session === undefined ? undefined : typedStarts.get(app.session)?.[chainId]) ?? '';
+  const setStart = (value: string): void => {
+    if (app.session === undefined) return;
+    typedStarts.set(app.session, { ...typedStarts.get(app.session), [chainId]: value });
+    setStartRevision((revision) => revision + 1);
+  };
   const [resume, setResume] = useState(true);
   const [deepScan, setDeepScan] = useState(false);
   const [running, setRunning] = useState(false);
@@ -145,6 +160,8 @@ export function Scan(): ReactNode {
   const [privacyNote, setPrivacyNote] = useState<AnonymitySet | undefined>(undefined);
   const [routerOnlyBlocks, setRouterOnlyBlocks] = useState<readonly bigint[] | undefined>(undefined);
   const [lagNote, setLagNote] = useState<ScanText | undefined>(undefined);
+  // Which block a run with an empty start field began at.
+  const [startNote, setStartNote] = useState<ScanText | undefined>(undefined);
   const [scanOwner, setScanOwner] = useState<{
     readonly history: WeakSet<ScanMatch>;
     readonly exportRpc: ExportRpc;
@@ -258,11 +275,11 @@ export function Scan(): ReactNode {
     setRouterOnlyOverflow(false);
     setNotRechecked(0);
     setLagNote(undefined);
+    setStartNote(undefined);
     setPrivateFailure(undefined);
     setClearing(false);
     setPrivateData(undefined);
     setSessionOnly(false);
-    setStart('0');
     const context = privateContext;
     const scope = privateScope;
     if (context === undefined || scope === undefined || app.session === undefined) {
@@ -352,6 +369,7 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setLagNote(undefined);
+    setStartNote(undefined);
     setAutoRescan(false);
   }), [app.setMatches]);
 
@@ -369,6 +387,7 @@ export function Scan(): ReactNode {
       setPrivacyNote(undefined);
       setRouterOnlyBlocks(undefined);
       setLagNote(undefined);
+      setStartNote(undefined);
       setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, chainId, keyId]);
@@ -389,6 +408,7 @@ export function Scan(): ReactNode {
       setPrivacyNote(undefined);
       setRouterOnlyBlocks(undefined);
       setLagNote(undefined);
+      setStartNote(undefined);
       setAutoRescan(false);
     }
   }, [app.setMatches, chainId, ownsCurrentScope, scanOwner, snapshot]);
@@ -438,6 +458,8 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setLagNote(undefined);
+    // An automatic re-check continues the same run: keep its note about where that run began.
+    if (!append) setStartNote(undefined);
     setRouterOnlyOverflow(false);
     setNotRechecked(0);
     if (privateMode) setPrivateStatus(checkpoint !== undefined && (resume || append) ? 'resuming' : 'scanning');
@@ -490,6 +512,7 @@ export function Scan(): ReactNode {
         // An automatic re-check continues the previous disclosure. Changing providers requires a fresh manual start.
         if (append) scanOwner?.assertRescanPath();
         let savedState: PrivateScanState | undefined;
+        let savedStart: bigint | undefined;
         if (services.privateScanStore !== undefined && privateScope !== undefined && !sessionOnlyAtStart) {
           const store = services.privateScanStore;
           const scanScope = privateScope;
@@ -497,6 +520,7 @@ export function Scan(): ReactNode {
           const openedVault = privateVault;
           savedState = await awaitCurrent(() => openedVault.load());
           assertScopeCurrent();
+          savedStart = savedState?.startBlock;
           if (contextAtStart !== undefined) setPrivateData({ context: contextAtStart, state: savedState });
           setRouterOnlyBlocks(savedState?.routerOnlyBlocks);
           // A manual rescan replaces the journal only when its first complete page commits. Invalid input,
@@ -529,14 +553,12 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
-        let cursor = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
-        if (cursor === undefined) {
-          if (!/^\d{1,15}$/.test(start.trim())) {
-            setError(msg('scan.error.startBlock'));
-            if (privateMode) setPrivateStatus('failed');
-            return;
-          }
-          cursor = { nextBlock: BigInt(start.trim()) };
+        const resumed = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
+        const typedStart = start.trim();
+        if (resumed === undefined && typedStart !== '' && !/^\d{1,15}$/.test(typedStart)) {
+          setError(msg('scan.error.startBlock'));
+          if (privateMode) setPrivateStatus('failed');
+          return;
         }
         const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal);
         const clients = await awaitCurrent(() => openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal }));
@@ -587,6 +609,28 @@ export function Scan(): ReactNode {
           if (privateMode) setPrivateStatus('failed');
           return;
         }
+        // No checkpoint and no typed block. A rescan of saved history keeps its start, so it never covers less.
+        // Otherwise ask for the router's deploy receipt on the scan path; a second RPC must name the same block.
+        const emptyStart = async (): Promise<bigint> => {
+          if (savedStart !== undefined) {
+            setStartNote(msg('scan.start.saved', { block: savedStart.toString() }));
+            return savedStart;
+          }
+          let deployed: bigint | undefined;
+          try {
+            const providers = rpc2 === undefined ? [rpc] : [rpc, rpc2];
+            const blocks = await awaitCurrent(() => Promise.all(providers.map((client) => routerDeploymentBlock(withSignal(client, ctl.signal), manifest.manifest))));
+            if (blocks.every((block) => block === blocks[0])) deployed = blocks[0];
+          } catch {
+            // Cancel and a changed route still stop the scan; any other unreadable answer falls back to block 0.
+            assertScopeCurrent();
+            assertScanPath();
+          }
+          setStartNote(deployed === undefined ? msg('scan.start.fallback') : msg('scan.start.deployment', { block: deployed.toString() }));
+          return deployed ?? 0n;
+        };
+        const cursor = resumed ?? { nextBlock: typedStart === '' ? await emptyStart() : BigInt(typedStart) };
+        assertScopeCurrent();
         // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
         const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
@@ -907,9 +951,9 @@ export function Scan(): ReactNode {
         setRouterOnlyOverflow(false);
         setNotRechecked(0);
         setLagNote(undefined);
+        setStartNote(undefined);
         setPrivacyNote(undefined);
         setPrivateStatus('notStarted');
-        setStart('0');
         setResume(false);
         app.announce(latestT.current('scan.checkpoint.cleared'));
       } catch (cause) {
@@ -1030,6 +1074,7 @@ export function Scan(): ReactNode {
       {privacyNote !== undefined && <Notice kind="info" title={t('scan.privacySet.title')}>{describePrivacySet(privacyNote, t)}</Notice>}
       {routerOnlyNote !== undefined && <Notice kind="warn">{routerOnlyNote}</Notice>}
       {lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}
+      {startNote !== undefined && <Notice kind="warn">{show(startNote, t)}</Notice>}
       {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{show(error, t)}</NeedsRpcNotice> : <Notice kind="error">{show(error, t)}</Notice>)}
       {privateFailure !== undefined && <Notice kind="error">{show(privateFailure, t)}</Notice>}
       {autoRescan && error !== undefined && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}

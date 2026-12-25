@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { run } from './index.js';
 import { displayPath, escapeDisplay } from './io.js';
-import { allOutput, KEY_HEX, makeIo, SPEC } from './fixtures.testutil.js';
+import { allOutput, KEY_HEX, makeIo, SIGNER, SPEC } from './fixtures.testutil.js';
 
 const LINK = 'https://pay.example/#gpi=v1.SECRETSECRETSECRETSECRETSECRET';
 
@@ -143,5 +143,55 @@ describe('secret-shaped basenames are not echoed (R11-4 residual: a pasted key u
     write.failWrites = true;
     expect(await run(['invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', 'out/signed-0001.json', '--json'], write)).toBe(3);
     expect(write.err.join('')).toContain('signed-0001.json');
+  });
+});
+
+// The value is the user's own argv, but a terminal must not obey it: success text escapes it like export does.
+describe('success-path --out echo is escaped (invoice create, sign, link)', () => {
+  const HOSTILE = 'x\u001b[2Ky\u202e\u2028z\u0085.json';
+  const FORBIDDEN = /[\p{C}\u2028\u2029]/u;
+  const spec = JSON.stringify({ ...SPEC, signer: SIGNER });
+  const files = (): Record<string, string> => ({ 'spec.json': spec, 'key.txt': `${KEY_HEX}\n` });
+
+  async function signedInvoice(): Promise<string> {
+    const io = makeIo(files());
+    expect(await run(['invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', 'signed.json'], io)).toBe(0);
+    return io.files.get('signed.json') as string;
+  }
+  async function unsignedInvoice(): Promise<string> {
+    const io = makeIo(files());
+    expect(await run(['invoice', 'create', '--in', 'spec.json', '--out', 'unsigned.json'], io)).toBe(0);
+    return io.files.get('unsigned.json') as string;
+  }
+
+  const commands: readonly (readonly [string, (out: string) => Promise<{ io: ReturnType<typeof makeIo>; args: string[] }>])[] = [
+    ['invoice create', (out) => Promise.resolve({ io: makeIo(files()), args: ['invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', out] })],
+    ['invoice create (unsigned)', (out) => Promise.resolve({ io: makeIo(files()), args: ['invoice', 'create', '--in', 'spec.json', '--out', out] })],
+    ['invoice sign', async (out) => ({ io: makeIo({ ...files(), 'inv.json': await unsignedInvoice() }), args: ['invoice', 'sign', '--in', 'inv.json', '--key-file', 'key.txt', '--out', out] })],
+    ['invoice link', async (out) => ({ io: makeIo({ ...files(), 'signed.json': await signedInvoice() }), args: ['invoice', 'link', '--in', 'signed.json', '--base', 'https://pay.example.test', '--out', out] })],
+  ];
+
+  it.each(commands)('%s prints no raw control, bidi or separator character in human mode', async (_name, build) => {
+    const { io, args } = await build(HOSTILE);
+    expect(await run(args, io)).toBe(0);
+    expect(io.files.has(HOSTILE)).toBe(true);
+    const lines = io.out.join('').replace(/\n$/, ''); // the one trailing line feed is the line terminator
+    expect(lines).not.toMatch(FORBIDDEN);
+    expect(lines).toContain('x\\u001b[2Ky\\u202e\\u2028z\\u0085.json');
+    expect(io.err.join('').replace(/\n$/, '')).not.toMatch(FORBIDDEN);
+  });
+
+  it.each(commands)('%s keeps the JSON output schema and the exact path in --json mode', async (_name, build) => {
+    const { io, args } = await build(HOSTILE);
+    expect(await run([...args, '--json'], io)).toBe(0);
+    const parsed = JSON.parse(io.out.join('')) as Record<string, unknown>;
+    expect(parsed['ok']).toBe(true);
+    expect(parsed['out']).toBe(HOSTILE);
+  });
+
+  it.each(commands)('%s keeps an ordinary output name readable', async (_name, build) => {
+    const { io, args } = await build('out/signed invoice-0001.json');
+    expect(await run(args, io)).toBe(0);
+    expect(io.out.join('')).toContain('wrote out/signed invoice-0001.json');
   });
 });

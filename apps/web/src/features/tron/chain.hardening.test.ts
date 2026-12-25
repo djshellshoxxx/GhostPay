@@ -91,20 +91,49 @@ describe('TRON untrusted-node and wallet boundaries', () => {
 describe('TRON scan and sweep hardening', () => {
   const signal = (): AbortSignal => new AbortController().signal;
 
-  it('rejects negative and oversized scan ranges without downloading blocks', async () => {
+  it('rejects a negative first block without asking the node', async () => {
     const chain = mockTron(walletA());
     const rpc = createRpc('http://127.0.0.1:9090', chain.fetchFn);
     await expect(scanForPayments({ rpc, wallet: walletA(), fromBlock: -1n, signal: signal() })).rejects.toThrow(/first block/);
     expect(chain.calls).toEqual([]);
-    const oversized = changeResponse(chain, '/wallet/getnowblock', (value) => ({ ...(value as object), block_header: { raw_data: { number: MAX_SCAN_BLOCKS } } }));
-    await expect(scanForPayments({ rpc: oversized, wallet: walletA(), fromBlock: 0n, signal: signal() })).rejects.toThrow(/at most 1000/);
-    expect(chain.calls).not.toContain('/wallet/getblockbylimitnext');
+  });
+
+  it('scans one run of blocks from the first block when the head is further away, and reports the head', async () => {
+    const chain = mockTron(walletA());
+    chain.headBlock = 2500;
+    chain.fundedBlock = 1000;
+    const ranges: [number, number][] = [];
+    const rpc = createRpc('http://127.0.0.1:9090', (url, init) => {
+      if (new URL(url).pathname === '/wallet/getblockbylimitnext') {
+        const body = JSON.parse(init.body as string) as { startNum: number; endNum: number };
+        ranges.push([body.startNum, body.endNum]);
+      }
+      return chain.fetchFn(url, init);
+    });
+    const result = await scanForPayments({ rpc, wallet: walletA(), fromBlock: 1000n, signal: signal() });
+    expect(result).toMatchObject({ fromBlock: 1000n, toBlock: 1999n, headBlock: 2500n });
+    expect(result.found.map((f) => f.blockNumber)).toEqual([1000n]);
+    // endNum is exclusive: exactly blocks 1000 to 1999, without gaps.
+    expect(ranges[0]?.[0]).toBe(1000);
+    expect(ranges.at(-1)?.[1]).toBe(2000);
+    expect(ranges.reduce((n, [a, b]) => n + b - a, 0)).toBe(MAX_SCAN_BLOCKS);
+  });
+
+  it.each([
+    [MAX_SCAN_BLOCKS - 1, BigInt(MAX_SCAN_BLOCKS - 1)],
+    [MAX_SCAN_BLOCKS, BigInt(MAX_SCAN_BLOCKS - 1)],
+  ])('stops at the head or at the run limit, whichever comes first (head %i)', async (head, toBlock) => {
+    const chain = mockTron(walletA());
+    chain.headBlock = head;
+    const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:9090', chain.fetchFn), wallet: walletA(), fromBlock: 0n, signal: signal() });
+    expect(result.toBlock).toBe(toBlock);
+    expect(result.headBlock).toBe(BigInt(head));
   });
 
   it('returns an empty result when the node head moves behind the requested range', async () => {
     const chain = mockTron(walletA());
     const result = await scanForPayments({ rpc: createRpc('http://127.0.0.1:9090', chain.fetchFn), wallet: walletA(), fromBlock: 601n, signal: signal() });
-    expect(result).toEqual({ fromBlock: 601n, toBlock: 600n, found: [], emptiedCount: 0, tokenCount: 0 });
+    expect(result).toEqual({ fromBlock: 601n, toBlock: 600n, headBlock: 600n, found: [], emptiedCount: 0, tokenCount: 0 });
     expect(chain.calls).toEqual(['/wallet/getnowblock']);
   });
 

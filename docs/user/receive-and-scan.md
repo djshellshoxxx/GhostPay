@@ -7,7 +7,7 @@ Sellers do not get a notification when someone pays. The router (or a payer payi
 ## How scanning works
 
 1. Open **Scan and receive** with your keys loaded (see [Set up a stealth meta-address](set-up-stealth-meta-address.md)).
-2. Choose the chain, an RPC endpoint, and a **start block** (the block when you first published your meta-address is a safe choice; earlier costs time, later can miss payments).
+2. Choose the chain, an RPC endpoint, and a **start block** (the block when you first published your meta-address is a safe choice; earlier costs time, later can miss payments). With no checkpoint, an empty start block begins at the deployment block of the GhostPay router named in the manifest, read through your RPC, or at block 0 if that cannot be confirmed. The announcer contract is shared and older than the router, so enter an earlier block if another wallet or an earlier GhostPay deployment may have paid these keys before then.
 3. The app downloads announcement logs in ranges your RPC allows and tests each one in a background worker. A **view tag** (one byte per announcement) lets the scanner skip about 255 out of 256 non-matching announcements cheaply. It does not reduce what is downloaded.
 4. Matches appear under *Payments found*. A checkpoint lets you resume later.
 
@@ -32,6 +32,21 @@ This is the most important rule for sellers.
 - A dishonest payer can also pay the right address but publish a wrong view tag, so your tag-filtered scan never finds the payment. If a customer says they paid and you see nothing, ask for the transaction hash and look at the transaction; the address that received the tokens is the one-time address, and you can test it with your keys. To find such a payment yourself, turn on **Deep scan (also check wrong view tags)** in Scan and receive: it checks every router announcement without the view tag (at a higher CPU cost), still verifies the full one-time address, marks a match whose announced tag was wrong, and that payment can be swept like any other. Announcements that did not come through the router stay tag-filtered.
 - The configured confirmation-depth check is distinct from independent finality verification; an RPC disagreement or reorganisation can change the result.
 
+## How long until a payment counts as confirmed
+
+A new payment shows "waiting for enough confirmations" until the network is expected to have made its block final. On a normal day that takes about:
+
+| Testnet | Wait |
+| --- | --- |
+| Ethereum Sepolia | 26 minutes |
+| Base Sepolia | 33 minutes |
+| OP Sepolia | 40 minutes |
+| Arbitrum Sepolia | 1 hour |
+| Polygon Amoy, BNB testnet | 2 minutes |
+| Avalanche Fuji | under 1 minute |
+
+Scan again after that time to see the new status. The wait is a block count, so it changes with the speed of the chain. How the numbers were chosen: [testnet evidence](../chains/EVIDENCE-2026-12-24.md#finality-depth).
+
 ## Local client tags
 
 You can attach a private label (for example "order 1042") to a match. Tags are encrypted in this browser with keys derived from your viewing key: only ciphertext is stored in IndexedDB. The tag vault locks after the idle time you set in Settings and whenever the seller keys are wiped or changed, and it can be wiped. Limits: tags move between devices only in an encrypted tag archive you download and import under Seller keys, do not survive clearing site data, and are readable while unlocked by anything running in your browser session.
@@ -42,7 +57,7 @@ The scanner handles chain reorganisations by rolling back to a checkpoint and ig
 
 - If your RPC cannot return the block saved in the checkpoint (it is lagging or returned nothing), the scan stops with an RPC error and nothing is rolled back or invalidated; scan again later.
 - After a confirmed reorg, a saved reconciliation record is marked invalid only when its block was actually replaced (checked against your RPC, and against the second RPC when you set one). Unchanged records stay valid. With a second RPC, a reorg that only one provider reports keeps your checkpoint and stops the scan.
-- With a second RPC, each scan ends at the last block both providers have. If the second RPC falls more than the chain's confirmation depth behind, the scan says so: later payments appear only once it catches up (or after you remove it in Settings).
+- With a second RPC, each scan ends at the last block both providers have. If the second RPC falls more than the chain's confirmation depth behind, the scan says so: later payments appear only once it catches up (or after you remove it in Settings). On some chains that depth stands for up to an hour (see [the table](#how-long-until-a-payment-counts-as-confirmed)), and a second RPC that is less far behind gets no warning. If an expected payment is missing, compare the block in "Scanned up to block" with a block explorer. ("Completed through block" is the saved position. It normally stays one confirmation depth behind.)
 - Restoring an encrypted reconciliation backup into a vault that has seen a reorg marks restored records at or above the reorg block that were recorded before it (by the recording device's clock) as invalid, because they could not be checked; adding the same payment again from a new scan makes it valid again. The preview shows how many records would be marked invalid.
 
 ## Announcement spam

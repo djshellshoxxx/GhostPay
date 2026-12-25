@@ -1,6 +1,6 @@
 # TRON payments (TRX and TRC-20)
 
-> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected and counted, but not swept: the view shows how many were not listed and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens.
+> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected and counted, but not swept: the view shows how many were not listed and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens. The view is in the full web build only; the lean GitHub Pages site does not include it.
 
 TRON support lives in `packages/tron-adapter` (`@ghostpay/tron-adapter`); the web test view is `apps/web/src/features/tron`. It reuses the ERC-5564 scheme-1 secp256k1 derivation from `core-crypto` with a TRON-specific meta-address prefix (`st:trx:0x...`). It covers native TRX and TRC-20 transfers, scanning, and a `ChainAdapter`-style interface.
 
@@ -20,7 +20,7 @@ Source: `packages/tron-adapter/src/adapter.ts`. In the web view the node URL is 
 1. Open **TRON (test)**, pick Nile, Shasta or local node and enter a node URL you trust. Public TronGrid hosts may refuse some networks; use your own node if so.
 2. Create or import keys. Keys live in memory only. A created wallet's backup keys stay hidden until you press **Show backup keys** and hide again after 60 seconds or as soon as the tab is hidden; save them. **Copy keys** asks first (other apps and web pages can read the clipboard). Hiding, automatic hiding, Lock, the app lock and leaving the view empty the clipboard if it still holds the backup, and leave anything copied since alone. When the browser does not let GhostPay check or clear the clipboard at the time (for example when the app locks itself while you are away), GhostPay leaves it unchanged, says so, and tries once more at your next click or key press in the page; you can also choose **Empty clipboard**, which removes whatever the clipboard holds. A delay chosen in Settings (30 or 60 seconds) adds a timed check. Clipboard history and synced copies may remain.
 3. Give the payer your `st:trx:` meta-address. The payer needs separate tooling that sends TRX with the `GPT1` announcement memo.
-4. Scan from a little before the payment block, pick a found TRX payment, review the sweep, sign, then broadcast. TRC-20 payments appear only as a count.
+4. Scan from a little before the payment block, pick a found TRX payment, review the sweep, sign, then broadcast. One run scans at most 1000 blocks, about 50 minutes of TRON blocks, starting at **First block**. When newer blocks are left, the view says which ones were not scanned, and a button puts the next block into **First block** so that you can scan on. A new scan replaces the list, so first sweep what it shows. TRC-20 payments appear only as a count.
 
 ## How it works
 

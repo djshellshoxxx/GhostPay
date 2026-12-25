@@ -402,6 +402,12 @@ describe('reconciliation vault frozen vectors', () => {
     });
   });
 
+  // The frozen file still states the generic format and limit codes for these two refusals. The vault now names a later
+  // version instead (a deliberate change); both remain refusals that write nothing. A file that states the new code passes.
+  const NEWER = 'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot';
+  const refusal = (vector: { readonly id: string; readonly error: string }): string =>
+    vector.id === 'header-envelope-version-2' || vector.id === 'document-version-4' ? NEWER : vector.error;
+
   describe.each(vectors.invalid)('invalid $id', (vector) => {
     if (vector.authentic !== null) {
       const authentic = vector.authentic;
@@ -411,10 +417,10 @@ describe('reconciliation vault frozen vectors', () => {
       });
     }
 
-    it(`fails closed with ${vector.error} and writes nothing`, async () => {
+    it(`fails closed with ${refusal(vector)} and writes nothing`, async () => {
       const store = new MemoryStore();
       const vault = await openVault(store);
-      await expect(vault.previewImport(vector.envelope)).rejects.toMatchObject({ code: vector.error });
+      await expect(vault.previewImport(vector.envelope)).rejects.toMatchObject({ code: refusal(vector) });
       expect(store.data.size).toBe(0);
       expect((await vault.readState()).records).toEqual([]);
     });

@@ -1,4 +1,4 @@
-import { checkCatalogs, sampleCatalogs, I18nError, type Catalog, type LocaleReport } from '@ghostpay/i18n';
+import { canonicalizeLocale, checkCatalogs, sampleCatalogs, I18nError, type Catalog, type LocaleReport } from '@ghostpay/i18n';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import { noPositionals } from '../args.js';
 import type { Ctx } from '../ctx.js';
@@ -10,6 +10,15 @@ async function loadCatalog(ctx: Ctx, path: string): Promise<Catalog> {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || !Object.values(v).every((x) => typeof x === 'string'))
     throw failError('BAD_CATALOG', 'a catalog file must be a JSON object of string messages.');
   return v as Catalog;
+}
+
+/** Canonical form of a locale tag, so `es`/`ES` and `pt-br`/`pt-BR` compare equal; a malformed tag compares by its lower case. */
+function localeIdentity(tag: string): string {
+  try {
+    return canonicalizeLocale(tag);
+  } catch {
+    return tag.toLowerCase();
+  }
 }
 
 /** Catalog keys are untrusted text: print them escaped so they cannot drive the terminal. */
@@ -40,10 +49,17 @@ export const i18nCommands: readonly Command[] = [
       const given = a.multi.get('catalog') ?? [];
       if (given.length > 0) {
         catalogs = {};
+        // A locale may be given once: a later file would silently replace an earlier one. Tags are compared by their
+        // canonical form (es / ES, pt-br / pt-BR), as checkCatalogs does, and the duplicate's file is never read.
+        const seen = new Set<string>();
         for (const spec of given) {
           const m = /^([A-Za-z0-9-]{2,35})=(.+)$/.exec(spec);
           if (m === null) throw usageError('BAD_CATALOG_ARG', '--catalog must look like es=./es.json.');
-          catalogs[m[1] as string] = await loadCatalog(ctx, m[2] as string);
+          const locale = m[1] as string;
+          const identity = localeIdentity(locale);
+          if (seen.has(identity)) throw usageError('DUPLICATE_CATALOG', `--catalog names the locale ${locale} more than once.`, 'Give each locale one --catalog file.');
+          seen.add(identity);
+          catalogs[locale] = await loadCatalog(ctx, m[2] as string);
         }
       }
       try {

@@ -11,7 +11,7 @@ Creating a profile makes no network call. Nothing here contacts a third party; `
 | `direct` (default) | web, node | plain fetch; no claims | tested against loopback |
 | `tor-browser` | web | ambient egress. Only local checks (secure context, `crypto.subtle`, storage). No claims. "You are responsible for using Tor Browser; this page cannot verify it." | local checks only |
 | `tor-socks` | node | SOCKS5h to a local Tor, per-purpose credentials | tested against fake proxy; **real Tor UNVERIFIED** |
-| `onion` | web build, node | v3 onion URL validation, then SOCKS5h; `http:` allowed only here | checksum tested on 2 real addresses; **real onion UNVERIFIED** |
+| `onion` | web build, node | v3 onion URL validation, then SOCKS5h; `http:` allowed only here | one shared checksum implementation (`isValidV3OnionHost` in `@ghostpay/chain-adapters`, rend-spec construction), parity-tested; a valid checksum proves well-formedness only; **real onion UNVERIFIED** |
 | `i2p-outproxy` | node | HTTP CONNECT to a local I2P HTTP proxy. Secondary, best-effort, no isolation claimed | fake proxy only; **real i2pd UNVERIFIED** |
 | `nym-socks5` | node | SOCKS5h to local nym-socks5-client. Experimental, no isolation claimed | **real Nym UNVERIFIED** |
 | `nym-mixfetch` | web | wraps an injected `mixFetch`. Experimental | **UNVERIFIED** (no Nym package installed) |
@@ -49,7 +49,7 @@ No HPKE library is added. `OhttpHpke` is an injected interface (KEM/KDF/AEAD, ke
 
 - Real Tor, I2P (i2pd), Nym (SOCKS5 client and mix-fetch), real OHTTP relays/gateways: not reachable; only loopback fakes from `@ghostpay/net-harness`.
 - RFC 1928/1929/9458/9292/9180 text not re-read this run; wire formats are from memory and checked only against the harness and self-made vectors.
-- v3 onion checksum algorithm: confirmed only by two real addresses passing (chance 2^-32), not against the rend-spec text.
+- v3 onion checksum: there is ONE implementation, `isValidV3OnionHost` in `@ghostpay/chain-adapters`, re-exported by this package (Node and browser entry points) and used by `validateRpcUrl`. It follows the Tor rend-spec "Encoding onion addresses" construction (`CHECKSUM = SHA3-256(".onion checksum" | PUBKEY | VERSION)[:2]`, `VERSION = 3`). `src/onion.parity.test.ts` pins it against an independent in-repo encoder (property tests) and against `validateRpcUrl`; two real addresses are fixed vectors. No spec-published test vectors are run. A valid checksum proves the address is well-formed, not that the service is the one you intended or is online, and no onion service was contacted.
 - `AT-NP-1` (browser egress e2e), `AT-NP-8` (bundle scan), `AT-NP-21` (network-namespace egress denial), `NP-B-3` worker plumbing, light-client/PIR/indexer (other packages): not in this package.
 - `tor-browser` self-check facts are supplied by the caller; nothing here touches `window`.
 - Cross-process isolation proof with a real `tor` control port (M1) not done.

@@ -70,7 +70,10 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
   if (typeof encodedPoint !== 'string') fail('INVALID_ANNOUNCEMENT');
   if (encodedPoint.length > 68) fail('INVALID_POINT');
   const ephemeral = parseCompressedPoint(strictHexToBytes(encodedPoint, 'INVALID_ANNOUNCEMENT'));
-  const metadata = strictHexToBytes(a.metadata, 'INVALID_ANNOUNCEMENT');
+  const rawMeta = a.metadata;
+  if (typeof rawMeta !== 'string') fail('INVALID_ANNOUNCEMENT');
+  if (rawMeta.length > 2 + 1024 * 2) fail('INVALID_ANNOUNCEMENT');
+  const metadata = strictHexToBytes(rawMeta, 'INVALID_ANNOUNCEMENT');
   const tag = metadata[0];
   if (tag === undefined) return fail('INVALID_ANNOUNCEMENT');
   return { address, ephemeral, viewTag: tag };

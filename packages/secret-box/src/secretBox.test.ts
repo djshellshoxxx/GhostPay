@@ -317,4 +317,18 @@ describe('assertNoSecretBox containers (L-5)', () => {
     expect(sc(new WeakMap())).toBe('INVALID_INPUT');
     expect(sc({ w: new WeakSet() })).toBe('INVALID_INPUT');
   });
+  it('ignores own Symbol.iterator overrides on Map/Set and bounds primitive entry counts', () => {
+    const mapWithBox = new Map<string, unknown>([['k', fresh()]]);
+    Object.defineProperty(mapWithBox, Symbol.iterator, { value: () => [][Symbol.iterator]() });
+    expect(sc(mapWithBox)).toBe('SECRET_IN_PAYLOAD');
+    const setWithBox = new Set<unknown>([fresh()]);
+    Object.defineProperty(setWithBox, Symbol.iterator, { value: () => [][Symbol.iterator]() });
+    expect(sc(setWithBox)).toBe('SECRET_IN_PAYLOAD');
+    const bigMap = new Map<number, number>();
+    for (let i = 0; i <= 10_000; i++) bigMap.set(i, i);
+    expect(sc(bigMap)).toBe('INVALID_INPUT');
+    const bigSet = new Set<number>();
+    for (let i = 0; i <= 10_000; i++) bigSet.add(i);
+    expect(sc(bigSet)).toBe('INVALID_INPUT');
+  });
 });

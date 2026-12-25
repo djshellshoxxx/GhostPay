@@ -146,6 +146,26 @@ or separately named environment variables. Environment names must match
 terminal line ending; the generic input limit is 1–1024 UTF-8 bytes without NUL,
 and each backup codec additionally enforces its existing strength policy.
 
+Keys, passphrases, RPC endpoints and private scan reports are not read from an
+interactive terminal, because typed text would be echoed and can stay in the
+scrollback. This covers every `--*-stdin` option, `-` as the path of a secret or RPC
+endpoint (`--passphrase-file -`, `--rpc-file -`), `scan inspect --in -` and
+`scan run --resume -`. The command exits 2 with `SECRET_STDIN_TERMINAL` instead of
+reading that value. Pipe or redirect the value from a file or secret manager, or pass
+a private file path; keys, passphrases and endpoints also accept a named environment
+variable.
+
+`invoice inspect --in -`, `invoice verify --in -`, `receipt verify --invoice -` and,
+with `--kind invoice`, `qr encode --in -`, `qr decode --in -` and `qr decode
+--frame-file -` refuse a terminal in the same way, with `INVOICE_STDIN_TERMINAL`: a
+payment link encrypted without a passphrase contains its own decryption key. Other `-`
+inputs, such as the other `qr` kinds, are **not** checked.
+
+Only one input can come from stdin. `invoice inspect`, `invoice verify` and
+`invoice link` with `--in -`, and `receipt verify` with `--invoice -`, exit 2 with
+`STDIN_TWICE` before they read stdin when the passphrase (`--passphrase-stdin` or
+`--passphrase-file -`) is to come from there too.
+
 On POSIX, secret-file readers require an owned, regular, single-link file with no
 group/other permission bits, normally mode `0600`. Symlinks and nonregular files
 are refused. Keep parent directories private and trusted. **On Windows, private
@@ -178,8 +198,8 @@ ghostpay diagnostics rpc --chain 11155111 --online --rpc-env GHOSTPAY_RPC --seco
 | QR payload | 32 KiB, up to 64 multipart frames; bounded input assembly accepts up to 128 scan texts |
 | Safe settings exchange | 4,096 characters and 4,096 UTF-8 bytes; exactly five supported preferences |
 | Deployment manifest / release keys | 16 KiB / at most 16 explicit compressed release public keys |
-| RPC session | 256 total requests, 16 MiB total response text, 60-second session budget, no retries |
-| Individual RPC request | At most 5 seconds and 1 MiB response; remaining session bounds can be smaller |
+| RPC session | 256 total requests, 16 MiB total response text, 60-second session budget, no retries. Over Tor the budget is six times the per-attempt limit (270 seconds by default, never under 60) and [retries](#tor-routing-for-online-commands) apply; a retried request counts once toward the 256 |
+| Individual RPC request | At most 5 seconds (over Tor, 45 seconds per attempt by default) and 1 MiB response; remaining session bounds can be smaller |
 | Scan page | 1–10,000 blocks, at most 50 log queries, 1–256 accepted logs; default 128 |
 | Scan report | Normal text-input size limit; at most 256 observations per report |
 | Bitcoin header snapshot | At most 4,096 headers; independently supplied checkpoint |
@@ -758,7 +778,9 @@ inspection validates schema/idempotency identity only. Refund inspection checks
 off-chain proposal signatures against the **supplied** account policy; it does
 not authenticate the policy, prove original payment, or establish current refund
 authority. `merchant refunds execute` deliberately exits 5 with
-`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture.
+`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture. In a refund
+report, `nonce-consumed` means the account state is already past the proposal's
+nonce, and `nonce-not-reached` means earlier proposals come first.
 
 ```sh
 ghostpay sub schedule --anchor 2028-01-31T00:00:00Z --cadence monthly:1 --count 4 --json
@@ -771,7 +793,9 @@ Schedules are UTC and clamp month-end anchors without drifting. Cadences are
 exact integer arithmetic and shares totaling 10,000 basis points. Neither operation
 debits an account.
 
-A batch CSV uses the header `destination,amount,label`. Review its plan and
+A batch CSV uses the header `destination,amount,label`, and every amount must be
+above zero. A file can hold up to 10,000 rows and 1 MiB; meta-addresses and long
+labels reach the size limit first. Review its plan and
 public preview hash, then repeat **all** options unchanged at confirmation:
 
 ```sh
@@ -842,7 +866,8 @@ explicit `null` values. It contains no timestamp or host path and runs no Git
 process when the CLI is invoked. A revision with `dirty: true` identifies the
 checkout base, not the complete changed source contents. `doctor` performs the
 offline installation checks directly. `i18n check` accepts repeated `--catalog LOCALE=FILE`
-and optional `--base`; with no catalogs it checks the bundled samples. The sandbox
+and optional `--base`; with no catalogs it checks the bundled samples. Naming a locale
+twice, also in another letter case, is refused (`DUPLICATE_CATALOG`, exit 2). The sandbox
 uses deterministic in-memory fake funds, including an injected failed transfer.
 
 ## Existing durable operator entrypoints
@@ -942,9 +967,9 @@ Every command that takes `--online` with `--rpc-file` or `--rpc-env` can send it
 |---|---|
 | `--tor` | Route RPC through Tor. Also enabled by `--tor-proxy`, `--tor-strict` or `GHOSTPAY_TOR_ENABLED=1`. |
 | `--tor-proxy URL` | SOCKS5h proxy, for example `socks5h://127.0.0.1:9050`. `socks5://` is refused because it resolves names locally. |
-| `--tor-strict` | Accepted for compatibility. It changes nothing today: Tor mode always refuses clearnet fallback. |
+| `--tor-strict` | Turns Tor on, like `--tor`. There is no stricter mode: with Tor on, the CLI never falls back to clearnet. |
 | `--tor-isolate MODE` | `per-purpose`, `per-request` or `none` (stream isolation). |
-| `--tor-timeout-ms N` | Per-request timeout, 1000 to 120000. |
+| `--tor-timeout-ms N` | Time limit for each attempt of a request, 1000 to 120000 (default 45000). Connecting through the proxy is also limited by `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS` (default 30000). |
 | `--tor-allow-non-loopback-proxy` | Allow a proxy that is not on loopback. Off by default. |
 
 Environment variables (flags win): `GHOSTPAY_TOR_ENABLED`, `GHOSTPAY_TOR_PROXY`, `GHOSTPAY_TOR_STRICT`, `GHOSTPAY_TOR_ISOLATE`, `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS`, `GHOSTPAY_TOR_REQUEST_TIMEOUT_MS`, `GHOSTPAY_TOR_RETRIES`, `GHOSTPAY_TOR_BASE_DELAY_MS`, `GHOSTPAY_TOR_ALLOW_ONION`, `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY`.
@@ -959,8 +984,14 @@ ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --js
 Behavior and limits:
 
 - A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
+- `diagnostics tor` works differently: it reports a failed check and exits 1, and it never retries. `--tor-timeout-ms` also limits its RPC probe.
 - A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
-- Read-only RPC requests are retried up to twice with backoff. The CLI fixes this count: `GHOSTPAY_TOR_RETRIES` and `GHOSTPAY_TOR_BASE_DELAY_MS` are accepted but do not change CLI retries. Transaction submissions are never retried, and this CLI does not sign or send transactions.
+- `GHOSTPAY_TOR_STRICT=1` is refused (`INVALID_CONFIG`, exit 6) when nothing turns Tor on. Together with a Tor flag or another variable that turns Tor on, it is accepted and does not change routing.
+- A read-only RPC request that fails with a transient error is retried up to `GHOSTPAY_TOR_RETRIES` times (0 to 5, default 3, so 4 attempts), each time on a fresh Tor circuit unless isolation is `none`. Transient means a proxy or circuit failure, a timeout, a failed or dropped connection to the endpoint (TLS errors included), HTTP 429 or HTTP 5xx.
+- The wait before the first retry is at most `GHOSTPAY_TOR_BASE_DELAY_MS` (default 500). That limit doubles for each later retry, up to 5 seconds, or up to the base delay if it is larger.
+- Other failures end the request at once: a redirect, another HTTP 4xx such as 401, a permanent proxy refusal, or a JSON-RPC error inside a normal reply, including a provider's rate-limit error. Run the command again later if a provider limits you.
+- Each attempt has its own time limit, so one stalled circuit does not use up the retries. A request can take that limit times the number of attempts, plus the waits, but the session budget is a hard limit to within about a second: it cuts a running attempt short, and no retry starts once it is used up.
+- Transaction submissions are never retried, and this CLI does not sign or send transactions.
 - Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
 - Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
 

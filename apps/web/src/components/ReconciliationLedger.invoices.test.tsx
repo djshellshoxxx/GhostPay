@@ -266,6 +266,20 @@ describe('receipt archive UI', () => {
     expect(await screen.findByText('No receipts archived.')).toBeTruthy();
   });
 
+  it('renders an archived receipt whose issuedAt is outside the Date range without taking down the ledger (P12F-019)', async () => {
+    // A signer can pick any safe integer for issuedAt; 9e12 s is past the Date limit, so toISOString would throw on render.
+    const hostile = signReceipt({ invoiceDigest: invoice(3).invoiceDigest, chainId: 84532, txHash: `0x${(0x203).toString(16).padStart(64, '0')}`, stealthAddress: ADDRESS, asset: 'native', amountMinorUnits: '2500000', issuedAt: 9_000_000_000_000 }, signingKey);
+    await vault.archiveReceipt(hostile, Date.now());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = await open({ matches: [] });
+    expect(await screen.findByText(hostile.txHash)).toBeTruthy();
+    expect(screen.getByText(/invalid time/)).toBeTruthy();
+    // The rest of the ledger stays usable: the hostile receipt can still be deleted.
+    await user.click(screen.getByRole('button', { name: 'Delete archived receipt' }));
+    await waitFor(() => expect(screen.queryByText(hostile.txHash)).toBeNull());
+    expect(confirm).toHaveBeenCalled();
+  });
+
   it('previews registration and receipt counts in encrypted backups', async () => {
     await vault.registerInvoice(invoice(1, '9'));
     await vault.archiveReceipt(receipt(1), Date.now());

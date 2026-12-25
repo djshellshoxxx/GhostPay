@@ -4,6 +4,7 @@ import { parseMetadata } from '@ghostpay/core-crypto';
 import { decodeAbiParameters, encodeFunctionData, keccak256, parseTransaction, toBytes } from 'viem';
 import { makeLog } from '../src/test/announcements';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
+import { MOCK_HEAD } from './flowMocks';
 import { acknowledgeBackupWaiver, generateKeys, ORIGIN } from './helpers';
 import { reviewSweep } from './sweep-review';
 
@@ -114,9 +115,9 @@ async function installC12Network(context: BrowserContext, page: Page) {
       case 'eth_chainId':
         return reply('0x14a34');
       case 'eth_blockNumber':
-        return reply('0x1f4');
+        return reply(`0x${MOCK_HEAD.toString(16)}`);
       case 'eth_getBlockByNumber': {
-        const n = body.params[0] === 'finalized' ? 500 : Number.parseInt(String(body.params[0]), 16);
+        const n = body.params[0] === 'finalized' ? MOCK_HEAD : Number.parseInt(String(body.params[0]), 16);
         return reply({
           number: `0x${n.toString(16)}`,
           hash: word(n.toString(16)),
