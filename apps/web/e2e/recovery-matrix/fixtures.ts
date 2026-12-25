@@ -25,9 +25,13 @@ export const FINALITY = 100; // Base Sepolia finalityDepth in chain-adapters
 /**
  * Records a known defect that this case runs into and that is fixed in another file's own pull request. The case asserts
  * what still holds; `seen` is what the page shows now, so the runner reports the defect as open or as no longer there.
+ * One that `depends` on timing stays listed as open when a run does not hit it.
+ * With RECOVERY_MATRIX_STRICT=1 a defect that is seen fails its case: that is the failing test for the fix.
  */
-export function openDefect(id: string, what: string, seen: boolean): void {
-  base.info().annotations.push({ type: seen ? 'open-defect' : 'defect-not-seen', description: `${id}: ${what}` });
+export function openDefect(id: string, what: string, seen: boolean, depends?: 'timing'): void {
+  const note = depends === undefined || seen ? '' : ' (depends on timing, not hit in this run)';
+  base.info().annotations.push({ type: seen || note !== '' ? 'open-defect' : 'defect-not-seen', description: `${id}: ${what}${note}` });
+  if (process.env['RECOVERY_MATRIX_STRICT'] === '1') expect.soft(seen, `${id}: ${what}`).toBe(false);
 }
 /** Public anvil default accounts (mnemonic "test test ... junk"). LOCAL ONLY; they hold nothing real. */
 export const ACCOUNTS = {

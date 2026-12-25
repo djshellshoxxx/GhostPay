@@ -579,7 +579,7 @@ test('[T2e] two tabs of one seller hand over their sweeps in the same moment: on
   // press on its own recovery button clears that; the record itself is right either way.
   await expect(sweepError(loser.page)).toHaveText(new RegExp(`${STOPPED.source}|^${RECORD_INVALID.replaceAll('.', '\\.')}$`));
   const calledInvalid = await sweepError(loser.page).innerText() === RECORD_INVALID;
-  openDefect('HD-5', `the tab refused in a simultaneous sweep can call the intact saved sweep record invalid (timing, ${calledInvalid ? 'hit' : 'not hit'} in this run)`, true);
+  openDefect('HD-5', 'the tab refused in a simultaneous sweep can call the intact saved sweep record invalid', calledInvalid, 'timing');
   const reread = sweepView(loser.page).getByRole('button', { name: REREAD });
   if (calledInvalid) await reread.click();
   await expect(reread).toHaveCount(0);

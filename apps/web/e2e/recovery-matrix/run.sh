@@ -16,7 +16,7 @@
 # Needs: Node >= 22, `npm ci --ignore-scripts && npm run build:libs`, Foundry v1.8.5 with solc 0.8.28.
 # Env: RECOVERY_MATRIX_DIR=/abs/dir (outside the repository, new or from an earlier run) keeps the chain state, site and
 #      results there and reuses them while the sources are unchanged; RECOVERY_MATRIX_WORKERS (default 3);
-#      RECOVERY_MATRIX_WEB_PORT (default 4176).
+#      RECOVERY_MATRIX_WEB_PORT (default 4176); RECOVERY_MATRIX_STRICT=1 fails a case that shows a known open defect.
 # Public anvil development keys only: local, world-known, no value.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
