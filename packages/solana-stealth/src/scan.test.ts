@@ -494,7 +494,22 @@ describe('Solana adapter scan over mock RPC', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(await failure).toBe('RPC_ERROR');
       expect(new Set(listings(behind))).toEqual(new Set(['unknown']));
+      // One failed request must not turn into a scan of the whole history.
+      for (const other of [-32005, -32019, -32603]) {
+        const failing = refusing(other);
+        expect(await code(() => seekScan(failing, 450n))).toBe('RPC_ERROR');
+        expect(listings(failing)).toEqual(['unknown']);
+      }
     });
+
+    it.each([[-32601, [undefined]], [-32004, [undefined]], [-32005, []], [-32019, []]])(
+      'after error %i for the block lookup lists from %j', async (rpcCode, expected) => {
+        const { txs } = await fixtureChain();
+        const rpc = withBlocks(txs);
+        Object.assign(rpc.over, { getBlocks: () => { throw new SolanaStealthError('RPC_ERROR', { rpcCode }); } });
+        expect(await code(() => seekScan(rpc, 450n))).toBe(expected.length === 0 ? 'RPC_ERROR' : 'NO_THROW');
+        expect(listings(rpc)).toEqual(expected);
+      });
 
     it('tries the next block when the server lists one that it cannot return', async () => {
       const { txs } = await fixtureChain();

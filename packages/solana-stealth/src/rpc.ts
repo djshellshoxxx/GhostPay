@@ -260,6 +260,22 @@ export function isServerBehind(e: unknown): boolean {
   return e instanceof SolanaStealthError && e.rpcCode === MIN_CONTEXT_SLOT_NOT_REACHED;
 }
 
+/** Server error number for a transaction signature that it does not know. */
+const TRANSACTION_NOT_FOUND = -32020;
+
+/** Whether the server does not know the signature that a request starts from. */
+export function isUnknownSignature(e: unknown): boolean {
+  return e instanceof SolanaStealthError && e.rpcCode === TRANSACTION_NOT_FOUND;
+}
+
+/** Server error numbers for a node that is unhealthy and for long-term storage that cannot be reached. */
+const TEMPORARY_ERRORS: readonly (number | undefined)[] = [-32005, -32019];
+
+/** Whether the same request can succeed a little later on the same server. */
+export function isTemporaryRefusal(e: unknown): boolean {
+  return e instanceof SolanaStealthError && TEMPORARY_ERRORS.includes(e.rpcCode);
+}
+
 const U64_MAX = (1n << 64n) - 1n;
 
 /** @internal number|bigint -> bigint, non-negative integer only. */

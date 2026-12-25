@@ -3,8 +3,10 @@ import {
   getFirstAvailableBlock,
   getSlot,
   isServerBehind,
+  readAnnouncements,
   scanAnnouncements,
   zeroize,
+  type AnnouncementRecord,
   type SecretScalar,
   type SolanaRpc,
   SolanaStealthError,
@@ -115,7 +117,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   // A server that is behind cannot list the newest of the slots that are left: do not count those as checked.
   if (previous?.stopped !== undefined && head < previous.stopped.slot)
     throw new SolViewError({ key: 'sol.continue.behind', values: { head: String(head), slot: String(previous.stopped.slot) } });
-  // The rest of the list is read again from the stopped slot, and with it the transactions that were not returned there.
+  // The list is read again from the stopped slot down. Transactions above it that were not returned are asked for one by one.
   const unread = new Map([...(previous?.unread ?? [])].filter(([, slot]) => slot > (lastSlot ?? head)));
   const seek = lastSlot !== undefined && lastSlot < head;
   const start = seek ? lastSlot : head;
@@ -129,7 +131,7 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   });
   if (start < fromSlot) return result({});
   let reached: bigint | undefined;
-  const records = fetchAnnouncements(rpc, {
+  const listed = fetchAnnouncements(rpc, {
     fromSlot,
     toSlot: start,
     seek,
@@ -142,8 +144,18 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
     onUnread: (tx) => { unread.set(tx.signature, tx.slot); },
     ...(signal === undefined ? {} : { signal }),
   });
+  async function* records(): AsyncGenerator<AnnouncementRecord> {
+    for (const [signature, slot] of [...unread]) {
+      const again = await readAnnouncements(rpc, { signature, slot }, signal);
+      if (again === null) continue;
+      yield* again;
+      // Only now: when the scan stops before the balance is known, the next one asks again.
+      unread.delete(signature);
+    }
+    yield* listed;
+  }
   try {
-    for await (const d of scanAnnouncements(records, wallet.keys.viewSecret, wallet.keys.spendPublicKey, signal)) {
+    for await (const d of scanAnnouncements(records(), wallet.keys.viewSecret, wallet.keys.spendPublicKey, signal)) {
       let retained = false;
       try {
         p.onFound?.(d.slot);

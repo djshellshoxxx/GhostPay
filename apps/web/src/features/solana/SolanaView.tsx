@@ -68,6 +68,7 @@ export function SolanaView(): ReactNode {
   const invalidate = (): void => {
     op.current++;
     abort.current?.abort();
+    if (scanning) setScanNote(undefined); // a scan that is given up has no result to go with its note
     setScanning(false);
     setBusy(false);
   };
@@ -182,7 +183,9 @@ export function SolanaView(): ReactNode {
         scanRef.current = res;
         setScan(res);
         if (res.stopped === undefined) {
-          setScanNote({ key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
+          // When the server has nothing as old as the newest slot asked for, only its notice is true.
+          const nothingListed = (res.historyFrom ?? res.listEnd ?? 0n) > res.toSlot;
+          setScanNote(nothingListed ? undefined : { key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
         } else {
           setScanNote(undefined);
           // The page limit is no failure: the notice about the slots that are left says how to go on.

@@ -10,12 +10,14 @@ import {
   getSlot,
   getTransaction,
   isServerBehind,
+  isTemporaryRefusal,
+  isUnknownSignature,
   pause,
   type RpcTransaction,
   type SignatureInfo,
   type SolanaRpc,
 } from './rpc.js';
-import type { SecretScalar } from './secret.js';
+import { zeroize, type SecretScalar } from './secret.js';
 import { checkAnnouncement } from './stealth.js';
 
 /** An announcement found in a confirmed, successful transaction. */
@@ -46,7 +48,10 @@ export interface FetchAnnouncementsOptions {
   readonly signal?: AbortSignal;
   /** Called after each page of signatures has been checked. */
   readonly onPage?: (progress: ScanProgress) => void;
-  /** Called for a listed transaction that can hold an announcement and that the server does not return. It is skipped. */
+  /**
+   * Called for a listed transaction that can hold an announcement and that the server does not return. It is skipped;
+   * {@link readAnnouncements} can ask for it again.
+   */
   readonly onUnread?: (tx: { readonly signature: string; readonly slot: bigint }) => void;
 }
 
@@ -95,7 +100,7 @@ async function unlessRefused<T>(answer: Promise<T>): Promise<T | undefined> {
   try {
     return await answer;
   } catch (e) {
-    if (!(e instanceof SolanaStealthError)) throw e;
+    if (!(e instanceof SolanaStealthError) || isTemporaryRefusal(e)) throw e;
     const status = e.httpStatus ?? 0;
     // Some providers refuse a method with an HTTP status. 408 and 429 are about this moment, not about the method.
     const refusedStatus = status >= 400 && status < 500 && status !== 408 && status !== 429;
@@ -158,6 +163,32 @@ export function memosOf(tx: RpcTransaction): string[] {
 }
 
 /**
+ * The well-formed GhostPay announcements of one listed transaction, none when it failed. `null`: the server does not
+ * return the transaction.
+ */
+export async function readAnnouncements(
+  rpc: SolanaRpc,
+  listed: { readonly signature: string; readonly slot: bigint },
+  signal?: AbortSignal,
+): Promise<AnnouncementRecord[] | null> {
+  const { signature, slot } = listed;
+  const tx = await getTransaction(rpc, signature, 'finalized', signal);
+  if (tx === null) return null;
+  if (tx.failed) return [];
+  if (tx.slot !== slot) fail('INVALID_RESPONSE');
+  const records: AnnouncementRecord[] = [];
+  for (const memo of memosOf(tx)) {
+    try {
+      const announcement = parseAnnouncementMemo(memo);
+      if (announcement !== null) records.push({ signature, slot, announcement, tx });
+    } catch (e) {
+      if (!(e instanceof SolanaStealthError)) throw e;
+    }
+  }
+  return records;
+}
+
+/**
  * Pages `getSignaturesForAddress(indexAddress)` from the head back to `fromSlot` and yields every
  * well-formed GhostPay announcement in successful transactions, newest first.
  *
@@ -194,8 +225,9 @@ export async function* fetchAnnouncements(
       const at = before === undefined ? {} : { before };
       sigs = await listPage(rpc, indexAddress, { limit, minContextSlot: toSlot, ...at }, signal);
     } catch (e) {
-      // Public servers answer a signature that they do not know with an error (-32020), others with an empty list.
-      if (!sought || !(e instanceof SolanaStealthError) || e.code !== 'RPC_ERROR' || isServerBehind(e)) throw e;
+      // Public servers answer a signature that they do not know with an error, others with an empty list. Any other error
+      // ends the scan: paging down from the head because of one failed request could take very long.
+      if (!sought || !isUnknownSignature(e)) throw e;
       sigs = [];
     }
     if (sought && sigs.length === 0) {
@@ -215,20 +247,9 @@ export async function* fetchAnnouncements(
       }
       if (s.failed) continue;
       if (!mayAnnounce(s.memo, pageListsMemos)) continue;
-      const tx = await getTransaction(rpc, s.signature, 'finalized', signal);
-      if (tx === null) opts.onUnread?.({ signature: s.signature, slot: s.slot });
-      if (tx === null || tx.failed) continue;
-      if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
-      for (const memo of memosOf(tx)) {
-        let announcement: Announcement | null;
-        try {
-          announcement = parseAnnouncementMemo(memo);
-        } catch (e) {
-          if (e instanceof SolanaStealthError) continue;
-          throw e;
-        }
-        if (announcement !== null) yield { signature: s.signature, slot: s.slot, announcement, tx };
-      }
+      const records = await readAnnouncements(rpc, s, signal);
+      if (records === null) opts.onUnread?.({ signature: s.signature, slot: s.slot });
+      else yield* records;
     }
     const oldest = sigs[sigs.length - 1];
     if (oldest !== undefined) onPage?.({ pages: page + 1, oldestSlot: oldest.slot });
@@ -307,10 +328,13 @@ export async function* scanAnnouncements(
     const m = checkAnnouncement(viewSecret, spendPublicKey, ephemeralPublicKey, viewTag);
     if (m === null) continue;
     const key = `${rec.signature}:${m.stealthAddress}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     const credits = creditsFor(rec.tx, m.stealthAddress);
-    if (credits.lamports === 0n && credits.tokens.length === 0) continue;
+    if (seen.has(key) || (credits.lamports === 0n && credits.tokens.length === 0)) {
+      // The caller never sees this match, so its secret is wiped here.
+      zeroize(m.tweak);
+      continue;
+    }
+    seen.add(key);
     yield {
       family: 'solana',
       signature: rec.signature,

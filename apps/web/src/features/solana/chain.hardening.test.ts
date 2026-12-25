@@ -261,6 +261,40 @@ describe('Solana scan of older slots and interrupted scans', () => {
     wipeFound(all.found);
   });
 
+  it('asks another server for a transaction above the stopped slot until its payment is known', async () => {
+    const lost = { signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[9] gpst1:abc' };
+    let server = 'A';
+    let balances = 0;
+    const { rpc, wallet, chain } = twoPages({
+      // The payment is on the first page, above the slot where the scan stops.
+      getSignaturesForAddress: (params) => {
+        if (server === 'A' && (params[1] as { before?: string }).before !== undefined) refuse();
+        return [lost, ...Array.from({ length: server === 'A' ? FILLER - 1 : 1 }, (_, i) => ({ signature: `old${i}`, slot: 400, err: null, memo: '[2] hi' }))];
+      },
+      getBalance: () => { if (++balances === 1) refuse(); return { value: 2_000_000 }; },
+    });
+    const asked: string[] = [];
+    const servers: SolanaRpc = {
+      request: (method, params, signal) => {
+        if (method === 'getTransaction') asked.push(`${server} ${String(params[0])}`);
+        return method === 'getTransaction' && server === 'A' ? Promise.resolve(null) : rpc.request(method, params, signal);
+      },
+    };
+    const part = await scanForPayments({ rpc: servers, wallet, fromSlot: 0n });
+    expect(part.stopped?.slot).toBe(400n);
+    expect([...part.unread]).toEqual([[SIG, BigInt(FUNDED_SLOT)]]);
+    server = 'B';
+    // The balance request fails, so the payment is not known yet and the earlier result still names it.
+    await expect(scanForPayments({ rpc: servers, wallet, fromSlot: 0n, previous: part })).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
+    expect(part.unread.size).toBe(1);
+    const all = await scanForPayments({ rpc: servers, wallet, fromSlot: 0n, previous: part });
+    expect(all.stopped).toBeUndefined();
+    expect(all.unread.size).toBe(0);
+    expect(all.found.map((f) => f.stealthAddress)).toEqual([chain.payment.stealthAddress]);
+    expect(asked.slice(0, 3)).toEqual([`A ${SIG}`, `B ${SIG}`, `B ${SIG}`]);
+    wipeFound(all.found);
+  });
+
   it('says that the server is behind instead of finishing without the newest payments', async () => {
     vi.useFakeTimers();
     try {

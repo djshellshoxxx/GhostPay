@@ -265,10 +265,35 @@ describe('SolanaView', () => {
     await user.click(screen.getByRole('button', { name: 'Scan' }));
     expect(await screen.findByText(/did not return 1 listed transaction/)).toBeTruthy();
     expect(screen.getByText(new RegExp(`listed nothing before slot ${FUNDED_SLOT} and did not say`))).toBeTruthy();
+    // Nothing at or before the last slot was listed, so nothing is called scanned.
+    await user.type(screen.getByLabelText(/Last slot/), '30');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(new RegExp(`listed nothing before slot ${FUNDED_SLOT} and did not say`))).toBeTruthy();
+    expect(screen.queryByText(/Scanned finalized slots/)).toBeNull();
     complete = true;
+    await user.clear(screen.getByLabelText(/Last slot/));
     await user.click(screen.getByRole('button', { name: 'Scan' }));
     await screen.findByText(/1 funded payment/);
+    expect(screen.getByText('Scanned finalized slots 20 to 600.')).toBeTruthy();
     expect(screen.queryByText(/did not return|did not say/)).toBeNull();
+  });
+
+  it('drops the note about a found payment when the scan is given up', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { method } = JSON.parse(init.body as string) as { method: string };
+        return method === 'getBalance' ? new Promise<Response>(() => undefined) : inner(url, init);
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(`Found a payment in slot ${FUNDED_SLOT}`);
+    await user.type(screen.getByLabelText(/RPC server URL/), '/');
+    expect(screen.queryByText(/Found a payment/)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Scan' }).disabled).toBe(false);
   });
 
   it('checks the last slot before it scans', async () => {
