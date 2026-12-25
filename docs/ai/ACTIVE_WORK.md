@@ -184,6 +184,11 @@ Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` 
 Worker: Antigravity. Branch `fix/antigravity-btc-strict-receive-amount`. Base: `origin/main` `35071c230`. Donor: unmerged slice of conflicting PR #846 (`59a297d42`).
 Owned paths: `apps/web/src/features/btc/{BtcView.tsx,requestAmount.ts,requestAmount.test.ts,BtcView.amount.test.ts,sweep.test.ts}`, additive `btc.request.amountInvalid` key in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, this claim.
 Acceptance: invalid/malformed/zero/negative/sub-satoshi/overflowing BTC receive amounts suppress the payment URI and render an explicit error notice instead of silently falling back to an amountless link; unit + 4,000-case fuzz + UI + 3-network P2A sweep refusal tests and i18n checks pass; zero new deps.
+## SecretBox native multi-browser qualification, fuzz, stress, and mutation controls (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-secretbox-browser-qual`. Base: `origin/main` `35071c230`. Donor: conflicting PR #939 (`d8d64911a`).
+Owned paths: `packages/secret-box/{browser/**,scripts/mutation-controls.mjs,src/cycles.stress.test.ts,src/lifecycle.fuzz.test.ts,playwright.config.ts,package.json,tsconfig.json,.gitignore,README.md,DEVIATIONS.md}`, `.github/workflows/secret-box-browser.yml`, `docs/handoffs/GP-SECRETBOX-BROWSER/**`, 1-line `packages/secret-box` entries in `package-lock.json` and `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md`, this claim. Preserves all newer `origin/main` hardening in `packages/secret-box/src/{secretBox,scope,c03.secretBox.test}.ts` untouched.
+Acceptance: native Chromium/Firefox/WebKit Playwright workflow, Node fuzz/stress suites, upgraded hard zero-unhandled-rejection guard for `withScope(Promise.reject)` (fixed by #914 on `main`), pinned action SHAs, third-party register check, and all CI checks pass.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 

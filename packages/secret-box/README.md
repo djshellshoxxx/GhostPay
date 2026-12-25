@@ -16,4 +16,4 @@ npm run typecheck && npm run lint && npm test   # from this directory
 ## Status and deviations
 
 Imported by `apps/web` (`session.ts`); no external audit.
-Differences from the spec and open items: [`DEVIATIONS.md`](./DEVIATIONS.md). Scripts (`package.json`): `build`, `typecheck`, `test` (`vitest run --coverage`), `lint`.
+Differences from the spec and open items: [`DEVIATIONS.md`](./DEVIATIONS.md). Scripts (`package.json`): `build`, `typecheck`, `test` (`vitest run --coverage`), `lint`, `test:browser` (build, then native Chromium/Firefox/WebKit via Playwright; needs `npx playwright install chromium firefox webkit`). Seeded fuzz and stress run inside `npm test` (`SECRETBOX_FUZZ_SEED` overrides the seed). `scripts/mutation-controls.mjs` runs deliberate-breakage checks in a throwaway copy.
