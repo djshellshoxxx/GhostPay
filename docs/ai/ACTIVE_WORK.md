@@ -9,7 +9,7 @@ Acceptance: slots that were not checked are always named; a continued scan reche
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-devnet`. Base: `origin/main` `7c72d5dab`.
 Scope: the Solana (test) scan stopped with HTTP 429 after about 11 downloads on public devnet, and any version 1 transaction stopped it too. It now downloads only transactions whose listed memo can be a GhostPay announcement, waits and repeats a read after HTTP 429, accepts version 1 transactions, shows how far it has come and reads up to 700 pages.
-Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/{rpc,scan}.ts`, `SolanaView.tsx` and tests, `sol.slot.hint`, `sol.error.unsupported` and `sol.progress` in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, this claim.
+Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/{rpc,scan}.ts`, `SolanaView.tsx` and tests, `sol.slot.hint`, `sol.error.unsupported` and `sol.progress` in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
 Acceptance: the same payments are found with and without listed memos; a server that lists no memos never hides a payment; a send is never repeated.
 
 ## TRON scan reaches older payments; Solana token-only payments are not called swept (2026-12-24)
