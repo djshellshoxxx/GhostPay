@@ -1,12 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createKeystoreApi } from '@ghostpay/ux-vault/portable';
 import { signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { allOutput, makeIo, stdoutJson } from './fixtures.testutil.js';
 import { run } from './run.js';
-
-// These tests run the real scrypt profile several times (encrypt, verify and test-side decrypt). Hosted Windows runners
-// are several times slower than Linux at it and a test then exceeds the suite's 60 s default; no assertion depends on it.
-vi.setConfig({ testTimeout: 180_000 });
 
 const passphrase = 'birch-velvet-otter-copper-archer-quartz';
 const args = ['backup', 'generate', '--passphrase-env', 'TEST_PASSPHRASE', '--out', 'seller.json', '--json'];
