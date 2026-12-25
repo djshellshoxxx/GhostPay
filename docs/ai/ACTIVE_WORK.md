@@ -65,8 +65,8 @@ Acceptance: a helper reports persistent, notPersistent, lowHeadroom or unsupport
 ## Command palette cleanup (2026-12-25)
 
 Worker: Codex Session B. Branch `cleanup/efficiency-palette`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
-Owned paths: packages/ux-core/src/palette{,.test}.ts and this entry.
-Acceptance: Consolidate built-in navigation definitions and simplify ranking without changing ordering, shortcuts, highlights, registration or exported API. Package checks and regression evidence. Session A owns integration.
+Owned paths: packages/ux-core/src/palette{,-registry,.test}.ts and this entry.
+Acceptance: Separate command registration from palette interaction, consolidate built-in navigation definitions and simplify ranking without changing ordering, shortcuts, highlights, registration or exported API. Package checks and regression evidence. Session A owns integration.
 
 # BL-04 frozen byte-level vectors for the reconciliation vault envelope (2026-12-16)
 
