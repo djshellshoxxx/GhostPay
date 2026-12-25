@@ -7880,3 +7880,7 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+## Session C • Individual payment history
+
+Worker Codex C, branch `feature/complete-payment-activity`, base #1152 `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd`, main `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Depends on #1137. Own new apps/web/src/components/LocalActivity{,.test}.tsx. Shared integration limited to opt-in mounts beside record count in ReconciliationLedger and inside OwnedAttempts in WalletAttempts, separate from #1155 late payment decisions and Tor backup/handoff. Acceptance requires showing only unlocked seller history or connected account and chain attempts, clearing on lock or switch, no new data collection, storage, network calls, export, aggregates or fabricated finality.
