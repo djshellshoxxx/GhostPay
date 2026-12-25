@@ -1,3 +1,4 @@
+import { LocalActivity } from './LocalActivity';
 import { findChain, tokensForChain } from '@ghostpay/chain-adapters';
 import { createInvoicePaymentSummarizer, sha256Hex } from '@ghostpay/ux-vault/portable';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -592,6 +593,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
             )}
           </Field>
           <p className="hint">{t('ledger.recordCount', { count: records.length })}</p>
+          {props.sellerKeyId !== undefined && !readOnly && error === undefined && (
+            <LocalActivity sellerKeyId={props.sellerKeyId} chainId={props.chainId} records={records} />
+          )}
           {props.scanMatchesCurrentScope &&
             props.sellerKeyId !== undefined &&
             props.matches
