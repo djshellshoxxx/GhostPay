@@ -62,6 +62,12 @@ Acceptance: when the stored envelope cannot be decrypted or fails validation, th
 Worker: Claude Code, lane `bl05`. Branch `nodata/determined-curie-bc4agx-bl05-storage-health`. Base `main` `d428dffc57472149bf64bfced016965a972e3b7a`.
 Owned paths: new `apps/web/src/lib/storageHealth.ts` and `storageHealth.test.ts`; `apps/web/src/components/BackupPanel.tsx` and `BackupPanel.test.tsx`. Additive only, one `backup.storage.*` key namespace: the four locale catalogs `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts` and `securityKeys.test.ts`; one short paragraph in `docs/user/session-security.md`. Not touched: `browserChecks.ts`, `idbStore.ts`.
 Acceptance: a helper reports persistent, notPersistent, lowHeadroom or unsupported from `navigator.storage.persisted()` and `estimate()`, never throws and degrades silently (Tor Browser, private windows, hostile or hanging answers). `persist()` runs only from an explicit button in the backup panel, never on load. The panel says the browser may still evict data and that this is not a backup. Local commits only; browser APIs checked against MDN.
+## Command palette cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-palette`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: packages/ux-core/src/palette{,.test}.ts and this entry.
+Acceptance: Consolidate built-in navigation definitions and simplify ranking without changing ordering, shortcuts, highlights, registration or exported API. Package checks and regression evidence. Session A owns integration.
+
 # BL-04 frozen byte-level vectors for the reconciliation vault envelope (2026-12-16)
 
 Worker: Claude Code lane `bl04`. Branch `nodata/determined-curie-bc4agx-bl04-reconciliation-vault-vectors`; base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
