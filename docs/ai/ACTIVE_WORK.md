@@ -32,7 +32,7 @@ Acceptance: a posted record in a block the light client rejects fails with `HEAD
 
 Worker: Codex Session B. Branch `cleanup/efficiency-checks`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
 Owned paths: scripts/agent/{affected,affected.test,workspaces,workspaces.test,package-map}.mjs, .claude/skills/ghostpay-affected-checks/SKILL.md and this entry.
-Also own the build instructions in docs/developer/{README,local-setup,testing,api/README,api/btc-silent-payments}.md.
+Also own the build instructions in docs/developer/{README,extending,local-setup,testing,api/README,api/btc-silent-payments}.md.
 Acceptance: Reliable pinned change lists, faster opt-in checks, equivalent dependency ordering and full default coverage. Match setup guidance to the actual build scopes. No CI changes. Session A owns integration.
 
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
