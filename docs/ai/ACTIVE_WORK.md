@@ -1,3 +1,9 @@
+## Audit PoC static server: path-component containment, realpath symlink guard, and malformed-URL handling (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-poc-static-server-traversal`. Base: `origin/main` `35071c230`. Donor: conflicting PR #935 (`226`/SonarCloud S2083 & S6549).
+Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this claim.
+Acceptance: `node --test docs/audits/poc/static-server.test.mjs` fails on unfixed `origin/main` (escaping symlinks return 200, malformed URLs/percent-encoding/fs errors crash) and passes 10/10 after fix; zero new deps; zero overlap with open PRs.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
