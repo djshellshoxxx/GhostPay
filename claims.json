@@ -688,7 +688,9 @@
         "apps/web/src/features/solana/SolanaView.tsx",
         "apps/web/src/features/solana tests",
         "apps/web/locales/{en,es,ja,ar}.json (tron.* and sol.* keys only)",
-        "apps/web/src/i18n/{sourceCatalog,securityKeys}.ts (tron.* and sol.* keys only)"
+        "apps/web/src/i18n/{sourceCatalog,securityKeys}.ts (tron.* and sol.* keys only)",
+        "docs/user/tron-payments.md (scan step and limits only; released by C6 on 2026-12-25)",
+        "docs/user/solana-payments.md (scan step and limits only; released by C6 on 2026-12-25)"
       ],
       "scope": "Full build profile only, not in the beta. TRON: a scan covers at most 1000 blocks from the chosen first block and offers the next range, instead of refusing. Solana: port of the token-only notice from orphan branch fix/solana-token-only-notice-20261203. docs/user stays with C6.",
       "dependencies": "none",
@@ -724,7 +726,8 @@
         "apps/web/src/features/solana/{scan,rpc}.ts, SolanaView.tsx and tests",
         "apps/web/locales/{en,es,ja,ar}.json (sol.* keys only)",
         "apps/web/src/i18n/{sourceCatalog,securityKeys}.ts (sol.* keys only)",
-        "docs/threat-model/PRIVACY_THREAT_MODEL.md (the one Solana scan sentence)"
+        "docs/threat-model/PRIVACY_THREAT_MODEL.md (the one Solana scan sentence)",
+        "docs/user/solana-payments.md (scan step and limits only; released by C6 on 2026-12-25)"
       ],
       "scope": "Measured on public devnet: 1000 memo transactions span 6 minutes, the scan downloads each one, and the server allows 10 getTransaction calls per 10 s, so a scan fails after 11 downloads. Use the memo text the server already lists to download only transactions with a GhostPay memo, and wait and retry on HTTP 429.",
       "dependencies": "none; touches files of #1121 (same worker), merges checked",
@@ -743,7 +746,8 @@
         "packages/solana-stealth/README.md [stacked on #1121 and #1124, same worker]",
         "apps/web/src/features/solana/{scan,rpc}.ts, SolanaView.tsx and tests [stacked on #1121 and #1124, same worker]",
         "apps/web/locales/{en,es,ja,ar}.json (sol.* keys only) [stacked on #1121 and #1124, same worker]",
-        "apps/web/src/i18n/securityKeys.ts (sol.* keys only) [stacked on #1121 and #1124, same worker]"
+        "apps/web/src/i18n/securityKeys.ts (sol.* keys only) [stacked on #1121 and #1124, same worker]",
+        "docs/user/solana-payments.md (scan step and limits only; released by C6 on 2026-12-25) [stacked on #1121 and #1124, same worker]"
       ],
       "scope": "Every scan starts at the newest slot, so payments older than about 3 days on public devnet cannot be reached, and an interrupted scan drops what it found. Add an optional last slot (one getBlock call gives the start signature; tested 33 days back), keep found payments after an interruption, say which slots were not checked, and offer to continue.",
       "dependencies": "#1121, #1124",
