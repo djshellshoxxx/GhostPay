@@ -88,7 +88,9 @@ function canonicalizeRpcUrl(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === '') return '';
   try {
-    return new URL(trimmed).href;
+    const parsed = new URL(trimmed);
+    parsed.hash = '';
+    return parsed.href;
   } catch {
     return trimmed;
   }
@@ -192,7 +194,7 @@ export function retainSessionOnlyFor(saved: Settings): void {
     const [slot, chainId] = key.split(':') as [RpcSlot, string];
     const current = (slot === 'primary' ? saved.rpcUrls : saved.rpcUrlsSecondary)[chainId];
     let same: boolean;
-    try { same = current !== undefined && current !== '' && checkRpcUrl(current) === url; } catch { same = false; }
+    try { same = current !== undefined && current !== '' && sameRpcUrl(checkRpcUrl(current), url); } catch { same = false; }
     if (!same) sessionOnly.delete(key);
   }
 }

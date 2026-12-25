@@ -73,12 +73,9 @@ describe('registryEns lazy loading', () => {
     await expect(resolveRegistryRegistrant(rpc, 'alice.eth')).rejects.toThrow(/RPC_FAILURE/);
     expect(rpc.request).not.toHaveBeenCalled();
 
-    // Clearing the rejected promise lets a later lookup succeed once the chunk loads
+    // Clearing the rejected promise lets a later lookup succeed on the same module instance once the chunk loads
     shouldFail = false;
-    vi.resetModules();
-    vi.doUnmock('viem/ens');
-    const fresh = await import('./registryEns.js');
-    await expect(fresh.resolveRegistryRegistrant(rpc, 'alice.eth')).resolves.toEqual({
+    await expect(resolveRegistryRegistrant(rpc, 'alice.eth')).resolves.toEqual({
       registrant: WHO,
       name: 'alice.eth',
     });

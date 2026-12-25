@@ -34,6 +34,8 @@ describe('sameRpcUrl & C5-NET-1 RPC independence guard', () => {
     expect(sameRpcUrl('https://rpc.test/v1', 'https://rpc.test/v1/')).toBe(false);
     expect(sameRpcUrl('https://rpc.test/?a=1', 'https://rpc.test/?a=2')).toBe(false);
     expect(sameRpcUrl('https://rpc.test', 'https://rpc.test/?a=1')).toBe(false);
+    expect(sameRpcUrl('https://rpc.test#a', 'https://rpc.test#b')).toBe(true);
+    expect(sameRpcUrl('https://rpc.test/', 'https://rpc.test#frag')).toBe(true);
     expect(sameRpcUrl('https://rpc.test:8443', 'https://rpc.test:443')).toBe(false);
     expect(sameRpcUrl('https://rpc-a.test', 'https://rpc-b.test')).toBe(false);
     expect(sameRpcUrl('http://rpc.test', 'https://rpc.test')).toBe(false);

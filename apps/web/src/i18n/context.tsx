@@ -70,7 +70,7 @@ function resolvesToEnglishFallback(
   layers: readonly CatalogLayer[],
   securityLayers: readonly CatalogLayer[],
 ): boolean {
-  if (effective === SOURCE_LOCALE || effective === 'en-XA' || effective === 'en-XB') return false;
+  if (effective === SOURCE_LOCALE || effective.startsWith('en-')) return false;
   const candidates = NEUTRAL_KEYS.has(key) ? layers : securityLayers;
   for (const layer of candidates) {
     const src = layer.messages[key];
