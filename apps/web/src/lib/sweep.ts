@@ -627,7 +627,10 @@ async function estimateGas(rpc: Rpc, call: { readonly from: Address; readonly to
   return parseQuantity(raw);
 }
 
-/** The owner nonce to sign with: the pending count, or for a same-nonce re-sign exactly the locked nonce while unused. */
+/**
+ * The owner nonce to sign with: the next one while no transaction from the owner is pending, or for a same-nonce re-sign
+ * exactly the locked nonce while unused.
+ */
 async function sweepNonce(i: DirectSweepInput): Promise<number> {
   const owner = i.target.owner;
   if (i.replaceNonce === undefined) {
@@ -635,6 +638,12 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
     if (pending > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_OUT_OF_RANGE' } });
     }
+    // Only this one-time key can have sent a transaction that is still pending, so another browser (or this one, before
+    // its record was lost) already swept. A second sweep of the same funds behind it must not be signed.
+    const mined = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
+    if (pending > mined) throw new UserFacingError({ key: 'error.sweepState.pending' });
+    // The reverse is an inconsistent RPC. The sweep lock would keep a nonce that can never be mined.
+    if (pending < mined) throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_BEHIND' } });
     return Number(pending);
   }
   if (!Number.isSafeInteger(i.replaceNonce) || i.replaceNonce < 0) throw new UserFacingError({ key: 'error.sweep.invalidNonceForAReplacementTransaction' });
