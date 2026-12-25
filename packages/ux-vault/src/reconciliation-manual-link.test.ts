@@ -210,3 +210,25 @@ describe('REC-P1-04: an expired invoice paid more than once after its expiry', (
     await expect(vault.confirmProposal(first, expired.invoiceDigest, { current, acceptLate: true })).rejects.toThrow(/SingleExact/);
   });
 });
+
+describe('REC-P1-07: a saved payment without a registered invoice whose block was replaced', () => {
+  const paid = payment(90, 3_000);
+  const height = BigInt(paid.blockNumber);
+  const rescan = (hash: string) => ({ from: height, through: height + 99n, canonicalHash: () => Promise.resolve(hash) });
+
+  it('is invalidated by a rescan that no longer finds it, not left as verified', async () => {
+    const vault = await unlocked();
+    await vault.save(paid);
+    await vault.observeInvoicePayments([], undefined, rescan(`0x${'b'.repeat(64)}`));
+    expect(await vault.read()).toMatchObject([{ id: paid.id, evidenceStatus: 'invalidated-after-reorg' }]);
+    await expect(vault.save(paid)).rejects.toThrow(/InvalidatedByAReorg/);
+  });
+
+  it('is left alone while its block is unchanged or cannot be read', async () => {
+    const vault = await unlocked();
+    await vault.save(paid);
+    await vault.observeInvoicePayments([], undefined, rescan(paid.blockHash));
+    await vault.observeInvoicePayments([], undefined, { ...rescan(''), canonicalHash: () => Promise.reject(new Error('offline')) });
+    expect(await vault.read()).toMatchObject([{ id: paid.id, evidenceStatus: 'verified-at-scan' }]);
+  });
+});

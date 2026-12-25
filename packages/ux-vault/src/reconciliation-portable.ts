@@ -1124,8 +1124,7 @@ class ReconciliationVault {
       for (const record of document.records) {
         const block = BigInt(record.blockNumber);
         if (block >= page.from && block <= page.through && record.evidenceStatus !== 'invalidated-after-reorg' &&
-          record.provenance === 'live-scan' && !observations.has(record.id) &&
-          (record.invoiceDigest !== undefined || document.invoices.some((invoice) => candidate(invoice, record)))) {
+          record.provenance === 'live-scan' && !observations.has(record.id)) {
           missing.set(record.id, record);
         }
       }
@@ -1162,6 +1161,8 @@ class ReconciliationVault {
         if (page?.deep === false && !record.viewTagMatched && record.evidenceStatus === 'verified-at-scan' &&
             hash === record.blockHash) continue;
         const replaced = hash !== undefined && hash !== record.blockHash;
+        // A saved payment that no invoice claims is never replayed (see `replayable`), so only a replaced block changes it.
+        if (!replaced && record.invoiceDigest === undefined && !document.invoices.some((invoice) => candidate(invoice, record))) continue;
         const evidenceStatus = replaced ? 'invalidated-after-reorg' : 'unverified-at-scan';
         if (replaced) tombstones.add(record.id);
         if (record.evidenceStatus !== evidenceStatus) {
