@@ -1,3 +1,9 @@
+## BTC receive request: strict amount parsing and P2A sweep test (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-btc-strict-receive-amount`. Base: `origin/main` `35071c230`. Donor: unmerged slice of conflicting PR #846 (`59a297d42`).
+Owned paths: `apps/web/src/features/btc/{BtcView.tsx,requestAmount.ts,requestAmount.test.ts,BtcView.amount.test.ts,sweep.test.ts}`, additive `btc.request.amountInvalid` key in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, this claim.
+Acceptance: invalid/malformed/zero/negative/sub-satoshi/overflowing BTC receive amounts suppress the payment URI and render an explicit error notice instead of silently falling back to an amountless link; unit + 4,000-case fuzz + UI + 3-network P2A sweep refusal tests and i18n checks pass; zero new deps.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
