@@ -427,9 +427,16 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
       hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
       onMethod: (method, params) => {
         const blockTag = params[0];
-        if (method === 'eth_getBlockByNumber' && typeof blockTag === 'string' && /^0x[0-9a-fA-F]+$/.test(blockTag) && BigInt(blockTag) === rollbackHeight) {
-          secondaryBlockReads += 1;
-          if (secondaryBlockReads >= 2) secondarySwitched = true;
+        if (method === 'eth_getBlockByNumber') {
+          const blockNum = typeof blockTag === 'bigint'
+            ? blockTag
+            : typeof blockTag === 'string' && /^0x[0-9a-fA-F]+$/.test(blockTag)
+              ? BigInt(blockTag)
+              : undefined;
+          if (blockNum === rollbackHeight) {
+            secondaryBlockReads += 1;
+            if (secondaryBlockReads >= 2) secondarySwitched = true;
+          }
         }
         if (method === 'eth_chainId' && secondarySwitched) return '0x1';
         return undefined;
@@ -455,6 +462,8 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
       }),
     ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
 
+    expect(secondaryBlockReads).toBe(2);
+    expect(secondarySwitched).toBe(true);
     expect(onReorg).not.toHaveBeenCalled();
     expect(onDiscrepancy).not.toHaveBeenCalled();
     expect(initial.matches).toHaveLength(1);
