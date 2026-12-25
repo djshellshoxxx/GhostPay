@@ -131,12 +131,26 @@ describe('GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/qr-exchange)', () 
     it('rejects empty userinfo, backslashes and empty query delimiters in URLs', () => {
       const wrap = (settingsBody: Record<string, unknown>) =>
         JSON.stringify({ format: 'ghostpay-settings', v: 2, settings: settingsBody });
-      for (const badRpc of ['https://@a.example/', 'https://:@a.example/', 'https://a.example\\@b.example/', 'https:\\\\a.example/']) {
+      for (const badRpc of [
+        'https://@a.example/',
+        'https://:@a.example/',
+        'https:///@a.example/',
+        'https:///:@a.example/',
+        'wss:///@a.example/',
+        'https:@a.example/x://y',
+        'https::@a.example/x://y',
+        'https:/@a.example/x://y',
+        'https://?x=1',
+        'https://a.example\\@b.example/',
+        'https:\\\\a.example/',
+      ]) {
         expect(codeOf(() => parseDeviceSettingsExchange(wrap({ rpcUrls: { '1': badRpc } }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
         expect(codeOf(() => parseDeviceSettingsExchange(wrap({ rpcUrlsSecondary: { '1': badRpc } }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
       }
       expect(codeOf(() => parseDeviceSettingsExchange(wrap({ relayerUrl: 'https://relay.example/?' }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
       expect(codeOf(() => parseDeviceSettingsExchange(wrap({ relayerUrl: 'https://@relay.example/' }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
+      expect(codeOf(() => parseDeviceSettingsExchange(wrap({ relayerUrl: 'https:///@relay.example/' }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
+      expect(codeOf(() => parseDeviceSettingsExchange(wrap({ relayerUrl: 'https:@relay.example/x://y' }), DEVICE_OPTS))).toBe('INVALID_SETTINGS_EXCHANGE');
     });
 
     it('ignores prototype properties in validateDeviceSettings and rejects surrogates/null inputs', () => {
