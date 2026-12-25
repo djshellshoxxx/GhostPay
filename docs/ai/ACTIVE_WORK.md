@@ -4,6 +4,18 @@ Worker: Claude Code. Branch `nodata/fervent-bardeen-c92xvk`. Base: `origin/main`
 Owned paths: `packages/chain-adapters/{config,src/config,src/quote.ts,TODO-VERIFY.md}`, `scripts/check-chain-matrix.mjs`, `scripts/lib/chain-matrix.mjs` and their tests, new `scripts/testnet/{evidence,collect-evidence,rehearse-fork}{,.test}.mjs`, `docs/chains`, `docs/operators/chain-*.md`. Also one section in `docs/user/receive-and-scan.md` and the chain, quote and adapter text in `docs/developer/api/chain-adapters.md`. Test-only edits that follow the new finality depths: `apps/web/src/{lib,test,views}`, `apps/web/e2e`, `packages/cli/{src,test}`.
 Acceptance: a matrix cell is verified only by two agreeing operators at a recorded block and, for finality, the network's own documentation; every open cell states why; deploy, manifest, verify, pay, scan and sweep pass on local forks with throwaway keys; one-page Base Sepolia run sheet. Nothing is broadcast, signed with a real key or enabled.
 
+## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
+
+Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
+Owned paths: `scripts/beta/browser-devnet.sh`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `packages/contracts/script/devnet/DeployDevnet.s.sol`.
+Acceptance: the real-chain browser journey passes again; the app's canonical-announcer rule is unchanged.
+
+## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
+
+Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
+Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
