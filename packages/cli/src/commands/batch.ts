@@ -1,6 +1,7 @@
 import {
   BillingError,
   confirmBatch,
+  DEFAULT_CSV_LIMITS,
   parseDecimal,
   previewBatch,
   formatDecimal,
@@ -11,6 +12,9 @@ import { noPositionals, parseIntOption, requireValue, type Parsed } from '../arg
 import type { Ctx } from '../ctx.js';
 import { usageError } from '../io.js';
 import type { Command } from './types.js';
+
+/** Most recipients one plan can hold. The CSV may have this many data rows plus its header, within the 1 MiB file limit. */
+const MAX_RECIPIENTS = 10_000;
 
 const ASSET_RE = /^(?:native|0x[0-9a-f]{40})$/;
 
@@ -47,10 +51,11 @@ function options(a: Parsed): ImportOptions {
     decimals,
     duplicates: dup,
     allowLowercaseAddress: a.flags.has('allow-lowercase'),
+    csv: { ...DEFAULT_CSV_LIMITS, maxRows: MAX_RECIPIENTS + 1 },
     limits: {
       minAmount: money('min'),
       perRecipientMax: money('per-recipient-max'),
-      maxRecipients: parseIntOption(requireValue(a, 'max-recipients'), 'max-recipients', 1, 10_000),
+      maxRecipients: parseIntOption(requireValue(a, 'max-recipients'), 'max-recipients', 1, MAX_RECIPIENTS),
       maxTotal: money('max-total'),
     },
   };
