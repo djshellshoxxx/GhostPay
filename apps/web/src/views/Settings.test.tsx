@@ -250,7 +250,7 @@ describe('Settings', () => {
     fireEvent.change(secondary, { target: { value: 'https://second.example' } });
     expect(createRpc).not.toHaveBeenCalled();
     expect(screen.getByText(/Testing contacts the selected endpoint directly/)).toBeTruthy();
-    const firstTest = 'Test Base Sepolia';
+    const firstTest = 'Test primary RPC for Base Sepolia';
     const secondTest = 'Test second Base Sepolia RPC';
     await user.click(screen.getByRole('button', { name: firstTest }));
     await user.click(screen.getByRole('button', { name: secondTest }));
@@ -291,17 +291,17 @@ describe('Settings', () => {
       },
     });
     const user = await open(services);
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     expect(await screen.findByText(/Connected\. The endpoint reports the expected chain id/)).toBeTruthy();
     fail = 'chain';
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     expect(await screen.findByText(/reports a different chain/)).toBeTruthy();
     fail = 'other';
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     await waitFor(() => { expect(screen.getByText(/Something went wrong/)).toBeTruthy(); });
     await user.clear(screen.getByLabelText('Base Sepolia RPC URL'));
     await user.type(screen.getByLabelText('Base Sepolia RPC URL'), 'http://nope');
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     await waitFor(() => { expect(screen.getByText(/RPC URL rejected/)).toBeTruthy(); });
   });
 });

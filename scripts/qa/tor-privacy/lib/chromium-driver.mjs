@@ -294,7 +294,7 @@ export async function restoreKeystore(P, file) {
 export const RPC_LABEL = 'Base Sepolia RPC URL';
 export async function setRpcUrl(P, url) { await P.nav('Settings'); await P.fill(RPC_LABEL, url); }
 export async function testRpc(P, { timeoutMs = 60000 } = {}) {
-  await P.click('Test Base Sepolia');
+  await P.click('Test primary RPC for Base Sepolia');
   await P.waitFor(`/Failed|unreachable|Connected/.test(document.body.innerText)`, { timeoutMs, what: 'RPC test result' });
   return /Connected/.test(await P.mainText()) ? 'connected' : 'failed';
 }

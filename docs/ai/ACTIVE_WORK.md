@@ -916,6 +916,8 @@ Codex integration coordinator on `fix/recover-receipt-770` at `9f8b0975438752392
 
 Codex coordinator on `fix/recover-receipt-770`, base `b227e50dd3a54c483704d19e4449396a4d5f774a`. Restore the remaining #770 assertions in Settings.test and ReceiptPanel.downloadFailed.test for an erased timeout and exact JSON copy and retry.
 
+Codex integration worker on `fix/recover-receipt-770`, base `d9542216b6483ae69bc2c2c81d5986207be7ec3b`. Restore #770’s primary RPC test label in the four `apps/web/locales` catalogs. Own only its matching selectors in `apps/web/src/views/Settings{,.race}.test.tsx`, `apps/web/e2e/{contextual-help.spec,devnet/pages,https-rpc-compatibility.spec,pages-devnet.spec,recovery-matrix/restore.matrix,responsive-pages.spec}.ts` and `scripts/qa/tor-privacy/{chromium-session,i2p-assess,lib/cases,lib/chromium-driver,native-stress}.mjs`. Verify both RPC controls, local browser behavior and compatibility with #1158.
+
 ## Static help and privacy navigation recovery from #770
 
 Codex integration worker on `fix/recover-receipt-770` at `ff4428cdb0285596e6032068fda64b21e2f05f7a` owns the internal links, payment request file guidance and keyboard coverage in `apps/web/{help.html,privacy.html,e2e/static-help.spec.ts}`.

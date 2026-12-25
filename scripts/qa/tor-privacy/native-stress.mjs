@@ -323,7 +323,7 @@ async function step6(rig, pw, runDir, repeats = 5) {
     for (let i = 0; i < repeats; i++) {
       rig.rpc.state.delayMs = 3000; await C.setRpcUrl(P, `https://${C.RPC_HOST}`);
       const rx0 = rig.rpc.state.received; const so0 = rig.so.records.length;
-      await P.click('Test Base Sepolia');
+      await P.click('Test primary RPC for Base Sepolia');
       const t = Date.now(); while (rig.rpc.state.received === rx0 && Date.now() - t < 8000) await sleep(40);
       const inFlight = rig.rpc.state.received === rx0 + 1;
       await C.clearRpcAndSave(P); // revoke consent while the request is in flight

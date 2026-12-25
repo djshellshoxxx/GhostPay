@@ -72,7 +72,7 @@
     "settings.rpc.sessionOnly": "Keep the {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.sessionOnlySecondary": "Keep the second {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.url": "URL de RPC de {chain}",
-    "settings.rpc.test": "Probar {chain}",
+    "settings.rpc.test": "Probar el RPC principal de {chain}",
     "settings.rpc.checking": "Comprobando…",
     "settings.rpc.connected": "Conectado. El punto de conexión informa del identificador de cadena esperado.",
     "settings.rpc.failed": "Error: no se puede acceder al punto de conexión o informa de otra cadena.",

@@ -72,7 +72,7 @@
     "settings.rpc.sessionOnly": "Keep the {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.sessionOnlySecondary": "Keep the second {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.url": "{chain} RPC URL",
-    "settings.rpc.test": "Test {chain}",
+    "settings.rpc.test": "Test primary RPC for {chain}",
     "settings.rpc.checking": "Checking…",
     "settings.rpc.connected": "Connected. The endpoint reports the expected chain id.",
     "settings.rpc.failed": "Failed: the endpoint is unreachable or reports a different chain.",

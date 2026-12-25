@@ -501,7 +501,7 @@ export async function runDnsBisect({ install, artifact, host, runDir, log }) {
     await step('click Copy link', async () => { await P.click('Copy link'); });
     await step('download invoice .txt', async () => { await P.click('Download invoice link (.txt)'); });
     await step('Settings: type https RPC URL (no Test)', async () => { await P.nav('Settings'); await P.fill('Base Sepolia RPC URL', 'https://rpc.torqa-synthetic.example'); });
-    await step('Settings: click Test (explicit consent)', async () => { await P.click('Test Base Sepolia'); await sleep(3000); });
+    await step('Settings: click Test (explicit consent)', async () => { await P.click('Test primary RPC for Base Sepolia'); await sleep(3000); });
     await step('Pay: Scan with camera', async () => { await P.nav('Pay'); await P.run(`const s=[...document.querySelectorAll('summary')].find(x=>norm(x.textContent).startsWith('Scan an invoice QR')); if(s&&!s.closest('details').open) s.click(); return true`); await P.click('Scan with camera'); });
     await step('idle 75 s', async () => { await sleep(75000); });
     await tb.close();

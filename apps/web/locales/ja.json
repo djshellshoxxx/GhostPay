@@ -72,7 +72,7 @@
     "settings.rpc.sessionOnly": "Keep the {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.sessionOnlySecondary": "Keep the second {chain} endpoint for this session only (not saved to this browser and never exported)",
     "settings.rpc.url": "{chain} の RPC URL",
-    "settings.rpc.test": "{chain} をテスト",
+    "settings.rpc.test": "{chain} のプライマリ RPC をテスト",
     "settings.rpc.checking": "確認中…",
     "settings.rpc.connected": "接続しました。エンドポイントは想定どおりのチェーン ID を返しています。",
     "settings.rpc.failed": "失敗：エンドポイントに到達できないか、別のチェーンを返しています。",
