@@ -1,3 +1,4 @@
+import { MAX_PAYMENT_REQUEST_FILE_BYTES, PAYMENT_REQUEST_FILE_NAME } from '@ghostpay/invoice-schema';
 import type { Request } from '@playwright/test';
 import { auditAccessibility, retainAccessibilityAudit } from './accessibility-audit';
 import { expect, test } from './no-real-dns';
@@ -52,6 +53,41 @@ test.describe('help without JavaScript', () => {
     await expect(section).toContainText('tools/payment-journal-reader/README.md');
     await expect(section).toContainText('Restore the file in Pay');
     await expect(section).toContainText('keep both copies');
+    await expect(section).toContainText('only when a verified external copy exists');
+    await expect(section).toContainText('A saved browser vault is not an external backup');
+    await page.getByRole('link', { name: 'how idle lock protects your only copy' }).press('Enter');
+    await expect(page.locator('#idle-lock')).toBeFocused();
+    await expect(page.locator('#idle-lock')).toContainText('keys stay in memory for recovery');
+  });
+
+  test('the Pay file guide matches the request picker and file limit', async ({ page }) => {
+    await page.goto('/help.html');
+    const requestFile = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Payment request (Pay)' }) });
+    await expect(requestFile).toContainText('Scan an invoice QR or open a request file');
+    await expect(requestFile).toContainText('Payment request file');
+    await expect(requestFile).toContainText(`${PAYMENT_REQUEST_FILE_NAME} (up to ${String(MAX_PAYMENT_REQUEST_FILE_BYTES / 1024)} KiB)`);
+    await expect(requestFile).toContainText('Open request file');
+    await expect(requestFile).toContainText('does not connect a wallet or submit a payment');
+  });
+
+  test('walkthrough and privacy summary links focus their destinations with the keyboard', async ({ page }) => {
+    await page.goto('/help.html');
+    const walkthrough = page.getByRole('region', { name: '1. How a payment works', exact: true });
+    for (const [label, target] of [
+      ['Keys and backups', 'keys-backups'],
+      ['wallet connection steps', 'wallet'],
+      ['What counts as evidence', 'evidence'],
+    ] as const) {
+      await walkthrough.getByRole('link', { name: label, exact: true }).press('Enter');
+      await expect(page.locator(`#${target}`)).toBeFocused();
+    }
+
+    await page.goto('/privacy.html');
+    const topics = page.getByRole('navigation', { name: 'Privacy topics', exact: true });
+    for (const label of ['What stays in this browser', 'Who receives requests', 'Links, QR codes and backups']) {
+      await topics.getByRole('link', { name: label, exact: true }).press('Enter');
+      await expect(page.getByRole('heading', { name: label, exact: true })).toBeFocused();
+    }
   });
 
   test('the seller can reach sweep and retry guidance without scripts', async ({ page }) => {
