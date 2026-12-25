@@ -341,7 +341,7 @@ describe('Sweep', () => {
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
     await submitDirect(user);
-    expect((await screen.findByRole('alert')).textContent).toMatch(/no native coin for gas/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/no native coin for gas.*publicly links that wallet to this payment/);
   });
 
   it('relayer path: shows the quoted fee and net, then signs and submits', async () => {
@@ -709,7 +709,9 @@ describe('Sweep', () => {
       await screen.findByText('5 USDC');
       await fill(user);
       await submitDirect(user);
-      expect((await screen.findByRole('alert')).textContent).toMatch(/not hold enough native coin for the network fee, including the L1 data fee/);
+      expect((await screen.findByRole('alert')).textContent).toMatch(
+        /not hold enough native coin for the network fee, including the L1 data fee.*publicly links that wallet to this payment/,
+      );
       expect(sink.raws).toHaveLength(0);
       expect(screen.queryByText('Outcome unknown')).toBeNull();
       // The authoritative journal is mirrored after every commit (FABLE-P1), so an empty journal reads as `[]`, not as a
@@ -1244,6 +1246,8 @@ describe('G2-06: the sweep step-up is not offered to the browser password manage
     const field = screen.getByLabelText('Vault passphrase (required for each sweep action)');
     expect(field.getAttribute('autocomplete')).toBe('off');
     expect(field.getAttribute('name')).toBe('ghostpay-step-up-sweep');
-    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/Do not let your browser save it\.$/);
+    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(
+      /Do not let your browser save it\. If the saved vault is damaged.*you will need your external keystore backup to reload your keys\)\.$/,
+    );
   });
 });

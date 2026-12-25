@@ -2154,8 +2154,8 @@
     "error.sweep.aTransactionWithThisNonceIsAlreadyOnChainSo": "Ya hay en la cadena una transacción con este nonce, así que un reemplazo nunca podría incluirse. Comprueba el estado del barrido pendiente.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFee": "El saldo no cubre la comisión de red.",
     "error.sweep.theBalanceDoesNotCoverTheNetworkFeeIncludingThe": "El saldo no cubre la comisión de red, incluida la comisión de datos de L1.",
-    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "The stealth address has no native coin for gas. Use the relayer, or send a small amount of native coin to it first. Sending gas from a known wallet publicly links that wallet to this payment.",
-    "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "La dirección sigilosa no tiene suficiente moneda nativa para la comisión de red, incluida la comisión de datos de L1. Usa el retransmisor o envíale primero una pequeña cantidad de moneda nativa.",
+    "error.sweep.theStealthAddressHasNoNativeCoinForGasUse": "La dirección sigilosa no tiene moneda nativa para el gas. Usa el retransmisor o envíale primero una pequeña cantidad de moneda nativa. Enviarla desde una billetera que usas en otros lugares vincula públicamente esa billetera con este pago.",
+    "error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor": "La dirección sigilosa no tiene suficiente moneda nativa para la comisión de red, incluida la comisión de datos de L1. Usa el retransmisor o envíale primero una pequeña cantidad de moneda nativa. Enviarla desde una billetera que usas en otros lugares vincula públicamente esa billetera con este pago.",
     "error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr": "El registro guardado de intentos de barrido no está disponible o no es válido. La firma sigue desactivada; puede haber un barrido pendiente. Comprueba en un explorador de bloques todas las direcciones desde las que barriste antes de volver a firmar.",
     "error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck": "Hay demasiados barridos pendientes. Comprueba su estado antes de firmar otro.",
     "error.sweepAttemptJournal.storeUnreachable": "No se pudo acceder al registro de intentos de barrido en este navegador, así que no se envió nada ni se registró ningún resultado. El barrido necesita Web Locks e IndexedDB. Vuelve a intentarlo o barre desde un perfil de navegador que permita el almacenamiento del sitio.",
@@ -2912,7 +2912,7 @@
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
     "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice.",
     "receipt.downloadFailed": "The receipt download could not start. Try again or copy the signed receipt JSON.",
-    "sweep.direct.gasPrivacyWarning": "Funding gas from a known wallet publicly links that wallet to this payment.",
-    "sweep.direct.rpcDisclosure": "Reviewing sends the one-time address, destination and token to your configured RPC provider."
+    "sweep.direct.gasPrivacyWarning": "Financiar el gas desde una billetera conocida vincula públicamente esa billetera con este pago.",
+    "sweep.direct.rpcDisclosure": "Al revisar, se envían la dirección de un solo uso, el destino y, para transferencias de tokens, el contrato del token a tu proveedor RPC configurado. La revisión no firma ni transmite ninguna transacción."
   }
 }

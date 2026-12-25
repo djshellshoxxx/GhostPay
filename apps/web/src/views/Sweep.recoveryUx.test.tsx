@@ -16,9 +16,9 @@ import { Sweep } from './Sweep';
 const CHAIN = 84532;
 const OWNER = '0x5555555555555555555555555555555555555555' as Address;
 const DEST = '0x6666666666666666666666666666666666666666' as Address;
-const HASH_1 = `0x${'aa'.repeat(32)}` as Hex;
-const HASH_2 = `0x${'bb'.repeat(32)}` as Hex;
-const BLOCK = { number: '0x10', hash: `0x${'f1'.repeat(32)}` as Hex };
+const HASH_1: Hex = `0x${'aa'.repeat(32)}`;
+const HASH_2: Hex = `0x${'bb'.repeat(32)}`;
+const BLOCK = { number: '0x10', hash: `0x${'f1'.repeat(32)}` };
 const HALF_ETH = 500_000_000_000_000_000n;
 const FORGOTTEN_RE = /no longer reports any recorded transaction/;
 const LOST_REPLY_RE = /may already have been broadcast/;
@@ -222,12 +222,14 @@ describe('Sweep recovery & UX fixes (HD-3, HD-7, HD-8, S1, S2, S3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
     await screen.findByText('0.5 ETH');
     fireEvent.change(screen.getByLabelText(/^Destination address/), { target: { value: DEST } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review replacement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review replacement', description: /one-time address.*destination.*RPC provider/ }));
     await screen.findByRole('region', { name: 'Review replacement' });
     fireEvent.click(screen.getByRole('button', { name: 'Sign a replacement with the same nonce' }));
 
-    expect(await screen.findByText(HASH_2)).toBeTruthy();
-    expect(screen.getByText('Submitted')).toBeTruthy();
+    // The journal first publishes HASH_2 with an unknown outcome, then records submission.
+    expect(await screen.findByText('Submitted')).toBeTruthy();
+    expect(screen.getByText(HASH_2)).toBeTruthy();
+    expect(screen.queryByText('Outcome unknown')).toBeNull();
     expect(screen.queryByText(FORGOTTEN_RE)).toBeNull();
   });
 
@@ -292,13 +294,15 @@ describe('Sweep recovery & UX fixes (HD-3, HD-7, HD-8, S1, S2, S3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
     await screen.findByText('0.5 ETH');
     expect(reviewBtn.disabled).toBe(false);
-    expect(reviewBtn.getAttribute('aria-describedby')).toBeNull();
+    expect(document.getElementById(describedBy)).toBeNull();
+    expect(document.getElementById(reviewBtn.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/one-time address.*destination.*RPC provider/);
 
     // Zero balance disables review without falsely asking to read balance first.
     behavior.balance = 0n;
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
     await screen.findByText('0 ETH');
     expect(reviewBtn.disabled).toBe(true);
+    expect(document.getElementById(describedBy)).toBeNull();
     expect(reviewBtn.getAttribute('aria-describedby')).toBeNull();
   });
 });

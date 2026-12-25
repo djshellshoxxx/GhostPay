@@ -17,9 +17,9 @@ const CHAIN = 84532;
 const OWNER = '0x5555555555555555555555555555555555555555' as Address;
 const DEST = '0x6666666666666666666666666666666666666666' as Address;
 const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as Address;
-const HASH_1 = `0x${'aa'.repeat(32)}` as Hex;
+const HASH_1: Hex = `0x${'aa'.repeat(32)}`;
 const GAS_LINK_TEXT = 'Funding gas from a known wallet publicly links that wallet to this payment.';
-const RPC_DISCLOSURE_TEXT = 'Reviewing sends the one-time address, destination and token to your configured RPC provider.';
+const RPC_DISCLOSURE_TEXT = 'Reviewing sends the one-time address, destination and, for token transfers, the token contract to your configured RPC provider. Review does not sign or broadcast a transaction.';
 
 function mountSweep(kind: 'native' | 'erc20'): void {
   const inner: RpcClient = {
@@ -88,8 +88,8 @@ afterEach(() => {
 });
 
 describe('Sweep direct gas-linkability and RPC review disclosures (#842)', () => {
-  it('shows gas-funding privacy warning for ERC-20 direct sweeps and RPC disclosure inside review', async () => {
-    vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) =>
+  it('warns about token gas funding and discloses RPC access before and during review', async () => {
+    const review = vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) =>
       Promise.resolve<sweepLib.DirectSweepReview>({
         owner: target.owner,
         destination,
@@ -108,7 +108,9 @@ describe('Sweep direct gas-linkability and RPC review disclosures (#842)', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
     await screen.findByText('1 USDC');
     fireEvent.change(screen.getByLabelText('Destination address (your own wallet)'), { target: { value: DEST } });
-    fireEvent.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+    expect(screen.getByText(RPC_DISCLOSURE_TEXT)).toBeTruthy();
+    expect(review).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Review direct sweep', description: RPC_DISCLOSURE_TEXT }));
 
     const region = await screen.findByRole('region', { name: 'Review direct sweep' });
     expect(region.textContent).toContain(RPC_DISCLOSURE_TEXT);
@@ -117,5 +119,6 @@ describe('Sweep direct gas-linkability and RPC review disclosures (#842)', () =>
   it('does not show the token gas-funding warning for native sweeps', () => {
     mountSweep('native');
     expect(screen.queryByText(GAS_LINK_TEXT)).toBeNull();
+    expect(screen.getByText(RPC_DISCLOSURE_TEXT)).toBeTruthy();
   });
 });
