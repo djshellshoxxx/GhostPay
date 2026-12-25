@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { checkHtml, checkLeanReport, checkManifestDir, checkText, sha256sums, verifySite } from './verify-pages-site.mjs';
 
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'" />`;
-const INDEX = `<!doctype html><html><head>${CSP}<link rel="icon" href="./favicon.svg"><script type="module" crossorigin src="./assets/index-abc.js"></script></head><body><p class="gp-pages-mirror" role="note" id="gp-pages-mirror"><strong>GitHub Pages mirror.</strong></p><div id="root"></div></body></html>`;
+const INDEX = `<!doctype html><html><head>${CSP}<link rel="icon" href="./favicon.svg"><script type="module" crossorigin src="./assets/index-abc.js"></script></head><body><aside class="gp-pages-mirror" aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p><strong>GitHub Pages mirror.</strong></p></aside><div id="root"></div></body></html>`;
 const REPORT = {
   format: 'ghostpay-lean-build/1',
   profile: 'lean',
@@ -112,7 +112,7 @@ test('source maps, _headers, lean evidence, unknown extensions and symlinks are 
 });
 
 test('index.html without the mirror banner fails', (t) => {
-  const dir = site({ 'index.html': INDEX.replace(/<p class="gp-pages-mirror"[^]*?<\/p>/, '') });
+  const dir = site({ 'index.html': INDEX.replace(/<aside class="gp-pages-mirror"[^]*?<\/aside>/, '') });
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.ok(verifySite(dir, REPORT).problems.some((p) => p.includes('mirror banner missing')));
 });

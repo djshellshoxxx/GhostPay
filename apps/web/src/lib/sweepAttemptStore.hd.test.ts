@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SweepLock } from './sweep';
+import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
+import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
+
+const CHAIN = 84532;
+const OWNER = '0x5555555555555555555555555555555555555555' as const;
+const OWNER_2 = '0x6666666666666666666666666666666666666666' as const;
+const H1 = `0x${'a1'.repeat(32)}` as const;
+const H2 = `0x${'b2'.repeat(32)}` as const;
+const H3 = `0x${'c3'.repeat(32)}` as const;
+const H4 = `0x${'d4'.repeat(32)}` as const;
+const H5 = `0x${'e5'.repeat(32)}` as const;
+const RELAYER = '0x2222222222222222222222222222222222222222' as const;
+
+const PENDING = 'error.sweepState.pending';
+const INVALID = 'error.sweepAttemptJournal.theSweepAttemptRecordInThisTabIsUnavailableOr';
+const REPLACEMENT_CHANGED = 'error.sweepState.replacementChanged';
+const REPLACEMENT_LIMIT = 'error.sweepState.replacementLimit';
+
+let origin: SweepOrigin;
+
+beforeEach(() => {
+  origin = createSweepOrigin();
+  vi.stubGlobal('indexedDB', origin.indexedDB);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('HD-4: same-nonce hash preservation when a new direct sweep replaces a resolved lock', () => {
+  const orphan: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' };
+  const sent: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H2, status: 'unknown-after-handoff' };
+
+  it('preserves the reorged-out included hash in otherHashes through begin, submit, and inclusion', async () => {
+    const tab = origin.openTab();
+    const first = await tab.store.begin(orphan);
+    expect(await tab.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+
+    const second = await tab.store.begin(sent);
+    const expected = { ...sent, otherHashes: [H1] };
+    expect(second).toEqual(expected);
+    expect(tab.store.get(CHAIN, OWNER)).toEqual(expected);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([expected]);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([expected]);
+
+    expect(await tab.store.resolve(second, { ...second, status: 'submitted' })).toBe('recorded');
+    expect(await tab.store.resolve({ ...second, status: 'submitted' }, { ...second, status: 'included' })).toBe('recorded');
+    expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...expected, status: 'included' }]);
+  });
+
+  it('preserves existing otherHashes, deduplicates, and omits otherHashes when the hash matches', async () => {
+    const tab = origin.openTab();
+    const first = await tab.store.begin({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H1, otherHashes: [H3], status: 'unknown-after-handoff' });
+    expect(await tab.store.resolve(first, { ...first, status: 'reverted' })).toBe('recorded');
+
+    const second = await tab.store.begin({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H2, otherHashes: [H3], status: 'unknown-after-handoff' });
+    expect(second).toEqual({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H2, otherHashes: [H3, H1], status: 'unknown-after-handoff' });
+    expect(await tab.store.resolve(second, { ...second, status: 'included' })).toBe('recorded');
+
+    // Re-recording an already known hash keeps the remaining distinct hashes without duplicating or dropping any.
+    const third = await tab.store.begin({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H3, status: 'unknown-after-handoff' });
+    expect(third).toEqual({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H3, otherHashes: [H1, H2], status: 'unknown-after-handoff' });
+
+    const single = await tab.store.begin({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' });
+    expect(await tab.store.resolve(single, { ...single, status: 'included' })).toBe('recorded');
+    const sameHash = await tab.store.begin({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' });
+    expect(sameHash).toEqual({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' });
+    expect('otherHashes' in sameHash).toBe(false);
+  });
+
+  it('does not carry hashes across different nonces or relayed orders', async () => {
+    const tab = origin.openTab();
+    const first = await tab.store.begin(orphan);
+    expect(await tab.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+
+    const nextNonce = await tab.store.begin({ ...sent, nonce: 1 });
+    expect(nextNonce).toEqual({ ...sent, nonce: 1 });
+    expect('otherHashes' in nextNonce).toBe(false);
+
+    const relayed: SweepLock = {
+      chainId: CHAIN,
+      owner: OWNER_2,
+      order: { relayer: RELAYER, nonce: 1n, deadline: 1_900_000_000 },
+      expectedHash: H1,
+      status: 'unknown-after-handoff',
+    };
+    const r1 = await tab.store.begin(relayed);
+    expect(await tab.store.resolve(r1, { ...r1, status: 'expired' })).toBe('recorded');
+    const r2 = await tab.store.begin({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H2, status: 'unknown-after-handoff' });
+    expect(r2).toEqual({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H2, status: 'unknown-after-handoff' });
+    expect('otherHashes' in r2).toBe(false);
+  });
+
+  it('enforces MAX_OTHER_HASHES without mutating storage and restores the included lock on abandon', async () => {
+    const tab = origin.openTab();
+    const full = await tab.store.begin({
+      chainId: CHAIN,
+      owner: OWNER,
+      nonce: 0,
+      expectedHash: H4,
+      otherHashes: [H1, H2, H3],
+      status: 'unknown-after-handoff',
+    });
+    expect(full.otherHashes).toHaveLength(MAX_OTHER_HASHES);
+    expect(await tab.store.resolve(full, { ...full, status: 'included' })).toBe('recorded');
+    const before = await origin.readSnapshot();
+
+    await expect(tab.store.begin({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H5, status: 'unknown-after-handoff' }))
+      .rejects.toMatchObject({ translation: { key: REPLACEMENT_LIMIT } });
+    expect(await origin.readSnapshot()).toBe(before);
+    expect(tab.store.isBroken()).toBe(false);
+
+    // Abandoning a valid same-nonce replacement restores the prior included lock intact.
+    const other = origin.openTab();
+    const first = await other.store.begin({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' });
+    expect(await other.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+    const replacement = await other.store.begin({ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H2, status: 'unknown-after-handoff' });
+    expect(replacement.otherHashes).toEqual([H1]);
+    await other.store.abandon(replacement);
+    expect(other.store.get(CHAIN, OWNER_2)).toEqual({ ...first, status: 'included' });
+    expect(journalRecords(await origin.readSnapshot())).toContainEqual({ ...first, status: 'included' });
+  });
+
+  it('keeps refusing explicit CAS replaces against an included lock', async () => {
+    const tab = origin.openTab();
+    const first = await tab.store.begin(orphan);
+    expect(await tab.store.resolve(first, { ...first, status: 'included' })).toBe('recorded');
+    await expect(tab.store.begin(sent, first)).rejects.toMatchObject({ translation: { key: REPLACEMENT_CHANGED } });
+    expect(tab.store.get(CHAIN, OWNER)).toEqual({ ...first, status: 'included' });
+  });
+});
+
+describe('HD-5: concurrent sweep with lagged mirror arrival', () => {
+  const winnerUnknown: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H1, status: 'unknown-after-handoff' };
+  const winnerSubmitted: SweepLock = { ...winnerUnknown, status: 'submitted' };
+  const loserLock: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H2, status: 'unknown-after-handoff' };
+
+  function injectDuringOpen(run: () => void): void {
+    const open = origin.indexedDB.open.bind(origin.indexedDB);
+    vi.spyOn(origin.indexedDB, 'open').mockImplementationOnce((name, version) => {
+      const request = open(name, version);
+      run();
+      return request;
+    });
+  }
+
+  it('refuses the losing tab as pending (not invalid) when the winner mirror write arrives during IDB open', async () => {
+    const winner = origin.openTab();
+    const loser = origin.openTab({ lagging: true });
+    expect(loser.store.get(CHAIN, OWNER)).toBeUndefined();
+    await loser.store.waitForRefresh();
+
+    await winner.store.begin(winnerUnknown);
+    const winnerText = origin.shared.get(SWEEP_JOURNAL_KEY)!;
+    // Loser read null before opening IDB; winner's committed mirror text arrives while IDB opens.
+    injectDuringOpen(() => { loser.storage.setItem(SWEEP_JOURNAL_KEY, winnerText); });
+
+    await expect(loser.store.begin(loserLock)).rejects.toMatchObject({ translation: { key: PENDING } });
+    expect(loser.store.isBroken()).toBe(false);
+    expect(loser.store.problem()).toBeUndefined();
+    expect(loser.store.get(CHAIN, OWNER)).toEqual(winnerUnknown);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([winnerUnknown]);
+    expect(origin.shared.get(SWEEP_JOURNAL_KEY)).toBe(winnerText);
+  });
+
+  it('advances the mirror without latching when an earlier committed state of the winner arrives late', async () => {
+    const winner = origin.openTab();
+    const loser = origin.openTab({ lagging: true });
+    expect(loser.store.get(CHAIN, OWNER)).toBeUndefined();
+    await loser.store.waitForRefresh();
+
+    const begun = await winner.store.begin(winnerUnknown);
+    expect(await winner.store.resolve(begun, winnerSubmitted)).toBe('recorded');
+    const submittedText = origin.shared.get(SWEEP_JOURNAL_KEY)!;
+    const staleUnknownText = JSON.stringify([winnerUnknown]);
+    injectDuringOpen(() => { loser.storage.setItem(SWEEP_JOURNAL_KEY, staleUnknownText); });
+
+    await expect(loser.store.begin(loserLock)).rejects.toMatchObject({ translation: { key: PENDING } });
+    expect(loser.store.isBroken()).toBe(false);
+    expect(loser.store.problem()).toBeUndefined();
+    expect(loser.store.get(CHAIN, OWNER)).toEqual(winnerSubmitted);
+    expect(origin.shared.get(SWEEP_JOURNAL_KEY)).toBe(submittedText);
+  });
+
+  it('does not falsely latch during refresh when the committed winner mirror arrives late', async () => {
+    const winner = origin.openTab();
+    const loser = origin.openTab({ lagging: true });
+    expect(loser.store.get(CHAIN, OWNER)).toBeUndefined();
+    await loser.store.waitForRefresh();
+
+    await winner.store.begin(winnerUnknown);
+    const winnerText = origin.shared.get(SWEEP_JOURNAL_KEY)!;
+    injectDuringOpen(() => { loser.storage.setItem(SWEEP_JOURNAL_KEY, winnerText); });
+
+    await loser.store.refresh();
+    expect(loser.store.isBroken()).toBe(false);
+    expect(loser.store.get(CHAIN, OWNER)).toEqual(winnerUnknown);
+  });
+
+  it.each([
+    ['corrupt JSON', '{not json'],
+    ['empty array', '[]'],
+    ['different owner lock', JSON.stringify([{ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H3, status: 'unknown-after-handoff' }])],
+    ['conflicting hash for same owner', JSON.stringify([loserLock])],
+    ['mirror claiming submitted while authority is unknown', JSON.stringify([winnerSubmitted])],
+    ['mirror claiming included while authority is unknown', JSON.stringify([{ ...winnerUnknown, status: 'included' }])],
+  ] as const)('still fails closed when %s appears during IDB open', async (_label, unexpected) => {
+    const winner = origin.openTab();
+    const loser = origin.openTab({ lagging: true });
+    expect(loser.store.get(CHAIN, OWNER)).toBeUndefined();
+    await loser.store.waitForRefresh();
+
+    await winner.store.begin(winnerUnknown);
+    injectDuringOpen(() => { loser.storage.setItem(SWEEP_JOURNAL_KEY, unexpected); });
+
+    await expect(loser.store.begin(loserLock)).rejects.toMatchObject({ translation: { key: INVALID } });
+    expect(loser.store.isBroken()).toBe(true);
+    expect(loser.store.problem()).toBe('write-failed');
+    expect(loser.storage.getItem(SWEEP_JOURNAL_KEY)).toBe(unexpected);
+  });
+
+  it('still fails closed when the mirror is cleared after a non-null read', async () => {
+    const tab = origin.openTab();
+    await tab.store.begin(winnerUnknown);
+    injectDuringOpen(() => { tab.storage.removeItem(SWEEP_JOURNAL_KEY); });
+
+    await expect(tab.store.begin(loserLock)).rejects.toMatchObject({ translation: { key: INVALID } });
+    expect(tab.store.isBroken()).toBe(true);
+    expect(tab.store.problem()).toBe('write-failed');
+  });
+
+  it('still fails closed when legacy storage changes during IDB open even if the mirror matches', async () => {
+    const winner = origin.openTab();
+    const loser = origin.openTab({ lagging: true });
+    expect(loser.store.get(CHAIN, OWNER)).toBeUndefined();
+    await loser.store.waitForRefresh();
+
+    await winner.store.begin(winnerUnknown);
+    const winnerText = origin.shared.get(SWEEP_JOURNAL_KEY)!;
+    const legacyPending = JSON.stringify([{ chainId: CHAIN, owner: OWNER_2, nonce: 0, expectedHash: H3, status: 'unknown-after-handoff' }]);
+    injectDuringOpen(() => {
+      loser.storage.setItem(SWEEP_JOURNAL_KEY, winnerText);
+      loser.legacy.setItem(SWEEP_JOURNAL_KEY, legacyPending);
+    });
+
+    await expect(loser.store.begin(loserLock)).rejects.toMatchObject({ translation: { key: INVALID } });
+    expect(loser.store.isBroken()).toBe(true);
+    expect(loser.store.problem()).toBe('write-failed');
+    expect(loser.legacy.getItem(SWEEP_JOURNAL_KEY)).toBe(legacyPending);
+  });
+});

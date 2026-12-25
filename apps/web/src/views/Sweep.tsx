@@ -1,7 +1,7 @@
 import { subscribeAppLock } from '../lib/appLock';
 import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, type Address } from '@ghostpay/chain-adapters';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
@@ -35,6 +35,32 @@ const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   refused: 'sweep.attempt.refused',
   replaced: 'sweep.attempt.replaced',
 };
+
+interface BoundCheckNote {
+  readonly chainId: number;
+  readonly owner: string;
+  readonly expectedHash: string | undefined;
+  readonly status: SweepLock['status'];
+  readonly message: DisplayMessage;
+}
+
+const noteFor = (target: SweepLock, message: DisplayMessage): BoundCheckNote => ({
+  chainId: target.chainId,
+  owner: target.owner.toLowerCase(),
+  expectedHash: target.expectedHash?.toLowerCase(),
+  status: target.status,
+  message,
+});
+
+const isOutcomeUnknownError = (current: DisplayMessage | undefined): boolean =>
+  current !== undefined && typeof current === 'object' &&
+  (current.key === 'transaction.sweep.unknown' || current.key === 'transaction.sweep.hashMismatch');
+
+function focusRegion(el: HTMLElement | null): void {
+  if (el === null) return;
+  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  if (typeof el.focus === 'function') el.focus({ preventScroll: true });
+}
 
 export function Sweep(): ReactNode {
   const generation = usePresentationGeneration();
@@ -100,7 +126,13 @@ function SweepPanel(): ReactNode {
   const discarding = useRef(false);
   const signingLocked = journalBroken || (attempt !== undefined && isUnresolvedAttempt(attempt));
   const [checking, setChecking] = useState(false);
-  const [checkNote, setCheckNote] = useState<DisplayMessage | undefined>(undefined);
+  const [checkNote, setCheckNote] = useState<BoundCheckNote | undefined>(undefined);
+  const directBalanceReasonId = useId();
+  const resignBalanceReasonId = useId();
+  const reviewRegionRef = useRef<HTMLDivElement | null>(null);
+  const attemptNoticeRef = useRef<HTMLDivElement | null>(null);
+  const [focusAttemptNonce, setFocusAttemptNonce] = useState(0);
+  const hasAttempt = attempt !== undefined;
   // L2-F1: the last direct sweep was sent although the RPC could not dry-run it (a warning, not a refusal).
   const [dryRunSkipped, setDryRunSkipped] = useState(false);
   // L2-F2: a direct lock whose handoff outcome is unknown may be replaced by a transaction with exactly its nonce (only
@@ -128,6 +160,7 @@ function SweepPanel(): ReactNode {
     balanceOperation.current += 1;
     checkOperation.current += 1;
     setChecking(false);
+    setCheckNote(undefined);
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
@@ -157,6 +190,7 @@ function SweepPanel(): ReactNode {
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
+    setCheckNote(undefined);
     setQuote(undefined);
     setDirectReview(undefined);
     return () => { balanceOperation.current += 1; checkOperation.current += 1; };
@@ -167,6 +201,16 @@ function SweepPanel(): ReactNode {
     setDirectReview(undefined);
     return () => { quoteOperation.current += 1; };
   }, [quoteScope]);
+
+  useEffect(() => {
+    if (directReview === undefined) return;
+    focusRegion(reviewRegionRef.current);
+  }, [directReview]);
+
+  useEffect(() => {
+    if (focusAttemptNonce === 0 || !hasAttempt) return;
+    focusRegion(attemptNoticeRef.current);
+  }, [focusAttemptNonce, hasAttempt]);
 
   if (sel === undefined || chainId === undefined || tokenAddr === undefined) {
     return (
@@ -223,7 +267,10 @@ function SweepPanel(): ReactNode {
         if (rpc === undefined) { setBalanceNoRpc(true); return; }
         const next = await readBalance(rpc, sel.match.stealthAddress, tokenAddr);
         // A delayed answer after a settings change in another tab is discarded.
-        if (current() && routeCurrent()) setBalance(next);
+        if (current() && routeCurrent()) {
+          setBalance(next);
+          app.announce(latestT.current('sweep.announceBalanceRead'));
+        }
       } catch (e) {
         if (current()) setError(captureUserMessage(e));
       }
@@ -351,6 +398,7 @@ function SweepPanel(): ReactNode {
       // relayer was answering; never overwrite anything but the lock this flow created.
       if (handoff.lock !== undefined) await resolveSweepAttempt(handoff.lock, { ...handoff.lock, expectedHash: submitted.toLowerCase() as `0x${string}`, status: 'submitted' });
       app.announce(latestT.current('sweep.announceRelayer'));
+      setFocusAttemptNonce((n) => n + 1);
       return true;
     });
   };
@@ -385,6 +433,7 @@ function SweepPanel(): ReactNode {
         });
         assertCurrent();
         setDirectReview(replaces === undefined ? { terms } : { terms, replaces });
+        app.announce(latestT.current(replaces === undefined ? 'sweep.announceReviewDirect' : 'sweep.announceReviewReplacement'));
       } catch (e) {
         if (current()) setError(captureUserMessage(e));
       } finally {
@@ -441,13 +490,17 @@ function SweepPanel(): ReactNode {
       } catch (e) {
         setDirectReview(undefined);
         // The transaction may be on the network with its dry run skipped: that warning applies here too (B-R6).
-        if (e instanceof DirectSweepOutcomeUnknownError) setDryRunSkipped(e.simulation === 'unavailable');
+        if (e instanceof DirectSweepOutcomeUnknownError) {
+          setDryRunSkipped(e.simulation === 'unavailable');
+          setFocusAttemptNonce((n) => n + 1);
+        }
         throw e;
       }
       if (handoff.lock !== undefined) await resolveSweepAttempt(handoff.lock, { ...handoff.lock, status: res.attempt.status });
       setDirectReview(undefined);
       setDryRunSkipped(res.simulation === 'unavailable');
       app.announce(latestT.current('sweep.announceBroadcast'));
+      setFocusAttemptNonce((n) => n + 1);
       return true;
     });
   };
@@ -472,17 +525,29 @@ function SweepPanel(): ReactNode {
   };
 
   const pendingNote: DisplayMessage = { key: attempt?.order !== undefined ? 'sweep.note.pendingRelayed' : 'sweep.note.pendingDirect' };
+  const activeCheckNote = attempt !== undefined &&
+    checkNote !== undefined &&
+    checkNote.chainId === attempt.chainId &&
+    checkNote.owner === attempt.owner.toLowerCase() &&
+    checkNote.expectedHash === attempt.expectedHash?.toLowerCase() &&
+    checkNote.status === attempt.status
+    ? checkNote.message
+    : undefined;
 
   const directControls = (resign: boolean): ReactNode => {
     const terms = directReview !== undefined && resign === (directReview.replaces !== undefined) &&
       (!resign || directReview.replaces?.expectedHash === attempt?.expectedHash) ? directReview.terms : undefined;
-    const blocked = busy || (resign ? resignNonce === undefined : signingLocked) || balance === undefined || balance === 0n;
+    const locked = resign ? resignNonce === undefined : signingLocked;
+    const blocked = busy || locked || balance === undefined || balance === 0n;
+    const needsBalance = !busy && !locked && balance === undefined;
+    const balanceReasonId = resign ? resignBalanceReasonId : directBalanceReasonId;
     const feeSymbol = findChain(chainId)?.nativeSymbol ?? '';
     return <>
-      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked}>
+      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked} aria-describedby={needsBalance ? balanceReasonId : undefined}>
         {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
       </button>
-      {terms !== undefined && <div className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
+      {needsBalance && <p className="hint" id={balanceReasonId}>{t('sweep.reviewNeedsBalance')}</p>}
+      {terms !== undefined && <div ref={reviewRegionRef} tabIndex={-1} className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
         <dl className="details">
           <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
           <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
@@ -509,7 +574,7 @@ function SweepPanel(): ReactNode {
   const onCheckStatus = (): void => {
     if (attempt === undefined) return;
     if (!routeCurrent()) {
-      setCheckNote({ key: 'sweep.routeChanged' });
+      setCheckNote(noteFor(attempt, { key: 'sweep.routeChanged' }));
       return;
     }
     const checkId = ++checkOperation.current;
@@ -526,11 +591,11 @@ function SweepPanel(): ReactNode {
         const rpc = await app.getRpc(targetAttempt.chainId);
         if (!currentCheck()) return;
         if (!routeCurrent()) {
-          setCheckNote({ key: 'sweep.routeChanged' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
         if (rpc === undefined) {
-          setCheckNote({ key: 'sweep.note.noRpc' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.note.noRpc' }));
           return;
         }
         // Reconciliation can make several requests. Stop before the next disclosure if consent changes.
@@ -544,23 +609,38 @@ function SweepPanel(): ReactNode {
         }, targetAttempt);
         if (!currentCheck()) return;
         if (!routeCurrent()) {
-          setCheckNote({ key: 'sweep.routeChanged' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
-        if (next.status === targetAttempt.status) {
-          setCheckNote(pendingNote);
+        if (next.status === targetAttempt.status && next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
+          if (targetAttempt.status === 'included') {
+            setError((current) => (isOutcomeUnknownError(current) ? undefined : current));
+          } else {
+            setCheckNote(noteFor(targetAttempt, pendingNote));
+          }
           return;
         }
         const recorded = await resolveSweepAttempt(targetAttempt, next, stillCurrent);
         if (!currentCheck()) return;
-        if (!routeCurrent()) setCheckNote({ key: 'sweep.routeChanged' });
-        else if (recorded === 'changed') setCheckNote({ key: 'sweep.note.lockChanged' });
+        if (!routeCurrent()) setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
+        else if (recorded === 'changed') {
+          setCheckNote(noteFor(getSweepAttempt(targetAttempt.chainId, targetAttempt.owner) ?? targetAttempt, { key: 'sweep.note.lockChanged' }));
+        }
         // The invalid class shows the journal-broken notice with discard; the unreachable class says nothing was recorded.
-        else if (recorded === 'unavailable') { if (!isSweepJournalBroken()) setCheckNote({ key: 'sweep.note.checkNotRecorded' }); }
-        else if (targetAttempt.status === 'submitted' && next.status === 'unknown-after-handoff') setCheckNote({ key: 'sweep.note.rpcForgot' });
+        else if (recorded === 'unavailable') { if (!isSweepJournalBroken()) setCheckNote(noteFor(targetAttempt, { key: 'sweep.note.checkNotRecorded' })); }
+        else {
+          if (next.status !== 'unknown-after-handoff') {
+            setError((current) => (isOutcomeUnknownError(current) ? undefined : current));
+          }
+          if (targetAttempt.order === undefined && (targetAttempt.status === 'submitted' || targetAttempt.status === 'included') && next.status === 'unknown-after-handoff') {
+            setCheckNote(noteFor(next, { key: 'sweep.note.rpcForgot' }));
+          }
+        }
       } catch (e) {
-        if (currentCheck()) setCheckNote(!routeCurrent() ? { key: 'sweep.routeChanged' } :
-          e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' });
+        if (currentCheck()) {
+          setCheckNote(noteFor(targetAttempt, !routeCurrent() ? { key: 'sweep.routeChanged' } :
+            e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' }));
+        }
       } finally {
         if (checkOperation.current === checkId) setChecking(false);
       }
@@ -693,41 +773,43 @@ function SweepPanel(): ReactNode {
         </Notice>
       )}
       {attempt !== undefined && (
-        <Notice
-          kind={attempt.status === 'submitted' || attempt.status === 'included' ? 'ok' : 'warn'}
-          title={t(attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
-        >
-          {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
-            ? t('sweep.attempt.unknownDirect')
-            : t('sweep.attempt.unknownRelayed', { deadline: formatIsoMillis(attempt.order.deadline * 1000), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
-          {attempt.status === 'expired' && <>{t('sweep.attempt.expiredBody')}<br /></>}
-          {attempt.status === 'replaced' && <>{t('sweep.attempt.replacedBody')}<br /></>}
-          {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: formatIsoMillis(attempt.order.deadline * 1000) })}<br /></>}
-          {attempt.expectedHash !== undefined && (
-            <>
-              {t('sweep.txHash')} <Mono>{attempt.expectedHash}</Mono> <CopyButton text={attempt.expectedHash} label={t('sweep.copyHash')} />
-              {attempt.order !== undefined && <> {t('sweep.attempt.relayerHashUnverified')}</>}
-              <br />
-              {t('sweep.checkExplorer')}
-            </>
-          )}
-          {isUnresolvedAttempt(attempt) && (
-            <>
-              <br />
-              <button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
-            </>
-          )}
-          {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
-          {resignNonce !== undefined && (
-            <>
-              <br />
-              {t('sweep.resign.hint', { nonce: String(resignNonce) })}
-              <br />
-              {directControls(true)}
-            </>
-          )}
-          {checkNote !== undefined && <><br />{displayMessage(checkNote, t)}</>}
-        </Notice>
+        <div ref={attemptNoticeRef} tabIndex={-1}>
+          <Notice
+            kind={attempt.status === 'submitted' || attempt.status === 'included' ? 'ok' : 'warn'}
+            title={t(attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
+          >
+            {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
+              ? t('sweep.attempt.unknownDirect')
+              : t('sweep.attempt.unknownRelayed', { deadline: formatIsoMillis(attempt.order.deadline * 1000), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
+            {attempt.status === 'expired' && <>{t('sweep.attempt.expiredBody')}<br /></>}
+            {attempt.status === 'replaced' && <>{t('sweep.attempt.replacedBody')}<br /></>}
+            {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: formatIsoMillis(attempt.order.deadline * 1000) })}<br /></>}
+            {attempt.expectedHash !== undefined && (
+              <>
+                {t('sweep.txHash')} <Mono>{attempt.expectedHash}</Mono> <CopyButton text={attempt.expectedHash} label={t('sweep.copyHash')} />
+                {attempt.order !== undefined && <> {t('sweep.attempt.relayerHashUnverified')}</>}
+                <br />
+                {t('sweep.checkExplorer')}
+              </>
+            )}
+            {(isUnresolvedAttempt(attempt) || attempt.status === 'included') && (
+              <>
+                <br />
+                <button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
+              </>
+            )}
+            {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
+            {resignNonce !== undefined && (
+              <>
+                <br />
+                {t('sweep.resign.hint', { nonce: String(resignNonce) })}
+                <br />
+                {directControls(true)}
+              </>
+            )}
+            {activeCheckNote !== undefined && <><br />{displayMessage(activeCheckNote, t)}</>}
+          </Notice>
+        </div>
       )}
       {hash !== undefined && (
         <Notice kind="ok" title={t('sweep.submitted')}>

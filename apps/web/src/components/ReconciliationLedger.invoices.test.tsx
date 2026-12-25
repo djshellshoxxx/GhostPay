@@ -364,4 +364,22 @@ describe('late transfer status and decisions', () => {
     expect(screen.getByText(/Seller accepted this late payment at/)).toBeTruthy();
     expect(screen.queryByText('Verified late payment accepted by seller.')).toBeNull();
   });
+
+  it('suppresses the scan-again prompt on a stored late record when acceptance is already offered (HD-9)', async () => {
+    const payment = match();
+    await vault.registerInvoice({ ...invoice(1), expiresAt: nowSeconds - 1 });
+    await vault.observeInvoicePayments([recordFromVerifiedMatch(payment, keyId)]);
+    await open({ matches: [payment], freshLateMatches: [payment], verifyLateEvidence: () => Promise.resolve(true) });
+    expect(await screen.findAllByRole('button', { name: 'Accept late payment for this invoice' })).toHaveLength(1);
+    expect(screen.queryByText('Scan this payment again with complete verification to make a decision.')).toBeNull();
+  });
+
+  it('keeps the scan-again prompt on a stored late record when no fresh late decision is offered (HD-9)', async () => {
+    const payment = match();
+    await vault.registerInvoice({ ...invoice(1), expiresAt: nowSeconds - 1 });
+    await vault.observeInvoicePayments([recordFromVerifiedMatch(payment, keyId)]);
+    await open({ matches: [], freshLateMatches: [], verifyLateEvidence: () => Promise.resolve(true) });
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(await screen.findByText('Scan this payment again with complete verification to make a decision.')).toBeTruthy();
+  });
 });

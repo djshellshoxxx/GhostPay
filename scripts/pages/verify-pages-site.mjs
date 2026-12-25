@@ -313,7 +313,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
   if (!files.includes('.nojekyll')) problems.push('.nojekyll missing (Jekyll would drop files that start with _)');
   if (!files.includes('build-info.json')) problems.push('build-info.json missing');
   // ADR-0015 item 5: a GitHub Pages instance must say it is a mirror and what it can and cannot do.
-  if (files.includes('index.html') && !/<p class="gp-pages-mirror" role="note" id="gp-pages-mirror">/.test(readFileSync(join(root, 'index.html'), 'utf8'))) {
+  if (files.includes('index.html') && !/<aside class="gp-pages-mirror" aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p>/.test(readFileSync(join(root, 'index.html'), 'utf8'))) {
     problems.push('index.html: GitHub Pages mirror banner missing');
   }
   for (const rel of RECOVERY_READERS) if (!files.includes(rel)) problems.push(`${rel}: offline recovery reader missing`);

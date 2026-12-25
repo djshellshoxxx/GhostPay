@@ -156,7 +156,8 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--color-action-secondary-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:disabled,
+.btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 .btn-primary { background: var(--color-action-primary); border-color: var(--color-action-primary); color: var(--color-on-action-primary); font-weight: var(--font-weight-semibold); }
 .btn-primary:hover:not(:disabled) { background: var(--color-action-primary-hover); border-color: var(--color-action-primary-hover); }
 .btn-secondary { background: var(--color-action-secondary-bg); }
