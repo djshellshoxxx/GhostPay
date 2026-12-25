@@ -89,6 +89,13 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/receipt-parse-err
 Scope: A receipt file that is not JSON reports a malformed receipt, not a corrupted invoice link; CLI archive-receipt reports INVALID_RECEIPT instead of INTERNAL. The consolidation instance granted the CLI and web test paths (2026-12-24T10:40Z). Integrate the library and CLI fix commits together: with the library commit alone, `ghostpay reconcile archive-receipt` reports INTERNAL for a receipt file that is not JSON.
 Owned paths: `packages/invoice-schema/src/receipts.ts`, `packages/invoice-schema/src/receipts.test.ts`, `packages/cli/src/commands/reconcile.ts` (archiveReceipt only), `packages/cli/src/reconcile-command.test.ts`, `apps/web/src/lib/receipts.test.ts`, this claim.
 Acceptance: Every malformed, unsigned or oversized receipt gives a receipt error in library, CLI and web.
+## W3-RESTORE-LIMIT: restore-combined-limit (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-limit`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-RESTORE-LIMIT` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
+Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
+Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
