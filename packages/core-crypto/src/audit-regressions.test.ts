@@ -348,19 +348,29 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
     }
   });
 
-  it('rejects oversized announcement metadata (>1024 bytes) and non-string metadata before decoding', () => {
-    const oversized = { ...goodAnn, metadata: `0x${'aa'.repeat(1025)}` };
+  it('validates announcement metadata encoding without hiding valid >1024-byte ERC-5564 announcements', () => {
+    const largeValid = { ...goodAnn, metadata: `${goodAnn.metadata}${'ee'.repeat(64 * 1024)}` };
     const nonString = { ...goodAnn, metadata: 123 as unknown as string };
-    const maxAllowed = { ...goodAnn, metadata: `${goodAnn.metadata}${'00'.repeat(1024 - (goodAnn.metadata.length - 2) / 2)}` };
+    const badHexTail = { ...goodAnn, metadata: `${goodAnn.metadata}${'00'.repeat(1024)}zz` };
+    const emptyHex = { ...goodAnn, metadata: '0x' };
+    const oddHex = { ...goodAnn, metadata: '0x0' };
+    const upperPrefix = { ...goodAnn, metadata: `0X${goodAnn.metadata.slice(2)}` };
 
-    for (const bad of [oversized, nonString]) {
+    for (const bad of [nonString, badHexTail, emptyHex, oddHex, upperPrefix]) {
       expect(checkAnnouncement(bad, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
       expect(errorCode(() => deriveStealthSecret(bad, keys))).toBe('INVALID_ANNOUNCEMENT');
     }
 
-    expect(checkAnnouncement(maxAllowed, keys.viewingSecret, keys.spendingPublicKey)).toEqual({
+    expect(checkAnnouncement(largeValid, keys.viewingSecret, keys.spendingPublicKey)).toEqual({
       matches: true,
       stealthAddress: derived.stealthAddress,
     });
+    const largeSecret = deriveStealthSecret(largeValid, keys);
+    const refSecret = deriveStealthSecret(goodAnn, keys);
+    try {
+      expect(unsafeRevealSecret(largeSecret)).toEqual(unsafeRevealSecret(refSecret));
+    } finally {
+      zeroize(largeSecret, refSecret);
+    }
   });
 });
