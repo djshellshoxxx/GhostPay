@@ -27,12 +27,12 @@ describe('parseRequestAmount', () => {
     for (let i = 0; i < 4000; i += 1) {
       const len = 1 + Math.floor(next() * 14);
       let text = '';
-      for (let j = 0; j < len; j += 1) text += alphabet[Math.floor(next() * alphabet.length)];
+      for (let j = 0; j < len; j += 1) text += alphabet.charAt(Math.floor(next() * alphabet.length));
       const r = parseRequestAmount(text);
       const m = /^(0|[1-9][0-9]*)(?:\.([0-9]{1,8}))?$/.exec(text.trim());
       let expected: bigint | undefined;
       if (m !== null) {
-        const sats = BigInt(m[1] as string) * 100_000_000n + BigInt((m[2] ?? '').padEnd(8, '0') || '0');
+        const sats = BigInt(m[1] ?? '0') * 100_000_000n + BigInt((m[2] ?? '').padEnd(8, '0'));
         if (sats > 0n && sats <= MAX_REQUEST_SATS) expected = sats;
       }
       if (text.trim() === '') expect(r).toEqual({ sats: undefined, valid: true });
