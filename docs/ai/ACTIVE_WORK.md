@@ -43,6 +43,12 @@ Codex product worker on `local/product` at PR #1033 head `c17bed2a2b6b2b38bfe04e
 Worker: Claude Code session (docs lane). Branch `nodata/determined-curie-bc4agx-docs-reconcile`; stacked on PR #1008 head `ce366af80644c8c9626f34899afac3091ef7e407` (main base `d428dffc57472149bf64bfced016965a972e3b7a`).
 Owned paths: new `docs/ai/SCOPE_RECONCILIATION_20261216.md`; status notes in the READMEs of `packages/{confidential-amounts,confidential-contracts,external-pools,external-pools-privacypools,external-pools-railgun,pool-circuits,pool-contracts,pool-prover,pool-sdk,pool-relayer}`; four P13 docs under `docs/future/modules/P13-confidential-amounts/`; `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/INDEX.md`, `docs/ai/HANDOFF.md`; this claim.
 Acceptance: documentation only (no source, dependency, workflow or contract change); no history or evidence deleted or reworded; every note links the owner scope; docs and wording tests pass; no paused item reactivated. Preserves the 2026-11-25 stop-work scope and all other claims.
+## Browser QA harness cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-qa`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: scripts/qa/tor-privacy/{native-stress,lib/{cases,controls,chromium-driver,level-run,tor-browser}}.mjs and this entry.
+Acceptance: remove unused private bindings, preserve harness behavior, test assertions, driver patch compatibility and pinned CI sources. Session A owns integration.
+
 # BL-03 reconciliation import: enforce the merged record cap in previewImport and activateImport (2026-12-16)
 
 Worker: Claude Code worker `bl03`. Branch `nodata/determined-curie-bc4agx-bl03-reconciliation-import-cap`. Stacked on the BL-01 branch head `f4c27c5af3c95e98206670f0398c12020bdfb753` (BL-01 not yet merged; it descends from `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`). Rebase onto main once BL-01 merges.
