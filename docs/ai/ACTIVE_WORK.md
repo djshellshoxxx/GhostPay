@@ -76,6 +76,13 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/agent-occupancy-t
 Scope: New utility scripts/agent/occupied.mjs: which live branches hold which paths. local-ci.sh runs the same script tests as ci.yml.
 Owned paths: `scripts/agent/occupied.mjs`, `scripts/agent/occupied.test.mjs`, `scripts/dev/local-ci.sh`, `scripts/dev/README.md`, `scripts/tests/local-ci.test.mjs`, this claim.
 Acceptance: Reads Git objects only (no fetch, no network, no ref change); behavioural tests in temporary repositories.
+## W3-IDX: indexer-pagination (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/indexer-pagination`. Base: `origin/main` `a9a42a256`. Registry entry `W3-IDX` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Indexer scan source follows the server's next page, so a window with more than one page of announcements no longer fails the scan. Client side only; no server behaviour change.
+Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/indexer.test.ts`, `packages/light-indexer/src/contract.test.ts`, `packages/light-indexer/src/page.ts` (comment only), `packages/light-indexer/DEVIATIONS.md`, `packages/light-indexer/README.md` (one env row), `docs/specs/indexer-logs-api-v1.md`, `docs/adr/ADR-LOG.md` (additive amendment to ADR-0031), `docs/threat-model/light-indexer-delta.md`, this claim.
+Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
+Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
