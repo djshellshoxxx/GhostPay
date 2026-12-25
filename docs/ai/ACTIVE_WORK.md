@@ -149,6 +149,11 @@ Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVA
 Worker: Antigravity. Branch `chore/antigravity-dependabot-actions`. Base: `origin/main` `35071c23`.
 Owned paths: `.github/dependabot.yml`, this claim. (Unclaimed slice from PR `#212`.)
 Acceptance: `github-actions` update block scans both `/` and `/.github/actions/*`; existing `npm` `viem` isolation guard remains intact.
+## test: stabilize spec 05 benchmark timing with interleaved median-of-5 (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-bench-median`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/scannerCore.bench.nocov.test.ts`, this claim.
+Acceptance: interleaved 5-trial median eliminates single-spike CI runner noise (seen in `#1139` run `51729673625`) without weakening either cost assertion.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
