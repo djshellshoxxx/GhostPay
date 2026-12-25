@@ -1268,7 +1268,7 @@ describe('portable recovery bundle v1', () => {
     expect(
       await errorCodeOf(() =>
         verifyRecoveryBundle(fx.created.json, {
-          verifiedCheckpoints: Object.fromEntries([['9007199254740993', 5_001_500]]) as Record<number, number>,
+          verifiedCheckpoints: Object.fromEntries([['9007199254740993', 5_001_500]]),
         }),
       ),
     ).toBe('BUNDLE_MALFORMED');
