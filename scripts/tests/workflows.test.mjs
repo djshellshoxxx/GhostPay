@@ -1,5 +1,5 @@
-// Regression tests for workflow logic (audit L7-L4, L7-M4). No network: the CI `changes` filter runs against a stub
-// `gh` that serves fixture pages and applies --jq to each page with the system jq, as `gh api --paginate --jq` does.
+// Regression tests for workflow logic (audit L7-M4). No network. The selection of CI jobs (audit L7-L4: docs-only pull
+// requests, renames, long change lists) is tested in ci-plan.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,6 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { internalDeps, loadRepo } from '../agent/workspaces.mjs';
+import { jobKey, jobsOf, pathsMatch, trigger } from './workflow-model.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -30,87 +32,9 @@ function stepScript(workflow, id, key = 'id') {
   return `${body.map((l) => l.slice(indent)).join('\n')}\n`;
 }
 
-const GH_STUB = `#!/usr/bin/env bash
-# Stub for \`gh api\`: repos/<r>/pulls/<n> serves $STUB_DIR/pr.json; .../files serves the pages files-*.json (all with
-# --paginate, else the first); --jq is applied to each page separately. Every call is logged.
-set -euo pipefail
-echo "$*" >> "$STUB_DIR/calls"
-[ "$1" = api ] || exit 64
-shift
-path=""; filter=""; paginate=0
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --paginate) paginate=1 ;;
-    --jq|-q) filter="$2"; shift ;;
-    -*) echo "stub gh: unsupported flag $1" >&2; exit 64 ;;
-    *) path="$1" ;;
-  esac
-  shift
-done
-case "$path" in
-  repos/*/pulls/*/files) pages=("$STUB_DIR"/files-*.json); [ "$paginate" = 1 ] || pages=("\${pages[0]}") ;;
-  repos/*/pulls/*) pages=("$STUB_DIR/pr.json") ;;
-  *) echo "stub gh: unexpected path $path" >&2; exit 64 ;;
-esac
-for p in "\${pages[@]}"; do if [ -n "$filter" ]; then jq -r "$filter" "$p"; else cat "$p"; fi; done
-`;
-
-/**
- * Run the CI `changes` filter step. `pr` is the pull request object, `files` the file entries; the stub serves them in
- * pages of 100, at most 30 pages (3000 entries), like the GitHub API.
- */
-function changesFilter({ event = 'pull_request', pr, files = [] }) {
-  const dir = mkdtempSync(join(tmpdir(), 'gp-ci-'));
-  try {
-    const bin = join(dir, 'bin');
-    const stub = join(dir, 'stub');
-    mkdirSync(bin);
-    mkdirSync(stub);
-    writeFileSync(join(bin, 'gh'), GH_STUB, { mode: 0o755 });
-    writeFileSync(join(stub, 'pr.json'), JSON.stringify(pr ?? {}));
-    const served = files.slice(0, 3000);
-    for (let p = 0; p * 100 < Math.max(served.length, 1); p++) {
-      writeFileSync(join(stub, `files-${String(p + 1).padStart(3, '0')}.json`), JSON.stringify(served.slice(p * 100, p * 100 + 100)));
-    }
-    const out = join(dir, 'github-output');
-    writeFileSync(out, '');
-    const script = join(dir, 'filter.sh');
-    writeFileSync(script, stepScript(read('.github/workflows/ci.yml'), 'filter'));
-    const r = spawnSync('bash', [script], {
-      encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_DIR: stub, GITHUB_OUTPUT: out, GH_TOKEN: 'stub', EVENT: event, REPO: 'owner/repo', PR: '7' },
-    });
-    assert.equal(r.status, 0, r.stderr);
-    const code = [...readFileSync(out, 'utf8').matchAll(/^code=(.*)$/gm)].map((m) => m[1]);
-    assert.equal(code.length, 1, `exactly one code= output, got ${JSON.stringify(code)}`);
-    return code[0];
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-const docs = (n) => Array.from({ length: n }, (_, i) => ({ filename: `docs/page-${i}.md` }));
-
-test('CI changes filter: docs-only and code pull requests are classified as before (audit L7-L4)', { skip: noJq }, () => {
-  assert.equal(changesFilter({ pr: { changed_files: 2 }, files: [{ filename: 'docs/a.md' }, { filename: 'README.md' }] }), 'false');
-  assert.equal(changesFilter({ pr: { changed_files: 2 }, files: [{ filename: 'docs/a.md' }, { filename: 'apps/web/src/x.ts' }] }), 'true');
-  assert.equal(changesFilter({ pr: { changed_files: 1 }, files: [{ filename: 'docs/x.md', previous_filename: 'src/x.ts' }] }), 'true', 'a rename out of code counts as code');
-  assert.equal(changesFilter({ event: 'push', pr: { changed_files: 1 }, files: docs(1) }), 'true', 'every non-PR run runs everything');
-  assert.equal(changesFilter({ pr: { changed_files: 0 }, files: [] }), 'true', 'an empty list runs everything');
-});
-
-test('CI changes filter fails safe when the 3000-file list may be truncated (audit L7-L4)', { skip: noJq }, () => {
-  // 3500 changed files, the API lists the first 3000 (all docs): the code change sits in the unlisted tail.
-  assert.equal(changesFilter({ pr: { changed_files: 3500 }, files: [...docs(3000), { filename: 'packages/core-crypto/src/x.ts' }] }), 'true');
-  assert.equal(changesFilter({ pr: { changed_files: 3000 }, files: docs(3000) }), 'true', 'at the cap the list cannot be known to be complete');
-  assert.equal(changesFilter({ pr: { changed_files: 5 }, files: docs(3) }), 'true', 'fewer entries than changed_files');
-  assert.equal(changesFilter({ pr: {}, files: docs(3) }), 'true', 'unknown changed_files');
-  assert.equal(changesFilter({ pr: { changed_files: 2999 }, files: docs(2999) }), 'false', 'a complete docs-only list below the cap still skips');
-});
-
 test('Pages mirror builds every workspace lib from source, never from the Actions cache (audit L7-M4)', () => {
   const pages = read('.github/workflows/pages.yml');
-  assert.doesNotMatch(pages, /uses:\s*\.\/\.github\/actions\/setup-node-libs/, 'the composite action restores packages/*/dist from the libs cache');
+  assert.doesNotMatch(pages, /uses:\s*\.\/\.github\/actions\/setup-node-libs/, 'the composite action uses the npm download cache');
   assert.doesNotMatch(pages, /uses:\s*actions\/cache(\/restore)?@/, 'no Actions cache restore at all');
   const setupNode = /uses: actions\/setup-node@[0-9a-f]{40} # v\S+/.exec(read('.github/actions/setup-node-libs/action.yml'))?.[0];
   assert.ok(setupNode !== undefined);
@@ -149,19 +73,26 @@ test('web builds from the committed manifests receive the release public keys, a
 
 test('hosting-kit qualification runs for app-only changes and ties the package to the commit', () => {
   const wf = read('.github/workflows/hosting-kit.yml');
-  const onBlock = wf.slice(wf.indexOf('\non:'), wf.indexOf('\npermissions:'));
-  const pathsOf = (event) => {
-    const m = new RegExp(`\\n  ${event}:\\n(?:    branches:.*\\n)?    paths:\\n((?:      (?:- |#).*\\n)+)`).exec(onBlock + '\n');
-    assert.ok(m, `${event} paths not found`);
-    return [...m[1].matchAll(/- '([^']+)'/g)].map((x) => x[1]);
-  };
-  const existing = ['tools/portable-hosting-kit/**', 'apps/web/public/_headers', '.github/workflows/hosting-kit.yml'];
-  const appInputs = ['apps/web/src/**', 'apps/web/index.html', 'apps/web/vite.config.ts', 'apps/web/scripts/**', 'apps/web/package.json', 'packages/**/src/**', 'package-lock.json'];
-  for (const event of ['pull_request', 'push']) {
-    const paths = pathsOf(event);
-    for (const p of [...existing, ...appInputs]) assert.ok(paths.includes(p), `${event} paths must include ${p}`);
+  const { workspaces } = loadRepo(root);
+  const edges = internalDeps(workspaces);
+  const closure = new Set();
+  for (const stack = ['apps/web']; stack.length;) {
+    const loc = stack.pop();
+    if (!closure.has(loc)) { closure.add(loc); stack.push(...edges.get(loc)); }
   }
-  assert.match(onBlock, /\n  workflow_dispatch:/, 'manual trigger stays');
+  for (const event of ['pull_request', 'push']) {
+    const { paths } = trigger(wf, event);
+    const starts = (f) => pathsMatch(paths, [f]);
+    for (const f of ['tools/portable-hosting-kit/src/x.ts', 'tools/portable-hosting-kit/test/cli.test.mjs', '.github/workflows/hosting-kit.yml', '.github/actions/setup-node-libs/action.yml',
+      'apps/web/public/_headers', 'apps/web/index.html', 'apps/web/help.html', 'apps/web/vite.config.ts', 'apps/web/scripts/x.mjs', 'apps/web/locales/en.json',
+      'package.json', 'package-lock.json', 'tsconfig.base.json', 'scripts/build-workspaces.mjs', 'THIRD_PARTY.md']) assert.ok(starts(f), `${event}: ${f}`);
+    // Every library in the web bundle starts it, and a package the bundle cannot contain does not.
+    for (const { location } of workspaces) for (const f of ['src/x.ts', 'package.json']) assert.equal(starts(`${location}/${f}`), closure.has(location), `${event}: ${location}/${f}`);
+    for (const f of ['docs/a.md', 'apps/web/README.md', 'apps/web/src/x.test.tsx', 'packages/pool-contracts/src/X.sol']) assert.ok(!starts(f), `${event}: ${f}`);
+  }
+  assert.deepEqual(trigger(wf, 'pull_request').types, ['opened', 'synchronize', 'reopened', 'ready_for_review']);
+  for (const [id, body] of Object.entries(jobsOf(wf))) assert.equal(jobKey(body, 'if'), "github.event_name != 'pull_request' || github.event.pull_request.draft == false", `${id}: not on drafts`);
+  assert.notEqual(trigger(wf, 'workflow_dispatch'), null, 'manual trigger stays');
   assert.match(wf, /concurrency:\n  group: .*\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/, 'cancel only for pull_request');
   const qualify = wf.slice(wf.indexOf('\n  qualify-ghostpay-web:'));
   // Existing behavior: the package records the commit (manifest source.commit via --git-dir) and a SHA label; verify re-checks the archive.

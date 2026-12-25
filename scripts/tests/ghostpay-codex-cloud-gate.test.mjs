@@ -1,8 +1,8 @@
 // Finding R14-1: the codex-cloud `integrate` merge gate must require the check-run names real CI emits, and must count
-// only check runs created by GitHub Actions itself. ci.yml's `e2e` job is a matrix job without `name:`, so GitHub
-// names its check runs 'e2e (full)' and 'e2e (lean)', never 'e2e'; a gate on 'e2e' could only be met by a check run
-// that some other workflow or app chose to call 'e2e'. Names are derived from ci.yml here, so renaming a CI job or
-// adding a matrix value fails this test. No dependencies: the workflows are read as text, like the sibling
+// only check runs created by GitHub Actions itself. ci.yml's `e2e` job is a matrix job, so its check runs are named
+// 'e2e (full)' and 'e2e (lean)'. The aggregate gate that is named plain 'e2e' does not replace them: the integrate
+// step requires each leg. Names are derived from ci.yml here, so renaming a CI job or adding a matrix value fails this
+// test. No dependencies: the workflows are read as text, like the sibling
 // ghostpay-automation-hardening.test.mjs. Needs bash and jq (both on ubuntu runners).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -44,7 +44,12 @@ const unquote = (s) => s.trim().replace(/^(['"])(.*)\1$/, '$2');
  */
 function emittedCheckNames(id, body) {
   const name = /^ {4}name:\s*(.+)$/m.exec(body);
-  if (name) return [unquote(name[1])];
+  // A gate that names itself differently on drafts: the integrate step only merges pull requests that are not drafts.
+  const ready = name && /^\$\{\{ github\.event\.pull_request\.draft && '[^']+' \|\| '([^']+)' \}\}$/.exec(name[1].trim());
+  if (ready) return [ready[1]];
+  // An explicit name of the form `<id> (${{ matrix.<dimension> }})` is what GitHub would emit without one.
+  const own = name && /^(\S+) \(\$\{\{ matrix\.[A-Za-z0-9_-]+ \}\}\)$/.exec(name[1].trim());
+  if (name && own?.[1] !== id) return [unquote(name[1])];
   const lines = body.split('\n');
   const at = lines.findIndex((l) => /^ {6}matrix:\s*$/.test(l));
   if (at < 0) return [id];
@@ -199,7 +204,7 @@ test('integrate does not merge a cross-repository head even with all real checks
   assert.deepEqual(merges, []);
 });
 
-test('a check run named plain e2e (what no ci.yml job emits) does not satisfy the gate', () => {
+test('the aggregate check run named plain e2e does not replace its legs', () => {
   const names = REAL.filter((n) => !n.startsWith('e2e (')).concat('e2e');
   const { merges } = runIntegrate([pr(6)], { 6: runsFor(names) });
   assert.deepEqual(merges, []);

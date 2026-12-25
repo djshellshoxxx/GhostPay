@@ -2,31 +2,91 @@ name: Hosting kit
 on:
   pull_request:
     paths:
-      - 'tools/portable-hosting-kit/**'
-      - 'apps/web/public/_headers'
-      # Inputs of the hosted web artifact: an app-only change must still be qualified.
-      - 'apps/web/src/**'
-      - 'apps/web/index.html'
-      - 'apps/web/vite.config.ts'
-      - 'apps/web/scripts/**'
-      - 'apps/web/package.json'
-      - 'packages/**/src/**'
-      - 'package-lock.json'
       - '.github/workflows/hosting-kit.yml'
+      - '.github/actions/setup-node-libs/**'
+      - 'tools/portable-hosting-kit/**'
+      # Inputs of the hosted web artifact: an app-only change must still be qualified. The packages are the workspace
+      # dependency closure of the web app (checked by scripts/tests/workflows.test.mjs).
+      - 'apps/web/src/**'
+      - 'apps/web/public/**'
+      - 'apps/web/locales/**'
+      - 'apps/web/deployments/**'
+      - 'apps/web/scripts/**'
+      - 'apps/web/*.html'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/tsconfig.json'
+      - 'apps/web/package.json'
+      - 'packages/address-safety/**'
+      - 'packages/btc-silent-payments/**'
+      - 'packages/chain-adapters/**'
+      - 'packages/core-crypto/**'
+      - 'packages/invoice-schema/**'
+      - 'packages/net-harness/**'
+      - 'packages/net-transport/**'
+      - 'packages/payment-uri/**'
+      - 'packages/pir-two-server/**'
+      - 'packages/policy-scheme/**'
+      - 'packages/qr-exchange/**'
+      - 'packages/scan-source/**'
+      - 'packages/secret-box/**'
+      - 'packages/solana-stealth/**'
+      - 'packages/tron-adapter/**'
+      - 'packages/tx-review/**'
+      - 'packages/ux-vault/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'scripts/build-workspaces.mjs'
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
+      - '!**/*.md'
+      # Packaged with the site as its licence file.
+      - 'THIRD_PARTY.md'
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths:
-      - 'tools/portable-hosting-kit/**'
-      - 'apps/web/public/_headers'
-      # Inputs of the hosted web artifact: an app-only change must still be qualified.
-      - 'apps/web/src/**'
-      - 'apps/web/index.html'
-      - 'apps/web/vite.config.ts'
-      - 'apps/web/scripts/**'
-      - 'apps/web/package.json'
-      - 'packages/**/src/**'
-      - 'package-lock.json'
       - '.github/workflows/hosting-kit.yml'
+      - '.github/actions/setup-node-libs/**'
+      - 'tools/portable-hosting-kit/**'
+      # Inputs of the hosted web artifact: an app-only change must still be qualified. The packages are the workspace
+      # dependency closure of the web app (checked by scripts/tests/workflows.test.mjs).
+      - 'apps/web/src/**'
+      - 'apps/web/public/**'
+      - 'apps/web/locales/**'
+      - 'apps/web/deployments/**'
+      - 'apps/web/scripts/**'
+      - 'apps/web/*.html'
+      - 'apps/web/vite.config.ts'
+      - 'apps/web/tsconfig.json'
+      - 'apps/web/package.json'
+      - 'packages/address-safety/**'
+      - 'packages/btc-silent-payments/**'
+      - 'packages/chain-adapters/**'
+      - 'packages/core-crypto/**'
+      - 'packages/invoice-schema/**'
+      - 'packages/net-harness/**'
+      - 'packages/net-transport/**'
+      - 'packages/payment-uri/**'
+      - 'packages/pir-two-server/**'
+      - 'packages/policy-scheme/**'
+      - 'packages/qr-exchange/**'
+      - 'packages/scan-source/**'
+      - 'packages/secret-box/**'
+      - 'packages/solana-stealth/**'
+      - 'packages/tron-adapter/**'
+      - 'packages/tx-review/**'
+      - 'packages/ux-vault/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - 'scripts/build-workspaces.mjs'
+      - '!**/*.test.ts'
+      - '!**/*.test.tsx'
+      - '!**/*.md'
+      # Packaged with the site as its licence file.
+      - 'THIRD_PARTY.md'
   workflow_dispatch:
 
 # Read-only: no job here receives deployment, signing or hosting secrets, and nothing is published or started
@@ -40,6 +100,7 @@ concurrency:
 
 jobs:
   kit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -78,6 +139,7 @@ jobs:
 
   # Qualify the real GhostPay web build: build it, then validate, package and verify it with the kit.
   qualify-ghostpay-web:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

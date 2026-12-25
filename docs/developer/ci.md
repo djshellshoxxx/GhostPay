@@ -7,34 +7,72 @@ Workflows live in `.github/workflows/`; composite actions in `.github/actions/` 
 
 ## Per push and pull request (`ci.yml`)
 
-A `changes` job classifies pull requests. If every changed file is under `docs/` or is a `*.md`, the heavy jobs are
-skipped. Pushes to `main` and manual runs always run everything. `secrets-and-egress` never depends on `changes`.
-A new push to a PR cancels the superseded run; runs on `main` are never cancelled.
+The `plan` job (`.github/actions/ci-plan/plan.mjs`) reads the event, the draft state and the changed files and picks a
+tier. Every other job runs only when the plan lists it. `secrets-and-egress` runs on every push and never depends on it.
+
+| Tier | When | Jobs |
+| --- | --- | --- |
+| `docs` | pull request against `main` (or a draft) that changes only `docs/` or `*.md` | none |
+| `draft` | push to a draft pull request | `draft-gate` |
+| `full` | pull request that is ready for review, push to `main` | the full matrix; frozen suites only when their own files changed |
+| `all` | manual run (or a release caller) | the full matrix with the frozen suites |
+| `frozen` | called by `nightly.yml` | only the frozen suites |
+
+Mark a pull request ready when it is finished: that starts the full matrix on the same commit. While it stays ready,
+every push runs the full matrix again; convert it back to a draft before a series of pushes. A newer push cancels the
+superseded pull request run. A run on `main` is never cancelled once it has started; one that is still queued is
+replaced by the next push, and frozen suites it would have added run in the nightly.
+
+A documentation change stacked on another branch gets the full matrix when it is ready. Changing the base of a pull
+request starts no run, so its checks would otherwise vouch for the code below it after a retarget.
+
+`draft-gate` (`draft-gate.mjs`, scope from `scripts/agent/affected.mjs`) builds the libraries, typechecks every affected
+workspace, lints the changed ones, and tests the affected ones. The web suite takes 17 minutes, so the gate runs only
+the web test files that reach the change, without coverage and without the CPU-heavy `*.nocov.test.*` files, and only
+when the web app itself changed. Changed Foundry projects are built and tested with the `dev` fuzz profile. Script,
+workflow and unmapped changes run the repository script tests, and hosting kit changes run its own checks. A changed
+root input such as the lockfile typechecks everything and tests only the changed workspaces. The gate is a fast signal,
+not qualification.
+
+Frozen suites are canceled FHE (`confidential-amounts`, `confidential-contracts`), frozen P14 (`pool-*`) and the stopped
+GhostID review (`ghostid-native (opt-in-full)`, which only prints a notice when it is not planned). They also run when
+their vectors, `ci.yml` or a composite action change. Nothing active depends on them, and
+`scripts/tests/ci-plan.test.mjs` fails if that changes. The two checks that GhostID is absent (`default-full`,
+`lean-with-flag`) are always part of the full matrix.
 
 | Job | What it does | Reproduce locally |
 | --- | --- | --- |
-| `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), typecheck, lint, build, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run typecheck && npm run lint && npm run build` |
-| `ts-test` (7 shards) | Unit tests per workspace group, with anvil | `npm test -w <workspace>` (anvil on PATH, `REQUIRE_ANVIL=1`) |
-| `ts-test-relayer` | Relayer tests with the anvil e2e required | `cd packages/contracts && forge build`, then `REQUIRE_ANVIL=1 npm test -w apps/relayer` |
-| `e2e` | Playwright against the built web app | `npx playwright install chromium && npm run test:e2e -w @ghostpay/web` |
-| `contracts-test` | `forge build --sizes`, `forge test` | `cd packages/contracts && forge test` |
+| `ts-build` | `npm ls --all --omit=dev` (dependency-integrity gate), builds every workspace once; the other TypeScript and browser jobs download the libraries | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run build` |
+| `ts-check` | typecheck, chain matrix, build-profile, example and locale checks, `npm audit --omit=dev` | `npm run typecheck` and the commands in the job |
+| `ts-lint` | lint | `npm run lint` |
+| `ts-test` | `web`: the web suite. `rest-0`, `rest-1`: every other active workspace, the relayer with its anvil e2e included; `rest-0` also runs the repository script tests. `frozen`: the frozen workspaces | `npm test -w <workspace>` (anvil on PATH, `REQUIRE_ANVIL=1`) |
+| `e2e` | Playwright against the built web app, full and lean profile | `npx playwright install chromium && npm run test:e2e -w @ghostpay/web` |
+| `ghostid-native` | GhostID absence checks, and the stopped review itself when planned | as in the workflow |
+| `lean-candidate` | two clean lean builds must match | `bash scripts/qualify-lean.sh <dir>` |
+| `contracts-test` | `forge build --sizes`, `forge fmt --check`, NatSpec check, gas snapshot check, `forge test` | `cd packages/contracts`, then the same commands |
 | `contracts-coverage` | `forge coverage --ir-minimum` (lcov artifact) | as in the workflow |
-| `contracts-static` | `forge fmt --check`, NatSpec check, gas snapshot check | `forge fmt --check; bash scripts/check-natspec.sh; forge snapshot --check --no-match-test "testFuzz\|invariant"` |
 | `contracts-slither` | Slither 0.11.6 with solc 0.8.28, Python 3.12 | `pip install slither-analyzer==0.11.6 solc-select==1.2.0; slither . --filter-paths "lib\|test\|script" --fail-medium --exclude-informational --exclude-low` |
-| `contracts-extra` | `pool-contracts` and `payer-hiding-contracts` build, test, fmt, NatSpec, static | per project directory |
-| `secrets-and-egress` | Secret scan, action pin check | `bash scripts/scan-secrets.sh; bash scripts/check-actions-pinned.sh` |
+| `contracts-extra` | `payer-hiding-contracts`, and `pool-contracts` when planned: build, test, fmt, NatSpec, static | per project directory |
+| `secrets-and-egress` | Secret scan, action pin check, static privacy and proxy checks | `bash scripts/scan-secrets.sh; bash scripts/check-actions-pinned.sh` |
+
+No build output is cached between runs. `workspace-libs` is an artifact of the same run; the only caches are npm
+downloads, the hash-checked solc binary, Playwright browsers and the Slither tools.
 
 ### Required gates
 
 Use these stable names as the required status checks:
 
-- `typescript` aggregates `ts-check`, `ts-test`, `ts-test-relayer`.
-- `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither`, `contracts-extra`.
-- `e2e` and `secrets-and-egress` are standalone.
+- `typescript` aggregates `ts-build`, `ts-check`, `ts-lint`, `ts-test`.
+- `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-slither`, `contracts-extra`.
+- `e2e` aggregates `ts-build`, both `e2e` profiles, `ghostid-native` and `lean-candidate`.
+- `secrets-and-egress` is standalone.
 
-The aggregate gates run with `if: always()` and accept only `success` or `skipped` from every needed job (the `changes`
-job included). `failure`, `cancelled`, or any unknown result fails the gate. Skipped passes only for the docs-only case,
-because a failed `changes` job is itself a failing result.
+The aggregate gates run with `if: always()` and compare every needed job with the plan: a planned job must have ended as
+`success` and any other job as `skipped`. A failed, cancelled or timed-out job, an unplanned skip and a failed `plan` job
+all fail the gate.
+
+GitHub counts a skipped required check as passed. On a draft the gates therefore do not run and report under another name
+(`typescript (not run on drafts)`), so the required names stay missing until the full matrix has run on that commit.
 
 ## Qualification workflows
 
@@ -94,6 +132,7 @@ reached; Mythril reports 11 issues), so a release is blocked until each is resol
 | `slither` | Same as the per-push job | see above |
 | `dependency-audit` | Prod audit (gating), full audit (non-gating), `npm audit signatures` | `npm ci --ignore-scripts && npm audit signatures` |
 | `reproducibility` | Two clean builds must be byte-identical (needs a valid `npm sbom`) | `bash scripts/repro-check.sh --head` |
+| `frozen-suites` | `ci.yml` with tier `frozen`: canceled FHE, frozen P14, stopped GhostID review | `npm test -w <workspace>`, `forge test` in `packages/pool-contracts` |
 | `echidna` | Echidna 2.2.7 (checksum-verified) harnesses | `cd packages/contracts && bash scripts/run-echidna.sh` |
 | `mythril` | Mythril 0.24.8 symbolic analysis | `cd packages/contracts && bash scripts/run-mythril.sh` |
 
@@ -106,7 +145,7 @@ Python 3.12, so a runner image upgrade cannot change the interpreter. Tool versi
 
 ### Dependency-integrity gate
 
-The same run also failed `reproducibility` with `npm sbom` ESBOMPROBLEMS (invalid `zod` peer). `ts-check` now runs
+The same run also failed `reproducibility` with `npm sbom` ESBOMPROBLEMS (invalid `zod` peer). `ts-build` now runs
 `npm ls --all --omit=dev` right after install, so an invalid lockfile or peer tree fails the pull request. Verified
 locally: it exits 0 on the fixed tree and exits 1 (ELSPROBLEMS, invalid `zod@4.6.7`) on the tree before the lockfile fix.
 
