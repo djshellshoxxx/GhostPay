@@ -1,8 +1,8 @@
 import { displayMessage } from '../../lib/errors';
 import { base58 } from '@scure/base';
 import { SolanaStealthError, type SolanaRpc } from '@ghostpay/solana-stealth';
-import { describe, expect, it } from 'vitest';
-import { DEST, SEED_A, mockChain, walletA } from './fixtures.testutil';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEST, FUNDED_SLOT, SEED_A, SIG, mockChain, walletA } from './fixtures.testutil';
 import { DEVNET_GENESIS, MAINNET_GENESIS, TESTNET_GENESIS, solNetwork } from './network';
 import { checkNetwork, createRpc, getBalance, sendTransaction, solErrorMessage, SolViewError } from './rpc';
 import { scanForPayments, wipeFound } from './scan';
@@ -87,6 +87,25 @@ describe('Solana node and key boundaries', () => {
   });
 });
 
+describe('Solana server request limits', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('waits and repeats a read after HTTP 429 but sends a transaction only once', async () => {
+    vi.useFakeTimers();
+    const seen: string[] = [];
+    const rpc = createRpc('http://127.0.0.1:8899', (_url, init) => {
+      const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+      seen.push(method);
+      return Promise.resolve(seen.length === 2 ? new Response(JSON.stringify({ id, result: { value: 5 } })) : new Response('', { status: 429 }));
+    });
+    const balance = getBalance(rpc, DEST);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await balance).toBe(5n);
+    await expect(sendTransaction(rpc, 'AA==')).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
+    expect(seen).toEqual(['getBalance', 'getBalance', 'sendTransaction']);
+  });
+});
+
 describe('Solana scan and signing hardening', () => {
   it('returns an empty bounded result when the finalized head precedes the requested slot', async () => {
     const chain = mockChain('localnet', walletA());
@@ -137,6 +156,28 @@ describe('Solana scan and signing hardening', () => {
     expect((await scanForPayments({ rpc: missing, wallet: walletA(), fromSlot: 0n })).found).toEqual([]);
     const moved = changeResponse(chain, 'getTransaction', (result) => ({ ...(result as object), slot: 499 }));
     await expect(scanForPayments({ rpc: moved, wallet: walletA(), fromSlot: 0n })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it('downloads only the transaction whose listed memo is a GhostPay announcement and reports how far it came', async () => {
+    const chain = mockChain('localnet', walletA());
+    const requested: unknown[] = [];
+    const listing = changeResponse(chain, 'getSignaturesForAddress', () => [
+      { signature: 'OtherMemo', slot: FUNDED_SLOT + 2, err: null, memo: '[5] hello' },
+      { signature: 'NoMemo', slot: FUNDED_SLOT + 1, err: null, memo: null },
+      { signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[50] gpst1:abc' },
+    ]);
+    const rpc: SolanaRpc = {
+      request: (method, params, signal) => {
+        if (method === 'getTransaction') requested.push(params[0]);
+        return listing.request(method, params, signal);
+      },
+    };
+    const reached: bigint[] = [];
+    const result = await scanForPayments({ rpc, wallet: walletA(), fromSlot: 0n, onProgress: (slot) => reached.push(slot) });
+    expect(result.found.map((f) => f.signature)).toEqual([SIG]);
+    expect(requested).toEqual([SIG]);
+    expect(reached).toEqual([BigInt(FUNDED_SLOT)]);
+    wipeFound(result.found);
   });
 
   it('fails closed on cancellation before scanning transaction history', async () => {

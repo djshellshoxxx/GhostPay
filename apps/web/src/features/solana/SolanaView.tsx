@@ -42,6 +42,8 @@ export function SolanaView(): ReactNode {
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanNote, setScanNote] = useState<DisplayMessage | undefined>(undefined);
+  /** Oldest slot the running scan has reached. Shown as plain text: it changes about once per second. */
+  const [reached, setReached] = useState<{ readonly slot: bigint; readonly from: string } | undefined>(undefined);
   const [scan, setScan] = useState<ScanResult | undefined>(undefined);
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [destination, setDestination] = useState('');
@@ -150,6 +152,7 @@ export function SolanaView(): ReactNode {
     if (wallet === undefined) return;
     resetFlow();
     const { signal, live } = begin();
+    setReached(undefined);
     setScanning(true);
     void (async () => {
       try {
@@ -161,6 +164,7 @@ export function SolanaView(): ReactNode {
           fromSlot: BigInt(fromSlot.trim()),
           signal,
           onFound: (s) => { if (live()) setScanNote({ key: 'sol.found', values: { slot: String(s) } }); },
+          onProgress: (slot) => { if (live()) setReached({ slot, from: fromSlot.trim() }); },
         });
         if (!live()) {
           wipeFound(res.found);
@@ -370,6 +374,7 @@ export function SolanaView(): ReactNode {
           {scanning && (
             <button type="button" className="btn" onClick={() => { abort.current?.abort(); }}>{t('btc.scan.cancel')}</button>
           )}
+          {scanning && reached !== undefined && <p>{t('sol.progress', { slot: String(reached.slot), from: reached.from })}</p>}
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
           {scan !== undefined && (
             <>

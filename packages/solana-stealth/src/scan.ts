@@ -1,5 +1,5 @@
 import { base58 } from '@scure/base';
-import { parseAnnouncementMemo, type Announcement } from './announcement.js';
+import { ANNOUNCEMENT_PREFIX, parseAnnouncementMemo, type Announcement } from './announcement.js';
 import type { PublicPoint } from './ed25519.js';
 import { fail, SolanaStealthError } from './errors.js';
 import { MEMO_PROGRAM, SCANNED_MEMO_PROGRAMS } from './programs.js';
@@ -31,6 +31,26 @@ export interface FetchAnnouncementsOptions {
   readonly pageLimit?: number;
   readonly maxPages?: number;
   readonly signal?: AbortSignal;
+  /** Called after each page of signatures has been checked. */
+  readonly onPage?: (progress: ScanProgress) => void;
+}
+
+/** How far {@link fetchAnnouncements} has come. */
+export interface ScanProgress {
+  readonly pages: number;
+  /** Slot of the oldest transaction on the last checked page: everything newer has been checked. */
+  readonly oldestSlot: bigint;
+}
+
+/**
+ * Whether a listed transaction has to be downloaded: `false` only when the server's own listing shows that it has no
+ * GhostPay memo. `null` (no memo) counts as such only on a page that also lists memo texts, so a server that does not
+ * report memos never hides a payment. A server that lies here could as well leave the signature out.
+ */
+function mayAnnounce(memo: string | null | undefined, pageListsMemos: boolean): boolean {
+  if (memo === undefined) return true;
+  if (memo === null) return !pageListsMemos;
+  return memo.includes(ANNOUNCEMENT_PREFIX);
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -60,13 +80,16 @@ export function memosOf(tx: RpcTransaction): string[] {
  * @remarks PoC indexing strategy: paging the global memo program is O(all memos) and leaks the
  * scanner's interest only as "a GhostPay scanner", but it is slow on mainnet. ADR-0017 specifies
  * a dedicated announcer program (out of scope) whose id would be passed as `indexAddress`.
+ * Only transactions that can carry a GhostPay memo are downloaded (see `mayAnnounce`): public devnet lists about 1000
+ * memo transactions in 6 minutes and allows 10 downloads in 10 s. The server therefore sees requests for GhostPay
+ * announcements only, but for all of them, not just for the scanner's own payments.
  * Malformed announcements are skipped, never thrown, so one bad memo cannot stop a scan.
  */
 export async function* fetchAnnouncements(
   rpc: SolanaRpc,
   opts: FetchAnnouncementsOptions,
 ): AsyncGenerator<AnnouncementRecord> {
-  const { signal } = opts;
+  const { signal, onPage } = opts;
   const indexAddress: string = opts.indexAddress ?? MEMO_PROGRAM;
   const limit = opts.pageLimit ?? 1000;
   const maxPages = opts.maxPages ?? 10_000;
@@ -87,10 +110,12 @@ export async function* fetchAnnouncements(
       before === undefined ? { limit } : { limit, before },
       signal,
     );
+    const pageListsMemos = sigs.some((s) => typeof s.memo === 'string');
     for (const s of sigs) {
       checkAbort(signal);
       if (s.slot > toSlot || s.failed) continue;
       if (s.slot < fromSlot) return;
+      if (!mayAnnounce(s.memo, pageListsMemos)) continue;
       const tx = await getTransaction(rpc, s.signature, 'finalized', signal);
       if (tx === null || tx.failed) continue;
       if (tx.slot !== s.slot) fail('INVALID_RESPONSE');
@@ -105,8 +130,10 @@ export async function* fetchAnnouncements(
         if (announcement !== null) yield { signature: s.signature, slot: s.slot, announcement, tx };
       }
     }
+    const oldest = sigs[sigs.length - 1];
+    if (oldest !== undefined) onPage?.({ pages: page + 1, oldestSlot: oldest.slot });
     if (sigs.length < limit) return;
-    before = sigs[sigs.length - 1]?.signature;
+    before = oldest?.signature;
   }
   fail('UNSUPPORTED'); // page cap reached: refuse to report a silently truncated scan
 }

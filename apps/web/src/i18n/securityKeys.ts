@@ -2247,6 +2247,7 @@ export const SECURITY_KEY_GROUPS = {
     'sol.qr.caption',
     'sol.slot.hint',
     'sol.slot.required',
+    'sol.progress',
     'sol.found',
     'sol.scanned',
     'sol.tokens',
