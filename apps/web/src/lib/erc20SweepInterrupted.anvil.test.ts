@@ -147,7 +147,11 @@ function useSweepHarness(chainId: number) {
     const before = await gasPrice();
     await chain().mine(1);
     if (await gasPrice() === before) {
-      await chain().raw('anvil_setNextBlockBaseFeePerGas', [`0x${(before + 1_000_000_000n).toString(16)}`]);
+      // At Anvil's floor, gasPrice already includes the tip. Nudging the base fee alone changes
+      // the signed bytes without spending more than the original payment's gas buffer.
+      const latest = await chain().raw('eth_getBlockByNumber', ['latest', false]) as { baseFeePerGas: string };
+      const next = BigInt(latest.baseFeePerGas) + 1_000n;
+      await chain().raw('anvil_setNextBlockBaseFeePerGas', [`0x${next.toString(16)}`]);
       await chain().mine(1);
     }
     expect(await gasPrice(), 'an empty block must change eth_gasPrice, otherwise the re-sign is byte-identical').not.toBe(before);
@@ -182,8 +186,10 @@ describe.skipIf(!erc20AnvilAvailable)('interrupted ERC-20 direct sweeps on a rea
     expect(await reconcileSweepLock(local.rpc, lock!)).toEqual(lock);
     expect(tabB.store.get(local.chainId, target.owner)).toEqual(lock);
 
-    // A second sweep through the app never reaches the store: the node's own dry run already counts the pending transfer.
-    await expect(h.sweepThroughStore(tabB, target, destination(), NET)).rejects.toMatchObject(DRY_RUN_REFUSED);
+    // #1126 rejects a pending nonce before the dry run. The mined, drained case below still exercises the dry run.
+    await expect(h.sweepThroughStore(tabB, target, destination(), NET)).rejects.toMatchObject(PENDING);
+    expect(await local.nonce(target.owner)).toBe(0);
+    expect(await local.balanceOf(local.usdc, dest)).toBe(0n);
     // And the store itself refuses a competing admission for the same (chain, owner) while the first lock is unresolved.
     const competing: SweepLock = { chainId: local.chainId, owner: target.owner, nonce: 1, expectedHash: `0x${'ab'.repeat(32)}`, status: 'unknown-after-handoff' };
     await expect(tabB.store.begin(competing)).rejects.toMatchObject(PENDING);

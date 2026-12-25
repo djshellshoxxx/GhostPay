@@ -6,9 +6,9 @@ import { mockRpc } from '../test/mockRpc';
 import { reconcileRelayedOrder, reconcileSweepLock, RELAYED_EXPIRY_MARGIN_SECONDS, type RelayedOrderRef, type SweepLock } from './sweep';
 
 const OWNER = '0x5555555555555555555555555555555555555555' as Address;
-const HASH_A = `0x${'aa'.repeat(32)}` as Hex;
-const HASH_B = `0x${'bb'.repeat(32)}` as Hex;
-const BLOCK = { number: '0x10', hash: `0x${'f1'.repeat(32)}` as Hex };
+const HASH_A: Hex = `0x${'aa'.repeat(32)}`;
+const HASH_B: Hex = `0x${'bb'.repeat(32)}`;
+const BLOCK = { number: '0x10', hash: `0x${'f1'.repeat(32)}` };
 const NOW = 1_800_000_000;
 
 const receipt = (transactionHash: Hex, status: '0x0' | '0x1') =>
