@@ -203,7 +203,7 @@ describe('chain and operator inspection', () => {
   it('checks an RPC endpoint only with explicit online consent and never equates response with provider trust', async () => {
     const { io, calls } = paymentWorld();
     expect(await execute('diagnostics rpc', io, ['--chain', '11155111', '--online', '--rpc-file', 'rpc.txt'])).toBe(0);
-    expect(stdoutJson(io)).toMatchObject({ ok: true, reachable: true, chainMatches: true, providerTrustEstablished: false, head: '200' });
+    expect(stdoutJson(io)).toMatchObject({ ok: true, reachable: true, chainMatches: true, providerTrustEstablished: false, head: '300' });
     expect(calls.map((c) => c.method)).toEqual(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber']);
     expect(io.out.join('')).not.toContain('PRIVATE_API_TOKEN');
   });

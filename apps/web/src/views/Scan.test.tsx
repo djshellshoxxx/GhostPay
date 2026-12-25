@@ -13,7 +13,7 @@ import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, memoryCheckpoints, renderApp } from '../test/render';
 import type { Services } from '../lib/services';
 import { verifyReceipt } from '../lib/receipts';
@@ -85,7 +85,7 @@ function verifiedRouterPayment(metaAddress: string) {
     transactionHash: txHash,
     logIndex: '0x0',
   };
-  const rpc = chainWithLogs(84532, 500, [announcement], (method, params) => {
+  const rpc = chainWithLogs(84532, MOCK_HEAD, [announcement], (method, params) => {
     if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === transfer.address) return [transfer];
     const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
     if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
@@ -127,7 +127,7 @@ describe('Scan and receive', () => {
     const keyId = checkpointKeyId(pub.spendingPublicKey, pub.viewingPublicKey);
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER, amount: 2_500_000n });
-    const rpc = chainWithLogs(84532, 500, [mine.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [mine.log]);
     const checkpoints = memoryCheckpoints();
     checkpoints.save(84532, keyId, { nextBlock: 100n });
     // Another tab advances the shared checkpoint after this view rendered it, while this tab awaits its scan setup.
@@ -163,7 +163,7 @@ describe('Scan and receive', () => {
     const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER, amount: 2_500_000n });
     const { encodeMetaAddress, generateKeySet } = await import('@ghostpay/core-crypto');
     const other = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(generateKeySet()), block: 121, index: 1, caller: FAKE_ROUTER });
-    const rpc = chainWithLogs(84532, 500, [mine.log, other.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [mine.log, other.log]);
     const checkpoints = memoryCheckpoints();
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), checkpoints, createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
@@ -207,7 +207,7 @@ describe('Scan and receive', () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const wrongTag = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER, wrongTag: true });
-    const rpc = chainWithLogs(84532, 500, [wrongTag.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [wrongTag.log]);
     const worker = new InlineWorker();
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => worker }));
     await user.type(screen.getByLabelText('Start block'), '100');
@@ -224,7 +224,7 @@ describe('Scan and receive', () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
-    const rpc = chainWithLogs(84532, 500, [mine.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [mine.log]);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -241,7 +241,7 @@ describe('Scan and receive', () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
-    const rpc = chainWithLogs(84532, 500, [mine.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [mine.log]);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker() }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -371,7 +371,7 @@ describe('Scan and receive', () => {
       blockHash: announcement.blockHash, transactionHash: txHash, logIndex: '0x0',
     };
     const blockTime = Math.floor(Date.now() / 1000) - 3600;
-    const chain = chainWithLogs(84532, 500, [announcement], (method, params) => {
+    const chain = chainWithLogs(84532, MOCK_HEAD, [announcement], (method, params) => {
       if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === token) return [transfer];
       const common = { to: FAKE_ROUTER, from: payer, blockHash: announcement.blockHash, blockNumber: announcement.blockNumber };
       if (method === 'eth_getTransactionReceipt') return { ...common, status: '0x1', transactionHash: txHash, logs: [transfer, announcement] };
@@ -408,7 +408,7 @@ describe('Scan and receive', () => {
   it('does not offer another key set\'s checkpoint (WEB-APP-04)', async () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const rpc = chainWithLogs(84532, 500, []);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, []);
     const checkpoints = memoryCheckpoints();
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), checkpoints }));
     await user.type(screen.getByLabelText('Start block'), '100');
@@ -424,8 +424,8 @@ describe('Scan and receive', () => {
   it('cross-checks with the second RPC configured in Settings (WEB-APP-04)', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
-    const primary = chainWithLogs(84532, 500, []);
-    const secondary = chainWithLogs(84532, 500, []);
+    const primary = chainWithLogs(84532, MOCK_HEAD, []);
+    const secondary = chainWithLogs(84532, MOCK_HEAD, []);
     const created: string[] = [];
     const createRpc: Services['createRpc'] = (_c, url) => {
       created.push(url);
@@ -443,7 +443,7 @@ describe('Scan and receive', () => {
   it('fails closed when the configured second RPC cannot be opened instead of scanning with one provider', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
-    const primary = chainWithLogs(84532, 500, []);
+    const primary = chainWithLogs(84532, MOCK_HEAD, []);
     const createRpc: Services['createRpc'] = (_c, url) =>
       new URL(url).host === 'rpc2.test' ? Promise.reject(new Error('CHAIN_MISMATCH: wrong chain')) : Promise.resolve(withManifestChain(primary));
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
@@ -467,7 +467,7 @@ describe('Scan and receive', () => {
       return { matches: [], cursor: { nextBlock: 0n }, scanned: 1, discrepancies: [], limitReached: false };
     });
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       expect(await screen.findByRole('button', { name: /^Sweep this payment\b/ })).toBeTruthy();
       act(() => { params.onQuarantine?.(0n); });
@@ -509,7 +509,7 @@ describe('Scan and receive', () => {
       return { matches: [], cursor: { nextBlock: 0n }, scanned: 1, discrepancies: [], limitReached: false };
     });
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await waitFor(() => { expect(screen.getAllByRole('button', { name: /^Sweep this payment\b/ })).toHaveLength(2); });
       release(); await waitFor(() => expect(screen.getByText(/Finished\./)).toBeTruthy());
@@ -532,7 +532,7 @@ describe('Scan and receive', () => {
       return { matches: [], cursor: { nextBlock: 0n }, scanned: 1, discrepancies: [], limitReached: false };
     });
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await screen.findByRole('button', { name: /^Sweep this payment\b/ });
       act(() => { params.onQuarantine?.(0n); });
@@ -569,7 +569,7 @@ describe('Scan and receive', () => {
       return Promise.resolve({ matches: [dust, real], cursor: { nextBlock: 0n }, scanned: 3, discrepancies: [], limitReached: false });
     });
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await waitFor(() => expect(screen.getByText(/Finished\./)).toBeTruthy());
       expect(screen.getAllByRole('button', { name: /^Sweep this payment\b/ })).toHaveLength(2);
@@ -592,7 +592,7 @@ describe('Scan and receive', () => {
       return { matches: [], cursor: { nextBlock: 0n }, scanned: 1, discrepancies: [], limitReached: false, routerOnlyBlocks: [] };
     });
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))) }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, []))) }));
       await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await screen.findByRole('button', { name: /^Sweep this payment\b/ });
       act(() => { params.onQuarantine?.(0n); });
@@ -673,7 +673,7 @@ describe('Scan and receive', () => {
     const openedAsync = vi.spyOn(sessionModule, 'withSessionSecretsAsync');
     const viewing = vi.spyOn(sessionModule, 'revealViewingKey');
     try {
-      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, [mine.log]))), createScanWorker: () => new InlineWorker() }));
+      const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, [mine.log]))), createScanWorker: () => new InlineWorker() }));
       await user.type(screen.getByLabelText('Start block'), '100');
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
@@ -707,7 +707,7 @@ describe('Scan and receive', () => {
     const pub = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
-    const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, [mine.log]))), createScanWorker: () => new InlineWorker() });
+    const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, [mine.log]))), createScanWorker: () => new InlineWorker() });
     const save = services.vault.save.bind(services.vault);
     let release!: () => void; const gate = new Promise<void>((resolve) => { release = resolve; }); let waiting = false;
     vi.spyOn(services.vault, 'save').mockImplementation(async (chainId, payload) => { waiting = true; await gate; return save(chainId, payload); });
@@ -729,7 +729,7 @@ describe('Scan and receive', () => {
   it('says so when only one RPC was used', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const rpc = chainWithLogs(84532, 500, []);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -820,7 +820,7 @@ describe('Scan and receive', () => {
     await user.type(screen.getByLabelText('Start block'), '0');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     act(() => { clearSession(); importSession(keys); });
-    release(withManifestChain(chainWithLogs(84532, 500, [])));
+    release(withManifestChain(chainWithLogs(84532, MOCK_HEAD, [])));
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
     expect(createWorker).not.toHaveBeenCalled();
     expect(screen.queryByText(/Finished\./)).toBeNull();
@@ -839,7 +839,7 @@ describe('Scan and receive', () => {
     let release!: () => void; const gate = new Promise<void>((resolve) => { release = resolve; }); let batchPending = false;
     worker.postMessage = (message): void => { if (message.type === 'batch') { batchPending = true; void gate.then(() => original(message)); } else original(message); };
     const checkpoints = memoryCheckpoints();
-    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, [mine.log]))), checkpoints, createScanWorker: () => worker }));
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, MOCK_HEAD, [mine.log]))), checkpoints, createScanWorker: () => worker }));
     await user.type(screen.getByLabelText('Start block'), '0'); await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(batchPending).toBe(true));
     act(() => { clearSession(); importSession(keys); }); release();

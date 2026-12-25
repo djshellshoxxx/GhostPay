@@ -67,10 +67,11 @@ that much less, and an ERC-20 sweep is refused unless the native coin covers its
 call that reverts (an oracle from before the Isthmus upgrade) counts as no operator fee; any other failed fee read
 refuses the sweep.
 
-Today: enabled = Ethereum Sepolia `11155111` and Base Sepolia `84532`; seven mainnets are listed with `enabled: false`
-(Ethereum 1, Base 8453, OP 10, Arbitrum One 42161, Polygon 137, BNB 56, Avalanche 43114). `TOKENS` holds only the two
-Circle testnet USDC addresses (6 decimals, `permit: true`). `finalityDepth`, `getLogsMaxRange` (1000) and `blockTimeMs`
-are conservative engineering defaults, not provider-verified (`TODO-VERIFY.md`). To change either table follow
+Today: seven testnets are enabled (Ethereum, Base, OP and Arbitrum Sepolia, Polygon Amoy, BNB testnet, Avalanche Fuji);
+seven mainnets are listed with `enabled: false`. `TOKENS` holds nine Circle testnet entries, USDC and EURC (6 decimals,
+`permit: true`). Testnet `finalityDepth` and `getLogsMaxRange` (1000) rest on
+[evidence from 2026-12-24](../../chains/EVIDENCE-2026-12-24.md); the mainnet numbers are unchecked defaults
+(`TODO-VERIFY.md`). To change either table follow
 [extending.md](../extending.md) and `docs/operators/chain-enablement-checklist.md`.
 
 ## Fees (`fees.ts`)
@@ -272,32 +273,29 @@ address equal to the relayer, `amount <= fee`, and `destination == owner`, `feeT
 ```ts
 interface RoundData { roundId: bigint; answer: bigint; startedAt: bigint; updatedAt: bigint; answeredInRound: bigint }
 interface AggregatorReader { decimals(feed: Address): Promise<number>; latestRoundData(feed: Address): Promise<RoundData> }
-interface FeedConfig { chainId: number; address: Address; base: string; quote: string }
-const FEEDS: readonly FeedConfig[]        // EMPTY on purpose: no feed address verified (ADR-0012)
+interface FeedConfig { chainId: number; address: Address; base: string; quote: string; sourceRef: string; decimals?: number; heartbeatSec?: number }
+const FEEDS: readonly FeedConfig[]        // four Chainlink testnet feeds: Ethereum Sepolia ETH/USDC, Base Sepolia ETH/USDC (all / USD)
 function findFeed(chainId: number, base: string, quote: string): FeedConfig | undefined
 interface PriceOptions { now: bigint; maxAgeSeconds: bigint /*1..604800*/; maxFutureSkewSeconds?: bigint /*60*/;
-                         heartbeatSeconds?: bigint; heartbeatMarginSeconds?: bigint /*300*/;
-                         sequencerUptime?: { feed: string; gracePeriodSeconds?: bigint /*3600*/ } }
+                         expectedDecimals?: number; sequencerFeed?: string; reference?: PriceReference; enforceUsdPeg?: boolean }
+interface PriceReference { reader: AggregatorReader; feed: string; expectedDecimals: number; maxAgeSeconds: bigint }
 interface Price { answer: bigint; decimals: number; updatedAt: bigint; roundId: bigint }
 function readPrice(reader: AggregatorReader, feed: string, opts: PriceOptions): Promise<Price>
 type RoundingSide = 'payer' | 'seller'
 function fiatToTokenAmount(p: { fiatMinorUnits: bigint; fiatDecimals: number; fiatCurrency: string; priceQuoteCurrency: string;
                                 price: Pick<Price, 'answer' | 'decimals'>; tokenDecimals: number; side: RoundingSide }): bigint
 function createAggregatorReader(client: Pick<RpcClient, 'request'>): AggregatorReader   // eth_call at 'latest'
-const DEFAULT_SEQUENCER_GRACE_SECONDS = 3600n
-function effectiveMaxAge(maxAgeSeconds: bigint, heartbeatSeconds?: bigint, marginSeconds?: bigint /*300n*/): bigint
-function assertSequencerUp(reader: Pick<AggregatorReader, 'latestRoundData'>, feed: string,
-                           opts: { now: bigint; gracePeriodSeconds?: bigint }): Promise<void>
-function withinSlippage(quoted: bigint, fresh: bigint, maxSlippageBps: number): boolean
 ```
 
 `readPrice` refuses non-positive or oversized answers, `roundId == 0`, `answeredInRound < roundId`, `updatedAt == 0`,
 stale or future-dated answers, decimals outside 0..30. `fiatToTokenAmount` is exact bigint math; `payer` rounds up, `seller`
-rounds down; a currency mismatch between invoice and feed is refused. When `heartbeatSeconds` is given the accepted age is
-capped at `heartbeat + margin` **regardless of the invoice-supplied `maxAgeSeconds`** (the invoice is seller-authored),
-so callers should always pass it; `sequencerUptime` makes `readPrice` run `assertSequencerUp` first (Chainlink L2
-feed: answer 0 = up, `startedAt` = last status change, fail closed during the grace period). `FeedConfig` gained optional
-`heartbeatSeconds` and `sequencerUptimeFeed`. Because `FEEDS` is empty, `fiat_quote` invoices cannot be paid in practice.
+rounds down; a currency mismatch between invoice and feed is refused.
+
+**Nothing caps the accepted age at the feed's heartbeat.** `heartbeatSec` is information only, and the web app takes
+`maxAgeSeconds` from the invoice, which the seller writes. Pass a limit that fits the feed: its heartbeat plus 300 seconds
+accepts healthy rounds. With `sequencerFeed`, `readPrice` first requires the L2 sequencer to be up for more than 3600
+seconds. `reference` compares with a second price (at most 1% apart) and `enforceUsdPeg` refuses a price outside $0.98 to
+$1.02.
 
 ## `ChainAdapter` (`adapter.ts`)
 
@@ -318,28 +316,20 @@ interface BuildOptions { deadline: bigint; now?: bigint; minNet?: bigint; permit
 interface ViewCapability { viewingSecret: SecretScalar; spendingPublicKey: CompressedPoint }
 interface ScanRange { fromBlock: bigint; toBlock?: bigint }
 interface DetectedPayment { stealthAddress: Address; announcement: ScannedAnnouncement; metadata: ParsedMetadata | undefined; viaRouter: boolean;
-                            verification: AmountVerification; confirmations: bigint; final: boolean }   // final = confirmations > chain.finalityDepth
+                            tagMatches?: boolean }   // finality is decided in payments.ts: final = confirmations >= chain.finalityDepth
 interface RequestOptions { quotedTokenAmount?: bigint }
 interface EvmAdapterDeps {
-  chain: ChainConfig; deployment: DeploymentManifest; client: RpcClient;
-  readback?: ReadbackResult;            // from verifyManifest; a failed result makes createEvmAdapter throw MANIFEST_READBACK_FAILED
-  secondaryClient?: RpcClient;          // scan reads must agree across both providers
-  minConfirmations?: number;            // default 1
-  verifyAmounts?: boolean;              // default true: check non-router announcements via ERC-20 Transfer logs
-  onReorg?: (rolledBackTo: bigint) => void;
+  chain: ChainConfig; deployment: DeploymentManifest; client: RpcClient;   // all three must name the same chain
 }
 function createEvmAdapter(deps: EvmAdapterDeps): ChainAdapter
 ```
 
 `createEvmAdapter` throws `CHAIN_DISABLED` unless the chain is enabled and `CHAIN_MISMATCH` unless chain, deployment and
-client agree on `chainId`. If `deps.readback` is given it must be fully passing (`assertManifestVerified`); **omitting it
-keeps the legacy behaviour of trusting the manifest as-is, so apps should always pass it** (see [Manifest
-read-back](#manifest-read-back-readbackts)). Amount semantics for `buildPaymentRequest`: for `fixed_token`, `tokenAmount` is what the
+client agree on `chainId`. **It trusts the manifest as given, so call `verifyDeployment` (`verify.ts`) first.** Amount semantics for `buildPaymentRequest`: for `fixed_token`, `tokenAmount` is what the
 **seller receives** when `feePolicy = 'payer_pays'` (gross = `grossForNet`, which may exceed the target by at most one
 base unit) and the **gross** the payer spends when `'seller_pays'`; `fiat_quote` invoices need `quotedTokenAmount`
 interpreted the same way. `scan` is an async generator over `fetchAnnouncements` + core-crypto `checkAnnouncement`.
-`scan` also fills `verification` (see [Announcement amount verification](#announcement-amount-verification-verifyts)),
-`confirmations` and `final`, and calls `deps.onReorg` when a pass detects a reorg. The adapter reports
+A match is not proof of payment: see [Announcement amount verification](#announcement-amount-verification-verifyts). The adapter reports
 `fees = { checkout: 'enforced', checkoutBps: 25, gasSponsorship: 'enforced', flatSecurity }` where `flatSecurity` is
 `'not_deployed'` without `manifest.policy`, `'enforced'` with `policy.flatFee > 0n` and `'not_enforceable'` with a zero fee
 (it does not prove the policy contracts are live; `verifyManifest` checks their code hashes).

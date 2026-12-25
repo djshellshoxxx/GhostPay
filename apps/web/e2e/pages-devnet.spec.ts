@@ -41,7 +41,7 @@ test.beforeAll(() => {
 });
 
 const PRICE = 500_000_000_000_000_000n; // 0.5 ETH, the invoice's fixed native amount
-const FINALITY = 100; // Base Sepolia finalityDepth in chain-adapters' chain table
+const FINALITY = findChain(84532)!.finalityDepth;
 const KEYSTORE_PASS = 'harbor lantern quiet meadow falcon';
 const VAULT_PASS = 'copper violet river starlight maple';
 const WRONG_PASS = 'completely wrong passphrase here';
