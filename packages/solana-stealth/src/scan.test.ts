@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { base58 } from '@scure/base';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Address } from '@solana/kit';
 import { createSolanaAdapter, SOLANA_FEES, solanaChainId } from './adapter.js';
-import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo } from './announcement.js';
-import type { SolanaStealthError } from './errors.js';
+import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo, MAX_ANNOUNCEMENT_MEMO_LEN } from './announcement.js';
+import { SolanaStealthError } from './errors.js';
 import { findAssociatedTokenAddress } from './instructions.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
 import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
+import { createHttpRpc, getTransaction, isServerBehind, type RpcTransaction, type SolanaRpc } from './rpc.js';
 import {
   creditsFor,
   fetchAnnouncements,
@@ -48,6 +49,8 @@ interface ChainTx {
   signature: string;
   slot: number;
   failed?: boolean;
+  /** `memo` of the signature listing; left out when undefined, like a server that does not report it. */
+  memo?: string | null;
   response: unknown;
 }
 
@@ -95,7 +98,12 @@ function chainRpc(txs: ChainTx[], head = 1000): MockRpc {
       if (cfg.before !== undefined) start = sorted.findIndex((t) => t.signature === cfg.before) + 1;
       return sorted
         .slice(start, start + cfg.limit)
-        .map((t) => ({ signature: t.signature, slot: t.slot, err: t.failed === true ? {} : null }));
+        .map((t) => ({
+          signature: t.signature,
+          slot: t.slot,
+          err: t.failed === true ? {} : null,
+          ...(t.memo === undefined ? {} : { memo: t.memo }),
+        }));
     },
     getTransaction: (params) => sorted.find((t) => t.signature === params[0])?.response ?? null,
   });
@@ -350,13 +358,279 @@ describe('Solana adapter scan over mock RPC', () => {
     expect(await code(() => collect(it2))).toBe('ABORTED');
   });
 
-  it('skips transactions the RPC no longer returns', async () => {
+  /** The fixture chain with the memo text a server lists, plus transactions of other programs' users. */
+  async function listedChain(): Promise<{ txs: ChainTx[]; downloads: (rpc: MockRpc) => unknown[] }> {
+    const { txs } = await fixtureChain();
+    const listed = await Promise.all(txs.map(async (t) => {
+      const tx = await getTransaction(chainRpc(txs), t.signature);
+      const memos = tx === null ? [] : memosOf(tx);
+      return { ...t, memo: memos.length === 0 ? null : memos.map((m) => `[${utf8ToBytes(m).length}] ${m}`).join('; ') };
+    }));
+    const other = (signature: string, slot: number, memo: string | null): ChainTx => ({ signature, slot, memo, response: null });
+    return {
+      txs: [...listed, other('other-text', 210, '[5] hello'), other('other-none', 211, null), other('unparseable', 212, '[4] (unparseable)')],
+      downloads: (rpc) => rpc.calls.filter((c) => c.method === 'getTransaction').map((c) => c.params[0]),
+    };
+  }
+
+  it('downloads only transactions whose listed memo can be an announcement and finds the same payments', async () => {
+    const { txs, downloads } = await listedChain();
+    const all = chainRpc(txs.map((t) => { const silent = { ...t }; delete silent.memo; return silent; }));
+    const some = chainRpc(txs);
+    const scan = (rpc: MockRpc) =>
+      collect(scanAnnouncements(fetchAnnouncements(rpc, { fromSlot: 0n }), alice.viewSecret, alice.spendPublicKey));
+    const expected = await scan(all);
+    expect(expected.map((f) => f.signature)).toEqual(['spl', 'sol']);
+    expect((await scan(some)).map((f) => [f.signature, f.stealthAddress])).toEqual(expected.map((f) => [f.signature, f.stealthAddress]));
+    expect(downloads(all)).toEqual(expect.arrayContaining(['other-text', 'other-none', 'unparseable']));
+    expect(downloads(some)).toEqual(expect.arrayContaining(['spl', 'sol']));
+    for (const s of ['other-text', 'other-none', 'unparseable']) expect(downloads(some)).not.toContain(s);
+  });
+
+  it('finds an announcement listed after another memo of the same transaction', async () => {
+    const { txs, downloads } = await listedChain();
+    const rpc = chainRpc(txs.map((t) => (t.signature === 'sol' ? { ...t, memo: `[2] hi; ${t.memo ?? ''}` } : t)));
+    await collect(fetchAnnouncements(rpc, { fromSlot: 0n }));
+    expect(downloads(rpc)).toContain('sol');
+  });
+
+  it('downloads transactions without memo text when the page shows no memo at all or a malformed one', async () => {
+    const { txs, downloads } = await listedChain();
+    const nulls = chainRpc(txs.map((t) => ({ ...t, memo: null })));
+    expect((await collect(fetchAnnouncements(nulls, { fromSlot: 0n }))).map((r) => r.signature)).toContain('sol');
+    expect(downloads(nulls)).toContain('other-none');
+    const odd = chainRpc(txs.map((t) => (t.signature === 'sol' ? { ...t, memo: 7 as never } : t)));
+    expect((await collect(fetchAnnouncements(odd, { fromSlot: 0n }))).map((r) => r.signature)).toContain('sol');
+  });
+
+  describe('seek', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /** Adds block lookups: every transaction of the chain is the only one of its block. */
+    function withBlocks(txs: ChainTx[], head = 1000) {
+      const inner = chainRpc(txs, head);
+      const calls: { method: string; params: readonly unknown[] }[] = [];
+      const over: Record<string, (params: readonly unknown[]) => unknown> = {
+        getBlocks: ([from, to]) => txs.map((t) => t.slot).filter((s) => s >= Number(from) && s <= Number(to)).sort((a, b) => a - b),
+        getBlock: ([slot]) => ({ signatures: txs.filter((t) => t.slot === slot).map((t) => t.signature) }),
+      };
+      const rpc = {
+        calls,
+        over,
+        request: (method: string, params: readonly unknown[]): Promise<unknown> => {
+          calls.push({ method, params });
+          const f = over[method];
+          return f === undefined ? inner.request(method, params) : Promise.resolve().then(() => f(params));
+        },
+      };
+      return rpc;
+    }
+    const seekScan = (rpc: SolanaRpc, toSlot: bigint) => collect(fetchAnnouncements(rpc, { fromSlot: 0n, toSlot, seek: true }));
+    const listings = (rpc: { calls: { method: string; params: readonly unknown[] }[] }) =>
+      rpc.calls.filter((c) => c.method === 'getSignaturesForAddress').map((c) => (c.params[1] as { before?: string }).before);
+
+    it('starts below the first block after toSlot and still covers toSlot itself', async () => {
+      const { txs } = await fixtureChain();
+      const all = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n }));
+      const target = all[1]!;
+      const next = [...txs].sort((a, b) => a.slot - b.slot).find((t) => BigInt(t.slot) > target.slot)!;
+      const rpc = withBlocks(txs);
+      const recs = await seekScan(rpc, target.slot);
+      expect(recs.map((r) => r.signature)).toEqual(all.slice(1).map((r) => r.signature));
+      expect(listings(rpc)).toEqual([next.signature]);
+    });
+
+    it.each([
+      ['no block after toSlot', { getBlocks: () => [] }],
+      ['only empty blocks', { getBlock: () => ({ signatures: [] }) }],
+      ['a missing block', { getBlock: () => null }],
+      ['a server without block lookups', { getBlocks: () => { throw new SolanaStealthError('RPC_ERROR'); } }],
+      ['a malformed answer', { getBlocks: () => ({}) }],
+      ['a block before toSlot', { getBlocks: () => [1] }],
+    ])('pages from the head with %s', async (_name, over) => {
+      const { txs } = await fixtureChain();
+      const rpc = withBlocks(txs);
+      Object.assign(rpc.over, over);
+      const expected = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, toSlot: 450n }));
+      expect((await seekScan(rpc, 450n)).map((r) => r.signature)).toEqual(expected.map((r) => r.signature));
+      expect(listings(rpc)).toEqual([undefined]);
+    });
+
+    it('lists again from the head when nothing is listed below the start signature', async () => {
+      const { txs } = await fixtureChain();
+      const rpc = withBlocks(txs);
+      Object.assign(rpc.over, { getBlocks: () => [451], getBlock: () => ({ signatures: ['unknown'] }) });
+      const inner = chainRpc(txs);
+      Object.assign(rpc.over, {
+        getSignaturesForAddress: (params: readonly unknown[]) =>
+          (params[1] as { before?: string }).before === 'unknown' ? [] : inner.request('getSignaturesForAddress', params),
+      });
+      const expected = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, toSlot: 450n }));
+      expect((await seekScan(rpc, 450n)).map((r) => r.signature)).toEqual(expected.map((r) => r.signature));
+      expect(listings(rpc)).toEqual(['unknown', undefined]);
+    });
+
+    it('lists again from the head when the server refuses the start signature, but not when it is behind', async () => {
+      const { txs } = await fixtureChain();
+      const inner = chainRpc(txs);
+      const refusing = (rpcCode: number) => {
+        const rpc = withBlocks(txs);
+        Object.assign(rpc.over, {
+          getBlocks: () => [451],
+          getBlock: () => ({ signatures: ['unknown'] }),
+          getSignaturesForAddress: (params: readonly unknown[]) => {
+            if ((params[1] as { before?: string }).before === 'unknown') throw new SolanaStealthError('RPC_ERROR', { rpcCode });
+            return inner.request('getSignaturesForAddress', params);
+          },
+        });
+        return rpc;
+      };
+      const expected = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, toSlot: 450n }));
+      const rpc = refusing(-32020); // answer of public devnet to a signature that it does not know
+      expect((await seekScan(rpc, 450n)).map((r) => r.signature)).toEqual(expected.map((r) => r.signature));
+      expect(listings(rpc)).toEqual(['unknown', undefined]);
+      vi.useFakeTimers();
+      const behind = refusing(-32016);
+      const failure = code(() => seekScan(behind, 450n));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await failure).toBe('RPC_ERROR');
+      expect(new Set(listings(behind))).toEqual(new Set(['unknown']));
+      // One failed request must not turn into a scan of the whole history.
+      for (const other of [-32005, -32019, -32603]) {
+        const failing = refusing(other);
+        expect(await code(() => seekScan(failing, 450n))).toBe('RPC_ERROR');
+        expect(listings(failing)).toEqual(['unknown']);
+      }
+    });
+
+    it.each([[-32601, [undefined]], [-32004, [undefined]], [-32005, []], [-32019, []]])(
+      'after error %i for the block lookup lists from %j', async (rpcCode, expected) => {
+        const { txs } = await fixtureChain();
+        const rpc = withBlocks(txs);
+        Object.assign(rpc.over, { getBlocks: () => { throw new SolanaStealthError('RPC_ERROR', { rpcCode }); } });
+        expect(await code(() => seekScan(rpc, 450n))).toBe(expected.length === 0 ? 'RPC_ERROR' : 'NO_THROW');
+        expect(listings(rpc)).toEqual(expected);
+      });
+
+    it('tries the next block when the server lists one that it cannot return', async () => {
+      const { txs } = await fixtureChain();
+      const rpc = withBlocks(txs);
+      const byBlock = rpc.over['getBlock']!;
+      Object.assign(rpc.over, {
+        getBlocks: () => [451, 500],
+        getBlock: (params: readonly unknown[]) => {
+          if (params[0] === 451) throw new SolanaStealthError('RPC_ERROR', { rpcCode: -32009 });
+          return byBlock(params);
+        },
+      });
+      await seekScan(rpc, 450n);
+      expect(listings(rpc)).toEqual(['failed']);
+    });
+
+    it.each([[403, 'NO_THROW'], [404, 'NO_THROW'], [408, 'TRANSPORT_FAILURE'], [429, 'TRANSPORT_FAILURE'], [503, 'TRANSPORT_FAILURE']])(
+      'treats HTTP %i for the block lookup as %s', async (status, outcome) => {
+        const { txs } = await fixtureChain();
+        const inner = chainRpc(txs);
+        const http = createHttpRpc({
+          url: 'https://rpc.invalid',
+          fetch: async (_url, init) => {
+            const { id, method, params } = JSON.parse(init?.body as string) as { id: number; method: string; params: unknown[] };
+            if (method === 'getBlocks') return new Response('no', { status });
+            return new Response(JSON.stringify({ id, result: await inner.request(method, params) }));
+          },
+        });
+        expect(await code(() => seekScan(http, 450n))).toBe(outcome);
+      });
+
+    it.each(['ABORTED', 'TRANSPORT_FAILURE'] as const)('stops on %s during the block lookup', async (failure) => {
+      const { txs } = await fixtureChain();
+      const rpc = withBlocks(txs);
+      Object.assign(rpc.over, { getBlocks: () => { throw new SolanaStealthError(failure); } });
+      expect(await code(() => seekScan(rpc, 450n))).toBe(failure);
+      expect(listings(rpc)).toEqual([]);
+    });
+  });
+
+  it('does not decode memo data that is too long or too much for a real announcement', () => {
+    const tx = (data: string[]) => ({
+      signature: 's', slot: 1n, failed: false, accountKeys: [MEMO_PROGRAM], preBalances: [], postBalances: [], preTokenBalances: [], postTokenBalances: [],
+      instructions: data.map((d) => ({ programIdIndex: 0, accounts: [], data: d })),
+    }) as unknown as RpcTransaction;
+    const text = (length: number) => base58.encode(new TextEncoder().encode('~'.repeat(length)));
+    expect(memosOf(tx([text(MAX_ANNOUNCEMENT_MEMO_LEN), text(MAX_ANNOUNCEMENT_MEMO_LEN * 2), text(1)]))).toEqual(['~'.repeat(MAX_ANNOUNCEMENT_MEMO_LEN), '~']);
+    expect(memosOf(tx([base58.encode(new Uint8Array(MAX_ANNOUNCEMENT_MEMO_LEN).fill(0x7f))]))).toHaveLength(1);
+    expect(memosOf(tx(Array.from({ length: 5000 }, () => text(1))))).toHaveLength(64);
+  });
+
+  it('reports each finished page with the oldest slot reached', async () => {
+    const { txs } = await listedChain();
+    const pages: { pages: number; oldestSlot: bigint }[] = [];
+    await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, pageLimit: 3, onPage: (p) => pages.push(p) }));
+    const slots = txs.map((t) => BigInt(t.slot)).sort((a, b) => (a < b ? 1 : -1));
+    expect(pages.slice(0, 2)).toEqual([{ pages: 1, oldestSlot: slots[2] }, { pages: 2, oldestSlot: slots[5] }]);
+    expect(pages.at(-1)?.oldestSlot).toBe(slots.at(-1));
+  });
+
+  it('skips transactions the RPC no longer returns and names them', async () => {
     const { txs } = await fixtureChain();
     const rpc = chainRpc(txs);
     const orig = rpc.request.bind(rpc);
     rpc.request = (m, p) => (m === 'getTransaction' && p[0] === 'sol' ? Promise.resolve(null) : orig(m, p));
-    const recs = await collect(fetchAnnouncements(rpc, { fromSlot: 0n }));
+    const unread: unknown[] = [];
+    const recs = await collect(fetchAnnouncements(rpc, { fromSlot: 0n, onUnread: (tx) => unread.push(tx) }));
     expect(recs.map((r) => r.signature)).not.toContain('sol');
+    expect(unread).toEqual([{ signature: 'sol', slot: 100n }]);
+  });
+
+  it('ends at the first slot also when only failed transactions follow, and says that it got there', async () => {
+    const { txs } = await fixtureChain();
+    const pages: bigint[] = [];
+    const rpc = chainRpc(txs);
+    // Page 1 holds slots 500 (failed) and 400; the scan is asked for nothing before 600.
+    await collect(fetchAnnouncements(rpc, { fromSlot: 600n, pageLimit: 2, onPage: (p) => pages.push(p.oldestSlot) }));
+    expect(pages).toEqual([600n]);
+    const failedOnly = chainRpc(txs.map((t) => ({ ...t, failed: true })));
+    await collect(fetchAnnouncements(failedOnly, { fromSlot: 600n, pageLimit: 2 }));
+    expect(failedOnly.calls.filter((c) => c.method === 'getSignaturesForAddress')).toHaveLength(1);
+  });
+
+  describe('a server that has not reached the newest slot', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /** Refuses the list `refusals` times like a server that is behind; records the slot asked for. */
+    const lagging = async (refusals: number) => {
+      const { txs } = await fixtureChain();
+      const rpc = chainRpc(txs);
+      const orig = rpc.request.bind(rpc);
+      const asked: unknown[] = [];
+      rpc.request = (m, p) => {
+        if (m !== 'getSignaturesForAddress') return orig(m, p);
+        asked.push((p[1] as { minContextSlot?: number }).minContextSlot);
+        return asked.length <= refusals ? Promise.reject(new SolanaStealthError('RPC_ERROR', { rpcCode: -32016 })) : orig(m, p);
+      };
+      return { rpc, asked };
+    };
+
+    it('is asked again until it has', async () => {
+      vi.useFakeTimers();
+      const { rpc, asked } = await lagging(3);
+      const recs = collect(fetchAnnouncements(rpc, { fromSlot: 150n, pageLimit: 100 }));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect((await recs).map((r) => r.signature)).toEqual(['spoof', 'bob', 'spl']);
+      expect(asked).toEqual([1000, 1000, 1000, 1000]);
+    });
+
+    it('ends the scan with an error when it stays behind, and the wait can be cancelled', async () => {
+      vi.useFakeTimers();
+      const { rpc, asked } = await lagging(99);
+      const failure = collect(fetchAnnouncements(rpc, { fromSlot: 0n })).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(isServerBehind(await failure)).toBe(true);
+      expect(asked).toHaveLength(6);
+      const ac = new AbortController();
+      const cancelled = code(() => collect(fetchAnnouncements(rpc, { fromSlot: 0n, signal: ac.signal })));
+      await vi.advanceTimersByTimeAsync(1000);
+      ac.abort();
+      expect(await cancelled).toBe('ABORTED');
+    });
   });
 
   it('memosOf and creditsFor', async () => {

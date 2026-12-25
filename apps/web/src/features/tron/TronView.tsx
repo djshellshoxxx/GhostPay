@@ -56,6 +56,7 @@ export function TronView(): ReactNode {
   /** Bumped by every new async action and by lock/unmount: results of older actions are dropped. */
   const op = useRef(0);
   const walletRef = useRef<TronWallet | undefined>(undefined);
+  const fromBlockRef = useRef<HTMLInputElement>(null);
   const net = tronNetwork(netId);
 
   const invalidate = (): void => {
@@ -357,7 +358,7 @@ export function TronView(): ReactNode {
           <h3>{t('btc.section.scan')}</h3>
           <Field label={t('tron.block.label')} hint={t('tron.block.hint', { max: String(MAX_SCAN_BLOCKS) })}>
             {(id, d) => (
-              <input id={id} aria-describedby={d} inputMode="numeric" value={fromBlock} onChange={(e) => { setFromBlock(e.target.value); }} />
+              <input ref={fromBlockRef} id={id} aria-describedby={d} inputMode="numeric" value={fromBlock} onChange={(e) => { setFromBlock(e.target.value); }} />
             )}
           </Field>
           <button type="button" className="btn btn-primary" disabled={scanning || url.trim() === ''} onClick={runScan}>
@@ -369,6 +370,22 @@ export function TronView(): ReactNode {
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
           {scan !== undefined && (
             <>
+              {scan.toBlock < scan.headBlock && (
+                <Notice kind="warn">
+                  <p role="status">{t('tron.notScanned', { next: String(scan.toBlock + 1n), head: String(scan.headBlock), max: String(MAX_SCAN_BLOCKS) })}</p>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      // Fills the field only; focus moves there so the new value is announced and Scan is next.
+                      setFromBlock(String(scan.toBlock + 1n));
+                      fromBlockRef.current?.focus();
+                    }}
+                  >
+                    {t('tron.notScanned.fill', { next: String(scan.toBlock + 1n) })}
+                  </button>
+                </Notice>
+              )}
               <p>
                 {scan.found.length === 0
                   ? t('chainView.noneFound')

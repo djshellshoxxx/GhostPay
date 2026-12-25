@@ -13,6 +13,41 @@ export interface HttpRpcOptions {
   /** Injectable fetch (tests); defaults to global fetch. */
   readonly fetch?: typeof fetch;
   readonly timeoutMs?: number;
+  /**
+   * How often a read (a `get...` method) that the server answers with HTTP 429 is sent again, 0 to 10. Each time the
+   * client first waits as long as the server asks, or 10 s when it does not say. Default 0. A send is never repeated.
+   */
+  readonly rateLimitRetries?: number;
+}
+
+/**
+ * Wait after an HTTP 429 without a readable `Retry-After`. Public Solana servers count requests in windows of 10 s and
+ * do not expose the header to web pages.
+ */
+const RATE_LIMIT_WAIT_S = 10;
+const MAX_RATE_LIMIT_WAIT_S = 30;
+const MAX_RATE_LIMIT_RETRIES = 10;
+
+/** Milliseconds to wait for a `Retry-After` value in seconds (1 to 30 s), plus half a second so the window has passed. */
+function rateLimitWaitMs(retryAfter: string | null): number {
+  const s = retryAfter !== null && /^\d{1,6}$/.test(retryAfter) ? Number(retryAfter) : RATE_LIMIT_WAIT_S;
+  return Math.min(Math.max(s, 1), MAX_RATE_LIMIT_WAIT_S) * 1000 + 500;
+}
+
+/** @internal Resolves after `ms`; an abort ends the wait at once with `ABORTED`. */
+export function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new SolanaStealthError('ABORTED'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (isAborted(signal)) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 type ReviverContext = { source?: string } | undefined;
@@ -132,60 +167,113 @@ export function createHttpRpc(opts: HttpRpcOptions): SolanaRpc {
   const doFetch = opts.fetch ?? globalThis.fetch;
   const timeoutMs = opts.timeoutMs ?? 20_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) return fail('INVALID_INPUT');
+  const rateLimitRetries = opts.rateLimitRetries ?? 0;
+  if (!Number.isInteger(rateLimitRetries) || rateLimitRetries < 0 || rateLimitRetries > MAX_RATE_LIMIT_RETRIES) return fail('INVALID_INPUT');
   let nextId = 1;
+  /** One HTTP exchange: the JSON-RPC result, or with `mayWait` the time to wait when the server answers HTTP 429. */
+  const exchange = async (
+    method: string,
+    params: readonly unknown[],
+    signal: AbortSignal | undefined,
+    mayWait: boolean,
+  ): Promise<{ readonly result: unknown } | { readonly waitMs: number }> => {
+    if (isAborted(signal)) return fail('ABORTED');
+    const id = nextId++;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, timeoutMs);
+    let text: string;
+    let received: Response | undefined;
+    let refusal: { readonly httpStatus?: number } = {};
+    try {
+      const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+      const res = await interruptible(() => doFetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+        signal: controller.signal,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+      }).then((value) => {
+        received = value;
+        if (controller.signal.aborted) cancelBody(value.body);
+        return value;
+      }), controller.signal);
+      if (res.status === 429 && mayWait) {
+        cancelBody(res.body);
+        return { waitMs: rateLimitWaitMs(res.headers.get('retry-after')) };
+      }
+      if (!res.ok) {
+        cancelBody(res.body);
+        refusal = { httpStatus: res.status };
+        return fail('TRANSPORT_FAILURE');
+      }
+      text = await readCapped(res, MAX_BODY_BYTES, controller.signal);
+      if (controller.signal.aborted) return fail(isAborted(signal) ? 'ABORTED' : 'TRANSPORT_FAILURE');
+    } catch (e) {
+      controller.abort();
+      // Abort can race the promise continuation after fetch has supplied an unread response.
+      if (received !== undefined && !received.bodyUsed) cancelBody(received.body);
+      if (isAborted(signal)) return fail('ABORTED');
+      if (e === RESPONSE_LIMIT_FAILURE) return fail('INVALID_RESPONSE');
+      throw new SolanaStealthError('TRANSPORT_FAILURE', refusal);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
+    let body: unknown;
+    try {
+      body = parseJsonLossless(text);
+    } catch {
+      return fail('INVALID_RESPONSE');
+    }
+    if (typeof body !== 'object' || body === null) return fail('INVALID_RESPONSE');
+    const b = body as { id?: unknown; result?: unknown; error?: unknown };
+    if (b.id !== id) return fail('INVALID_RESPONSE');
+    if (b.error !== undefined && b.error !== null) {
+      const rpcCode = (b.error as { code?: unknown }).code;
+      throw new SolanaStealthError('RPC_ERROR', Number.isSafeInteger(rpcCode) ? { rpcCode: rpcCode as number } : {});
+    }
+    if (!('result' in b)) return fail('INVALID_RESPONSE');
+    return { result: b.result };
+  };
   return {
     async request(method, params, signal) {
-      if (isAborted(signal)) return fail('ABORTED');
-      const id = nextId++;
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      signal?.addEventListener('abort', abort, { once: true });
-      const timer = setTimeout(abort, timeoutMs);
-      let text: string;
-      let received: Response | undefined;
-      try {
-        const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
-        const res = await interruptible(() => doFetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: payload,
-          signal: controller.signal,
-          redirect: 'error',
-          credentials: 'omit',
-          cache: 'no-store',
-          referrerPolicy: 'no-referrer',
-        }).then((value) => {
-          received = value;
-          if (controller.signal.aborted) cancelBody(value.body);
-          return value;
-        }), controller.signal);
-        if (!res.ok) { cancelBody(res.body); return fail('TRANSPORT_FAILURE'); }
-        text = await readCapped(res, MAX_BODY_BYTES, controller.signal);
-        if (controller.signal.aborted) return fail(isAborted(signal) ? 'ABORTED' : 'TRANSPORT_FAILURE');
-      } catch (e) {
-        controller.abort();
-        // Abort can race the promise continuation after fetch has supplied an unread response.
-        if (received !== undefined && !received.bodyUsed) cancelBody(received.body);
-        if (isAborted(signal)) return fail('ABORTED');
-        return fail(e === RESPONSE_LIMIT_FAILURE ? 'INVALID_RESPONSE' : 'TRANSPORT_FAILURE');
-      } finally {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', abort);
+      const retries = method.startsWith('get') ? rateLimitRetries : 0;
+      for (let attempt = 0; ; attempt++) {
+        const answer = await exchange(method, params, signal, attempt < retries);
+        if ('result' in answer) return answer.result;
+        await pause(answer.waitMs, signal);
       }
-      let body: unknown;
-      try {
-        body = parseJsonLossless(text);
-      } catch {
-        return fail('INVALID_RESPONSE');
-      }
-      if (typeof body !== 'object' || body === null) return fail('INVALID_RESPONSE');
-      const b = body as { id?: unknown; result?: unknown; error?: unknown };
-      if (b.id !== id) return fail('INVALID_RESPONSE');
-      if (b.error !== undefined && b.error !== null) return fail('RPC_ERROR');
-      if (!('result' in b)) return fail('INVALID_RESPONSE');
-      return b.result;
     },
   };
+}
+
+/** Server error number for "minimum context slot has not been reached". */
+const MIN_CONTEXT_SLOT_NOT_REACHED = -32016;
+
+/** Whether the server refused a request because it has not reached the slot that the request needs. */
+export function isServerBehind(e: unknown): boolean {
+  return e instanceof SolanaStealthError && e.rpcCode === MIN_CONTEXT_SLOT_NOT_REACHED;
+}
+
+/** Server error number for a transaction signature that it does not know. */
+const TRANSACTION_NOT_FOUND = -32020;
+
+/** Whether the server does not know the signature that a request starts from. */
+export function isUnknownSignature(e: unknown): boolean {
+  return e instanceof SolanaStealthError && e.rpcCode === TRANSACTION_NOT_FOUND;
+}
+
+/** Server error numbers for a node that is unhealthy and for long-term storage that cannot be reached. */
+const TEMPORARY_ERRORS: readonly (number | undefined)[] = [-32005, -32019];
+
+/** Whether the same request can succeed a little later on the same server. */
+export function isTemporaryRefusal(e: unknown): boolean {
+  return e instanceof SolanaStealthError && TEMPORARY_ERRORS.includes(e.rpcCode);
 }
 
 const U64_MAX = (1n << 64n) - 1n;
@@ -240,28 +328,68 @@ export async function getSlot(
   return toU64(await rpc.request('getSlot', [{ commitment }], signal));
 }
 
+/** A slot as a JSON number; slots beyond 2^53 do not exist. */
+function slotParam(slot: bigint): number {
+  if (typeof slot !== 'bigint' || slot < 0n || slot > BigInt(Number.MAX_SAFE_INTEGER)) return fail('INVALID_INPUT');
+  return Number(slot);
+}
+
+/** `getBlocks`: slots from `from` to `to` (inclusive) that hold a finalized block, oldest first. */
+export async function getBlocks(rpc: SolanaRpc, from: bigint, to: bigint, signal?: AbortSignal): Promise<bigint[]> {
+  const r = await rpc.request('getBlocks', [slotParam(from), slotParam(to), { commitment: 'finalized' }], signal);
+  if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
+  return r.map(toU64);
+}
+
+/** `getBlock` with signatures only: the transaction signatures of a finalized block, in block order. */
+export async function getBlockSignatures(rpc: SolanaRpc, slot: bigint, signal?: AbortSignal): Promise<string[]> {
+  const cfg = { transactionDetails: 'signatures', rewards: false, commitment: 'finalized', maxSupportedTransactionVersion: 1 };
+  const r = await rpc.request('getBlock', [slotParam(slot), cfg], signal);
+  return r === null ? [] : strArray(obj(r)['signatures']);
+}
+
+/** `getFirstAvailableBlock`: the oldest slot whose block the server still keeps. */
+export async function getFirstAvailableBlock(rpc: SolanaRpc, signal?: AbortSignal): Promise<bigint> {
+  return toU64(await rpc.request('getFirstAvailableBlock', [], signal));
+}
+
 /** One `getSignaturesForAddress` entry. */
 export interface SignatureInfo {
   readonly signature: string;
   readonly slot: bigint;
   readonly failed: boolean;
+  /**
+   * The memo text the server lists, each memo as `[<bytes>] <text>`, joined with `; `. `null`: the server says that
+   * the transaction has no memo. `undefined`: the server sent no usable memo field.
+   */
+  readonly memo: string | null | undefined;
 }
 
-/** `getSignaturesForAddress` (newest first). */
+/**
+ * `getSignaturesForAddress` (newest first). With `minContextSlot` a server that has not reached that slot answers with an
+ * error ({@link isServerBehind}) instead of a list without the newest entries.
+ */
 export async function getSignaturesForAddress(
   rpc: SolanaRpc,
   address: string,
-  opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment },
+  opts: { readonly before?: string; readonly limit: number; readonly commitment?: Commitment; readonly minContextSlot?: bigint },
   signal?: AbortSignal,
 ): Promise<SignatureInfo[]> {
   const before = opts.before;
   const cfg: Record<string, unknown> = { limit: opts.limit, commitment: opts.commitment ?? 'finalized' };
   if (before !== undefined) cfg['before'] = before;
+  if (opts.minContextSlot !== undefined) cfg['minContextSlot'] = slotParam(opts.minContextSlot);
   const r = await rpc.request('getSignaturesForAddress', [address, cfg], signal);
   if (!Array.isArray(r)) return fail('INVALID_RESPONSE');
   return r.map((e) => {
     const o = obj(e);
-    return { signature: str(o['signature']), slot: toU64(o['slot']), failed: o['err'] != null };
+    const memo = o['memo'];
+    return {
+      signature: str(o['signature']),
+      slot: toU64(o['slot']),
+      failed: o['err'] != null,
+      memo: typeof memo === 'string' || memo === null ? memo : undefined,
+    };
   });
 }
 
@@ -321,7 +449,10 @@ function tokenBalances(v: unknown): TokenBalance[] {
   });
 }
 
-/** `getTransaction(signature, {encoding:'json', maxSupportedTransactionVersion: 0})`; `null` if unknown. */
+/**
+ * `getTransaction(signature, {encoding:'json', maxSupportedTransactionVersion: 1})`; `null` if unknown. Version 1
+ * transactions exist on public devnet and have the same fields here; with 0 the server refuses them (-32015).
+ */
 export async function getTransaction(
   rpc: SolanaRpc,
   signature: string,
@@ -330,7 +461,7 @@ export async function getTransaction(
 ): Promise<RpcTransaction | null> {
   const r = await rpc.request(
     'getTransaction',
-    [signature, { encoding: 'json', commitment, maxSupportedTransactionVersion: 0 }],
+    [signature, { encoding: 'json', commitment, maxSupportedTransactionVersion: 1 }],
     signal,
   );
   if (r === null) return null;

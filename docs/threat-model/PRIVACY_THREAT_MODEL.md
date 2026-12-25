@@ -96,7 +96,7 @@ The Esplora server sees: tip height; for every scanned height the block hash, **
 
 ### 5.7 Solana and Tron (web feature views)
 
-Solana: pages `getSignaturesForAddress` on the **global memo program** (`packages/solana-stealth/src/scan.ts:70`, `rpc.ts:164`) and `getTransaction` for each signature (`rpc.ts:233`) (the code itself notes this is O(all memos)); then `getBalance(stealthAddress)` for every match (`apps/web/src/features/solana/scan.ts:76`), repeated at sweep (`solana/sweep.ts:81`). The node learns every match. Tron: `getaccount` for every native match (`apps/web/src/features/tron/scan.ts:70`, `tron/rpc.ts:43`) and `gettransactionbyid` for its memo (`scan.ts:81`, `rpc.ts:69`). Both are described as proofs of concept.
+Solana: pages `getSignaturesForAddress` on the **global memo program** and calls `getTransaction` for every transaction whose listed memo contains a GhostPay announcement, whoever it is for (`packages/solana-stealth/src/scan.ts`, `fetchAnnouncements`). If the server lists no memo texts, it calls `getTransaction` for each signature. The node learns that the client scans for GhostPay payments and which slots: a scan with a last slot starts there (`getBlocks`, `getBlock`) and so shows roughly when the user expects a payment; then `getBalance(stealthAddress)` for every match (`apps/web/src/features/solana/scan.ts:76`), repeated at sweep (`solana/sweep.ts:81`). The node learns every match. Tron: `getaccount` for every native match (`apps/web/src/features/tron/scan.ts:70`, `tron/rpc.ts:43`) and `gettransactionbyid` for its memo (`scan.ts:81`, `rpc.ts:69`). Both are described as proofs of concept.
 
 ### 5.8 Local storage (A7)
 

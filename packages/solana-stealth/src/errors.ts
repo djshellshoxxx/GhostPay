@@ -60,10 +60,17 @@ export class SolanaStealthError extends Error {
   /** Machine-readable failure code. */
   public readonly code: SolanaStealthErrorCode;
 
-  public constructor(code: SolanaStealthErrorCode) {
+  /** HTTP status of a refused request (`TRANSPORT_FAILURE`), when the server sent one. */
+  public readonly httpStatus: number | undefined;
+  /** Error number of the JSON-RPC server (`RPC_ERROR`), when it sent one. Its message is not kept. */
+  public readonly rpcCode: number | undefined;
+
+  public constructor(code: SolanaStealthErrorCode, answer: { readonly httpStatus?: number; readonly rpcCode?: number } = {}) {
     super(MESSAGES[code]);
     this.name = 'SolanaStealthError';
     this.code = code;
+    this.httpStatus = answer.httpStatus;
+    this.rpcCode = answer.rpcCode;
   }
 }
 

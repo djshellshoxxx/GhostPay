@@ -1,7 +1,7 @@
 import { displayMessage, type DisplayMessage } from '../../lib/errors';
 import { referencedBroadcastOutcome, TRANSACTION_PHASE_KEYS, type TransactionOutcome } from '../../lib/transactionOutcome';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { zeroize, type SolanaRpc } from '@ghostpay/solana-stealth';
+import { SolanaStealthError, zeroize, type SolanaRpc } from '@ghostpay/solana-stealth';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { BroadcastReference } from '../../components/BroadcastReference';
 import { CopyButton, Field, Mono, Notice } from '../../components/Common';
@@ -39,9 +39,12 @@ export function SolanaView(): ReactNode {
   /** A created wallet offers its backup seed on request; an imported seed is the user's own copy already. */
   const [hasBackup, setHasBackup] = useState(false);
   const [fromSlot, setFromSlot] = useState('');
+  const [lastSlot, setLastSlot] = useState('');
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanNote, setScanNote] = useState<DisplayMessage | undefined>(undefined);
+  /** Oldest slot the running scan has reached. Shown as plain text: it changes about once per second. */
+  const [reached, setReached] = useState<{ readonly slot: bigint; readonly from: string } | undefined>(undefined);
   const [scan, setScan] = useState<ScanResult | undefined>(undefined);
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [destination, setDestination] = useState('');
@@ -65,6 +68,7 @@ export function SolanaView(): ReactNode {
   const invalidate = (): void => {
     op.current++;
     abort.current?.abort();
+    if (scanning) setScanNote(undefined); // a scan that is given up has no result to go with its note
     setScanning(false);
     setBusy(false);
   };
@@ -145,33 +149,55 @@ export function SolanaView(): ReactNode {
 
   const selected: FoundPayment | undefined = scan?.found.find((f) => f.stealthAddress === picked);
 
-  const runScan = (): void => {
+  /** Scans the slots entered, or with `previous` the slots that a stopped scan left. */
+  const runScan = (previous?: ScanResult): void => {
     setError(undefined);
     if (wallet === undefined) return;
-    resetFlow();
+    if (previous === undefined) resetFlow();
     const { signal, live } = begin();
+    setReached(undefined);
     setScanning(true);
     void (async () => {
       try {
         const rpc = await connect(signal);
-        if (!/^\d{1,15}$/.test(fromSlot.trim())) throw new SolViewError({ key: 'sol.slot.required' });
+        // A continued scan keeps its own slots, whatever the fields say by now.
+        if (previous === undefined && !/^\d{1,15}$/.test(fromSlot.trim())) throw new SolViewError({ key: 'sol.slot.required' });
+        if (previous === undefined && !/^\d{0,15}$/.test(lastSlot.trim())) throw new SolViewError({ key: 'sol.lastSlot.invalid' });
+        const from = previous?.fromSlot ?? BigInt(fromSlot.trim());
+        const last = previous === undefined && lastSlot.trim() !== '' ? { lastSlot: BigInt(lastSlot.trim()) } : {};
         const res = await scanForPayments({
           rpc,
           wallet,
-          fromSlot: BigInt(fromSlot.trim()),
+          fromSlot: from,
+          ...last,
+          ...(previous === undefined ? {} : { previous }),
           signal,
           onFound: (s) => { if (live()) setScanNote({ key: 'sol.found', values: { slot: String(s) } }); },
+          onProgress: (slot) => { if (live()) setReached({ slot, from: String(from) }); },
         });
         if (!live()) {
-          wipeFound(res.found);
+          // The payments of `previous` are the same objects: they are still shown, or were wiped with their scan.
+          wipeFound(res.found.filter((f) => previous?.found.includes(f) !== true));
           return;
         }
         scanRef.current = res;
         setScan(res);
-        setScanNote({ key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
-        setPicked(res.found[0]?.stealthAddress);
+        if (res.stopped === undefined) {
+          // When the server has nothing as old as the newest slot asked for, only its notice is true.
+          const nothingListed = (res.historyFrom ?? res.listEnd ?? 0n) > res.toSlot;
+          setScanNote(nothingListed ? undefined : { key: 'sol.scanned', values: { from: String(res.fromSlot), to: String(res.toSlot) } });
+        } else {
+          setScanNote(undefined);
+          // The page limit is no failure: the notice about the slots that are left says how to go on.
+          const { error: reason } = res.stopped;
+          if (!(reason instanceof SolanaStealthError && reason.code === 'UNSUPPORTED')) setError(captureSolErrorMessage(reason));
+        }
+        setPicked((now) => now ?? res.found[0]?.stealthAddress);
       } catch (e) {
-        if (live()) setError(captureSolErrorMessage(e));
+        if (live()) {
+          setScanNote(undefined);
+          setError(captureSolErrorMessage(e));
+        }
       } finally {
         if (live()) setScanning(false);
       }
@@ -189,7 +215,7 @@ export function SolanaView(): ReactNode {
   };
 
   const doSign = (): void => {
-    if (wallet === undefined || selected === undefined || review === undefined || !approved || busy) return;
+    if (wallet === undefined || selected === undefined || review === undefined || !approved || busy || scanning) return;
     setError(undefined);
     const { signal, live } = begin();
     setBusy(true);
@@ -208,7 +234,7 @@ export function SolanaView(): ReactNode {
   };
 
   const doBroadcast = (): void => {
-    if (signed === undefined || review === undefined || !approved || busy || currentBroadcast?.phase === 'pending-confirmation') return;
+    if (signed === undefined || review === undefined || !approved || busy || scanning || currentBroadcast?.phase === 'pending-confirmation') return;
     setError(undefined);
     const { signal, live } = begin();
     setBusy(true);
@@ -364,13 +390,36 @@ export function SolanaView(): ReactNode {
               <input id={id} aria-describedby={d} inputMode="numeric" value={fromSlot} onChange={(e) => { setFromSlot(e.target.value); }} />
             )}
           </Field>
-          <button type="button" className="btn btn-primary" disabled={scanning || url.trim() === ''} onClick={runScan}>
+          <Field label={t('sol.lastSlot.label')} hint={t('sol.lastSlot.hint')}>
+            {(id, d) => (
+              <input id={id} aria-describedby={d} inputMode="numeric" value={lastSlot} onChange={(e) => { setLastSlot(e.target.value); }} />
+            )}
+          </Field>
+          <button type="button" className="btn btn-primary" disabled={scanning || busy || url.trim() === ''} onClick={() => { runScan(); }}>
             {scanning ? t('btc.scan.scanning') : t('btc.scan.action')}
           </button>
           {scanning && (
             <button type="button" className="btn" onClick={() => { abort.current?.abort(); }}>{t('btc.scan.cancel')}</button>
           )}
+          {scanning && reached !== undefined && <p>{t('sol.progress', { slot: String(reached.slot), from: reached.from })}</p>}
           {scanNote !== undefined && <p role="status">{displayMessage(scanNote, t)}</p>}
+          {scan?.stopped !== undefined && !scanning && (
+            <Notice kind="warn">
+              <p role="status">{t('sol.stopped', { from: String(scan.fromSlot), slot: String(scan.stopped.slot) })}</p>
+              <button type="button" className="btn" disabled={busy || url.trim() === ''} onClick={() => { runScan(scan); }}>
+                {t('sol.continue')}
+              </button>
+            </Notice>
+          )}
+          {scan?.historyFrom !== undefined && (
+            <Notice kind="warn"><p role="status">{t('sol.historyStart', { slot: String(scan.historyFrom) })}</p></Notice>
+          )}
+          {scan?.listEnd !== undefined && (
+            <Notice kind="warn"><p role="status">{t('sol.listEnd', { slot: String(scan.listEnd) })}</p></Notice>
+          )}
+          {scan !== undefined && scan.unread.size > 0 && (
+            <Notice kind="warn"><p role="status">{t('sol.unread', { count: String(scan.unread.size) })}</p></Notice>
+          )}
           {scan !== undefined && (
             <>
               <p>
@@ -378,6 +427,7 @@ export function SolanaView(): ReactNode {
                   ? t('chainView.noneFound')
                   : t('chainView.foundCount', { count: String(scan.found.length) })}
                 {scan.emptiedCount > 0 && ` ${t('chainView.alreadySwept', { count: String(scan.emptiedCount) })}`}
+                {scan.tokenCount > 0 && ` ${t('sol.tokens', { count: String(scan.tokenCount) })}`}
               </p>
               {scan.found.length > 0 && (
                 <div className="table-wrap">
@@ -395,6 +445,7 @@ export function SolanaView(): ReactNode {
                               name="sol-sweep"
                               aria-label={t('btc.scan.sweepAria', { id: f.stealthAddress })}
                               checked={picked === f.stealthAddress}
+                              disabled={scanning}
                               onChange={() => { setPicked(f.stealthAddress); clearReview(); }}
                             />
                           </td>
@@ -417,12 +468,13 @@ export function SolanaView(): ReactNode {
           <h3>{t('btc.section.sweep')}</h3>
           <Field label={t('btc.sweep.destinationLabel')} hint={t('sol.destination.hint', { network: net.label })}>
             {(id, d) => (
-              <input id={id} aria-describedby={d} className="mono" spellCheck={false} autoComplete="off" value={destination} onChange={(e) => { setDestination(e.target.value); clearReview(); }} />
+              <input id={id} aria-describedby={d} className="mono" spellCheck={false} autoComplete="off" disabled={scanning} value={destination} onChange={(e) => { setDestination(e.target.value); clearReview(); }} />
             )}
           </Field>
           <CameraImporter
             label={t('btc.sweep.importQr')}
             scopeKey={wallet}
+            active={!scanning}
             onText={(scanned) => {
               const candidate = scanned.trim().replace(/^solana:/i, '').split('?')[0] ?? '';
               try {
@@ -440,7 +492,7 @@ export function SolanaView(): ReactNode {
             }}
           />
           <p className="hint">{t('sol.fee.hint')}</p>
-          <button type="button" className="btn btn-primary" disabled={selected === undefined || destination.trim() === ''} onClick={doReview}>
+          <button type="button" className="btn btn-primary" disabled={selected === undefined || destination.trim() === '' || scanning} onClick={doReview}>
             {t('btc.sweep.review')}
           </button>
 
@@ -458,11 +510,11 @@ export function SolanaView(): ReactNode {
               </dl>
               {review.warnings.map((w) => <Notice key={w.key} kind="warn">{displayMessage(w, t)}</Notice>)}
               <label>
-                <input type="checkbox" checked={approved} onChange={(e) => { if (!e.target.checked) clearSigning(); else setApproved(true); }} />{' '}
+                <input type="checkbox" checked={approved} disabled={scanning} onChange={(e) => { if (!e.target.checked) clearSigning(); else setApproved(true); }} />{' '}
                 {t('btc.review.approve')}
               </label>
               <p>
-                <button type="button" className="btn btn-primary" disabled={!approved || signed !== undefined || busy} onClick={doSign}>
+                <button type="button" className="btn btn-primary" disabled={!approved || signed !== undefined || busy || scanning} onClick={doSign}>
                   {t('btc.review.sign')}
                 </button>
               </p>
@@ -475,7 +527,7 @@ export function SolanaView(): ReactNode {
               <p>{t('sol.signed.signature')} <Mono>{signed.signature}</Mono></p>
               {currentBroadcast === undefined && <p>{t('btc.signed.notSent')}</p>}
               <CopyButton text={signed.wireBase64} label={t('btc.signed.copyRaw')} />{' '}
-              <button type="button" className="btn btn-primary" disabled={(currentBroadcast?.phase === 'pending-confirmation' || currentBroadcast?.phase === 'broadcast-attempted') || busy} onClick={doBroadcast}>
+              <button type="button" className="btn btn-primary" disabled={(currentBroadcast?.phase === 'pending-confirmation' || currentBroadcast?.phase === 'broadcast-attempted') || busy || scanning} onClick={doBroadcast}>
                 {t('chainView.broadcastTo', { network: net.label })}
               </button>
 

@@ -15,10 +15,14 @@ export class SolViewError extends UserFacingError {
 
 const PUBLIC_GENESIS: readonly string[] = [MAINNET_GENESIS, DEVNET_GENESIS, TESTNET_GENESIS];
 
+/** Waits after HTTP 429 per read: public servers allow about 10 requests of one kind in 10 s. */
+const RATE_LIMIT_RETRIES = 4;
+
 /** JSON-RPC client over the injected fetch (the app's only network path). Throws on a bad URL. */
 export function createRpc(url: string, fetchFn: (url: string, init: RequestInit) => Promise<Response>): SolanaRpc {
   return createHttpRpc({
     url: url.trim(),
+    rateLimitRetries: RATE_LIMIT_RETRIES,
     fetch: (input, init) => fetchFn(input instanceof Request ? input.url : String(input), init ?? {}),
   });
 }
