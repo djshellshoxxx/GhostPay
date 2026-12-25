@@ -7880,3 +7880,8 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+## Session C • Portable seller recovery in the browser
+
+Worker Codex C, branch `feature/complete-portable-recovery`, base #1152 `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd`, default main `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Depends on #1136. Own new apps/web/src/lib/portableSeller.ts, components/PortableSeller.tsx, focused tests and e2e/portable-seller.spec.ts. Shared boundaries limited to a SellerKeys mount next to BackupInventory and new portableSeller keys in apps/web/locales and src/i18n/securityKeys.ts (disjoint from #1155/#1156).
+Acceptance requires an offline authenticated inventory preview, signed testnet bindings for export, explicit partial coverage, separate encrypted file extraction, and guarded empty-session import with cancellation, no persistent overwrite, no network or activation. Preserve older imports and backup gates.
