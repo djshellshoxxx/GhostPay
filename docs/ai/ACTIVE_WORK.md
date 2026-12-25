@@ -1,3 +1,27 @@
+## Recovery wording: a saved browser vault does not cause an idle-lock wipe (2026-12-24)
+
+Worker: Claude Code. Branch `claude/recovery-wording`. Base `origin/main` `a9a42a256`.
+Owned paths: the keys `settings.lock.keysHint`, `sellerKeys.memory.body`, `app.idle.kept` and `app.lock.kept` in `apps/web/locales/{en,es,ja,ar}.json`; four passages in `apps/web/help.html` (idle lock, the idle-lock glossary entry, network status row, payments-blocked row); steps 3 and 6 of `docs/user/set-up-stealth-meta-address.md`; the wording assertions in `apps/web/src/App.test.tsx`, `apps/web/src/App.lockNow.test.tsx` and `apps/web/src/views/Settings.test.tsx`; this claim.
+Acceptance: text only, no logic change. The four strings, both idle-lock passages in the help and the two setup steps say that a saved browser vault is not an external backup and does not cause a wipe, matching `AppShell.tsx` (wipe only with a verified external copy). The two help passages about deployment manifests are true with or without a bundled manifest. Targeted tests, typecheck, lint and the i18n check pass.
+
+## Render out-of-range stored receipt and ledger times without throwing (P12F-019, 2026-12-24)
+
+Worker: Claude Code. Branch `claude/receipt-time`. Base `origin/main` `a9a42a256`. Takes only the change in commit `010085d6` (from PR `#906`), not the rest of that PR.
+Owned paths: `apps/web/src/lib/format.ts` and `format.test.ts`, the time render lines in `apps/web/src/components/ReconciliationLedger.tsx`, `apps/web/src/components/ReceiptPanel.tsx` and `apps/web/src/views/Sweep.tsx`, one added case in `apps/web/src/components/ReconciliationLedger.invoices.test.tsx`, and this claim. No receipt format, validation, vault or string catalog change. Open PRs `#1032`, `#1016`, `#1015` and `#993` also edit some of these components; reconcile at integration.
+Acceptance: an archived receipt whose `issuedAt` is outside the `Date` range renders `invalid time`, the ledger stays usable and that receipt can be deleted; the ledger, receipt panel and relayed sweep deadline times no longer throw on out-of-range values; valid values render as before.
+
+## Release public keys for the CI web builds (2026-12-24)
+
+Worker: Claude Code. Branch `claude/release-pubkeys-ci`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the `env` of the web-build step only in `.github/workflows/{ci,hosting-kit,release}.yml`, one test in `scripts/tests/workflows.test.mjs`, this claim. Draft #946 also edits `ci.yml`, in other places.
+Acceptance: each step that builds the web app from the committed `apps/web/deployments/` directory receives `vars.GHOSTPAY_RELEASE_PUBKEYS`, as `pages.yml` does; builds that use a fixture or empty deployments directory are unchanged; an empty variable with no committed manifest still builds. No new permission, action or secret.
+
+## Direct-connection hold: follow-up to #1081 (2026-12-24)
+
+Worker: Claude Code. Branch `claude/direct-path-followup`. Base: `origin/main` `7c72d5dab`.
+Owned paths: `apps/web/src/lib/scanPrivacy.ts` (the two private-path predicates), `apps/web/src/views/Pay.tsx` (direct-connection hold and second RPC read-back), `apps/web/src/views/Sweep.tsx` (second RPC predicate only), `apps/web/src/views/Pay.privacy.test.tsx`, `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one bullet in `docs/pages/tor-rpc-compatibility.md`, this claim. Draft #1088 edits other lines of `Sweep.tsx`.
+Acceptance: (1) the second RPC is skipped exactly as before #1081 (required private path with a local proxy, or unreadable settings), and the hold warning names every RPC the click contacts; (2) checkout reruns the chain check by itself when the hold ends without a click; (3) a click ends when another tab changes the route, even if it changes back, and behind a required private path a client already built sends nothing once its RPC addresses or scan privacy settings change. No new dependency or egress.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
