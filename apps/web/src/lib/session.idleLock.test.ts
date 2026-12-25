@@ -203,7 +203,7 @@ describe('idle lock revokes session authority before retaining or disposing keys
     expect(session.hasSession()).toBe(true);
     expect(session.isSessionSuspended()).toBe(true);
     expect(session.getSessionBackup()?.verified).toBe(false);
-    expect(document.querySelector('[role="status"][aria-live]')?.textContent).toMatch(/no backup yet/i);
+    expect(document.querySelector('[role="status"][aria-live]')?.textContent).toMatch(/no external backup has been verified/i);
     const leaving = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(leaving);
     expect(leaving.defaultPrevented).toBe(true);

@@ -4,8 +4,8 @@
 # Usage: verify-release.sh [options] <tarball> <SHA256SUMS> <expected-commit-sha> <release-manifest.json>
 # Example: verify-release.sh ghostpay-web-v1.0.0.tar.gz SHA256SUMS 0123abcd... release-manifest.json
 #
-# The manifest is required and named explicitly (audit L7-M2: the expected commit is never left uncompared); it and
-# the SBOM it names must be present next to SHA256SUMS.
+# The manifest is required and named explicitly (audit L7-M2: the expected commit is never left uncompared); it, the
+# SBOM it names and any offline recovery reader listed in SHA256SUMS must be present next to SHA256SUMS.
 # Prefers Node.js (>=22) via scripts/release/verify-release.mjs; falls back to hardened Python 3 (`GP_VERIFY_JSON=python3`).
 # Checks hashes, manifest, SBOM, bundle archive safety, and optional offline signatures/tags/policy.
 set -euo pipefail
@@ -66,6 +66,8 @@ MAX_EPOCH = 253402300799
 MAX_RATIO = 500
 RATIO_MIN_BYTES = 16 * 1024 * 1024
 FORBIDDEN_BUNDLE_NAMES = {".ds_store", "thumbs.db", "ghostpay-lean-build.json", ".env", ".env.local"}
+# Separate release assets covered by SHA256SUMS only, never by the web manifest.
+OFFLINE_READERS = ("ghostpay-offline-recovery.html", "payment-journal-reader.html")
 
 RELEASE_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$")
 PLAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -543,8 +545,20 @@ for f, (k, sha, sz) in art_map.items():
 for f in order:
     if f == man_name:
         continue
-    if f not in art_map:
+    if f in art_map:
+        continue
+    if f not in OFFLINE_READERS:
         bad(f"{f} is listed in SHA256SUMS but not in the manifest")
+        continue
+    try:
+        _, fsha, _ = read_regular(os.path.join(sumdir, f), MAX_FILE_BYTES)
+    except Exception:
+        bad(f"{f} (offline reader) is missing next to SHA256SUMS or is a symlink")
+        continue
+    if fsha == listed[f]:
+        ok(f"{f} (offline reader) matches SHA256SUMS")
+    else:
+        bad(f"{f} hash does not match SHA256SUMS")
 
 if sbom_bytes is not None and m_obj is not None:
     try:

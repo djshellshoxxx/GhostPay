@@ -48,15 +48,12 @@ describe('requireApproval under generated gate answers', () => {
     });
   });
 
-  // FINDING TORQA-1: requireApproval reads `.assertCurrent` outside any try/catch, so an accessor that throws (or a revoked Proxy)
-  // surfaces its own untyped error instead of the typed "cancelled" refusal. It still fails closed (no approval is granted), but the
-  // thrown text is the page object's, not the app's. The assertion below is the correct behaviour; `it.fails` keeps CI green while the
-  // defect exists and turns red when it is fixed, so the marker must then be removed.
-  it.fails('FINDING TORQA-1: throwing accessors and revoked proxies are refused with the typed cancelled error', () => {
+  it('TORQA-1: throwing accessors and revoked proxies are refused with the typed cancelled error', () => {
     check({ area: AREA, property: 'requireApproval-hostile-accessors', campaign: 'config', baseRuns: 10, seedOffset: 43 }, fc.constantFrom('throwing-getter', 'revoked-proxy'), (kind) => {
       let error: unknown;
       try { requireApproval(hostile(kind)); } catch (e) { error = e; }
       expect(refusal(error), `untyped refusal: ${String(error)}`).toBe(true);
+      expect(String((error as Error).message)).not.toContain('getter secret');
     });
   });
 

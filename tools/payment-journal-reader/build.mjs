@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { assertOfflineBundle } from '../offline-bundle-guard.mjs';
 
 const [destination, ...extra] = process.argv.slice(2);
 if (!destination || extra.length) throw new Error('Usage: node tools/payment-journal-reader/build.mjs <new-output.html>');
@@ -21,6 +22,8 @@ const result = await build({
   build: {
     write: false,
     sourcemap: false,
+    // Pinned like the offline recovery utility so a newer Vite default cannot change the emitted syntax silently.
+    target: 'es2022',
     lib: { entry: fileURLToPath(new URL('reader.ts', import.meta.url)), name: 'GhostPayJournalReader', formats: ['iife'] },
   },
 });
@@ -29,11 +32,11 @@ if (outputs.length !== 1 || outputs[0].type !== 'chunk' || outputs[0].imports.le
   throw new Error('Expected a self-contained reader script.');
 }
 const script = outputs[0].code;
-if (/\b(?:localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket)\b|ghostId\.|https?:\/\//i.test(script)) {
-  throw new Error('Offline journal reader unexpectedly includes storage, network or app catalog references.');
-}
+// Network, storage, worker and dynamic import APIs, absolute URLs and a premature </script (shared with the recovery utility).
+assertOfflineBundle(script, 'offline journal reader bundle');
+if (/ghostId\./.test(script)) throw new Error('Offline journal reader unexpectedly includes app catalog references.');
 const style = template.match(/<style>([\s\S]*?)<\/style>/)?.[1];
-if (!style || /<\/script/i.test(script)) throw new Error('Cannot safely embed the reader.');
+if (!style) throw new Error('Cannot safely embed the reader.');
 const hash = value => "'sha256-" + createHash('sha256').update(value).digest('base64') + "'";
 const policy = [
   "default-src 'none'", 'script-src ' + hash(script), 'style-src ' + hash(style),

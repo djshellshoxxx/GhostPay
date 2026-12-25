@@ -1,7 +1,10 @@
-import type { RpcLog } from '@ghostpay/chain-adapters';
+import { findChain, type RpcLog } from '@ghostpay/chain-adapters';
 import { mockRpc, type MockRpc } from './mockRpc';
 
 export const blockHash = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
+
+/** Head of the fake Base Sepolia chain: everything up to block 400 is final, whatever the network's configured depth is. */
+export const MOCK_HEAD = 400 + findChain(84532)!.finalityDepth;
 
 /** RPC with a fixed head, deterministic block hashes and the given announcement logs; `extra` answers other methods. */
 export function chainWithLogs(chainId: number, head: number, logs: RpcLog[], extra: (method: string, params: readonly unknown[]) => unknown = () => undefined): MockRpc {

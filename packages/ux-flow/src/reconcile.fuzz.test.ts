@@ -166,8 +166,8 @@ describe('invoice state machine, seeded event sequences', () => {
           }
           // A suggestion alone applies no money.
           if (inv.status === 'suggested') expect(inv.paid).toBe(0n);
-          // Late money is flagged.
-          if (ev.type === 'payment' && inv !== before && (ev.transfer.observedAt > inv.expiresAt || before.status === 'expired')) expect(inv.late).toBe(true);
+          // Late money is flagged by when it was observed, never by the clock-driven expired status alone.
+          if (ev.type === 'payment' && inv !== before) expect(inv.late === true).toBe(before.late === true || ev.transfer.observedAt >= inv.expiresAt);
         }
       }
       expect(applied).toBeGreaterThan(100);

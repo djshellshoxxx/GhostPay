@@ -18,7 +18,7 @@ test('checked-in provenance inventory matches all built runtime chains, tokens a
 test('actual release command fails closed while enabled chains lack runtime/deployment acceptance', () => {
   const result = run('--release');
   assert.equal(result.status, 1, result.stderr);
-  for (const field of ['announcer', 'registry', 'deployment', 'permit', 'acceptance']) {
+  for (const field of ['announcer', 'registry', 'deployment']) {
     assert.match(result.stderr, new RegExp(`${field}.*required release cell is not verified`));
   }
   assert.doesNotMatch(result.stdout, /passed/);

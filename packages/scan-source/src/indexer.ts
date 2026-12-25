@@ -17,7 +17,7 @@ export interface IndexerSourceOptions {
   readonly minSpan?: number;
   readonly pageSize?: number;
   readonly timeoutMs?: number;
-  /** Response size cap in bytes (default 16 MiB). */
+  /** Size cap in bytes for one fetch, all pages together (default 16 MiB). */
   readonly maxBytes?: number;
   /** Cap on cross-checked announcement blocks per fetch (default 200); more throws `TRUNCATED`. */
   readonly maxCrossChecks?: number;
@@ -26,6 +26,7 @@ export interface IndexerSourceOptions {
 
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 const DEC = /^(?:0|[1-9][0-9]{0,19})$/;
+const MAX_PAGES = 64;
 
 interface Header {
   readonly number: bigint;
@@ -50,6 +51,20 @@ function parseHeaders(raw: unknown): Header[] {
   });
 }
 
+/** The head may advance from one page to the next; it may not move back or change in place. */
+function headFollows(prev: unknown, next: unknown): boolean {
+  const read = (h: unknown): { number: bigint; hash: string } | undefined => {
+    const r = (typeof h === 'object' && h !== null ? h : {}) as Record<string, unknown>;
+    const n = r['number'];
+    const hash = r['hash'];
+    return typeof n === 'string' && DEC.test(n) && typeof hash === 'string' && HEX32.test(hash) ? { number: BigInt(n), hash: hash.toLowerCase() } : undefined;
+  };
+  if (prev === undefined && next === undefined) return true;
+  const a = read(prev);
+  const b = read(next);
+  return a !== undefined && b !== undefined && (b.number > a.number || (b.number === a.number && b.hash === a.hash));
+}
+
 /**
  * Indexer source (`scanMode = indexer-tor`, roadmap Feature 5 stage 1). `GET /v1/logs?chainId&from&to&pageSize`
  * returns raw public announcements plus the block headers of the window. The client revalidates every record,
@@ -60,11 +75,18 @@ function parseHeaders(raw: unknown): Header[] {
  * post to the announcer: another scheme, or (under its header's hash) key or metadata bytes of a length not accepted.
  * The latter are also returned apart in `posted`, once per log, so a caller's own on-chain check can count them.
  *
- * @security The request carries only chain id, padded window and page size: no key, view tag, address or meta
- * address (NP-S-2). Hides: which announcements are yours (matching is local). Does NOT hide: your IP unless the
- * supplied transport is a non-direct profile; the (padded) range and timing; that you use this indexer. The indexer can
- * still withhold records inside blocks it reports (header contents are not hash-recomputed): integrity is `quorum`-like
- * only for block identity, hence reported as `unverified`.
+ * A response with `next` is continued with `&cursor=<next>`, at most 64 pages, and every check above runs once on the
+ * joined window. `next` is followed only if it is a canonical decimal above the previous page's start and not above the
+ * last block asked for. Pages must agree on `version`, `chainId` and `announcer`, and `head` may only stay or advance.
+ *
+ * @security The first request carries only chain id, padded window and page size: no key, view tag, address or meta
+ * address (NP-S-2). A continuation also carries a block number the server chose. Following it or not tells the server
+ * whether that block is at or below the second source's head (within the window), and the value can link the requests
+ * of one fetch to each other, for example across Tor circuits. It does not depend on which announcements are yours.
+ * Hides: which announcements are yours (matching is local). Does NOT hide: your IP unless the supplied transport is a
+ * non-direct profile; the (padded) range and timing; that you use this indexer. The indexer can still withhold records
+ * inside blocks it reports (header contents are not hash-recomputed): integrity is `quorum`-like only for block
+ * identity, hence reported as `unverified`.
  * @throws ScanSourceError `TESTNET_ONLY`, `TRANSPORT`, `BAD_RESPONSE`, `CONTINUITY`, `HEAD_MISMATCH`, `TRUNCATED`.
  */
 export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
@@ -98,29 +120,61 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
       const expectedTo = padded.to < second.number ? padded.to : second.number;
 
       const url = `${origin}/v1/logs?chainId=${String(o.chainId)}&from=${padded.from.toString()}&to=${padded.to.toString()}&pageSize=${String(pageSize)}`;
-      let body: Uint8Array;
-      try {
-        const r = await o.transport.request({ method: 'GET', url, timeoutMs: o.timeoutMs ?? 30_000, maxBytes: o.maxBytes ?? 16 * 1024 * 1024, signal });
-        if (r.status !== 200) throw new ScanSourceError('TRANSPORT', 'indexer request failed');
-        body = r.body;
-      } catch (e) {
-        if (e instanceof ScanSourceError) throw e;
-        throw new ScanSourceError('TRANSPORT', 'indexer request failed'); // fixed text: never echo the URL
+      const allHeaders: unknown[] = [];
+      const allAnnouncements: unknown[] = [];
+      let budget = o.maxBytes ?? 16 * 1024 * 1024;
+      let pageStart = padded.from;
+      let pageUrl = url;
+      let previous: Record<string, unknown> | undefined;
+      for (let pages = 1; ; pages++) {
+        let body: Uint8Array;
+        try {
+          const r = await o.transport.request({ method: 'GET', url: pageUrl, timeoutMs: o.timeoutMs ?? 30_000, maxBytes: budget, signal });
+          if (r.status !== 200) throw new ScanSourceError('TRANSPORT', 'indexer request failed');
+          body = r.body;
+        } catch (e) {
+          if (e instanceof ScanSourceError) throw e;
+          throw new ScanSourceError('TRANSPORT', 'indexer request failed'); // fixed text: never echo the URL
+        }
+        // The transport is told the cap but is not trusted to enforce it.
+        if (body.byteLength > budget) return bad();
+        budget -= body.byteLength;
+        let json: unknown;
+        try {
+          json = JSON.parse(new TextDecoder().decode(body));
+        } catch {
+          return bad();
+        }
+        if (typeof json !== 'object' || json === null) return bad();
+        const page = json as Record<string, unknown>;
+        if (
+          previous !== undefined &&
+          (page['version'] !== previous['version'] || page['chainId'] !== previous['chainId'] || page['announcer'] !== previous['announcer'] || !headFollows(previous['head'], page['head']))
+        ) {
+          throw new ScanSourceError('CONTINUITY', 'indexer pages disagree');
+        }
+        previous = page;
+        const pageHeaders = page['headers'];
+        const pageAnnouncements = page['announcements'];
+        if (!Array.isArray(pageHeaders) || !Array.isArray(pageAnnouncements)) return bad();
+        // Not push(...array): a large page would overflow the argument limit.
+        for (const h of pageHeaders as unknown[]) allHeaders.push(h);
+        for (const a of pageAnnouncements as unknown[]) allAnnouncements.push(a);
+
+        const next = page['next'];
+        if (typeof next !== 'string' || !DEC.test(next)) break;
+        const cursor = BigInt(next);
+        if (cursor <= pageStart || cursor > expectedTo) break;
+        if (pages === MAX_PAGES) throw new ScanSourceError('TRUNCATED', 'too many indexer pages');
+        if (budget === 0) return bad();
+        if (signal?.aborted === true) throw new ScanSourceError('TRANSPORT', 'indexer request failed');
+        pageStart = cursor;
+        pageUrl = `${url}&cursor=${next}`;
       }
-      // The transport is told the cap but is not trusted to enforce it.
-      if (body.byteLength > (o.maxBytes ?? 16 * 1024 * 1024)) return bad();
-      let json: unknown;
-      try {
-        json = JSON.parse(new TextDecoder().decode(body));
-      } catch {
-        return bad();
-      }
-      if (typeof json !== 'object' || json === null) return bad();
-      const doc = json as Record<string, unknown>;
+      const doc: Record<string, unknown> = { headers: allHeaders, announcements: allAnnouncements };
       // an indexer ahead of the second source is fine: ignore what lies beyond the window we can check
       const headers = parseHeaders(doc['headers']).filter((h) => h.number <= expectedTo);
       if (headers.length === 0) throw new ScanSourceError('CONTINUITY', 'indexer window is incomplete');
-      if (!Array.isArray(doc['announcements'])) return bad();
 
       // continuity: exact window, contiguous numbers, parent links
       const first = headers[0] as Header;

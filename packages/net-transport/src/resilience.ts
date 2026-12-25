@@ -31,7 +31,15 @@ export interface TorResilienceOptions extends TorFetchDefaults {
   readonly baseDelayMs?: number;
   /** Maximum backoff delay in ms (baseDelayMs..60_000, default 5_000). */
   readonly maxDelayMs?: number;
-  /** Monotonic ms clock override (tests). */
+  /**
+   * Hard wall-clock cap for {@link createResilientTorTransport}: an absolute time in the SAME clock as `now`
+   * (default `Date.now`). No attempt or backoff sleep may run past it: every attempt's limit is clamped to
+   * the time left, no attempt starts once nothing is left, and a backoff that would not leave time for
+   * another attempt is skipped (the last error is thrown). Default `Infinity` (no cap): every attempt keeps
+   * its own full limit. Rejected by {@link createResilientTorFetch}, which cannot enforce it.
+   */
+  readonly deadlineAtMs?: number;
+  /** Monotonic ms clock override (tests). Also the clock `deadlineAtMs` is measured on. */
   readonly now?: () => number;
   /** Sleep implementation override (tests). */
   readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -77,13 +85,25 @@ export function isIdempotentJsonRpcBody(body: BodyInit | null | undefined): bool
 }
 
 /**
+ * SOCKS5 CONNECT reply bytes worth retrying on a fresh circuit: general failure, network/host
+ * unreachable, connection refused, TTL expired (RFC 1928) and the Tor onion-service replies F0
+ * (descriptor not found), F2 (introduction failed), F3 (rendezvous failed) and F7 (introduction timed
+ * out) from https://spec.torproject.org/socks-extensions. Everything else (ruleset denial 0x02, command
+ * or address type unsupported, F1 invalid descriptor, F4/F5 client authorization, F6 invalid address and
+ * any unlisted byte) is permanent for this destination, so retrying only repeats the same CONNECT.
+ */
+const TRANSIENT_SOCKS_REPLIES: ReadonlySet<number> = new Set([0x01, 0x03, 0x04, 0x05, 0x06, 0xf0, 0xf2, 0xf3, 0xf7]);
+
+/**
  * True ONLY for transient Tor circuit, proxy connection, timeout, or upstream 429/5xx failures.
  * Configuration errors, local-DNS refusals, proxy auth failures, invalid `.onion` URLs, 3xx redirects,
- * blocked self-tests, `AbortError`, and HTTP 4xx client errors are NEVER retryable.
+ * blocked self-tests, `AbortError`, permanent or unlisted SOCKS CONNECT replies and HTTP 4xx client
+ * errors are NEVER retryable. A `SOCKS_REPLY` without a reply byte (handshake violation) stays retryable.
  */
 export function isTorRetryableError(err: unknown): boolean {
   if (err instanceof DOMException && err.name === 'AbortError') return false;
   if (err instanceof NetTransportError) {
+    if (err.code === 'SOCKS_REPLY' && err.socksReply !== undefined) return TRANSIENT_SOCKS_REPLIES.has(err.socksReply);
     return err.code === 'PROXY_CONNECT' || err.code === 'SOCKS_REPLY';
   }
   if (err instanceof RpcHttpError) {
@@ -123,24 +143,50 @@ function parsePolicy(opts: TorResilienceOptions) {
   requireConfig(Number.isInteger(maxRetries) && maxRetries >= 0 && maxRetries <= 5, 'maxRetries must be 0..5');
   requireConfig(Number.isInteger(baseDelayMs) && baseDelayMs >= 1 && baseDelayMs <= 30_000, 'baseDelayMs must be 1..30000');
   requireConfig(Number.isInteger(maxDelayMs) && maxDelayMs >= baseDelayMs && maxDelayMs <= 60_000, 'maxDelayMs must be >= baseDelayMs and <= 60000');
+  const deadlineAtMs = opts.deadlineAtMs ?? Number.POSITIVE_INFINITY;
+  requireConfig(typeof deadlineAtMs === 'number' && !Number.isNaN(deadlineAtMs), 'deadlineAtMs must be a number (Infinity for no cap)');
   return {
     maxRetries,
     baseDelayMs,
     maxDelayMs,
+    deadlineAtMs,
     now: opts.now ?? Date.now,
     sleep: opts.sleep ?? defaultSleep,
     jitter: opts.jitter ?? defaultJitter,
   };
 }
 
+/** Largest backoff `backoffMs` can return after failed attempt number `attempt` (0-based): jitter 1. */
+function backoffCapMs(attempt: number, baseDelayMs: number, maxDelayMs: number): number {
+  return Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
+}
+
 function backoffMs(attempt: number, baseDelayMs: number, maxDelayMs: number, jitter: () => number): number {
-  const cap = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt);
+  const cap = backoffCapMs(attempt, baseDelayMs, maxDelayMs);
   const r = Math.min(1, Math.max(0, jitter()));
   return Math.max(1, Math.round(cap * (0.5 + 0.5 * r)));
 }
 
 /**
  * Wraps `factory.rpcTransport(purpose)` with Tor-aware backoff and automatic circuit rotation on retry.
+ *
+ * Time limits: EVERY attempt gets its own limit, `init.timeoutMs` (the caller's request timeout), so one
+ * hung attempt cannot consume the whole budget and starve the retries (a request-level timeout is
+ * retryable and rotates the circuit like any other transient failure). The whole `send` is still bounded:
+ * the overall deadline is `init.timeoutMs * (1 + maxRetries)` plus the largest possible backoff after each
+ * failed attempt (`min(maxDelayMs, baseDelayMs * 2^n)`), and a later attempt is clamped to what is left of
+ * it, so a stalled sleep or clock cannot extend the call either. Non-idempotent bodies have one attempt, so
+ * their overall limit is exactly `init.timeoutMs`. The limit itself is enforced by the inner transport
+ * (the Tor transport arms a timer from the `timeoutMs` it is given) and the caller's `AbortSignal` is
+ * forwarded to every attempt and every backoff sleep, so an abort rejects at once and is never retried.
+ *
+ * Hard deadline: callers that run their own overall budget (the CLI command deadline) pass
+ * `opts.deadlineAtMs`, an absolute time on the clock of `opts.now`. It caps the whole `send` on top of the
+ * bounds above: each attempt's limit is `min(per-attempt limit, deadlineAtMs - now)`, no attempt starts
+ * once that is <= 0 (the last error is thrown, or a `transport timeout` `RPC_FAILURE` when there was
+ * none), and a backoff that would end at or past the deadline is not slept (the last error is thrown).
+ * Without it (the default `Infinity`) a late-starting request can run to its own overall bound, so such
+ * callers must budget `send` as that bound, not as a single `init.timeoutMs`.
  *
  * @security ONLY retries requests verified as read-only by {@link isIdempotentJsonRpcBody}. Mutating or
  * broadcast RPCs (e.g. `eth_sendRawTransaction`) execute strictly ONCE so a transient Tor circuit drop
@@ -158,17 +204,25 @@ export function createResilientTorTransport(
       const idempotent = isIdempotentJsonRpcBody(body);
       const maxAttempts = idempotent ? 1 + policy.maxRetries : 1;
       const started = policy.now();
+      const attemptMs = init.timeoutMs;
+      let backoffBudgetMs = 0;
+      for (let n = 0; n + 1 < maxAttempts; n++) backoffBudgetMs += backoffCapMs(n, policy.baseDelayMs, policy.maxDelayMs);
+      const deadline = started + attemptMs * maxAttempts + backoffBudgetMs;
       let lastErr: unknown;
       const signal = init.signal;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (signal?.aborted === true) throw new DOMException('request aborted', 'AbortError');
-        const elapsed = Math.max(0, policy.now() - started);
-        const remaining = init.timeoutMs - elapsed;
-        if (remaining <= 0) break;
+        // The first attempt gets the full limit; a retry gets the full limit unless the overall deadline
+        // leaves less. Either is clamped to the hard deadline, if any.
+        const attemptLimitMs = Math.min(
+          attempt === 0 ? attemptMs : Math.min(attemptMs, Math.floor(deadline - policy.now())),
+          Math.floor(policy.deadlineAtMs - policy.now()),
+        );
+        if (attemptLimitMs <= 0) break;
         if (attempt > 0) factory.rotateCircuit(purpose);
         try {
           return await inner.send(url, body, {
-            timeoutMs: remaining,
+            timeoutMs: attemptLimitMs,
             maxBytes: init.maxBytes,
             ...(signal === undefined ? {} : { signal }),
           });
@@ -176,8 +230,8 @@ export function createResilientTorTransport(
           lastErr = err;
           if (attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
           const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
-          const leftAfter = init.timeoutMs - Math.max(0, policy.now() - started);
-          if (leftAfter <= delay) throw err;
+          // A backoff that ends at or past the hard deadline leaves no time for another attempt.
+          if (policy.now() + delay >= policy.deadlineAtMs) throw err;
           await policy.sleep(delay, signal);
         }
       }
@@ -202,6 +256,7 @@ export function createResilientTorFetch(
   purpose: Purpose,
   opts: TorResilienceOptions = {},
 ): typeof fetch {
+  requireConfig(opts.deadlineAtMs === undefined, 'deadlineAtMs is not supported by createResilientTorFetch');
   const policy = parsePolicy(opts);
   const timeoutMs = opts.timeoutMs ?? factory.config.requestTimeoutMs;
   const inner = factory.fetch(purpose, {

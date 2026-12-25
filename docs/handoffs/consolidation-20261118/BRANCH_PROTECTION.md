@@ -21,7 +21,10 @@ It is also the precondition of option A in [`MYTHRIL_OWNER_DECISION_PACKET.md`](
 | `release` environment required reviewers | yes | no | no (Enterprise only) |
 | Code-scanning `Analyze (...)` checks | yes | no (needs Advanced Security) | no (needs Advanced Security) |
 
-Source: GitHub REST docs for branch protection, rulesets and deployment environments (checked 2026-12-21). The script
+Source: GitHub REST docs for branch protection, rulesets and deployment environments (checked 2026-12-21).
+Re-checked 2026-12-25 on `main` `51d46e50`: the repository is public again and protection is available (`404 Branch
+not protected`). Code scanning reports `configured` with no languages and no `Analyze (...)` run since 2026-12-24, so
+the script now drops an `Analyze (...)` check that has not reported on `main` (with a warning) instead of stopping. The script
 reads the repository's visibility, stops with that message when protection is unavailable, drops the three
 `Analyze (...)` checks on a private repository and skips the environment step there with a warning.
 
@@ -83,10 +86,19 @@ head_sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
 runs="$(gh api --paginate "repos/$REPO/commits/$head_sha/check-runs?per_page=100" --jq '.check_runs[] | {name, app: .app.id}' | jq -s .)"
 app_id="$(jq -r '[.[] | select(.name == "typescript") | .app][0] // empty' <<<"$runs")"
 [ -n "$app_id" ] || die "no 'typescript' check on main $head_sha"
+# Code scanning can be configured yet report nothing (for example after a visibility change), so an Analyze check
+# that has not reported on main is dropped with a warning; every other check must have reported.
+kept=()
 for c in "${CHECKS[@]}"; do
-  jq -e --arg c "$c" --argjson a "$app_id" 'any(.[]; .name == $c and .app == $a)' <<<"$runs" >/dev/null \
-    || die "check '$c' has not reported on main $head_sha; edit CHECKS before applying"
+  if jq -e --arg c "$c" --argjson a "$app_id" 'any(.[]; .name == $c and .app == $a)' <<<"$runs" >/dev/null; then
+    kept+=("$c")
+  elif [[ "$c" == Analyze\ * ]]; then
+    echo "WARNING: '$c' has not reported on main $head_sha; not required (check code scanning setup)"
+  else
+    die "check '$c' has not reported on main $head_sha; edit CHECKS before applying"
+  fi
 done
+CHECKS=("${kept[@]}")
 echo "checks verified on main ${head_sha:0:8} (app $app_id)"
 
 # 2. Back up current settings.

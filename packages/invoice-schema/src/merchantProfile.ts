@@ -69,11 +69,28 @@ function profileDigest(body: MerchantProfileBody): Uint8Array {
 }
 
 function isRec(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v) as unknown;
+  return proto === Object.prototype || proto === null;
 }
 
 function exactKeys(o: Record<string, unknown>, allowed: readonly string[]): boolean {
-  return Object.keys(o).every((k) => allowed.includes(k));
+  return Object.keys(o).every((k) => {
+    if (!allowed.includes(k)) return false;
+    const desc = Object.getOwnPropertyDescriptor(o, k);
+    return desc !== undefined && 'value' in desc;
+  });
+}
+
+function snapshotArray(v: unknown, lo: number, hi: number): unknown[] | undefined {
+  if (!Array.isArray(v) || v.length < lo || v.length > hi) return undefined;
+  const out: unknown[] = [];
+  for (let i = 0; i < v.length; i += 1) {
+    const desc = Object.getOwnPropertyDescriptor(v, String(i));
+    if (desc === undefined || !('value' in desc) || !desc.enumerable) return undefined;
+    out.push(desc.value);
+  }
+  return out;
 }
 
 function int(v: unknown, lo: number, hi: number): v is number {
@@ -91,21 +108,25 @@ function parseShape(raw: unknown): MerchantProfile | undefined {
   if (v !== 1 || !str(sig, HEX_SIG) || !str(signer, SIGNER) || !int(exp, 1, 4_102_444_800)) return undefined;
   if (typeof merchantId !== 'string' || merchantId !== merchantIdFor(signer)) return undefined;
   if (typeof name !== 'string' || name.length < 1 || name.length > 64 || FORBIDDEN.test(name) || name !== name.normalize('NFC') || name !== name.trim()) return undefined;
-  if (!Array.isArray(chains) || chains.length < 1 || chains.length > 8 || !chains.every((c) => int(c, 1, 2 ** 32 - 1))) return undefined;
-  if (!Array.isArray(tokens) || tokens.length < 1 || tokens.length > 8 || !tokens.every((t) => str(t, /^[A-Z0-9]{2,12}$/))) return undefined;
+  const chainItems = snapshotArray(chains, 1, 8);
+  if (chainItems === undefined || !chainItems.every((c) => int(c, 1, 2 ** 32 - 1))) return undefined;
+  const tokenItems = snapshotArray(tokens, 1, 8);
+  if (tokenItems === undefined || !tokenItems.every((t) => str(t, /^[A-Z0-9]{2,12}$/))) return undefined;
   if (allowAmount !== undefined && typeof allowAmount !== 'boolean') return undefined;
-  if (!Array.isArray(templates) || templates.length > 16) return undefined;
+  const templateItems = snapshotArray(templates, 0, 16);
+  if (templateItems === undefined) return undefined;
   const ids = new Set<string>();
   const tpls: MerchantTemplate[] = [];
-  for (const t of templates) {
+  for (const t of templateItems) {
     if (!isRec(t) || !exactKeys(t, ['id', 'amountMinor', 'currency', 'expires'])) return undefined;
     if (!str(t.id, /^[a-z0-9_-]{1,32}$/) || ids.has(t.id) || !str(t.amountMinor, /^[1-9][0-9]{0,38}$/) || !str(t.currency, /^[A-Z]{3}$/) || !int(t.expires, 60, 604_800)) return undefined;
     ids.add(t.id);
     tpls.push({ id: t.id, amountMinor: t.amountMinor, currency: t.currency, expires: t.expires });
   }
-  if (!Array.isArray(origins) || origins.length < 1 || origins.length > 8) return undefined;
+  const originItems = snapshotArray(origins, 1, 8);
+  if (originItems === undefined) return undefined;
   const orgs: string[] = [];
-  for (const o of origins) {
+  for (const o of originItems) {
     if (typeof o !== 'string' || o.length > 200) return undefined;
     let u: URL;
     try {
@@ -122,8 +143,8 @@ function parseShape(raw: unknown): MerchantProfile | undefined {
     merchantId,
     name,
     signer,
-    chains,
-    tokens,
+    chains: chainItems,
+    tokens: tokenItems,
     templates: tpls,
     origins: orgs,
     ...(allowAmount === undefined ? {} : { allowAmount }),
@@ -158,7 +179,7 @@ export function verifyMerchantProfile(input: unknown, nowSec: number): ProfileRe
   if (!Number.isFinite(nowSec) || nowSec < 0) return { ok: false, reason: 'format' };
   let raw: unknown = input;
   if (typeof input === 'string') {
-    if (utf8ToBytes(input).byteLength > MAX_PROFILE_BYTES) return { ok: false, reason: 'size' };
+    if (input.length > MAX_PROFILE_BYTES || utf8ToBytes(input).byteLength > MAX_PROFILE_BYTES) return { ok: false, reason: 'size' };
     try {
       raw = parseStrictJson(input);
     } catch {

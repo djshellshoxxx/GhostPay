@@ -7,3 +7,5 @@ export * from './tag-archive-portable.js';
 export * from './stealth-export-portable.js';
 export * from './seller-scope.js';
 export * from './backup-inventory.js';
+export * from './recovery-bundle.js';
+export * from './staged-restore.js';

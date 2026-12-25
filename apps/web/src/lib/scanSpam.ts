@@ -209,7 +209,8 @@ export async function estimateSimilarTransfers(o: { readonly client: RpcClient; 
       if (seen > PRIVACY_TRANSFER_MAX_LOGS) return { status: 'unknown', reason: 'limit' };
       for (const log of logs as unknown[]) {
         if (!isRecord(log) || typeof log['address'] !== 'string' || typeof log['blockNumber'] !== 'string' || !HEX_QUANTITY.test(log['blockNumber']) ||
-            typeof log['logIndex'] !== 'string' || !HEX_QUANTITY.test(log['logIndex']) || !Array.isArray(log['topics']) || typeof log['data'] !== 'string') {
+            typeof log['logIndex'] !== 'string' || !HEX_QUANTITY.test(log['logIndex']) || !Array.isArray(log['topics']) || typeof log['data'] !== 'string' ||
+            log['removed'] === true || (log['removed'] !== undefined && typeof log['removed'] !== 'boolean')) {
           return { status: 'unknown', reason: 'error' };
         }
         // An RPC provider can ignore eth_getLogs filters. Never turn off-filter data into a privacy estimate.

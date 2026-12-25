@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main, termSafe, metadataWarnings, openVerified, runPreview, OUTPUT_MARKER } from '../../src/cli.mjs';
@@ -143,6 +143,30 @@ test('container profile is a self-contained stack; Tor container override valida
       assert.match(cfg, /site_internal/);
       assert.match(cfg, /127\.0\.0\.1/);
     }
+  });
+});
+
+test('container/ is readable for the container user whatever the umask; the rest of the output keeps the umask', { skip: process.platform === 'win32' && 'POSIX file modes' }, async () => {
+  await withTmp(async (dir) => {
+    await writeDemoSite(join(dir, 'site'));
+    assert.equal((await cli(['package', 'site', '--out', 'a.zip'], dir)).code, 0);
+    await writeFile(join(dir, 'o.json'), JSON.stringify({ schemaVersion: 1, transport: 'onion', publicOrigin: null, basePath: '/', listen: { kind: 'tcp', host: '127.0.0.1', port: 8081 }, mirrorLabel: 'o', onionLocation: null }));
+    const before = process.umask(0o077);
+    try {
+      const r = await cli(['profile', 'a.zip', '--config', 'o.json', '--out', 'p', '--with', 'static,container,tor', '--tor-instance', 'container', '--hs-dir', '/var/lib/tor/site'], dir);
+      assert.equal(r.code, 0, r.err);
+    } finally {
+      process.umask(before);
+    }
+    const mode = async (/** @type {string} */ path) => ((await stat(path)).mode & 0o777).toString(8);
+    const stack = join(dir, 'p', 'container');
+    const entries = await readdir(stack, { recursive: true, withFileTypes: true });
+    for (const f of ['compose.yaml', 'nginx.conf', 'index.html', 'torrc']) assert.ok(entries.some((e) => e.name === f), f);
+    assert.equal(await mode(stack), '755');
+    for (const e of entries) assert.equal(await mode(join(e.parentPath, e.name)), e.isDirectory() ? '755' : '644', join(e.parentPath, e.name));
+    assert.equal(await mode(join(dir, 'p')), '700');
+    assert.equal(await mode(join(dir, 'p', 'PROFILE-README.md')), '600');
+    assert.equal(await mode(join(dir, 'p', 'static', 'www', 'index.html')), '600');
   });
 });
 

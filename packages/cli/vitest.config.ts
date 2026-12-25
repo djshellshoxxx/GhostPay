@@ -30,7 +30,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
-    testTimeout: 60_000,
+    // Many backup, reconcile and receipt tests run the real scrypt profile several times. Hosted Windows runners derive keys
+    // several times slower than Linux (a single test passes 60 s there), so only Windows gets the longer limits.
+    testTimeout: process.platform === 'win32' ? 180_000 : 60_000,
+    hookTimeout: process.platform === 'win32' ? 180_000 : 10_000,
     pool: 'forks',
     coverage: {
       provider: 'v8',

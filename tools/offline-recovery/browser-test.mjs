@@ -272,6 +272,34 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('unsupportedVersion'));
   assert.equal(await page.isVisible('#recovery-passphrase'), false);
   assert.equal(await page.isDisabled('#recovery-submit'), true);
+  // A payment attempts journal is not a recovery backup: fixed wrong-tool guidance, no passphrase prompt.
+  const journalDomain = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.';
+  const journalGuidance = 'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '
+    + 'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.';
+  await page.setInputFiles('#recovery-file', {
+    name: 'ghostpay-wallet-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(journalDomain + 'ab'.repeat(60)),
+  });
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('wrongTool'));
+  assert.equal(await page.textContent('#status'), journalGuidance, `[${label}] journal guidance must be the fixed message`);
+  assert.equal(await page.isVisible('#recovery-passphrase'), false, `[${label}] journal must not prompt for a passphrase`);
+  assert.equal(await page.isDisabled('#recovery-submit'), true);
+  assert.equal(await page.isVisible('#detected-box'), true);
+  const journalRows = await page.locator('#detected-details .kv-row').evaluateAll((rows) => rows.map((row) => [
+    row.querySelector('.kv-label')?.textContent, row.querySelector('.kv-text, .kv-value')?.textContent,
+  ]));
+  assert.deepEqual(
+    journalRows.find(([key]) => key === 'Detected Format'),
+    ['Detected Format', 'Encrypted Payment Attempts Journal (not a recovery backup)'],
+    `[${label}] Detected Format row missing for journal: ${JSON.stringify(journalRows)}`,
+  );
+  assert.equal(await page.locator('#recovery-output *').count(), 0, `[${label}] journal must produce no recovery output`);
+  // A near-miss prefix is not a journal: the generic message stays and never names the journal reader.
+  await page.setInputFiles('#recovery-file', {
+    name: 'ghostpay-wallet-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(journalDomain.replace('.v1.', '.v2.') + 'ab'.repeat(60)),
+  });
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('invalidFile'));
+  assert.doesNotMatch(await page.textContent('#status'), /journal/i);
+  assert.equal(await page.isVisible('#recovery-passphrase'), false);
   // An inventory selected in Step 1 must use the same file and controls as Step 3.
   await page.setInputFiles('#recovery-file', fixtures.inventoryPath);
   await page.waitForSelector('#panel-inventory:not([hidden])');

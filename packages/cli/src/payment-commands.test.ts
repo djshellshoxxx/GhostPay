@@ -3,6 +3,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { encodeAbiParameters, encodeFunctionData } from 'viem/utils';
 import { buildErc20Metadata } from '@ghostpay/core-crypto';
 import { ghostPayRouterAbi, manifestDigest, validateManifest, type Hex } from '@ghostpay/chain-adapters';
+import { NetTransportError } from '@ghostpay/net-transport';
 import { paymentCommands, verifyObservation } from './commands/payment.js';
 import { parseArgs } from './args.js';
 import { Ctx } from './ctx.js';
@@ -99,8 +100,66 @@ describe('payment command trust boundary', () => {
       return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: 'x'.repeat(1024 * 1024 - 128) }));
     };
     for (let i = 0; i < 16; i++) await session.client.request('fixture_readOnlyBlob', []);
-    await expect(session.client.request('fixture_readOnlyBlob', [])).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    await expect(session.client.request('fixture_readOnlyBlob', [])).rejects.toMatchObject({ code: 'RESPONSE_TOO_LARGE' });
     expect(session.stats.transportFailures).toBe(1);
+  });
+
+  it('retries transient Tor errors without leaving transportFailures set and refuses permanent NetTransportErrors without retrying', async () => {
+    const command = paymentCommands.find(c => c.path.join(' ') === 'payment verify')!;
+    const torArgs = [...VERIFY_ARGS, '--tor', '--tor-proxy', 'socks5h://127.0.0.1:9050'];
+    let calls = 0;
+    const okTransport = (send: (url: string, body: string) => Promise<string>) => ({
+      config: {} as never,
+      isBlocked: () => false,
+      selfTest: () => Promise.resolve({ ok: true, checks: [] }),
+      rotateCircuit: () => undefined,
+      rpcTransport: () => ({ send }),
+      fetch: (() => Promise.reject(new Error('unused'))) as never,
+    });
+
+    const { io: retryIo } = paymentWorld();
+    const retryCtx = Object.assign(retryIo, {
+      createTorTransport: () => okTransport((_url, body) => {
+        const req = JSON.parse(body) as { id: number; method: string };
+        if (req.method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' }));
+        calls++;
+        if (calls === 1) return Promise.reject(new NetTransportError('PROXY_CONNECT', 'transient circuit failure'));
+        if (calls === 2) return Promise.reject(new chainAdapters.RpcHttpError(503));
+        return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0x10' }));
+      }),
+    });
+    const session = await rpcSession(new Ctx(retryCtx, true), parseArgs(torArgs, command.opts), CHAINS[0]!);
+    expect(await session.client.blockNumber()).toBe(16n);
+    expect(calls).toBe(3);
+    expect(session.stats.transportFailures).toBe(0);
+
+    let badCalls = 0;
+    const { io: badIo } = paymentWorld();
+    const badCtx = Object.assign(badIo, {
+      createTorTransport: () => okTransport((_url, body) => {
+        const req = JSON.parse(body) as { id: number; method: string };
+        if (req.method === 'eth_chainId') return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' }));
+        badCalls++;
+        return Promise.reject(new NetTransportError('URL_REJECTED', 'permanent redirect refusal'));
+      }),
+    });
+    const badSession = await rpcSession(new Ctx(badCtx, true), parseArgs(torArgs, command.opts), CHAINS[0]!);
+    await expect(badSession.client.blockNumber()).rejects.toMatchObject({ code: 'RPC_URL_REJECTED' });
+    expect(badCalls).toBe(1);
+    expect(badSession.stats.transportFailures).toBe(1);
+  });
+
+  it.each([
+    [['--tor-isolate', 'per-request']],
+    [['--tor-timeout-ms', '60000']],
+    [['--tor-allow-non-loopback-proxy']],
+  ])('refuses Tor-only flags without Tor enabled instead of connecting directly: %j', async (extra) => {
+    const command = paymentCommands.find(c => c.path.join(' ') === 'payment verify')!;
+    const { io, calls } = paymentWorld();
+    const ctx = Object.assign(io, { env: {} });
+    await expect(rpcSession(new Ctx(ctx, true), parseArgs([...VERIFY_ARGS, ...extra], command.opts), CHAINS[0]!))
+      .rejects.toMatchObject({ code: 'TOR_NOT_ENABLED' });
+    expect(calls).toHaveLength(0);
   });
 
   it('rejects missing endpoint sources, oversized manifests and excessive release keys before RPC', async () => {
@@ -162,10 +221,10 @@ describe('payment command trust boundary', () => {
 
   it.each([
     ['pending-finality', '0x65', '0x1'],
-    ['failed', '0xc8', '0x0'],
-    ['observed', '0xc8', '0x1'],
-    ['unknown', '0xc8', null],
-    ['reorganization-detected', '0xc8', '0x1'],
+    ['failed', '0x12c', '0x0'],
+    ['observed', '0x12c', '0x1'],
+    ['unknown', '0x12c', null],
+    ['reorganization-detected', '0x12c', '0x1'],
   ] as const)('keeps %s separate from verified payment', async (status, head, receiptStatus) => {
     const { io, state } = paymentWorld();
     state.head = head;
@@ -199,7 +258,7 @@ describe('payment command trust boundary', () => {
     const result = await verifyObservation(new Ctx(io, true), parseArgs(VERIFY_ARGS, command.opts), JSON.stringify(observation()));
     expect(result.output.paymentVerified).toBe(true);
     expect(result.observation.claim.announcement.blockHash).toBe(BLOCK);
-    expect(result.canonicalTip).toMatchObject({ number: 200n });
+    expect(result.canonicalTip).toMatchObject({ number: 300n });
     expect(await result.client.getBlock(100n)).toMatchObject({ hash: BLOCK });
     expect(io.out).toHaveLength(0);
     expect(io.files.size).toBe(4);
@@ -228,7 +287,7 @@ describe('payment command trust boundary', () => {
   });
 
   it.each([
-    ['blockNumber', '0x00', 'RPC_FAILURE'], ['blockNumber', '0x2540be401', 'INVALID_INPUT'],
+    ['blockNumber', '0x00', 'INVALID_INPUT'], ['blockNumber', '0x2540be401', 'INVALID_INPUT'],
     ['transactionHash', 'invalid', 'INVALID_INPUT'], ['removed', true, 'INVALID_LOG'],
     ['blockHash', '0x12', 'INVALID_LOG'], ['address', PAYER, 'INVALID_LOG'],
     ['topics', [], 'INVALID_LOG'], ['data', '0x00', 'INVALID_LOG'],

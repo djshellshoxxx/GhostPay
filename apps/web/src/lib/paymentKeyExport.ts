@@ -235,6 +235,9 @@ export async function exportRawPrivateKey(match: ScanMatch, credential: SecretEx
 export async function exportPaymentArchive(matches: readonly ScanMatch[], scope: StealthExportScope, credential: SecretExportCredential, passphrase: string, options: PaymentSecretExportOptions): Promise<StealthExportFile> {
   const check = startExport(options.signal);
   const { chainId, count } = describePaymentArchive(matches);
+  if (scope !== 'single' && scope !== 'selected' && scope !== 'all-discovered') {
+    throw new UserFacingError({ key: 'error.stealthExport.scopeMismatch' });
+  }
   if (scope === 'single' && count !== 1) throw new UserFacingError({ key: 'error.stealthExport.scopeMismatch' });
   const rpc = requireRpc(options.rpc, chainId);
   requireNewPassphrase(passphrase);

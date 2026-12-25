@@ -45,9 +45,11 @@ export interface FeedConfig {
 
 /**
  * Chainlink feed registry (testnets only). An entry exists only when its proxy address, `decimals` and `heartbeat`
- * were read from saved Chainlink reference data (SOURCES-2026-11-04.md); everything else, mainnets included, stays
+ * were read from saved Chainlink reference data (SOURCES-2026-11-04.md) and, on 2026-12-24, from the live proxies
+ * (docs/chains/EVIDENCE-2026-12-24.md); everything else, mainnets included, stays
  * absent so pricing fails closed. `heartbeatSec` is source metadata, not a freshness guarantee: `readPrice` still
- * enforces an explicit `maxAgeSeconds` on every read.
+ * enforces an explicit `maxAgeSeconds` on every read. A round starts at the heartbeat and lands up to a minute later, so a
+ * limit equal to the heartbeat refuses healthy feeds now and then.
  */
 export const FEEDS: readonly FeedConfig[] = Object.freeze([
   {
@@ -153,6 +155,7 @@ export interface PriceReference {
   readonly feed: string;
   readonly expectedDecimals: number;
   readonly maxAgeSeconds: bigint;
+  readonly sequencerFeed?: string;
 }
 
 /** A validated price: `answer / 10^decimals` quote-currency units per 1 base unit. */
@@ -196,7 +199,10 @@ export async function readPrice(reader: AggregatorReader, feed: string, opts: Pr
   if (reference !== undefined && (!isAddress(reference.feed, { strict: true }) || reference.feed.toLowerCase() === ZERO_ADDRESS ||
     reference.feed.toLowerCase() === addr.toLowerCase() || !Number.isInteger(reference.expectedDecimals) ||
     reference.expectedDecimals < 0 || reference.expectedDecimals > 30 || typeof reference.maxAgeSeconds !== 'bigint' ||
-    reference.maxAgeSeconds < 1n || reference.maxAgeSeconds > 604_800n)) {
+    reference.maxAgeSeconds < 1n || reference.maxAgeSeconds > 604_800n ||
+    (reference.sequencerFeed !== undefined && (!isAddress(reference.sequencerFeed, { strict: true }) ||
+      reference.sequencerFeed.toLowerCase() === ZERO_ADDRESS ||
+      reference.sequencerFeed.toLowerCase() === reference.feed.toLowerCase())))) {
     return fail('QUOTE_FAILED', 'reference feed configuration');
   }
   if (opts.sequencerFeed !== undefined) {
@@ -228,8 +234,10 @@ export async function readPrice(reader: AggregatorReader, feed: string, opts: Pr
   if (r.answer <= 0n || r.answer > (1n << 255n) - 1n) return fail('QUOTE_FAILED', 'non-positive or oversized answer');
   if (r.roundId <= 0n || r.roundId > MAX_UINT256) return fail('QUOTE_FAILED', 'roundId');
   if (r.answeredInRound < r.roundId) return fail('QUOTE_FAILED', 'answer from an earlier round');
-  if (r.updatedAt <= 0n) return fail('QUOTE_FAILED', 'round not updated');
+  if (r.answeredInRound > MAX_UINT256) return fail('QUOTE_FAILED', 'answeredInRound');
+  if (r.updatedAt <= 0n || r.updatedAt > MAX_UINT256) return fail('QUOTE_FAILED', 'round not updated');
   if (r.updatedAt > opts.now + skew) return fail('QUOTE_FAILED', 'updatedAt in the future');
+  if (r.startedAt <= 0n || r.startedAt > r.updatedAt || r.startedAt > opts.now + skew) return fail('QUOTE_FAILED', 'startedAt out of range');
   if (opts.now > r.updatedAt && opts.now - r.updatedAt > opts.maxAgeSeconds) return fail('QUOTE_FAILED', 'stale price');
   const price = { answer: r.answer, decimals, updatedAt: r.updatedAt, roundId: r.roundId };
   if (opts.enforceUsdPeg === true) {
@@ -241,6 +249,8 @@ export async function readPrice(reader: AggregatorReader, feed: string, opts: Pr
     const other = await readPrice(reference.reader, reference.feed, {
       now: opts.now, maxAgeSeconds: reference.maxAgeSeconds, expectedDecimals: reference.expectedDecimals,
       maxFutureSkewSeconds: skew,
+      ...(reference.sequencerFeed === undefined ? {} : { sequencerFeed: reference.sequencerFeed }),
+      ...(opts.enforceUsdPeg === undefined ? {} : { enforceUsdPeg: opts.enforceUsdPeg }),
     });
     const primaryScaled = price.answer * 10n ** BigInt(other.decimals);
     const referenceScaled = other.answer * 10n ** BigInt(price.decimals);
@@ -275,8 +285,11 @@ export function fiatToTokenAmount(p: {
   readonly tokenDecimals: number;
   readonly side: RoundingSide;
 }): bigint {
-  if (p.fiatCurrency !== p.priceQuoteCurrency) return fail('QUOTE_FAILED', 'currency mismatch');
-  if (p.fiatMinorUnits <= 0n) return fail('QUOTE_FAILED', 'fiat amount must be positive');
+  if (typeof p.fiatCurrency !== 'string' || p.fiatCurrency.length === 0 || p.fiatCurrency !== p.priceQuoteCurrency) {
+    return fail('QUOTE_FAILED', 'currency mismatch');
+  }
+  if (typeof p.fiatMinorUnits !== 'bigint' || p.fiatMinorUnits <= 0n) return fail('QUOTE_FAILED', 'fiat amount must be positive');
+  if (p.side !== 'payer' && p.side !== 'seller') return fail('QUOTE_FAILED', 'rounding side');
   for (const d of [p.fiatDecimals, p.tokenDecimals]) {
     if (!Number.isInteger(d) || d < 0 || d > 36) return fail('QUOTE_FAILED', 'decimals');
   }

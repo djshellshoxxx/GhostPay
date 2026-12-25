@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -47,6 +47,37 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
+
+// The production backup-inventory writers and verifier live in the built @ghostpay/ux-vault library (dist/). Only the
+// parity tests compare against them, so they are loaded on demand: a checkout whose libraries are not built still runs
+// every standalone test, and the parity tests are skipped with the reason printed. A library that is built but broken
+// (the entry exists and fails to load) is never skipped: that import error fails the test.
+const PRODUCTION_PORTABLE = '@ghostpay/ux-vault/portable';
+let productionLoad;
+async function importProduction() {
+  let entry;
+  try {
+    entry = fileURLToPath(import.meta.resolve(PRODUCTION_PORTABLE));
+  } catch (err) {
+    if (err?.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+    return { absent: `${PRODUCTION_PORTABLE} cannot be resolved (workspace packages are not installed); run: npm ci --ignore-scripts && npm run build:libs` };
+  }
+  if (!existsSync(entry)) return { absent: `${PRODUCTION_PORTABLE} is not built (${relative(repoRoot, entry)} is missing); run: npm run build:libs` };
+  return { module: await import(PRODUCTION_PORTABLE) };
+}
+
+let production;
+/** The production module, or undefined after skipping the calling test with a printed reason when it is genuinely absent. */
+async function productionOrSkip(t) {
+  productionLoad ??= importProduction();
+  const loaded = await productionLoad;
+  if (loaded.module === undefined) {
+    t.skip(loaded.absent);
+    return undefined;
+  }
+  production = loaded.module;
+  return production;
+}
 const K = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/seller-keystore-v1.json'), 'utf8'));
 const S = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/stealth-export.json'), 'utf8'));
 const T = JSON.parse(readFileSync(resolve(repoRoot, 'test-vectors/tags.json'), 'utf8'));
@@ -647,6 +678,88 @@ test('detectRecoveryFormat: accurately detects every GhostPay recovery format an
   assert.equal(detectRecoveryFormat(utf8ToBytes(editJson(S.files.master.text, (o) => { o.format = 'ghostpay-stealth-master-v2'; }))).format, 'unsupported');
   assert.equal(detectRecoveryFormat(hexToBytes(T.invalid.find((x) => x.id === 'tags-bad-008').archiveHex)).format, 'unsupported');
   assert.equal(detectRecoveryFormat(utf8ToBytes('not a ghostpay file')).format, 'unknown');
+  assert.equal(detectRecoveryFormat(new Uint8Array(1_048_577)).format, 'tooLarge');
+});
+
+// --- 7b. Wrong-tool guidance: the payment attempts journal is not a recovery backup ---------------------------------
+
+// The offline recovery utility cannot import @ghostpay/* (see the independence test), so the journal's fixed v1
+// domain is duplicated into crypto-core.ts. Read the authoritative value from the app source and prove the copy.
+const journalSource = readFileSync(resolve(repoRoot, 'apps/web/src/lib/attemptJournalPortable.ts'), 'utf8');
+const JOURNAL_DOMAIN = /^const DOMAIN = '([^']+)';$/m.exec(journalSource)?.[1];
+
+test('detectRecoveryFormat: a payment attempts journal is recognized as a distinct unsupported format', () => {
+  assert.equal(
+    JOURNAL_DOMAIN,
+    'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.',
+    'apps/web journal DOMAIN moved: update the copy in crypto-core.ts and this test together',
+  );
+  const sample = `${JOURNAL_DOMAIN}${'ab'.repeat(16 + 12 + 16 + 40)}`;
+  for (const text of [sample, JOURNAL_DOMAIN, `${sample}\r\n`, `${sample}\n`]) {
+    assert.deepEqual(detectRecoveryFormat(utf8ToBytes(text)), {
+      format: 'paymentJournal',
+      label: 'Encrypted Payment Attempts Journal (not a recovery backup)',
+      encrypted: true,
+      supported: false,
+    });
+  }
+  // Journals the app can write are far below the 1 MiB ASCII detection window; a prefix inside it is enough.
+  const nearWindow = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length));
+  assert.equal(nearWindow.byteLength, LIMITS.keypairFileBytes);
+  assert.equal(detectRecoveryFormat(nearWindow).format, 'paymentJournal');
+});
+
+test('detectRecoveryFormat: near-miss journal prefixes stay unknown (no wrong-tool guidance for other files)', () => {
+  assert.ok(JOURNAL_DOMAIN);
+  const near = {
+    'wrong version v2': JOURNAL_DOMAIN.replace('.v1.', '.v2.'),
+    'wrong version v10': JOURNAL_DOMAIN.replace('.v1.', '.v10.'),
+    'missing trailing dot': JOURNAL_DOMAIN.slice(0, -1),
+    'truncated': JOURNAL_DOMAIN.slice(0, 30),
+    'leading space': ` ${JOURNAL_DOMAIN}abcd`,
+    'leading newline': `\n${JOURNAL_DOMAIN}abcd`,
+    'extra leading char': `x${JOURNAL_DOMAIN}abcd`,
+    'upper-cased': JOURNAL_DOMAIN.toUpperCase(),
+    'changed scrypt cost': JOURNAL_DOMAIN.replace('131072', '262144'),
+    'changed cipher': JOURNAL_DOMAIN.replace('aes-256-gcm', 'aes-128-gcm'),
+  };
+  for (const [name, text] of Object.entries(near)) {
+    const detected = detectRecoveryFormat(utf8ToBytes(`${text}${'ab'.repeat(8)}`));
+    assert.equal(detected.format, 'unknown', name);
+    assert.equal(detected.supported, false, name);
+  }
+  // A single BOM is accepted for seller keystores only, and the reader refuses a BOM-prefixed journal, so pointing
+  // at the reader would be wrong. Non-ASCII bytes and inputs beyond the ASCII window are never journals either.
+  const bom = (text) => Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8ToBytes(text)]);
+  assert.equal(detectRecoveryFormat(bom(`${JOURNAL_DOMAIN}abcd`)).format, 'unknown');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}ab\u00e9d`)).format, 'unknown');
+  const oversize = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length + 1));
+  const oversizeDetected = detectRecoveryFormat(oversize);
+  assert.equal(oversizeDetected.format, 'tooLarge');
+  assert.equal(oversizeDetected.supported, false);
+});
+
+test('detectRecoveryFormat: journal prefix parity with apps/web and no regression for the existing JSON formats', () => {
+  assert.ok(JOURNAL_DOMAIN);
+  // The same string the application writes must be what the utility recognizes, byte for byte.
+  assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}00`)).format, 'paymentJournal');
+  assert.notEqual(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN.slice(0, -2)}x.00`)).format, 'paymentJournal');
+  // The journal check must not shadow any file the utility already opens.
+  assert.equal(detectRecoveryFormat(utf8ToBytes(K.files.valid.text)).format, 'sellerKeystore');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(S.files.single.text)).format, 'keypair');
+  assert.equal(detectRecoveryFormat(utf8ToBytes(S.files.rawPrivateKey.text)).format, 'rawPrivateKey');
+});
+
+test('app.ts: a recognized payment journal gets one fixed wrong-tool message and no passphrase prompt', () => {
+  const appSrc = readFileSync(join(here, 'app.ts'), 'utf8');
+  for (const fragment of [
+    "'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '",
+    "'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.'",
+  ]) assert.ok(appSrc.includes(fragment), `fixed journal message missing from app.ts: ${fragment}`);
+  assert.match(appSrc, /detected\.format === 'paymentJournal'/);
+  // Fixed string only: it must not interpolate file contents, names or parser errors.
+  assert.doesNotMatch(appSrc, /wrongTool[^\n]*\$\{/);
+  assert.equal(appSrc.split('wrongTool:').length - 1, 1);
 });
 
 // --- 8. Deterministic reproducible single-file HTML build ----------------------------------------------------------
@@ -703,6 +816,97 @@ test('build.mjs: produces byte-identical deterministic HTML with valid strict SH
     assert.doesNotMatch(html1, /https?:\/\/|wss?:\/\//i, 'offline HTML must not contain external URLs');
     assert.doesNotMatch(html1, /\.innerHTML\s*=|\.outerHTML\s*=/, 'offline HTML must not contain innerHTML/outerHTML assignments');
     assert.doesNotMatch(html1, /@ghostpay\//, 'offline HTML must not reference @ghostpay/* packages');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- 8b. Shared offline bundle guard (network, storage and worker APIs) -------------------------------------------
+
+const GUARD_PATH = resolve(repoRoot, 'tools/offline-bundle-guard.mjs');
+const GUARD_APIS = [
+  'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'Worker', 'SharedWorker',
+  'serviceWorker', 'RTCPeerConnection', 'WebTransport', 'BroadcastChannel', 'localStorage', 'sessionStorage',
+  'indexedDB', 'caches', 'document.cookie', 'dynamic import(', 'external URL', '</script',
+];
+// One sample that must be refused and one lookalike that must pass, per forbidden API.
+const GUARD_SAMPLES = {
+  fetch: ['fetch("/x")', 'prefetched = refetch + fetched'],
+  XMLHttpRequest: ['new XMLHttpRequest()', 'XMLHttpRequestLike'],
+  WebSocket: ['new WebSocket(u)', 'MyWebSocketLike'],
+  EventSource: ['new EventSource(u)', 'xEventSource'],
+  sendBeacon: ['navigator.sendBeacon(u)', 'sendBeaconCount'],
+  importScripts: ['importScripts("a.js")', 'importScriptsList'],
+  Worker: ['new Worker(u)', 'const myWorker = 1; Workers = 2'],
+  SharedWorker: ['new SharedWorker(u)', 'SharedWorkers'],
+  serviceWorker: ['navigator.serviceWorker.register(u)', 'serviceWorkers'],
+  RTCPeerConnection: ['new RTCPeerConnection()', 'RTCPeerConnections'],
+  WebTransport: ['new WebTransport(u)', 'WebTransports'],
+  BroadcastChannel: ['new BroadcastChannel("c")', 'BroadcastChannels'],
+  localStorage: ['localStorage.setItem("a","b")', 'localStorages'],
+  sessionStorage: ['sessionStorage.getItem("a")', 'sessionStorages'],
+  indexedDB: ['indexedDB.open("d")', 'indexedDBs'],
+  caches: ['caches.open("c")', 'cachesSize + recaches'],
+  'document.cookie': ['document.cookie="a=b"; window.document .cookie', 'document.cookies; mydocument.cookie'],
+  'dynamic import(': ['import("./x.js"); (0,import ("y"))', 'obj.import(1); reimport(2); x.import (3)'],
+  'external URL': ['u="https://example.com"; v="WSS://x"; w="http://y"; z="ws://z"', 'the "https" scheme; "http:" alone'],
+  '</script': ['s="</script>"; t="</SCRIPT "', 's="<\\/script>"'],
+};
+
+test('offline-bundle-guard: refuses every network, storage and worker API and accepts lookalikes', async () => {
+  const guard = await import(pathToFileURL(GUARD_PATH).href);
+  assert.equal(typeof guard.assertOfflineBundle, 'function');
+  assert.deepEqual(Object.keys(GUARD_SAMPLES).sort(), [...GUARD_APIS].sort(), 'sample table must cover every forbidden API');
+  assert.deepEqual(guard.OFFLINE_BUNDLE_RULES.map((rule) => rule.name).sort(), [...GUARD_APIS].sort());
+  const lookalikes = [];
+  for (const [api, [positive, negative]] of Object.entries(GUARD_SAMPLES)) {
+    assert.throws(
+      () => guard.assertOfflineBundle(`var a=1;${positive};var b=2;`, 'sample bundle'),
+      (error) => error instanceof Error && error.message.includes('sample bundle') && error.message.includes(api),
+      `${api}: positive sample must be refused with the label and API name`,
+    );
+    assert.doesNotThrow(() => guard.assertOfflineBundle(negative, 'sample bundle'), `${api}: lookalike must pass`);
+    lookalikes.push(negative);
+  }
+  assert.doesNotThrow(() => guard.assertOfflineBundle(lookalikes.join(';\n'), 'all lookalikes'));
+  assert.doesNotThrow(() => guard.assertOfflineBundle('', 'empty'));
+  assert.throws(() => guard.assertOfflineBundle(undefined, 'bad'), /must be a string/);
+  assert.throws(() => guard.assertOfflineBundle(Buffer.from('fetch'), 'bad'), /must be a string/);
+  assert.throws(() => guard.assertOfflineBundle('ok', ''), /label/);
+  // The refusal never echoes bundle contents, only the label and the API name.
+  assert.throws(() => guard.assertOfflineBundle('fetch("SECRET-CONTEXT-1234")', 'x'), (error) => !error.message.includes('SECRET-CONTEXT'));
+});
+
+test('offline builders: both call the shared guard and pin the ES2022 target', () => {
+  for (const file of ['tools/offline-recovery/build.mjs', 'tools/payment-journal-reader/build.mjs']) {
+    const source = readFileSync(resolve(repoRoot, file), 'utf8');
+    assert.match(source, /import\s*\{[^}]*\bassertOfflineBundle\b[^}]*\}\s*from\s*'(?:\.\.\/offline-bundle-guard\.mjs)'/, `${file} must import the guard`);
+    assert.match(source, /\bassertOfflineBundle\(\s*(?:bundleCode|script)\s*,\s*'[^']+'\s*\)/, `${file} must scan the final script`);
+    assert.match(source, /\btarget:\s*'es2022'/, `${file} must pin build.target to es2022`);
+  }
+  assert.doesNotMatch(readFileSync(GUARD_PATH, 'utf8'), /^\s*import\b/m, 'the guard must stay dependency free');
+});
+
+test('offline builders: built recovery utility and journal reader pass the guard and rebuild byte-identically', async () => {
+  const guard = await import(pathToFileURL(GUARD_PATH).href);
+  const dir = mkdtempSync(join(tmpdir(), 'gp-offline-guard-build-'));
+  try {
+    const scriptOf = (html) => {
+      const document = new JSDOM(html).window.document;
+      const scripts = document.querySelectorAll('script');
+      assert.equal(scripts.length, 1);
+      return scripts[0].textContent;
+    };
+    for (const tool of ['offline-recovery', 'payment-journal-reader']) {
+      const outputs = [1, 2].map((n) => {
+        const out = join(dir, `${tool}-${String(n)}.html`);
+        const run = spawnSync(process.execPath, [resolve(repoRoot, 'tools', tool, 'build.mjs'), out], { encoding: 'utf8' });
+        assert.equal(run.status, 0, `${tool} build ${String(n)} failed: ${run.stderr}`);
+        return readFileSync(out, 'utf8');
+      });
+      assert.equal(outputs[0], outputs[1], `${tool}: two consecutive builds must be byte-identical`);
+      assert.doesNotThrow(() => guard.assertOfflineBundle(scriptOf(outputs[0]), tool), `${tool} bundle must pass the guard`);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1059,4 +1263,287 @@ test('I1: openSealed checks subtle() before running scryptAsync', () => {
   const subtlePos = openSealedMatch[0].indexOf('subtle()');
   const scryptPos = openSealedMatch[0].indexOf('scryptAsync(');
   assert.ok(subtlePos !== -1 && scryptPos !== -1 && subtlePos < scryptPos, 'subtle() must be checked before scryptAsync()');
+});
+
+// --- 10. Randomized parity: production vs standalone backup-inventory verifier ------------------------------------
+//
+// The standalone verifier decides whether it is safe to close a Tor session without the production code present, so
+// it must never say ok where production says not ok (or throws). This seeded property test builds inventories with
+// the production writers and compares both verdicts. It never needs scrypt: the opened header is built directly.
+// Out of scope on purpose: expectedChainIds, hasUnresolvedPayments and hasUnresolvedSweeps are not modelled by the
+// standalone verifier, and an upper-case expectedMetaAddress is only accepted by the standalone side (it normalizes).
+
+const PARITY_SEED = 20261224;
+const PARITY_SCENARIOS = 2400;
+const PARITY_KINDS = [...BACKUP_INVENTORY_KINDS];
+const PARITY_FILENAMES = [
+  'ghostpay-keystore.json', 'ghostpay-stealth-master.json', 'ghostpay-stealth-keypair.json',
+  'ghostpay-tags.gpa', 'ghostpay-wallet-attempts.txt', 'a.bin', 'b.bin',
+];
+const parityBytes = (name, tag) => utf8ToBytes(`${name}:${tag}`);
+
+function buildParityScenarios(count) {
+  let state = PARITY_SEED >>> 0;
+  const rnd = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const metaA = K.seller.metaAddress;
+  const metaB = K.otherSeller.metaAddress;
+  const scenarios = [];
+  let skipped = 0;
+  for (let attempt = 0; scenarios.length < count && attempt < count * 4; attempt++) {
+    const profile = pick(['standard', 'tor-ephemeral']);
+    const specs = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => {
+      const kind = pick(PARITY_KINDS);
+      const filename = pick(PARITY_FILENAMES);
+      const keyKind = kind === 'seller-keystore-v1' || kind === 'stealth-master-v1';
+      const metaAddress = keyKind || rnd() < 0.2 ? pick([metaA, metaA, metaB]) : undefined;
+      return { kind, filename, content: parityBytes(filename, `v${Math.floor(rnd() * 3)}`), required: rnd() < 0.6, metaAddress };
+    });
+    let doc;
+    try {
+      doc = production.createBackupInventory({
+        sessionProfile: profile,
+        createdAt: '2026-12-24T00:00:00Z',
+        entries: specs.map((e, i) => production.buildInventoryEntry({
+          id: `e${i}`, kind: e.kind, filename: e.filename, bytes: e.content, required: e.required,
+          ...(e.metaAddress === undefined ? {} : { metaAddress: e.metaAddress }),
+        })),
+      });
+    } catch {
+      skipped++;
+      continue;
+    }
+    const features = new Set();
+    const files = [];
+    doc.entries.forEach((entry, i) => {
+      const roll = rnd();
+      if (roll < 0.55) {
+        files.push({ filename: entry.filename, bytes: specs[i].content });
+      } else if (roll < 0.62) {
+        features.add('tamper-hash');
+        files.push({ filename: entry.filename, bytes: parityBytes(entry.filename, `t${Math.floor(rnd() * 2)}`) });
+      } else if (roll < 0.7) {
+        features.add('tamper-size');
+        files.push({ filename: entry.filename, bytes: utf8ToBytes(`${entry.filename}:size${'x'.repeat(1 + Math.floor(rnd() * 3))}`) });
+      } else if (roll < 0.8) {
+        features.add('duplicate-copy');
+        files.push({ filename: entry.filename, bytes: specs[i].content });
+        files.push({ filename: entry.filename, bytes: parityBytes(entry.filename, 'copy') });
+      } else {
+        features.add('missing');
+      }
+    });
+    if (rnd() < 0.3) {
+      features.add('extra');
+      const extraName = pick(['extra.txt', 'zzz.json']);
+      files.push({ filename: extraName, bytes: parityBytes('x', 'y') });
+      // An unlisted filename supplied twice yields no tampered entry, so only the duplicate rule can block it.
+      const dupRoll = rnd();
+      if (dupRoll < 0.2) {
+        features.add('duplicate-extra');
+        features.add('duplicate-extra-identical');
+        files.push({ filename: extraName, bytes: parityBytes('x', 'y') });
+      } else if (dupRoll < 0.4) {
+        features.add('duplicate-extra');
+        features.add('duplicate-extra-different');
+        files.push({ filename: extraName, bytes: parityBytes('x', 'z') });
+      }
+    }
+    if (new Set(doc.entries.map((entry) => entry.filename)).size < doc.entries.length) features.add('shared-filename');
+    const options = {};
+    if (rnd() < 0.3) options.requireKeyBackup = rnd() < 0.7;
+    if (rnd() < 0.3) options.expectedMetaAddress = pick([metaA, metaB]);
+    scenarios.push({ profile, doc, files, options, features });
+  }
+  return { scenarios, skipped };
+}
+
+// mutate relaxes ONE rule on one side so the sanity checks below can prove the comparison would notice.
+function compareParity(scenario, mutate = {}) {
+  const dedupe = (list) => {
+    const seen = new Set();
+    return list.filter((file) => {
+      const key = `${file.filename}:${hashBackupBytes(file.bytes).sha256}`;
+      return !seen.has(key) && seen.add(key);
+    });
+  };
+  const prodDoc = mutate.productionProfile === undefined ? scenario.doc : { ...scenario.doc, sessionProfile: mutate.productionProfile };
+  const prodFiles = mutate.productionDedupe === true ? dedupe(scenario.files) : scenario.files;
+  let prod;
+  let prodThrew = false;
+  try {
+    prod = production.verifyBackupInventoryFiles(prodDoc, prodFiles, scenario.options);
+  } catch {
+    prodThrew = true;
+  }
+  let sa;
+  let saThrew = false;
+  try {
+    const opened = { header: { sessionProfile: mutate.standaloneProfile ?? scenario.profile }, entries: scenario.doc.entries };
+    const digests = (mutate.standaloneDedupe === true ? dedupe(scenario.files) : scenario.files)
+      .map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
+    sa = (mutate.standaloneVerify ?? verifyBackupInventoryDigests)(opened, digests, scenario.options);
+  } catch {
+    saThrew = true;
+  }
+  const problems = [];
+  if (prodThrew) {
+    // Production refuses duplicate or invalid input: the standalone side must never report a safe-to-close ok.
+    if (!saThrew && sa.ok) problems.push('production threw but standalone ok');
+    return { prodThrew, problems };
+  }
+  if (saThrew) {
+    problems.push('standalone threw where production returned');
+    return { prodThrew, problems };
+  }
+  if (sa.ok !== prod.ok) problems.push(`ok differs: production ${String(prod.ok)} standalone ${String(sa.ok)}`);
+  if (prod.blockers.includes('missing-key-backup') !== (sa.keyBackupRequired && !sa.hasVerifiedKeyBackup)) {
+    problems.push('key-backup requirement differs');
+  }
+  const prodMissingRequired = prod.missing.filter((entry) => entry.required).length;
+  if (prodMissingRequired !== sa.missingRequired.length) problems.push('missing-required count differs');
+  if (prod.tampered.length !== sa.tampered.length) problems.push('tampered count differs');
+  const prodExtra = prod.extra.map((file) => file.filename).sort().join('\n');
+  if (prodExtra !== [...sa.extraFiles].sort().join('\n')) problems.push('extra files differ');
+  return { prodThrew, ok: prod.ok, problems };
+}
+
+function runParity(scenarios, mutate) {
+  const divergences = [];
+  let ok = 0;
+  let notOk = 0;
+  let threw = 0;
+  for (const scenario of scenarios) {
+    const outcome = compareParity(scenario, mutate);
+    if (outcome.prodThrew) threw++;
+    else if (outcome.ok) ok++;
+    else notOk++;
+    if (outcome.problems.length > 0) divergences.push({ profile: scenario.profile, options: scenario.options, problems: outcome.problems });
+  }
+  return { divergences, ok, notOk, threw };
+}
+
+let parityCache;
+const parityScenarios = () => (parityCache ??= buildParityScenarios(PARITY_SCENARIOS));
+
+test('parity: production and standalone backup-inventory verifiers agree on 2400 seeded scenarios', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
+  const parity = parityScenarios();
+  assert.equal(parity.scenarios.length, PARITY_SCENARIOS, `only ${String(parity.scenarios.length)} scenarios built`);
+  const stats = runParity(parity.scenarios);
+  t.diagnostic(`parity scenarios=${String(parity.scenarios.length)} skipped=${String(parity.skipped)} ok=${String(stats.ok)} notOk=${String(stats.notOk)} productionRefused=${String(stats.threw)}`);
+  assert.deepEqual(stats.divergences.slice(0, 3), [], `${String(stats.divergences.length)} divergences`);
+  assert.equal(stats.divergences.length, 0);
+
+  // The generator must actually exercise every dimension, or a green run proves little.
+  const count = (predicate) => parity.scenarios.filter(predicate).length;
+  assert.ok(count((s) => s.profile === 'tor-ephemeral') >= 600);
+  assert.ok(count((s) => s.profile === 'standard') >= 600);
+  for (const feature of ['tamper-hash', 'tamper-size', 'duplicate-copy', 'missing', 'extra', 'shared-filename', 'duplicate-extra']) {
+    assert.ok(count((s) => s.features.has(feature)) >= 200, `feature ${feature} under-covered`);
+  }
+  for (const feature of ['duplicate-extra-identical', 'duplicate-extra-different']) {
+    assert.ok(count((s) => s.features.has(feature)) >= 100, `feature ${feature} under-covered`);
+  }
+  for (const value of [true, false, undefined]) {
+    assert.ok(count((s) => s.options.requireKeyBackup === value) >= 200, `requireKeyBackup=${String(value)} under-covered`);
+  }
+  assert.ok(count((s) => s.options.expectedMetaAddress === K.seller.metaAddress) >= 100);
+  assert.ok(count((s) => s.options.expectedMetaAddress === K.otherSeller.metaAddress) >= 100);
+  assert.ok(stats.ok >= 300, `only ${String(stats.ok)} ok verdicts`);
+  assert.ok(stats.notOk >= 300, `only ${String(stats.notOk)} not-ok verdicts`);
+  assert.ok(stats.threw >= 300, `only ${String(stats.threw)} production refusals`);
+});
+
+test('parity: relaxing the tor-ephemeral rule or the duplicate rule on either side is detected', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
+  const parity = parityScenarios();
+  for (const mutate of [
+    { standaloneProfile: 'standard' },
+    { productionProfile: 'standard' },
+    { standaloneDedupe: true },
+    { productionDedupe: true },
+  ]) {
+    const { divergences } = runParity(parity.scenarios, mutate);
+    assert.ok(divergences.length > 0, `mutation ${JSON.stringify(mutate)} went unnoticed`);
+  }
+});
+
+// Real source mutations of the standalone verifier. The harness-input mutations above only prove the comparison can
+// see a different input; these relax an actual rule in crypto-core.ts (one copy per mutation, loaded from a scratch
+// directory, then deleted) and require the parity run to turn red. The anchor must still match exactly once, so a
+// refactor of the verifier cannot silently turn this into a no-op.
+const STANDALONE_RULE_MUTATIONS = [
+  {
+    rule: 'duplicate inputs block ok',
+    from: '    && duplicateInputs.length === 0\n',
+    to: '',
+  },
+  {
+    rule: 'tor-ephemeral requires a verified key backup',
+    from: "opened.header.sessionProfile === 'tor-ephemeral' || options.requireKeyBackup === true",
+    to: 'options.requireKeyBackup === true',
+  },
+  {
+    rule: 'a file provided more often than listed is a duplicate',
+    from: 'if (providedCount > allowedCount) {',
+    to: 'if (providedCount > allowedCount + 1000) {',
+  },
+  {
+    rule: 'identical bytes supplied twice are a duplicate',
+    from: 'if (seenFiles.has(identity)) duplicateNameSet.add(d.filename);',
+    to: '',
+  },
+];
+
+async function loadMutatedStandalone({ from, to }) {
+  const source = readFileSync(join(here, 'crypto-core.ts'), 'utf8');
+  assert.equal(source.split(from).length - 1, 1, `mutation anchor must match exactly once: ${JSON.stringify(from)}`);
+  const dir = mkdtempSync(join(tmpdir(), 'gp-parity-mutation-'));
+  try {
+    // Node does not strip types inside node_modules, so the copy lives in a scratch dir that links to the repo's.
+    symlinkSync(join(repoRoot, 'node_modules'), join(dir, 'node_modules'), 'dir');
+    const file = join(dir, 'crypto-core.ts');
+    writeFileSync(file, source.replace(from, () => to));
+    return await import(pathToFileURL(file).href);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('parity: relaxing a rule inside the standalone verifier source turns the parity run red', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
+  const parity = parityScenarios();
+  for (const mutation of STANDALONE_RULE_MUTATIONS) {
+    const mutated = await loadMutatedStandalone(mutation);
+    const { divergences } = runParity(parity.scenarios, { standaloneVerify: mutated.verifyBackupInventoryDigests });
+    assert.ok(divergences.length > 0, `relaxing "${mutation.rule}" in crypto-core.ts went unnoticed by the parity run`);
+  }
+  // Control: an unmodified copy loaded the same way still agrees everywhere.
+  const control = await loadMutatedStandalone({ from: STANDALONE_RULE_MUTATIONS[0].from, to: STANDALONE_RULE_MUTATIONS[0].from });
+  assert.deepEqual(runParity(parity.scenarios, { standaloneVerify: control.verifyBackupInventoryDigests }).divergences, []);
+});
+
+test('parity: an unlisted file supplied twice is refused by production and blocks the standalone verdict', async (t) => {
+  if ((await productionOrSkip(t)) === undefined) return;
+  const content = utf8ToBytes('ghostpay-tags.gpa:v0');
+  const doc = production.createBackupInventory({
+    sessionProfile: 'standard',
+    createdAt: '2026-12-24T00:00:00Z',
+    entries: [production.buildInventoryEntry({ id: 'e0', kind: BACKUP_INVENTORY_KINDS[0], filename: 'a.bin', bytes: content, required: true })],
+  });
+  const opened = { header: { sessionProfile: 'standard' }, entries: doc.entries };
+  for (const [label, second] of [['identical bytes', utf8ToBytes('x')], ['different bytes', utf8ToBytes('y')]]) {
+    const files = [
+      { filename: 'a.bin', bytes: content },
+      { filename: 'x.txt', bytes: utf8ToBytes('x') },
+      { filename: 'x.txt', bytes: second },
+    ];
+    assert.throws(() => production.verifyBackupInventoryFiles(doc, files, {}), (err) => String(err?.message ?? err).includes('error.stealthExport.duplicate'), `production, ${label}`);
+    const digests = files.map((file) => ({ filename: file.filename, ...hashBackupBytes(file.bytes) }));
+    const result = verifyBackupInventoryDigests(opened, digests, {});
+    assert.equal(result.ok, false, `standalone, ${label}`);
+    assert.deepEqual(result.duplicateInputs, ['x.txt']);
+    assert.deepEqual(result.tampered, [], 'an unlisted duplicate produces no tampered entry, so only the duplicate rule can block it');
+  }
 });

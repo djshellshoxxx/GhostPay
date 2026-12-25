@@ -347,4 +347,30 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
       zeroize(mutableView2, mutableSpend, out, refOut);
     }
   });
+
+  it('validates announcement metadata encoding without hiding valid >1024-byte ERC-5564 announcements', () => {
+    const largeValid = { ...goodAnn, metadata: `${goodAnn.metadata}${'ee'.repeat(64 * 1024)}` };
+    const nonString = { ...goodAnn, metadata: 123 as unknown as string };
+    const badHexTail = { ...goodAnn, metadata: `${goodAnn.metadata}${'00'.repeat(1024)}zz` };
+    const emptyHex = { ...goodAnn, metadata: '0x' };
+    const oddHex = { ...goodAnn, metadata: '0x0' };
+    const upperPrefix = { ...goodAnn, metadata: `0X${goodAnn.metadata.slice(2)}` };
+
+    for (const bad of [nonString, badHexTail, emptyHex, oddHex, upperPrefix]) {
+      expect(checkAnnouncement(bad, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
+      expect(errorCode(() => deriveStealthSecret(bad, keys))).toBe('INVALID_ANNOUNCEMENT');
+    }
+
+    expect(checkAnnouncement(largeValid, keys.viewingSecret, keys.spendingPublicKey)).toEqual({
+      matches: true,
+      stealthAddress: derived.stealthAddress,
+    });
+    const largeSecret = deriveStealthSecret(largeValid, keys);
+    const refSecret = deriveStealthSecret(goodAnn, keys);
+    try {
+      expect(unsafeRevealSecret(largeSecret)).toEqual(unsafeRevealSecret(refSecret));
+    } finally {
+      zeroize(largeSecret, refSecret);
+    }
+  });
 });

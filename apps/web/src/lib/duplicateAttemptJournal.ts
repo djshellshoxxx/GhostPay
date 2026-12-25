@@ -976,19 +976,24 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
   let dismissed: readonly WalletAttempt[] = [];
+  let dismissedValid = true;
   try {
     if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
     else {
       const copies = await readJournalCopies();
       snapshot = copies.snapshot === undefined ? { status: 'absent' }
         : copies.snapshot === null ? { status: 'invalid' } : classifyCopy(copies.snapshot);
-      dismissed = parseDismissed(copies.dismissed);
+      try {
+        dismissed = parseDismissed(copies.dismissed);
+      } catch {
+        dismissedValid = false;
+      }
     }
   } catch {
     snapshot = { status: 'unavailable' };
   }
   const copies = [mirror, snapshot, legacy];
-  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  let complete = dismissedValid && copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
     try {
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);

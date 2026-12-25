@@ -74,9 +74,12 @@ describe('key derivation and destination checks', () => {
     const owner = '0x52908400098527886E0F7030069857D2E4169EE7' as Address;
     expect(checkDestination(DEST.toLowerCase(), owner, manifest)).toBe(DEST);
     expect(() => checkDestination('nope', owner, manifest)).toThrow(/valid destination/);
-    // A valid EIP-55 checksum can happen to be all uppercase. The strict input policy rejects
-    // that presentation, so use accepted lowercase input to reach the separate self-payment guard.
-    expect(() => checkDestination(owner, owner, manifest)).toThrow(/valid destination/);
+    // A valid EIP-55 checksum can happen to have no lowercase letter (about 1 in 4,050): accepted, but any other
+    // address in uppercase carries no checksum and is refused.
+    const upper = '0x8617E340B3D01FA5F11F306F4090FD50E238070D' as Address;
+    expect(checkDestination(upper, owner, manifest)).toBe(upper);
+    expect(() => checkDestination('0xD8DA6BF26964AF9D7EED9E03E53415D37AA96045', owner, manifest)).toThrow(/valid destination/);
+    expect(() => checkDestination(owner, owner, manifest)).toThrow(/must differ/);
     expect(() => checkDestination(owner.toLowerCase(), owner, manifest)).toThrow(/must differ/);
     for (const bad of [FAKE_ROUTER, FAKE_SWEEP_RELAYER, FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT]) {
       expect(() => checkDestination(bad, owner, manifest)).toThrow(/GhostPay contract or the fee recipient/);

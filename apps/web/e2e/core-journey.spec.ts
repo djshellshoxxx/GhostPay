@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page, type Route 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { invoiceDigest as calculateInvoiceDigest, parseFragment } from '@ghostpay/invoice-schema';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, ghostPayRouterAbi, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, findChain, ghostPayRouterAbi, type Address, type Hex } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { encodeAbiParameters, encodeFunctionData, keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
@@ -24,6 +24,7 @@ const kdfExpect = expect.configure({ timeout: 45_000 });
 
 const RPC = 'https://rpc.core.e2e.test';
 const CHAIN_HEX = '0x14a34';
+const FINALITY = findChain(84532)!.finalityDepth;
 const PAYER = '0x5555555555555555555555555555555555555555';
 const VAULT_PASS = 'violet comet maple lantern harbor';
 const BACKUP_PASS = 'amber falcon quiet meadow river';
@@ -58,7 +59,7 @@ interface MinedPayment {
  * payment there; `lookups: 'reset'` makes transaction lookups fail at the transport (unknown outcome).
  */
 class ChainSim {
-  head = 500;
+  head = 400 + FINALITY;
   mineAt = 120;
   readonly blockTimes = new Map<number, number>();
   fork: number | undefined;
@@ -749,7 +750,7 @@ test('verified keystore reimports the same keys after a manual wipe without a pe
 test('reorg: the payment block is replaced mid-scan, the scan withdraws the match, invalidates the saved observation and offers no receipt', async ({ browser }) => {
   await withChain(browser, async (sim, open) => {
     sim.head = 50_050;
-    sim.mineAt = 49_900;
+    sim.mineAt = 50_020 - FINALITY;
     const s = await openSeller(open);
     const link = await createInvoice(s);
     const payer = await openPayer(open, sim);
@@ -761,7 +762,7 @@ test('reorg: the payment block is replaced mid-scan, the scan withdraws the matc
     await expect(record).toContainText('Router-verified when scanned; historical observation, not current payment proof.');
 
     // A fresh multi-page scan from genesis. Its first page (blocks 0..49,999 at 50 x 1,000-block windows) is served
-    // from the old fork and contains the verified payment (block 49,900: 151 confirmations at head 50,050, final; its
+    // from the old fork and contains the verified payment (31 blocks past the finality depth at head 50,050; its
     // log window still within the finality tail, so not reused from the scan client's final-window cache). After that
     // page has served the payment's log and its receipt was looked up for verification, the chain reorganises from just
     // below the payment block at the next block-header read above it (progress-keyed, not tied to a specific checkpoint
@@ -798,7 +799,7 @@ test('unknown and late outcomes are shown honestly: no false success, pending un
 
     // The wallet hands back a hash, but the payer's RPC cannot be reached to check it.
     sim.lookups = 'reset';
-    sim.mineAt = 480; // Will land in a recent block: 21 of Base Sepolia's 100 confirmations.
+    sim.mineAt = sim.head - 20; // Will land in a recent block, far from the finality depth.
     await p.getByRole('button', { name: 'Send payment in my wallet' }).click();
     await expect(p.getByRole('heading', { name: 'Payment sent, verifying' })).toBeVisible({ timeout: 45_000 });
     const payment = sim.payments[0];
@@ -817,7 +818,7 @@ test('unknown and late outcomes are shown honestly: no false success, pending un
     await expect(scanMatches(s)).toContainText('waiting for enough confirmations');
     await expect(receiptPanel(s)).toHaveCount(0);
     // Once the chain is deep enough, the same payment is verified and becomes receipt-eligible.
-    sim.head = 700;
+    sim.head += FINALITY;
     await scan(s);
     await expectVerifiedMatch(s, payment);
     expect(sim.walletTxs).toHaveLength(1);
@@ -872,8 +873,7 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
     await expect(registration).toContainText('Pending transfer evidence.');
     await expect(ledger.getByRole('button', { name: 'Accept late payment for this invoice' })).toHaveCount(0);
 
-    const finality = 100; // Base Sepolia. At this depth the checkpoint anchor is the payment block's parent.
-    sim.head = late.block + finality - 1;
+    sim.head = late.block + FINALITY - 1; // At this depth the checkpoint anchor is the payment block's parent.
     await scan(s, { fromStart: true });
     await expect(registration).toContainText('Verified late transfer — invoice decision pending');
     await expect(registration).not.toContainText('No linked observation.');
@@ -885,11 +885,11 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       const healthyHead = sim.head + 160;
       sim.head = healthyHead;
       await scan(s);
-      const saved = s.getByText(`A checkpoint exists at block ${healthyHead + 1 - finality}.`, { exact: true });
+      const saved = s.getByText(`A checkpoint exists at block ${healthyHead + 1 - FINALITY}.`, { exact: true });
       await expect(saved).toBeVisible();
 
       // The lagging RPC cannot read the checkpoint anchor and no longer confirms the transfer's depth.
-      sim.head = late.block + finality - 2;
+      sim.head = late.block + FINALITY - 2;
       await s.getByRole('button', { name: 'Start scan' }).click();
       await expect(registration).toContainText('Unverified observation. Scan again before relying on it.');
       await expect(saved).toBeVisible();
@@ -934,7 +934,7 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       sim.unavailableHeader = late.block;
       await s.getByRole('button', { name: 'Start scan' }).click();
       const privateScanState = s.getByTestId('private-scan-state');
-      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - finality}.`);
+      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - FINALITY}.`);
       await expect(privateScanState).toContainText('1 saved payment observations were not re-checked in this run');
       await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
       await expect(saved).toBeVisible();
@@ -976,7 +976,7 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       sim.unavailableHeader = undefined;
     }
     await scan(s);
-    await expect(s.getByText(`A checkpoint exists at block ${sim.head + 1 - finality}.`, { exact: true })).toBeVisible();
+    await expect(s.getByText(`A checkpoint exists at block ${sim.head + 1 - FINALITY}.`, { exact: true })).toBeVisible();
     const expectInvalidated = async (): Promise<void> => {
       await expect(registration).toContainText('Reorg invalidated earlier payment evidence.');
       await expect(registration).not.toContainText('Verified late payment accepted by seller.');

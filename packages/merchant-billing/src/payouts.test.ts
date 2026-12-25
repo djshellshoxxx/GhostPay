@@ -73,6 +73,14 @@ describe('adversarial rows', () => {
     expect(issues(`${H}${A},10000.000001,x`)[0]?.field).toBe('amount');
     expect(ok(`${H}${A},10000,x`).total).toBe(10_000_000_000n);
   });
+  it('reports a zero amount even when the minimum is zero, instead of dropping the row', () => {
+    const o = { ...opts, limits: { ...opts.limits, minAmount: 0n } };
+    expect(issues(`${H}${A},5,a\n${B},0,b`, o)).toEqual([{ row: 3, field: 'amount', code: 'invalid amount' }]);
+    expect(issues(`${H}${A},5,a\n${A},0,again`, o)).toEqual([{ row: 3, field: 'amount', code: 'invalid amount' }]);
+    expect(issues(`${H}${B},0.000000,b`, o)).toEqual([{ row: 2, field: 'amount', code: 'invalid amount' }]);
+    expect(issues(`${H}${B},zero,b`, o)).toEqual([{ row: 2, field: 'amount', code: 'invalid amount' }]);
+    expect(ok(`${H}${A},0.000001,a`, o).total).toBe(1n);
+  });
   it('recipient and total caps', () => {
     const o = { ...opts, limits: { ...opts.limits, maxRecipients: 2 } };
     expect(issues(`${H}${A},5,a\n${B},5,b\n${C},5,c`, o)).toEqual([{ row: 0, field: 'file', code: 'too many recipients' }]);

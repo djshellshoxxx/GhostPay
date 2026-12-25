@@ -15,7 +15,7 @@ import { FAKE_ANNOUNCER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 import { AUTO_RESCAN_MAX_MS } from './Scan';
 
@@ -46,7 +46,7 @@ function memoryStore() {
 function setup(custody: 'imported' | 'sole-copy' = 'imported') {
   const pub = custody === 'sole-copy' ? generateSession() : importSession(KEYS);
   const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
-  const rpc = chainWithLogs(84532, 500, [mine.log]);
+  const rpc = chainWithLogs(84532, MOCK_HEAD, [mine.log]);
   const saved = memoryStore();
   const legacy = { load: vi.fn(() => ({ nextBlock: 999_999n })), save: vi.fn(), clear: vi.fn() };
   const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker(), checkpoints: legacy, privateScanStore: saved.store });
@@ -284,6 +284,33 @@ describe('private seller checkpoint UI', () => {
     act(() => { importSession(OTHER); });
     await waitFor(() => expect(screen.queryByText(s.mine.stealthAddress)).toBeNull());
     expect(screen.queryByText(/Finished\./)).toBeNull();
+  });
+
+  it('keeps a typed start block through deep scan, an RPC change and a visit to Settings, and scans from it', async () => {
+    const s = setup();
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open(s.services);
+    const field = () => screen.getByLabelText<HTMLInputElement>('Start block');
+    const ready = () => waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await user.type(field(), '100');
+    await user.click(screen.getByLabelText(/Deep scan/));
+    await ready();
+    expect(field().value).toBe('100');
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+    await ready();
+    expect(field().value).toBe('100');
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    await user.click(nav.getByRole('button', { name: 'Settings' }));
+    await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
+    // A block number belongs to one chain: the view reopens on the default chain, which has its own empty field.
+    expect(field().value).toBe('');
+    await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    await ready();
+    expect(field().value).toBe('100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByText(/Finished\./);
+    expect(runner.mock.calls[0]?.[0].cursor).toEqual({ nextBlock: 100n });
   });
 
   it('never marks a replay complete or restores payment actions after a ledger write fails', async () => {
@@ -584,8 +611,8 @@ describe('private seller checkpoint UI', () => {
   it('lists a later payment when saved history cannot be re-read, keeping the saved observation unchanged', async () => {
     const pub = importSession(KEYS);
     const saved1 = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 120, index: 0, caller: `0x${'8'.repeat(40)}` });
-    const later = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 600, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
-    let rpc = chainWithLogs(84532, 500, [saved1.log]);
+    const later = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: MOCK_HEAD + 100, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
+    let rpc = chainWithLogs(84532, MOCK_HEAD, [saved1.log]);
     const store = memoryStore();
     const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
     const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker(), checkpoints: legacy, privateScanStore: store.store });
@@ -596,7 +623,7 @@ describe('private seller checkpoint UI', () => {
     // The saved block cannot be read again: the provider refuses the first log read (the history re-read); later
     // reads of new blocks succeed.
     let refusals = 0;
-    rpc = chainWithLogs(84532, 800, [saved1.log, later.log], (method) => {
+    rpc = chainWithLogs(84532, MOCK_HEAD + 300, [saved1.log, later.log], (method) => {
       if (method === 'eth_getLogs' && refusals < 1) { refusals++; throw new Error('historical logs unavailable'); }
       return undefined;
     });
@@ -619,7 +646,7 @@ describe('private seller checkpoint UI', () => {
     // Anyone can post an announcement for a seller's derived address with oversized metadata.
     const hostile = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 100, index: 0, caller: `0x${'7'.repeat(40)}`, padMetadataBytes: 64 * 1024 });
     const later = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: pub.metaAddress, block: 300, index: 0, caller: `0x${'8'.repeat(40)}`, amount: 2_500_000n });
-    const rpc = chainWithLogs(84532, 500, [hostile.log, later.log]);
+    const rpc = chainWithLogs(84532, MOCK_HEAD, [hostile.log, later.log]);
     const saved = memoryStore();
     const legacy = { load: vi.fn(() => undefined), save: vi.fn(), clear: vi.fn() };
     const services = makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)), createScanWorker: () => new InlineWorker(), checkpoints: legacy, privateScanStore: saved.store });

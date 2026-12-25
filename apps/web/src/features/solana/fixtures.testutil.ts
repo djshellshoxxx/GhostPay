@@ -14,6 +14,8 @@ export const DEST = base58.encode(new Uint8Array(32).fill(9));
 export const SIG = 'SigOfTheFundingTransaction1111111111111111111111111111111111111111111';
 export const FUNDED_SLOT = 500;
 export const TIP_SLOT = 600;
+const TOKEN_ACCOUNT = base58.encode(new Uint8Array(32).fill(11));
+const MINT = base58.encode(new Uint8Array(32).fill(13));
 
 export function walletA(id: SolNetworkId = 'localnet'): SolWallet {
   return walletFromSeedHex(SEED_A, solNetwork(id));
@@ -31,6 +33,10 @@ export interface MockChain {
   failMethod: string | undefined;
   /** When set, `getSlot` waits for this promise (stale-async tests). */
   gate: Promise<void> | undefined;
+  /** The funding transaction credits only an SPL token account owned by the one-time address, no lamports to it. */
+  tokenOnly: boolean;
+  /** The default funding transaction (which credits SOL) also credits an SPL token account owned by the one-time address. */
+  tokenWithSol: boolean;
 }
 
 /** In-memory Solana JSON-RPC double holding one funded stealth payment for `wallet`. */
@@ -45,6 +51,8 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
     balance: 2_000_000n,
     failMethod: undefined,
     gate: undefined,
+    tokenOnly: false,
+    tokenWithSol: false,
     fetchFn: async (_url, init) => {
       const body = JSON.parse(init.body as string) as { id: number; method: string; params: unknown[] };
       chain.calls.push(body.method);
@@ -60,21 +68,42 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
         case 'getSignaturesForAddress':
           return ok([{ signature: SIG, slot: FUNDED_SLOT, err: null }]);
         case 'getTransaction':
+          if (chain.tokenOnly) {
+            return ok({
+              slot: FUNDED_SLOT,
+              transaction: {
+                signatures: [SIG],
+                message: {
+                  accountKeys: [PAYER, payment.stealthAddress, TOKEN_ACCOUNT, MEMO_PROGRAM],
+                  instructions: [{ programIdIndex: 3, accounts: [], data: base58.encode(new TextEncoder().encode(memo)) }],
+                },
+              },
+              meta: {
+                err: null,
+                preBalances: [5_000_000_000, 0, 0, 1],
+                postBalances: [4_997_960_000, 0, 2_039_280, 1],
+                preTokenBalances: [],
+                postTokenBalances: [{ accountIndex: 2, mint: MINT, owner: payment.stealthAddress, uiTokenAmount: { amount: '5000000', decimals: 6 } }],
+              },
+            });
+          }
           return ok({
             slot: FUNDED_SLOT,
             transaction: {
               signatures: [SIG],
               message: {
-                accountKeys: [PAYER, payment.stealthAddress, MEMO_PROGRAM],
+                accountKeys: [PAYER, payment.stealthAddress, MEMO_PROGRAM, ...(chain.tokenWithSol ? [TOKEN_ACCOUNT] : [])],
                 instructions: [{ programIdIndex: 2, accounts: [], data: base58.encode(new TextEncoder().encode(memo)) }],
               },
             },
             meta: {
               err: null,
-              preBalances: [5_000_000_000, 0, 1],
-              postBalances: [4_997_000_000, 2_000_000, 1],
+              preBalances: [5_000_000_000, 0, 1, ...(chain.tokenWithSol ? [0] : [])],
+              postBalances: [4_997_000_000, 2_000_000, 1, ...(chain.tokenWithSol ? [2_039_280] : [])],
               preTokenBalances: [],
-              postTokenBalances: [],
+              postTokenBalances: chain.tokenWithSol
+                ? [{ accountIndex: 3, mint: MINT, owner: payment.stealthAddress, uiTokenAmount: { amount: '5000000', decimals: 6 } }]
+                : [],
             },
           });
         case 'getBalance':

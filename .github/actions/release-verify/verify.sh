@@ -638,7 +638,8 @@ for name, (kind, digest, size) in manifest_art.items():
             err(f"{name} archive rejected: {e}")
 
 for f in order:
-    if f != manifest_name and f not in manifest_art:
+    # The offline recovery readers are covered by SHA256SUMS only (hashes checked above).
+    if f != manifest_name and f not in manifest_art and f not in ("ghostpay-offline-recovery.html", "payment-journal-reader.html"):
         err(f"{f} is listed in {sums_name} but absent from the manifest")
 
 print("")

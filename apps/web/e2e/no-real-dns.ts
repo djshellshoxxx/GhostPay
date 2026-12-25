@@ -7,7 +7,11 @@ export { expect } from '@playwright/test';
 // requests are intercepted before resolution and still work. Merges with the configured launch options, so the
 // configured executable and arguments are kept.
 export const test = base.extend<object, object>({
-  launchOptions: [async ({ launchOptions }, use) => {
+  launchOptions: [async ({ launchOptions, browserName }, use) => {
+    if (browserName !== 'chromium') {
+      await use(launchOptions);
+      return;
+    }
     await use({ ...launchOptions, args: [...(launchOptions.args ?? []), '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'] });
   }, { scope: 'worker' }],
 });

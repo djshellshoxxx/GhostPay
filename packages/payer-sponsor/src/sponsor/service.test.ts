@@ -235,6 +235,8 @@ describe('mined but unpaid transactions (stale authorization / failed inner exec
       bad([{ address: TOKEN, topics: [TRANSFER, pad32(addr(1))], data: `0x${'ff'.repeat(32)}` }]), // wrong topic count
       bad([{ address: TOKEN, topics: [pad32(addr(1)), pad32(addr(1)), pad32(FEE_TO)], data: `0x${'ff'.repeat(32)}` }]), // not a Transfer
       bad([{ address: TOKEN, topics: [TRANSFER, pad32(addr(1)), pad32(FEE_TO)], data: '0x01' }]), // malformed data
+      bad([{ address: TOKEN, topics: [TRANSFER, pad32(addr(1)), `0x${'11'.repeat(12)}${FEE_TO.slice(2)}`], data: `0x${'ff'.repeat(32)}` }]), // dirty high bytes in topics[2]
+      bad([{ address: TOKEN, topics: [TRANSFER, pad32(addr(1)), pad32(FEE_TO)], data: `0x${'z'.repeat(64)}` }]), // non-hex uint256 word
       bad([{ address: TOKEN, topics: [TRANSFER, pad32(addr(1)), pad32(FEE_TO)], data: `0x${'00'.repeat(32)}` }]), // value too small
     ];
     for (const logs of variants) {
@@ -439,6 +441,10 @@ describe('PH-4 sponsorUserOp / submitUserOp', () => {
     const st = await stage(h2);
     const factoryCall = h2.chain.call;
     h2.chain.call = async (to, data) => (to.toLowerCase() === TOKEN.toLowerCase() ? '0x12' : factoryCall(to, data));
+    await code(h2.svc.sponsorUserOp(CTX, st.req), 'BAD_REQUEST');
+    h2.chain.call = async (to, data) => (to.toLowerCase() === TOKEN.toLowerCase() ? `0x${'z'.repeat(64)}` : factoryCall(to, data));
+    await code(h2.svc.sponsorUserOp(CTX, st.req), 'BAD_REQUEST');
+    h2.chain.call = async (to, data) => (to.toLowerCase() === TOKEN.toLowerCase() ? factoryCall(to, data) : `0x${'11'.repeat(12)}${st.sender.slice(2)}`);
     await code(h2.svc.sponsorUserOp(CTX, st.req), 'BAD_REQUEST');
   });
   it('R10-1: step 1 refuses router calls that are certain to revert, before any signature', async () => {

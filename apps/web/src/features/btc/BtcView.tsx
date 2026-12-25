@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_FORK_HEADERS,
-  MAX_MONEY_SATS,
   SilentPaymentError,
   zeroize,
   createScanState,
@@ -18,7 +17,6 @@ import { subscribeAppLock } from '../../lib/appLock';
 import { IdbReconciliationVaultStore, type ReconciliationVaultStore } from '../../lib/reconciliationVault';
 import { BtcScanVault } from './scanStore';
 import { UserFacingError, displayMessage, type MessageDescriptor } from '../../lib/errors';
-import { parseUnits } from '../../lib/format';
 import { referencedBroadcastOutcome, TRANSACTION_PHASE_KEYS, type TransactionOutcome } from '../../lib/transactionOutcome';
 import { useServices } from '../../lib/services';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../../i18n/context';
@@ -35,6 +33,7 @@ import {
   syncHeaders,
   type HeaderStoreFor,
 } from './headers';
+import { parseRequestAmount } from './requestAmount';
 import { BTC_NETWORKS, btcNetwork, type BtcNetworkId } from './network';
 import { scanForPaymentsInWorker, type BtcScanWorkerFactory } from './scanWorkerClient';
 import { normalizeOracleConfig, type BtcOracleConfig } from './oracleSource';
@@ -234,18 +233,13 @@ export function BtcView(
     });
   };
 
+  // A typed amount is parsed strictly (plain decimal, at most 8 places, 1 sat to the 21M supply) and never rounded.
+  // Anything else shows an error and no payment link: a link that silently carries a different amount, or none, is unsafe.
+  const requestAmount = useMemo(() => parseRequestAmount(amount), [amount]);
   const uri = useMemo(() => {
-    if (wallet === undefined) return undefined;
-    const trimmed = amount.trim();
-    if (trimmed === '') return paymentUri(wallet);
-    const sats = parseUnits(trimmed, 8);
-    if (sats === undefined || sats <= 0n || sats > MAX_MONEY_SATS) return paymentUri(wallet);
-    try {
-      return paymentUri(wallet, sats);
-    } catch {
-      return paymentUri(wallet);
-    }
-  }, [wallet, amount]);
+    if (wallet === undefined || !requestAmount.valid) return undefined;
+    return paymentUri(wallet, requestAmount.sats);
+  }, [wallet, requestAmount]);
 
   /** Both payment inclusion and sufficient spentness evidence must remain current. */
   const spentStatus = scan?.spentStatus === 'local' && checkedTip !== undefined && scan.toHeight !== checkedTip ? 'unknown' : scan?.spentStatus;
@@ -713,6 +707,7 @@ export function BtcView(
                 <input id={id} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); }} />
               )}
             </Field>
+            {!requestAmount.valid && <Notice kind="error">{t('btc.request.amountInvalid')}</Notice>}
             {uri !== undefined && (
               <>
                 <h4>{t('btc.payment.heading')}</h4>

@@ -27,7 +27,7 @@ import { CliError, EXIT_OK, safeToken, usageError, type Io } from './io.js';
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { BillingError } from '@ghostpay/merchant-billing';
 import { I18nError } from '@ghostpay/i18n';
-import { InvoiceError } from '@ghostpay/invoice-schema';
+import { InvoiceError, JsonParseError } from '@ghostpay/invoice-schema';
 import { LedgerError } from '@ghostpay/merchant-ledger';
 import { HooksError } from '@ghostpay/merchant-hooks';
 import { SandboxError } from '@ghostpay/sandbox';
@@ -98,6 +98,10 @@ function find(words: readonly string[]): { command: Command; rest: readonly stri
 function describe(e: unknown): CliError {
   if (e instanceof CliError) return e;
   if (e instanceof ChainAdapterError) return chainAdapterErrorToCli(e);
+  // Commands read JSON files with the invoice library's strict parser, and it also reads the JSON inside a payment
+  // link. The error does not say which one it was, so the hint covers both.
+  if (e instanceof JsonParseError)
+    return new CliError('fail', e.code, 'the input does not contain JSON that this command accepts.', 'For a payment link, copy the whole link again. For a file, look for things such as a syntax error, a repeated key, a byte order mark at the start, or a number that is not a whole number of 0 or more. Write amounts as strings.');
   if (e instanceof InvoiceError)
     return new CliError('fail', e.code, `invoice rejected (${e.code}${e.path === undefined ? '' : ` at ${e.path}`}).`, 'Check the input against the invoice schema.');
   if (e instanceof BillingError)

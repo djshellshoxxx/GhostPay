@@ -15,6 +15,9 @@ export const KEYPAIR_DOMAIN = 'GhostPay.stealth-keypair.v1' as const;
 export const MASTER_DOMAIN = 'GhostPay.stealth-master.v1' as const;
 export const KEYSTORE_DOMAIN = 'GhostPay.keystore.v1' as const;
 export const BACKUP_INVENTORY_DOMAIN = 'GhostPay.backup-inventory.v1' as const;
+// Detection only: this utility never opens a payment attempts journal. The value is copied from the app's fixed v1
+// journal domain (apps/web/src/lib/attemptJournalPortable.ts); a parity test in test.mjs keeps the two identical.
+const PAYMENT_JOURNAL_DOMAIN = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.';
 
 export const DERIVATION = 'eip5564-scheme1-adr0001' as const;
 export const ARCHIVE_MAGIC = 'GPA1' as const;
@@ -479,7 +482,9 @@ export type DetectedFormatKind =
   | 'rawPrivateKey'
   | 'tagArchive'
   | 'backupInventory'
+  | 'paymentJournal'
   | 'unsupported'
+  | 'tooLarge'
   | 'unknown';
 
 export interface DetectedRecoveryFormat {
@@ -502,8 +507,18 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
   t: '\t',
 };
 
-function parseStrictJson(s: string): unknown {
+interface StrictJsonLimits {
+  readonly maxArrayItems?: number;
+  readonly maxNodes?: number;
+}
+
+function parseStrictJson(s: string, limits: StrictJsonLimits = {}): unknown {
   let i = 0;
+  let nodes = 0;
+  const countNode = (): void => {
+    nodes++;
+    if (limits.maxNodes !== undefined && nodes > limits.maxNodes) fail('invalidFile');
+  };
   const ws = (): void => {
     while (i < s.length) {
       const c = s[i];
@@ -544,6 +559,7 @@ function parseStrictJson(s: string): unknown {
 
   const parseValue = (depth: number): unknown => {
     if (depth > 8) fail('invalidFile');
+    countNode();
     const c = s[i];
     if (c === '{') return parseObject(depth);
     if (c === '[') return parseArray(depth);
@@ -577,6 +593,7 @@ function parseStrictJson(s: string): unknown {
       return out;
     }
     for (;;) {
+      if (limits.maxArrayItems !== undefined && out.length >= limits.maxArrayItems) fail('invalidFile');
       ws();
       out.push(parseValue(depth + 1));
       ws();
@@ -1554,7 +1571,11 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     } catch {
       fail('invalidFile');
     }
-    const doc = exactObject(parseStrictJson(text), ['version', 'createdAt', 'keyVersion', 'records', 'history'], 'invalidFile');
+    const doc = exactObject(
+      parseStrictJson(text, { maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 }),
+      ['version', 'createdAt', 'keyVersion', 'records', 'history'],
+      'invalidFile',
+    );
     const ver = doc['version'];
     if (typeof ver === 'number' && Number.isSafeInteger(ver) && ver !== 1) fail('unsupportedVersion');
     if (ver !== 1) fail('invalidFile');
@@ -1695,7 +1716,7 @@ export async function decryptBackupInventory(
       if (b === undefined || b < 0x20 || b > 0x7e) fail('invalidFile');
     }
     const text = new TextDecoder('ascii').decode(plain);
-    const rawDoc = parseStrictJson(text);
+    const rawDoc = parseStrictJson(text, { maxArrayItems: LIMITS.maxBackupEntries, maxNodes: LIMITS.maxBackupEntries * 32 });
     if (!isRecord(rawDoc)) fail('invalidFile');
     const hasNotes = Object.hasOwn(rawDoc, 'notes');
     const doc = exactObject(rawDoc, hasNotes ? ['entries', 'notes'] : ['entries'], 'invalidFile');
@@ -2029,7 +2050,15 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
   const hasBom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const view = hasBom ? bytes.subarray(3) : bytes;
 
-  if (view.byteLength <= LIMITS.keypairFileBytes) {
+  if (view.byteLength > LIMITS.keypairFileBytes) {
+    return {
+      format: 'tooLarge',
+      label: 'File exceeds non-archive backup size limit (1 MiB)',
+      encrypted: false,
+      supported: false,
+    };
+  }
+  {
     let asciiOnly = true;
     for (let i = 0; i < view.byteLength; i++) {
       const b = view[i];
@@ -2040,6 +2069,16 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
     }
     if (asciiOnly) {
       const text = new TextDecoder('ascii').decode(view);
+      // The payment attempts journal is a different GhostPay file that this utility cannot open. Recognize only its
+      // exact fixed v1 domain, and never after a BOM: the offline journal reader refuses a BOM-prefixed file too.
+      if (!hasBom && text.startsWith(PAYMENT_JOURNAL_DOMAIN)) {
+        return {
+          format: 'paymentJournal',
+          label: 'Encrypted Payment Attempts Journal (not a recovery backup)',
+          encrypted: true,
+          supported: false,
+        };
+      }
       if (!hasBom && text.startsWith(`${RAW_LINES[0]}\n`)) {
         return {
           format: 'rawPrivateKey',

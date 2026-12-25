@@ -589,4 +589,49 @@ describe('reconciliation ledger: unreadable stored vault', () => {
     const preview = await vault.previewImport(backup);
     expect(preview).toMatchObject({ recordCount: 1, invalidatedCount: 1 });
   });
+
+  describe('data written by a newer GhostPay', () => {
+    // A later envelope version is named before anything else is checked, so no valid ciphertext is needed.
+    const NEWER_TEXT = JSON.stringify({ format: 'ghostpay-reconciliation', version: 2, sellerKeyId: 'later', chainId: 84532 });
+    const NEWER_NOTICE = /written by a newer GhostPay.*Update this build to open it before you discard anything/;
+
+    it('says so in the recovery view while keeping the data, the export step and the discard gate unchanged', async () => {
+      data.set(storeKey, NEWER_TEXT);
+      const downloads = captureDownloads();
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      expect(await screen.findByText(TITLE)).toBeTruthy();
+      expect(screen.getByText(NEWER_NOTICE)).toBeTruthy();
+      // Same safeguards as any unreadable vault: export first, a verified copy, then an explicit confirmation.
+      expect(button(DISCARD).disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: NORMAL_EXPORT })).toBeNull();
+      await user.click(screen.getByRole('button', { name: EXPORT }));
+      await waitFor(() => expect(downloads.blobs).toHaveLength(1));
+      expect(await downloads.blobs[0]!.text()).toBe(NEWER_TEXT);
+      expect(button(DISCARD).disabled).toBe(true);
+      await selectSaved(new BrowserFile([NEWER_TEXT], 'saved.json'));
+      expect(await screen.findByText(VERIFIED)).toBeTruthy();
+      await waitFor(() => expect(button(DISCARD).disabled).toBe(false));
+      expect(screen.getByText(NEWER_NOTICE)).toBeTruthy();
+      expect(data.get(storeKey)).toBe(NEWER_TEXT);
+      expect(writes).toBe(0);
+    });
+
+    it('does not claim a newer version for ordinary unreadable data', async () => {
+      data.set(storeKey, CORRUPT);
+      const user = userEvent.setup();
+      render(panel());
+      await unlock(user);
+      expect(await screen.findByText(TITLE)).toBeTruthy();
+      expect(screen.queryByText(/newer GhostPay/)).toBeNull();
+    });
+
+    it('names the newer version when a backup written by a later GhostPay is previewed', async () => {
+      await expect(vault.previewImport(NEWER_TEXT)).rejects.toMatchObject({
+        translation: { key: 'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot' },
+        message: 'This reconciliation data was made by a newer GhostPay and cannot be read by this version. Update GhostPay to open it.',
+      });
+    });
+  });
 });

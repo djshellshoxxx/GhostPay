@@ -10,11 +10,11 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 
 ## Release states
 
-| State | Meaning | Current |
+| State | Meaning | Current (`main` at `a9a42a256`, 2026-12-24) |
 |---|---|---|
-| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | See the pull request that introduced this page for the exact commit |
-| `DEMO_DEPLOYED` | The site is published with payments disabled (no manifest) | Needs the owner steps in [Owner checklist](#owner-checklist) A and B |
-| `TESTNET_BETA_QUALIFIED` | A signed testnet manifest is bundled, and payment and sweep pass on the real testnet through the published site | Needs [Owner checklist](#owner-checklist) C |
+| `STATIC_BUILD_READY` | `scripts/pages/build-pages.sh` builds, verifies and hashes the static site | The hosted build and verify job passed on pull requests based on this commit. The browser journey on anvil in the same runs failed |
+| `DEMO_DEPLOYED` | The site is published with payments disabled (no manifest) | Not done: GitHub Pages is not enabled. Needs [Owner checklist](#owner-checklist) A and B |
+| `TESTNET_BETA_QUALIFIED` | A signed testnet manifest is bundled, and payment and sweep pass on the real testnet through the published site | Not done: nothing is deployed or signed. Needs [Owner checklist](#owner-checklist) C |
 | `PRODUCTION_READY` | Real funds | Out of scope. Needs a separate owner decision, independent audit and the ADR-0015 gates |
 
 ## For users
@@ -22,6 +22,8 @@ GitHub Pages (static files) -> your browser (keys, invoices, scanning, signing) 
 ### What the site contains
 
 The lean EVM profile only: Seller keys, Create invoice, Pay, Scan and receive, Sweep, Public registry (ERC-6538, testnet), Settings and About. Bitcoin, Solana, TRON, the experimental policy account (scheme 2), the tag archive and merchant embedding are not part of this build.
+
+The site also offers the two offline recovery readers as downloads under `recovery/`, built from the same commit. Help links to them on this copy only. Save them and open the saved copy with the network off.
 
 Payment labels in the lean build stay encrypted in the browser profile. Clearing site data loses them. The seller keystore does not include labels. Only the full build offers encrypted tag archive export and import.
 
@@ -113,7 +115,7 @@ What the build enforces (it stops on any failure):
 | TypeScript check | `build-pages.sh` |
 | No dynamic code, inline script or style, unexpected origins or source maps in the bundle | `apps/web/scripts/scan-bundle.mjs` |
 | Deployment manifests: schema, chain id, release signature; testnet chain ids only | `apps/web/scripts/validate-deployments.mjs`, `verify-pages-site.mjs` |
-| Meta CSP on every HTML file (`script-src 'self'` or `'none'`), no inline handlers, only relative resource references, `rel=noopener` on new-tab links | `verify-pages-site.mjs` |
+| Meta CSP on every HTML file (`script-src 'self'` or `'none'`; the two offline readers under `recovery/` instead allow only their own inline script and style, by SHA-256 hash), no inline handlers, only relative resource references, `rel=noopener` on new-tab links | `verify-pages-site.mjs` |
 | No secret-shaped strings (tokens, PEM keys, RPC URLs with project keys) and no public anvil development keys | `verify-pages-site.mjs` |
 | Only allowlisted file extensions (correct MIME types on Pages); no symlinks | `verify-pages-site.mjs` |
 | Mirror banner present | `verify-pages-site.mjs` |
@@ -161,7 +163,16 @@ The workflow defaults `GHOSTPAY_PAGES_ORIGIN` to the account's `github.io` origi
 
 Only the repository owner can do these. Each step names where it is done and what proves it worked.
 
-**A. Decide hosting (once)**
+State on 2026-12-24: the repository is public and hosted Actions jobs run; GitHub Pages is not enabled; no Actions variables are set; no contract deployment, release key or signed manifest is recorded.
+
+Check these before you start:
+
+- Publishing (B) needs the browser journey on anvil to pass on the commit you publish.
+- Enabling payments (C): the web builds in `.github/workflows/ci.yml`, `hosting-kit.yml`, `nightly.yml` and `release.yml` read the repository variable `GHOSTPAY_RELEASE_PUBKEYS`, so set it (step 11) before you open the pull request that adds a signed manifest. A build with a manifest and no matching key fails.
+
+**A. Protect the repository and decide hosting (once)**
+
+- Protect `main` and the `v*` tags. The repository is public, so rulesets and branch protection are available. Follow [BRANCH_PROTECTION.md](../handoffs/consolidation-20261118/BRANCH_PROTECTION.md); its script prints the resulting settings. It stops without changing anything if a required check has not reported on the head of `main`, so re-run `CI` on `main` first (the jobs for `a9a42a256` never started).
 
 1. Read and accept or reject [ADR-0029](../adr/ADR-0029-github-pages-static-beta.md). To accept: change its `Status:` line to `Accepted (<date>, <name>)` in a reviewed pull request. Until then ADR-0015 forbids publishing.
 2. Choose a serving origin that no other site shares ([Serving origin](#serving-origin-read-before-publishing)):
@@ -177,9 +188,9 @@ Only the repository owner can do these. Each step names where it is done and wha
 
 4. Settings > Pages > Build and deployment > Source: **GitHub Actions**. The prototype's `gh-pages` branch is then unused; keep or delete it.
 5. Settings > Environments > `github-pages`:
-   - Deployment branches and tags: **Selected branches**, add `main` only.
+   - Deployment branches and tags: **Selected branches**, `main` only. Remove the `gh-pages` rule if it is listed.
    - Optional: Required reviewers, for a second approval before each deployment.
-6. Get the release onto `main`, because the deploy job runs only from `main`. Pull request #137 is stacked: #137 → #135 (`nodata/jolly-rubin-u4zd45`) → #98 (`integration/ghostpay-beta-consolidated-20261109`) → `main`. Either merge the stack in that order after review, or open one pull request from `claude/ghostpay-github-pages-up6cj6` to `main` (it contains the whole stack). Wait for CI to pass on the merge commit.
+6. Check that `main` passes: the latest `CI` run on the commit you will publish is green, and so is a `Pages` run for it. `main` already contains the Pages build and workflow, so no branch stack needs merging. The deploy job runs only from `main`, after the browser journey and the release gates pass.
 7. Actions > **Pages** > Run workflow > Branch `main`, tick **deploy**, Run. The run builds and verifies the site and runs the real-chain acceptance plus the release gates (typecheck, lint, unit tests, mocked browser suite). Then it deploys, and the `smoke` job checks the live site.
 8. In the run summary, check:
    - `pages-evidence.json`: `release: true`, your origin, `sharedOrigin: false`, and status `DEMO: payments disabled …`;
@@ -194,18 +205,18 @@ Only the repository owner can do these. Each step names where it is done and wha
    - `packages/contracts/scripts/pre-deploy-check.sh router`;
    - `forge script script/Deploy.s.sol --rpc-url <rpc> --broadcast --account <keystore>` with `FEE_RECIPIENT` set;
    - verify the sources on the explorer and read back the immutables.
-10. Make the manifest:
-    - `node scripts/testnet/make-manifest.mjs --rpc <rpc> --broadcast packages/contracts/broadcast/Deploy.s.sol/<chainId>/run-latest.json` writes an unsigned `deployments/<chainId>.json`.
-    - Sign its `manifestDigest` with the approved **offline** release key (no in-repository signing command exists) and add the compact signature.
-    - Copy the signed file to `apps/web/deployments/<chainId>.json` and commit both in a reviewed pull request.
-11. Variables: set `GHOSTPAY_RELEASE_PUBKEYS` to the release public key(s): 33-byte compressed secp256k1 keys (66 hex digits starting with `02` or `03`), comma separated, at most 8, public keys only. A manifest without a matching key fails the build.
-12. Merge, then dispatch **Pages** with **deploy** again. `pages-evidence.json` must now list your chain id under `paymentsEnabledChainIds`, and the banner must say "Testnet beta".
+10. Make and sign the manifest, following steps 3 to 5 of [`deployments/README.md`](../../deployments/README.md#owner-steps-write-sign-and-stage-the-manifest):
+    - `scripts/testnet/make-manifest.mjs` writes an unsigned `deployments/<chainId>.json`. Review every field.
+    - `scripts/testnet/sign-manifest.mjs` signs it with your **offline** release key, checks the signature with the app's verification function and prints the compressed public key.
+11. Settings > Secrets and variables > Actions > **Variables**: set `GHOSTPAY_RELEASE_PUBKEYS` to that public key: a 33-byte compressed secp256k1 key (66 hex digits starting with `02` or `03`); at most 8, comma separated, public keys only. Set it before step 12, because a build with a manifest and no matching key fails. A build with a manifest on a shared `github.io` origin is also refused ([Serving origin](#serving-origin-read-before-publishing)).
+12. Copy the signed file to `apps/web/deployments/<chainId>.json`, commit both copies in a reviewed pull request, merge, then dispatch **Pages** with **deploy** again. `pages-evidence.json` must now list your chain id under `paymentsEnabledChainIds`, and the banner must say "Testnet beta".
 13. Run the [external testnet qualification](#external-testnet-qualification) below and commit its record.
 
 **D. Before calling the release done**
 
-14. SonarCloud: the project's new-code security rating was D, and its issue list was not reachable from the build sandbox. In SonarCloud > Issues, filter Type = Vulnerability and Security Hotspot, New code. Export or copy the list into pull request #137 so each item can be fixed or dispositioned. Do not mark items as "won't fix" to reach a rating.
+14. SonarCloud: the last recorded new-code security rating was D (November 2026), and no later accepted result is recorded. In SonarCloud > Issues, filter Type = Vulnerability and Security Hotspot, New code, and record each item in an issue or pull request so it can be fixed or dispositioned. Do not mark items as "won't fix" to reach a rating.
 15. Arrange an independent security review of the exact release commit (the review in `RELEASE_MATRIX.md` was AI-assisted, not an audit).
+16. Fill in the `[OWNER]` items in [`SECURITY.md`](../../SECURITY.md) (private vulnerability reporting is switched on; contacts and response targets are blank) and decide the licence (the repository is public and no licence has been chosen).
 
 ### External testnet qualification
 

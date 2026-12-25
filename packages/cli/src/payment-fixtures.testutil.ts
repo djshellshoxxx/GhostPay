@@ -60,7 +60,7 @@ export function paymentWorld(): {
   const calls: { url: string; method: string; params: readonly unknown[] }[] = [];
   const common = { blockHash: BLOCK, blockNumber: '0x64', from: PAYER, to: ROUTER, transactionIndex: '0x0' };
   const state = {
-    chainId: '0xaa36a7', head: '0xc8', blockHash: BLOCK as string, code: ROUTER_CODE as string, fail: false,
+    chainId: '0xaa36a7', head: '0x12c', blockHash: BLOCK as string, code: ROUTER_CODE as string, fail: false,
     receipt: { ...common, status: '0x1', transactionHash: TX, logs: [rawLog()] } as unknown,
     tx: { ...common, hash: TX, input: encodeFunctionData({ abi: ghostPayRouterAbi, functionName: 'payNative',
       args: [RECIPIENT, 100n, 1_900_000_000n, `0x${G}`, metadata] }), value: '0x64' } as unknown,
