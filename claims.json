@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T00:29:49Z",
+  "updated_at": "2026-12-25T00:49:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -613,8 +613,8 @@
       "worker": "browser-experience-qualification",
       "status": "active",
       "claimed_at": "2026-12-24T12:44:44Z",
-      "heartbeat_at": "2026-12-24T12:44:44Z",
-      "base_sha": "7c72d5dab",
+      "heartbeat_at": "2026-12-25T00:49:57Z",
+      "base_sha": "211f0f8ef (same files as main 51d46e50d)",
       "branch": "nodata/magical-fermat-0is8d0",
       "scope": "Browser experience qualification of the shipped lean web app: first-time seller and payer journey on desktop, tablet, phone and 320px in Chromium, Firefox and WebKit; WCAG 2.2 AA; load, bundle and scan speed; owned user guides. Measured fixes only. No redesign, no new features, no string changes.",
       "paths": [
@@ -626,12 +626,18 @@
         "apps/web/src/components/{SetupStatus,BackupChecklist,BackupPanel,ContextHelp,Disclosure,InvoiceSharing,InvoicePaymentSummary,FeeSummary,PrintableBill,QrFrame,QrView,CameraImporter,TransactionStatusLine,ErrorBoundary}.tsx (and their tests)",
         "apps/web/src/lib/{scannerCore,scanClient,scanner.worker}.ts (performance only)",
         "docs/user/** except privacy-limits.md, receive-and-scan.md, set-up-stealth-meta-address.md",
-        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)"
+        "docs/ai/ACTIVE_WORK.md (one additive entry on the task branch)",
+        "apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts (test-only engine fixes)",
+        "apps/web/DEVIATIONS.md (one paragraph)",
+        "docs/INDEX.md (one line)",
+        "docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md"
       ],
       "shared_interfaces": "none planned",
       "dependencies": "Does not edit files held by #1082-#1102 or lanes C2, C4, C5; fixes that belong there go to the owning PR as a comment or a queued follow-up. P-M3 (2026-11-28) names CreateInvoice.tsx and S-DOCS-ACCURACY (2026-11-28) names some docs/user files; the owner assigned those files to C6 on 2026-12-24.",
       "acceptance": "Route by engine by viewport results table with real outcomes; each fixed defect has a failing-then-passing test; before and after speed numbers; skipped tests are reported as skipped.",
-      "integration": "one PR to main, marked ready for lane C1; not merged by C6"
+      "integration": "PR #1129 to main (draft by session rule), ready for lane C1; not merged by C6. Follow-ups: held-file defects are on #1084; wiring size-budget.mjs and the experience suite into CI is for C2; WebKit fixes in no-real-dns.ts and four spec files are unclaimed.",
+      "pr": 1129,
+      "head_sha": "885fc131d3f24f817bc4c18a408ac934f55119bb"
     },
     {
       "id": "W3-CLI-README",
