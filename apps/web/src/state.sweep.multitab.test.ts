@@ -688,4 +688,48 @@ describe('FABLE-P1: fail closed (SI-P1-e)', () => {
     expect(s.tab.store.isBroken()).toBe(false);
     expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...L_A }]);
   });
+
+  it('evicted IDB recovery never downgrades a held submitted lock or releases it to a resolved mirror', async () => {
+    const tab = origin.openTab();
+    const unknown = await tab.store.begin(L_A);
+    const submitted: SweepLock = { ...unknown, status: 'submitted' };
+    // Simulate a committed submitted resolution whose mirror write failed, leaving the mirror at unknown-after-handoff.
+    const setItem = tab.storage.setItem.bind(tab.storage);
+    const failOnce = vi.spyOn(tab.storage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    expect(await tab.store.resolve(unknown, submitted)).toBe('unavailable');
+    failOnce.mockRestore();
+    expect(tab.store.problem()).toBe('write-failed');
+    expect(tab.store.get(CHAIN, OWNER1)).toEqual(submitted);
+    // Simulate IndexedDB eviction while localStorage still holds the stale unknown-after-handoff record.
+    vi.stubGlobal('indexedDB', createSweepOrigin().indexedDB);
+    expect(await tab.store.retryRead()).toBe(false);
+    expect(tab.store.isBroken()).toBe(true);
+    expect(tab.store.get(CHAIN, OWNER1)).toEqual(submitted);
+    // A resolved mirror entry for the same attempt also must not unlatch or release the held submitted lock.
+    setItem(SWEEP_JOURNAL_KEY, JSON.stringify([{ ...unknown, status: 'included' }]));
+    tab.store.handleStorageEvent(SWEEP_JOURNAL_KEY);
+    expect(tab.store.get(CHAIN, OWNER1)).toEqual(submitted);
+    expect(await tab.store.retryRead()).toBe(false);
+    expect(tab.store.isBroken()).toBe(true);
+  });
+
+  it('evicted IDB recovery never drops expectedHash on a held relayed submitted lock', async () => {
+    const relayedUnknown: SweepLock = {
+      chainId: CHAIN,
+      owner: OWNER2,
+      status: 'unknown-after-handoff',
+      order: { relayer: OWNER1, nonce: 1n, deadline: 1_900_000_000 },
+    };
+    const relayedSubmitted: SweepLock = { ...relayedUnknown, status: 'submitted', expectedHash: HASH_ORIG };
+    const tab = origin.openTab();
+    const held = await tab.store.begin(relayedUnknown);
+    const failOnce = vi.spyOn(tab.storage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    expect(await tab.store.resolve(held, relayedSubmitted)).toBe('unavailable');
+    failOnce.mockRestore();
+    expect(tab.store.get(CHAIN, OWNER2)).toEqual(relayedSubmitted);
+    vi.stubGlobal('indexedDB', createSweepOrigin().indexedDB);
+    expect(await tab.store.retryRead()).toBe(false);
+    expect(tab.store.isBroken()).toBe(true);
+    expect(tab.store.get(CHAIN, OWNER2)).toEqual(relayedSubmitted);
+  });
 });

@@ -204,6 +204,14 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     notify();
   }
 
+  /** True when `candidate` keeps a held unresolved lock active without downgrading submitted status or dropping its hash. */
+  function preservesHeldLock(held: SweepLock, candidate: SweepLock | undefined): boolean {
+    if (candidate === undefined || !isUnresolvedSweepLock(candidate) || !sameSweepAttempt(held, candidate)) return false;
+    if (held.status === 'submitted' && candidate.status !== 'submitted') return false;
+    if (held.expectedHash !== undefined && candidate.expectedHash === undefined) return false;
+    return true;
+  }
+
   function lockManager(): AttemptLockManager {
     if (access.locks === undefined) throw new SweepJournalStoreUnreachableError();
     try {
@@ -227,12 +235,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         const authority = saved === undefined ? undefined : parseSweepJournal(saved);
         const draft = new Map<string, SweepLock>();
         for (const a of reconcileSweepJournals(authority, mirror, legacyLocks)) draft.set(keyOf(a), a);
-        // A dropped database and stale browser mirror must never turn a known pending lock into a free slot.
+        // A dropped database and stale browser mirror must never drop or downgrade a held unresolved lock.
         if (saved === undefined) {
           for (const [key, held] of memory) {
             if (!isUnresolvedSweepLock(held)) continue;
-            const now = draft.get(key);
-            if (now === undefined || !sameSweepAttempt(held, now)) throw new SweepJournalUnavailableError();
+            if (!preservesHeldLock(held, draft.get(key))) throw new SweepJournalUnavailableError();
           }
         }
         const result = op(draft);
@@ -345,8 +352,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     let discrepancy = false;
     for (const [key, held] of memory) {
       if (!isUnresolvedSweepLock(held)) continue;
-      const now = seen.get(key);
-      if (now === undefined || !sameSweepAttempt(held, now)) {
+      if (!preservesHeldLock(held, seen.get(key))) {
         discrepancy = true;
         seen.set(key, held);
       }

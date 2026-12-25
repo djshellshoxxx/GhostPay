@@ -7488,3 +7488,27 @@ Worker: Claude Code (claude-web lanes), session `session_01KtKj8iqEwgvybFF4Hzppi
 Owned paths: the lane table in that manifest (web payment safety and sweep stores, CLI backup, `--out` and stdin handling, the Tor transport and `packages/cli/src/payment-context.ts`, offline recovery tools, backup inventory and vault readers, Sweep disclosure and locale keys, real-chain Anvil tests).
 
 Overlaps with live drafts, resolve at merge: #1100 (`packages/cli/src/payment-context.ts`), #1101 (`tools/offline-recovery/app.ts`, `tools/payment-journal-reader/build.mjs`). No new dependency, contract, backend or stopped product.
+## Core sweep lock, permit pre-flight, journal diagnostic, secret-box, and deployment-verify hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`core-sweep-pay-journal-hardening` lane). Branch: `fix/core-sweep-pay-journal-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1097` and stopped/paused/canceled/frozen scope):
+- `apps/web/src/lib/sweepAttemptStore.ts`
+- `apps/web/src/state.sweep.multitab.test.ts`
+- `apps/web/src/lib/payExec.ts`
+- `apps/web/src/lib/payExec.test.ts`
+- `apps/web/src/lib/duplicateAttemptJournal.ts`
+- `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`
+- `packages/secret-box/src/secretBox.ts`
+- `packages/secret-box/src/secretBox.test.ts`
+- `packages/chain-adapters/src/verify.ts`
+- `packages/chain-adapters/src/verify.test.ts`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- Evicted-IDB recovery and `loadMirror()` never downgrade a held `submitted` sweep lock, drop `expectedHash`, or release an unresolved lock to a resolved mirror entry.
+- `classifyPayerPermit()` and `preparePayment()` refuse tokens where `config.permit !== true` before permit RPC reads or wallet signing prompts.
+- `diagnoseAttemptJournal()` isolates `parseDismissed` errors so a corrupt `dismissed-payments` row keeps `snapshot` truthful and sets `complete: false`.
+- `assertNoSecretBox()` uses captured `Map`/`Set.prototype.forEach` intrinsics (immune to own `[Symbol.iterator]` overrides) and bounds total container entries.
+- `verifyDeployment()` verifies `m.policy.implementation` bytecode hash against `m.policy.bytecodeHashes.implementation`, matching `deploymentsVerify.ts` and `ops-monitor`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`); Vitest/typecheck/lint verified via hosted GitHub Actions (outbound `registry.npmjs.org` unavailable in this VM).
