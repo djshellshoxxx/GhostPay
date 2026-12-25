@@ -26,7 +26,7 @@ const byteLen = (s: string): number => Buffer.byteLength(s, 'utf8');
  * Builds one bounded page of a validated query. Pages end on block boundaries only: a page holds whole blocks, each
  * with every served announcement of that block, and stops before the first block that would exceed `pageSize`
  * records or `maxResponseBytes`. A cut page sets `next` to that block; its headers then stop short of the window, so a
- * client that ignores `next` (the reference client) sees an incomplete header chain and fails closed.
+ * client sees an incomplete header chain unless it follows `next`, as the reference client does.
  *
  * Runs synchronously against the store, so ingestion cannot interleave: a page is a consistent snapshot.
  * Before serving, the stored header chain of the page is re-checked (contiguous, parent-linked, announcements on

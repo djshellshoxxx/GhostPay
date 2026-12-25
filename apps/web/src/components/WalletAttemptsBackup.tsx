@@ -79,8 +79,9 @@ export function WalletAttemptsBackup({ wallet, capture }: Props): ReactNode {
         }
       } catch (e) {
         if (scope.signal.aborted || revision.current !== current) return;
-        // A full guard list is not a bad file: say which limit refused the restore.
-        if (e instanceof UserFacingError && e.translation?.key === 'error.duplicateAttemptJournal.dismissedPaymentsFull') {
+        // A full guard list or a full journal is not a bad file: say which limit refused the restore.
+        if (e instanceof UserFacingError && (e.translation?.key === 'error.duplicateAttemptJournal.dismissedPaymentsFull' ||
+          e.translation?.key === 'error.duplicateAttemptJournal.combinedOverLimit')) {
           return refuse(captureUserMessage(e));
         }
         const diagnostic = await diagnoseAttemptJournal().catch(() => undefined);

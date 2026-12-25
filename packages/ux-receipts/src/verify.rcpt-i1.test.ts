@@ -349,5 +349,47 @@ describe('RCPT-I1 verifyReceipt timeout, confirmations, and extended ChainFacts'
         expect(report.chain.status).toBe('unavailable');
       },
     );
+
+    it('does not return chain_confirmed when only asset symbol and decimals match', async () => {
+      const receipt = await createReceipt(record(), PRESETS.full);
+      const report = await verifyReceipt(receipt, {
+        verifier: verifierFor({ status: 'found', facts: { confirmed: true, assetSymbol: 'USDC', assetDecimals: 6 } }),
+      });
+      expect(report.chain.status).toBe('tx_exists_only');
+      expect(report.verdict).toBe('self_consistent_unverified');
+      expect(report.caveats).toContain('tx_exists_but_unmatched');
+    });
+
+    it('rejects contradictory confirmed:true with confirmations:0 when minConfirmations is omitted', async () => {
+      const receipt = await createReceipt(record(), PRESETS.full);
+      const report = await verifyReceipt(receipt, {
+        verifier: verifierFor({ status: 'found', facts: { confirmed: true, amountBase: '1500000', confirmations: 0 } }),
+      });
+      expect(report.chain.status).toBe('unconfirmed');
+      expect(report.verdict).toBe('chain_problem');
+    });
+
+    it('treats blank blockHash and truncated adapter sender as unavailable', async () => {
+      const receipt = await createReceipt(record(), PRESETS.full);
+      const blankHash = await verifyReceipt(receipt, {
+        verifier: verifierFor({ status: 'found', facts: { confirmed: true, amountBase: '1500000', blockHash: '   ' } }),
+      });
+      expect(blankHash.chain.status).toBe('unavailable');
+      const truncatedSender = await verifyReceipt(receipt, {
+        verifier: verifierFor({ status: 'found', facts: { confirmed: true, amountBase: '1500000', sender: '0x1234...abcd' } }),
+      });
+      expect(truncatedSender.chain.status).toBe('unavailable');
+    });
+
+    it.each([
+      { nowMs: Number.NaN },
+      { nowMs: 1_000, maxSkewMs: -1 },
+      { nowMs: 1_000, maxSkewMs: Number.POSITIVE_INFINITY },
+    ])('rejects invalid time options instead of bypassing future-date checks: %j', async (options) => {
+      const receipt = await createReceipt(record(), PRESETS.full);
+      const report = await verifyReceipt(receipt, options);
+      expect(report.verdict).toBe('invalid');
+      expect(report.selfConsistent).toBe(false);
+    });
   });
 });

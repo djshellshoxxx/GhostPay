@@ -335,7 +335,7 @@ describe('Registry without an RPC', () => {
 describe('Sweep without an RPC', () => {
   const CHAIN = 84532;
   const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-  interface MountOptions { readonly setView: AppState['setView']; readonly getRpc?: AppState['getRpc']; readonly erc20?: boolean }
+  interface MountOptions { readonly setView: AppState['setView']; readonly getRpc?: AppState['getRpc']; readonly erc20?: boolean; readonly loadManifest?: Services['loadManifest'] }
   function mountSweep(options: MountOptions) {
     const match = {
       chainId: CHAIN, stealthAddress: '0x1111111111111111111111111111111111111111', viaRouter: false, tagMatches: true, receipt: 'claimed',
@@ -349,7 +349,7 @@ describe('Sweep without an RPC', () => {
       getRpc: options.getRpc ?? (() => Promise.resolve(undefined)), getSecondaryRpc: () => Promise.resolve(undefined), announce: () => undefined,
     };
     return render(
-      <ServicesContext.Provider value={makeServices({ loadManifest: loaded })}><AppContext.Provider value={app}><Sweep /></AppContext.Provider></ServicesContext.Provider>,
+      <ServicesContext.Provider value={makeServices({ loadManifest: options.loadManifest ?? loaded })}><AppContext.Provider value={app}><Sweep /></AppContext.Provider></ServicesContext.Provider>,
     );
   }
 
@@ -377,7 +377,16 @@ describe('Sweep without an RPC', () => {
     });
     let available = true;
     const setView = vi.fn();
-    mountSweep({ setView, erc20: true, getRpc: () => Promise.resolve(available ? chain : undefined) });
+    let resolveManifest!: () => void;
+    const manifestReady = new Promise<void>((resolve) => { resolveManifest = resolve; });
+    const trackedLoadManifest: Services['loadManifest'] = async (id) => {
+      const state = await loaded(id);
+      resolveManifest();
+      return state;
+    };
+    mountSweep({ setView, erc20: true, loadManifest: trackedLoadManifest, getRpc: () => Promise.resolve(available ? chain : undefined) });
+    // Let useManifest settle before quoting so a late manifest update cannot invalidate quoteScope mid-guard.
+    await act(async () => { await manifestReady; await Promise.resolve(); });
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Get relayer quote' }).disabled).toBe(false); });
     available = false;

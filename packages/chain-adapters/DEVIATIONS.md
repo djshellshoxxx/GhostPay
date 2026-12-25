@@ -38,7 +38,8 @@ The contracts' real code wins over spec text. Each item should be confirmed or r
     `paths` / vitest `alias`** (their `main` points at an unbuilt `dist`). `npm run build` builds those two first.
 11. **Jitter randomness** uses Web Crypto (Math.random is banned by the repo lint rule), injectable for tests.
 12. **RPC retry classification:** retries only transport failures, HTTP 429/5xx and JSON-RPC -32005/-32097;
-    `eth_getLogs` windows are halved (not retried as-is) on -32005/-32602.
+    `eth_getLogs` windows are halved (not retried as-is) on JSON-RPC -32602/-32005/-32600/-32614/-32000/-32001/-16412, HTTP 400 or 413, and a
+    response over the client's size cap. The body of a non-2xx reply is not read, so a 400 that is not a range refusal is also halved and fails only at one block.
 13. **Fee parity is now an execution test (audit A-04).** `router.anvil.test.ts` deploys the compiled `GhostPayRouter` (forge artifacts in
     `packages/contracts/out`) with a mock token on a throw-away `anvil` and asserts that `routerFee`/`routerNet`/`grossForNet` equal the on-chain result for boundary
     values (1, 399/400/401, ..., `MAX_ROUTER_GROSS`), random amounts across bit lengths, native payments, and that the router rejects what the client rejects. It skips
