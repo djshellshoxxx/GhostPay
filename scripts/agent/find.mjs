@@ -1,4 +1,6 @@
 // Offline task routes. Keep the human choices here and derive workspace edges from manifests.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { internalDeps, loadRepo } from './workspaces.mjs';
 
@@ -123,13 +125,60 @@ function routes(repo) {
   );
 }
 
+// The ledger includes closed work and prose claims. Report where to look, never infer ownership.
+function claims(term, ref, json) {
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd: root,
+      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: 'pipe',
+    });
+  const sha = ref && git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).trim();
+  const source = sha || 'working tree';
+  const matches = [];
+  const needle = term.toLowerCase();
+  for (const file of ['docs/ai/ACTIVE_WORK.md', 'docs/ai/HANDOFF.md']) {
+    const content = sha ? git('cat-file', 'blob', `${sha}:${file}`) : readFileSync(root + file, 'utf8');
+    let section = { file, heading: '(preamble)', lines: [] };
+    content.split(/\r?\n/).forEach((line, i) => {
+      if (/^#{1,6} /.test(line)) section = { file, heading: line, lines: [] };
+      if (!line.toLowerCase().includes(needle)) return;
+      if (section.lines.length === 0) matches.push(section);
+      section.lines.push(i + 1);
+    });
+  }
+  if (json) return console.log(JSON.stringify({ source, matches }));
+  console.log(
+    `${source} · ${matches.length} sections with literal mentions. Check PR diffs and broader claims too.`,
+  );
+  for (const { file, heading, lines } of matches) console.log(`${file}:${lines.join(',')} ${heading}`);
+}
+
 function main(args) {
   const json = args.includes('--json');
-  const query = args
-    .filter((a) => a !== '--json')
-    .join(' ')
-    .toLowerCase();
-  const usage = 'node scripts/agent/find.mjs [task] [--json]\n' + Object.keys(tasks).join('  ');
+  const positional = args.filter((a) => a !== '--json');
+  const usage =
+    'node scripts/agent/find.mjs [task] [--json]\n' +
+    Object.keys(tasks).join('  ') +
+    '\nnode scripts/agent/find.mjs --claims LITERAL [REF] [--json]';
+  if (positional[0] === '--claims') {
+    const [, term, ref] = positional;
+    if (!term?.trim() || ref?.startsWith('-') || ref === '' || positional.length > 3) {
+      console.error(usage);
+      process.exitCode = 1;
+      return;
+    }
+    try {
+      return claims(term, ref, json);
+    } catch (err) {
+      console.error(`Cannot read claim sources: ${err.message}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+  const query = positional.join(' ').toLowerCase();
   if (query === '--help' || (!query && !json)) return console.log(usage);
   const index = routes(loadRepo(root));
   if (!query) return console.log(JSON.stringify(index, null, 2));
