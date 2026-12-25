@@ -934,8 +934,10 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       sim.unavailableHeader = late.block;
       await s.getByRole('button', { name: 'Start scan' }).click();
       const privateScanState = s.getByTestId('private-scan-state');
-      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - FINALITY}.`);
       await expect(privateScanState).toContainText('1 saved payment observations were not re-checked in this run');
+      await expect(privateScanState).toContainText(`Last durably completed block: ${healthyHead - FINALITY}`);
+      await expect(privateScanState).not.toContainText('Completed through block');
+      await expect(s.getByText(/^Finished\.|^Scan finished\./)).toHaveCount(0);
       await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
       await expect(saved).toBeVisible();
       await expect(scanMatches(s)).toHaveCount(0);

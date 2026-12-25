@@ -7880,3 +7880,11 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+## Session C — distinguish incomplete scan outcomes
+
+Worker: Codex scan lane. Branch `feature/complete-scan-outcomes`. Base #1152 `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd`, default main `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: new `apps/web/src/lib/scanOutcome.ts` and `apps/web/src/views/Scan.outcome.test.tsx`, only completion classification, presentation and corresponding assertions in `apps/web/src/views/{Scan.tsx,Scan.test.tsx,Scan.privateCheckpoint.test.tsx}` and `apps/web/e2e/core-journey.spec.ts`, this entry. #1155/#1156 touch Start, not outcome. Preserve #1084 defaults, #1134 transport, #1072, W3-SCAN-WITHHELD rows and SWB-TOR-WEB mount.
+Acceptance: no finished indication, automatic re-arm or fresh late review for provider discrepancies, deferred work, failed persistence, reported lag or unreplayed observations. Show existing cause and source caveats. Preserve verified rows, saved checkpoints, cancellation, limits and manual retry. Focused scan tests, web build, typecheck, lint and safety checks.
+
+Same worker and base. Additional scope after #1159 refresh: the local tag lookup effect of `apps/web/src/views/Scan.tsx` and `apps/web/src/views/Scan.tags.revocation.test.tsx`. A rejected tag read after access revocation or view teardown must not start further address lookups. Continue past a single unreadable tag while the view still owns access.

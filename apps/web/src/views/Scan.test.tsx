@@ -679,8 +679,8 @@ describe('Scan and receive', () => {
       const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(chainWithLogs(84532, 4000, []))) }));
       await user.type(screen.getByLabelText('Start block'), '1000');
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
-      await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
-      expect(screen.getByText(/The second RPC reports block 29000, 1000 blocks behind the scan RPC \(block 30000\)/)).toBeTruthy();
+      await screen.findByText(/The second RPC reports block 29000, 1000 blocks behind the scan RPC \(block 30000\)/);
+      expect(screen.queryByText(/Finished\.|Scan finished\./)).toBeNull();
       expect(screen.queryByText(/held more announcements/)).toBeNull();
     } finally { runner.mockRestore(); }
   });
