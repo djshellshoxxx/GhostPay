@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-24T23:48:11Z",
+  "updated_at": "2026-12-25T00:14:07Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -545,8 +545,8 @@
     {
       "id": "C4",
       "worker": "payment-recovery-qualification",
-      "status": "active",
-      "base_sha": "211f0f8ef",
+      "status": "ready for review",
+      "base_sha": "51d46e50d",
       "branch": "nodata/gallant-lovelace-4kuvid",
       "scope": "Payment recovery qualification: one end-to-end matrix on a local chain and the built web app for REC-P1-04 (late payment after expiry) and REC-P1-07 (interrupted sweep, backup round trip, reorg, wrong chain). Failing-test-first fixes in the owned library files only.",
       "paths": [
@@ -557,12 +557,14 @@
         "docs/audits/payment-recovery-qualification-20261224.md (new)"
       ],
       "shared_interfaces": "mergeImport carries a backup's invoice link onto a payment that is already saved; observeInvoicePayments accepts up to 10,000 observations per page. No signature change.",
-      "dependencies": "#1083 (stacked until it is on main). Does not touch Pay/Scan/Sweep views, AppShell, locales, existing e2e specs, browser-devnet.sh, #1098, #1097, #1101, #1087, #1078 or the swarm-03 vectors. P-M1 and P-M2 (2026-11-28) name sweep.ts and sweepAttemptJournal.ts; the owner assigned those files to C4 on 2026-12-24. For W3-ADDR: C4 only adds REC-P1-07 tests to sweep.test.ts (next to the nonce tests) and does not touch \"validates the destination\". W3-ADDR may include that hunk in its own PR now and need not wait for C4. For C5: C5-RX-1, C5-RX-2, C5R2-BK-1 and C5R2-BK-2 are fixed on the C4 branch.",
+      "dependencies": "#1083 is on main and included. Does not touch Pay/Scan/Sweep views, AppShell, locales, existing e2e specs, browser-devnet.sh, #1098, #1097, #1101, #1087, #1078 or the swarm-03 vectors. P-M1 and P-M2 (2026-11-28) name sweep.ts and sweepAttemptJournal.ts; the owner assigned those files to C4 on 2026-12-24. For W3-ADDR: C4 only adds REC-P1-07 tests to sweep.test.ts (next to the nonce tests) and does not touch \"validates the destination\". W3-ADDR may include that hunk in its own PR now and need not wait for C4. For C5: C5-RX-1, C5-RX-2, C5R2-BK-1 and C5R2-BK-2 are fixed on the C4 branch.",
       "acceptance": "Each matrix case has a test path and an actual result; no skipped case is reported as a pass; one command reruns the matrix.",
-      "integration": "one draft PR, marked ready for lane C1; not merged by C4",
+      "integration": "PR #1126 to main, ready for lane C1; not merged by C4",
       "coordinator": "ghostpay-c4-recovery",
-      "heartbeat_at": "2026-12-24T13:45:41Z",
-      "claimed_at": "2026-12-24T12:40:24Z"
+      "heartbeat_at": "2026-12-25T00:14:07Z",
+      "claimed_at": "2026-12-24T12:40:24Z",
+      "pr": 1126,
+      "open_for_others": "Failing tests and patches for files held elsewhere: HD-1 (high) and HD-2 in apps/web/src/lib/scanClient.ts for C6, comment on #1126; HD-3, HD-6, HD-7, HD-8, HD-11, HD-12, HD-13 on #1090; HD-4, HD-5 on #1098; HD-9, HD-10 on #1088. For C1: #1110 and #1126 both change the pending nonce check in sweep.ts; the audits register needs a pointer to docs/audits/payment-recovery-qualification-20261224.md."
     },
     {
       "id": "C5",
