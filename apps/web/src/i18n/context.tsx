@@ -1,10 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { loadLayers, type CatalogLayer, type CatalogLoader, defaultCatalogLoader, SOURCE_CATALOG } from './catalog';
+import { loadLayers, type CatalogLayer, type CatalogLoader, defaultCatalogLoader, SOURCE_CATALOG, type MessageKey } from './catalog';
 import { AUTO, isValidPreference, loadPreference, savePreference, type LocalePreference } from './storage';
-import { detectLocale, directionOf, fallbackChain, SOURCE_LOCALE, type Direction } from './languages';
+import { detectLocale, directionOf, fallbackChain, isReviewed, SOURCE_LOCALE, type Direction } from './languages';
+import { parseMessage, type MessageValues } from './message';
+import { NEUTRAL_KEYS } from './securityKeys';
+import { SOURCE_TRANSLATOR } from './source';
 import { createTranslator, type I18nIssue, type Translator } from './translator';
 
 export type I18nStatus = 'ready' | 'loading' | 'error';
+
+/** HTML attributes tagging an English fallback phrase inside a non-English / RTL page (WCAG 3.1.2 / A1). */
+export type FallbackLangProps =
+  | { readonly lang: 'en'; readonly dir: 'ltr' }
+  | Readonly<Record<string, never>>;
+
+const ENGLISH_FALLBACK_PROPS: FallbackLangProps = Object.freeze({ lang: 'en', dir: 'ltr' } as const);
+const NO_FALLBACK_PROPS: FallbackLangProps = Object.freeze({});
 
 export interface I18nState extends Translator {
   /** What the user chose: 'auto' or a language code. */
@@ -16,6 +27,10 @@ export interface I18nState extends Translator {
   /** False when browser storage refused the choice (it then applies until the page is closed). */
   readonly persisted: boolean;
   readonly setPreference: (value: LocalePreference) => void;
+  /** True when `key` renders in English while the active document language is non-English (for example Arabic RTL). */
+  readonly isEnglishFallback: (key: MessageKey) => boolean;
+  /** Returns `{ lang: 'en', dir: 'ltr' }` when `isEnglishFallback(key)` is true, otherwise `{}`. */
+  readonly fallbackLangProps: (key: MessageKey) => FallbackLangProps;
 }
 
 export interface I18nProviderProps {
@@ -35,6 +50,41 @@ export interface I18nProviderProps {
 const I18nContext = createContext<I18nState | undefined>(undefined);
 
 export { SOURCE_TRANSLATOR } from './source';
+
+function looksLikeUntranslatedEnglish(src: string, sourceSrc: string | undefined): boolean {
+  return (
+    sourceSrc !== undefined &&
+    src === sourceSrc &&
+    /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(src) &&
+    !/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(src)
+  );
+}
+
+/**
+ * Mirrors translator layer resolution to determine whether `key` renders as English inside a non-English document:
+ * security keys in unreviewed locales, missing keys, broken-syntax fallbacks, and verbatim multi-word English drafts.
+ */
+function resolvesToEnglishFallback(
+  key: MessageKey,
+  effective: string,
+  layers: readonly CatalogLayer[],
+  securityLayers: readonly CatalogLayer[],
+): boolean {
+  if (effective === SOURCE_LOCALE || effective === 'en-XA' || effective === 'en-XB') return false;
+  const candidates = NEUTRAL_KEYS.has(key) ? layers : securityLayers;
+  for (const layer of candidates) {
+    const src = layer.messages[key];
+    if (src === undefined) continue;
+    try {
+      parseMessage(src);
+    } catch {
+      continue;
+    }
+    if (layer.locale === SOURCE_LOCALE) return true;
+    return looksLikeUntranslatedEnglish(src, SOURCE_CATALOG.messages[key]);
+  }
+  return false;
+}
 
 function browserLanguages(): readonly string[] {
   try {
@@ -131,10 +181,40 @@ export function I18nProvider(props: I18nProviderProps): ReactNode {
 
   const value = useMemo<I18nState>(() => {
     const tr = createTranslator(effective, loaded.layers, { onIssue: (i) => { onIssueRef.current(i); } });
-    return { ...tr, preference, requestedLocale: requested, dir, status, persisted, setPreference };
+    const sourceLayer = loaded.layers.find((layer) => layer.locale === SOURCE_LOCALE && layer.messages === SOURCE_CATALOG.messages)
+      ?? { locale: SOURCE_LOCALE, messages: SOURCE_CATALOG.messages };
+    const securityLayers = [...loaded.layers.filter((layer) => layer.locale !== SOURCE_LOCALE && isReviewed(layer.locale)), sourceLayer];
+    const isEnglishFallback = (key: MessageKey): boolean =>
+      resolvesToEnglishFallback(key, effective, loaded.layers, securityLayers);
+    const fallbackLangProps = (key: MessageKey): FallbackLangProps =>
+      isEnglishFallback(key) ? ENGLISH_FALLBACK_PROPS : NO_FALLBACK_PROPS;
+    return { ...tr, preference, requestedLocale: requested, dir, status, persisted, setPreference, isEnglishFallback, fallbackLangProps };
   }, [effective, loaded.layers, preference, requested, dir, status, persisted, setPreference]);
 
   return <I18nContext.Provider value={value}>{props.children}</I18nContext.Provider>;
+}
+
+export interface FallbackSpanProps {
+  readonly id: MessageKey;
+  readonly values?: MessageValues | undefined;
+  readonly className?: string | undefined;
+}
+
+/**
+ * Renders a localized message, wrapping English fallbacks inside a non-English / RTL document in
+ * `<span lang="en" dir="ltr">` so screen readers switch pronunciation and preserve LTR punctuation (WCAG 3.1.2 / A1).
+ */
+export function FallbackSpan({ id, values, className }: FallbackSpanProps): ReactNode {
+  const i18n = useI18nOptional();
+  if (i18n === undefined) {
+    const fallback = SOURCE_TRANSLATOR.t(id, values);
+    return className === undefined ? fallback : <span className={className}>{fallback}</span>;
+  }
+  const text = i18n.t(id, values);
+  if (i18n.isEnglishFallback(id)) {
+    return <span lang="en" dir="ltr" className={className}>{text}</span>;
+  }
+  return className === undefined ? text : <span className={className}>{text}</span>;
 }
 
 export function useI18n(): I18nState {
