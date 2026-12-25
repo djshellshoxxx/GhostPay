@@ -174,6 +174,13 @@ describe('GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri)', () 
       expect(parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?amount=1&lightning=lnbc1${q60}`).amountSats).toBe(100_000_000n);
     });
 
+    it('accepts a signet lntbs invoice as network test and rejects it with a mainnet address', () => {
+      const ln = `lntbs1${q60}`;
+      expect(parseBitcoinUri(`bitcoin:?lightning=${ln}`)).toMatchObject({ network: 'test', lightning: ln });
+      expect(parseBitcoinUri(`bitcoin:${F.BTC_TESTNET}?lightning=${ln}`)).toMatchObject({ network: 'test', lightning: ln });
+      expectCode(() => parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?lightning=${ln}`), 'NETWORK_MISMATCH');
+    });
+
     it('rejects null options/params and snapshots buildBitcoinUri fields once', () => {
       expectCode(() => parseBitcoinUri(`bitcoin:${F.BTC_BECH32}`, null as never), 'INVALID_INPUT');
       expectCode(() => buildBitcoinUri(null as never), 'INVALID_INPUT');

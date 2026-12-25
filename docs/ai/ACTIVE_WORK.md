@@ -64,6 +64,13 @@ Worker: Antigravity. Branch: `fix/settings-exchange-onion-withhold`. Base: `orig
 Owned paths: `apps/web/src/lib/settingsExchange.ts`, `apps/web/src/lib/settingsExchange.test.ts`, this claim.
 Acceptance: `exportableChains()` matches `@ghostpay/qr-exchange`'s HTTPS/WSS floor (`https:` or `wss:`), so saved `http://*.onion` (or other non-HTTPS/WSS) RPC endpoints are reported in `withheldFromExport()`, reflected in `exportSectionAvailable()`, and omitted from `buildSettingsExport()` instead of causing the whole RPC section export to fail. Zero overlap with active PRs (`#1082–#1118`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
 
+## W3-URI: payment-uri-parsing (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/payment-uri-parsing`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-URI` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: payment-uri accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter, so EIP-681 and EIP-3770 strings that GhostPay built parse again. BIP-21 requests that carry a signet BOLT11 invoice (lntbs) parse.
+Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/bitcoin.ts`, `packages/payment-uri/src/vectors.test.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts`, `packages/payment-uri/DEVIATIONS.md`, this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test and gives NETWORK_MISMATCH with a mainnet address.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
