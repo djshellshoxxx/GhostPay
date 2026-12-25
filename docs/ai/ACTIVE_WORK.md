@@ -914,6 +914,8 @@ outcomes; no source, stopped-product, dependency, contract or workflow change.
 
 Codex integration coordinator on `fix/recover-receipt-770` at `9f8b0975438752392ff65c0fcac22711e1506aff` also owns the ReceiptPanel download handler, focused regression, security key and four catalogs. Preserve the signed JSON and retry path after a blocked download, combining #1156 and #770.
 
+Codex coordinator on `fix/recover-receipt-770`, base `b227e50dd3a54c483704d19e4449396a4d5f774a`. Restore the remaining #770 assertions in Settings.test and ReceiptPanel.downloadFailed.test for an erased timeout and exact JSON copy and retry.
+
 ## Static help and privacy navigation recovery from #770
 
 Codex integration worker on `fix/recover-receipt-770` at `ff4428cdb0285596e6032068fda64b21e2f05f7a` owns the internal links, payment request file guidance and keyboard coverage in `apps/web/{help.html,privacy.html,e2e/static-help.spec.ts}`.

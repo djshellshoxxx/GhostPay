@@ -28,9 +28,9 @@ describe('ReceiptPanel download failure handling (#770/#789)', () => {
   it('shows a recovery notice when downloadText throws and keeps signed JSON copyable', async () => {
     const seller = generateSession();
     const user = userEvent.setup();
-    vi.spyOn(common, 'downloadText').mockImplementationOnce(() => {
+    const download = vi.spyOn(common, 'downloadText').mockImplementationOnce(() => {
       throw new Error('download blocked');
-    });
+    }).mockImplementation(() => undefined);
 
     render(<ReceiptPanel match={verifiedMatch(`0x${'c'.repeat(64)}`)} sellerSignerPublicKey={seller.signerPublicKey} />);
     await user.type(screen.getByLabelText('Invoice digest (entered manually)'), `0x${'d'.repeat(64)}`);
@@ -43,6 +43,14 @@ describe('ReceiptPanel download failure handling (#770/#789)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('The receipt download could not start. Try again or copy the signed receipt JSON.');
     expect(screen.getByLabelText<HTMLTextAreaElement>('Signed receipt JSON').value).toBe(beforeJson);
-    expect(screen.getByRole('button', { name: /^Copy receipt JSON\b/ })).toBeTruthy();
+    expect(screen.queryByText(/download blocked/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Copy receipt JSON\b/ }));
+    expect(await navigator.clipboard.readText()).toBe(beforeJson);
+    await user.click(screen.getByRole('button', { name: 'Download JSON' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(download.mock.calls).toEqual([
+      ['ghostpay-receipt.json', beforeJson, 'application/json'],
+      ['ghostpay-receipt.json', beforeJson, 'application/json'],
+    ]);
   });
 });

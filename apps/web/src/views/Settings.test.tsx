@@ -52,6 +52,39 @@ describe('Settings', () => {
     expect(document.body.textContent).not.toMatch(/Keys stay in memory until you wipe them or close the tab/);
   });
 
+  it('keeps an erased timeout blank, identifies the error on save, and accepts a corrected value', async () => {
+    const user = await open();
+    const timeout = screen.getByLabelText<HTMLInputElement>(/Idle lock after minutes/);
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    const originalHint = timeout.getAttribute('aria-describedby');
+    await user.clear(timeout);
+    expect(timeout.value).toBe('');
+    await user.click(save);
+    const reason = await screen.findByRole('alert');
+    expect(reason.textContent).toContain('Lock timeout must be 1 to 240 minutes.');
+    expect(document.activeElement).toBe(timeout);
+    expect(timeout.getAttribute('aria-invalid')).toBe('true');
+    const descriptions = timeout.getAttribute('aria-describedby')?.split(' ');
+    expect(descriptions).toContain(originalHint);
+    expect(descriptions).toContain(reason.id);
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
+
+    await user.type(timeout, '27');
+    expect(timeout.hasAttribute('aria-invalid')).toBe(false);
+    await user.click(save);
+    const confirm = screen.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    expect(within(confirm).getByText('The idle lock changes from 15 to 27 minutes, so the app stays unlocked longer.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+
+    await user.click(within(confirm).getByRole('button', { name: 'Save the weaker settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(stored()['lockTimeoutMin']).toBe(27);
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+  });
+
   it('validates and saves RPC URL, relayer, delay, lock timeout, theme, pins; applies the theme', async () => {
     const user = await open();
     const pin = `02${'ab'.repeat(32)}`;
