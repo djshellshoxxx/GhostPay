@@ -742,7 +742,7 @@
       "title": "Solana scan: start at an older slot, keep results of an interrupted scan, continue with older slots",
       "branch": "claude-web-03/solana-scan-window",
       "paths": [
-        "packages/solana-stealth/src/{scan,rpc}.ts and tests [stacked on #1121 and #1124, same worker]",
+        "packages/solana-stealth/src/{adapter,errors,rpc,scan}.ts and tests [stacked on #1121 and #1124, same worker]",
         "packages/solana-stealth/README.md [stacked on #1121 and #1124, same worker]",
         "apps/web/src/features/solana/{scan,rpc}.ts, SolanaView.tsx and tests [stacked on #1121 and #1124, same worker]",
         "apps/web/locales/{en,es,ja,ar}.json (sol.* keys only) [stacked on #1121 and #1124, same worker]",
