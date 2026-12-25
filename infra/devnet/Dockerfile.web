@@ -8,4 +8,4 @@ COPY apps/web ./apps/web
 RUN npm ci --ignore-scripts && npm run build:libs && npm run build -w apps/web
 WORKDIR /repo/apps/web
 EXPOSE 4173
-CMD ["sh", "-c", "mkdir -p dist/deployments && cp /shared/deployments/*.json dist/deployments/ 2>/dev/null; exec npx vite preview --host 0.0.0.0 --port 4173"]
+CMD ["sh", "-c", "mkdir -p dist/deployments && cp /shared/deployments/*.json dist/deployments/ 2>/dev/null; exec npx --no -- vite preview --host 0.0.0.0 --port 4173"]

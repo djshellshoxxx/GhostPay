@@ -47,7 +47,7 @@ export default defineConfig({
   },
   webServer: {
     // Same gates as `npm run build` (typecheck, vite build, post-build bundle scan), into a separate output directory.
-    command: `npx tsc -p tsconfig.json --noEmit && npx vite build --outDir "${dist}" --emptyOutDir && node e2e/devnet/scan-dist.mjs "${dist}" && npx vite preview --outDir "${dist}" --port ${String(port)} --strictPort --host localhost`,
+    command: `npx --no -- tsc -p tsconfig.json --noEmit && npx --no -- vite build --outDir "${dist}" --emptyOutDir && node e2e/devnet/scan-dist.mjs "${dist}" && npx --no -- vite preview --outDir "${dist}" --port ${String(port)} --strictPort --host localhost`,
     url: `http://localhost:${String(port)}/`,
     reuseExistingServer: false,
     timeout: 240_000,
