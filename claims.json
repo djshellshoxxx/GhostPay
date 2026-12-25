@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T03:52:26Z",
+  "updated_at": "2026-12-25T03:57:10Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -434,8 +434,8 @@
     {
       "id": "W3-PAY-REREAD",
       "worker": "pay-reread-status",
-      "status": "blocked",
-      "blocked_on": "PR #1090 (holds apps/web/src/views/Pay.tsx)",
+      "status": "active",
+      "blocked_on": "",
       "branch": "claude-web-03/pay-reread-status",
       "scope": "Pasting an already refused invoice link again keeps its error instead of an endless 'Reading invoice' status; the passphrase form is not shown beside that status or a later rejection. The #1090 owner may take it instead.",
       "paths": [
@@ -444,28 +444,30 @@
       ],
       "shared_interfaces": "none",
       "dependencies": "#1090",
-      "integration": "draft PR to main after #1090",
+      "integration": "Draft PR stacked on #1090; merge after it. Implementation started 2026-12-25.",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T12:07:52Z",
-      "claimed_at": "2026-12-24T12:07:52Z"
+      "heartbeat_at": "2026-12-25T03:57:10Z",
+      "claimed_at": "2026-12-24T12:07:52Z",
+      "base_sha": "ff60c40e13281b9a574a47c39ad112f402d2594e (head of #1090)"
     },
     {
       "id": "W3-SCAN-WITHHELD",
       "worker": "scan-withheld-rows",
-      "status": "blocked",
-      "blocked_on": "PR #1084 (holds apps/web/src/views/Scan.tsx and Scan.privateCheckpoint.test.tsx)",
+      "status": "active",
+      "blocked_on": "",
       "branch": "claude-web-03/scan-withheld-rows",
       "scope": "With the private scan journal, payments already listed stay visible as read-only rows during a re-check and after a failed one, instead of 'No payments found yet.' Payment actions stay withheld. The #1084 owner may take it instead.",
       "paths": [
-        "apps/web/src/views/Scan.tsx (withheld rows in begin, commit, reorg and Matches)",
+        "apps/web/src/views/Scan.tsx (withheld rows in begin, commit, reorg and Matches; not lines ~219-251 of S-SCAN-ROUTE, not the check-by-hash mount point of SWB-TOR-WEB)",
         "apps/web/src/views/Scan.privateCheckpoint.test.tsx (additive)"
       ],
       "shared_interfaces": "none",
       "dependencies": "#1084",
-      "integration": "draft PR to main after #1084",
+      "integration": "Draft PR stacked on #1084; merge after it. Implementation started 2026-12-25.",
       "coordinator": "ghostpay-swarm-03",
-      "heartbeat_at": "2026-12-24T12:07:52Z",
-      "claimed_at": "2026-12-24T12:07:52Z"
+      "heartbeat_at": "2026-12-25T03:57:10Z",
+      "claimed_at": "2026-12-24T12:07:52Z",
+      "base_sha": "3b003816136c969ce1806e59859a600dfb184984 (head of #1084)"
     },
     {
       "id": "C1",
