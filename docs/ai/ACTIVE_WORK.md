@@ -1,3 +1,9 @@
+## Direct-connection hold: follow-up to #1081 (2026-12-24)
+
+Worker: Claude Code. Branch `claude/direct-path-followup`. Base: `origin/main` `7c72d5dab`.
+Owned paths: `apps/web/src/lib/scanPrivacy.ts` (the two private-path predicates), `apps/web/src/views/Pay.tsx` (direct-connection hold and second RPC read-back), `apps/web/src/views/Sweep.tsx` (second RPC predicate only), `apps/web/src/views/Pay.privacy.test.tsx`, `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one bullet in `docs/pages/tor-rpc-compatibility.md`, this claim. Draft #1088 edits other lines of `Sweep.tsx`.
+Acceptance: (1) the second RPC is skipped exactly as before #1081 (required private path with a local proxy, or unreadable settings), and the hold warning names every RPC the click contacts; (2) checkout reruns the chain check by itself when the hold ends without a click; (3) a click ends when another tab changes the route, even if it changes back, and behind a required private path a client already built sends nothing once its RPC addresses or scan privacy settings change. No new dependency or egress.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
