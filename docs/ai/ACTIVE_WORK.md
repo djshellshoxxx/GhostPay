@@ -80,6 +80,12 @@ Acceptance: the new test fails on the old code; the output directory itself stay
 Worker: Claude Code. Branch `nodata/fervent-bardeen-c92xvk`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
 Owned paths: `packages/chain-adapters/{config,src/config,src/quote.ts,TODO-VERIFY.md}`, `scripts/check-chain-matrix.mjs`, `scripts/lib/chain-matrix.mjs` and their tests, new `scripts/testnet/{evidence,collect-evidence,rehearse-fork}{,.test}.mjs`, `docs/chains`, `docs/operators/chain-*.md`. Also one section in `docs/user/receive-and-scan.md` and the chain, quote and adapter text in `docs/developer/api/chain-adapters.md`. Test-only edits that follow the new finality depths: `apps/web/src/{lib,test,views}`, `apps/web/e2e`, `packages/cli/{src,test}`.
 Acceptance: a matrix cell is verified only by two agreeing operators at a recorded block and, for finality, the network's own documentation; every open cell states why; deploy, manifest, verify, pay, scan and sweep pass on local forks with throwaway keys; one-page Base Sepolia run sheet. Nothing is broadcast, signed with a real key or enabled.
+## W3-ADDR: address-exact-checksum (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/address-exact-checksum`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-ADDR` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter.
+Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `packages/address-safety/README.md`, `docs/remote/specs/address-safety.md`, the test "validates the destination" in `apps/web/src/lib/sweep.test.ts` (released by C4 on 2026-12-25), this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
