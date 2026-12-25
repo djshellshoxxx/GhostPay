@@ -15,6 +15,9 @@ export const KEYPAIR_DOMAIN = 'GhostPay.stealth-keypair.v1' as const;
 export const MASTER_DOMAIN = 'GhostPay.stealth-master.v1' as const;
 export const KEYSTORE_DOMAIN = 'GhostPay.keystore.v1' as const;
 export const BACKUP_INVENTORY_DOMAIN = 'GhostPay.backup-inventory.v1' as const;
+// Detection only: this utility never opens a payment attempts journal. The value is copied from the app's fixed v1
+// journal domain (apps/web/src/lib/attemptJournalPortable.ts); a parity test in test.mjs keeps the two identical.
+const PAYMENT_JOURNAL_DOMAIN = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.';
 
 export const DERIVATION = 'eip5564-scheme1-adr0001' as const;
 export const ARCHIVE_MAGIC = 'GPA1' as const;
@@ -479,6 +482,7 @@ export type DetectedFormatKind =
   | 'rawPrivateKey'
   | 'tagArchive'
   | 'backupInventory'
+  | 'paymentJournal'
   | 'unsupported'
   | 'unknown';
 
@@ -2040,6 +2044,16 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
     }
     if (asciiOnly) {
       const text = new TextDecoder('ascii').decode(view);
+      // The payment attempts journal is a different GhostPay file that this utility cannot open. Recognize only its
+      // exact fixed v1 domain, and never after a BOM: the offline journal reader refuses a BOM-prefixed file too.
+      if (!hasBom && text.startsWith(PAYMENT_JOURNAL_DOMAIN)) {
+        return {
+          format: 'paymentJournal',
+          label: 'Encrypted Payment Attempts Journal (not a recovery backup)',
+          encrypted: true,
+          supported: false,
+        };
+      }
       if (!hasBom && text.startsWith(`${RAW_LINES[0]}\n`)) {
         return {
           format: 'rawPrivateKey',

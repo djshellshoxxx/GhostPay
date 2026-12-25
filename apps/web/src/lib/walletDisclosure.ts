@@ -64,10 +64,16 @@ export function walletRequestParams(request: PreparedWalletRequest): unknown[] |
 
 /**
  * A gate must answer with a usable approval. Anything else (a gate resolving `undefined`, a missing or non-callable
- * `assertCurrent`) is treated as a cancelled review, never as permission.
+ * `assertCurrent`, or an object whose property read throws) is treated as a cancelled review, never as permission.
  */
 export function requireApproval(value: unknown): WalletDisclosureApproval {
-  const assertCurrent = typeof value === 'object' && value !== null ? (value as { assertCurrent?: unknown }).assertCurrent : undefined;
+  let assertCurrent: unknown;
+  try {
+    assertCurrent = typeof value === 'object' && value !== null ? (value as { assertCurrent?: unknown }).assertCurrent : undefined;
+  } catch {
+    // A throwing accessor or a revoked Proxy is a hostile gate answer: refuse with the app's own typed error, never the page object's.
+    throw cancelled();
+  }
   if (typeof assertCurrent !== 'function') throw cancelled();
   return Object.freeze({ assertCurrent: () => { (assertCurrent as () => void).call(value); } });
 }

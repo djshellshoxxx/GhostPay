@@ -16,8 +16,11 @@ export interface ToFetchOptions {
  * @remarks A non-2xx upstream status is returned as a `Response` with that status and an empty body so
  * the caller's own HTTP error handling runs. Every other failure is thrown unchanged, so a failed
  * non-direct profile can never turn into a silent `direct` request (NP-T-5).
- * Already-cancelled calls never dispatch. Cancellation after dispatch refuses the result but cannot recall
- * bytes already sent: RpcTransport has no cancellation interface, and its own timeout still bounds the work.
+ * Already-cancelled calls never dispatch. The caller's signal (`init.signal`, else the Request's) is passed on as
+ * `init.signal` of `transport.send`, so a transport that honours it stops the in-flight request when the caller
+ * cancels; without a signal nothing is passed. Cancellation after dispatch refuses the result at once (an
+ * `AbortError`, whatever the transport throws) but cannot recall bytes already sent, and a transport that ignores
+ * the signal is still bounded by its own timeout.
  * @param transport Transport (usually `profile.transport(purpose)`).
  * @param o Options.
  */
@@ -41,7 +44,8 @@ export function transportToFetch(transport: RpcTransport, o: ToFetchOptions = {}
       signal?.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      const text = await Promise.race([transport.send(url, init.body, { timeoutMs, maxBytes }), cancelled]);
+      const limits = { timeoutMs, maxBytes, ...(signal === undefined || signal === null ? {} : { signal }) };
+      const text = await Promise.race([transport.send(url, init.body, limits), cancelled]);
       if (isAborted()) throw aborted;
       return new Response(text, { status: 200, headers: { 'content-type': 'application/json' } });
     } catch (e) {

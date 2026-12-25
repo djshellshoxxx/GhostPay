@@ -5,6 +5,7 @@ import { UserFacingError } from './errors';
 import type { SweepLock } from './sweep';
 import {
   encodeSweepJournal,
+  inspectSweepJournalText,
   isUnresolvedSweepLock,
   MAX_OTHER_HASHES,
   MAX_SWEEP_ATTEMPTS,
@@ -515,7 +516,13 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // Re-read inside the lock. Preserve any readable pending address, including those written by another
           // tab since the user opened recovery. An over-cap pending set aborts before any copy is changed.
           const { result: records, snapshot } = await updateSweepSnapshot((saved) => {
-            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous);
+            // Same guard as lockedUpdate: with the authority gone, a corrupt mirror and no legacy copy must never turn an
+            // unresolved lock this tab still holds into a free slot. Discard then removes only the corrupt copies. The
+            // authority is only trusted as a valid parsed journal; a missing row, a non-string value (a number, a stored
+            // null), the tombstone and any text the strict decoder refuses are all the same unknown, never "no locks".
+            const authorityValid = typeof saved === 'string' && inspectSweepJournalText(saved).status === 'valid';
+            const held = authorityValid ? null : encodeSweepJournal([...memory.values()].filter(isUnresolvedSweepLock));
+            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, held);
             const snapshot = encodeSweepJournal(retained);
             return { result: parseSweepJournal(snapshot), snapshot };
           });

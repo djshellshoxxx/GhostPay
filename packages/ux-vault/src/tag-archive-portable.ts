@@ -88,9 +88,18 @@ const MAX_P = 2;
 
 const BAD: MessageDescriptor = { key: 'error.tagArchive.invalidFile' };
 
-/** Public GPA1 preflight only. Bound the length and parameters without copying ciphertext or deriving a key. */
+const NEWER: MessageDescriptor = { key: 'error.tagArchive.thisArchiveWasMadeByANewerGhostPayAndCannot' };
+
+/** A later archive version is written under a later magic. `GPA0` and any other magic are not a version of this format. */
+const NEWER_MAGIC = /^GPA[2-9]$/;
+
+/**
+ * Public GPA1 preflight. Bound the length and parameters without copying ciphertext or deriving a key. A later magic
+ * (GPA2 to GPA9) is reported as a newer version before anything else is read: a later layout may change every other byte.
+ */
 export function inspectTagArchiveHeader(bytes: Uint8Array, UserFacingError: PortableErrorConstructor = PortableVaultError) {
   if (!(bytes instanceof Uint8Array)) throw new UserFacingError(BAD);
+  if (bytes.byteLength >= 4 && NEWER_MAGIC.test(new TextDecoder().decode(bytes.subarray(0, 4)))) throw new UserFacingError(NEWER);
   if (bytes.byteLength > MAX_ARCHIVE_BYTES || bytes.byteLength < HEADER + IV_LEN + 16) throw new UserFacingError(BAD);
   if (new TextDecoder().decode(bytes.subarray(0, 4)) !== ARCHIVE_MAGIC || bytes[4] !== KDF_SCRYPT) throw new UserFacingError(BAD);
   const log2N = bytes[5] as number; const r = bytes[6] as number; const p = bytes[7] as number;
@@ -253,8 +262,14 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
     throw new UserFacingError(AUTH);
   }
   try {
-    const doc = rec(parseStrictJson(new TextDecoder('utf-8', { fatal: true }).decode(plain)), ['version', 'createdAt', 'keyVersion', 'records', 'history']);
-    if (doc['version'] !== 1) throw new UserFacingError({ key: 'error.tagArchive.thisArchiveWasMadeByANewerGhostPayAndCannot' });
+    const parsed = parseStrictJson(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new UserFacingError(BAD);
+    // The authenticated version comes first: a later version may change the field set, which is not a damaged file.
+    const version = (parsed as Record<string, unknown>)['version'];
+    if (typeof version !== 'number' || !Number.isSafeInteger(version)) throw new UserFacingError(BAD);
+    if (version > 1) throw new UserFacingError(NEWER);
+    if (version !== 1) throw new UserFacingError(BAD);
+    const doc = rec(parsed, ['version', 'createdAt', 'keyVersion', 'records', 'history']);
     const list = doc['records'];
     if (!Array.isArray(list) || list.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError(BAD);
     const records: TagSnapshotEntry[] = list.map((raw: unknown) => {

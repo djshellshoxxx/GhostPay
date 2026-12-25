@@ -930,7 +930,10 @@ function init(): void {
           'err',
           detected.format === 'unsupported'
             ? 'unsupportedVersion: this format version is not supported by this reader'
-            : 'invalidFile: unrecognized or invalid GhostPay backup file',
+            : detected.format === 'paymentJournal'
+              ? 'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '
+                + 'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.'
+              : 'invalidFile: unrecognized or invalid GhostPay backup file',
         );
         return;
       }
