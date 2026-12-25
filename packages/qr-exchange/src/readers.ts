@@ -295,17 +295,22 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
       const scale = Math.min(1, maxDim / Math.max(width, height));
       const slice = source.slice.bind(source);
       readPng = async () => {
-        const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
-        throwIfAborted(signal);
-        if (bytes.length !== size) return undefined;
-        const { screenshotPngFrame } = await import('./pngFrame.js');
-        const frame = await screenshotPngFrame(bytes, width, height,
-          Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
-        throwIfAborted(signal);
-        if (!frame) return undefined;
-        const decoder = options.decoder ?? await loadJsQrDecoder();
-        throwIfAborted(signal);
-        return boundedText(decoder.decode(frame));
+        try {
+          const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
+          throwIfAborted(signal);
+          if (bytes.length !== size) return undefined;
+          const { screenshotPngFrame } = await import('./pngFrame.js');
+          const frame = await screenshotPngFrame(bytes, width, height,
+            Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
+          throwIfAborted(signal);
+          if (!frame) return undefined;
+          const decoder = options.decoder ?? await loadJsQrDecoder();
+          throwIfAborted(signal);
+          return boundedText(decoder.decode(frame));
+        } catch (err) {
+          if (err instanceof QrExchangeError) throw err;
+          return undefined;
+        }
       };
     }
   }
