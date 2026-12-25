@@ -79,7 +79,7 @@ describe('configured reference-feed protection', () => {
 
   it('revalidates reference freshness, configured decimals and read errors', async () => {
     const stale: AggregatorReader = source();
-    stale.latestRoundData = () => Promise.resolve(round({ updatedAt: NOW - 301n }));
+    stale.latestRoundData = () => Promise.resolve(round({ startedAt: NOW - 301n, updatedAt: NOW - 301n }));
     await expect(readPrice(source(), PRICE, { ...options, reference: reference(stale) })).rejects.toThrow(/stale/);
     await expect(readPrice(source(), PRICE, { ...options, reference: reference(source(100_000_000n, 18)) })).rejects.toThrow(/configured decimals/);
     const broken: AggregatorReader = source();

@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Address, Hex } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './scanClient';
 import type { ReconciliationVaultStore } from './reconciliationVault';
@@ -351,7 +351,7 @@ describe('encrypted private seller scan journal', () => {
     let markStarted!: () => void;
     const decryptStarted = new Promise<void>((resolve) => { markStarted = resolve; });
     const origDecrypt = crypto.subtle.decrypt.bind(crypto.subtle);
-    const spy = vi.spyOn(crypto.subtle, 'decrypt').mockImplementationOnce(async (...args) => {
+    const spy = vi.spyOn(crypto.subtle, 'decrypt').mockImplementationOnce(async (...args: Parameters<SubtleCrypto['decrypt']>) => {
       markStarted();
       await new Promise<void>((resolve) => { releaseDecrypt = resolve; });
       return origDecrypt(...args);
