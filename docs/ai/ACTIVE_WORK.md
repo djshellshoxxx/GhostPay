@@ -1,3 +1,15 @@
+## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
+
+Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
+Owned paths: `scripts/beta/browser-devnet.sh`, `apps/web/e2e/devnet/prepare-devnet-manifest.mjs`, `packages/contracts/script/devnet/DeployDevnet.s.sol`.
+Acceptance: the real-chain browser journey passes again; the app's canonical-announcer rule is unchanged.
+
+## Browser and unit tests: card buttons carry a position suffix (2026-12-24)
+
+Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
+Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
+Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
@@ -6630,6 +6642,7 @@ Ownership check (2026-12-09T06:00Z): 208 open PRs and their file lists read. #90
 Owned paths: new `packages/amount-blur/src/*.{differential.anvil,fuzz,stress,regression,partial}.test.ts`, new `packages/amount-blur/src/*.testutil.ts`, narrowly repaired `packages/amount-blur/src/{split,group,fees,grid,schedule}.ts` (only for a confirmed defect with a failing regression first), `packages/amount-blur/{README,DEVIATIONS}.md`, `docs/handoffs/GP-AMTSHAPE-FINAL/**`, this claim.
 Not touched: `packages/chain-adapters/**`, `packages/contracts/**` (compiled artifacts read only), `split.feeBoundary.test.ts`, CI workflows, apps, C05/C06/C07/FHE/ZK/Hops/recovery paths, stopped products. Fee policy unchanged. Package stays dormant, default-off, testnet-only.
 Acceptance: differential anvil harness against the compiled `GhostPayRouter` and an independent oracle (closes DEVIATIONS 9 and README Unverified bullet 3); seeded fuzz and stress campaigns with recorded counts; failing regression before every repair; independent review; package typecheck/lint/build/test with unchanged coverage thresholds; ledger in `docs/handoffs/GP-AMTSHAPE-FINAL/`. Merge only through the integration coordinator.
+Status (2026-12-24): merged by the owner in `834d7b18` (2026-12-11); claim released. Follow-ups are recorded in `docs/handoffs/GP-AMTSHAPE-FINAL/README.md`.
 
 ## GP-SYSTEM-INVARIANTS-A — System invariants preparation, deterministic harness, qualification and Fable handoff (2026-12-09 UTC)
 
