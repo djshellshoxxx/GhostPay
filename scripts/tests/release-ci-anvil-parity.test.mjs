@@ -1,5 +1,5 @@
 // node --test scripts/tests/release-ci-anvil-parity.test.mjs
-// Ensures release.yml and ci.yml enforce REQUIRE_ANVIL=1 on the exact same workspace set (#209).
+// Ensures release.yml and ci.yml enforce REQUIRE_ANVIL=1 at least as broadly at release as in CI (#209).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -20,24 +20,17 @@ function extractCiStrictWorkspaces(text) {
   return [...out].sort();
 }
 
-function extractReleaseStrictWorkspaces(text) {
-  const arrMatch = text.match(/^\s*strict=\(([^)]+)\)$/m);
-  assert.ok(arrMatch, 'release.yml strict=(...) workspace list not found');
-  return arrMatch[1].trim().split(/\s+/).sort();
-}
-
-test('release.yml does not apply global REQUIRE_ANVIL=1 to all workspaces', () => {
-  assert.doesNotMatch(release, /^\s*-\s*run:\s*npm test\s*\n\s*env:\s*\n\s*REQUIRE_ANVIL:\s*"?1"?/m);
+test('release requires Anvil for every workspace including all strict CI jobs', () => {
+  const scripts = JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8')).scripts;
+  assert.equal(scripts.test, 'npm run test --workspaces --if-present');
+  const strict = extractCiStrictWorkspaces(ci);
+  assert.deepEqual(strict, ['apps/relayer', 'apps/web', 'packages/chain-adapters', 'packages/light-indexer', 'packages/policy-scheme']);
+  // No query or filter can silently drop a workspace that opts into REQUIRE_ANVIL.
+  assert.match(release, /^          SOLC_BIN="\$solc_bin" REQUIRE_ANVIL=1 npm test$/m);
 });
 
-test('release.yml enforces REQUIRE_ANVIL=1 and SOLC_BIN on the exact same workspaces as ci.yml', () => {
-  const ciList = extractCiStrictWorkspaces(ci);
-  const releaseList = extractReleaseStrictWorkspaces(release);
-  assert.deepEqual(releaseList, ciList);
+test('release checks both tool paths before running the workspace suite', () => {
+  assert.ok(release.includes('echo "ANVIL_BIN=$(command -v anvil)" >> "$GITHUB_ENV"'));
   assert.ok(release.includes('solc_bin="$HOME/.svm/0.8.28/solc-0.8.28"'));
-  assert.ok(release.includes('ANVIL_BIN="$anvil_bin" SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npm test "${strict_args[@]}" --if-present'));
-  // Ensure the case exclusion list in release.yml matches strict=(...) exactly.
-  const caseMatch = release.match(/^\s*([a-z0-9/_-]+(?:\|[a-z0-9/_-]+)*)\)\s*;;/m);
-  assert.ok(caseMatch, 'release.yml exclusion case list not found');
-  assert.deepEqual(caseMatch[1].split('|').sort(), releaseList);
+  assert.match(release, /test -x "\$ANVIL_BIN"\n +test -x "\$solc_bin"\n +SOLC_BIN=/);
 });

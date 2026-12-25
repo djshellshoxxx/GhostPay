@@ -83,37 +83,14 @@ jobs:
         run: echo "ANVIL_BIN=$(command -v anvil)" >> "$GITHUB_ENV"
       - run: npm run typecheck
       - run: npm run lint
-      - name: Workspace tests (matching ci.yml REQUIRE_ANVIL policy)
+      - name: Require Anvil for all workspace tests
         shell: bash
         run: |
           set -euo pipefail
-          anvil_bin="$(command -v anvil)"
           solc_bin="$HOME/.svm/0.8.28/solc-0.8.28"
-          test -x "$anvil_bin"
+          test -x "$ANVIL_BIN"
           test -x "$solc_bin"
-          strict=(apps/web packages/chain-adapters packages/policy-scheme packages/light-indexer apps/relayer)
-          strict_args=()
-          for workspace in "${strict[@]}"; do
-            strict_args+=(-w "$workspace")
-          done
-          other_args=()
-          while IFS= read -r workspace; do
-            case "$workspace" in
-              apps/web|packages/chain-adapters|packages/policy-scheme|packages/light-indexer|apps/relayer) ;;
-              *) other_args+=(-w "$workspace") ;;
-            esac
-          done < <(node -e '
-            const { execFileSync } = require("node:child_process");
-            const rows = JSON.parse(execFileSync("npm", ["query", ".workspace"], { encoding: "utf8" }));
-            for (const row of rows) {
-              const loc = String(row.location ?? "").replace(/\\/g, "/");
-              if (loc && loc !== ".") console.log(loc);
-            }
-          ')
-          ANVIL_BIN="$anvil_bin" SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npm test "${strict_args[@]}" --if-present
-          if [[ ${#other_args[@]} -gt 0 ]]; then
-            ANVIL_BIN="$anvil_bin" npm test "${other_args[@]}" --if-present
-          fi
+          SOLC_BIN="$solc_bin" REQUIRE_ANVIL=1 npm test
       - name: Release tooling tests (verify-tag, verify-release, manifest channel)
         run: node --test scripts/tests/release-*.test.mjs
       - run: bash scripts/scan-secrets.sh
