@@ -231,3 +231,9 @@ Frigate (Sparrow) / Electrum Silent Payments protocol:
 ### gRPC-Web implementation boundary — 2026-11-16
 
 The new optional `BlindBitGrpcClient` reuses pinned MIT upstream schemas and `@bufbuild/protobuf` 2.17.0. It supports full-data unary calls through an explicitly provided HTTPS gRPC-Web proxy. It does not deploy a proxy, enable a UI mode, claim header/SPV authenticity from same-oracle agreement, or implement `getSpends` from the eligible-transaction subset. Binary frame/protobuf/status/identity validation, resource limits and abort/deadline behavior have local tests. Real proxy/CORS/oracle/regtest, restart/reorg and external wallet acceptance remain separate gates. License notices and reproducible generation instructions are retained under `proto/blindbit/`.
+
+### Sweep and spend destinations are allow-listed — 2026-12-03
+
+Regular destinations (and change) must decode to `pkh`, `sh`, `wpkh`, `wsh` or `tr`. Any other output type fails closed with
+`INVALID_ADDRESS`. Pay-to-Anchor (`tb1pfees9rn5nz`, `bc1pfeessrawgf`) is anyone-can-spend, so paying it would give the whole
+balance to the first miner or bot that sees the transaction. This also covers output types added to the signing library later.

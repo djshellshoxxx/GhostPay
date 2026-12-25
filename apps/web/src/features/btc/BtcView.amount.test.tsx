@@ -40,6 +40,19 @@ describe('BTC receive request amount (BtcView)', () => {
     }
   });
 
+  it('restores the original amountless request only after clearing an invalid amount', async () => {
+    const { user, field } = await loadWallet();
+    const original = shownUris();
+    expect(original.length).toBeGreaterThan(0);
+    for (const uri of original) expect(uri).not.toContain('amount=');
+    await user.type(field, '0.000000005');
+    expect(shownUris()).toEqual([]);
+    expect(screen.queryAllByRole('alert').length).toBeGreaterThan(0);
+    await user.clear(field);
+    expect(shownUris()).toEqual(original);
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+  });
+
   // Each typed text is not a plain decimal BTC amount with at most 8 places within the 21M supply.
   // The view must never silently share a request for a different amount or no amount:
   // it must suppress the payment URI AND display an explicit error notice.
