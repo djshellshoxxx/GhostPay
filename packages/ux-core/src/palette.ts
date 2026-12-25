@@ -188,10 +188,17 @@ export function createRegistry(initial: readonly Command[] = []): Registry {
   return reg;
 }
 
-/**
- * Built-in commands: navigation only. Go-to chords: g h home, g s seller, g c create, g p pay,
- * g n scan, g w sweep, g t settings, g a about.
- */
+function goTo(view: string, title: string, key: string, keywords: readonly string[]): Command {
+  return {
+    id: `go.${view}`,
+    title: `Go to ${title}`,
+    keywords,
+    shortcut: `g ${key}`,
+    action: { type: 'navigate', view },
+  };
+}
+
+/** Built-in commands in registration order. */
 export const COMMANDS: readonly Command[] = Object.freeze([
   {
     id: 'palette.open',
@@ -207,62 +214,14 @@ export const COMMANDS: readonly Command[] = Object.freeze([
     shortcut: '?',
     action: { type: 'open-shortcuts' },
   },
-  {
-    id: 'go.home',
-    title: 'Go to Home',
-    keywords: ['start', 'dashboard'],
-    shortcut: 'g h',
-    action: { type: 'navigate', view: 'home' },
-  },
-  {
-    id: 'go.seller',
-    title: 'Go to Seller keys',
-    keywords: ['receive', 'meta-address', 'keys'],
-    shortcut: 'g s',
-    action: { type: 'navigate', view: 'seller' },
-  },
-  {
-    id: 'go.create',
-    title: 'Go to Create invoice',
-    keywords: ['request', 'bill', 'new'],
-    shortcut: 'g c',
-    action: { type: 'navigate', view: 'create' },
-  },
-  {
-    id: 'go.pay',
-    title: 'Go to Pay',
-    keywords: ['send', 'invoice', 'checkout'],
-    shortcut: 'g p',
-    action: { type: 'navigate', view: 'pay' },
-  },
-  {
-    id: 'go.scan',
-    title: 'Go to Scan',
-    keywords: ['payments', 'received', 'find'],
-    shortcut: 'g n',
-    action: { type: 'navigate', view: 'scan' },
-  },
-  {
-    id: 'go.sweep',
-    title: 'Go to Sweep',
-    keywords: ['withdraw', 'collect', 'move funds'],
-    shortcut: 'g w',
-    action: { type: 'navigate', view: 'sweep' },
-  },
-  {
-    id: 'go.settings',
-    title: 'Go to Settings',
-    keywords: ['rpc', 'relayer', 'theme', 'preferences'],
-    shortcut: 'g t',
-    action: { type: 'navigate', view: 'settings' },
-  },
-  {
-    id: 'go.about',
-    title: 'Go to About',
-    keywords: ['version', 'privacy', 'release'],
-    shortcut: 'g a',
-    action: { type: 'navigate', view: 'about' },
-  },
+  goTo('home', 'Home', 'h', ['start', 'dashboard']),
+  goTo('seller', 'Seller keys', 's', ['receive', 'meta-address', 'keys']),
+  goTo('create', 'Create invoice', 'c', ['request', 'bill', 'new']),
+  goTo('pay', 'Pay', 'p', ['send', 'invoice', 'checkout']),
+  goTo('scan', 'Scan', 'n', ['payments', 'received', 'find']),
+  goTo('sweep', 'Sweep', 'w', ['withdraw', 'collect', 'move funds']),
+  goTo('settings', 'Settings', 't', ['rpc', 'relayer', 'theme', 'preferences']),
+  goTo('about', 'About', 'a', ['version', 'privacy', 'release']),
 ]);
 
 /** The default registry (throws at import time if the built-ins ever conflict; covered by tests). */
@@ -291,7 +250,7 @@ function subsequence(q: string, text: string): { score: number; indices: number[
   for (const ch of q) {
     const at = text.indexOf(ch, ti);
     if (at < 0) return undefined;
-    const wordStart = at === 0 || /[^a-z0-9]/.test(text[at - 1] as string);
+    const wordStart = at === 0 || /[^a-z0-9]/.test(text.charAt(at - 1));
     run = at === ti && indices.length > 0 ? run + 1 : 0;
     score += 1 + run * 2 + (wordStart ? 3 : 0);
     indices.push(at);
@@ -322,20 +281,20 @@ export function rankDetailed(commands: readonly Command[], query: string): Ranke
     .trim();
   if (q.length === 0) return commands.map((command) => ({ command, score: 0, titleMatch: [] }));
   if (q.length > MAX_QUERY) return [];
-  const out: (RankedCommand & { order: number })[] = [];
-  commands.forEach((command, order) => {
-    const t = subsequence(q, fold(command.title));
-    let best: { score: number; titleMatch: number[] } | undefined =
-      t === undefined ? undefined : { score: t.score + 10, titleMatch: t.indices };
-    for (const k of command.keywords) {
-      const m = subsequence(q, fold(k));
-      if (m !== undefined && (best === undefined || m.score > best.score))
-        best = { score: m.score, titleMatch: [] };
+  const out: RankedCommand[] = [];
+  commands.forEach((command) => {
+    const title = subsequence(q, fold(command.title));
+    let best: RankedCommand | undefined =
+      title === undefined ? undefined : { command, score: title.score + 10, titleMatch: title.indices };
+    for (const keyword of command.keywords) {
+      const match = subsequence(q, fold(keyword));
+      if (match !== undefined && (best === undefined || match.score > best.score))
+        best = { command, score: match.score, titleMatch: [] };
     }
-    if (best !== undefined) out.push({ command, score: best.score, titleMatch: best.titleMatch, order });
+    if (best !== undefined) out.push(best);
   });
-  out.sort((a, b) => b.score - a.score || a.order - b.order);
-  return out.map(({ command, score, titleMatch }) => ({ command, score, titleMatch }));
+  // Stable sort preserves registration order for equal scores.
+  return out.sort((a, b) => b.score - a.score);
 }
 
 /** Convenience: `rankDetailed(...).map(r => r.command)`. */
