@@ -54,7 +54,7 @@ export function snapshotFields(
   const rec = v as Record<string, unknown>;
   try {
     for (const k of allowed) {
-      if (k in rec) {
+      if (Object.hasOwn(rec, k)) {
         const val = rec[k];
         if (val !== undefined) {
           Object.defineProperty(out, k, { value: val, enumerable: true, writable: true, configurable: true });
