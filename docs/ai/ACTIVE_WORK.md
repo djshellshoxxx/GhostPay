@@ -1,3 +1,9 @@
+## WebKit native test repair, C5-NET-1 RPC dedup, ENS lazy-load & A1 Arabic fallback (2026-12-25)
+
+Worker: Antigravity Wave-2 Team 7 (`feat/antigravity-webkit-ens-a11y-and-rpc-dedup`). Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/settings.ts`, new `apps/web/src/lib/settings.sameRpc.test.ts`, `packages/chain-adapters/src/registryEns.ts`, new `packages/chain-adapters/src/registryEns.lazy.test.ts`, `apps/web/src/i18n/context.tsx`, new `apps/web/src/i18n/context.fallbackLang.test.tsx`, `apps/web/e2e/{no-real-dns.ts,helpers.ts,app.spec.ts,c06-wallet-authorization.spec.ts,ux-home-layout.spec.ts}`, and this additive `docs/ai/ACTIVE_WORK.md` entry. Untouched: `Scan.tsx`, `AppShell.tsx`, `flows.spec.ts`, `playwright.native.config.ts`, locales, `package.json`, and lockfiles.
+Acceptance: canonical `sameRpcUrl`/`areIndependentRpcUrls` in `settings.ts` (C5-NET-1); lazy dynamic `import('viem/ens')` in `registryEns.ts` removing `@adraffy/ens-normalize` (~27 KB gzip) from the lean web entry chunk without weakening ENS validation; WebKit-safe `no-real-dns.ts` Chromium-only flag gating, exact WebKit native-`<select>` CSP filter in `helpers.ts`/`app.spec.ts`/`c06-wallet-authorization.spec.ts` (zero weakening on Chromium/Firefox), and transition-flake-free color assertion in `ux-home-layout.spec.ts`; `isEnglishFallback`/`fallbackLangProps`/`FallbackSpan` in `i18n/context.tsx` marking English fallbacks on non-English/RTL pages with `lang="en" dir="ltr"` without breaking `t(): string`. Passing TDD tests, typecheck, targeted ESLint, lean build + `scan-bundle.mjs`, secret scan, and `git diff --check`.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
