@@ -408,11 +408,12 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
   );
   const activeScope = parsedScope?.ok ? parsedScope.scope : undefined;
   const activeScopeKey = activeScope?.key;
+  const activeScopeRef = useRef(activeScope);
+  activeScopeRef.current = activeScope;
 
-  // Reset app-lock override only when scope changes or caller explicitly transitions locked: true -> false.
-  const scopeChanged = prevScopeKeyRef.current !== activeScopeKey;
+  // Reset app-lock override only when caller explicitly transitions locked: true -> false.
   const unlockedByProp = prevLockedPropRef.current === true && props.locked !== true;
-  const effectiveSignalLocked = lockedBySignal && !scopeChanged && !unlockedByProp;
+  const effectiveSignalLocked = lockedBySignal && !unlockedByProp;
   const isLocked = props.locked === true || effectiveSignalLocked || activeScope === undefined;
 
   // Subscribe to global appLock signal so vault lock immediately discards rows and clears local search state.
@@ -444,11 +445,15 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     prevLockedPropRef.current = props.locked;
 
     if (scopeDidChange || propDidUnlock) {
+      setSearch('');
       setExpandedExactIds(new Set());
-      if (lockedBySignal && props.locked !== true) setLockedBySignal(false);
+    }
+    if (propDidUnlock && lockedBySignal) {
+      setLockedBySignal(false);
     }
 
-    if (isLocked || activeScope === undefined) {
+    const currentScope = activeScopeRef.current;
+    if (isLocked || currentScope === undefined) {
       if (!stateRef.current.locked) {
         const lockedNext = lockActivityState(stateRef.current);
         if (lockedNext.accepted) {
@@ -456,6 +461,7 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
           setAdapterState(lockedNext.state);
         }
       }
+      setSearch('');
       setLoading(false);
       setLoadFailed(false);
       return;
@@ -463,8 +469,8 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
 
     if (props.loadSnapshot !== undefined) {
       let working = stateRef.current;
-      if (working.locked || working.scope?.key !== activeScope.key) {
-        const switched = switchActivityScope(working, activeScope);
+      if (working.locked || working.scope?.key !== currentScope.key) {
+        const switched = switchActivityScope(working, currentScope);
         if (!switched.accepted) return;
         working = switched.state;
       }
@@ -512,7 +518,7 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
 
     // Synchronous input mode
     const loaded = loadActivityIntoState(stateRef.current, {
-      scope: activeScope,
+      scope: currentScope,
       incomingRecords: props.incomingRecords,
       outgoingAttempts: props.outgoingAttempts,
       attemptResolutions: props.attemptResolutions,
@@ -526,7 +532,6 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     setLoading(false);
     setLoadFailed(false);
   }, [
-    activeScope,
     activeScopeKey,
     isLocked,
     lockedBySignal,
@@ -550,7 +555,7 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     const interactive: ActivityAdapterQuery = {
       direction,
       status,
-      search,
+      ...(props.queryOverride?.text !== undefined && props.queryOverride.search === undefined ? {} : { search }),
       sort,
       limit: effectiveLimit,
     };

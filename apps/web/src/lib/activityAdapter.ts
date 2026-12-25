@@ -173,8 +173,7 @@ function ownProp(obj: Record<string, unknown>, key: string): unknown {
 export function parseAdapterScope(input: unknown): ScopeResult {
   let sellerKeyId: unknown;
   let account: unknown;
-  let chainId: unknown;
-  let chainIds: unknown;
+  let combinedChains: unknown;
   try {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
       return { ok: false, reason: 'not-an-object' };
@@ -182,25 +181,23 @@ export function parseAdapterScope(input: unknown): ScopeResult {
     const record = input as Record<string, unknown>;
     sellerKeyId = ownProp(record, 'sellerKeyId');
     account = ownProp(record, 'account');
-    chainId = ownProp(record, 'chainId');
-    chainIds = ownProp(record, 'chainIds');
+    const chainId = ownProp(record, 'chainId');
+    const chainIds = ownProp(record, 'chainIds');
+    if (chainIds !== undefined) {
+      if (!Array.isArray(chainIds)) {
+        combinedChains = chainIds;
+      } else if (chainId !== undefined) {
+        combinedChains = [...(chainIds as readonly unknown[]), chainId];
+      } else {
+        combinedChains = chainIds;
+      }
+    } else if (chainId !== undefined) {
+      combinedChains = [chainId];
+    } else {
+      combinedChains = [];
+    }
   } catch {
     return { ok: false, reason: 'unreadable' };
-  }
-
-  let combinedChains: unknown;
-  if (chainIds !== undefined) {
-    if (!Array.isArray(chainIds)) {
-      combinedChains = chainIds;
-    } else if (chainId !== undefined) {
-      combinedChains = [...(chainIds as readonly unknown[]), chainId];
-    } else {
-      combinedChains = chainIds;
-    }
-  } else if (chainId !== undefined) {
-    combinedChains = [chainId];
-  } else {
-    combinedChains = [];
   }
 
   return parseScope({ sellerKeyId, account, chainIds: combinedChains });
@@ -459,6 +456,10 @@ export function applyActivitySnapshot(
   const built = isBuiltSnapshot(incoming) ? incoming : undefined;
   const rawSnapshot = built === undefined ? incoming : built.snapshot;
   const nextDiagnostics = diagnostics ?? built?.diagnostics ?? EMPTY_ACTIVITY_DIAGNOSTICS;
+
+  if (rawSnapshot.generation < current.lastGeneration) {
+    return { accepted: false, reason: 'stale-generation', state: current };
+  }
 
   const result = acceptSnapshot(current.snapshot, rawSnapshot);
   if (!result.accepted) {
