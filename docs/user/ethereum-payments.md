@@ -23,8 +23,8 @@ Source: `packages/chain-adapters/src/config/chains.ts`. Enabling a chain require
 
 ## Paying in native coin
 
-1. Open the invoice on the Pay page. Check the chain, the amount in wei or ETH, and the fee.
-2. Choose a wallet. The app uses browser wallets that announce themselves (EIP-6963). Unlock the wallet and reload if none appears.
+1. Save an RPC endpoint for the chain in Settings, then open the invoice on the Pay page. Check the chain, the amount and the fee.
+2. Choose a wallet. The app uses browser wallets that announce themselves (EIP-6963). If none appears, unlock the wallet and open the invoice link again (by default a reload drops the invoice).
 3. The app calls `payNative` on the router with the gross amount as `msg.value`. The router takes the checkout fee (25 basis points) and forwards the net amount to a one-time address.
 4. Your wallet should show the router address as the target. If the wallet changes the target, value or data, the app reports a mismatch rather than success.
 5. Wait for inclusion. "Included" means mined, not final. Finality depth differs per chain (see `chains.ts`).

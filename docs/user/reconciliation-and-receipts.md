@@ -10,21 +10,14 @@ a key; neither independently proves payment or establishes the seller's identity
 2. In **Scan and receive**, scan with the same seller keys and chain, then unlock the encrypted reconciliation vault.
 3. Review a proposed invoice digest, chain, asset and router net amount. A unique match offers **Confirm proposed invoice
    match**. Confirming creates a local association; it does not silently mark an invoice paid or publish an invoice reference.
-4. When more than one invoice or payment matches, the result is ambiguous. An observation first recorded at or after invoice
-   expiry is also ambiguous because the scan timestamp does not establish when the payment happened. Review those cases
-   manually. A typed invoice digest is only your annotation and is not validated payment evidence.
+4. When more than one invoice or payment matches, the result is ambiguous. A payment whose verified block time is at or
+   after invoice expiry, or a record with no verified block time, is shown for manual review and not proposed as a
+   match. While a current scan shows a verified late payment, you can choose **Accept late payment for this invoice**
+   if you know it is the one the payer meant to pay.
+   A typed invoice digest is only your annotation and is not validated payment evidence.
 
-Matching uses observation time, not block time (note dated 2026-11-11). Once you save a payment on this device, saving
-or confirming it again keeps that first saved time, so a payment saved before expiry can still be confirmed later. Two
-cases do not keep an earlier time:
-- A payment you have not saved yet is timed by the scan that is showing it now. Every rescan re-times it, so save a
-  payment before its invoice expires if you want to confirm it later.
-- A payment restored from a backup or imported from another device takes the time of the next live scan that saves it.
-  Confirm such payments before expiry on the original device, or check them manually.
-
-Because the time is not the block time, an old payment can be suggested for an invoice created after it, or shown as
-ambiguous for an invoice that has since expired. Check the transaction date yourself before confirming a match for an
-old payment.
+Matching uses the payment's verified block time, not the time you scanned it, so saving a payment late does not make it
+late. A payment from before the invoice was created (beyond a small clock allowance) is not suggested for it.
 
 Only eligible router-verified scan observations participate. Imported history, reorg-invalidated observations, signed
 receipt files and QR contents never become payment evidence through this workflow. A scan that changes while saving or

@@ -1,14 +1,15 @@
 # GhostPay product guide
 
-This guide describes the product-completion branch built on PR #90 (`5628bc00b05a6dd0d9cd89f04f0385d9119281ac`).
+This guide describes the current source. The GitHub Pages site is the lean build.
 Use the [current completion handoff](../handoffs/PRODUCT_COMPLETION_HANDOFF.md) for newer validation and release gates.
 GhostPay remains experimental. Code support, local test success and public deployment qualification are separate states.
 
 ## What the interface provides
 
 The core workflow is **seller keys → invoice → payer review → scan → explicit reconciliation → receipt → sweep**.
-The [full shell](../../apps/web/src/App.tsx) also mounts Bitcoin, Solana and TRON views and a guided key/tag backup
-checklist. The [lean shell](../../apps/web/src/AppLean.tsx) intentionally exposes a narrower workflow. Scheme-2
+The [full shell](../../apps/web/src/App.tsx) also mounts Bitcoin, Solana and TRON views and a combined key and tag
+backup checklist. The [lean shell](../../apps/web/src/AppLean.tsx) intentionally exposes a narrower workflow, with a
+two-step key backup checklist and no tag archive. Scheme-2
 policy accounts remain behind their disabled gate.
 
 | Capability | Current boundary |
@@ -160,9 +161,9 @@ a key/network change can invalidate pending reads. Do not refresh away unsaved k
 
 ## Public device exchange
 
-Compare the public values on both devices. A checksum checks accidental corruption, not identity. Settings
-transfer contains only delay range, idle-lock timeout, theme and fragment-clearing preference. Endpoints and pinned
-trust stay local. Apply only after review. Camera permission is requested when scanning starts; paste/file alternatives
+Compare the public values on both devices. A checksum checks accidental corruption, not identity. By default a
+settings transfer contains only delay range, idle-lock timeout, theme and fragment-clearing preference. RPC
+endpoints, the relayer URL and pinned signer keys are included only if you tick them. Apply only after review. Camera permission is requested when scanning starts; paste/file alternatives
 are useful when it is unavailable. See [public device exchange](public-device-exchange.md).
 
 ## Privacy and troubleshooting

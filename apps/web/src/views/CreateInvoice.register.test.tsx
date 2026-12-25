@@ -74,6 +74,37 @@ describe('Create invoice: opt-in registration for local matching', () => {
     expect(screen.queryByText(/could not be registered/)).toBeNull();
   });
 
+  it.each([
+    ['ok', () => Promise.resolve(), /registered in your encrypted reconciliation vault/],
+    ['error', () => Promise.reject(new Error('vault is read-only')), /could not be registered for local matching/],
+  ])('speaks the late outcome (%s) through a status region that was already there', async (_kind, registerInvoice, text) => {
+    generateWaivedSession();
+    let opened!: () => void;
+    factory.create.mockReturnValue(new Promise((resolve) => { opened = () => { resolve({ registerInvoice, lock: vi.fn() }); }; }));
+    await create(true);
+    const region = (await screen.findByText(/Registering the invoice/)).closest('[role="status"]');
+    expect(region).not.toBeNull();
+    await act(async () => { opened(); await Promise.resolve(); });
+    await screen.findByText(text);
+    expect(region?.isConnected).toBe(true);
+    expect(region?.textContent).toMatch(text);
+  });
+
+  it('brings a refusal into view on every attempt', async () => {
+    const scrolled = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    try {
+      generateWaivedSession();
+      const user = await create(false, '');
+      const alert = await screen.findByRole('alert');
+      await vi.waitFor(() => { expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' }); });
+      expect((scrolled.mock.contexts.at(-1) as Element).contains(alert)).toBe(true);
+      const before = scrolled.mock.calls.length;
+      await user.click(screen.getByRole('button', { name: 'Create invoice link' }));
+      await vi.waitFor(() => { expect(scrolled.mock.calls.length).toBeGreaterThan(before); });
+    } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
+  });
+
   it('does not register when the seller opts out while the vault is opening', async () => {
     generateWaivedSession();
     const vault = { registerInvoice: vi.fn(), lock: vi.fn() };

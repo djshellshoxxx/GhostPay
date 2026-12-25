@@ -1,6 +1,6 @@
 # TRON payments (TRX and TRC-20)
 
-> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected and counted, but not swept: the view shows how many were not listed and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens.
+> **Proof of concept, test networks only, unaudited.** The web app has a "TRON (test)" view for Nile, Shasta and a local node. It can create a stealth meta-address, scan for payments and sweep **TRX only**. TRC-20 payments are detected and counted, but not swept: the view shows how many were not listed and the tokens stay at the one-time address. The view cannot send payments. Mainnet is disabled in the app and in code and refuses every call. Do not use real TRX or TRC-20 tokens. The view is in the full web build only; the lean GitHub Pages site does not include it.
 
 TRON support lives in `packages/tron-adapter` (`@ghostpay/tron-adapter`); the web test view is `apps/web/src/features/tron`. It reuses the ERC-5564 scheme-1 secp256k1 derivation from `core-crypto` with a TRON-specific meta-address prefix (`st:trx:0x...`). It covers native TRX and TRC-20 transfers, scanning, and a `ChainAdapter`-style interface.
 

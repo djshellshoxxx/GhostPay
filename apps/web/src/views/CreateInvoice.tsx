@@ -88,7 +88,15 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
   const [suggested, setSuggested] = useState(generatePassphrase);
   const [passphrase, setPassphrase] = useState(suggested);
   const [passphraseAgain, setPassphraseAgain] = useState('');
-  const [error, setError] = useState<DisplayMessage | undefined>(undefined);
+  const [error, setErrorText] = useState<DisplayMessage | undefined>(undefined);
+  // Counts refusals, so the same one twice is brought into view twice: the form above it is several screens long.
+  const [refusals, setRefusals] = useState(0);
+  const errorNotice = useRef<HTMLDivElement>(null);
+  const setError = (message: DisplayMessage | undefined): void => {
+    setErrorText(message);
+    if (message !== undefined) setRefusals((count) => count + 1);
+  };
+  useEffect(() => { errorNotice.current?.scrollIntoView?.({ block: 'nearest' }); }, [refusals]);
   const [created, setCreated] = useState<CreatedInvoice | undefined>(undefined);
   const [useFragmentQr, setUseFragmentQr] = useState(false);
   // Opt-in, off by default: keeps minimized invoice fields in the encrypted reconciliation vault for local matching.
@@ -446,7 +454,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
         <button type="submit" className="btn btn-primary">{t('create.submit')}</button>
       </form>
 
-      {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
+      {error !== undefined && <div ref={errorNotice}><Notice kind="error">{displayMessage(error, t)}</Notice></div>}
 
       {visibleCreated !== undefined && (
         <div className="result">
@@ -455,9 +463,12 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           <Notice kind="warn" title={t('create.bearer.title')}>
             {t('create.bearer.lead')} {visibleCreated.passphraseProtected ? t('create.bearer.passphrase') : visibleCreated.encrypted ? t('create.bearer.encrypted') : t('create.bearer.plain')} {t('create.bearer.copies')}
           </Notice>
-          {registration?.kind === 'busy' && <Notice kind="info">{t('create.registration.busy')}</Notice>}
-          {registration?.kind === 'ok' && <Notice kind="ok">{t('create.registration.ok')}</Notice>}
-          {registration?.kind === 'error' && <Notice kind="warn">{t('create.registration.error', { message: displayMessage(registration.message, t) })}</Notice>}
+          {/* Mounted before the outcome arrives, so screen readers speak it. */}
+          <div role="status">
+            {registration?.kind === 'busy' && <Notice kind="info">{t('create.registration.busy')}</Notice>}
+            {registration?.kind === 'ok' && <Notice kind="ok">{t('create.registration.ok')}</Notice>}
+            {registration?.kind === 'error' && <Notice kind="warn">{t('create.registration.error', { message: displayMessage(registration.message, t) })}</Notice>}
+          </div>
           <Field label={t('create.link.label')}>{(id) => <textarea id={id} readOnly rows={4} className="mono" value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
           <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} autoClearAfterMs={app.settings.invoiceLinkClipboardDelaySec * 1_000} /></p>
           <DownloadInvoiceLink link={visibleCreated.link} />
