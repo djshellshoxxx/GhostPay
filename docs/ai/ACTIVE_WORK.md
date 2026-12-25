@@ -4,6 +4,13 @@ Worker: Antigravity coordinator (`fix/c1-residuals-20261225`). Base: `fix/beta-w
 Owned paths: `scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site-cli.test.mjs,build-pages-guard.test.mjs}`, `scripts/beta/browser-devnet.sh`, `scripts/integration/run-in-runner.sh`, `infra/devnet/Dockerfile.web`, `apps/web/playwright.devnet.config.ts`, `apps/web/scripts/localBuildProfile.test.mjs`, `scripts/tests/npx-no-install.test.mjs`, `apps/web/src/components/{ReceiptPanel.tsx,ReceiptPanel.downloadFailed.test.tsx}`, `apps/web/src/views/{Sweep.tsx,Sweep.gasPrivacy.test.tsx}`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/ai/{ACTIVE_WORK,HANDOFF}.md`.
 Acceptance: strict `--expect-commit <40-hex>` CLI parsing and resolved output-path refusal for `apps/web`; `npx --no --` across active build/test scripts; visible recovery error when receipt JSON download fails; gas-linkability warning for direct token sweeps and RPC disclosure inside direct sweep review; zero edits to stopped products, contracts, deps, or paused/canceled/frozen cryptography.
 
+## Complete #835 local tool guards for Node scripts (2026-12-25)
+
+Codex integration worker on `fix/835-npx-guard`, based on `c8506e78a3995e007f6c48f2cc35732f72b5c90e`, owns only the `npx` calls in `scripts/devnet/e2e.mjs`, `scripts/regtest/e2e.mjs`, `scripts/release/verify-core-privacy-retention.mjs` and the corresponding guard in `scripts/tests/npx-no-install.test.mjs`.
+Recover the argument-array guard from #835 (`1b091ad86182e61f167327815cbee27a32c22d2f`). Missing local tools must fail without an automatic installation. Keep the existing commands, test selections, shell guards and release requirements.
+
+The same worker continues at `de5cdd77f1c2a1cfd209e7681c2bc836a9597ee4` for the #835 build commands in `apps/web/e2e/embed-iframe.spec.ts`, `docs/remote/pages-site/build-site.sh`, `infra/integration/Dockerfile.{runner,solana}` and `scripts/regtest/Dockerfile.bitcoind`. Require local Vite and HTTPS for both downloads and redirects. Keep all existing versions and digest checks.
+
 ## Beta recovery (HD-3..HD-13) and browser UX/a11y (C6 P1/P2/P3/P4/P5/H1/S1/S2/S3/N1/B1/A1) follow-up (2026-12-25)
 
 Worker: Antigravity coordinator with 3 disjoint parallel workers (`fix/beta-webkit-hd-c6-20261225`). Base: `origin/integration/consolidation-20261225` `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd` (PR #1152).
