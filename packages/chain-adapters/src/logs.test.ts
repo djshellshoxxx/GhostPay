@@ -240,13 +240,13 @@ describe('fetchAnnouncements', () => {
     // Down to block 3 and its router lane; past it 2, 4, one refused 8, then four-block windows to the head.
     expect(chain.requests.map((x) => Number(x.to - x.from + 1n))).toEqual([10, 5, 2, 2, 1, 1, 1, 2, 4, 8, 4, 4, 4, 4]);
   });
-  it.each([-32600, -32614, -32000])('also halves the window on provider result-limit error %i (L4-01)', async (code) => {
+  it.each([-32600, -32614, -32000, -32001, -16412])('also halves the window on provider result-limit error %i (L4-01)', async (code) => {
     const chain = mkChain({ head: 9, providerMax: 3, limitCode: code, logs: [mkLog({}, 5)] });
     const r = await fetchWith(await client(chain), { nextBlock: 0n });
     expect(r.announcements).toHaveLength(1);
     expect(chain.requests.at(-1)?.to).toBe(9n);
   });
-  it.each([-32600, -32614, -32000])('never narrows a single block refused with range-limit code %i: the scan stops at that block (A-R5)', async (code) => {
+  it.each([-32600, -32614, -32000, -32001, -16412])('never narrows a single block refused with range-limit code %i: the scan stops at that block (A-R5)', async (code) => {
     // These codes say the range is too large, not the response, so there is no router-lane fallback (a documented limit).
     const chain = mkChain({ head: 9, logs: [mkLog({}, 1), mkLog({}, 5)] });
     const c = await client(chain, {
@@ -335,11 +335,13 @@ describe('fetchAnnouncements', () => {
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)}`))).toBe(true);
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)} (query returned more than 10000 results)`))).toBe(true);
     }
-    for (const code of [-32600, -32614, -32000]) {
+    for (const code of [-32600, -32614, -32000, -32001, -16412]) {
       expect(isLogLimitError(rpc(`json-rpc error ${String(code)}: block range too large`))).toBe(true);
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)}`))).toBe(false);
     }
     expect(isLogLimitError(rpc('json-rpc error -320050'))).toBe(false);
+    expect(isLogLimitError(rpc('json-rpc error -320010'))).toBe(false);
+    expect(isLogLimitError(rpc('json-rpc error -164120'))).toBe(false);
     expect(isLogLimitError(rpc('json-rpc error -32603'))).toBe(false);
     expect(isLogLimitError(new ChainAdapterError('INVALID_LOG', 'json-rpc error -32005'))).toBe(false);
     expect(isLogLimitError(new Error('RPC_FAILURE: json-rpc error -32005'))).toBe(false);
@@ -422,6 +424,23 @@ describe('fetchAnnouncements', () => {
       const chain = mkChain({ head: 10 });
       const c = await client(chain);
       await expect(fetchWith(c, { nextBlock: 31n, last: { number: 30n, hash: bh(30) } })).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
+    });
+    it('bounds cursor-ahead-of-head tolerance by time (~5 min) even when finalityDepth is very large (rollup L1 finality)', async () => {
+      const chain = mkChain({ head: 100 });
+      const c = await client(chain);
+      // Rollup-scale finalityDepth (e.g. Base Sepolia 10,000 blocks @ 2 s = ~33 min): 5 min = 150 blocks.
+      const rollup = { ...SEPOLIA, getLogsMaxRange: 10, finalityDepth: 10_000, blockTimeMs: 2_000 };
+      const ok = await fetchAnnouncements({ chain: rollup, client: c, announcer: ANN, cursor: { nextBlock: 251n } });
+      expect(ok.announcements).toHaveLength(0);
+      expect(ok.cursor.nextBlock).toBe(251n);
+      await expect(
+        fetchAnnouncements({ chain: rollup, client: c, announcer: ANN, cursor: { nextBlock: 252n } }),
+      ).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
+      // Invalid or zero blockTimeMs falls back safely to 12 s blocks (25 blocks for 5 min) instead of overflowing.
+      const badBlockTime = { ...SEPOLIA, getLogsMaxRange: 10, finalityDepth: 10_000, blockTimeMs: 0 };
+      await expect(
+        fetchAnnouncements({ chain: badBlockTime, client: c, announcer: ANN, cursor: { nextBlock: 127n } }),
+      ).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
     });
     it('a provider whose head is still below the checkpoint fails closed instead of rolling back (L3-F1)', async () => {
       const chain = mkChain({ head: 10 });
