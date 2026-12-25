@@ -1,51 +1,43 @@
 ---
 name: ghostpay-affected-checks
-description: Run only the GhostPay checks a change needs (changed workspaces, their dependents, changed Foundry projects) instead of the full 70-workspace suite. Use while iterating on any code change, before committing, and before pushing to predict CI. Not a substitute for the full suite when root config, lockfile or shared tooling changes (the script detects that and widens to everything).
+description: Select local workspace, script and Foundry checks for changed files. Use during iteration and before review. Retain full CI and release qualification.
 ---
 
 # GhostPay affected checks
 
-## Prerequisites (once per container)
+Plan from the root without installing. For workspace tests run `npm ci --ignore-scripts` once. The runner
+builds workspace dependencies in order because consumers read `dist/`.
+
+Node script tests import built libraries outside the workspace graph. After install or relevant changes,
+run `npm run build -w packages/chain-adapters` before the full script suite or direct `tests` / `testnet`
+checks. This builds core-crypto and invoice-schema too. A direct Pages run needs only
+`npm run build -w packages/invoice-schema`. Direct agent checks need no library build. The testnet suite needs Foundry `cast` (v1.8.5).
 
 ```bash
-npm ci --ignore-scripts && npm run build:libs
+node scripts/agent/affected.mjs                         # vs origin/main + local changes
+node scripts/agent/affected.mjs --base HEAD~1 --json    # baseSha, mergeBase, paths and check plan
+node scripts/agent/affected.mjs --files packages/sdk/src/index.ts  # explicit list instead of Git
+node scripts/agent/affected.mjs --direct --run           # iteration only
+node scripts/agent/affected.mjs --run --checks typecheck,lint,test # before review
 ```
 
-Foundry v1.8.5 (`forge`, `anvil`) is needed only for `.sol` changes and anvil-backed tests; without it the script
-reports the forge step as SKIPPED with exit code 2. Never report a skipped step as passed.
+Pass a pinned commit to `--base` for reproducibility. Git mode includes committed changes since the merge
+base, both sides of renames, staged and unstaged edits and non-ignored untracked files.
 
-## Commands
+- Default checks include changed workspaces and all transitive dependents. Changes under
+  `scripts/{agent,pages,regtest,testnet,tests}` select all five Node test suites.
+- `--direct` limits checks to direct workspaces and changed script directories. Keep prerequisites and
+  coverage. Rerun without it before review. Root configuration, lockfile, build orchestrator and
+  `.github/actions/` changes always widen to all targets.
+- `packages/contracts` also selects its TS consumers. Changed Foundry projects run build, test (dev
+  profile, 256 fuzz runs) and format checks. Missing Forge exits 2. Anvil tests can skip locally
+  without `ANVIL_BIN` (CI sets `REQUIRE_ANVIL=1`). Report skips explicitly.
+- Inspect unmapped paths and documentation separately. No local selection replaces CI or release checks.
 
-```bash
-node scripts/agent/affected.mjs                       # list targets vs origin/main + uncommitted changes
-node scripts/agent/affected.mjs --run                 # rebuild needed libs, run tests (+ forge build/test/fmt)
-node scripts/agent/affected.mjs --run --checks typecheck,lint,test   # before a commit
-node scripts/agent/affected.mjs --base HEAD~1 --json  # other base, machine-readable
-node scripts/agent/affected.mjs --files packages/a/src/x.ts          # explicit file list
-```
+For one test during debugging run `npx --no -- vitest run <path> --coverage=false` inside its workspace or
+`forge test --match-path test/X.t.sol --match-test name` inside a Foundry project.
 
-## What it decides
-
-- Changed workspace -> that workspace plus every transitive dependent.
-- Libraries the affected set imports are rebuilt first, in dependency order (consumers read `dist/`).
-- `packages/contracts` change -> `forge build`, `forge test` (FOUNDRY_PROFILE=dev: 256 fuzz runs), `forge fmt --check`,
-  plus TS consumers `chain-adapters`, `policy-scheme`, `apps/web`. Other Foundry projects test alone.
-- `package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc`,
-  `scripts/build-workspaces.mjs`, `.github/actions/` -> full suite.
-- `docs/**` and `*.md` -> nothing. Paths it cannot map (CI workflows, `deploy/`, `infra/`, `integrations/`) are listed
-  as "Unmapped"; check those by hand.
-
-## Faster still
-
-- Single file while debugging: `npx vitest run <path> --coverage=false` inside the workspace. Coverage
-  thresholds are enforced by the workspace `test` script, so finish with `--run`.
-- Single Solidity test: `forge test --match-path test/X.t.sol --match-test name` in the project directory.
-- Anvil-gated tests (chain-adapters, policy-scheme, web, confidential-contracts, relayer) skip without
-  `ANVIL_BIN`; CI sets `REQUIRE_ANVIL=1`. A local skip is not a pass: say so.
-
-## Before push
-
-The local run covers only affected code with the dev fuzz profile. CI (`.github/workflows/ci.yml`) still runs
-the default profile (10,000 fuzz runs), coverage, NatSpec, gas snapshot, Slither, e2e and secret scan. For
-contract changes also run `forge snapshot --check --no-match-test "testFuzz|invariant"` and
-`bash scripts/check-natspec.sh` in `packages/contracts`. Always run `bash scripts/scan-secrets.sh`.
+Before push run `bash scripts/scan-secrets.sh`. For contract changes also run
+`forge snapshot --check --no-match-test "testFuzz|invariant"` and `bash scripts/check-natspec.sh` in
+`packages/contracts`. CI still requires the default 10,000 fuzz runs, coverage, NatSpec, gas snapshot,
+Slither, e2e and secret scan.

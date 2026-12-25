@@ -1,0 +1,90 @@
+// Run the real CLI in a small, local Git repo. No npm install, remote, or mutable origin/main needed.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'ghostpay-affected-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // Allow a nested node --test and keep Git writes inside the fixture even under a hook.
+  const env = { ...process.env };
+  for (const key of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
+    delete env[key];
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', env });
+  const git = (...args) => run('git', ...args).trim();
+  const cli = (...args) => run(process.execPath, 'scripts/agent/affected.mjs', ...args);
+  const write = (path, text = '') => writeFileSync(join(cwd, path), text);
+  for (const dir of ['scripts/agent', 'scripts/tests', 'scripts/pages', 'apps', 'packages'])
+    mkdirSync(join(cwd, dir), { recursive: true });
+  for (const file of ['affected.mjs', 'workspaces.mjs'])
+    copyFileSync(new URL(file, import.meta.url), join(cwd, 'scripts/agent', file));
+  for (const [name, dependencies] of [['a', {}], ['b', { a: '*' }], ['c', { b: '*' }]]) {
+    mkdirSync(join(cwd, 'packages', name));
+    write(`packages/${name}/package.json`, JSON.stringify({ name, dependencies, scripts: { build: 'tsc' } }));
+  }
+  git('init', '-q');
+  git('config', 'user.name', 'fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  git('config', 'commit.gpgSign', 'false');
+  return { cwd, cli, git, write, plan: (...args) => JSON.parse(cli('--json', ...args)) };
+}
+
+test('pinned plan includes both rename owners, staged, unstaged and non-ignored untracked paths', (t) => {
+  const { git, plan, write } = fixture(t);
+  write('packages/a/original.ts', 'moved');
+  write('packages/a/unstaged.ts');
+  write('.gitignore', '*.ignored\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  git('mv', 'packages/a/original.ts', 'packages/b/é space.ts');
+  git('commit', '-qm', 'rename');
+  write('packages/b/staged.ts');
+  git('add', 'packages/b/staged.ts');
+  write('packages/a/unstaged.ts', 'edited');
+  write('packages/b/local.ts');
+  write('packages/c/x.ignored');
+
+  const result = plan('--base', base);
+  assert.equal(result.baseSha, base);
+  assert.equal(result.mergeBase, base);
+  assert.equal(result.files, 5);
+  assert.deepEqual(result.paths, [
+    'packages/a/original.ts', 'packages/a/unstaged.ts', 'packages/b/local.ts',
+    'packages/b/staged.ts', 'packages/b/é space.ts',
+  ]);
+  assert.deepEqual(result.direct, ['packages/a', 'packages/b']);
+  assert.deepEqual(result.affected, ['packages/a', 'packages/b', 'packages/c']);
+});
+
+test('--direct keeps prerequisites, leaves defaults intact and cannot narrow global checks', (t) => {
+  const { plan } = fixture(t);
+  const args = ['--files', 'packages/b/x.ts'];
+  const direct = plan(...args, '--direct');
+  assert.equal(direct.baseSha, null);
+  assert.equal(direct.directOnly, true);
+  assert.deepEqual(direct.affected, ['packages/b']);
+  assert.deepEqual(direct.builds, ['packages/a']);
+  assert.deepEqual(plan(...args).affected, ['packages/b', 'packages/c']);
+  const global = ['--files', 'package-lock.json'];
+  assert.deepEqual(plan(...global, '--direct'), plan(...global));
+});
+
+test('Pages changes run new tests, direct mode scopes script checks, deleted tests are skipped', (t) => {
+  const { cwd, cli, git, write } = fixture(t);
+  write('scripts/tests/other.test.mjs', "console.log('other suite ran');");
+  write('scripts/pages/deleted.test.mjs', 'process.exit(1);');
+  git('add', '.');
+  rmSync(join(cwd, 'scripts/pages/deleted.test.mjs'));
+  write('scripts/pages/local.test.mjs', "console.log('local test ran');");
+  const args = ['--files', './scripts/pages/local.test.mjs', '--run'];
+  const direct = cli(...args, '--direct');
+  assert.match(direct, /local test ran/);
+  assert.doesNotMatch(direct, /other suite ran/);
+  const full = cli(...args);
+  assert.match(full, /local test ran/);
+  assert.match(full, /other suite ran/);
+});
