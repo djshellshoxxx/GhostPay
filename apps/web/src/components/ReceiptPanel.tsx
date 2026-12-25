@@ -29,6 +29,15 @@ export interface ReceiptPanelProps {
 // openFragment's production KDF has no abort signal. Keep one permit across panels and unmounts until it settles.
 let invoiceValidationInFlight = false;
 
+const ARCHIVE_LABELS = { idle: 'receipt.archive', busy: 'receipt.archiving', done: 'receipt.archived' } as const;
+
+function issueTime(seconds: number, tr: Translator): ReactNode {
+  // A signed receipt can contain a safe integer outside the range of Date (P12F-019).
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return 'invalid time';
+  return <time dateTime={date.toISOString()}>{tr.date(date, { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' })}</time>;
+}
+
 function amountLabel(match: ScanMatch, t: Translator['t']): string {
   const metadata = match.metadata;
   if (metadata === undefined) return t('receipt.amount.unavailable');
@@ -344,7 +353,11 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   };
 
   const receiptText = receipt === undefined ? undefined : receiptJson(receipt);
-  const showQr = (): void => {
+  const toggleQr = (): void => {
+    if (showReceiptQr) {
+      setShowReceiptQr(false);
+      return;
+    }
     if (receiptText === undefined) return;
     try {
       // Check the actual payload before rendering/exporting it as a QR. The JSON remains available if it does not fit.
@@ -357,6 +370,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     }
   };
 
+  const archiveLabel = archive === 'idle' && archivePending ? 'receipt.archiveWaiting' : ARCHIVE_LABELS[archive];
   const sectionLabelledBy = named(`${controlId}-heading`);
   return (
     <section className="receipt-panel" aria-labelledby={sectionLabelledBy} aria-label={sectionLabelledBy === undefined ? t('receipt.title') : undefined}>
@@ -425,23 +439,28 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.recipient')}</dt><dd><Mono>{receipt.stealthAddress}</Mono></dd>
                 <dt>{t('receipt.assetAmount')}</dt><dd>{t('receipt.amount.summary', { amount: amountLabel(match, t), units: receipt.amountMinorUnits })}</dd>
                 <dt>{t('receipt.digest')}</dt><dd><Mono>{receipt.invoiceDigest}</Mono> {receiptBound ? t('receipt.matched') : t('receipt.unmatched')}</dd>
-                <dt>{t('receipt.issued')}</dt><dd>{new Date(receipt.issuedAt * 1000).toISOString()}</dd>
+                <dt>{t('receipt.issued')}</dt><dd>{issueTime(receipt.issuedAt, tr)}</dd>
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
               <Field label={t('receipt.json')}>{(id) => <textarea id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
               <div className="actions receipt-actions">
                 <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
                 <button type="button" id={`${controlId}-download`} aria-labelledby={named(`${controlId}-download`)} className="btn" onClick={() => { downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json'); }}>{t('receipt.download')}</button>
-                <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn" onClick={showQr}>{t('receipt.showQr')}</button>
+                <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn"
+                  aria-expanded={showReceiptQr} aria-controls={`${controlId}-proof`} onClick={toggleQr}>
+                  {showReceiptQr ? t('receipt.hideQr') : t('receipt.showQr')}
+                </button>
                 <button type="button" id={`${controlId}-print`} aria-labelledby={named(`${controlId}-print`)} className="btn" onClick={() => { print(); }}>{t('receipt.print')}</button>
-                <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} className="btn" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
-                  {archive === 'done' ? t('receipt.archived') : t('receipt.archive')}
+                <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} className="btn" aria-live="polite" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
+                  {t(archiveLabel)}
                 </button>
               </div>
               <p className="hint">{t('receipt.archiveHint')}</p>
               <p className="hint">{t('receipt.qrHint')}</p>
               <ContextHelp label={t('help.about', { control: t('receipt.showQr') })}>{t('help.receiptQr')}</ContextHelp>
-              {showReceiptQr && receiptText !== undefined && <QrFrame kind="proof" text={receiptText} caption={t('receipt.qrCaption')} />}
+              <div id={`${controlId}-proof`} hidden={!showReceiptQr}>
+                {showReceiptQr && receiptText !== undefined && <QrFrame kind="proof" text={receiptText} caption={t('receipt.qrCaption')} />}
+              </div>
             </article>
           )}
         </>
@@ -450,4 +469,5 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   );
 }
 
+// i18n-use: receipt.archive receipt.archiving receipt.archived receipt.archiveWaiting
 // i18n-use: receipt.error.archiveFailed receipt.error.consent receipt.error.busy receipt.error.invoiceLarge receipt.error.passphrase receipt.error.keysUnavailable receipt.error.ineligible receipt.lean.refused receipt.error.signConsent receipt.error.scanChanged receipt.error.keysChanged receipt.error.archiveKeys receipt.error.paymentBoundElsewhere receipt.notice.vaultChecked receipt.notice.vaultCheckUnavailable receipt.error.qrLarge
