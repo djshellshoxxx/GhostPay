@@ -15,6 +15,8 @@ const CHECKED_FILES = [
   'scripts/release/verify-core-privacy-retention.mjs',
   'infra/devnet/Dockerfile.web',
   'apps/web/playwright.devnet.config.ts',
+  'apps/web/e2e/embed-iframe.spec.ts',
+  'docs/remote/pages-site/build-site.sh',
 ];
 
 // Check both shell commands and child_process argument arrays.
