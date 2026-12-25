@@ -70,6 +70,7 @@ function ProposalView(props: {
   readonly busy: boolean;
   readonly onConfirm: (invoiceDigest: string) => void;
   readonly onAcceptLate?: ((invoiceDigest: string) => void) | undefined;
+  readonly lateDecisionOffered?: boolean | undefined;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const proposal = props.proposal;
@@ -81,10 +82,12 @@ function ProposalView(props: {
       <Notice kind="warn" title={t('ledger.late.verified')}>
         <p>{t('ledger.ambiguity.late')} <Mono>{invoice.invoiceDigest}</Mono></p>
         <p>{t('ledger.late.decision')}</p>
-        {props.onAcceptLate === undefined
-          ? <p>{t('ledger.late.rescan')}</p>
-          : <button type="button" className="btn" disabled={props.busy}
-              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>}
+        {props.onAcceptLate !== undefined
+          ? <button type="button" className="btn" disabled={props.busy}
+              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>
+          : props.lateDecisionOffered
+            ? null
+            : <p>{t('ledger.late.rescan')}</p>}
       </Notice>
     );
   }
@@ -255,6 +258,25 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     }
     return out;
   }, [props.matches, props.scanMatchesCurrentScope, props.sellerKeyId, props.chainId]);
+  const freshLateRecordIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (
+      !props.scanMatchesCurrentScope ||
+      props.sellerKeyId === undefined ||
+      props.verifyLateEvidence === undefined ||
+      props.freshLateMatches === undefined
+    ) return ids;
+    for (const [match, record] of currentRecords) {
+      if (
+        match.receipt === 'verified' &&
+        match.viaRouter &&
+        match.metadata !== undefined &&
+        match.announcement.transactionHash !== undefined &&
+        props.freshLateMatches.includes(match)
+      ) ids.add(record.id);
+    }
+    return ids;
+  }, [currentRecords, props.scanMatchesCurrentScope, props.sellerKeyId, props.verifyLateEvidence, props.freshLateMatches]);
   const context = useMemo(() => {
     const stored = new Set(records.map((record) => record.id));
     return [...records, ...[...currentRecords.values()].filter((record) => !stored.has(record.id))];
@@ -653,6 +675,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                     proposal={proposalFor(record)}
                     busy={busy || readOnly}
                     onConfirm={(digest) => confirmMatch(record, digest)}
+                    lateDecisionOffered={freshLateRecordIds.has(record.id)}
                   />
                   <p>{t('ledger.ui.transaction')}<Mono>{record.transactionHash}</Mono>
                   </p>
