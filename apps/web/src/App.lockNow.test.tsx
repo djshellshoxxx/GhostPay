@@ -64,7 +64,7 @@ describe('Lock now', () => {
     renderApp(services);
     await act(async () => { await services.vault.unlock(revealViewingKey()); });
     await user.click(within(header()).getByRole('button', { name: 'Lock now' }));
-    await waitFor(() => { expect(status()).toBe('GhostPay locked. Local tags locked. Seller keys stay loaded because they have no backup yet.'); });
+    await waitFor(() => { expect(status()).toBe('GhostPay locked. Local tags locked. Seller keys stay loaded because no external backup has been verified. A saved browser vault is not an external backup and does not cause a wipe.'); });
     expect(hasSession()).toBe(true);
     expect(getSessionPublic()?.metaAddress).toBe(pub.metaAddress);
     expect(isSessionSuspended()).toBe(true);
@@ -124,7 +124,7 @@ describe('a lock from another tab', () => {
       other.postMessage({ type: 'ghostpay-app-lock', signal: 'from-another-tab-04' });
       await waitFor(() => { expect(isSessionSuspended()).toBe(true); });
       act(() => { window.dispatchEvent(new StorageEvent('storage', { key: APP_LOCK_SIGNAL_KEY, newValue: 'from-another-tab-04' })); });
-      await waitFor(() => { expect(status()).toMatch(/Seller keys stay loaded because they have no backup yet/); });
+      await waitFor(() => { expect(status()).toMatch(/Seller keys stay loaded because no external backup has been verified/); });
       expect(reasons).toEqual(['manual']);
       expect(getSessionPublic()?.metaAddress).toBe(pub.metaAddress);
     } finally {
