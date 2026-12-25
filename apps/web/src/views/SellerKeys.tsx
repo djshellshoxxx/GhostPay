@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { CopyButton, Field, Mono, Notice, SafeText, downloadText } from '../components/Common';
 import { CameraImporter } from '../components/CameraImporter';
 import { BrowserStorage } from '../components/BrowserStorage';
+import { PortableSeller } from '../components/PortableSeller';
 import { BackupInventory } from '../components/BackupInventory';
 import { BackupChecklist, CHECKLIST_HEADING_ID, VERIFY_TARGET_ID } from '../components/BackupChecklist';
 import { QrFrame } from '../components/QrFrame';
@@ -406,6 +407,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     });
   };
 
+  const portableImport = useRef<AbortController | undefined>(undefined);
   const loadKeystore = (selected: File | undefined, pasted: string | undefined, passphrase: string, at?: OutcomePlace): void => {
     if (getSessionPublic() !== undefined) return;
     if (selected === undefined && pasted === undefined) { say('error', { key: 'sellerKeys.chooseFile' }, at); return; }
@@ -849,6 +851,18 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
         </>
       )}
 
+      {!suspended && <PortableSeller
+        importing={pendingOperation?.kind === 'import' && pendingOperation.controller === portableImport.current}
+        {...(s === undefined ? { load: (text: string, pass: string) => {
+          loadKeystore(undefined, text, pass);
+          portableImport.current = operation.current?.controller;
+        } } : {})}
+        cancel={() => {
+          if (operation.current?.kind === 'import' && operation.current.controller === portableImport.current) {
+            cancelImport(); setMessage(undefined);
+          }
+        }}
+      />}
       {!suspended && <BackupInventory />}
       {!suspended && (props.archive ?? (s !== undefined && <BrowserStorage />))}
 
