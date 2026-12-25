@@ -958,7 +958,8 @@ async function confirmRollback(p: ScanParams, client: RpcClient, secondary: RpcC
     await assertServesChain(secondary, p.chain.chainId);
     if (p.signal.aborted) return [];
     return [];
-  } catch {
+  } catch (cause) {
+    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') throw cause;
     // A provider can abort independently. Only cancellation of this scan stops corroboration.
     if (p.signal.aborted) return [];
     return [{ kind: 'secondary_error', ref: rolledBackTo.toString() }];

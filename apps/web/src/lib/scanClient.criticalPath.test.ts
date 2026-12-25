@@ -391,6 +391,74 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
     vault.lock();
   });
+
+  it('confirmRollback propagates CHAIN_MISMATCH instead of downgrading a secondary chain switch to secondary_error', async () => {
+    const seller = makeSeller();
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: seller.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
+    const cp = memoryCheckpoints();
+
+    const initial = await runScan({
+      chain: baseChain,
+      manifest,
+      client: makeChainRpc({ head: 2500, logs: [payment.log] }),
+      cursor: { nextBlock: 0n },
+      spendingPublicKeyHex: seller.spendingPublicKeyHex,
+      keyId: seller.keyId,
+      viewingKey: unsafeRevealSecret(seller.keys.viewingSecret).slice(),
+      createWorker: () => new InlineWorker(),
+      signal: new AbortController().signal,
+      checkpoints: cp.store,
+    });
+    const savedCursor = cp.current()!;
+    const rollbackHeight = savedCursor.last!.number;
+
+    // Both providers agree on the forked blocks so pageComparison passes and confirmRollback runs.
+    // Once confirmRollback reads the rollback anchor block twice (pass 0 & 1), secondary switches to chain 0x1.
+    let secondaryBlockReads = 0;
+    let secondarySwitched = false;
+    const primary = makeChainRpc({
+      head: 2600,
+      logs: [],
+      hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
+    });
+    const secondary = makeChainRpc({
+      head: 2600,
+      logs: [],
+      hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
+      onMethod: (method, params) => {
+        const blockTag = params[0];
+        if (method === 'eth_getBlockByNumber' && typeof blockTag === 'string' && /^0x[0-9a-fA-F]+$/.test(blockTag) && BigInt(blockTag) === rollbackHeight) {
+          secondaryBlockReads += 1;
+          if (secondaryBlockReads >= 2) secondarySwitched = true;
+        }
+        if (method === 'eth_chainId' && secondarySwitched) return '0x1';
+        return undefined;
+      },
+    });
+    const onReorg = vi.fn();
+    const onDiscrepancy = vi.fn();
+
+    await expect(
+      runScan({
+        chain: baseChain,
+        manifest,
+        client: primary,
+        secondaryClient: secondary,
+        cursor: savedCursor,
+        spendingPublicKeyHex: seller.spendingPublicKeyHex,
+        keyId: seller.keyId,
+        viewingKey: unsafeRevealSecret(seller.keys.viewingSecret).slice(),
+        createWorker: () => new InlineWorker(),
+        signal: new AbortController().signal,
+        onReorg,
+        onDiscrepancy,
+      }),
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(onDiscrepancy).not.toHaveBeenCalled();
+    expect(initial.matches).toHaveLength(1);
+  });
 });
 
 describe('C3: secondary-RPC lag tolerance decoupled from multi-thousand-block L2 finalityDepth', () => {
