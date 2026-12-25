@@ -85,6 +85,14 @@ Scope: Indexer scan source follows the server's next page, so a window with more
 Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/indexer.test.ts`, `packages/light-indexer/src/contract.test.ts`, `packages/light-indexer/src/page.ts` (comment only), `packages/light-indexer/DEVIATIONS.md`, `packages/light-indexer/README.md` (one env row), `docs/specs/indexer-logs-api-v1.md`, `docs/adr/ADR-LOG.md` (additive amendment to ADR-0031), `docs/threat-model/light-indexer-delta.md`, this claim.
 Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
 Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
+
+## W3-RESTORE-LIMIT: restore-combined-limit (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-limit`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-RESTORE-LIMIT` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
+Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
+Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
