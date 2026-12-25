@@ -2,7 +2,7 @@
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-window`. Base: `origin/main` `7c72d5dab` plus #1121 and #1124, which must merge first.
 Scope: every Solana (test) scan started at the newest slot, so payments older than about 3 days on public devnet could not be reached, and an interrupted scan dropped what it had found. An optional last slot starts the scan there, a stopped scan keeps its payments and names the slots that are left, a button continues there, and a server that no longer keeps the first slots is named.
-Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/scan.ts`, `SolanaView.tsx` and tests, the new `sol.*` keys in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, this claim.
+Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/scan.ts`, `SolanaView.tsx` and tests, the new `sol.*` keys in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
 Acceptance: slots that were not checked are always named; a continued scan rechecks an address whose balance request failed; without block lookups the scan pages from the newest slot as before.
 
 ## Solana scan that works against public devnet (2026-12-24)
