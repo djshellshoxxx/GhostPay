@@ -16,12 +16,6 @@ Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a4
 Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/scanPrivacy.ts` (`privatePathForbidsDirect` only), new `apps/web/src/views/Pay.privacy.test.tsx`, additive `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one sentence in `docs/pages/tor-rpc-compatibility.md`, this claim.
 Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check, gas buffer, Prepare, Send, Revoke) sends nothing to the Settings RPC until the payer presses an explicit button under a direct-connection warning. The permission is memory only and ends with another invoice, a changed RPC or scan privacy setting, or a wallet change. The second RPC stays uncontacted. No new dependency or egress. Not covered: the explicit **Check status** button in `WalletAttempts`, which still asks the Settings RPC without this warning.
 
-## Recover invoice line limit and unsaved Settings feedback from #770 and #789 (2026-12-25)
-
-Worker: Codex integration, branch `fix/770-form-feedback`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
-Owned paths: `apps/web/src/views/{Settings,CreateInvoice}{,.test}.tsx`, the two new keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, and this entry.
-Acceptance: restore the item limit status and unsaved draft feedback from `b37a97002`, preserving focus, validation, downgrade confirmation, session-only endpoints and cross-tab edits. Verify the focused tests and translations.
-
 ## Wallet attempt journal: dismissed payment cap (2026-12-24)
 
 Worker: Claude Code. Branch `claude/attempt-journal-cap`. Base `origin/main` `a9a42a256`.
@@ -143,6 +137,12 @@ Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf
 - 2026-12-10 update: the owner overrode D8b (archive) in this session and approved merging on green CI. Branch refreshed onto main `5517b129`; ADR renumbered to ADR-0031 (main took 0030); the service now serves every well-formed announcer log so the current client's `posted` path matches an RPC read. Still optional, unwired, testnet-only, not deployed.
 
 ---
+## Recover invoice line limit and unsaved Settings feedback from #770 and #789 (2026-12-25)
+
+Worker: Codex integration, branch `fix/770-form-feedback`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/views/{Settings,CreateInvoice}{,.test}.tsx`, the two new keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, and this entry.
+Acceptance: restore the item limit status and unsaved draft feedback from `b37a97002`, preserving focus, validation, downgrade confirmation, session-only endpoints and cross-tab edits. Verify the focused tests and translations.
+
 ## Receipt accessibility recovery from #770
 
 Codex integration worker on `fix/recover-receipt-770` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847` owns the ReceiptPanel QR, issue time and archive controls, their focused component tests and the three related entries in the web catalogs and security keys.
