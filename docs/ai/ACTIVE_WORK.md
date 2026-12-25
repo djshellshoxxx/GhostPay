@@ -179,6 +179,11 @@ Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration 
 Worker: Antigravity. Branch `fix/antigravity-qr-exchange-url-and-png-hardening`. Base: `origin/main` `35071c230`.
 Owned paths: `packages/qr-exchange/src/{settings-exchange.ts,pngFrame.ts,readers.ts,input-qa.regressions.test.ts,pngFrame.test.ts}`, this claim.
 Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` (`https:@a/x://y`) authority/userinfo bypasses; `screenshotPngFrame` bounds `height <= 65_536`, checks `signal?.aborted` inside the row loop, and catches `DecompressionStream` errors so `decodeQrImage` falls back cleanly to `createImageBitmap`/canvas instead of throwing `SCAN_FAILED`; regression tests, typecheck, lint, and CI pass.
+## BTC receive request: strict amount parsing and P2A sweep test (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-btc-strict-receive-amount`. Base: `origin/main` `35071c230`. Donor: unmerged slice of conflicting PR #846 (`59a297d42`).
+Owned paths: `apps/web/src/features/btc/{BtcView.tsx,requestAmount.ts,requestAmount.test.ts,BtcView.amount.test.ts,sweep.test.ts}`, additive `btc.request.amountInvalid` key in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, this claim.
+Acceptance: invalid/malformed/zero/negative/sub-satoshi/overflowing BTC receive amounts suppress the payment URI and render an explicit error notice instead of silently falling back to an amountless link; unit + 4,000-case fuzz + UI + 3-network P2A sweep refusal tests and i18n checks pass; zero new deps.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
