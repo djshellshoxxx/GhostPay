@@ -180,7 +180,7 @@
     {
       "id": "W3-ADDR",
       "worker": "address-exact-checksum",
-      "status": "blocked",
+      "status": "active",
       "base_sha": "a9a42a2562fbdea8e1bb7bd023950b7e7e884e39",
       "branch": "claude-web-03/address-exact-checksum",
       "scope": "address-safety half: parseStrictAddress accepts the exact EIP-55 form without lowercase letters.",
@@ -188,15 +188,18 @@
         "packages/address-safety/src/address.ts",
         "packages/address-safety/src/address.test.ts",
         "packages/address-safety/src/address-safety.fuzz.test.ts",
-        "docs/remote/specs/address-safety.md"
+        "docs/remote/specs/address-safety.md",
+        "packages/address-safety/README.md",
+        "apps/web/src/lib/sweep.test.ts (only the test \"validates the destination\", released by C4 on 2026-12-25)"
       ],
       "shared_interfaces": "parseStrictAddress, parseEvmAddress (accept one more exact form; no signature change)",
-      "dependencies": "apps/web/src/lib/sweep.test.ts (test \"validates the destination\") pins the old refusal; the file is held by C4 since 2026-12-24. Patch sent to C4; waits for its answer.",
+      "dependencies": "None. The payment-uri half is in #1092.",
       "acceptance": "All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test, and mismatches with a mainnet address.",
       "integration": "held, not pushed",
       "coordinator": "ghostpay-swarm-03",
       "heartbeat_at": "2026-12-24T12:43:54Z",
-      "claimed_at": "2026-12-24T10:37:01Z"
+      "claimed_at": "2026-12-24T10:37:01Z",
+      "pr": 1128
     },
     {
       "id": "W3-IDX",
