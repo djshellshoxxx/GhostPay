@@ -600,7 +600,7 @@ async function encryptedRow(page: Page, key: RegExp): Promise<{ at: Row; text: s
   return found[0]!;
 }
 
-const LEDGER_FAILED = 'Payment observations could not be saved.';
+const LEDGER_FAILED = 'Payment observations could not be saved';
 const RECORD_LINKED = 'Linked to a verified observation.';
 const ONE_RECORD = '1 stored record in the current seller and chain scope.';
 const scanState = (page: Page) => page.getByTestId('private-scan-state');
