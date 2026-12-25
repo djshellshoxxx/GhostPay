@@ -1239,6 +1239,7 @@ export const SECURITY_KEY_GROUPS = {
     'receipt.json',
     'receipt.copy',
     'receipt.download',
+    'receipt.downloadFailed',
     'receipt.showQr',
     'receipt.hideQr',
     'receipt.print',

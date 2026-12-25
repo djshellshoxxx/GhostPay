@@ -1773,6 +1773,7 @@
     "receipt.json": "JSON الإيصال الموقّع",
     "receipt.copy": "نسخ JSON الإيصال",
     "receipt.download": "تنزيل JSON",
+    "receipt.downloadFailed": "تعذّر بدء تنزيل الإيصال. حاول مرة أخرى أو انسخ الإيصال الموقّع بصيغة JSON.",
     "receipt.showQr": "عرض رمز QR للإيصال",
     "receipt.hideQr": "إخفاء رمز QR للإيصال",
     "receipt.print": "طباعة الإيصال",

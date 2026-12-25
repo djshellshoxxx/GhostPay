@@ -1773,6 +1773,7 @@
     "receipt.json": "Signed receipt JSON",
     "receipt.copy": "Copy receipt JSON",
     "receipt.download": "Download JSON",
+    "receipt.downloadFailed": "The receipt download could not start. Try again or copy the signed receipt JSON.",
     "receipt.showQr": "Show receipt QR",
     "receipt.hideQr": "Hide receipt QR",
     "receipt.print": "Print receipt",

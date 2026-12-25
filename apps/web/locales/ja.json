@@ -1773,6 +1773,7 @@
     "receipt.json": "署名付き領収書の JSON",
     "receipt.copy": "領収書の JSON をコピー",
     "receipt.download": "JSON をダウンロード",
+    "receipt.downloadFailed": "領収書のダウンロードを開始できませんでした。もう一度試すか、署名済み領収書の JSON をコピーしてください。",
     "receipt.showQr": "領収書の QR を表示",
     "receipt.hideQr": "領収書の QR を非表示",
     "receipt.print": "領収書を印刷",

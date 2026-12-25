@@ -1773,6 +1773,7 @@
     "receipt.json": "JSON del recibo firmado",
     "receipt.copy": "Copiar el JSON del recibo",
     "receipt.download": "Descargar JSON",
+    "receipt.downloadFailed": "No se pudo iniciar la descarga del recibo. Inténtalo de nuevo o copia el JSON del recibo firmado.",
     "receipt.showQr": "Mostrar el QR del recibo",
     "receipt.hideQr": "Ocultar el QR del recibo",
     "receipt.print": "Imprimir recibo",
