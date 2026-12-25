@@ -103,12 +103,23 @@ Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/in
 Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
 Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
 
+## Portable recovery protocol & atomic cross-origin restore (2026-12-25)
+
+Worker: Antigravity Team 3 (Missions A + F). Branch: `feat/antigravity-portable-recovery-bundle`. Base: `origin/main` `35071c23`.
+Owned paths: new `packages/ux-vault/src/recovery-bundle.ts`, `packages/ux-vault/src/recovery-bundle.test.ts`, `packages/ux-vault/src/staged-restore.ts`, `packages/ux-vault/src/staged-restore.test.ts`, additive exports in `packages/ux-vault/src/portable.ts` and `packages/ux-vault/src/index.ts`, new `apps/web/src/lib/recoveryCoordinator.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts`, this claim.
+Acceptance: versioned (`ghostpay-recovery-bundle` v1) origin-independent recovery bundle & cross-origin verifier binding verified seller identity, canonical deployments, authenticated `ghostpay-backup-inventory-v1`, encrypted keystore/ledgers/attempt journals with fail-closed future-version refusal, completeness verdicts, and historical rescan plans; atomic staged restore CAS engine with read-only validation, occupied-target/interrupted-restore protection, and `requiresChainReconciliation: true` / `canSpendWithoutVerification: false` receipts; web recovery coordinator with zero network egress and zero plaintext secret persistence; zero new dependencies; build, Vitest (meeting coverage thresholds), typecheck, lint, secret scan, and `git diff --check` green.
+
 ## W3-RESTORE-LIMIT: restore-combined-limit (2026-12-24)
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-limit`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-RESTORE-LIMIT` in `claims.json` on `automation/ghostpay-work-claims`.
 Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
 Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
 Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+
+## Portable backup compatibility with Batch 6 (2026-12-25)
+
+Worker: Codex integration coordinator, branch `fix/portable-1136-on-batch6`, base `d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc`.
+Owned paths: reconcile this ledger for the owner-approved #1136 head `693ce8f17765176276158e32e0f99a8e3840a45e`. Preserve all eight source and test files byte for byte. Require staged restore, backup and coordinator checks on the combined code and green hosted CI.
 
 ## W3-LOGS: getlogs-http-400 (2026-12-24)
 
