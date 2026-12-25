@@ -7394,3 +7394,10 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+## Lane C5: security delta review of `d428dffc5..7c72d5dab` (2026-12-24)
+
+Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base main `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
+Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
+Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.
