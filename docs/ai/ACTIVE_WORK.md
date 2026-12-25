@@ -57,6 +57,12 @@ Acceptance: the real-chain browser journey passes again; the app's canonical-ann
 Worker: Claude Code. Branch `claude/e2e-card-selectors`. Base: `origin/main` `7c72d5dab`.
 Owned paths: the name queries in `apps/web/e2e/{flows,receipt-c10,individual-stealth-export,erc20-pages-devnet}.spec.ts` and `apps/web/src/views/Scan.test.tsx`.
 Acceptance: the three failing browser tests pass; the two "no Sign receipt button" assertions can fail again.
+## W3-URI: payment-uri-parsing (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/payment-uri-parsing`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-URI` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: payment-uri accepts an EVM address that exactly equals its EIP-55 form even when that form has no lowercase letter, so EIP-681 and EIP-3770 strings that GhostPay built parse again. BIP-21 requests that carry a signet BOLT11 invoice (lntbs) parse.
+Owned paths: `packages/payment-uri/src/addresses.ts`, `packages/payment-uri/src/bitcoin.ts`, `packages/payment-uri/src/vectors.test.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts`, `packages/payment-uri/DEVIATIONS.md`, this claim.
+Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code. lntbs parses as network test and gives NETWORK_MISMATCH with a mainnet address.
 
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
