@@ -131,6 +131,22 @@ Scope: Frozen vectors for the Spec 19 encrypted backup inventory. New files plus
 Owned paths: `test-vectors/generate-backup-inventory.mjs`, `test-vectors/backup-inventory.json`, `test-vectors/README.md`, `packages/ux-vault/src/backup-inventory.vectors.test.ts`, this claim.
 Acceptance: a change to the AAD domain, KDF cost or passphrase normalisation fails the vector test; synthetic data only.
 
+## Shared privacy integration for #1153 and #1154
+
+Codex coordinator on `fix/integrate-privacy-1153-1154` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Own only integration of the metadata-hardening and ux-links heads at `a08dc57557c05b190bf878c9d92c81139fd9173d` and `57c704fd600326f5a1c6bee96b49b580a7fc3c29` and the additive ledger resolution. Preserve both claims and donor changes. Reconcile query-value masking with the existing privacy guarantee in packages/ux-links/src/{uri.ts,hardening.regressions.test.ts}. Verify build, lint, typecheck and unit coverage for both packages, with no change to runtime scope or dependencies.
+
+## Metadata hardening: CSP injection, signerMode/asset fail-closed, tag/scan/change/padding fixes (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-metadata-hardening-security`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/metadata-hardening/src/{guard,web,derive,direct,tags,catalogue,btc,scan,invoice,release}.ts`, new `packages/metadata-hardening/src/security.regressions.test.ts`, this claim.
+Acceptance: `buildConnectSources`/`buildCsp`/`parseEndpoint` reject CSP-injecting or malformed hostnames; `findUnsafeAnchors` parses quoted/adjacent/slash-separated HTML5 attributes linearly; `deriveInvoiceKeys` rejects unknown `signerMode`; `buildDirectPayment` rejects unknown `asset.kind` and out-of-range uint256 amounts; `encodeViewTagByte`/`viewTagAccepts`/`validateHardening` validate `tagMode` and `mask` bit bounds; `planChange` compares Bech32/Bech32m addresses case-insensitively; `assertNoUserAddressFilter`/`roleForRequest` normalize unpadded topic hex and tolerate `undefined` slots, and `alignedScanRange` bounds `maxRequests`; `padPrivatePart({})` pads cleanly to bucket size and `padLengthFor`/`padBody` enforce plain-object, dense-array, and bucket upper bounds. All hosted CI checks green.
+
+## UX links: redactUri userinfo/encoded-key secret redaction and own-property snapshotting (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-ux-links-redact-and-hasown`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/ux-links/src/{uri,validate,hardening.regressions.test}.ts`, this claim.
+Acceptance: `redactUri` strips URL authority userinfo credentials in linear time and redacts percent-encoded, bracketed, and semicolon-delimited secret query parameters while preserving existing redaction behavior; `snapshotFields` uses `Object.hasOwn` so prototype properties are never inherited. All hosted CI checks green.
+
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
