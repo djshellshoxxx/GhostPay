@@ -1243,6 +1243,10 @@ class ReconciliationVault {
             records.set(other.id, { ...other, evidenceStatus: 'unverified-at-scan' });
             changed = true;
           }
+          // An unproven sibling that fits no registered invoice can never be credited. Storing it would let one contract
+          // call with many tiny payments fill the ledger; the invoice-priced one still disputes the transaction.
+          if (prior === undefined && record.evidenceSource === 'router-scan-candidate' &&
+              !document.invoices.some((invoice) => candidate(invoice, record))) continue;
           if ((!document.saturated || prior !== undefined) && prior?.evidenceStatus !== 'unverified-at-scan') {
             records.set(record.id, { ...(prior ?? record), evidenceStatus: 'unverified-at-scan', provenance: 'live-scan' });
             index(record);

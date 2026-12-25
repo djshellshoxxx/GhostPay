@@ -57,4 +57,17 @@ describe('one scanned page with more payments than the vault may store', () => {
     });
     expect((await vault.readState()).records).toEqual([]);
   });
+
+  it('keeps an unproven invoice-priced payment but not the unrelated ones batched with it', async () => {
+    const vault = await vaultWithInvoice();
+    const transactionHash = `0x${'7'.repeat(64)}`;
+    const batch = many(100, '1').map((record, index): ReconciliationRecord => ({
+      ...record, transactionHash, amountMinorUnits: index === 0 ? '100' : '1',
+      evidenceStatus: 'unverified-at-scan', evidenceSource: 'router-scan-candidate',
+      id: `${scope.sellerKeyId}:${scope.chainId}:${transactionHash}:${record.stealthAddress}:${blockHash}:${index}`,
+    }));
+    await vault.observeInvoicePayments(batch, undefined, page);
+    const { records } = await vault.readState();
+    expect(records.map((record) => [record.id, record.evidenceStatus])).toEqual([[batch[0]?.id, 'unverified-at-scan']]);
+  });
 });
