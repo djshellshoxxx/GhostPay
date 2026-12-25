@@ -635,7 +635,7 @@
       "shared_interfaces": "none planned",
       "dependencies": "Does not edit files held by #1082-#1102 or lanes C2, C4, C5; fixes that belong there go to the owning PR as a comment or a queued follow-up. P-M3 (2026-11-28) names CreateInvoice.tsx and S-DOCS-ACCURACY (2026-11-28) names some docs/user files; the owner assigned those files to C6 on 2026-12-24.",
       "acceptance": "Route by engine by viewport results table with real outcomes; each fixed defect has a failing-then-passing test; before and after speed numbers; skipped tests are reported as skipped.",
-      "integration": "PR #1129 to main (draft by session rule), ready for lane C1; not merged by C6. Follow-ups: held-file defects are on #1084; wiring size-budget.mjs and the experience suite into CI is for C2; WebKit fixes in no-real-dns.ts and four spec files are unclaimed.",
+      "integration": "PR #1129 to main, ready for lane C1; not merged by C6. Follow-ups: held-file defects are on #1084; wiring size-budget.mjs and the experience suite into CI is for C2; WebKit fixes in no-real-dns.ts and four spec files are unclaimed.",
       "pr": 1129,
       "head_sha": "885fc131d3f24f817bc4c18a408ac934f55119bb"
     },
