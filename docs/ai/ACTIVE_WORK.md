@@ -7531,3 +7531,9 @@ Acceptance criteria:
 - `assertNoSecretBox()` uses captured `Map`/`Set.prototype.forEach` intrinsics (immune to own `[Symbol.iterator]` overrides) and bounds total container entries.
 - `verifyDeployment()` verifies `m.policy.implementation` bytecode hash against `m.policy.bytecodeHashes.implementation`, matching `deploymentsVerify.ts` and `ops-monitor`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`); Vitest/typecheck/lint verified via hosted GitHub Actions (outbound `registry.npmjs.org` unavailable in this VM).
+## Lane C5: security delta review of `d428dffc5..7c72d5dab` (2026-12-24)
+
+Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base main `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
+Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
+Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.
