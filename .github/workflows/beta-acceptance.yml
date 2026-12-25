@@ -4,35 +4,82 @@ name: Beta acceptance
 # web app in Chromium against its own anvil. Dev/test chains and public anvil keys only: no secrets, no public network.
 on:
   pull_request:
-    # Everything the job builds or exercises: the web app (source, locales, build scripts), relayer, every workspace
-    # package (dependency closure of web, CLI and relayer), contracts and their libs, the devnet/testnet scripts, root
-    # build inputs and the composite actions. Markdown-only changes do not run it.
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # What the job builds or exercises: the web app, relayer and CLI with their workspace dependency closure (checked by
+    # scripts/tests/ci-qualification-workflows.test.mjs), the contracts, the devnet scripts and the root build inputs.
+    # Unit tests, other browser specs and Markdown do not run here, so changing only those does not start it.
     paths:
       - ".github/workflows/beta-acceptance.yml"
-      - ".github/actions/**"
+      - ".github/actions/setup-node-libs/**"
+      - ".github/actions/setup-forge/**"
       - "apps/web/**"
       - "apps/relayer/**"
-      - "packages/**"
+      - "packages/address-safety/**"
+      - "packages/btc-silent-payments/**"
+      - "packages/chain-adapters/**"
+      - "packages/chain-solana/**"
+      - "packages/chain-tron/**"
+      - "packages/cli/**"
+      - "packages/core-crypto/**"
+      - "packages/i18n/**"
+      - "packages/invoice-schema/**"
+      - "packages/merchant-billing/**"
+      - "packages/merchant-hooks/**"
+      - "packages/merchant-ledger/**"
+      - "packages/merchant-multisig/**"
+      - "packages/net-harness/**"
+      - "packages/net-transport/**"
+      - "packages/payment-uri/**"
+      - "packages/pir-two-server/**"
+      - "packages/policy-scheme/**"
+      - "packages/qr-exchange/**"
+      - "packages/relayer-guard/**"
+      - "packages/sandbox/**"
+      - "packages/scan-source/**"
+      - "packages/secret-box/**"
+      - "packages/solana-stealth/**"
+      - "packages/tron-adapter/**"
+      - "packages/tx-review/**"
+      - "packages/ux-vault/**"
+      - "packages/contracts/**"
       - "scripts/beta/**"
       - "scripts/devnet/**"
-      - "scripts/testnet/**"
-      - "scripts/build-workspaces.mjs"
+      - "scripts/testnet/make-manifest.mjs"
+      - "deployments/schema.json"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.base.json"
+      - "scripts/build-workspaces.mjs"
+      - "!packages/contracts/test/**"
+      - "!packages/contracts/scripts/**"
+      - "!packages/contracts/echidna.yaml"
+      - "!apps/web/e2e/**"
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.test.mjs"
       - "!**/*.md"
+      # Exceptions to the exclusions above: the mock contracts that the devnet deploys and the browser journey itself.
+      - "packages/contracts/test/utils/**"
+      - "apps/web/e2e/devnet/**"
+      - "apps/web/e2e/devnet-journey.spec.ts"
+      - "apps/web/e2e/helpers.ts"
+      - "apps/web/e2e/sweep-review.ts"
+      - "apps/web/e2e/walletDisclosure.ts"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the superseded run. Manual and scheduled runs are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: beta-acceptance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   acceptance:
     name: beta acceptance (lib + cli + browser on anvil)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:

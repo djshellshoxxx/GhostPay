@@ -29,7 +29,7 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 | Who | What they learn |
 |---|---|
 | **Scan provider and any second RPC used for the scan** | The connecting IP address, timing, block ranges and requests that can reveal **which payments matched your keys**. The opt-in cover lookups below add receipt queries for other payments. |
-| **Primary RPC in Settings** | The requests sent to it, including the one-time address and any token contract when you choose **Read balance from the Settings RPC** in Sweep. It sees the destination and amount of a direct sweep and every transaction sent through it. Cover lookups do not cover these actions. |
+| **Primary RPC in Settings** | The requests sent to it, including the one-time address and any token contract when you choose **Read balance from the Settings RPC** in Sweep. It sees the destination and amount of a direct sweep and every transaction sent through it. A relayer sweep also reads the GhostPay deployment and the token's permit details from it directly, with the one-time address and the token, even when your scan settings require the private path. Cover lookups do not cover these actions. |
 | **A Bitcoin (Esplora) server** | Every block you scan, each output that matched you (it is asked whether it was spent), and what you broadcast. |
 | **A Solana or TRON node** (experimental) | The balance check for each address that matched you. |
 | **The relayer operator**, if you use one | The one-time address, your destination, token, amount, fee, your internet address (stored only as a short-lived hash for rate limiting) and the timing. It can refuse or delay your request. It cannot change the destination or amount you signed. |
@@ -87,8 +87,9 @@ and [seller privacy](seller-privacy.md).
 
 ### What the scan privacy settings cover, and what they do not
 
-- **Require the private path** blocks Direct mode. With Direct or Local proxy selected, it also skips the second RPC.
-  Otherwise a configured second RPC can receive scan queries outside the local proxy.
+- **Require the private path** blocks Direct mode. With Local proxy selected, it also skips the second RPC.
+  Otherwise a configured second RPC can receive scan queries outside the local proxy. With Direct selected it does not
+  skip it: checkout (once you allow the direct connection) and Sweep still contact a configured second RPC.
 - They apply to the requests GhostPay sends while scanning: to the scan RPC or your local proxy, the optional indexer
   and the second RPC. Before each of those requests, and again when its answer arrives, the app checks that the saved
   scan privacy settings and the RPC addresses the scan started with are unchanged. If you change them, in this tab or
@@ -99,13 +100,20 @@ and [seller privacy](seller-privacy.md).
   second RPC is not contacted, and Sweep reads a balance and invoice checkout contacts the RPC in Settings only when
   you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
-  above).
-- With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPC in Settings on
-  its own. It shows a direct-connection warning and checks the chain, prepares, sends or revokes only after you choose
-  **Use the Settings RPC for this invoice**. That choice is not saved. It is asked again for another invoice, after a
-  reload, after the RPC or scan privacy settings change and after the connected wallet changes. It does not send the
-  requests through your proxy. The second RPC is still not contacted. **Check status** on a recorded wallet request
-  asks the RPC in Settings directly when you press it, without this warning.
+  above). Sweep and checkout also ask a configured second RPC to cross-check the contracts, except with Local proxy and
+  the requirement, or with unreadable settings.
+- With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPCs in
+  Settings on its own. It shows a direct-connection warning that says which of them it will contact, and checks the
+  chain, prepares, sends or revokes only after you choose **Connect directly for this invoice**. With Direct selected
+  that includes a configured second RPC, asked only to cross-check the contracts. With Local proxy selected the second
+  RPC is still not contacted. The choice does not send requests through your proxy and is not saved. It is asked again
+  for another invoice, after a reload, after the connected wallet changes, and after the RPC addresses or scan privacy
+  settings change, in this tab or another one, even if they are changed back. If another tab turns the requirement off
+  while checkout waits, the chain check runs by itself. Behind the requirement, once the RPC addresses or scan privacy
+  settings change, checkout sends nothing more on a connection it opened before; requests already sent cannot be
+  recalled. Without the requirement, a wallet request already under way is still followed up on the connection it
+  started with. **Check status** on a recorded wallet request asks the RPC in Settings directly when you press it,
+  without this warning.
 - **Your wallet's own traffic is outside them.** A browser wallet or wallet app that you connect to pay, sign or
   publish talks to its own RPC provider and services, with its own network settings. GhostPay's transport, local proxy,
   Tor Browser setting, second RPC and request checks do not apply to that traffic, and GhostPay can neither see nor

@@ -38,6 +38,9 @@ const PAYER = '0x2222222222222222222222222222222222222222' as Address;
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const catalogs: Readonly<Record<string, Catalog>> = { en, es, ja, ar };
 const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' });
+// Block numbers in this file are laid out for a depth of 100, whatever the network's configured depth is.
+const findChain = chainAdapters.findChain;
+const baseSepolia = { ...findChain(CHAIN_ID)!, finalityDepth: 100 };
 let vaultData = new Map<string, string>();
 let releasePending: (() => void)[] = [];
 
@@ -69,6 +72,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(1_800_000_000_000);
+  vi.spyOn(chainAdapters, 'findChain').mockImplementation((chainId) => (chainId === CHAIN_ID ? baseSepolia : findChain(chainId)));
 });
 
 afterEach(async () => {

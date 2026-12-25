@@ -47,6 +47,17 @@ const STORE_NAME = 'vault';
 const RECORD_KEY = 'current';
 
 /** IndexedDB record values are the encrypted keystore text only; the stable key is stored out-of-line. */
+const OPEN_TIMEOUT_MS = 10_000;
+
+function readwriteTx(db: IDBDatabase): IDBTransaction {
+  try {
+    return db.transaction(STORE_NAME, 'readwrite', { durability: 'strict' });
+  } catch (error) {
+    if (error instanceof TypeError) return db.transaction(STORE_NAME, 'readwrite');
+    throw error;
+  }
+}
+
 export class IndexedDbKeyVaultStore implements KeyVaultStore {
   private dbPromise: Promise<IDBDatabase> | undefined;
 
@@ -55,11 +66,19 @@ export class IndexedDbKeyVaultStore implements KeyVaultStore {
     if (this.dbPromise !== undefined) return this.dbPromise;
     let settled = false;
     const pending = new Promise<IDBDatabase>((resolve, reject) => {
+      const fail = (key: 'error.keyVault.couldNotOpenEncryptedBrowserStorage' | 'error.keyVault.encryptedBrowserStorageIsBlockedByAnotherTab'): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new UserFacingError({ key }));
+      };
+      // An open that never settles must not wedge all future vault reads, saves, or deletes (same class as QA-6).
+      const timer = setTimeout(() => { fail('error.keyVault.couldNotOpenEncryptedBrowserStorage'); }, OPEN_TIMEOUT_MS);
       let request: IDBOpenDBRequest;
       try {
         request = indexedDB.open(DB_NAME, DB_VERSION);
       } catch {
-        reject(new UserFacingError({ key: 'error.keyVault.couldNotOpenEncryptedBrowserStorage' }));
+        fail('error.keyVault.couldNotOpenEncryptedBrowserStorage');
         return;
       }
       request.onupgradeneeded = () => {
@@ -70,15 +89,11 @@ export class IndexedDbKeyVaultStore implements KeyVaultStore {
         // A blocked open can still succeed later, after it was reported and a newer open took over: that one wins.
         if (settled) { db.close(); return; }
         settled = true;
+        clearTimeout(timer);
         // Another tab upgraded the database, or the browser closed the connection: the next call opens again.
         db.onversionchange = () => { db.close(); if (this.dbPromise === pending) this.dbPromise = undefined; };
         db.onclose = () => { if (this.dbPromise === pending) this.dbPromise = undefined; };
         resolve(db);
-      };
-      const fail = (key: 'error.keyVault.couldNotOpenEncryptedBrowserStorage' | 'error.keyVault.encryptedBrowserStorageIsBlockedByAnotherTab'): void => {
-        if (settled) return;
-        settled = true;
-        reject(new UserFacingError({ key }));
       };
       request.onerror = () => { fail('error.keyVault.couldNotOpenEncryptedBrowserStorage'); };
       request.onblocked = () => { fail('error.keyVault.encryptedBrowserStorageIsBlockedByAnotherTab'); };
@@ -127,7 +142,7 @@ export class IndexedDbKeyVaultStore implements KeyVaultStore {
   async putIfEmpty(ciphertext: string, stillCurrent: () => void): Promise<void> {
     await this.withDb((db) => new Promise<void>((resolve, reject) => {
       stillCurrent();
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = readwriteTx(db);
       let exists = false;
       let full = false;
       let stale: Error | undefined;
@@ -157,7 +172,7 @@ export class IndexedDbKeyVaultStore implements KeyVaultStore {
     await this.withDb((db) => new Promise<void>((resolve, reject) => {
       stillCurrent();
       // Compare and delete inside one readwrite transaction so another tab cannot replace the record in between.
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = readwriteTx(db);
       const store = tx.objectStore(STORE_NAME);
       const request = store.get(RECORD_KEY);
       let changed = false;
@@ -231,6 +246,15 @@ export function vaultMetaAddress(record: string): string | undefined {
   }
 }
 
+function isUnsupportedVaultVersion(record: string): boolean {
+  try {
+    validateKeystoreEnvelope(record);
+    return false;
+  } catch (error) {
+    return error instanceof UserFacingError && error.translation?.key === 'error.keystore.unsupportedVersion';
+  }
+}
+
 /** True when `record` names exactly the loaded key set (meta-address and invoice signer). */
 function holdsLoadedKeySet(record: string): boolean {
   const loaded = getSessionPublic();
@@ -296,7 +320,10 @@ export async function authorizeKeyExport(vaultPassphrase: string, store: KeyVaul
     }
     unchanged();
     record = sessionVaultRecord();
-    if (record === undefined && stored !== undefined && vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
+    if (record === undefined && stored !== undefined) {
+      if (isUnsupportedVaultVersion(stored)) throw new UserFacingError({ key: 'error.keystore.unsupportedVersion' });
+      if (vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
+    }
   }
   if (record === undefined) return guardVaultRecord(unchanged, undefined);
   if (vaultPassphrase === '') throw new UserFacingError({ key: 'error.keyVault.theseSellerKeysAreTiedToAnEncryptedVaultIn' });
@@ -343,7 +370,10 @@ export async function requireSecretExportAuthorization(credential: SecretExportC
       const stored = await store.get().catch(() => undefined);
       assertOpen();
       unchanged();
-      if (stored !== undefined && vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
+      if (stored !== undefined) {
+        if (isUnsupportedVaultVersion(stored)) throw new UserFacingError({ key: 'error.keystore.unsupportedVersion' });
+        if (vaultMetaAddress(stored) === loaded?.metaAddress) record = stored;
+      }
     }
     if (record === undefined) throw new UserFacingError({ key: 'error.keyVault.secretExportNeedsAVaultOrKeystore' });
   }
@@ -463,6 +493,7 @@ export async function loadedKeysRecoverable(store: KeyVaultStore = activeStore()
  */
 export async function deleteEncryptedVault(expected: string, store: KeyVaultStore = activeStore(), passphrase?: string): Promise<void> {
   const unchanged = captureSessionVersionGuard();
+  if (isUnsupportedVaultVersion(expected)) throw new UserFacingError({ key: 'error.keystore.unsupportedVersion' });
   const loaded = getSessionPublic();
   if (loaded !== undefined && vaultMetaAddress(expected) === loaded.metaAddress) {
     if (passphrase === undefined || passphrase === '') throw new UserFacingError({ key: 'error.keyVault.thisVaultHoldsTheSellerKeysLoadedNowEnterIts' });
@@ -475,7 +506,7 @@ export async function deleteEncryptedVault(expected: string, store: KeyVaultStor
   catch { throw new UserFacingError({ key: 'scan.checkpoint.deleteIncomplete' }); }
 }
 
-// i18n-use: scan.checkpoint.deleteIncomplete
+// i18n-use: scan.checkpoint.deleteIncomplete error.keystore.unsupportedVersion
 
 // i18n-use: error.keyVault.theSavedEncryptedVaultChangedSinceYouAskedToDelete error.keyVault.encryptedBrowserStorageIsUnavailable error.keyVault.couldNotOpenEncryptedBrowserStorage error.keyVault.encryptedBrowserStorageIsBlockedByAnotherTab error.keyVault.couldNotReadEncryptedBrowserStorage error.keyVault.theSavedEncryptedVaultRecordIsInvalid error.keyVault.sellerKeysChangedDuringThisActionTryAgain error.keyVault.couldNotDeleteEncryptedBrowserStorage error.keyVault.aSavedEncryptedVaultAlreadyExistsDeleteItBeforeSaving error.keyVault.theEncryptedVaultWasSavedForTheSellerKeysThat error.keyVault.theseSellerKeysAreTiedToAnEncryptedVaultIn error.keyVault.theKeystoreImportWasClosed error.keyVault.theSellerKeysLoadedNowHaveNoBackupAndUnlocking error.keyVault.noEncryptedSellerVaultIsSavedInThisBrowser error.keyVault.thisVaultHoldsTheSellerKeysLoadedNowEnterIts
 

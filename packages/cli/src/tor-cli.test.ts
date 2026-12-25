@@ -66,12 +66,12 @@ describe('CLI Tor compatibility (M2b)', () => {
       seen++;
       const req = JSON.parse(body) as { id: number; method: string; params?: unknown[] };
       if (req.method === 'eth_chainId') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xaa36a7' });
-      if (req.method === 'eth_blockNumber') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0xc8' });
+      if (req.method === 'eth_blockNumber') return JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0x12c' });
       if (req.method === 'eth_getBlockByNumber') {
         return JSON.stringify({
           jsonrpc: '2.0',
           id: req.id,
-          result: { number: '0xc8', hash: `0x${'ab'.repeat(32)}`, parentHash: `0x${'11'.repeat(32)}`, timestamp: '0x69000000' },
+          result: { number: '0x12c', hash: `0x${'ab'.repeat(32)}`, parentHash: `0x${'11'.repeat(32)}`, timestamp: '0x69000000' },
         });
       }
       return JSON.stringify({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: 'unsupported' } });

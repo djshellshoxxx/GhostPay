@@ -11,8 +11,8 @@ Config: `packages/chain-adapters/src/config/chains.ts`. Researched 2026-10-21.
 
 | Symbol | Address (EIP-55) | Decimals | Source | Verified |
 |---|---|---|---|---|
-| USDC | `0x5425890298aed601595a70AB815c96711a31Bc65` | 6 | https://developers.circle.com/stablecoins/usdc-contract-addresses | 2026-10-21, via web-search snippet of the official page only; direct page fetch was blocked by the sandbox proxy. Re-check before release. |
-| EURC | `0x5E44db7996c682E92a960b65AC713a54AD815c6B` | 6 | https://developers.circle.com/stablecoins/eurc-contract-addresses (Circle EURC quickstart) | 2026-10-21, via web-search snippet of the official page only; direct page fetch was blocked by the sandbox proxy. Re-check before release. |
+| USDC | `0x5425890298aed601595a70AB815c96711a31Bc65` | 6 | https://developers.circle.com/stablecoins/usdc-contract-addresses | 2026-12-24, on the official page and [on chain](EVIDENCE-2026-12-24.md). Repeat before release: the proxy is upgradeable. |
+| EURC | `0x5E44db7996c682E92a960b65AC713a54AD815c6B` | 6 | https://developers.circle.com/stablecoins/eurc-contract-addresses (Circle EURC quickstart) | 2026-12-24, on the official page and [on chain](EVIDENCE-2026-12-24.md). Repeat before release: the proxy is upgradeable. |
 
 ## Not allowlisted (unverified, intentionally omitted)
 
@@ -20,8 +20,8 @@ All mainnet tokens; USDT, DAI, PYUSD, FDUSD, USDe, WETH/wrapped native, WBTC. Ad
 
 ## Price feeds
 
-None. Chainlink feed addresses/heartbeats unverified (docs.chain.link unreachable). `FEEDS` stays empty; fiat pricing hard-disabled in the UI.
+None configured for this chain, so fiat pricing stays disabled there.
 
 ## Parameters
 
-`finalityDepth`, `getLogsMaxRange`, `blockTimeMs` are conservative defaults, not provider-verified.
+Testnet: `finalityDepth` and `getLogsMaxRange` were checked on 2026-12-24 against the network's documentation and at least two providers, see [the evidence](EVIDENCE-2026-12-24.md). Mainnet: `finalityDepth`, `getLogsMaxRange` and `blockTimeMs` are unchecked defaults. Check them the same way before enabling it.

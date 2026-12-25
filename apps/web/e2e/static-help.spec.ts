@@ -236,3 +236,21 @@ test.describe('help guide coverage', () => {
     for (const status of used) expect(legend).toContain(status);
   });
 });
+
+test.describe('static privacy guidance', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the privacy page explains when idle lock keeps the seller keys loaded', async ({ page }) => {
+    await page.goto('/privacy.html');
+    const keys = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /Generate a seller key set/ }) });
+    await expect(keys).toContainText('only when a verified external copy exists');
+    await expect(keys).toContainText('A saved browser vault does not count');
+    await expect(keys).toContainText('Otherwise the keys stay loaded and protected operations are locked');
+
+    const local = page.getByRole('region', { name: 'What stays in this browser', exact: true }).getByRole('listitem').filter({ hasText: 'Seller private keys' });
+    await expect(local).toContainText('all three keys imported, or a downloaded keystore you verified');
+    await expect(local).toContainText('A saved browser vault is not an external backup');
+    await expect(local).toContainText('Without a verified external copy, the keys stay loaded and protected operations are locked');
+    await expect(local).toContainText('Closing the tab then loses the copy in memory');
+  });
+});

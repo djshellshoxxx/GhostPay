@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { type Parsed, parseArgs, type OptSpec } from './args.js';
 import { displayPath, ioError, MAX_BINARY_BYTES, MAX_INPUT_CHARS, type Io, usageError } from './io.js';
+import { outputProbe, stdinIsTerminal, type OutputState } from './node-extras.js';
 
 /** "file \"name.json\"" for a plain local path; otherwise a generic phrase that does not echo the value. */
 function named(noun: string, path: string): string {
@@ -36,6 +37,57 @@ export class Ctx {
     return this.limit(await this.guard(() => this.io.readStdin(), 'stdin'));
   }
 
+  /**
+   * Reads a secret from stdin for an explicit `--...-stdin` option. An interactive terminal is refused before
+   * anything is read: typed text would be echoed on screen and kept in the terminal scrollback. Pipes and
+   * redirected files are accepted. Every `--<name>-stdin` option is declared through `secretOpts`, so it always
+   * has the matching `--<name>-file` and `--<name>-env` siblings that the hint names.
+   */
+  public async secretStdin(): Promise<string> {
+    if (stdinIsTerminal(this.io))
+      throw usageError(
+        'SECRET_STDIN_TERMINAL',
+        'refusing to read a secret from an interactive terminal; typed text would be echoed on screen.',
+        'Pipe the secret in on stdin, or use the matching --...-file PATH or --...-env NAME option.',
+      );
+    return this.stdin();
+  }
+
+  /**
+   * The same terminal guard for the `-` path form of a private input. That form is not only a secret option:
+   * `scan ... --in -` and `--resume -` (an encrypted scan report) and `--rpc-file -` (a private endpoint) reach it
+   * too, and the scan options have no `--...-file` or `--...-env` sibling. The wording therefore names only
+   * alternatives that exist for every such source.
+   */
+  private async privateStdin(): Promise<string> {
+    if (stdinIsTerminal(this.io))
+      throw usageError(
+        'SECRET_STDIN_TERMINAL',
+        'refusing to read private input from an interactive terminal; typed text would be echoed on screen.',
+        'Pipe it in on stdin, or pass the path of a private file instead of "-" (--...-file PATH, or --in/--resume PATH for scan reports). Options with an --...-env NAME form accept that too.',
+      );
+    return this.stdin();
+  }
+
+  /**
+   * The terminal guard for `-` as an invoice document or payment link (`invoice inspect|verify --in -`, the
+   * `--invoice -` of `receipt verify`, which share `readInvoiceInput`, and `qr encode|decode --kind invoice --in -`,
+   * which call this directly). What arrives is not known until it has been
+   * read, and a payment link encrypted without a passphrase carries its decryption key in the fragment, so typed or
+   * pasted text would echo the key on screen and keep it in the terminal scrollback. A terminal is refused before
+   * anything is read and without taking the single stdin slot; files and pipes behave exactly as `read` does.
+   * Commands that read a plain JSON document with no key through `read` (`sign`, `create`, `link`) are not guarded.
+   */
+  public async invoiceInput(path: string): Promise<string> {
+    if (path === '-' && stdinIsTerminal(this.io))
+      throw usageError(
+        'INVOICE_STDIN_TERMINAL',
+        'refusing to read an invoice or payment link from an interactive terminal; a link encrypted without a passphrase carries its decryption key, and typed or pasted text would be echoed on screen and kept in the scrollback.',
+        'Save the link to a file and pass its path instead of "-", or pipe it in on stdin, e.g. cat link.txt | ghostpay invoice inspect --in - (the same works for receipt verify --invoice - and qr --kind invoice --in -)',
+      );
+    return this.read(path);
+  }
+
   /** Reads a file path, or stdin when the path is `-`. */
   public async read(path: string): Promise<string> {
     if (path === '-') return this.stdin();
@@ -45,7 +97,7 @@ export class Ctx {
 
   /** Secret paths use the private descriptor reader; test adapters may use readFile. */
   public async secret(path: string): Promise<string> {
-    if (path === '-') return this.stdin();
+    if (path === '-') return this.privateStdin();
     this.inputPaths.add(path);
     try {
       return this.limit(await (this.io.readSecretFile ?? this.io.readFile)(path));
@@ -107,6 +159,26 @@ export class Ctx {
     if (text.length > MAX_INPUT_CHARS)
       throw ioError('INPUT_TOO_LARGE', `input exceeds the ${MAX_INPUT_CHARS} character limit.`);
     return text;
+  }
+
+  /**
+   * Refuses an unusable `--out` before any RPC, keystore decryption or other expensive work: an existing file
+   * without `--force`, a directory or symlink, or a missing or unwritable parent. Advisory (the state can change
+   * afterwards) and skipped when the adapter cannot look at paths; `writeOut` stays the authoritative exclusive
+   * publish, and the input-alias checks of `outputPath` still run there, with the inputs known by then.
+   * `replaceable` says whether the command declares `--force`; only then does the "already exists" hint offer it.
+   */
+  public async preflightOutput(a: Parsed, { replaceable = false }: { readonly replaceable?: boolean } = {}): Promise<void> {
+    const path = a.values.get('out');
+    const probe = outputProbe(this.io);
+    if (path === undefined || probe === undefined) return;
+    let state: OutputState;
+    try { state = await probe(path); }
+    catch { throw ioError('OUTPUT_NOT_WRITABLE', `cannot inspect ${named('output file', path)}.`, 'Check that its directory exists and is writable.'); }
+    if (state.target === 'other' || !state.parentWritable)
+      throw ioError('OUTPUT_NOT_WRITABLE', `cannot write ${named('output file', path)}.`, 'The output must be a regular file in an existing, writable directory.');
+    if (state.target === 'file' && !a.flags.has('force'))
+      throw ioError('OUTPUT_EXISTS', `${named('output file', path)} already exists.`, replaceable ? 'Choose a new path, or pass --force to replace it.' : 'Choose a new path.');
   }
 
   /** Writes `--out` if requested. @returns whether a file was written. */

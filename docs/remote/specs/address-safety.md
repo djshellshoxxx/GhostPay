@@ -16,7 +16,7 @@ Pure functions that decide whether an address or a piece of display text shown t
 
 ```ts
 // Addresses (EVM, 20 bytes)
-function parseStrictAddress(s: string): Address | Reason;          // 0x + 40 hex; mixed case must pass EIP-55; all-lower accepted; all-upper rejected
+function parseStrictAddress(s: string): Address | Reason;          // 0x + 40 hex; mixed case must pass EIP-55; all-lower accepted; all-upper rejected unless it is exactly the EIP-55 form
 function lookalikeScore(a: Address, b: Address): { prefix: number; suffix: number; hamming: number };
 function findLookalikes(candidate: Address, known: readonly Address[], opts?: { prefix: 4; suffix: 4 }): Address[]; // same first/last N nibbles but different
 function classifyDestination(dest: Address, ctx: { saved: Address[]; ownStealth: Address[]; feeRecipients: Address[]; recentCounterparties?: Address[] }):

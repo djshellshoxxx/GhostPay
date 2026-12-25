@@ -63,7 +63,7 @@ Before enabling payment on a chain, using the user's RPC (ideally two independen
 ### 3.3 Detached signature over the manifest
 
 - The web release key signs the exact 32-byte `manifestDigest(validatedManifest)` output: `keccak256(utf8(STRUCTURED_MANIFEST_SIGNING_DOMAIN + canonicalManifestJson(manifest)))`. The exact exported domain is `GhostPay/structured-deployment-manifest/v1\n` with one U+000A newline byte. `canonicalManifestJson` still sorts object keys, uses compact JSON, and omits `signature`. The signature is 64-byte compact low-s secp256k1 `r || s` encoded as `0x` + 128 hex digits.
-- `verifyTextManifestSignature` remains an explicitly named legacy raw-text API for compatibility tests and downstream callers. Production web, relayer, and ops monitor paths do not accept that format; existing manifests signed with it must be re-signed using `manifestDigest` before deployment. There is no maintained signer command yet; an offline signing recipe follows below. Do not dual-accept formats.
+- `verifyTextManifestSignature` remains an explicitly named legacy raw-text API for compatibility tests and downstream callers. Production web, relayer, and ops monitor paths do not accept that format; existing manifests signed with it must be re-signed using `manifestDigest` before deployment. Sign with `scripts/testnet/sign-manifest.mjs` (section 4). Do not dual-accept formats.
 - The verifying public key is obtained **out of band** (published fingerprint, signed tag) and compiled into the bundle, so a host cannot substitute both manifest and key.
 - No key is currently configured. Builds with no manifest remain valid, but any deployment JSON requires a configured public key and valid signature.
 
@@ -82,29 +82,8 @@ Step by step in the [deployment runbook](operators/deployment-runbook.md). Summa
 
 1. Deploy with `forge script script/Deploy.s.sol --broadcast` (hardware wallet or keystore, never a raw key on a shared machine).
 2. Read back `FEE_RECIPIENT`, `FEE_BPS`, `ANNOUNCER` and the runtime code hash (`cast codehash`) from the chain; verify sources on the explorer.
-3. Write `deployments/<chainId>.json` by hand from the script output (no script writes the manifest yet, audit C-29).
-4. Sign the validated manifest offline. The following Node function recipe expects the private key in a mode-0600 hex file and prints only the signed manifest. Do not pass the key in arguments or copy it to a connected build machine:
-
-   ```js
-   import { readFileSync, writeFileSync, statSync } from 'node:fs';
-   import { loadDeployment, manifestDigest } from '@ghostpay/chain-adapters';
-   import { secp256k1 } from '@noble/curves/secp256k1.js';
-
-   const [inputPath, keyPath, outputPath] = process.argv.slice(2);
-   if (!inputPath || !keyPath || !outputPath) throw new Error('usage: node sign.mjs manifest.json key.hex signed.json');
-   if ((statSync(keyPath).mode & 0o077) !== 0) throw new Error('private key file must have mode 0600');
-   const raw = readFileSync(inputPath, 'utf8');
-   const wire = JSON.parse(raw);
-   const manifest = loadDeployment(raw, wire.chainId);
-   const keyHex = readFileSync(keyPath, 'utf8').trim().replace(/^0x/, '');
-   if (!/^[0-9a-fA-F]{64}$/.test(keyHex)) throw new Error('private key file must contain 32-byte hex');
-   const privateKey = Uint8Array.from(keyHex.match(/../g), (byte) => Number.parseInt(byte, 16));
-   const digest = Uint8Array.from(manifestDigest(manifest).slice(2).match(/../g), (byte) => Number.parseInt(byte, 16));
-   const signature = `0x${Array.from(secp256k1.sign(digest, privateKey, { prehash: false, lowS: true }), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-   writeFileSync(outputPath, `${JSON.stringify({ ...wire, signature }, null, 2)}\n`, { mode: 0o600 });
-   ```
-
-   Keep the signer offline, verify its public key against the separately approved release key, and transfer only the signed manifest.
+3. Write the unsigned `deployments/<chainId>.json` with `scripts/testnet/make-manifest.mjs --rpc <url>`.
+4. Sign the validated manifest offline with `scripts/testnet/sign-manifest.mjs`, following the [owner steps](../deployments/README.md#owner-steps-write-sign-and-stage-the-manifest). It signs with a key from a mode-0600 file or the environment, or attaches a signature made elsewhere (for example by `cast wallet sign --no-hash`), verifies the result with the function the app uses, refuses the published test keys and prints the compressed public key. It never takes a key on the command line. Verify that public key against the separately approved release key.
 5. Validate with `GHOSTPAY_RELEASE_PUBKEYS=<compressed-hex-key> npm run validate:deployments -w @ghostpay/web`; configure the same comma-separated compressed secp256k1 public-key allowlist for relayer and ops monitor. Vite build and postbuild repeat validation and fail closed. Review in a pull request by someone other than the deployer; compare every address with the explorer.
 
 ## 5. Migrating to a new router
@@ -118,6 +97,6 @@ Routers are immutable; a defect, a blacklisted recipient or a recipient that can
 ## 6. Open items
 
 - Generate and publish the release key fingerprint out of band; keep its private key offline.
-- Add a reviewed, maintained manifest signer tool/ceremony; the documentation recipe is not a managed signing tool.
+- Agree the signing ceremony (who holds the release key and who reviews the signed manifest).
 - Immutable-aware bytecode comparison tool.
-- A manifest-writing script and a CI job that validates `deployments/*.json` on every pull request.
+- A CI job that validates `deployments/*.json` on every pull request.

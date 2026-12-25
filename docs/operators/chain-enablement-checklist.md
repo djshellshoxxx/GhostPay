@@ -2,14 +2,14 @@
 
 **Do not flip `enabled: true` for a chain** in `packages/chain-adapters/src/config/chains.ts`, add it to a relayer config, set `ALLOW_MAINNET=1`, or ship a manifest for it until every item below is done and recorded in the pull request. Seven testnets are configured for development. Payments stay disabled in an unconfigured Pages build. The [evidence matrix](chain-matrix.md) tracks qualification separately for each network. Mainnets remain disabled. Policy: [ADR-0011](../adr/ADR-LOG.md). Basis: MULTICHAIN_SPEC section 2, audit 01 G-24.
 
-The chain parameters in code (`finalityDepth`, `getLogsMaxRange` = 1000, `blockTimeMs`) are conservative engineering defaults, **not provider-verified** (`packages/chain-adapters/TODO-VERIFY.md`).
+For the seven testnets, `finalityDepth` and `getLogsMaxRange` (1000) rest on [evidence from 2026-12-24](../chains/EVIDENCE-2026-12-24.md). For the mainnets they are **unchecked defaults** and must not be used as they are.
 
 ## A. Network facts (verify from primary sources, record links and dates)
 
 - [ ] EIP-155 chain id, name, native symbol, block time and finality model from the network's own documentation (re-check; BNB and Arbitrum timings have changed).
-- [ ] `finalityDepth` chosen with the network's reorg/finality properties in mind (L2 finality includes L1 settlement; document what "final" means for sellers).
-- [ ] `getLogsMaxRange` measured against at least two intended RPC providers.
-- [ ] EIP-1559 behaviour and gas model understood (L2 data fees affect the relayer's `gasUnits` and the gas-buffer maths).
+- [ ] `finalityDepth` derived from the network's own finality documentation at its current block time (L2 finality includes L1 settlement; document what "final" means for sellers), and larger than the lag of the `finalized` block sampled from two providers. An upgrade that shortens the block time shortens the wait too: check again after each one.
+- [ ] `getLogsMaxRange` measured against at least two intended RPC providers (`scripts/testnet/collect-evidence.mjs collect` for testnets).
+- [ ] EIP-1559 behaviour and gas model understood (L2 data fees affect the relayer's `gasUnits` and the gas-buffer maths; Ethereum Sepolia charges several times more gas than the other testnets for new accounts, code and storage).
 - [ ] The chain supports the EVM version the contracts target (`cancun`, see `foundry.toml`); confirm with a deployment and the test flow on that chain's testnet, not by assumption.
 - [ ] Public ERC-5564 announcer present at the canonical address with the expected runtime code hash (or deployed with the ERC's deterministic salt and verified). Record the hash.
 - [ ] If the ERC-6538 registry is used: canonical registry code present.
@@ -35,11 +35,11 @@ Only addresses verified against the issuer's official documentation may be liste
 
 ## D. Quotes and oracles (ADR-0012)
 
-The lean beta uses fixed token amounts. The existing four testnet [feed records](../chains/SOURCES-2026-11-04.md) still require live acceptance. For any separately authorized quote use, keep the following requirements.
+The lean beta uses fixed token amounts. The four testnet [feed records](../chains/SOURCES-2026-11-04.md) passed a [live check on 2026-12-24](../chains/EVIDENCE-2026-12-24.md). For any separately authorized quote use, keep the following requirements.
 
-- [ ] Chainlink feed addresses (for example ETH/USD, USDC/USD) taken from docs.chain.link for that chain, with decimals and heartbeat; `maxAgeSeconds` chosen from the heartbeat; entries added to `FEEDS`.
+- [ ] Chainlink feed addresses (for example ETH/USD, USDC/USD) taken from docs.chain.link for that chain, with decimals and heartbeat; `maxAgeSeconds` set to the heartbeat plus about 300 seconds, because rounds land up to a minute after it; `description()` compared with the pair; entries added to `FEEDS`.
 - [ ] Staleness, zero/negative, round-integrity and decimals checks exercised against the real feed on a fork or testnet.
-- [ ] For L2s, verify the sequencer feed on the same chain. Exercise the downtime and recovery grace period checks with the actual feed and configuration.
+- [ ] For L2s, verify the sequencer feed on the same chain. Exercise the downtime and recovery grace period checks with the actual feed and configuration. Chainlink publishes no such feed for Base Sepolia; record that gap there instead.
 
 ## E. Relayer
 
@@ -59,14 +59,14 @@ The lean beta uses fixed token amounts. The existing four testnet [feed records]
 
 | Testnet | Chain ID | Gas | Depth in blocks | Tokens | Feed pairs |
 | --- | ---: | --- | ---: | --- | --- |
-| Ethereum Sepolia | 11155111 | ETH | 64 | USDC, EURC | ETH/USD, USDC/USD |
-| Base Sepolia | 84532 | ETH | 100 | USDC, EURC | ETH/USD, USDC/USD |
-| OP Sepolia | 11155420 | ETH | 100 | USDC | — |
-| Arbitrum Sepolia | 421614 | ETH | 250 | USDC | — |
+| Ethereum Sepolia | 11155111 | ETH | 128 | USDC, EURC | ETH/USD, USDC/USD |
+| Base Sepolia | 84532 | ETH | 10000 | USDC, EURC | ETH/USD, USDC/USD |
+| OP Sepolia | 11155420 | ETH | 1200 | USDC | — |
+| Arbitrum Sepolia | 421614 | ETH | 14400 | USDC | — |
 | Polygon Amoy | 80002 | POL | 128 | USDC | — |
-| BNB Smart Chain Testnet | 97 | tBNB | 40 | — | — |
+| BNB Smart Chain Testnet | 97 | tBNB | 240 | — | — |
 | Avalanche Fuji | 43113 | AVAX | 12 | USDC, EURC | — |
 
-Run `node scripts/check-chain-matrix.mjs --pending-json` after building the libraries for the exact outstanding cells. The strict `--release` command must pass before release. The configured depths and 1,000-block log ranges remain provisional until independently checked. A successful local simulation supplies no public-chain readback.
+Run `node scripts/check-chain-matrix.mjs --pending-json` after building the libraries for the exact outstanding cells. The strict `--release` command must pass before release. Depths and log ranges are backed by the [evidence of 2026-12-24](../chains/EVIDENCE-2026-12-24.md). Polygon Amoy and Avalanche Fuji have no canonical announcer yet, so no router can be deployed there; BNB testnet, Amoy and Fuji have no canonical registry. A successful local simulation supplies no public-chain readback. First deployment: [Base Sepolia run sheet](chain-base-sepolia-first-deployment.md).
 
 The seven disabled mainnets are Ethereum (1), Base (8453), OP Mainnet (10), Arbitrum One (42161), Polygon PoS (137), BNB Smart Chain (56) and Avalanche C-Chain (43114).

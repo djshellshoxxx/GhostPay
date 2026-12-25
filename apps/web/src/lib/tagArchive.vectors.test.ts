@@ -10,6 +10,11 @@ interface Vectors {
 const V = JSON.parse(readFileSync(new URL('../../../../test-vectors/tags.json', import.meta.url), 'utf8')) as Vectors;
 const bytes = (hex: string): Uint8Array => Uint8Array.from(Buffer.from(hex, 'hex'));
 const MESSAGE = { auth: /Wrong passphrase, or the archive was modified/, format: /not a valid GhostPay tag archive/, version: /newer GhostPay/ } as const;
+// A GPA2 to GPA9 magic now names a newer version instead of a wrong file. The frozen file still lists tags-bad-008 (GPA2)
+// under 'format', so the expected message follows the magic bytes: it holds before and after that vector is re-pointed
+// to a magic that is not a version of this format.
+const expectedMessage = (v: Vectors['invalid'][number]): keyof typeof MESSAGE =>
+  /^GPA[2-9]$/.test(Buffer.from(v.archiveHex.slice(0, 8), 'hex').toString('latin1')) ? 'version' : v.error;
 
 describe('tag archive vectors (test-vectors/tags.json)', () => {
   it('has the expected catalogue', () => {
@@ -28,8 +33,8 @@ describe('tag archive vectors (test-vectors/tags.json)', () => {
     }, 60_000);
   }
   for (const v of V.invalid) {
-    it(`${v.id} is refused with the ${v.error} message`, async () => {
-      await expect(decodeArchive(bytes(v.archiveHex), v.passphrase)).rejects.toThrow(MESSAGE[v.error]);
+    it(`${v.id} is refused with the ${expectedMessage(v)} message`, async () => {
+      await expect(decodeArchive(bytes(v.archiveHex), v.passphrase)).rejects.toThrow(MESSAGE[expectedMessage(v)]);
     }, 60_000);
   }
 });

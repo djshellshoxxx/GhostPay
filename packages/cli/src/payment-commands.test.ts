@@ -162,10 +162,10 @@ describe('payment command trust boundary', () => {
 
   it.each([
     ['pending-finality', '0x65', '0x1'],
-    ['failed', '0xc8', '0x0'],
-    ['observed', '0xc8', '0x1'],
-    ['unknown', '0xc8', null],
-    ['reorganization-detected', '0xc8', '0x1'],
+    ['failed', '0x12c', '0x0'],
+    ['observed', '0x12c', '0x1'],
+    ['unknown', '0x12c', null],
+    ['reorganization-detected', '0x12c', '0x1'],
   ] as const)('keeps %s separate from verified payment', async (status, head, receiptStatus) => {
     const { io, state } = paymentWorld();
     state.head = head;
@@ -199,7 +199,7 @@ describe('payment command trust boundary', () => {
     const result = await verifyObservation(new Ctx(io, true), parseArgs(VERIFY_ARGS, command.opts), JSON.stringify(observation()));
     expect(result.output.paymentVerified).toBe(true);
     expect(result.observation.claim.announcement.blockHash).toBe(BLOCK);
-    expect(result.canonicalTip).toMatchObject({ number: 200n });
+    expect(result.canonicalTip).toMatchObject({ number: 300n });
     expect(await result.client.getBlock(100n)).toMatchObject({ hash: BLOCK });
     expect(io.out).toHaveLength(0);
     expect(io.files.size).toBe(4);
@@ -228,7 +228,7 @@ describe('payment command trust boundary', () => {
   });
 
   it.each([
-    ['blockNumber', '0x00', 'RPC_FAILURE'], ['blockNumber', '0x2540be401', 'INVALID_INPUT'],
+    ['blockNumber', '0x00', 'INVALID_INPUT'], ['blockNumber', '0x2540be401', 'INVALID_INPUT'],
     ['transactionHash', 'invalid', 'INVALID_INPUT'], ['removed', true, 'INVALID_LOG'],
     ['blockHash', '0x12', 'INVALID_LOG'], ['address', PAYER, 'INVALID_LOG'],
     ['topics', [], 'INVALID_LOG'], ['data', '0x00', 'INVALID_LOG'],

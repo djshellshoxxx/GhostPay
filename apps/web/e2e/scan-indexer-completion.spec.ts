@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { configureRpc, CORS, mockNetwork, RPC, stageVerifiedErc20Payment, type MockNetworkState } from './flowMocks';
+import { configureRpc, CORS, MOCK_HEAD, mockNetwork, RPC, stageVerifiedErc20Payment, type MockNetworkState } from './flowMocks';
 import { generateKeys, ORIGIN } from './helpers';
 
 const INDEXER = 'https://indexer.e2e.test';
@@ -28,7 +28,7 @@ for (const layout of [
         body: JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { number: '0x0', hash: hash(0), parentHash: hash(0) } }),
       });
     });
-    const indexerRequests: URL[] = [];
+    const served: { from: number; to: number }[] = [];
     await context.route(`${INDEXER}/**`, async (route) => {
       const request = route.request();
       const headers = { ...CORS, 'access-control-allow-methods': 'GET, OPTIONS' };
@@ -37,15 +37,13 @@ for (const layout of [
         return;
       }
       const url = new URL(request.url());
-      indexerRequests.push(url);
       expect(request.method()).toBe('GET');
       expect(url.pathname).toBe('/v1/logs');
       expect([...url.searchParams.keys()].sort()).toEqual(['chainId', 'from', 'pageSize', 'to']);
       expect(url.searchParams.get('chainId')).toBe('84532');
       const from = Number(url.searchParams.get('from'));
-      const to = Math.min(Number(url.searchParams.get('to')), 500);
-      expect(from).toBe(0);
-      expect(to).toBe(500);
+      const to = Math.min(Number(url.searchParams.get('to')), MOCK_HEAD);
+      served.push({ from, to });
       // The indexer supplies a complete canonical header range, but omits the genuine synthetic payment in RPC.
       // Matching block hashes cannot prove that every announcement was returned.
       await route.fulfill({
@@ -95,7 +93,10 @@ for (const layout of [
     // Scan outcomes remain reviewed English in unreviewed locales; surrounding Arabic still exercises RTL layout.
     const completion = scan.getByRole('note').filter({ hasText: FINISHED });
     await expect(completion).toBeVisible();
-    expect(indexerRequests).toHaveLength(1);
+    // Every block from genesis to the head came from the indexer: windows in order, without a gap or a repeat.
+    expect(served[0]?.from).toBe(0);
+    expect(served.at(-1)?.to).toBe(MOCK_HEAD);
+    for (const [i, window] of served.entries()) if (i > 0) expect(window.from).toBe(served[i - 1]!.to + 1);
     expect(workers.some((url) => url.startsWith(`${ORIGIN}/assets/scanner.worker-`))).toBe(true);
     expect(offOrigin).toEqual([]);
     await expect(scan.getByRole('alert')).toHaveCount(0);

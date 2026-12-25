@@ -1,27 +1,42 @@
 name: P13 settlement receipt verification
 
 on:
+  # Canceled FHE (docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md): pull requests start this only for its own files. Shared
+  # inputs such as the lockfile and invoice-schema are covered by the nightly run.
+  schedule:
+    - cron: "23 5 * * *"
   pull_request:
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/p13-settlement-browser.yml'
       - 'docs/agent-results/p13-cv/tools/browser-qa/**'
-      - 'packages/confidential-amounts/src/**'
+      - 'packages/confidential-amounts/src/abi.ts'
+      - 'packages/confidential-amounts/src/copy.ts'
+      - 'packages/confidential-amounts/src/errors.ts'
+      - 'packages/confidential-amounts/src/manifest.ts'
+      - 'packages/confidential-amounts/src/payment.ts'
+      - 'packages/confidential-amounts/src/future/p13/**'
       - 'packages/confidential-amounts/package.json'
-      - 'packages/invoice-schema/src/**'
-      - 'packages/invoice-schema/package.json'
-      - 'package-lock.json'
+      - 'packages/confidential-amounts/tsconfig.json'
+      - 'packages/confidential-amounts/vitest.config.ts'
+      - '!**/*.test.ts'
+      - '!**/*.md'
+      - 'packages/confidential-amounts/src/future/p13/settlement/evidence.test.ts'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the superseded run. Manual and scheduled runs are never cancelled.
 concurrency:
-  group: p13-settlement-browser-${{ github.ref }}
-  cancel-in-progress: true
+  group: p13-settlement-browser-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   browser:
     name: P13 Google Chrome (${{ matrix.os }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:

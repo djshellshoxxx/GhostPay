@@ -1,9 +1,11 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js';
-import { describe, expect, it } from 'vitest';
-import { canonicalManifestJson, loadDeployment, manifestDigest } from '@ghostpay/chain-adapters';
+import { describe, expect, it, vi } from 'vitest';
+import { canonicalManifestJson, CHAINS, loadDeployment, manifestDigest } from '@ghostpay/chain-adapters';
 import { keccak256, toBytes } from 'viem/utils';
 import { fakeManifestJson } from '../test/fakeManifest';
-import { loadDefaultManifest } from './defaultServices';
+import { createDefaultServices, loadDefaultManifest } from './defaultServices';
+
+vi.mock('./bundledManifests', () => ({ BUNDLED_MANIFESTS: { '84532': '{}' } }));
 
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 
@@ -43,5 +45,12 @@ describe('default manifest trust policy', () => {
     const foreignKey = hex(secp256k1.getPublicKey(secp256k1.utils.randomSecretKey(), true));
     const rejected = await loadDefaultManifest(84532, { '84532': signed }, [foreignKey]);
     expect(rejected.status).toBe('invalid');
+  });
+});
+
+describe('default chain order', () => {
+  it('lists chains with a bundled manifest first and keeps the rest in order', () => {
+    const enabled = CHAINS.filter((c) => c.enabled).map((c) => c.chainId);
+    expect(createDefaultServices().chains.map((c) => c.chainId)).toEqual([84532, ...enabled.filter((id) => id !== 84532)]);
   });
 });

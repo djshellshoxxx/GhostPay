@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Address, Hex } from '@ghostpay/chain-adapters';
 import type { ScanMatch } from './scanClient';
 import type { ReconciliationVaultStore } from './reconciliationVault';
@@ -332,5 +332,39 @@ describe('encrypted private seller scan journal', () => {
     expect(loaded?.matchesTruncated).toBe(true);
     expect(loaded?.routerOnlyTruncated).toBe(true);
     expect(loaded?.matches.length).toBe(fitted.matches.length);
+  });
+
+  it('normalizes uppercase ephemeralPublicKey on save and classifies malformed cursor.last as invalid', async () => {
+    const store = new Store(); const vault = await open(store); await vault.load();
+    const upperEph = `0x${MATCH.announcement.ephemeralPublicKey.slice(2).toUpperCase()}`;
+    await vault.save({ ...sample(), matches: [{ ...MATCH, announcement: { ...MATCH.announcement, ephemeralPublicKey: upperEph } }] });
+    expect((await vault.load())?.matches[0]?.announcement.ephemeralPublicKey).toBe(MATCH.announcement.ephemeralPublicKey.toLowerCase());
+
+    const badCursor = { ...sample(), cursor: { nextBlock: 10n, last: { number: '10' as unknown as bigint, hash: HASH } } };
+    await expect(vault.save(badCursor)).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('fails an overlapping load() with conflict when forget() supersedes it mid-decrypt', async () => {
+    const store = new Store(); const vault = await open(store); await vault.load();
+    await vault.save(sample());
+    let releaseDecrypt!: () => void;
+    let markStarted!: () => void;
+    const decryptStarted = new Promise<void>((resolve) => { markStarted = resolve; });
+    const origDecrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    const spy = vi.spyOn(crypto.subtle, 'decrypt').mockImplementationOnce(async (...args) => {
+      markStarted();
+      await new Promise<void>((resolve) => { releaseDecrypt = resolve; });
+      return origDecrypt(...args);
+    });
+    try {
+      const loading = vault.load();
+      await decryptStarted;
+      await vault.forget();
+      releaseDecrypt();
+      await expect(loading).rejects.toMatchObject({ code: 'conflict' });
+      expect(await vault.load()).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -21,6 +21,9 @@ const KEYS = {
   nothing: 'error.reconciliationVault.noStoredReconciliationDataToExport',
   locked: 'error.reconciliationVault.theReconciliationVaultIsLocked',
   stale: 'error.reconciliationVault.reconciliationVaultActionBecameStale',
+  newer: 'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot',
+  format: 'error.reconciliationVault.invalidEncryptedReconciliationFormat',
+  limit: 'error.reconciliationVault.invalidReconciliationDocumentOrRecordLimit',
 } as const;
 
 const otherScope: ReconciliationScope = { sellerKeyId: 'b'.repeat(64), chainId: scope.chainId };
@@ -70,7 +73,13 @@ async function validStoredText(): Promise<string> {
   return source.data.get(storeKey)!;
 }
 
-interface Fixture { readonly name: string; readonly text: () => Promise<string> | string }
+/** A stored envelope with the given header changes, still sealed under the test key for the original header. */
+function envelopeWith(changes: Record<string, unknown>, body: unknown = emptyDocument()): string {
+  return JSON.stringify({ ...(JSON.parse(encryptDocument(body)) as Record<string, unknown>), ...changes });
+}
+
+/** `newer` marks data a later GhostPay wrote: still unreadable, but named so the owner updates before discarding. */
+interface Fixture { readonly name: string; readonly newer?: true; readonly text: () => Promise<string> | string }
 const UNREADABLE: readonly Fixture[] = [
   { name: 'text that is not JSON', text: () => 'not json {' },
   { name: 'an empty string', text: () => '' },
@@ -79,7 +88,8 @@ const UNREADABLE: readonly Fixture[] = [
   { name: 'an envelope sealed under another viewing key', text: () => encryptDocument(emptyDocument(), { keyFill: 99 }) },
   { name: 'an envelope for another seller scope', text: () => encryptDocument(emptyDocument(), { vaultScope: otherScope }) },
   { name: 'an authentic envelope whose document fails validation', text: () => encryptDocument(emptyDocument({ tombstones: ['not-this-scope'] })) },
-  { name: 'an authentic envelope with an unsupported document version', text: () => encryptDocument(emptyDocument({ version: 99 })) },
+  { name: 'an authentic envelope with an unsupported document version', newer: true, text: () => encryptDocument(emptyDocument({ version: 99 })) },
+  { name: 'an envelope that claims a newer envelope version', newer: true, text: () => envelopeWith({ version: 2 }) },
   { name: 'an authentic envelope whose plaintext is not JSON', text: () => encryptDocument('plain string') },
 ];
 
@@ -138,9 +148,9 @@ describe('inspectStored', () => {
     const readable = await seeded(await validStoredText());
     await expect(readable.vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
 
-    for (const { text } of UNREADABLE) {
+    for (const { text, newer } of UNREADABLE) {
       const { vault } = await seeded(await text());
-      await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable' });
+      await expect(vault.inspectStored()).resolves.toEqual(newer === true ? { kind: 'unreadable', cause: 'newer-version' } : { kind: 'unreadable' });
     }
   });
 
@@ -495,5 +505,94 @@ describe('seeded corruption sweep', () => {
   it('a readable vault is never reported unreadable, whatever it holds', async () => {
     const { vault } = await seeded(encryptDocument(emptyDocument({ invalidatedFrom: '5', invalidatedAt: 5 })));
     await expect(vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
+  });
+});
+
+describe('data written by a newer GhostPay', () => {
+  const docVersion = (version: unknown): string => encryptDocument(emptyDocument({ version }));
+
+  it.each([2, 3, 7, 1_000_000])('names an envelope version %i as newer, before any format check', async (version) => {
+    const { vault } = await seeded(envelopeWith({ version }));
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+    await expect(vault.previewImport(envelopeWith({ version }))).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+  });
+
+  it('names a newer envelope even when its other fields no longer fit this format or scope', async () => {
+    // A later format may add, drop or rename fields, so the version is read first.
+    const future = JSON.stringify({ format: 'ghostpay-reconciliation', version: 2, sellerKeyId: 'x', unexpected: [1, 2] });
+    const { vault } = await seeded(future);
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable', cause: 'newer-version' });
+  });
+
+  it.each([0, -1, 1.5, '2', true, null, 2 ** 60])('keeps the generic format error for an envelope version of %j', async (version) => {
+    const { vault } = await seeded(envelopeWith({ version }));
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key: KEYS.format } });
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable' });
+  });
+
+  it('does not call another file type, or JSON without a format, newer', async () => {
+    for (const text of [
+      envelopeWith({ format: 'ghostpay-stealth-keypair-v1', version: 2 }),
+      JSON.stringify({ version: 2 }),
+      JSON.stringify([{ format: 'ghostpay-reconciliation', version: 2 }]),
+    ]) {
+      const { vault } = await seeded(text);
+      await expect(vault.read()).rejects.toMatchObject({ translation: { key: KEYS.format } });
+      await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable' });
+    }
+  });
+
+  it.each([4, 5, 99])('names an authenticated document version %i as newer, before the limit check', async (version) => {
+    const stored = docVersion(version);
+    const { store, vault } = await seeded(stored);
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+    await expect(vault.previewImport(stored)).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+    expect(store.writes).toBe(0);
+    // Whatever else a later document changed does not matter.
+    const reshaped = encryptDocument({ version, entirelyNew: true });
+    await expect(seeded(reshaped).then(({ vault: other }) => other.read())).rejects.toMatchObject({ translation: { key: KEYS.newer } });
+  });
+
+  // The strict JSON reader refuses negative and fractional numbers before the document is validated.
+  it.each([
+    [0, KEYS.limit], ['4', KEYS.limit], [null, KEYS.limit], [true, KEYS.limit],
+    [-3, 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData'],
+    [3.5, 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData'],
+  ])('keeps the generic document error for a document version of %j', async (version, key) => {
+    const { vault } = await seeded(docVersion(version));
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key } });
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable' });
+  });
+
+  it('does not call a newer envelope unreadable-by-key: a wrong key is still the generic failure, a newer document needs the right one', async () => {
+    const wrongKey = encryptDocument(emptyDocument({ version: 4 }), { keyFill: 99 });
+    const { vault } = await seeded(wrongKey);
+    await expect(vault.read()).rejects.toMatchObject({ translation: { key: 'error.reconciliationVault.couldNotDecryptOrValidateTheReconciliationData' } });
+    await expect(vault.inspectStored()).resolves.toEqual({ kind: 'unreadable' });
+  });
+
+  it('keeps the same export first, exact text discard for newer data, never discarding silently', async () => {
+    for (const make of [(): string => docVersion(4), (): string => envelopeWith({ version: 2 })]) {
+      const stored = make();
+      const { store, vault } = await seeded(stored);
+      await expect(vault.exportRaw()).resolves.toBe(stored);
+      await expect(vault.discardUnreadable('something else')).rejects.toMatchObject({ translation: { key: KEYS.changed } });
+      expect(store.data.get(storeKey)).toBe(stored);
+      expect(store.writes).toBe(0);
+      await vault.discardUnreadable(stored);
+      expect(store.commits).toBe(1);
+      await expect(vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
+    }
+  });
+
+  it('opens versions 1 to 3 as before', async () => {
+    for (const version of [1, 2, 3]) {
+      const stored = encryptDocument(version === 1
+        ? { version, records: [], invalidatedFrom: null, tombstones: [], saturated: false }
+        : emptyDocument({ version, ...(version === 2 ? { invalidatedAt: undefined } : {}) }));
+      const { vault } = await seeded(stored);
+      await expect(vault.inspectStored()).resolves.toEqual({ kind: 'readable' });
+    }
   });
 });

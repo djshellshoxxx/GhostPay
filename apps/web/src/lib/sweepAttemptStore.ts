@@ -5,6 +5,7 @@ import { UserFacingError } from './errors';
 import type { SweepLock } from './sweep';
 import {
   encodeSweepJournal,
+  inspectSweepJournalText,
   isUnresolvedSweepLock,
   MAX_OTHER_HASHES,
   MAX_SWEEP_ATTEMPTS,
@@ -203,6 +204,14 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     notify();
   }
 
+  /** True when `candidate` keeps a held unresolved lock active without downgrading submitted status or dropping its hash. */
+  function preservesHeldLock(held: SweepLock, candidate: SweepLock | undefined): boolean {
+    if (candidate === undefined || !isUnresolvedSweepLock(candidate) || !sameSweepAttempt(held, candidate)) return false;
+    if (held.status === 'submitted' && candidate.status !== 'submitted') return false;
+    if (held.expectedHash !== undefined && candidate.expectedHash === undefined) return false;
+    return true;
+  }
+
   function lockManager(): AttemptLockManager {
     if (access.locks === undefined) throw new SweepJournalStoreUnreachableError();
     try {
@@ -226,12 +235,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         const authority = saved === undefined ? undefined : parseSweepJournal(saved);
         const draft = new Map<string, SweepLock>();
         for (const a of reconcileSweepJournals(authority, mirror, legacyLocks)) draft.set(keyOf(a), a);
-        // A dropped database and stale browser mirror must never turn a known pending lock into a free slot.
+        // A dropped database and stale browser mirror must never drop or downgrade a held unresolved lock.
         if (saved === undefined) {
           for (const [key, held] of memory) {
             if (!isUnresolvedSweepLock(held)) continue;
-            const now = draft.get(key);
-            if (now === undefined || !sameSweepAttempt(held, now)) throw new SweepJournalUnavailableError();
+            if (!preservesHeldLock(held, draft.get(key))) throw new SweepJournalUnavailableError();
           }
         }
         const result = op(draft);
@@ -344,8 +352,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     let discrepancy = false;
     for (const [key, held] of memory) {
       if (!isUnresolvedSweepLock(held)) continue;
-      const now = seen.get(key);
-      if (now === undefined || !sameSweepAttempt(held, now)) {
+      if (!preservesHeldLock(held, seen.get(key))) {
         discrepancy = true;
         seen.set(key, held);
       }
@@ -515,7 +522,13 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // Re-read inside the lock. Preserve any readable pending address, including those written by another
           // tab since the user opened recovery. An over-cap pending set aborts before any copy is changed.
           const { result: records, snapshot } = await updateSweepSnapshot((saved) => {
-            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous);
+            // Same guard as lockedUpdate: with the authority gone, a corrupt mirror and no legacy copy must never turn an
+            // unresolved lock this tab still holds into a free slot. Discard then removes only the corrupt copies. The
+            // authority is only trusted as a valid parsed journal; a missing row, a non-string value (a number, a stored
+            // null), the tombstone and any text the strict decoder refuses are all the same unknown, never "no locks".
+            const authorityValid = typeof saved === 'string' && inspectSweepJournalText(saved).status === 'valid';
+            const held = authorityValid ? null : encodeSweepJournal([...memory.values()].filter(isUnresolvedSweepLock));
+            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, held);
             const snapshot = encodeSweepJournal(retained);
             return { result: parseSweepJournal(snapshot), snapshot };
           });
