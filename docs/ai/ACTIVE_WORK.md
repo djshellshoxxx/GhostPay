@@ -16,6 +16,12 @@ Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a4
 Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/scanPrivacy.ts` (`privatePathForbidsDirect` only), new `apps/web/src/views/Pay.privacy.test.tsx`, additive `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one sentence in `docs/pages/tor-rpc-compatibility.md`, this claim.
 Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check, gas buffer, Prepare, Send, Revoke) sends nothing to the Settings RPC until the payer presses an explicit button under a direct-connection warning. The permission is memory only and ends with another invoice, a changed RPC or scan privacy setting, or a wallet change. The second RPC stays uncontacted. No new dependency or egress. Not covered: the explicit **Check status** button in `WalletAttempts`, which still asks the Settings RPC without this warning.
 
+## Focused Markdown verification (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-doc-links`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: docs/tools/check-links.mjs, scripts/tests/check-links.test.mjs and this entry.
+Acceptance: support focused offline checks, avoid repeated filesystem lookups and preserve full diagnostics by default. No CI, release or evidence edits. Session A owns integration.
+
 ## Wallet attempt journal: dismissed payment cap (2026-12-24)
 
 Worker: Claude Code. Branch `claude/attempt-journal-cap`. Base `origin/main` `a9a42a256`.
