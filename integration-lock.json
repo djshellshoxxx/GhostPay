@@ -1,15 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "generation": 97,
+  "status": "acquired",
+  "generation": 98,
   "owner": "codex-ghostpay-integration",
-  "token": "0c3d5a2f-3796-4b05-8cc2-b4282d550c40",
-  "base_sha": "b5fb316329c1958c8f77c4c75b6e1a35c885e847",
-  "head_sha": "6e50e4de6b4d1b9460c23e746f142c2d7247fe76",
-  "merge_tree_sha": "7feaa14630bf837f63a856af2906bdba6131e8cf",
-  "acquired_at": "2026-12-25T23:33:41.243Z",
-  "heartbeat_at": "2026-12-25T23:33:41.243Z",
-  "expires_at": "2026-12-26T00:03:41.243Z",
-  "merged_sha": "d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc",
-  "released_at": "2026-12-25T23:33:48.003Z"
+  "token": "c6b90184-9013-4ce9-b0e1-cddd674c9e06",
+  "base_sha": "d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc",
+  "head_sha": "3877294eb57532bd44876a061ab5d6fe3b495ef4",
+  "merge_tree_sha": "ffa110691dbf3f1475ff8ea8e54a989dbc3e9526",
+  "acquired_at": "2026-12-25T23:56:07.971Z",
+  "heartbeat_at": "2026-12-25T23:56:07.971Z",
+  "expires_at": "2026-12-26T00:26:07.971Z"
 }
