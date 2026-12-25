@@ -11,7 +11,6 @@ export const LEAN_NAV = ['Home', 'Seller keys', 'Create invoice', 'Pay', 'Scan a
 export class Blocked extends Error {}
 const pass = (evidence, reason = '') => ({ status: 'PASS', evidence, reason });
 const fail = (evidence, reason) => ({ status: 'FAIL', evidence, reason });
-const na = (reason) => ({ status: 'NOT APPLICABLE', evidence: {}, reason });
 const blocked = (reason, evidence = {}) => ({ status: 'BLOCKED', evidence, reason });
 
 /** Snapshot helpers: app-isolated SOCKS records and static requests after a mark. */
@@ -143,7 +142,7 @@ export async function caseInvoiceAndQr(ctx) {
 }
 
 export async function caseImport(ctx) {
-  const { P, wd } = ctx; const m = mark(ctx);
+  const { P } = ctx; const m = mark(ctx);
   if (!ctx.state.requestPath) return blocked('no payment-request file from TB-INVOICE');
   await openApp(ctx);
   await P.nav('Pay');
@@ -170,7 +169,7 @@ export async function caseImport(ctx) {
 }
 
 export async function caseBackup(ctx) {
-  const { P, wd } = ctx; const m = mark(ctx);
+  const { P } = ctx; const m = mark(ctx);
   await openApp(ctx); ctx.state.meta = await generateKeys(ctx);
   await P.fill('Passphrase (at least 14 characters)', PASSPHRASE); await P.fill('Repeat passphrase', PASSPHRASE);
   const before = listFiles(ctx.tb.downloadDir);
