@@ -480,6 +480,7 @@ export type DetectedFormatKind =
   | 'tagArchive'
   | 'backupInventory'
   | 'unsupported'
+  | 'tooLarge'
   | 'unknown';
 
 export interface DetectedRecoveryFormat {
@@ -502,8 +503,18 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
   t: '\t',
 };
 
-function parseStrictJson(s: string): unknown {
+interface StrictJsonLimits {
+  readonly maxArrayItems?: number;
+  readonly maxNodes?: number;
+}
+
+function parseStrictJson(s: string, limits: StrictJsonLimits = {}): unknown {
   let i = 0;
+  let nodes = 0;
+  const countNode = (): void => {
+    nodes++;
+    if (limits.maxNodes !== undefined && nodes > limits.maxNodes) fail('invalidFile');
+  };
   const ws = (): void => {
     while (i < s.length) {
       const c = s[i];
@@ -544,6 +555,7 @@ function parseStrictJson(s: string): unknown {
 
   const parseValue = (depth: number): unknown => {
     if (depth > 8) fail('invalidFile');
+    countNode();
     const c = s[i];
     if (c === '{') return parseObject(depth);
     if (c === '[') return parseArray(depth);
@@ -577,6 +589,7 @@ function parseStrictJson(s: string): unknown {
       return out;
     }
     for (;;) {
+      if (limits.maxArrayItems !== undefined && out.length >= limits.maxArrayItems) fail('invalidFile');
       ws();
       out.push(parseValue(depth + 1));
       ws();
@@ -1554,7 +1567,11 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     } catch {
       fail('invalidFile');
     }
-    const doc = exactObject(parseStrictJson(text), ['version', 'createdAt', 'keyVersion', 'records', 'history'], 'invalidFile');
+    const doc = exactObject(
+      parseStrictJson(text, { maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 }),
+      ['version', 'createdAt', 'keyVersion', 'records', 'history'],
+      'invalidFile',
+    );
     const ver = doc['version'];
     if (typeof ver === 'number' && Number.isSafeInteger(ver) && ver !== 1) fail('unsupportedVersion');
     if (ver !== 1) fail('invalidFile');
@@ -2029,7 +2046,15 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
   const hasBom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const view = hasBom ? bytes.subarray(3) : bytes;
 
-  if (view.byteLength <= LIMITS.keypairFileBytes) {
+  if (view.byteLength > LIMITS.keypairFileBytes) {
+    return {
+      format: 'tooLarge',
+      label: 'File exceeds non-archive backup size limit (1 MiB)',
+      encrypted: false,
+      supported: false,
+    };
+  }
+  {
     let asciiOnly = true;
     for (let i = 0; i < view.byteLength; i++) {
       const b = view[i];

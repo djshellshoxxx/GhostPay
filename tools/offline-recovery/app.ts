@@ -930,7 +930,9 @@ function init(): void {
           'err',
           detected.format === 'unsupported'
             ? 'unsupportedVersion: this format version is not supported by this reader'
-            : 'invalidFile: unrecognized or invalid GhostPay backup file',
+            : detected.format === 'tooLarge'
+              ? 'tooLarge: file exceeds the 1 MiB limit for non-archive backup files'
+              : 'invalidFile: unrecognized or invalid GhostPay backup file',
         );
         return;
       }
@@ -1285,14 +1287,27 @@ function init(): void {
     const fileList = input.files;
     if (openedInventory === null || fileList === null || fileList.length === 0) return;
     const previous = append ? selectedBackupDigests : [];
-    if (previous.length + fileList.length > LIMITS.maxBackupFiles) {
-      clearSelectedBackups();
+    const files = Array.from(fileList);
+    if (previous.length + files.length > LIMITS.maxBackupFiles) {
+      if (!append) clearSelectedBackups();
+      else {
+        inventoryBackupFilesInput.value = '';
+        inventoryAddFilesInput.value = '';
+        inventoryOutput.replaceChildren();
+      }
       setStatus('err', 'tooLarge: too many files selected (maximum 1024 files per backup set)');
       return;
     }
     // Release the picker immediately. Retain only local hashes and original names between selections.
-    const files = Array.from(fileList);
-    clearSelectedBackups();
+    if (!append) clearSelectedBackups();
+    else {
+      backupFilesOpId++;
+      inventoryBackupFilesInput.value = '';
+      inventoryAddFilesInput.value = '';
+      inventoryAddFilesInput.disabled = true;
+      inventoryVerifyBtn.disabled = true;
+      inventoryOutput.replaceChildren();
+    }
     const epoch = wipeEpoch;
     const op = backupFilesOpId;
     setStatus('neutral', `Hashing ${String(files.length)} selected backup file(s) locally…`);
@@ -1309,6 +1324,12 @@ function init(): void {
       }
     } catch (err) {
       if (epoch !== wipeEpoch || op !== backupFilesOpId) return;
+      if (append && previous.length > 0) {
+        selectedBackupDigests = previous;
+        inventoryFileCount.textContent = `Selected files ${String(previous.length)}`;
+        inventoryAddFilesInput.disabled = false;
+        inventoryVerifyBtn.disabled = false;
+      }
       setStatus('err', safeErrorMessage(err));
       return;
     }

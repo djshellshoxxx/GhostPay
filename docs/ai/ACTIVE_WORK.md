@@ -7394,3 +7394,21 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+## Offline recovery utilities hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`offline-recovery-hardening` lane). Branch: `fix/offline-recovery-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1100` — note `#1087` touches `tools/offline-recovery/README.md` only, not source/build/tests):
+- `tools/offline-recovery/crypto-core.ts`
+- `tools/offline-recovery/app.ts`
+- `tools/offline-recovery/test.mjs`
+- `tools/payment-journal-reader/build.mjs`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- `parseStrictJson` enforces optional `maxArrayItems` and `maxNodes` budgets; `decryptTagArchive` passes `{ maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 }`.
+- `detectRecoveryFormat` reports `'tooLarge'` for non-GPA files exceeding `LIMITS.keypairFileBytes` (1 MiB), surfaced clearly in `app.ts` and tested in `test.mjs`.
+- `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
+- `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
