@@ -461,7 +461,12 @@ function proposeInvoiceMatch(
       r.provenance !== 'imported-history' && r.invoiceDigest === undefined)) &&
     candidate(invoice, r)
   ));
-  if (competing.length > 0) return { kind: 'ambiguous', candidates, reason: 'multiple-payments' };
+  // A manual link cannot replace late acceptance, so an invoice paid more than once after expiry needs that decision for
+  // the payment the seller picks; accepting one reserves the invoice against the others. A rival that is on time or not
+  // final yet could still be the right one, so it keeps every late payment under review.
+  const onlyLateRivals = competing.every((r) => eligible(r) && lateFor(invoice, r.blockTimestamp));
+  if (competing.length > 0 && !(lateFor(invoice, record.blockTimestamp) && onlyLateRivals))
+    return { kind: 'ambiguous', candidates, reason: 'multiple-payments' };
   // Wall-clock scan time cannot establish invoice timing. Missing legacy block time stays ambiguous.
   if (record.blockTimestamp === undefined)
     return { kind: 'ambiguous', candidates, reason: 'missing-block-time' };

@@ -53,7 +53,8 @@ deleting old data.
      (`proposeInvoiceMatch`, `claimed`).
    - More than one candidate invoice: `ambiguous`, reason `multiple-invoices`.
    - For the single candidate invoice, another eligible observation that is also a candidate: `ambiguous`, reason
-     `multiple-payments` (`competing`).
+     `multiple-payments` (`competing`). When this observation and every competing one are verified and late, the reason
+     is `late-observation` instead, because only the late acceptance action can link any of them.
    - A canonical block timestamp at or after `expiresAt`: `ambiguous`, reason `late-observation`.
    - Otherwise `exact`. The exact window is `[createdAt - 5 min, expiresAt)`, measured by canonical block timestamp.
      Late scans can still match when their verified payment block is before expiry.
@@ -258,10 +259,11 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   transfer still uses the earlier block time. A transaction that reverted after its bounded router deadline
   contributes no payment evidence.
 - Pending and unverified router observations that could match a registration are retained in the encrypted ledger.
-  They cannot establish a paid state. A verified late transfer with a unique compatible registration can be accepted
+  They cannot establish a paid state. A verified late transfer with a single compatible registration can be accepted
   explicitly after a complete scan and an independent recheck against the configured RPC sources. The encrypted
   vault repeats the match at commit and records the seller's decision time. The decision establishes a local
-  association. Expiry does not reverse a transfer.
+  association. Expiry does not reverse a transfer. If the payer paid the expired invoice more than once, the seller
+  accepts one of the late transfers. That reserves the invoice, and the others stay in the ledger without a link.
 - Confirmed reorgs invalidate the affected inclusion and retain its evidence and decision history. Conflicting or
   incomplete RPC evidence is shown as unresolved while fresh verification is pending.
 - A completed scan retains the earliest unresolved seller-linked block in its checkpoint, including on-time and

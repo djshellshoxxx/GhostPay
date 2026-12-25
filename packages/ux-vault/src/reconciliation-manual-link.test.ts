@@ -170,3 +170,43 @@ describe('R2-9: manual link to an on-time registered invoice', () => {
     await expect(vault.save({ ...febPayment, invoiceDigest: `0x${'8'.repeat(64)}` })).resolves.toBeUndefined();
   });
 });
+
+describe('REC-P1-04: an expired invoice paid more than once after its expiry', () => {
+  const expired = invoice(80, 1_000, 2_000);
+  const first = payment(80, 3_000);
+  const second = payment(81, 3_100);
+
+  it('offers late acceptance for each verified late payment and credits exactly one', async () => {
+    const vault = await unlocked();
+    await vault.registerInvoice(expired);
+    await vault.observeInvoicePayments([first, second]);
+    const current = [first, second];
+    const before = await vault.proposals(current);
+    for (const paid of current) expect(before.get(paid.id)).toMatchObject({ kind: 'ambiguous', reason: 'late-observation' });
+    // Neither a normal confirmation nor a manual link may skip the late decision.
+    await expect(vault.confirmProposal(second, expired.invoiceDigest, { current })).rejects.toThrow(/SingleExact/);
+    await expect(vault.save({ ...second, invoiceDigest: expired.invoiceDigest })).rejects.toThrow(/SingleExact/);
+
+    await vault.confirmProposal(second, expired.invoiceDigest, { current, acceptLate: true });
+    const { records } = await vault.readState();
+    expect(records).toHaveLength(2);
+    expect(records.find((r) => r.id === second.id)).toMatchObject({ invoiceDigest: expired.invoiceDigest, lateAcceptedAt: 10_000_000 });
+    expect(records.find((r) => r.id === first.id)).not.toHaveProperty('invoiceDigest');
+    expect(summarizeInvoicePayments(expired, records, scope).kind).toBe('equal');
+    // The other payment stays visible and cannot be credited to the same invoice.
+    expect((await vault.proposals(current)).get(first.id)).toEqual({ kind: 'none' });
+    await expect(vault.confirmProposal(first, expired.invoiceDigest, { current, acceptLate: true })).rejects.toThrow(/SingleExact/);
+  });
+
+  it.each([
+    ['an on-time payment', payment(82, 1_500)],
+    ['a payment that is not final yet', { ...payment(83, 3_200), evidenceStatus: 'pending-at-scan' as const, evidenceSource: 'router-scan-candidate' as const }],
+  ])('keeps the late payment under review while %s competes for the invoice', async (_name, rival) => {
+    const vault = await unlocked();
+    await vault.registerInvoice(expired);
+    const current = [first, rival];
+    await vault.observeInvoicePayments(current);
+    expect((await vault.proposals(current)).get(first.id)).toMatchObject({ kind: 'ambiguous', reason: 'multiple-payments' });
+    await expect(vault.confirmProposal(first, expired.invoiceDigest, { current, acceptLate: true })).rejects.toThrow(/SingleExact/);
+  });
+});
