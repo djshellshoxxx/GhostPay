@@ -347,4 +347,20 @@ describe('core-crypto audit regressions (AUD-P1-05, AUD-P3-01)', () => {
       zeroize(mutableView2, mutableSpend, out, refOut);
     }
   });
+
+  it('rejects oversized announcement metadata (>1024 bytes) and non-string metadata before decoding', () => {
+    const oversized = { ...goodAnn, metadata: `0x${'aa'.repeat(1025)}` };
+    const nonString = { ...goodAnn, metadata: 123 as unknown as string };
+    const maxAllowed = { ...goodAnn, metadata: `${goodAnn.metadata}${'00'.repeat(1024 - (goodAnn.metadata.length - 2) / 2)}` };
+
+    for (const bad of [oversized, nonString]) {
+      expect(checkAnnouncement(bad, keys.viewingSecret, keys.spendingPublicKey)).toEqual({ matches: false });
+      expect(errorCode(() => deriveStealthSecret(bad, keys))).toBe('INVALID_ANNOUNCEMENT');
+    }
+
+    expect(checkAnnouncement(maxAllowed, keys.viewingSecret, keys.spendingPublicKey)).toEqual({
+      matches: true,
+      stealthAddress: derived.stealthAddress,
+    });
+  });
 });
