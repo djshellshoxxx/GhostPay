@@ -188,6 +188,9 @@ export function guardPermit(
   );
 }
 
+/** Hard cap on any gas buffer (0.01 native unit), matching pay.ts MAX_BUFFER_WEI without a circular import. */
+const MAX_BUFFER_WEI_CAP = 10n ** 16n;
+
 /** The subset of a built payment the reviewer needs (matches chain-adapters' `PaymentPreview`). */
 export interface ReviewablePayment {
   readonly method: string;
@@ -201,6 +204,8 @@ export interface ReviewablePayment {
   readonly deadline: bigint;
   readonly ephemeralPublicKey: Hex;
   readonly metadata: Hex;
+  readonly value?: bigint;
+  readonly maxBufferWei?: bigint;
 }
 
 /**
@@ -249,6 +254,9 @@ export function guardRouterPayment(
     );
     return 'reviewed';
   }
+  if (!Number.isSafeInteger(now) || now < 0) {
+    throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'INVALID_INPUT' } });
+  }
   const policy = reviewPolicy(manifest, preview.chainId);
   const eq = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
   const same = (a: unknown, b: unknown): boolean => (typeof a === 'string' && typeof b === 'string' ? eq(a, b) : a === b);
@@ -261,6 +269,11 @@ export function guardRouterPayment(
   if (d.deadline <= BigInt(now)) reasons.push('DEADLINE_EXPIRED');
   else if (d.deadline > BigInt(now) + BigInt(policy.maxDeadlineSeconds)) reasons.push('DEADLINE_BEYOND_POLICY');
   if (d.fee * 10_000n > d.gross * BigInt(policy.feeCaps.maxFeeShareBps)) reasons.push('FEE_SHARE_ABOVE_CAP');
+  if (tx.value > MAX_BUFFER_WEI_CAP || d.maxBufferWei === undefined || d.maxBufferWei > MAX_BUFFER_WEI_CAP) {
+    reasons.push('FEE_PER_GAS_ABOVE_CAP');
+  }
+  if (preview.value !== undefined && tx.value !== preview.value) reasons.push('MISMATCH_VALUE');
+  if (preview.maxBufferWei !== undefined && d.maxBufferWei !== preview.maxBufferWei) reasons.push('MISMATCH_VALUE');
   const FIELD = {
     method: 'MISMATCH_METHOD',
     token: 'MISMATCH_TOKEN',
