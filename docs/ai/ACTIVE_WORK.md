@@ -110,6 +110,11 @@ Scope: Restoring a wallet-attempt backup that does not fit in one journal togeth
 Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
 Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
 
+## Portable backup compatibility with Batch 6 (2026-12-25)
+
+Worker: Codex integration coordinator, branch `fix/portable-1136-on-batch6`, base `d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc`.
+Owned paths: reconcile this ledger for the owner-approved #1136 head `693ce8f17765176276158e32e0f99a8e3840a45e`. Preserve all eight source and test files byte for byte. Require staged restore, backup and coordinator checks on the combined code and green hosted CI.
+
 ## W3-LOGS: getlogs-http-400 (2026-12-24)
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/getlogs-http-400`. Base: `origin/main` `a9a42a256`. Registry entry `W3-LOGS` in `claims.json` on `automation/ghostpay-work-claims`.
