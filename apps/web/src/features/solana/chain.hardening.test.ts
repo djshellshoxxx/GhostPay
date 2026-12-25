@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEST, FUNDED_SLOT, SEED_A, SIG, mockChain, walletA } from './fixtures.testutil';
 import { DEVNET_GENESIS, MAINNET_GENESIS, TESTNET_GENESIS, solNetwork } from './network';
 import { checkNetwork, createRpc, getBalance, sendTransaction, solErrorMessage, SolViewError } from './rpc';
-import { scanForPayments, wipeFound } from './scan';
+import { MAX_SCAN_PAGES, scanForPayments, wipeFound } from './scan';
 import { formatSol, NEW_ACCOUNT_MIN_LAMPORTS, reviewSweep, signSweep, SWEEP_FEE_LAMPORTS } from './sweep';
 import { randomSeedHex, walletFromSeedHex, wipeWallet } from './wallet';
 
@@ -197,6 +197,31 @@ describe('Solana scan of older slots and interrupted scans', () => {
     await expect(scanForPayments({ rpc: dead, wallet, fromSlot: 0n, previous: again })).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
     expect(again.found[0]?.tweak.some((byte) => byte !== 0)).toBe(true);
     wipeFound(all.found);
+  });
+
+  it('does not count slots as checked that a server behind the stopped scan cannot list', async () => {
+    const { rpc, wallet } = twoPages({ getBalance: refuse });
+    const part = await scanForPayments({ rpc, wallet, fromSlot: 0n });
+    expect(part.stopped?.slot).toBe(550n);
+    for (const head of [549, 0]) {
+      const behind = twoPages({ getSlot: () => head });
+      await expect(scanForPayments({ rpc: behind.rpc, wallet, fromSlot: 0n, previous: part })).rejects.toThrow(`only reached slot ${head}, but slots up to 550`);
+      expect(behind.befores()).toEqual([]);
+    }
+  });
+
+  it('says so when the server cannot start at the last slot and the pages from the head end before it', async () => {
+    let page = 0;
+    const { rpc, wallet } = twoPages({
+      getBlocks: () => { throw new SolanaStealthError('RPC_ERROR'); },
+      getSignaturesForAddress: () => { page++; return Array.from({ length: FILLER }, (_, i) => ({ signature: `p${page}-${i}`, slot: 590, err: null, memo: '[2] hi' })); },
+    });
+    await expect(scanForPayments({ rpc, wallet, fromSlot: 0n, lastSlot: 100n })).rejects.toThrow(/could not start at slot 100/);
+    expect(page).toBe(MAX_SCAN_PAGES);
+    // A lookup that fails in transit is reported at once instead of paging from the head.
+    const down = twoPages({ getBlock: refuse });
+    await expect(scanForPayments({ rpc: down.rpc, wallet, fromSlot: 0n, lastSlot: 550n })).rejects.toMatchObject({ code: 'TRANSPORT_FAILURE' });
+    expect(down.befores()).toEqual([]);
   });
 
   it('reports a server that no longer keeps the first slots, and only then', async () => {

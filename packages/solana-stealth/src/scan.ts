@@ -66,7 +66,8 @@ const SEEK_BLOCKS = 3;
 
 /**
  * A signature from which the listing goes down to `slot` and everything before it: the first transaction of a block
- * after `slot`. `undefined` when the server shows no such block or cannot answer, so the caller pages from the head.
+ * after `slot`. `undefined` when the server shows no such block or does not answer these requests usefully, so the
+ * caller pages from the head. A transport failure is thrown: paging down from the head instead could take very long.
  */
 async function signatureAfter(rpc: SolanaRpc, slot: bigint, signal: AbortSignal | undefined): Promise<string | undefined> {
   try {
@@ -76,7 +77,7 @@ async function signatureAfter(rpc: SolanaRpc, slot: bigint, signal: AbortSignal 
       if (first !== undefined) return first;
     }
   } catch (e) {
-    if (!(e instanceof SolanaStealthError) || e.code === 'ABORTED') throw e;
+    if (!(e instanceof SolanaStealthError && (e.code === 'RPC_ERROR' || e.code === 'INVALID_RESPONSE'))) throw e;
   }
   return undefined;
 }

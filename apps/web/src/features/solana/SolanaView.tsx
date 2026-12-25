@@ -159,21 +159,24 @@ export function SolanaView(): ReactNode {
     void (async () => {
       try {
         const rpc = await connect(signal);
-        if (!/^\d{1,15}$/.test(fromSlot.trim())) throw new SolViewError({ key: 'sol.slot.required' });
-        if (!/^\d{0,15}$/.test(lastSlot.trim())) throw new SolViewError({ key: 'sol.lastSlot.invalid' });
+        // A continued scan keeps its own slots, whatever the fields say by now.
+        if (previous === undefined && !/^\d{1,15}$/.test(fromSlot.trim())) throw new SolViewError({ key: 'sol.slot.required' });
+        if (previous === undefined && !/^\d{0,15}$/.test(lastSlot.trim())) throw new SolViewError({ key: 'sol.lastSlot.invalid' });
         const from = previous?.fromSlot ?? BigInt(fromSlot.trim());
+        const last = previous === undefined && lastSlot.trim() !== '' ? { lastSlot: BigInt(lastSlot.trim()) } : {};
         const res = await scanForPayments({
           rpc,
           wallet,
           fromSlot: from,
-          ...(lastSlot.trim() === '' ? {} : { lastSlot: BigInt(lastSlot.trim()) }),
+          ...last,
           ...(previous === undefined ? {} : { previous }),
           signal,
           onFound: (s) => { if (live()) setScanNote({ key: 'sol.found', values: { slot: String(s) } }); },
           onProgress: (slot) => { if (live()) setReached({ slot, from: String(from) }); },
         });
         if (!live()) {
-          wipeFound(res.found);
+          // The payments of `previous` are the same objects: they are still shown, or were wiped with their scan.
+          wipeFound(res.found.filter((f) => previous?.found.includes(f) !== true));
           return;
         }
         scanRef.current = res;
@@ -225,7 +228,7 @@ export function SolanaView(): ReactNode {
   };
 
   const doBroadcast = (): void => {
-    if (signed === undefined || review === undefined || !approved || busy || currentBroadcast?.phase === 'pending-confirmation') return;
+    if (signed === undefined || review === undefined || !approved || busy || scanning || currentBroadcast?.phase === 'pending-confirmation') return;
     setError(undefined);
     const { signal, live } = begin();
     setBusy(true);
@@ -430,6 +433,7 @@ export function SolanaView(): ReactNode {
                               name="sol-sweep"
                               aria-label={t('btc.scan.sweepAria', { id: f.stealthAddress })}
                               checked={picked === f.stealthAddress}
+                              disabled={scanning}
                               onChange={() => { setPicked(f.stealthAddress); clearReview(); }}
                             />
                           </td>
@@ -452,12 +456,13 @@ export function SolanaView(): ReactNode {
           <h3>{t('btc.section.sweep')}</h3>
           <Field label={t('btc.sweep.destinationLabel')} hint={t('sol.destination.hint', { network: net.label })}>
             {(id, d) => (
-              <input id={id} aria-describedby={d} className="mono" spellCheck={false} autoComplete="off" value={destination} onChange={(e) => { setDestination(e.target.value); clearReview(); }} />
+              <input id={id} aria-describedby={d} className="mono" spellCheck={false} autoComplete="off" disabled={scanning} value={destination} onChange={(e) => { setDestination(e.target.value); clearReview(); }} />
             )}
           </Field>
           <CameraImporter
             label={t('btc.sweep.importQr')}
             scopeKey={wallet}
+            active={!scanning}
             onText={(scanned) => {
               const candidate = scanned.trim().replace(/^solana:/i, '').split('?')[0] ?? '';
               try {
@@ -475,7 +480,7 @@ export function SolanaView(): ReactNode {
             }}
           />
           <p className="hint">{t('sol.fee.hint')}</p>
-          <button type="button" className="btn btn-primary" disabled={selected === undefined || destination.trim() === ''} onClick={doReview}>
+          <button type="button" className="btn btn-primary" disabled={selected === undefined || destination.trim() === '' || scanning} onClick={doReview}>
             {t('btc.sweep.review')}
           </button>
 

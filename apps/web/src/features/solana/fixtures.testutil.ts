@@ -65,6 +65,12 @@ export function mockChain(id: SolNetworkId, wallet: SolWallet): MockChain {
         case 'getSlot':
           if (chain.gate !== undefined) await chain.gate;
           return ok(TIP_SLOT);
+        case 'getBlocks':
+          return ok([body.params[0]]);
+        case 'getBlock':
+          return ok({ signatures: ['first-of-block'] });
+        case 'getFirstAvailableBlock':
+          return ok(0);
         case 'getSignaturesForAddress':
           return ok([{ signature: SIG, slot: FUNDED_SLOT, err: null }]);
         case 'getTransaction':

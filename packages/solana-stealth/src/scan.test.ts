@@ -468,11 +468,11 @@ describe('Solana adapter scan over mock RPC', () => {
       expect(listings(rpc)).toEqual(['unknown', undefined]);
     });
 
-    it('stops when aborted during the block lookup', async () => {
+    it.each(['ABORTED', 'TRANSPORT_FAILURE'] as const)('stops on %s during the block lookup', async (failure) => {
       const { txs } = await fixtureChain();
       const rpc = withBlocks(txs);
-      Object.assign(rpc.over, { getBlocks: () => { throw new SolanaStealthError('ABORTED'); } });
-      expect(await code(() => seekScan(rpc, 450n))).toBe('ABORTED');
+      Object.assign(rpc.over, { getBlocks: () => { throw new SolanaStealthError(failure); } });
+      expect(await code(() => seekScan(rpc, 450n))).toBe(failure);
       expect(listings(rpc)).toEqual([]);
     });
   });

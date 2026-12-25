@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeServices, renderWith } from '../../test/render';
-import { DEST, FUNDED_SLOT, SEED_A, mockChain, walletA, type MockChain } from './fixtures.testutil';
+import { DEST, FUNDED_SLOT, SEED_A, SIG, mockChain, walletA, type MockChain } from './fixtures.testutil';
 import { MAINNET_GENESIS } from './network';
 import { SolanaView } from './SolanaView';
 
@@ -204,6 +204,44 @@ describe('SolanaView', () => {
     expect(screen.queryByRole('button', { name: 'Check the older slots' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole<HTMLInputElement>('radio').checked).toBe(true);
+  });
+
+  it('keeps shown payments signable when a continued scan is given up', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let listing = 0;
+    let hold: (() => void) | undefined;
+    const page = (id: number, name: string, first?: object) => new Response(JSON.stringify({
+      id, result: [...(first === undefined ? [] : [first]), ...Array.from({ length: first === undefined ? 1000 : 999 }, (_, i) => ({ signature: `${name}${i}`, slot: FUNDED_SLOT, err: null, memo: '[2] hi' }))],
+    }));
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        listing++;
+        // First scan: the payment, then a failure. Continued scan: one more page, then a page that never comes.
+        if (listing === 1) return Promise.resolve(page(id, 'a', { signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[9] gpst1:abc' }));
+        if (listing === 2) return Promise.resolve(new Response('', { status: 500 }));
+        if (listing === 3) return Promise.resolve(page(id, 'b'));
+        return new Promise<Response>((_resolve, reject) => { hold = () => { reject(new Error('gone')); }; init.signal?.addEventListener('abort', hold); });
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    // The fields may change meanwhile: a continued scan keeps its own slots.
+    const more = await screen.findByRole('button', { name: 'Check the older slots' });
+    await user.clear(screen.getByLabelText(/First slot/));
+    await user.click(more);
+    await waitFor(() => { expect(hold).toBeDefined(); });
+    expect(screen.getByRole<HTMLInputElement>('radio').disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('Destination address').disabled).toBe(true);
+    await user.type(screen.getByLabelText(/RPC server URL/), '/'); // gives the scan up
+    expect(await screen.findByRole('button', { name: 'Check the older slots' })).toBeTruthy();
+    await review(user);
+    await user.click(screen.getByRole('checkbox', { name: /I checked the destination/ }));
+    await user.click(screen.getByRole('button', { name: 'Sign with software key' }));
+    expect(await screen.findByText('Signed transaction')).toBeTruthy();
   });
 
   it('checks the last slot before it scans', async () => {

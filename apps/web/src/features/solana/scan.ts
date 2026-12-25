@@ -6,6 +6,7 @@ import {
   zeroize,
   type SecretScalar,
   type SolanaRpc,
+  SolanaStealthError,
 } from '@ghostpay/solana-stealth';
 import { getBalance, SolViewError } from './rpc';
 import type { SolWallet } from './wallet';
@@ -99,6 +100,9 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   if (fromSlot < 0n) throw new SolViewError({ key: 'sol.slot.required' });
   if (lastSlot !== undefined && lastSlot < fromSlot) throw new SolViewError({ key: 'sol.lastSlot.invalid' });
   const head = await getSlot(rpc, 'finalized', signal);
+  // A server that is behind cannot list the newest of the slots that are left: do not count those as checked.
+  if (previous?.stopped !== undefined && head < previous.stopped.slot)
+    throw new SolViewError({ key: 'sol.continue.behind', values: { head: String(head), slot: String(previous.stopped.slot) } });
   const seek = lastSlot !== undefined && lastSlot < head;
   const start = seek ? lastSlot : head;
   const toSlot = previous?.toSlot ?? start;
@@ -155,10 +159,13 @@ export async function scanForPayments(p: ScanParams): Promise<ScanResult> {
   } catch (error) {
     if (reached !== undefined && reached <= start) return result({ stopped: { slot: reached, error } });
     wipeFound(found);
+    if (reached !== undefined && error instanceof SolanaStealthError && error.code === 'UNSUPPORTED')
+      // Without a usable block lookup the pages started at the head and ran out before the last slot.
+      throw new SolViewError({ key: 'sol.lastSlot.unreached', values: { slot: String(start) } });
     throw error;
   }
   const historyFrom = await historyStart(rpc, fromSlot, signal);
   return result(historyFrom === undefined ? {} : { historyFrom });
 }
 
-// i18n-use: sol.slot.required sol.lastSlot.invalid
+// i18n-use: sol.slot.required sol.lastSlot.invalid sol.lastSlot.unreached sol.continue.behind
