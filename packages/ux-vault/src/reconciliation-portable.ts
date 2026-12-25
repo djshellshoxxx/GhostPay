@@ -770,6 +770,27 @@ function mergeCutoffs(a: Cutoff | undefined, b: Cutoff | undefined): Cutoff | un
 const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidenceStatus: 'invalidated-after-reorg' });
 
 /**
+ * An already saved payment takes over the invoice link of the same payment in a backup, as it does when the backup is
+ * restored first and the payment saved after it. Without the link it would be offered for another invoice. A local link,
+ * different facts, an invalidated copy, or another payment that holds the invoice here all keep the local record as is.
+ */
+function withImportedLink(local: VaultRecord, imported: VaultRecord, records: readonly VaultRecord[]): VaultRecord {
+  const { invoiceDigest, lateAcceptedAt } = imported;
+  const blockTimestamp = local.blockTimestamp ?? imported.blockTimestamp;
+  if (invoiceDigest === undefined || local.invoiceDigest !== undefined || !sameTransfer(local, imported) ||
+      (imported.blockTimestamp !== undefined && imported.blockTimestamp !== blockTimestamp) ||
+      local.evidenceStatus === 'invalidated-after-reorg' || imported.evidenceStatus === 'invalidated-after-reorg' ||
+      (lateAcceptedAt !== undefined && local.evidenceSource !== 'verified-router-scan') ||
+      records.some((other) => other.invoiceDigest === invoiceDigest && other.evidenceStatus !== 'invalidated-after-reorg'))
+    return local;
+  return {
+    ...local, invoiceDigest,
+    ...(blockTimestamp === undefined ? {} : { blockTimestamp }),
+    ...(lateAcceptedAt === undefined ? {} : { lateAcceptedAt }),
+  };
+}
+
+/**
  * The document an import activates; previews count from the same merge. Tombstones always apply. A cutoff covers only
  * observations its own vault did not hold when it was set: the local cutoff applies to imported records, the imported
  * cutoff to local imported history (to every record once tombstones are saturated). Records already invalid stay so.
@@ -784,9 +805,13 @@ function mergeImport(document: Document, imported: Document): Document {
       ? invalidated(r)
       : r,
   );
-  const known = new Set(records.map((r) => r.id));
+  const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
-    if (known.has(record.id)) continue;
+    const index = known.get(record.id);
+    if (index !== undefined) {
+      if (!saturated) records[index] = withImportedLink(records[index]!, record, records);
+      continue;
+    }
     const next: VaultRecord = { ...record, provenance: 'imported-history' };
     records.push(
       record.evidenceStatus === 'invalidated-after-reorg' ||
