@@ -430,7 +430,7 @@ export function Scan(): ReactNode {
   const routerOnlyNote = routerOnlyBlocks === undefined ? undefined : describeRouterOnly(routerOnlyBlocks, t);
 
   const begin = (opts?: { readonly append: true }): void => {
-    if (keyId === undefined || abort.current !== undefined || !privateReady || clearing) return;
+    if (running || keyId === undefined || abort.current !== undefined || !privateReady || clearing) return;
     const sessionAtStart = app.session;
     if (sessionAtStart === undefined) return;
     // An automatic re-check only continues a clean scan of this exact scope from its checkpoint, and keeps its results.
@@ -1056,7 +1056,8 @@ export function Scan(): ReactNode {
           </>
         )}
         <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady}>{t('scan.start')}</button>
+          {/* Keep Start scan focusable while a scan runs (C6 N1); begin() ignores clicks when running. */}
+          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={clearing || !privateReady} aria-disabled={running || undefined}>{t('scan.start')}</button>
           <button type="button" className="btn" onClick={() => { setAutoRescan(false); abort.current?.abort(); }} disabled={!running}>{t('scan.cancel')}</button>
           {(checkpoint !== undefined || privateFailure !== undefined) && (
             <button type="button" className="btn" onClick={clearCheckpoint} disabled={running || clearing || privateLoading}>

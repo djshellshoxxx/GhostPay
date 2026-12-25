@@ -1,5 +1,47 @@
 # AI development handoff
 
+## Beta recovery (HD-3..HD-13) and browser UX/a11y (C6) follow-up · 2026-12-25 UTC
+
+- **Branch & base:** `fix/beta-webkit-hd-c6-20261225` branched from `origin/integration/consolidation-20261225` (`fc7f71d75cd96226400eecd8530fe0e8ad52d9cd`, PR `#1152`). Preserves `#1152` and all donor branches untouched; zero edits to the ten stopped products (`STOP_WORK_20261125.md`), contracts, dependencies, or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`).
+- **Scope implemented (coordinator + 3 disjoint parallel workers):**
+  - **Worker 1 (store & ledger — HD-4, HD-5, HD-9, HD-10):**
+    - `HD-4` (`apps/web/src/lib/sweepAttemptStore.ts`, `sweepAttemptStore.hd.test.ts`): merges prior `expectedHash`/`otherHashes` when re-beginning at the same resolved direct nonce, enforcing `MAX_OTHER_HASHES` (`error.sweepState.replacementLimit`) while keeping explicit CAS `replaces` refusal on `included` locks (`replacementChanged`).
+    - `HD-5` (`apps/web/src/lib/sweepAttemptStore.ts`, `sweepAttemptStore.hd.test.ts`): allows a concurrent tab's delayed `localStorage` mirror update in `publishSnapshot` only when `records.length > 0`, non-null mirror, and every lock is identical or strictly earlier/equal unresolved against authoritative IDB records; all corrupt/foreign/conflicting/newer/empty cases continue failing closed.
+    - `HD-9` (`apps/web/src/components/ReconciliationLedger.tsx`, `ReconciliationLedger.invoices.test.tsx`): omits `ledger.late.rescan` on stored observations when `MatchLedgerAction` already offers late acceptance for that exact `record.id` (`freshLateRecordIds`).
+    - `HD-10` (locales): appends `Remove registration` guidance to `ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas` across `en`/`es`/`ja`/`ar` while preserving the existing manual-link sentence required by `E1b`.
+  - **Worker 2 (`Pay`, `Scan`, `AppShell` — HD-6 Pay half, P1 Pay half, P2, P4, P5, H1, N1):**
+    - `HD-6` (`apps/web/src/views/Pay.tsx`, `Pay.uxReorg.test.tsx`): wires `WalletAttempts` `onResolved`, handles all 9 `AttemptResolution` outcomes exhaustively using existing `walletAttempts.*` security keys, clears stale `included`/verified display and `proofReceipt.status` on reorg/replacement/unknown without auto-resubmitting.
+    - `P1` / `P2` (`apps/web/src/views/Pay.tsx`): scrolls `Submitted`, rejection, and error panels into view (`block: 'nearest'`), focuses step headings (`walletHeadingRef`, `finalHeadingRef`, `submittedHeadingRef`, `doneHeadingRef`) after Continue/Connect/Prepare/Send without ever focusing Send, and upgrades checkout panels to labelled `<section>` elements.
+    - `P4` (`apps/web/src/views/Pay.tsx`): suppresses `"Reading invoice…"` while `needsPassphrase` is true.
+    - `P5` (`apps/web/src/views/Pay.tsx`): appends `manifest.readback.rpcUnreadable` alongside `RPC_FAILURE` in `ctxError`, naming RPC and Settings without leaking URLs.
+    - `H1` (`apps/web/src/AppShell.tsx`, `AppShell.navScroll.test.tsx`, `Pay.tsx`): scrolls `main` (when short) or off-screen `h2` / rejection / signature alerts with `block: 'nearest'` while keeping `main` focus and the testnet badge visible.
+    - `N1` (`apps/web/src/views/Scan.tsx`, `Scan.c01Race.test.tsx`, `apps/web/src/styles/app.css`): keeps **Start scan** focusable via `aria-disabled` (with `running` guard in `begin()` and matching `.btn[aria-disabled='true']` styling) while keeping native `disabled` when `!privateReady`/`clearing`.
+  - **Worker 3 (`Sweep` — HD-3, HD-7, HD-8, S1, S2, S3):**
+    - `HD-3` (`apps/web/src/lib/sweep.ts`, `sweep.reorg.test.ts`, `apps/web/src/views/Sweep.tsx`, `Sweep.recoveryUx.test.tsx`): enables **Check status** on saved `included` attempts, verifies finality/receipt-absence for direct and relayed `included` locks (preserving `expectedHash`, surfacing `sweep.note.rpcForgot` on transition to `unknown-after-handoff`), and handles sibling `expectedHash` updates.
+    - `HD-7` (`apps/web/src/views/Sweep.tsx`): clears stale `transaction.sweep.unknown` / `transaction.sweep.hashMismatch` alerts once a recorded status check resolves out of `unknown-after-handoff` (or confirms `included`).
+    - `HD-8` (`apps/web/src/views/Sweep.tsx`): binds `checkNote` to `(chainId, owner, expectedHash, status)` so dropped-tx `rpcForgot` notes clear on same-nonce replacement.
+    - `S1` / `S2` / `S3` (`apps/web/src/views/Sweep.tsx` + locales): focuses review region and post-sign attempt notice (never Sign), announces balance read and review open without addresses/hashes/amounts (`#286`), and renders `aria-describedby` `sweep.reviewNeedsBalance` hint next to disabled Review button.
+  - **Coordinator (B1/A1 mirror banner, HD-10/11/12/13, P3, S2/S3 locales):**
+    - `B1` / `A1` (`scripts/pages/{build-pages.sh,assets/pages-mirror.css,verify-pages-site.mjs,verify-pages-site.test.mjs}`): wraps `#gp-pages-mirror` in `<aside aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p>...</p></aside>`.
+    - `HD-11` (`apps/web/src/views/Pay.tsx`, locales, `securityKeys.ts`): adds `pay.duplicate.newInvoice` and appends it in `Pay.tsx` only (preserving exact shared `error.duplicateAttemptJournal.*` text for `reorg.matrix.ts` and `PolicyView`).
+    - `HD-12` (locales): appends damaged-vault deletion recovery steps to `sweep.vaultPass.hint` and `sellerKeys.deleteLoaded`.
+    - `HD-13` (locales): appends `Unlock encrypted reconciliation vault` guidance to `ledger.late.persistence`.
+    - `P3` (locales): updates `pay.noWallet` to instruct opening the invoice link again instead of reloading.
+    - Added `sweep.announceBalanceRead`, `sweep.announceReviewDirect`, `sweep.announceReviewReplacement`, `sweep.reviewNeedsBalance`, and `pay.duplicate.newInvoice` across `en`/`es`/`ja`/`ar` (English fallback in non-English draft catalogs per IN-3) and registered all 5 in `apps/web/src/i18n/securityKeys.ts`.
+- **Local verification executed (Node `v22.23.5`, Python `3.12.16`):**
+  - `node scripts/i18n/extract.mjs`: PASS (`0` missing).
+  - `node scripts/i18n/check.mjs`: PASS (`4 catalogs, 0 errors, 1395 warnings`).
+  - `node scripts/check-tx-review-guard.mjs`, `node scripts/check-tx-origin.mjs` (40 Solidity files), `node scripts/release/verify-core-privacy-retention.mjs` (29/29: 27 verified, 2 partial, 0 gap), `bash scripts/check-actions-pinned.sh` (140/140), `bash scripts/scan-secrets.sh`, `git diff --check`: PASS.
+  - `node --test scripts/pages/verify-pages-site.test.mjs`: **21/21 passed**.
+  - `node --test scripts/pages/*.test.mjs`: **118/120 passed** (2 failures in `smoke-walk.test.mjs` require absent `@ghostpay/invoice-schema` in `node_modules`).
+  - `node --test scripts/tests/{third-party-register,tx-review-send-guard,workflows,core-privacy-retention,native-http-redirect-fixture}.test.mjs`: **56/56 passed** (`dependency-tooling.test.mjs` fails with `MODULE_NOT_FOUND` due to absent `node_modules`).
+  - `python3 scripts/tests/audit-cli.test.py` (**13/13 OK**), `audit-permissions.test.py` (**16/16 OK**).
+  - Node 22 `stripTypeScriptTypes` syntax check on `sweepAttemptStore.ts`, `sweepAttemptStore.hd.test.ts`, `sweep.ts`, `sweep.reorg.test.ts`, and `securityKeys.ts`: PASS.
+- **Not run locally (environment blocker — `npm ci --ignore-scripts` failed with `EAI_AGAIN registry.npmjs.org`):**
+  - `tsc`, `eslint`, `vitest`, `npm run build`, Playwright Chromium/Firefox/WebKit E2E, `recovery-matrix`, and Foundry/Anvil suites require hosted GitHub Actions qualification on the PR opened from this branch.
+  - Do **not** remove `heldDefect()` / `openDefect()` assertions until hosted CI confirms each fix passes.
+- **Recommended next assignment:** monitor hosted CI on the PR targeting `integration/consolidation-20261225`, fix any TS/lint/unit/E2E findings, then investigate the `#1152` `native webkit (lean)` / `(full)` CI failures (logs on `results-receiver.actions.githubusercontent.com` are blocked in this VM) and the 6 remaining C1 batch-3 historical residuals (`#209`, `#246`, `#770`/`#789`, `#835`, `#842`, `#906`).
+
 ## Consolidation Batch 7 — 74 open PRs + 2 C1 branches by exact-SHA ancestry · 2026-12-25 UTC
 
 - **Branch, base & head:** `integration/consolidation-20261225` branched from `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd` (code/test head `c3abafb6217b858b0409bd732a99b9d03b6c6f3d` prior to this handoff commit). Enforced `STOP_WORK_20261125.md`, `OWNER_SCOPE_20261215_PPV2_HOLD.md`, and `SCOPE_RECONCILIATION_20261216.md`: audited all 611 changed files vs `origin/main` — **0 hits** on the ten stopped products, contracts, canceled FHE, paused PPv2, deferred RAILGUN, or frozen P14; **0 new runtime dependencies** (`package.json` edits limited to `#1105`'s 3 patch devDeps in `apps/web/package.json` and `#1148` wiring existing `@playwright/test@1.64.1` into `packages/secret-box/package.json`; `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities). All donor refs remain intact on `origin`; `automation/ghostpay-integration-lock` remains `released` (gen 95); `main` is still unprotected (`404 Branch not protected`).

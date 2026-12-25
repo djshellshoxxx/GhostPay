@@ -1,3 +1,9 @@
+## Beta recovery (HD-3..HD-13) and browser UX/a11y (C6 P1/P2/P3/P4/P5/H1/S1/S2/S3/N1/B1/A1) follow-up (2026-12-25)
+
+Worker: Antigravity coordinator with 3 disjoint parallel workers (`fix/beta-webkit-hd-c6-20261225`). Base: `origin/integration/consolidation-20261225` `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd` (PR #1152).
+Owned paths: Worker 1 (`apps/web/src/lib/sweepAttemptStore{,*.test}.ts`, `apps/web/src/components/ReconciliationLedger{,*.test}.tsx` — HD-4, HD-5, HD-9, HD-10); Worker 2 (`apps/web/src/views/{Pay,Scan}{,*.test}.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/App*.test.tsx` — HD-6 Pay half, P1 Pay half, P2, P4, P5, H1, N1); Worker 3 (`apps/web/src/views/Sweep{,*.test}.tsx`, `apps/web/src/lib/sweep{,*.test}.ts` — HD-3, HD-7, HD-8, S1, S2, S3); Coordinator (`scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site.test.mjs,assets/pages-mirror.css}` — B1 & A1 mirror banner; `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts` — HD-10/11/12/13, P3, P5, S2, S3; `docs/ai/ACTIVE_WORK.md`, `docs/ai/HANDOFF.md`).
+Acceptance: zero edits to the ten stopped products (`STOP_WORK_20261125.md`), contracts, dependencies, or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`); preserve donor branches and PR #1152 untouched; pass all zero-dep checks locally (i18n, tx-review guard, action pins, secret scan, Pages verifier tests) and push as a draft/ready PR stacked on #1152 for hosted CI qualification (`tsc`, `eslint`, `vitest`, `e2e`, `native webkit`), since outbound `registry.npmjs.org` is unavailable in this VM (`EAI_AGAIN`).
+
 ## Consolidation candidate — 74 open PRs + 2 C1 branches by exact-SHA ancestry (2026-12-25)
 
 Worker: Antigravity (`integration/consolidation-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`.

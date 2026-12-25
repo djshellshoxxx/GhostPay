@@ -180,8 +180,14 @@ describe('Scan view C01 cancellation and concurrency race boundaries', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(runCount).toBe(2));
 
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(true);
+    const startBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+    expect(startBtn.disabled).toBe(false);
+    expect(startBtn.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(false);
+
+    // Clicking Start scan while running must remain a no-op.
+    await user.click(startBtn);
+    expect(runCount).toBe(2);
 
     // Drain aborted scan 1 while scan 2 is still running: running must remain true for scan 2
     await act(async () => {
@@ -195,9 +201,50 @@ describe('Scan view C01 cancellation and concurrency race boundaries', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(true);
+    expect(startBtn.disabled).toBe(false);
+    expect(startBtn.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(false);
     expect(screen.queryByText(/Cancelled\./)).toBeNull();
+  });
+
+  it('C6 N1: keeps focus on Start scan while a scan runs and never moves focus to Cancel', async () => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    let finish!: (v: Awaited<ReturnType<typeof scanClient.runScan>>) => void;
+    let started = 0;
+    vi.spyOn(scanClient, 'runScan').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          started += 1;
+          finish = resolve;
+        }),
+    );
+
+    const user = await openScan(
+      makeServices({
+        loadManifest: loadedManifest,
+        createRpc: (c) => Promise.resolve(withManifestChain(chainWithLogs(c.chainId, 500, []))),
+      }),
+    );
+
+    await user.type(screen.getByLabelText('Start block'), '0');
+    const startBtn = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+    startBtn.focus();
+    expect(document.activeElement).toBe(startBtn);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(started).toBe(1));
+
+    expect(startBtn.disabled).toBe(false);
+    expect(startBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(startBtn);
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Cancel' }));
+
+    await act(async () => {
+      finish({ matches: [], cursor: { nextBlock: 1n }, scanned: 0, discrepancies: [], limitReached: false });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(startBtn.getAttribute('aria-disabled')).toBeNull());
+    expect(document.activeElement).toBe(startBtn);
   });
 
   it('unchecks resume checkpoint when deep scan is toggled on', async () => {

@@ -409,7 +409,23 @@ export function AppShell(props: AppShellProps): ReactNode {
     }
     // A new invoice deep link must move focus even when Pay is already selected.
     // Benign anchor changes do not update fragment and must not steal focus.
-    main.current?.focus();
+    const el = main.current;
+    if (el === null) return;
+    el.focus({ preventScroll: true });
+    // At 320px the banner and header can fill the first screen. Bring short views (heading + notice)
+    // or an off-screen heading into view with block: 'nearest' without scrolling away the header when visible.
+    const mainRect = el.getBoundingClientRect();
+    if (mainRect.height <= window.innerHeight) {
+      el.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      const heading = el.querySelector<HTMLElement>('h2');
+      if (heading !== null) {
+        const rect = heading.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          heading.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
+    }
   }, [view, fragment]);
 
   const rpcFor = useCallback(
