@@ -221,6 +221,16 @@ describe('resolveAttempt', () => {
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
   });
 
+  it('returns rpc-error for a stale reorged inclusion with a higher nonce even when a linked replacement is pending', async () => {
+    const c = chain();
+    c.txs.set(H, tx(H));
+    mined(c, H, 90n);
+    c.canonical.set(90n, blockHash(91n));
+    c.txs.set(R1, tx(R1, { to: ACCOUNT, input: '0x', value: '0x0' }));
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7, replacements: [R1] }))).resolves.toEqual({ state: 'rpc-error' });
+  });
+
   it('refuses an RPC for another chain', async () => {
     const c = chain(1);
     c.txs.set(H, tx(H));

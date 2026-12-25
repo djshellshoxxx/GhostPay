@@ -695,4 +695,26 @@ describe('verifyPaymentByTxHash', () => {
     const forgedLogHash = { ...valid, logs: [{ ...valid.logs[0], transactionHash: `0x${'ee'.repeat(32)}` }] };
     expect(await verifyPaymentByTxHash(input(await node({ receipt: forgedLogHash, transferLogs: [transferLog(mine)] })))).toEqual([]);
   });
+
+  it('refuses a lagging head before querying block/tx and refuses wrong chainId or bad blockNumber in verifyPaymentByTxHash', async () => {
+    const mine = make().claim;
+    const calls: string[] = [];
+    const lagging = await node({ claim: mine, head: mine.announcement.blockNumber - 1n, transferLogs: [transferLog(mine)], calls });
+    const res = await verifyClaimedPayment(base(lagging, mine));
+    expect(res.status).toBe('unverified-claim');
+    expect(calls).not.toContain('eth_getBlockByNumber');
+    expect(calls).not.toContain('eth_getTransactionReceipt');
+    expect(calls).not.toContain('eth_getTransactionByHash');
+
+    const wrongCalls: string[] = [];
+    const wrongBase = await node({ claim: mine, calls: wrongCalls });
+    const wrongChain: RpcClient = { ...wrongBase, chainId: 1 };
+    await expect(verifyPaymentByTxHash(input(wrongChain))).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(wrongCalls).not.toContain('eth_getTransactionReceipt');
+
+    const badBlockHeight = await node({ receipt: receiptFor([mine], { blockNumber: '0x10000000000000000' }) });
+    await expect(verifyPaymentByTxHash(input(badBlockHeight))).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    const badBlockFormat = await node({ receipt: receiptFor([mine], { blockNumber: 'not-a-quantity' }) });
+    await expect(verifyPaymentByTxHash(input(badBlockFormat))).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+  });
 });

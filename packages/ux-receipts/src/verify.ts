@@ -3,7 +3,7 @@ import { digestBody } from './digest.js';
 import type { ReceiptIssue } from './errors.js';
 import { parseReceipt } from './parse.js';
 import type { Receipt } from './types.js';
-import { isDecimals } from './validate.js';
+import { isAddress, isDecimals } from './validate.js';
 
 /** Facts a chain lookup can return about a transaction. All optional: adapters report what they know. */
 export interface ChainFacts {
@@ -188,11 +188,32 @@ export async function verifyReceipt(input: unknown, opts: VerifyOptions = {}): P
   };
   const issues: ReceiptIssue[] = [];
   // Hashing yields before time and provider checks. Retain this operation's initial policy and capability.
-  const nowMs = opts.nowMs;
-  const maxSkewMs = opts.maxSkewMs;
-  const verifier = snapshotVerifier(opts);
-  const timeoutSnap = snapshotLookupTimeoutMs(opts);
-  const minConfSnap = snapshotMinConfirmations(opts);
+  const optsValid = typeof opts === 'object' && opts !== null && !Array.isArray(opts);
+  let nowMs: number | undefined;
+  let maxSkewMs: number | undefined;
+  if (!optsValid) {
+    issues.push({ code: 'INVALID_FIELD', path: 'options', message: 'verification options must be an object' });
+  } else {
+    try {
+      const rawNow: unknown = opts.nowMs;
+      if (rawNow !== undefined && (typeof rawNow !== 'number' || !Number.isFinite(rawNow))) {
+        issues.push({ code: 'INVALID_FIELD', path: 'nowMs', message: 'nowMs must be a finite number' });
+      } else {
+        nowMs = rawNow;
+      }
+      const rawSkew: unknown = opts.maxSkewMs;
+      if (rawSkew !== undefined && (typeof rawSkew !== 'number' || !Number.isFinite(rawSkew) || rawSkew < 0)) {
+        issues.push({ code: 'INVALID_FIELD', path: 'maxSkewMs', message: 'maxSkewMs must be a non-negative finite number' });
+      } else {
+        maxSkewMs = rawSkew;
+      }
+    } catch {
+      issues.push({ code: 'INVALID_FIELD', path: 'options', message: 'verification options could not be read' });
+    }
+  }
+  const verifier = optsValid ? snapshotVerifier(opts) : undefined;
+  const timeoutSnap: OptionSnapshot<number | undefined> = optsValid ? snapshotLookupTimeoutMs(opts) : { ok: false };
+  const minConfSnap: OptionSnapshot<number | undefined> = optsValid ? snapshotMinConfirmations(opts) : { ok: false };
   const { digest, ...body } = r;
   if ((await digestBody(body)) !== digest.hex) {
     issues.push({ code: 'INVALID_FIELD', path: 'digest', message: 'digest does not match content' });
@@ -272,10 +293,10 @@ async function checkChain(
     if (
       (amountBase !== undefined && typeof amountBase !== 'string') ||
       (assetSymbol !== undefined && typeof assetSymbol !== 'string') ||
-      (sender !== undefined && typeof sender !== 'string') ||
-      (recipient !== undefined && typeof recipient !== 'string') ||
+      (sender !== undefined && !isAddress(sender)) ||
+      (recipient !== undefined && !isAddress(recipient)) ||
       (confirmations !== undefined && !isNonNegativeSafeInt(confirmations)) ||
-      (blockHash !== undefined && typeof blockHash !== 'string') ||
+      (blockHash !== undefined && (typeof blockHash !== 'string' || blockHash.trim() === '')) ||
       (assetDecimals !== undefined && !isDecimals(assetDecimals)) ||
       (assetContract !== undefined && typeof assetContract !== 'string')
     ) {
@@ -300,10 +321,15 @@ async function checkChain(
     );
     if (mismatches.length > 0) return { status: 'mismatch', mismatches, matched };
     if (!confirmed) return { status: 'unconfirmed', mismatches, matched };
-    if (minConfirmations !== undefined && (confirmations === undefined || confirmations < minConfirmations)) {
+    if (
+      (minConfirmations !== undefined && (confirmations === undefined || confirmations < minConfirmations)) ||
+      (minConfirmations === undefined && confirmations === 0)
+    ) {
       return { status: 'unconfirmed', mismatches, matched };
     }
-    return { status: matched.length > 0 ? 'confirmed' : 'tx_exists_only', mismatches, matched };
+    // Asset symbol/decimals alone cannot corroborate a payment's amount or parties.
+    const corroboratedPayment = matched.some((field) => field === 'amount' || field === 'sender' || field === 'recipient');
+    return { status: corroboratedPayment ? 'confirmed' : 'tx_exists_only', mismatches, matched };
   } catch {
     return none('unavailable');
   }

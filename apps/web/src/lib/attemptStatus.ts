@@ -188,11 +188,11 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
   const replaced = await resolveReplacements(rpc, attempt, nonce);
   if (replaced !== undefined && (tx === undefined || replaced.state !== 'replaced' || replaced.outcome.state !== 'pending')) return replaced;
   const latest = await accountNonce(rpc, attempt.account);
-  // While two pending calls still compete for the same nonce, keep tracking the original.
-  if (replaced !== undefined && latest > BigInt(nonce)) return replaced;
   // A stale backend can still report the original mined in a noncanonical block. A higher nonce alone
   // cannot tell whether the original was re-included or replaced. Do not declare another transaction.
   if (latest > BigInt(nonce) && reorged && tx?.inclusion !== undefined) return unusable();
+  // While two pending calls still compete for the same nonce, keep tracking the original.
+  if (replaced !== undefined && latest > BigInt(nonce)) return replaced;
   if (latest > BigInt(nonce)) return { state: 'nonce-consumed', nonce, accountNonce: latest };
   return tx === undefined ? { state: 'not-found', reorged } : { state: 'pending', reorged, nonce };
 }

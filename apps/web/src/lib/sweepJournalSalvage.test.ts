@@ -125,4 +125,10 @@ describe('salvageSweepJournal journal cap', () => {
     expect(kept).toEqual(pending);
     expect(() => encodeSalvagedJournal(kept)).toThrow();
   });
+
+  it('preserves a valid pending lock even when surrounding whitespace pushes the raw element over MAX_BYTES', () => {
+    const pending = lock(1, 'unknown-after-handoff');
+    const padded = `[${' '.repeat(20_000)}${text(pending)}${' '.repeat(20_000)}]`;
+    expect(salvageSweepJournal(padded)).toEqual([pending]);
+  });
 });

@@ -75,9 +75,14 @@ export function createClient(options: ClientOptions = {}): GhostPayClient {
         }
       },
       sign: (invoice, key) => {
-        const s = signInvoiceWith(invoice, key);
-        emitter.emit({ type: 'invoice.signed', at: nowMs() });
-        return s;
+        try {
+          const s = signInvoiceWith(invoice, key);
+          emitter.emit({ type: 'invoice.signed', at: nowMs() });
+          return s;
+        } catch (e) {
+          if (e instanceof SdkInvoiceError) emitter.emit({ type: 'invoice.rejected', at: nowMs(), invoiceCode: e.invoiceCode });
+          throw e;
+        }
       },
       toLink: (signed, o) =>
         guarded(async () => {
