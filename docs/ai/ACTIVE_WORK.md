@@ -7802,3 +7802,26 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+## CLI Tor retry, accounting export bounds, invoice output escaping, and payer-sponsor ABI hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`cli-tor-export-sponsor-hardening` lane). Branch: `fix/cli-tor-retry-export-and-sponsor-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1098` and stopped/paused/canceled/frozen scope):
+- `packages/cli/src/payment-context.ts`
+- `packages/cli/src/payment-commands.test.ts`
+- `packages/cli/src/commands/export.ts`
+- `packages/cli/src/commands/invoice.ts`
+- `packages/cli/src/cli2.test.ts`
+- `packages/cli/src/node-io.ts`
+- `packages/merchant-ledger/src/export.ts`
+- `packages/merchant-ledger/src/ledger.test.ts`
+- `packages/payer-sponsor/src/sponsor/service.ts`
+- `packages/payer-sponsor/src/sponsor/service.test.ts`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- `wrapTransport` preserves `ABORTED`, `RESPONSE_TOO_LARGE`, `RpcHttpError`, transport `ChainAdapterError`, and retryable `NetTransportError` semantics, stops retrying permanent `NetTransportError` config errors (`RPC_URL_REJECTED`), and reconciles recovered per-call transient failures so retried successes do not leave `networkFailure: true`.
+- `export --format xero|iif` enforces total line-item cap (`5000`), raw text field length bounds, `16 MiB` export output cap (in both CLI and `@ghostpay/merchant-ledger`), and `MAX_BINARY_BYTES` cap on string writes in `node-io.ts`.
+- `invoice create`, `invoice sign`, and `invoice link` escape `--out` paths with `escapeDisplay()` in human output.
+- `@ghostpay/payer-sponsor` strictly validates `ADDRESS_WORD` and `WORD` in `checkUserOp()` and `paidFee()` so malformed logs return `false` instead of throwing and releasing `LossBudget`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 strip-types runtime check on `merchant-ledger/src/export.ts` and syntax check on edited `.ts` files); full Vitest/typecheck/lint verified via hosted GitHub Actions.

@@ -159,6 +159,22 @@ describe('export', () => {
     expect(io.out.join('')).not.toContain('\x1b');
     expect(io.out.join('')).not.toContain('\u202e');
   });
+  it('escapes --out control characters in invoice create, sign, and link output', async () => {
+    const out = 'inv\x1b[2J\u202e.json';
+    const ioCreate = makeIo({ 'spec.json': JSON.stringify(SPEC), 'key.txt': `${KEY_HEX}\n` });
+    expect(await cli(ioCreate, 'invoice', 'create', '--in', 'spec.json', '--key-file', 'key.txt', '--out', out)).toBe(0);
+    expect(ioCreate.out.join('')).not.toContain('\x1b');
+    expect(ioCreate.out.join('')).not.toContain('\u202e');
+    const signed = ioCreate.files.get(out)!;
+    const ioSign = makeIo({ 'unsigned.json': JSON.stringify(JSON.parse(signed)), 'key.txt': `${KEY_HEX}\n` });
+    expect(await cli(ioSign, 'invoice', 'sign', '--in', 'unsigned.json', '--key-file', 'key.txt', '--out', out)).toBe(0);
+    expect(ioSign.out.join('')).not.toContain('\x1b');
+    expect(ioSign.out.join('')).not.toContain('\u202e');
+    const ioLink = makeIo({ 'signed.json': signed });
+    expect(await cli(ioLink, 'invoice', 'link', '--in', 'signed.json', '--base', 'https://pay.example/', '--out', out)).toBe(0);
+    expect(ioLink.out.join('')).not.toContain('\x1b');
+    expect(ioLink.out.join('')).not.toContain('\u202e');
+  });
   it('refuses oversized raw fields and excessive total line items in export', async () => {
     const tooLongCustomer = [{ ...row, customer: 'A'.repeat(1025) }];
     expect(await cli(makeIo({ 'in.json': JSON.stringify(tooLongCustomer) }), 'export', '--in', 'in.json', '--format', 'xero')).toBe(1);
