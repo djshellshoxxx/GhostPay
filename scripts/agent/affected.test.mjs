@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 
 function fixture(t) {
@@ -13,7 +13,7 @@ function fixture(t) {
   const env = { ...process.env };
   for (const key of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'])
     delete env[key];
-  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', env });
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', env, stdio: 'pipe' });
   const git = (...args) => run('git', ...args).trim();
   const cli = (...args) => run(process.execPath, 'scripts/agent/affected.mjs', ...args);
   const write = (path, text = '') => writeFileSync(join(cwd, path), text);
@@ -29,7 +29,7 @@ function fixture(t) {
   git('config', 'user.name', 'fixture');
   git('config', 'user.email', 'fixture@example.invalid');
   git('config', 'commit.gpgSign', 'false');
-  return { cwd, cli, git, write, plan: (...args) => JSON.parse(cli('--json', ...args)) };
+  return { cwd, env, cli, git, write, plan: (...args) => JSON.parse(cli('--json', ...args)) };
 }
 
 test('pinned plan includes both rename owners, staged, unstaged and non-ignored untracked paths', (t) => {
@@ -87,4 +87,26 @@ test('Pages changes run new tests, direct mode scopes script checks, deleted tes
   const full = cli(...args);
   assert.match(full, /local test ran/);
   assert.match(full, /other suite ran/);
+});
+
+test('--prepare runs only prerequisite builds in order without a Git base or checks', (t) => {
+  const { cwd, env, cli } = fixture(t);
+  mkdirSync(join(cwd, 'node_modules'));
+  writeFileSync(join(cwd, 'npm'), "#!/usr/bin/env node\nconsole.log('stub npm', ...process.argv.slice(2));\n", { mode: 0o755 });
+  env.PATH = cwd + delimiter + env.PATH;
+
+  const output = cli('--prepare', 'packages/c');
+  assert.deepEqual(output.match(/^stub npm .+$/gm), [
+    'stub npm run build -w packages/a',
+    'stub npm run build -w packages/b',
+  ]);
+  assert.match(output, /No target build or checks ran/);
+  assert.doesNotMatch(cli('--prepare', 'packages/a'), /stub npm/);
+});
+
+test('--prepare rejects invalid targets and mixed modes before running anything', (t) => {
+  const { cli } = fixture(t);
+  assert.throws(() => cli('--prepare', 'packages/unknown'), /Unknown workspace/);
+  assert.throws(() => cli('--prepare', 'packages/a', '--run'), /--prepare WORKSPACE alone/);
+  assert.throws(() => cli('--files', 'package.json', '--prepare', 'packages/a'), /--prepare WORKSPACE alone/);
 });

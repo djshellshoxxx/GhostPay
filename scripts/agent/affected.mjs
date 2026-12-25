@@ -19,6 +19,10 @@ function parseArgs(argv) {
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value`);
       return v;
     };
+    if (a === '--prepare') {
+      if (argv.length !== 2) throw new Error('Use --prepare WORKSPACE alone.');
+      return { prepare: next() };
+    }
     if (a === '--base') opts.base = next();
     else if (a === '--json') opts.json = true;
     else if (a === '--direct') opts.direct = true;
@@ -37,7 +41,8 @@ function parseArgs(argv) {
 
 function readUsage() {
   return 'node scripts/agent/affected.mjs [--base REF | --files a,b] [--direct] [--json] [--run [--checks typecheck,lint,test]]\n' +
-    '--direct checks direct workspaces and changed script suites only. Global changes always select all.';
+    '--direct checks direct workspaces and changed script suites only. Global changes always select all.\n' +
+    'node scripts/agent/affected.mjs --prepare apps/web  # build workspace prerequisites only';
 }
 
 function git(...args) {
@@ -81,9 +86,25 @@ function hasCmd(name) {
   return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 }
 
+function buildPrerequisites(builds) {
+  if (!existsSync(join(root, 'node_modules'))) {
+    throw new Error('node_modules missing. Run: npm ci --ignore-scripts');
+  }
+  for (const loc of builds) run('npm', ['run', 'build', '-w', loc]);
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const repo = loadRepo(root);
+  if (opts.prepare !== undefined) {
+    if (!repo.workspaces.some((w) => w.location === opts.prepare))
+      throw new Error(`Unknown workspace directory "${opts.prepare}". Use a path such as apps/web.`);
+    const builds = buildsNeeded(repo.workspaces, [opts.prepare]);
+    buildPrerequisites(builds);
+    console.log(`Built ${builds.length} prerequisites for ${opts.prepare}. No target build or checks ran.`);
+    return;
+  }
+
   const changes = opts.files ? { paths: opts.files, baseSha: null, mergeBase: null } : changedFiles(opts.base);
   const c = classifyChanges(changes.paths, repo);
   const directOnly = opts.direct && !c.global;
@@ -129,10 +150,7 @@ function main() {
   }
   if (!opts.run) return;
 
-  if (affected.length && !existsSync(join(root, 'node_modules'))) {
-    throw new Error('node_modules missing. Run: npm ci --ignore-scripts');
-  }
-  for (const loc of builds) run('npm', ['run', 'build', '-w', loc]);
+  if (affected.length) buildPrerequisites(builds);
   const scripts = new Map(repo.workspaces.map((w) => [w.location, w.scripts]));
   for (const check of opts.checks) {
     const targets = affected.filter((loc) => scripts.get(loc).includes(check));

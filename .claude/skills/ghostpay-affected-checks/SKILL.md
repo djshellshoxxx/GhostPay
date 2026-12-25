@@ -34,8 +34,10 @@ base, both sides of renames, staged and unstaged edits and non-ignored untracked
   without `ANVIL_BIN` (CI sets `REQUIRE_ANVIL=1`). Report skips explicitly.
 - Inspect unmapped paths and documentation separately. No local selection replaces CI or release checks.
 
-For one test during debugging run `npx --no -- vitest run <path> --coverage=false` inside its workspace or
-`forge test --match-path test/X.t.sol --match-test name` inside a Foundry project.
+For a single test, run `node scripts/agent/affected.mjs --prepare apps/web` from the root after install
+or dependency changes. Substitute the workspace directory. This standalone command builds only its
+prerequisites and runs no checks. Run `npx --no -- vitest run <path> --coverage=false` inside the workspace.
+For Solidity use `forge test --match-path test/X.t.sol --match-test name` inside a Foundry project.
 
 Before push run `bash scripts/scan-secrets.sh`. For contract changes also run
 `forge snapshot --check --no-match-test "testFuzz|invariant"` and `bash scripts/check-natspec.sh` in
