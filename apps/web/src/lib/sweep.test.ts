@@ -980,6 +980,17 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
     expect(rpc.calls.filter((c) => c.method === 'eth_getTransactionCount').map((c) => c.params[1])).toEqual(['latest']);
   });
 
+  it.each([['an ERC-20', () => target, 777n], ['a native', native, BALANCE]] as const)(
+    'REC-P1-07: refuses %s sweep while the address already has a pending transaction this browser has no record of', async (_n, of, amount) => {
+      const rpc = chainRpc(84532, { pending: '0x8', latest: '0x7' }, {});
+      const onBeforeHandoff = vi.fn(() => Promise.resolve());
+      const input = { target: of(), manifest, destination: DEST, amount, rpc };
+      await expect(sweepModule.reviewDirectSweep(input)).rejects.toThrow(/may still be pending/);
+      await expect(directSweep({ ...input, onBeforeHandoff })).rejects.toThrow(/may still be pending/);
+      expect(onBeforeHandoff).not.toHaveBeenCalled();
+      expect(sends(rpc)).toBe(0);
+    });
+
   it('refuses a re-sign once a transaction with that nonce is mined (a replacement could never be included)', async () => {
     const rpc = chainRpc(84532, { latest: '0x8' }, {});
     await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc, replaceNonce: 7 })).rejects.toThrow(/already on chain/);
