@@ -1,3 +1,9 @@
+## Metadata hardening: CSP injection, signerMode/asset fail-closed, tag/scan/change/padding fixes (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-metadata-hardening-security`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/metadata-hardening/src/{guard,web,derive,direct,tags,catalogue,btc,scan,invoice,release}.ts`, new `packages/metadata-hardening/src/security.regressions.test.ts`, this claim.
+Acceptance: `buildConnectSources`/`buildCsp`/`parseEndpoint` reject CSP-injecting or malformed hostnames; `findUnsafeAnchors` parses quoted/adjacent/slash-separated HTML5 attributes linearly; `deriveInvoiceKeys` rejects unknown `signerMode`; `buildDirectPayment` rejects unknown `asset.kind` and out-of-range uint256 amounts; `encodeViewTagByte`/`viewTagAccepts`/`validateHardening` validate `tagMode` and `mask` bit bounds; `planChange` compares Bech32/Bech32m addresses case-insensitively; `assertNoUserAddressFilter`/`roleForRequest` normalize unpadded topic hex and tolerate `undefined` slots, and `alignedScanRange` bounds `maxRequests`; `padPrivatePart({})` pads cleanly to bucket size and `padLengthFor`/`padBody` enforce plain-object, dense-array, and bucket upper bounds. All hosted CI checks green.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
