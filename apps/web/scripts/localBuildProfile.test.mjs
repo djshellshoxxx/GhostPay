@@ -530,7 +530,7 @@ test('the test-only override admits a flagged lean exclusion build only from the
 
 test('build-pages.sh builds in a cleared environment that cannot carry the lean exclusion-test override', () => {
   const script = readFileSync(new URL('../../../scripts/pages/build-pages.sh', import.meta.url), 'utf8');
-  const call = script.slice(script.indexOf('env -i '), script.indexOf("bash -c 'npx tsc"));
+  const call = script.slice(script.indexOf('env -i '), script.indexOf("bash -c 'npx --no -- tsc"));
   assert.ok(call.length > 0 && call.startsWith('env -i '));
   assert.doesNotMatch(call, new RegExp(ALLOW_FLAGS_ENV));
   assert.doesNotMatch(script, new RegExp(ALLOW_FLAGS_ENV));

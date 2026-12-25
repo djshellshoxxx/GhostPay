@@ -1,3 +1,9 @@
+## C1 batch-3 residuals: Pages CLI/path/npx guards (#835), receipt download error (#770/#789), and Sweep gas-linkability disclosure (#842) (2026-12-25)
+
+Worker: Antigravity coordinator (`fix/c1-residuals-20261225`). Base: `fix/beta-webkit-hd-c6-20261225` (`eaa8cbb1`, PR #1155).
+Owned paths: `scripts/pages/{build-pages.sh,verify-pages-site.mjs,verify-pages-site-cli.test.mjs,build-pages-guard.test.mjs}`, `scripts/beta/browser-devnet.sh`, `scripts/integration/run-in-runner.sh`, `infra/devnet/Dockerfile.web`, `apps/web/playwright.devnet.config.ts`, `apps/web/scripts/localBuildProfile.test.mjs`, `scripts/tests/npx-no-install.test.mjs`, `apps/web/src/components/{ReceiptPanel.tsx,ReceiptPanel.downloadFailed.test.tsx}`, `apps/web/src/views/{Sweep.tsx,Sweep.gasPrivacy.test.tsx}`, `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/ai/{ACTIVE_WORK,HANDOFF}.md`.
+Acceptance: strict `--expect-commit <40-hex>` CLI parsing and resolved output-path refusal for `apps/web`; `npx --no --` across active build/test scripts; visible recovery error when receipt JSON download fails; gas-linkability warning for direct token sweeps and RPC disclosure inside direct sweep review; zero edits to stopped products, contracts, deps, or paused/canceled/frozen cryptography.
+
 ## Beta recovery (HD-3..HD-13) and browser UX/a11y (C6 P1/P2/P3/P4/P5/H1/S1/S2/S3/N1/B1/A1) follow-up (2026-12-25)
 
 Worker: Antigravity coordinator with 3 disjoint parallel workers (`fix/beta-webkit-hd-c6-20261225`). Base: `origin/integration/consolidation-20261225` `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd` (PR #1152).

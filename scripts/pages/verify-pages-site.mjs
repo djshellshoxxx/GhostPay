@@ -357,12 +357,19 @@ export function sha256sums(siteDir, files) {
 const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain) {
   const [site, reportPath, ...rest] = process.argv.slice(2);
-  if (site === undefined || reportPath === undefined) {
-    console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]');
+  let expectCommit;
+  let badArgs = site === undefined || reportPath === undefined || site === '' || reportPath === '';
+  if (!badArgs && rest.length > 0) {
+    if (rest.length === 2 && rest[0] === '--expect-commit' && /^[0-9a-f]{40}$/.test(rest[1] ?? '')) {
+      expectCommit = rest[1];
+    } else {
+      badArgs = true;
+    }
+  }
+  if (badArgs) {
+    console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <40-hex sha>]');
     process.exit(2);
   }
-  const i = rest.indexOf('--expect-commit');
-  const expectCommit = i >= 0 ? rest[i + 1] : undefined;
   let report;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));

@@ -54,6 +54,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   const [invoiceDigest, setInvoiceDigest] = useState('');
   const [receipt, setReceipt] = useState<SignedReceipt | undefined>(undefined);
   const [showReceiptQr, setShowReceiptQr] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [error, setErrorMessage] = useState<DisplayMessage | undefined>(undefined);
   const setError = (cause: unknown): void => { setErrorMessage(cause === undefined ? undefined : captureUserMessage(cause)); };
   const [archive, setArchive] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -96,6 +97,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     setReceipt(undefined);
     setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
+    setDownloadFailed(false);
     setError(undefined);
     setArchive('idle');
     setInvoiceInput('');
@@ -131,6 +133,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     setReceiptBound(false);
     setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
+    setDownloadFailed(false);
     setError(undefined);
   };
 
@@ -431,13 +434,29 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
               <Field label={t('receipt.json')}>{(id) => <textarea id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
               <div className="actions receipt-actions">
                 <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
-                <button type="button" id={`${controlId}-download`} aria-labelledby={named(`${controlId}-download`)} className="btn" onClick={() => { downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json'); }}>{t('receipt.download')}</button>
+                <button
+                  type="button"
+                  id={`${controlId}-download`}
+                  aria-labelledby={named(`${controlId}-download`)}
+                  className="btn"
+                  onClick={() => {
+                    setDownloadFailed(false);
+                    try {
+                      downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json');
+                    } catch {
+                      setDownloadFailed(true);
+                    }
+                  }}
+                >
+                  {t('receipt.download')}
+                </button>
                 <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn" onClick={showQr}>{t('receipt.showQr')}</button>
                 <button type="button" id={`${controlId}-print`} aria-labelledby={named(`${controlId}-print`)} className="btn" onClick={() => { print(); }}>{t('receipt.print')}</button>
                 <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} className="btn" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
                   {archive === 'done' ? t('receipt.archived') : t('receipt.archive')}
                 </button>
               </div>
+              {downloadFailed && <Notice kind="error">{t('receipt.downloadFailed')}</Notice>}
               <p className="hint">{t('receipt.archiveHint')}</p>
               <p className="hint">{t('receipt.qrHint')}</p>
               <ContextHelp label={t('help.about', { control: t('receipt.showQr') })}>{t('help.receiptQr')}</ContextHelp>
