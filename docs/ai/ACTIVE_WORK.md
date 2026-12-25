@@ -1,3 +1,9 @@
+## Portable recovery protocol & atomic cross-origin restore (2026-12-25)
+
+Worker: Antigravity Team 3 (Missions A + F). Branch: `feat/antigravity-portable-recovery-bundle`. Base: `origin/main` `35071c23`.
+Owned paths: new `packages/ux-vault/src/recovery-bundle.ts`, `packages/ux-vault/src/recovery-bundle.test.ts`, `packages/ux-vault/src/staged-restore.ts`, `packages/ux-vault/src/staged-restore.test.ts`, additive exports in `packages/ux-vault/src/portable.ts` and `packages/ux-vault/src/index.ts`, new `apps/web/src/lib/recoveryCoordinator.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts`, this claim.
+Acceptance: versioned (`ghostpay-recovery-bundle` v1) origin-independent recovery bundle & cross-origin verifier binding verified seller identity, canonical deployments, authenticated `ghostpay-backup-inventory-v1`, encrypted keystore/ledgers/attempt journals with fail-closed future-version refusal, completeness verdicts, and historical rescan plans; atomic staged restore CAS engine with read-only validation, occupied-target/interrupted-restore protection, and `requiresChainReconciliation: true` / `canSpendWithoutVerification: false` receipts; web recovery coordinator with zero network egress and zero plaintext secret persistence; zero new dependencies; build, Vitest (meeting coverage thresholds), typecheck, lint, secret scan, and `git diff --check` green.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.

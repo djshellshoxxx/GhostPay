@@ -7,3 +7,5 @@ export * from './merge.js';
 export * from './backup.js';
 export * from './envelope.js';
 export * from './vault.js';
+export * from './recovery-bundle.js';
+export * from './staged-restore.js';
