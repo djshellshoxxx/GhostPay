@@ -45,6 +45,12 @@ Acceptance: each step that builds the web app from the committed `apps/web/deplo
 Worker: Claude Code. Branch `claude/direct-path-followup`. Base: `origin/main` `7c72d5dab`.
 Owned paths: `apps/web/src/lib/scanPrivacy.ts` (the two private-path predicates), `apps/web/src/views/Pay.tsx` (direct-connection hold and second RPC read-back), `apps/web/src/views/Sweep.tsx` (second RPC predicate only), `apps/web/src/views/Pay.privacy.test.tsx`, `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one bullet in `docs/pages/tor-rpc-compatibility.md`, this claim. Draft #1088 edits other lines of `Sweep.tsx`.
 Acceptance: (1) the second RPC is skipped exactly as before #1081 (required private path with a local proxy, or unreadable settings), and the hold warning names every RPC the click contacts; (2) checkout reruns the chain check by itself when the hold ends without a click; (3) a click ends when another tab changes the route, even if it changes back, and behind a required private path a client already built sends nothing once its RPC addresses or scan privacy settings change. No new dependency or egress.
+## CLI README: Tor retries, time limits, private input from a terminal (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-readme-tor-limits`. Base: `origin/main` `7c72d5dab`. Merge after #1108.
+Scope: Documentation only. The CLI README states what #1108 changes for users: Tor retries follow `GHOSTPAY_TOR_RETRIES`, each attempt has its own time limit, private input is refused from an interactive terminal, and `i18n check` refuses a locale named twice.
+Owned paths: `packages/cli/README.md`, this claim.
+Acceptance: every added sentence is checked against the code of #1108, with real runs of the built CLI where that is possible without a Tor daemon.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
