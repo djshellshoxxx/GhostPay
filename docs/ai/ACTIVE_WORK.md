@@ -38,6 +38,16 @@ Worker: Antigravity. Branch: `fix/core-attemptstatus-txguard-hardening`. Base: `
 Owned paths: `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.ts`, `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.test.ts`, this claim.
 Acceptance: (1) `attemptStatus.ts`: stale conflicting inclusion + reorg + higher nonce returns `rpc-error` even when a linked replacement is pending; (2) `txGuard.ts`: `guardRouterPayment` buffer branch validates `now` is a non-negative safe integer, caps `tx.value` and `maxBufferWei` at `MAX_BUFFER_WEI_CAP` (`10^16`), and checks `tx.value`/`maxBufferWei` against optional preview fields when provided; (3) `transactionOutcome.ts`: `approvedPaymentOutcome` preserves `outcome.hash` and `verification-incomplete` phase and never emits `paymentNotSent` for a broadcast-phase `TransactionOutcomeError`. Zero overlap with active 2026-12-24 PRs (`#1082–#1110`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
 
+## Light-indexer GC regression test: yield after gc() for FinalizationRegistry callbacks (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-light-indexer-gc-flake`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/light-indexer/src/hardening.regressions.test.ts`, this claim.
+Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration loop so V8 `FinalizationRegistry` callbacks execute deterministically under coverage instrumentation, while keeping `longLivedStop` live and keeping `expect(collected).toBeGreaterThanOrEqual(190)` unchanged. Zero production code changes, zero overlap with open PRs.
+
+## Integrate the existing light-indexer timing repair (2026-12-26)
+
+Codex integration coordinator on `fix/qualify-indexer-1150`, based on `01c9af4446b39be4dbd1cc1104f0f8fbd4495069`, owns the ledger conflict with #1150, head `752550499df978dcbec42d04664c869617f8727c`. Retain the exact donor test under `packages/light-indexer/src/hardening.regressions.test.ts`. Require a live stop signal, at least 190 collections from 200 calls, unchanged timeout and abort checks and a passing coverage run. No runtime changes.
+
 ## Key vault future-version safety, durability, export scope and keystore meta snapshot (2026-12-24)
 
 Worker: Antigravity. Branch: `fix/keyvault-future-version-and-durability`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
