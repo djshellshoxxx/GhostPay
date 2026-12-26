@@ -187,6 +187,11 @@ Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and Web
 Worker: Antigravity. Branch `fix/antigravity-qr-exchange-url-and-png-hardening`. Base: `origin/main` `35071c230`.
 Owned paths: `packages/qr-exchange/src/{settings-exchange.ts,pngFrame.ts,readers.ts,input-qa.regressions.test.ts,pngFrame.test.ts}`, this claim.
 Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` (`https:@a/x://y`) authority/userinfo bypasses; `screenshotPngFrame` bounds `height <= 65_536`, checks `signal?.aborted` inside the row loop, and catches `DecompressionStream` errors so `decodeQrImage` falls back cleanly to `createImageBitmap`/canvas instead of throwing `SCAN_FAILED`; regression tests, typecheck, lint, and CI pass.
+## Audit PoC static server: path-component containment, realpath symlink guard, and malformed-URL handling (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-poc-static-server-traversal`. Base: `origin/main` `35071c230`. Donor: conflicting PR #935 (`226`/SonarCloud S2083 & S6549).
+Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this claim.
+Acceptance: `node --test docs/audits/poc/static-server.test.mjs` fails on unfixed `origin/main` (escaping symlinks return 200, malformed URLs/percent-encoding/fs errors crash) and passes 10/10 after fix; zero new deps; zero overlap with open PRs.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
