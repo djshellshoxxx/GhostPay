@@ -1,3 +1,4 @@
+import type { Hex } from '@ghostpay/chain-adapters';
 import type { SweepLock } from './sweep';
 import {
   encodeSweepJournal, isUnresolvedSweepLock, MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, parseSweepJournal, sameSweepAttempt, sweepAttemptKey,
@@ -8,7 +9,7 @@ import {
 const MAX_SALVAGE_BYTES = 1_000_000;
 
 /**
- * The raw text of each element of a top-level JSON array, split by structure alone (strings, escapes, bracket depth).
+ * The raw text of each element of a top-level JSON array, split by structure alone (strings, escapes, bracket stack).
  * One record that the strict JSON parser refuses (a fraction, a repeated key, ...) must cost only itself, never the
  * readable locks beside it, so the text is not parsed whole. Every piece is still judged by the journal's strict
  * decoder. Undefined when the text is not one well-formed array.
@@ -18,7 +19,9 @@ function splitArrayItems(text: string): readonly string[] | undefined {
   if (open < 0 || text[open] !== '[') return undefined;
   const items: string[] = [];
   let from = open + 1;
-  let depth = 0;
+  const stack: ('{' | '[')[] = [];
+  let openObjects = 0;
+  let openArrays = 0;
   let inString = false;
   let escaped = false;
   for (let i = from; i < text.length; i++) {
@@ -28,13 +31,28 @@ function splitArrayItems(text: string): readonly string[] | undefined {
       else if (c === '\\') escaped = true;
       else if (c === '"') inString = false;
     } else if (c === '"') inString = true;
-    else if (c === '[' || c === '{') depth++;
-    else if (c === '}') { if (--depth < 0) return undefined; }
-    else if (c === ']' && depth > 0) depth--;
-    else if (c === ']') {
+    else if (c === '{') { stack.push(c); openObjects++; }
+    else if (c === '[') { stack.push(c); openArrays++; }
+    else if (c === '}') {
+      if (openObjects === 0) return undefined;
+      while (stack.length > 0) {
+        const top = stack.pop();
+        if (top === '{') { openObjects--; break; }
+        if (top === '[') openArrays--;
+      }
+    } else if (c === ']' && stack.length > 0) {
+      // Never pop an enclosing '{' for a stray ']' (avoids leaking nested values as siblings).
+      if (openArrays > 0) {
+        while (stack.length > 0) {
+          const top = stack.pop();
+          if (top === '[') { openArrays--; break; }
+          if (top === '{') openObjects--;
+        }
+      }
+    } else if (c === ']') {
       items.push(text.slice(from, i));
       return /^[ \t\n\r]*$/.test(text.slice(i + 1)) ? items : undefined;
-    } else if (c === ',' && depth === 0) { items.push(text.slice(from, i)); from = i + 1; }
+    } else if (c === ',' && stack.length === 0) { items.push(text.slice(from, i)); from = i + 1; }
   }
   return undefined;
 }
@@ -57,15 +75,20 @@ function combinePending(first: SweepLock, next: SweepLock): SweepLock {
   if (primary.nonce === undefined || secondary.nonce === undefined) {
     // A legacy hash-only lock or a relayed order has no replacement list. Keep a returned hash on the same order.
     if (!sameSweepAttempt(primary, secondary)) throw new SweepJournalUnavailableError();
-    if (secondary.expectedHash === undefined || primary.expectedHash === secondary.expectedHash) return primary;
+    if (secondary.expectedHash === undefined || primary.expectedHash?.toLowerCase() === secondary.expectedHash.toLowerCase()) return primary;
     if (primary.expectedHash !== undefined) throw new SweepJournalUnavailableError();
-    return { ...primary, expectedHash: secondary.expectedHash };
+    return { ...primary, expectedHash: secondary.expectedHash.toLowerCase() as Hex };
   }
   if (primary.nonce !== secondary.nonce || primary.expectedHash === undefined || secondary.expectedHash === undefined) {
     throw new SweepJournalUnavailableError();
   }
-  const hashes = new Set([...(primary.otherHashes ?? []), secondary.expectedHash, ...(secondary.otherHashes ?? [])]);
-  hashes.delete(primary.expectedHash);
+  const primaryHash = primary.expectedHash.toLowerCase() as Hex;
+  const hashes = new Set<Hex>([
+    ...(primary.otherHashes ?? []).map((h) => h.toLowerCase() as Hex),
+    secondary.expectedHash.toLowerCase() as Hex,
+    ...(secondary.otherHashes ?? []).map((h) => h.toLowerCase() as Hex),
+  ]);
+  hashes.delete(primaryHash);
   if (hashes.size > MAX_OTHER_HASHES) throw new SweepJournalUnavailableError();
   return hashes.size === 0 ? primary : { ...primary, otherHashes: [...hashes] };
 }

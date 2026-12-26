@@ -515,7 +515,9 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // Re-read inside the lock. Preserve any readable pending address, including those written by another
           // tab since the user opened recovery. An over-cap pending set aborts before any copy is changed.
           const { result: records, snapshot } = await updateSweepSnapshot((saved) => {
-            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous);
+            const pendingInMemory = gen === generation ? [...memory.values()].filter(isUnresolvedSweepLock) : [];
+            const memoryCopy = pendingInMemory.length === 0 ? null : encodeSweepJournal(pendingInMemory);
+            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy);
             const snapshot = encodeSweepJournal(retained);
             return { result: parseSweepJournal(snapshot), snapshot };
           });

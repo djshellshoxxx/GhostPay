@@ -6,7 +6,7 @@ import { UserFacingError } from './errors';
 import { passphraseProblemMessage } from './keystore';
 import { requireSecretExportAuthorization, type SecretExportCredential } from './keyVault';
 import type { ScanMatch } from './scanClient';
-import { captureSessionGuard, captureSessionVersionGuard, getSessionPublic, importSessionBytes, isSessionSuspended, withMasterKeys, withMasterKeysAsync, type SessionPublic } from './session';
+import { captureSessionGuard, captureSessionVersionGuard, getSessionPublic, importSessionBytes, isSessionSuspended, trackEphemeralSecret, untrackEphemeralSecret, withMasterKeys, withMasterKeysAsync, type SessionPublic } from './session';
 import {
   STEALTH_EXPORT_FILENAMES,
   STEALTH_EXPORT_LIMITS,
@@ -202,12 +202,17 @@ async function exportOnePayment(match: ScanMatch, credential: SecretExportCreden
   still();
   await assertPlainAccount(rpc, match.stealthAddress, still, options.signal);
   const payment = verifiedPayment(match, new Date());
+  trackEphemeralSecret(payment.secret);
   try {
     const text = await seal(payment);
     still();
     return text;
+  } catch (error) {
+    still();
+    throw error;
   } finally {
     zeroize(payment.secret);
+    untrackEphemeralSecret(payment.secret);
   }
 }
 
@@ -251,12 +256,21 @@ export async function exportPaymentArchive(matches: readonly ScanMatch[], scope:
   const payments: VerifiedStealthPayment[] = [];
   try {
     const exportedAt = new Date();
-    for (const m of distinct) payments.push(verifiedPayment(m, exportedAt));
+    for (const m of distinct) {
+      const payment = verifiedPayment(m, exportedAt);
+      payments.push(payment);
+      trackEphemeralSecret(payment.secret);
+    }
     const text = await encryptPaymentKeys(payments, { scope, passphrase, ...cost(options.N) });
     still();
     return { filename: scope === 'single' ? STEALTH_EXPORT_FILENAMES.keypair : STEALTH_EXPORT_FILENAMES.keypairs, text, type: 'application/json' };
+  } catch (error) {
+    still();
+    throw error;
   } finally {
-    zeroize(...payments.map((p) => p.secret));
+    const secrets = payments.map((p) => p.secret);
+    zeroize(...secrets);
+    for (const secret of secrets) untrackEphemeralSecret(secret);
   }
 }
 
