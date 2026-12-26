@@ -93,11 +93,14 @@ describe('ReceiptPanel archive ownership across receipt regeneration', () => {
     await user.click(screen.getByRole('button', { name: 'Archive in encrypted vault' }));
     await waitFor(() => expect(archiveReceipt).toHaveBeenCalledTimes(1));
     expect(archiveReceipt).toHaveBeenCalledWith(expect.objectContaining({ signature: first.signature }));
+    const pending = screen.getByRole<HTMLButtonElement>('button', { name: 'Archiving receipt…' });
+    expect(pending.disabled).toBe(true);
+    expect(pending.getAttribute('aria-live')).toBe('polite');
 
     const second = await regenerateReceiptB(user);
     expect(second.signature).not.toBe(first.signature);
     // The immutable archive write for A must settle before a B write may start.
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Archive in encrypted vault' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Waiting for the previous receipt to finish archiving…' }).disabled).toBe(true);
     expect(archiveReceipt).toHaveBeenCalledTimes(1);
     vault.lock.mockClear();
     await act(async () => { finishArchiveA(); await Promise.resolve(); });

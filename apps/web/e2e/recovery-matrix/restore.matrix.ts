@@ -673,7 +673,7 @@ const wrongChainId = (method: string): Fault | undefined => (method === 'eth_cha
 async function saveWrongRpc(page: Page): Promise<void> {
   await nav(page).getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Base Sepolia RPC URL', { exact: true }).fill(APP_RPC);
-  await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
+  await page.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }).click();
   await expect(page.getByText('Failed: the endpoint is unreachable or reports a different chain.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Connected. The endpoint reports the expected chain id.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save settings' }).click();

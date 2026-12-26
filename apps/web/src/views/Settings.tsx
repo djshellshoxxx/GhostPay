@@ -57,6 +57,16 @@ function sessionOnlyMarks(slot: RpcSlot, map: Readonly<Record<string, string>>):
   return out;
 }
 
+function rpcDraftChanged(
+  slot: RpcSlot, draft: Readonly<Record<string, string>>, saved: Readonly<Record<string, string>>, ticks: Readonly<Record<string, boolean>>,
+): boolean {
+  return Object.keys({ ...saved, ...draft }).some((chain) => {
+    const url = saved[chain] ?? '';
+    if ((draft[chain] ?? '') !== url) return true;
+    return url !== '' && (ticks[`${slot}:${chain}`] === true) !== isRpcSessionOnly(slot, chain, url);
+  });
+}
+
 export function Settings(): ReactNode {
   const app = useApp();
   const services = useServices();
@@ -92,6 +102,10 @@ export function Settings(): ReactNode {
   const revision = useMemo(() => ({}), [s, rpc, rpc2, sessionOnly, relayer, minSec, maxSec, lock, theme, clipboardDelaySec, autoClear, pins]);
   const [downgrade, setDowngrade] = useState<{ readonly list: readonly Downgrade[]; readonly revision: object }>();
   const pendingTests = useRef(new Map<string, AbortController>());
+  const dirty = rpcDraftChanged('primary', rpc, s.rpcUrls, sessionOnly) || rpcDraftChanged('secondary', rpc2, s.rpcUrlsSecondary, sessionOnly) ||
+    relayer !== s.relayerUrl || minSec !== s.delayMinSec || maxSec !== s.delayMaxSec ||
+    lock !== s.lockTimeoutMin || theme !== s.theme || autoClear !== s.autoClearFragment ||
+    clipboardDelaySec !== s.invoiceLinkClipboardDelaySec || pins !== s.pinnedSigners.join('\n');
 
   // The saved values this form last followed. Another tab's save is shown wherever it changed one, so that saving this
   // form cannot put the old value back; fields it did not change keep what was typed.
@@ -208,6 +222,11 @@ export function Settings(): ReactNode {
         }
       });
       followed.current = next;
+      // Compare subsequent edits against the normalized values that were actually applied.
+      setRpc(rpcUrls);
+      setRpc2(rpcUrlsSecondary);
+      setRelayer(relayerUrl);
+      setPins(pinnedSigners.join('\n'));
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
       if (saved) app.announce(t('settings.announce'));
     } catch (err) {
@@ -366,6 +385,8 @@ export function Settings(): ReactNode {
         </fieldset>
         {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.save')}</button>
+        {dirty && <p role="status">{t('settings.unsaved')}</p>}
+        {message !== undefined && (message.kind !== 'ok' || !dirty) && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </form>
       <ScanPrivacySection />
       <SettingsExchangeSection onApplied={(next, applied) => {
@@ -381,7 +402,6 @@ export function Settings(): ReactNode {
         if ((applied.addSigners ?? []).length > 0 || applied.removeSigners === true) setPins(next.pinnedSigners.join('\n'));
         setMessage(undefined);
       }} />
-      {message !== undefined && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
     </section>
   );
 }

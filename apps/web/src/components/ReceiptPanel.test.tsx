@@ -65,10 +65,32 @@ describe('ReceiptPanel', () => {
     });
     expect(screen.getAllByText(/not matched/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('img', { name: 'Signed seller receipt JSON' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show receipt QR' }));
-    expect(screen.getByRole('img', { name: 'Signed seller receipt JSON' })).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'Show receipt QR', expanded: false });
+    const qrRegion = document.getElementById(toggle.getAttribute('aria-controls')!);
+    expect(qrRegion?.hidden).toBe(true);
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide receipt QR', expanded: true })).toBe(toggle);
+    expect(qrRegion?.contains(screen.getByRole('img', { name: 'Signed seller receipt JSON' }))).toBe(true);
     expect(document.querySelector('[data-qr-kind="proof"]')).toBeTruthy();
     expect(screen.getByText(/This QR contains the transaction, recipient, amount and invoice digest/)).toBeTruthy();
+    await user.keyboard('{Enter}');
+    expect(toggle).toBe(document.activeElement);
+    expect(screen.getByRole('button', { name: 'Show receipt QR', expanded: false })).toBe(toggle);
+    expect(qrRegion?.hidden).toBe(true);
+    expect(document.querySelector('[data-qr-kind="proof"]')).toBeNull();
+  });
+
+  it('keeps a signed receipt readable when its timestamp exceeds the Date range', async () => {
+    const seller = generateSession();
+    const user = userEvent.setup();
+    render(<ReceiptPanel match={verifiedMatch(`0x${'c'.repeat(64)}`)} sellerSignerPublicKey={seller.signerPublicKey} />);
+    fireEvent.change(screen.getByLabelText('Invoice digest (entered manually)'), { target: { value: `0x${'d'.repeat(64)}` } });
+    vi.spyOn(Date, 'now').mockReturnValue(8.64e15 + 1000);
+    await user.click(screen.getByRole('button', { name: 'Sign receipt' }));
+    const json = (await screen.findByLabelText<HTMLTextAreaElement>('Signed receipt JSON')).value;
+    expect(verifyReceipt(JSON.parse(json))).toBe(true);
+    expect(screen.getByText('invalid time')).toBeTruthy();
+    expect(screen.queryByRole('time')).toBeNull();
   });
 
   it('rejects an invalid manually supplied invoice digest without producing a receipt', async () => {
