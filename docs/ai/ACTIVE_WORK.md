@@ -182,6 +182,11 @@ Acceptance: `deploy.sh` validates bounded `GAS_MULTIPLIER` (`100..1000` -> `--ga
 Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
 Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
 Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
+## QR exchange: harden floorUrl authority checks, PNG height DoS cap, and DecompressionStream fallback (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-qr-exchange-url-and-png-hardening`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/qr-exchange/src/{settings-exchange.ts,pngFrame.ts,readers.ts,input-qa.regressions.test.ts,pngFrame.test.ts}`, this claim.
+Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` (`https:@a/x://y`) authority/userinfo bypasses; `screenshotPngFrame` bounds `height <= 65_536`, checks `signal?.aborted` inside the row loop, and catches `DecompressionStream` errors so `decodeQrImage` falls back cleanly to `createImageBitmap`/canvas instead of throwing `SCAN_FAILED`; regression tests, typecheck, lint, and CI pass.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 

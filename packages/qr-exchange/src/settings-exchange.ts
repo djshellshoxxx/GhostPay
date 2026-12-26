@@ -148,14 +148,23 @@ function floorUrl(raw: unknown, protocols: readonly string[], allowQuery: boolea
     throw new SettingsExchangeError();
   }
   const schemeEnd = raw.indexOf('://');
-  if (schemeEnd <= 0) throw new SettingsExchangeError();
+  const colon = raw.indexOf(':');
+  if (schemeEnd <= 0 || schemeEnd !== colon) throw new SettingsExchangeError();
   const rest = raw.slice(schemeEnd + 3);
+  if (rest.length === 0 || rest.startsWith('/') || rest.startsWith('?')) throw new SettingsExchangeError();
   const authEnd = rest.search(/[/?]/);
   const auth = authEnd === -1 ? rest : rest.slice(0, authEnd);
   if (auth.includes('@')) throw new SettingsExchangeError();
   let u: URL;
   try { u = new URL(raw); } catch { throw new SettingsExchangeError(); }
-  if (!protocols.includes(u.protocol) || u.username !== '' || u.password !== '' || u.hostname === '' || (!allowQuery && u.search !== ''))
+  if (
+    raw.slice(0, schemeEnd + 1).toLowerCase() !== u.protocol ||
+    !protocols.includes(u.protocol) ||
+    u.username !== '' ||
+    u.password !== '' ||
+    u.hostname === '' ||
+    (!allowQuery && u.search !== '')
+  )
     throw new SettingsExchangeError();
   return raw;
 }
