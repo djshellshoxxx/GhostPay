@@ -106,7 +106,7 @@ export function scanHtml(html) {
       let prev = '';
       for (; k < html.length; k++) {
         const ch = html[k];
-        if (quote !== '') { if (ch === quote) quote = ''; continue; }
+        if (quote !== '') { if (ch === quote) { quote = ''; prev = ''; } continue; }
         if ((ch === '"' || ch === "'") && prev === '=') { quote = ch; continue; }
         if (ch === '>') break;
         if (!/\s/.test(ch)) prev = ch;
@@ -136,6 +136,56 @@ export function scanHtml(html) {
   return { live, scripts, problems };
 }
 
+function decodeHtmlRefs(raw) {
+  return raw
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
+    .replace(/&amp;/gi, '&');
+}
+
+function parseTagAttrs(attrText) {
+  const attrs = new Map();
+  const re = /([^\s=/>"'`]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const m of attrText.matchAll(re)) {
+    const name = (m[1] ?? '').toLowerCase();
+    const val = m[2] ?? m[3] ?? m[4] ?? '';
+    if (name !== '' && !attrs.has(name)) attrs.set(name, val);
+  }
+  return attrs;
+}
+
+function parseCspDirectives(policy) {
+  const dirs = new Map();
+  for (const part of policy.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed === '') continue;
+    const [rawName, ...values] = trimmed.split(/\s+/);
+    const name = (rawName ?? '').toLowerCase();
+    if (name !== '' && !dirs.has(name)) dirs.set(name, values.join(' '));
+  }
+  return dirs;
+}
+
+function checkRef(rel, rawRef, isAnchor, problems) {
+  // HTML strips leading/trailing ASCII whitespace and ignores ASCII tab/CR/LF inside URLs before scheme parsing.
+  const ref = decodeHtmlRefs(rawRef).replace(/[\t\r\n]/g, '').trim();
+  if (ref === '' || ref.startsWith('#')) return;
+  if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
+    if (!(isAnchor && /^https:\/\//i.test(ref))) problems.push(`${rel}: non-relative reference "${ref.slice(0, 80)}"`);
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^mailto:/i.test(ref)) {
+    problems.push(`${rel}: reference with scheme "${ref.slice(0, 40)}"`);
+  }
+}
+
 /** Every src/href in an HTML document must be a relative same-site path (no scheme, no leading slash, no `//`). */
 export function checkHtml(rel, html) {
   const problems = [];
@@ -143,38 +193,65 @@ export function checkHtml(rel, html) {
   const scan = scanHtml(html);
   const liveHtml = scan.live;
   for (const msg of scan.problems) problems.push(`${rel}: ${msg}`);
-  const csp = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/i.exec(liveHtml);
-  if (csp === null) problems.push(`${rel}: missing meta Content-Security-Policy`);
-  else {
-    const policy = csp[1] ?? '';
-    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
-      if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
+
+  const cspPolicies = [];
+  const tagRe = /<([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+  for (const tm of liveHtml.matchAll(tagRe)) {
+    const tag = (tm[1] ?? '').toLowerCase();
+    const attrs = parseTagAttrs(tm[2] ?? '');
+    if (tag === 'meta') {
+      const equiv = (attrs.get('http-equiv') ?? '').trim().toLowerCase();
+      if (equiv === 'content-security-policy') {
+        const content = attrs.get('content');
+        if (content !== undefined) cspPolicies.push(decodeHtmlRefs(content));
+      } else if (equiv === 'refresh') {
+        const content = decodeHtmlRefs(attrs.get('content') ?? '');
+        const urlMatch = /;\s*url\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*))/i.exec(content);
+        if (urlMatch !== null) checkRef(rel, urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '', false, problems);
+        else problems.push(`${rel}: meta http-equiv=refresh is not allowed`);
+      }
+    }
+    const isAnchor = tag === 'a';
+    for (const attr of ['src', 'href', 'xlink:href', 'poster', 'formaction', 'action', 'data']) {
+      const val = attrs.get(attr);
+      if (val !== undefined) checkRef(rel, val, isAnchor && attr === 'href', problems);
+    }
+    const srcset = attrs.get('srcset');
+    if (srcset !== undefined) {
+      for (const candidate of srcset.split(',')) {
+        const url = candidate.trim().split(/\s+/)[0] ?? '';
+        if (url !== '') checkRef(rel, url, false, problems);
+      }
+    }
+    if (isAnchor && (attrs.get('target') ?? '').trim().toLowerCase() === '_blank') {
+      const relTokens = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/);
+      if (!relTokens.includes('noopener')) problems.push(`${rel}: target=_blank link without rel=noopener`);
+    }
+  }
+
+  if (cspPolicies.length === 0) problems.push(`${rel}: missing meta Content-Security-Policy`);
+  for (const policy of cspPolicies) {
+    const dirs = parseCspDirectives(policy);
+    for (const [name, expected] of [['default-src', "'self'"], ['object-src', "'none'"], ['base-uri', "'none'"]]) {
+      if (dirs.get(name) !== expected) problems.push(`${rel}: CSP lacks exact ${name} ${expected}`);
     }
     // The app entry runs same-origin modules only; static help pages run no script at all.
-    if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
+    const scriptSrc = dirs.get('script-src');
+    if (scriptSrc !== "'self'" && scriptSrc !== "'none'") {
+      problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
+    }
+    // In CSP3 script-src-elem overrides script-src when present.
+    const scriptSrcElem = dirs.get('script-src-elem');
+    if (scriptSrcElem !== undefined && scriptSrcElem !== "'self'" && scriptSrcElem !== "'none'") {
+      problems.push(`${rel}: CSP script-src-elem must be exactly 'self' or 'none'`);
+    }
   }
   for (const sc of scan.scripts) {
-    if (!/\bsrc\s*=/.test(sc.attrs)) problems.push(`${rel}: inline <script> without src`);
+    if (!parseTagAttrs(sc.attrs).has('src')) problems.push(`${rel}: inline <script> without src`);
     else if (sc.body.trim() !== '') problems.push(`${rel}: <script src> with an inline body`);
   }
   if (/\son[a-z]+\s*=/i.test(liveHtml)) problems.push(`${rel}: inline event handler attribute`);
   if (/<base\b/i.test(liveHtml)) problems.push(`${rel}: <base> element (breaks relative references)`);
-  for (const m of liveHtml.matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)) {
-    const ref = m[1] ?? m[2] ?? m[3] ?? '';
-    if (ref === '' || ref.startsWith('#')) continue;
-    if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
-      // External links are allowed only as plain navigation (<a>), never as loaded resources.
-      const tag = liveHtml.lastIndexOf('<', m.index ?? 0);
-      const isAnchor = /^<a\b/i.test(liveHtml.slice(tag, tag + 3));
-      if (!(isAnchor && /^https:\/\//i.test(ref))) problems.push(`${rel}: non-relative reference "${ref.slice(0, 80)}"`);
-    } else if (/^[a-z][a-z0-9+.-]*:/i.test(ref) && !/^mailto:/i.test(ref)) {
-      problems.push(`${rel}: reference with scheme "${ref.slice(0, 40)}"`);
-    }
-  }
-  // An external <a target=_blank> must not hand the opener to the destination.
-  for (const m of liveHtml.matchAll(/<a\b[^>]*\btarget\s*=\s*(?:"_blank"|'_blank'|_blank)[^>]*>/gi)) {
-    if (!/\brel\s*=\s*(?:"[^"]*\bnoopener\b[^"]*"|'[^']*\bnoopener\b[^']*'|[^\s>]*\bnoopener\b[^\s>]*)/i.test(m[0])) problems.push(`${rel}: target=_blank link without rel=noopener`);
-  }
   return problems;
 }
 
@@ -194,12 +271,32 @@ export function checkLeanReport(report) {
   if (report.profile !== 'lean') problems.push('site was not built with the lean profile');
   if (!Array.isArray(report.chunks) || report.chunks.length === 0) problems.push('lean report has no application chunks');
   if (!Array.isArray(report.workers) || report.workers.length === 0) problems.push('lean report has no worker evidence');
-  const groups = [...(Array.isArray(report.chunks) ? report.chunks : []), ...(Array.isArray(report.workers) ? report.workers.flatMap((w) => w?.chunks ?? []) : [])];
+  const groups = [...(Array.isArray(report.chunks) ? report.chunks : [])];
+  if (Array.isArray(report.workers)) {
+    report.workers.forEach((w, i) => {
+      if (w === null || typeof w !== 'object' || !Array.isArray(w.chunks) || w.chunks.length === 0) {
+        problems.push(`lean report worker ${String(i)} has no chunks`);
+      } else {
+        groups.push(...w.chunks);
+      }
+    });
+  }
   for (const chunk of groups) {
-    for (const m of Array.isArray(chunk?.modules) ? chunk.modules : []) {
+    if (chunk === null || typeof chunk !== 'object' || !Array.isArray(chunk.modules) || chunk.modules.length === 0) {
+      problems.push(`lean report chunk ${String(chunk?.fileName)} has no module list`);
+      continue;
+    }
+    for (const m of chunk.modules) {
       const id = typeof m?.id === 'string' ? m.id.replaceAll('\\', '/') : '';
-      if (id === '') problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
-      else if ((m.renderedLength ?? 0) > 0 && EXCLUDED_MODULE.test(id)) problems.push(`excluded module rendered into the site: ${id}`);
+      if (id === '') {
+        problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
+        continue;
+      }
+      if (typeof m.renderedLength !== 'number' || !Number.isFinite(m.renderedLength) || m.renderedLength < 0) {
+        problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
+        continue;
+      }
+      if (m.renderedLength > 0 && EXCLUDED_MODULE.test(id)) problems.push(`excluded module rendered into the site: ${id}`);
     }
   }
   return problems;
