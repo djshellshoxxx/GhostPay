@@ -16,6 +16,7 @@ import { createReconciliationApi, type ReconciliationVaultStore } from './reconc
 import { checkpointKeyId } from './seller-scope.js';
 import {
   ATTEMPT_JOURNAL_V1_DOMAIN,
+  buildRecoveryArtifactRecord,
   CANONICAL_RECOVERY_ANNOUNCER,
   createRecoveryBundle,
   deriveSellerIdentityFromKeystore,
@@ -508,11 +509,24 @@ describe('atomic staged restore engine', () => {
     expect(rBadRead.reason).toBe('target-read-failed');
   });
 
-  it('cleans up stale interrupted staging markers and fails closed requiring explicit discard if cleanup cannot be verified', async () => {
+  it('refuses dirty staging by default, cleans up only when allowStaleStagingCleanup is true, and fails closed if cleanup cannot be verified', async () => {
+    const protectedStaging = createMemoryRestoreStorage(undefined, { 'active-1': 'in-flight-marker' });
+    const refusedDirty = await stageAndPublishRestore(fx.singleChainBundle.json, {
+      storage: protectedStaging,
+      validateRestored: () => true,
+    });
+    expect(refusedDirty.status).toBe('ambiguous-outcome');
+    expect(refusedDirty.reason).toBe('interrupted-staging-cleanup-failed');
+    expect(refusedDirty.stagingCleaned).toBe(false);
+    expect(refusedDirty.requiresExplicitDiscard).toBe(true);
+    expect(protectedStaging.clearStagingCalls).toBe(0);
+    expect(protectedStaging.staging.get('active-1')).toBe('in-flight-marker');
+
     const recoverableStaging = createMemoryRestoreStorage(undefined, { 'stale-1': 'interrupted-marker' });
     const okReceipt = await stageAndPublishRestore(fx.singleChainBundle.json, {
       storage: recoverableStaging,
       validateRestored: () => true,
+      allowStaleStagingCleanup: true,
     });
     expect(okReceipt.status).toBe('published');
     expect(okReceipt.stagingCleaned).toBe(true);
@@ -525,6 +539,7 @@ describe('atomic staged restore engine', () => {
     const stuckReceipt = await stageAndPublishRestore(fx.singleChainBundle.json, {
       storage: stuckStaging,
       validateRestored: () => true,
+      allowStaleStagingCleanup: true,
     });
     expect(stuckReceipt.status).toBe('ambiguous-outcome');
     expect(stuckReceipt.reason).toBe('interrupted-staging-cleanup-failed');
@@ -828,6 +843,7 @@ describe('atomic staged restore engine', () => {
     const lyingClean = await stageAndPublishRestore(fx.singleChainBundle.json, {
       storage: lyingStaging,
       validateRestored: () => true,
+      allowStaleStagingCleanup: true,
     });
     expect(lyingClean.status).toBe('published');
     expect(lyingStaging.clearStagingCalls).toBeGreaterThanOrEqual(2);
@@ -898,5 +914,74 @@ describe('atomic staged restore engine', () => {
     });
     expect(badGetterStorage.status).toBe('refused-invalid');
     expect(badGetterStorage.reason).toBe('invalid-options');
+  });
+
+  it('uses unique per-attempt stagingIds, snapshots verifyOptions inside try/catch, and enforces merge artifact/version preservation', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const store = createMemoryRestoreStorage();
+      const origWrite = store.writeStaging.bind(store);
+      store.writeStaging = (id, payload) => {
+        ids.push(id);
+        return origWrite(id, payload);
+      };
+      const r = await stageAndPublishRestore(fx.singleChainBundle.json, {
+        storage: store,
+        validateRestored: () => true,
+      });
+      expect(r.status).toBe('published');
+    }
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+
+    // Throwing verifyOptions getter fails closed as invalid-options instead of throwing synchronously
+    const badVerifyOpts = {
+      get allowedChainIds(): never {
+        throw new Error('verifyOptions getter boom');
+      },
+    };
+    const badOptsReceipt = await stageAndPublishRestore(fx.singleChainBundle.json, {
+      storage: createMemoryRestoreStorage(),
+      validateRestored: () => true,
+      verifyOptions: badVerifyOpts as unknown as NonNullable<Parameters<typeof stageAndPublishRestore>[1]['verifyOptions']>,
+    });
+    expect(badOptsReceipt.status).toBe('refused-invalid');
+    expect(badOptsReceipt.reason).toBe('invalid-options');
+
+    // Merge cannot drop an existing reconciliation ledger even when deployments match
+    const occupiedTwo = createMemoryRestoreStorage(fx.twoChainBundle.json);
+    const partialIncoming = createRecoveryBundle({
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: fx.twoChainBundle.document.deployments,
+      keystore: { filename: 'ghostpay-keystore.json', payload: fx.keystorePayload },
+    });
+    const droppedArtifact = await stageAndPublishRestore(partialIncoming.json, {
+      storage: occupiedTwo,
+      validateRestored: () => true,
+      mergeStrategy: () => partialIncoming.json,
+    });
+    expect(droppedArtifact.status).toBe('refused-invalid');
+    expect(droppedArtifact.reason).toBe('merge-validation-failed');
+    expect(occupiedTwo.snapshot).toBe(fx.twoChainBundle.json);
+
+    // Merge refuses an existing v1 recovery bundle whose nested attempt journal uses an unknown future version
+    const futureNested = JSON.parse(fx.singleChainBundle.json) as {
+      artifacts: { payerAttemptJournals: Array<{ filename: string; payload: string }> };
+    };
+    const origJournal = futureNested.artifacts.payerAttemptJournals[0]!;
+    futureNested.artifacts.payerAttemptJournals[0] = buildRecoveryArtifactRecord(
+      origJournal.filename,
+      origJournal.payload.replace('.v1.', '.v9.'),
+    );
+    const occupiedFutureNested = createMemoryRestoreStorage(JSON.stringify(futureNested));
+    const overwritten = await stageAndPublishRestore(fx.singleChainBundle.json, {
+      storage: occupiedFutureNested,
+      validateRestored: () => true,
+      mergeStrategy: () => fx.singleChainBundle.json,
+    });
+    expect(overwritten.status).toBe('refused-invalid');
+    expect(overwritten.reason).toBe('merge-validation-failed');
+    expect(overwritten.errorCode).toBe('BUNDLE_ARTIFACT_INVALID');
   });
 });

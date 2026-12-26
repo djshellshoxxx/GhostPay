@@ -491,7 +491,8 @@ describe('web recovery coordinator', () => {
     expect(await adapter.readSnapshot()).toBe('snapshot-3');
     await adapter.clearStaging('restore:1');
     expect(await adapter.verifyEmpty()).toBe(true);
-    expect(lockCalls.length).toBe(6);
+    // All 13 operations (7 reads/checks + 6 writes/deletes) acquire the lock for consistent cross-tab isolation.
+    expect(lockCalls.length).toBe(13);
 
     // Non-reentrant Web Lock manager (matching browser navigator.locks): restoreFromRecoveryBundle must
     // hold the lock once across the entire staged-restore lifecycle, serialize concurrent restores, and
@@ -586,5 +587,27 @@ describe('web recovery coordinator', () => {
       requiresExplicitDiscard: true,
     });
     expect(await planHistoricalRescanFromStorage(brokenReadStorage)).toBeUndefined();
+
+    // Future-version recovery bundle reports unsupported-version without asking the user to discard it
+    const futureBundle = JSON.parse(exported.bundleJson) as { version: number };
+    futureBundle.version = 2;
+    const futureStorage = makeFakeWebStorage({ [RECOVERY_SNAPSHOT_STORAGE_KEY]: JSON.stringify(futureBundle) });
+    expect(await inspectRecoveryStorageState(futureStorage)).toEqual({
+      state: 'unsupported-version',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+
+    // If validateRestored rejects after keystorePassphrase verified, outcome reports neither verified nor uncommitted plans
+    const rejectedAfterPass = await restoreFromRecoveryBundle(exported.bundleJson, {
+      storage: makeFakeWebStorage(),
+      targetOrigin: ORIGIN_MIRROR,
+      keystorePassphrase: KEYSTORE_PASS,
+      validateRestored: () => false,
+    });
+    expect(rejectedAfterPass.receipt.status).toBe('refused-invalid');
+    expect(rejectedAfterPass.keystorePassphraseVerified).toBe(false);
+    expect(rejectedAfterPass.reconstructionPlans).toEqual([]);
   });
 });

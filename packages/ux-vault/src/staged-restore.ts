@@ -1,4 +1,5 @@
-import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import {
   RecoveryBundleError,
   verifyRecoveryBundle,
@@ -18,7 +19,7 @@ import {
  * Enforces four fail-closed phases:
  * 1. Admit & Bound (getter-TOCTOU/prototype-pollution snapshotting, payload & record limits).
  * 2. Read-Only In-Memory Validation (full bundle verification + caller predicate before any storage I/O).
- * 3. Occupied-Target & Interrupted-Restore Protection (stale staging cleanup + verifyEmpty, non-destructive merge check).
+ * 3. Occupied-Target & Interrupted-Restore Protection (refuses dirty staging unless explicitly authorized, non-destructive merge check).
  * 4. Atomic CAS Publication with consistent readback verification and mandatory reconciliation receipt flags.
  *
  * Pure browser + Node portable (zero `node:*` imports).
@@ -101,6 +102,8 @@ export interface StageAndPublishRestoreOptions {
   readonly verifyOptions?: VerifyRecoveryBundleOptions;
   readonly limits?: StagedRestoreLimits;
   readonly mergeStrategy?: StagedRestoreMergeStrategy;
+  /** Must be explicitly `true` to clear a pre-existing dirty staging marker instead of failing closed. */
+  readonly allowStaleStagingCleanup?: boolean;
 }
 
 export type StagedRestoreStatus =
@@ -355,6 +358,172 @@ function preservesDeployments(
   return true;
 }
 
+function identitiesEqual(a: RecoverySellerIdentity, b: RecoverySellerIdentity): boolean {
+  return (
+    a.sellerKeyId === b.sellerKeyId &&
+    a.metaAddress === b.metaAddress &&
+    a.spendingPublicKeyFingerprint === b.spendingPublicKeyFingerprint &&
+    a.viewingPublicKeyFingerprint === b.viewingPublicKeyFingerprint &&
+    a.signerPublicKeyFingerprint === b.signerPublicKeyFingerprint
+  );
+}
+
+function preservesArtifacts(
+  existing: VerifiedRecoveryBundle,
+  candidate: VerifiedRecoveryBundle,
+): boolean {
+  if (existing.completeness === 'complete' && candidate.completeness !== 'complete') {
+    return false;
+  }
+  if (existing.bundle.artifacts.keystore !== undefined && candidate.bundle.artifacts.keystore === undefined) {
+    return false;
+  }
+  if (
+    existing.bundle.artifacts.backupInventory !== undefined &&
+    candidate.bundle.artifacts.backupInventory === undefined
+  ) {
+    return false;
+  }
+  const candidateLedgerChains = new Set(
+    (candidate.bundle.artifacts.reconciliationLedgers ?? []).map((ledger) => ledger.chainId),
+  );
+  for (const ledger of existing.bundle.artifacts.reconciliationLedgers ?? []) {
+    if (!candidateLedgerChains.has(ledger.chainId)) return false;
+  }
+  const candidateJournals = new Set(
+    (candidate.bundle.artifacts.payerAttemptJournals ?? []).map((j) => `${j.filename}\0${j.sha256}`),
+  );
+  for (const journal of existing.bundle.artifacts.payerAttemptJournals ?? []) {
+    if (!candidateJournals.has(`${journal.filename}\0${journal.sha256}`)) return false;
+  }
+  return true;
+}
+
+function looksLikeRecoveryBundle(raw: string): boolean {
+  try {
+    const parsed: unknown = parseStrictJson(raw);
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      Object.hasOwn(parsed, 'format') &&
+      (parsed as Record<string, unknown>)['format'] === 'ghostpay-recovery-bundle'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function snapshotVerifyOptions(raw: unknown): { readonly ok: true; readonly value: VerifyRecoveryBundleOptions | undefined } | { readonly ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const snap = snapshotOwnDataObject(
+    raw,
+    [
+      'targetOrigin',
+      'inventoryPassphrase',
+      'allowedChainIds',
+      'expectedSellerIdentity',
+      'expectedDeployments',
+      'verifiedCheckpoints',
+      'forceFullRescan',
+    ],
+    [],
+  );
+  if (snap === undefined) return { ok: false };
+  try {
+    let allowedChainIds: readonly number[] | undefined;
+    if (snap['allowedChainIds'] !== undefined) {
+      const rawAllowed = snap['allowedChainIds'];
+      if (!Array.isArray(rawAllowed)) return { ok: false };
+      const copy: number[] = [];
+      for (let i = 0; i < rawAllowed.length; i++) {
+        if (!Object.hasOwn(rawAllowed, i)) return { ok: false };
+        const desc = Object.getOwnPropertyDescriptor(rawAllowed, i);
+        if (desc === undefined || !('value' in desc)) return { ok: false };
+        copy.push(desc.value as number);
+      }
+      allowedChainIds = Object.freeze(copy);
+    }
+
+    let expectedSellerIdentity: Partial<RecoverySellerIdentity> | undefined;
+    if (snap['expectedSellerIdentity'] !== undefined) {
+      const idSnap = snapshotOwnDataObject(
+        snap['expectedSellerIdentity'],
+        [
+          'sellerKeyId',
+          'metaAddress',
+          'spendingPublicKeyFingerprint',
+          'viewingPublicKeyFingerprint',
+          'signerPublicKeyFingerprint',
+        ],
+        [],
+      );
+      if (idSnap === undefined) return { ok: false };
+      const idCopy: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(idSnap)) {
+        if (v !== undefined) idCopy[k] = v;
+      }
+      expectedSellerIdentity = Object.freeze(idCopy as unknown as Partial<RecoverySellerIdentity>);
+    }
+
+    let expectedDeployments: readonly RecoveryDeploymentBinding[] | undefined;
+    if (snap['expectedDeployments'] !== undefined) {
+      const rawDeps = snap['expectedDeployments'];
+      if (!Array.isArray(rawDeps)) return { ok: false };
+      const depsCopy: RecoveryDeploymentBinding[] = [];
+      for (let i = 0; i < rawDeps.length; i++) {
+        if (!Object.hasOwn(rawDeps, i)) return { ok: false };
+        const depSnap = snapshotOwnDataObject(
+          rawDeps[i],
+          ['chainId', 'announcer', 'router', 'deploymentBlock', 'manifestDigest'],
+          ['chainId', 'announcer', 'router', 'deploymentBlock'],
+        );
+        if (depSnap === undefined) return { ok: false };
+        const depCopy: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(depSnap)) {
+          if (v !== undefined) depCopy[k] = v;
+        }
+        depsCopy.push(Object.freeze(depCopy as unknown as RecoveryDeploymentBinding));
+      }
+      expectedDeployments = Object.freeze(depsCopy);
+    }
+
+    let verifiedCheckpoints: Readonly<Record<number, number>> | undefined;
+    if (snap['verifiedCheckpoints'] !== undefined) {
+      const rawCp = snap['verifiedCheckpoints'];
+      if (typeof rawCp !== 'object' || rawCp === null || Array.isArray(rawCp)) return { ok: false };
+      const proto: unknown = Object.getPrototypeOf(rawCp);
+      if (proto !== Object.prototype && proto !== null) return { ok: false };
+      const cpCopy: Record<string, number> = Object.create(null) as Record<string, number>;
+      for (const key of Reflect.ownKeys(rawCp)) {
+        if (typeof key !== 'string' || FORBIDDEN_KEYS.has(key)) return { ok: false };
+        const desc = Object.getOwnPropertyDescriptor(rawCp, key);
+        if (desc === undefined || !('value' in desc) || !desc.enumerable) return { ok: false };
+        if (desc.value !== undefined) cpCopy[key] = desc.value as number;
+      }
+      verifiedCheckpoints = Object.freeze(cpCopy as unknown as Record<number, number>);
+    }
+
+    const out: Record<string, unknown> = {};
+    if (snap['targetOrigin'] !== undefined) out['targetOrigin'] = snap['targetOrigin'];
+    if (snap['inventoryPassphrase'] !== undefined) out['inventoryPassphrase'] = snap['inventoryPassphrase'];
+    if (allowedChainIds !== undefined) out['allowedChainIds'] = allowedChainIds;
+    if (expectedSellerIdentity !== undefined) out['expectedSellerIdentity'] = expectedSellerIdentity;
+    if (expectedDeployments !== undefined) out['expectedDeployments'] = expectedDeployments;
+    if (verifiedCheckpoints !== undefined) out['verifiedCheckpoints'] = verifiedCheckpoints;
+    if (snap['forceFullRescan'] !== undefined) out['forceFullRescan'] = snap['forceFullRescan'];
+    return { ok: true, value: Object.freeze(out as unknown as VerifyRecoveryBundleOptions) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function createStagingId(bundleDigest: string): string {
+  const nonce = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(nonce);
+  return `restore:${bundleDigest.slice(2, 18)}:${bytesToHex(nonce)}`;
+}
+
 /**
  * Stages, validates in memory, guards occupied/interrupted storage, and atomically publishes
  * exact validated encrypted recovery bundle bytes through the injected CAS storage contract.
@@ -366,7 +535,7 @@ export async function stageAndPublishRestore(
   // Phase 1: Admit & Bound (single-read snapshotting before any crypto, parsing, or storage I/O)
   const optsSnap = snapshotOwnDataObject(
     options,
-    ['storage', 'validateRestored', 'verifyOptions', 'limits', 'mergeStrategy'],
+    ['storage', 'validateRestored', 'verifyOptions', 'limits', 'mergeStrategy', 'allowStaleStagingCleanup'],
     ['storage', 'validateRestored'],
   );
   if (optsSnap === undefined) {
@@ -381,15 +550,17 @@ export async function stageAndPublishRestore(
 
   const storage = snapshotStorageContract(optsSnap['storage']);
   const validateRestored = optsSnap['validateRestored'];
-  const rawVerifyOptions = optsSnap['verifyOptions'] as VerifyRecoveryBundleOptions | undefined;
-  const verifyOptions: VerifyRecoveryBundleOptions | undefined =
-    rawVerifyOptions === undefined ? undefined : { ...rawVerifyOptions };
-  const snapshotAllowedChainIds =
-    verifyOptions?.allowedChainIds === undefined ? undefined : [...verifyOptions.allowedChainIds];
+  const verifyOptionsSnap = snapshotVerifyOptions(optsSnap['verifyOptions']);
   const rawLimits = optsSnap['limits'];
   const mergeStrategy = optsSnap['mergeStrategy'];
+  const allowStaleStagingCleanup = optsSnap['allowStaleStagingCleanup'];
 
-  if (storage === undefined || typeof validateRestored !== 'function') {
+  if (
+    storage === undefined ||
+    typeof validateRestored !== 'function' ||
+    !verifyOptionsSnap.ok ||
+    (allowStaleStagingCleanup !== undefined && typeof allowStaleStagingCleanup !== 'boolean')
+  ) {
     return makeReceipt({
       status: 'refused-invalid',
       reason: 'invalid-options',
@@ -398,6 +569,7 @@ export async function stageAndPublishRestore(
       publishedAtTarget: 'unchanged',
     });
   }
+  const verifyOptions = verifyOptionsSnap.value;
   if (mergeStrategy !== undefined && typeof mergeStrategy !== 'function') {
     return makeReceipt({
       status: 'refused-invalid',
@@ -505,6 +677,17 @@ export async function stageAndPublishRestore(
   // Phase 3: Occupied-Target & Interrupted-Restore Protection
   const initialStaging = await checkStagingEmpty(storage);
   if (initialStaging !== 'empty') {
+    if (allowStaleStagingCleanup !== true) {
+      return makeReceipt({
+        status: 'ambiguous-outcome',
+        reason: 'interrupted-staging-cleanup-failed',
+        bundleDigest: verified.bundleDigest,
+        completeness: verified.completeness,
+        stagingCleaned: false,
+        requiresExplicitDiscard: true,
+        publishedAtTarget: 'unchanged',
+      });
+    }
     const cleaned = await cleanupStaging(storage);
     if (!cleaned) {
       return makeReceipt({
@@ -609,12 +792,9 @@ export async function stageAndPublishRestore(
       });
     }
 
-    const sameSeller =
-      mergedVerified.sellerIdentity.sellerKeyId === verified.sellerIdentity.sellerKeyId &&
-      mergedVerified.sellerIdentity.metaAddress === verified.sellerIdentity.metaAddress;
     if (
       mergedVerified.completeness === 'unrecoverable' ||
-      !sameSeller ||
+      !identitiesEqual(mergedVerified.sellerIdentity, verified.sellerIdentity) ||
       exceedsRecordLimits(mergedVerified, limits) ||
       !preservesDeployments(verified.deployments, mergedVerified.deployments)
     ) {
@@ -629,15 +809,16 @@ export async function stageAndPublishRestore(
       });
     }
 
-    // If the existing snapshot is itself a recovery bundle, ensure the merge preserves its seller and deployments too.
+    // If the existing snapshot is itself a recovery bundle, ensure the merge preserves its full identity,
+    // deployments, completeness, and artifacts (including refusing unsupported future nested artifacts).
     try {
       const existingVerified = await verifyRecoveryBundle(current, {
-        ...(snapshotAllowedChainIds === undefined ? {} : { allowedChainIds: snapshotAllowedChainIds }),
+        ...(verifyOptions?.allowedChainIds === undefined ? {} : { allowedChainIds: verifyOptions.allowedChainIds }),
       });
       if (
-        existingVerified.sellerIdentity.sellerKeyId !== mergedVerified.sellerIdentity.sellerKeyId ||
-        existingVerified.sellerIdentity.metaAddress !== mergedVerified.sellerIdentity.metaAddress ||
-        !preservesDeployments(existingVerified.deployments, mergedVerified.deployments)
+        !identitiesEqual(existingVerified.sellerIdentity, mergedVerified.sellerIdentity) ||
+        !preservesDeployments(existingVerified.deployments, mergedVerified.deployments) ||
+        !preservesArtifacts(existingVerified, mergedVerified)
       ) {
         return makeReceipt({
           status: 'refused-invalid',
@@ -655,7 +836,9 @@ export async function stageAndPublishRestore(
         (error.code === 'BUNDLE_UNSUPPORTED_VERSION' ||
           error.code === 'BUNDLE_INVALID_DEPLOYMENT' ||
           error.code === 'BUNDLE_DEPLOYMENT_MISMATCH' ||
-          error.code === 'BUNDLE_IDENTITY_MISMATCH')
+          error.code === 'BUNDLE_IDENTITY_MISMATCH' ||
+          ((error.code === 'BUNDLE_ARTIFACT_INVALID' || error.code === 'BUNDLE_DIGEST_MISMATCH') &&
+            looksLikeRecoveryBundle(current)))
       ) {
         return makeReceipt({
           status: 'refused-invalid',
@@ -690,7 +873,7 @@ export async function stageAndPublishRestore(
   }
 
   // Phase 4: Staging Write + Atomic CAS Publication + Readback Verification + Cleanup Verification
-  const stagingId = `restore:${finalVerified.bundleDigest.slice(2, 18)}`;
+  const stagingId = createStagingId(finalVerified.bundleDigest);
   try {
     await storage.writeStaging(stagingId, payloadToPublish);
   } catch {

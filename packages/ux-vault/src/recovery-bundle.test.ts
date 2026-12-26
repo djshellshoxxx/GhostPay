@@ -1198,12 +1198,13 @@ describe('portable recovery bundle v1', () => {
     ];
     expect(await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(dupLedgers)))).toBe('BUNDLE_ARTIFACT_INVALID');
 
-    // Duplicate identical attempt journals trigger verifyBackupInventoryFiles duplicate refusal
+    // Duplicate identical attempt journals fail structurally even without inventoryPassphrase
     const dupJournals = JSON.parse(fx.created.json) as { artifacts: { payerAttemptJournals: Array<Record<string, unknown>> } };
     dupJournals.artifacts.payerAttemptJournals = [
       dupJournals.artifacts.payerAttemptJournals[0]!,
       dupJournals.artifacts.payerAttemptJournals[0]!,
     ];
+    expect(await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(dupJournals)))).toBe('BUNDLE_ARTIFACT_INVALID');
     expect(
       await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(dupJournals), { inventoryPassphrase: INV_PASS })),
     ).toBe('BUNDLE_ARTIFACT_INVALID');

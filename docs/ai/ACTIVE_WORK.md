@@ -1,3 +1,14 @@
+## Portable recovery bundle & staged restore hardening (2026-12-26, #1172 follow-up)
+
+Worker: Antigravity (`fix/hardening-1172-staged-restore`). Base: `pr/1172` (`aeebb7315b0ec8164eecd7e1d7d76e8f84cfbb32`, reconciled from `#1136`). Zero new dependencies, zero stopped-product or paused/canceled/frozen crypto changes.
+Owned paths: `packages/ux-vault/src/{staged-restore,staged-restore.test,recovery-bundle,recovery-bundle.test}.ts`, `apps/web/src/lib/{recoveryCoordinator,recoveryCoordinator.test}.ts`, this claim.
+Fixes all High/Medium and key Low findings from the 2026-12-26 read-only security review of `#1172`:
+- `packages/ux-vault/src/staged-restore.ts`: unique CSPRNG-suffixed `stagingId` per attempt; refuse dirty staging unless `allowStaleStagingCleanup: true`; full `verifyOptions` snapshotting inside `try/catch` (assigning frozen `allowedChainIds`, `expectedSellerIdentity`, `expectedDeployments`, `verifiedCheckpoints`); enforce full 5-field `identitiesEqual` and `preservesArtifacts` (completeness, keystore, inventory, ledger chains, attempt journals) on merge; refuse `BUNDLE_ARTIFACT_INVALID`/`BUNDLE_DIGEST_MISMATCH` when `looksLikeRecoveryBundle(current)` is true.
+- `packages/ux-vault/src/recovery-bundle.ts`: use `Object.hasOwn(bundleOrVerified, 'bundle')` in `computeReconstructionPlan`; reject duplicate `payerAttemptJournals` filenames or digests structurally even without `inventoryPassphrase`.
+- `apps/web/src/lib/recoveryCoordinator.ts`: serialize all 7 adapter methods under lock in `createStorageAtomicRestoreAdapter`; fall back to `globalThis.navigator.locks` when `lockManager` is omitted; parse staging markers with `parseStrictJson`; distinguish `unsupported-version` (`requiresExplicitDiscard: false`); forward `allowStaleStagingCleanup`; clear `keystorePassphraseVerified` and omit uncommitted `lastView` summaries unless `receipt.status === 'published'`.
+Note (owner scope check): `DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS` still lists all `CHAINS` (including 7 disabled mainnets for potential offline legacy recovery); left unchanged pending explicit owner confirmation.
+Verification: `bash scripts/scan-secrets.sh` and `git diff --check pr/1172` PASS locally; Vitest/tsc/eslint/build run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

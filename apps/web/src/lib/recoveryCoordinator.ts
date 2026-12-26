@@ -1,9 +1,11 @@
 import { manifestDigest, type DeploymentManifest } from '@ghostpay/chain-adapters';
 import { zeroize } from '@ghostpay/core-crypto';
+import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
   computeReconstructionPlan,
   createKeystoreApi,
   createRecoveryBundle,
+  RecoveryBundleError,
   sha256Hex,
   stageAndPublishRestore,
   verifyRecoveryBundle,
@@ -17,7 +19,6 @@ import {
   type StagedRestoreMergeStrategy,
   type StagedRestoreReceipt,
   type StagedRestoreValidator,
-  type StagedRestoreView,
   type VerifiedRecoveryBundle,
   type VerifyRecoveryBundleOptions,
 } from '@ghostpay/ux-vault/portable';
@@ -53,6 +54,12 @@ export type RecoveryStorageState =
       readonly hasPublishedSnapshot: boolean;
       readonly hasInterruptedStaging: true;
       readonly requiresCleanupOrDiscard: true;
+    }
+  | {
+      readonly state: 'unsupported-version';
+      readonly hasPublishedSnapshot: true;
+      readonly hasInterruptedStaging: false;
+      readonly requiresExplicitDiscard: false;
     }
   | {
       readonly state: 'corrupt-snapshot';
@@ -117,6 +124,7 @@ export interface RestoreFromBundleOptions {
   readonly forceFullRescan?: boolean;
   readonly validateRestored?: StagedRestoreValidator;
   readonly mergeStrategy?: StagedRestoreMergeStrategy;
+  readonly allowStaleStagingCleanup?: boolean;
 }
 
 export interface RecoveryRestoreOutcome {
@@ -184,11 +192,31 @@ export function deploymentBindingFromManifest(
   });
 }
 
+function browserWebLocks(): RecoveryLockManager | undefined {
+  const nav = (globalThis as { navigator?: { readonly locks?: { readonly request?: unknown } } }).navigator;
+  const locks = nav?.locks;
+  if (locks === undefined || typeof locks.request !== 'function') return undefined;
+  return {
+    request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+      return (locks.request as <R>(n: string, opts: { readonly mode: 'exclusive' }, cb: () => Promise<R>) => Promise<R>)(
+        name,
+        { mode: 'exclusive' },
+        callback,
+      );
+    },
+  };
+}
+
+function resolveLockManager(explicit: RecoveryLockManager | undefined): RecoveryLockManager | undefined {
+  return explicit ?? browserWebLocks();
+}
+
 function withOptionalLock<T>(
   lockManager: RecoveryLockManager | undefined,
   action: () => Promise<T>,
 ): Promise<T> {
-  return lockManager === undefined ? action() : lockManager.request(RECOVERY_RESTORE_LOCK_NAME, action);
+  const effective = resolveLockManager(lockManager);
+  return effective === undefined ? action() : effective.request(RECOVERY_RESTORE_LOCK_NAME, action);
 }
 
 function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage): AtomicRestoreStorage {
@@ -232,8 +260,16 @@ function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage):
         const current = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
         if (current === null) return Promise.resolve();
         try {
-          const parsed = JSON.parse(current) as { readonly stagingId?: unknown };
-          if (parsed.stagingId !== stagingId) return Promise.resolve();
+          const parsed: unknown = parseStrictJson(current);
+          if (
+            typeof parsed !== 'object' ||
+            parsed === null ||
+            Array.isArray(parsed) ||
+            !Object.hasOwn(parsed, 'stagingId') ||
+            (parsed as Record<string, unknown>)['stagingId'] !== stagingId
+          ) {
+            return Promise.resolve();
+          }
         } catch {
           return Promise.resolve();
         }
@@ -256,19 +292,20 @@ export function createStorageAtomicRestoreAdapter(
   lockManager?: RecoveryLockManager,
 ): AtomicRestoreStorage {
   const unlocked = createUnlockedStorageAtomicRestoreAdapter(storage);
-  if (lockManager === undefined) return unlocked;
+  const effectiveLock = resolveLockManager(lockManager);
+  if (effectiveLock === undefined) return unlocked;
   return {
-    readSnapshot: () => unlocked.readSnapshot(),
+    readSnapshot: () => withOptionalLock(effectiveLock, () => unlocked.readSnapshot()),
     compareAndSwapEmpty: (payload: string) =>
-      withOptionalLock(lockManager, () => unlocked.compareAndSwapEmpty(payload)),
+      withOptionalLock(effectiveLock, () => unlocked.compareAndSwapEmpty(payload)),
     compareAndSwap: (expected: string, next: string) =>
-      withOptionalLock(lockManager, () => unlocked.compareAndSwap!(expected, next)),
-    readStaging: () => unlocked.readStaging!(),
+      withOptionalLock(effectiveLock, () => unlocked.compareAndSwap!(expected, next)),
+    readStaging: () => withOptionalLock(effectiveLock, () => unlocked.readStaging!()),
     writeStaging: (stagingId: string, payload: string) =>
-      withOptionalLock(lockManager, () => unlocked.writeStaging(stagingId, payload)),
+      withOptionalLock(effectiveLock, () => unlocked.writeStaging(stagingId, payload)),
     clearStaging: (stagingId?: string) =>
-      withOptionalLock(lockManager, () => unlocked.clearStaging(stagingId)),
-    verifyEmpty: () => unlocked.verifyEmpty(),
+      withOptionalLock(effectiveLock, () => unlocked.clearStaging(stagingId)),
+    verifyEmpty: () => withOptionalLock(effectiveLock, () => unlocked.verifyEmpty()),
   };
 }
 
@@ -312,7 +349,7 @@ export function inspectRecoveryBundle(
 
 /**
  * Inspects browser recovery storage without mutating it, distinguishing empty/data-loss state,
- * interrupted restore staging markers, corrupt snapshots, and valid restored snapshots.
+ * interrupted restore staging markers, unsupported newer versions, corrupt snapshots, and valid restored snapshots.
  */
 export async function inspectRecoveryStorageState(
   storage: RecoveryWebStorage,
@@ -373,7 +410,15 @@ export async function inspectRecoveryStorageState(
       requiredActions: verified.requiredActions,
       reconstructionPlans: verified.reconstructionPlans,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof RecoveryBundleError && error.code === 'BUNDLE_UNSUPPORTED_VERSION') {
+      return Object.freeze({
+        state: 'unsupported-version',
+        hasPublishedSnapshot: true,
+        hasInterruptedStaging: false,
+        requiresExplicitDiscard: false,
+      });
+    }
     return Object.freeze({
       state: 'corrupt-snapshot',
       hasPublishedSnapshot: true,
@@ -472,7 +517,6 @@ export async function restoreFromRecoveryBundle(
   };
 
   let keystorePassphraseVerified = false;
-  let lastView: StagedRestoreView | undefined;
   let candidateJson = bundleJson;
 
   const wrappedMergeStrategy: StagedRestoreMergeStrategy | undefined =
@@ -485,7 +529,6 @@ export async function restoreFromRecoveryBundle(
         };
 
   const validateRestored: StagedRestoreValidator = async (view) => {
-    lastView = view;
     if (options.keystorePassphrase !== undefined) {
       keystorePassphraseVerified = await verifyKeystorePassphraseInMemory(
         candidateJson,
@@ -505,11 +548,14 @@ export async function restoreFromRecoveryBundle(
       storage: adapter,
       verifyOptions,
       validateRestored,
-      ...definedEntries({ mergeStrategy: wrappedMergeStrategy }),
+      ...definedEntries({
+        mergeStrategy: wrappedMergeStrategy,
+        allowStaleStagingCleanup: options.allowStaleStagingCleanup,
+      }),
     }),
   );
 
-  const summarySource = receipt.verifiedBundle ?? lastView;
+  const summarySource = receipt.verifiedBundle;
   return Object.freeze({
     receipt,
     ...definedEntries({
@@ -520,7 +566,7 @@ export async function restoreFromRecoveryBundle(
     reconstructableFromChain: summarySource?.reconstructableFromChain ?? false,
     requiredActions: summarySource?.requiredActions ?? Object.freeze([]),
     reconstructionPlans: summarySource?.reconstructionPlans ?? Object.freeze([]),
-    keystorePassphraseVerified,
+    keystorePassphraseVerified: receipt.status === 'published' && keystorePassphraseVerified,
   });
 }
 

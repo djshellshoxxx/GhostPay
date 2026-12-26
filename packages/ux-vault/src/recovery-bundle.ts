@@ -644,7 +644,9 @@ export function computeReconstructionPlan(
     }
   }
 
-  const doc = 'bundle' in bundleOrVerified ? bundleOrVerified.bundle : bundleOrVerified;
+  const doc = Object.hasOwn(bundleOrVerified, 'bundle')
+    ? (bundleOrVerified as VerifiedRecoveryBundle).bundle
+    : (bundleOrVerified as RecoveryBundleDocument);
   const ledgerByChain = new Map<number, RecoveryReconciliationArtifact>();
   for (const ledger of doc.artifacts.reconciliationLedgers ?? []) {
     ledgerByChain.set(ledger.chainId, ledger);
@@ -1044,9 +1046,16 @@ export async function verifyRecoveryBundle(
       'BUNDLE_TOO_LARGE',
     );
     const validated: RecoveryArtifactRecord[] = [];
+    const seenFilenames = new Set<string>();
+    const seenDigests = new Set<string>();
     for (const rawJournal of rawJournals) {
       const journal = validateArtifactRecord(rawJournal);
       validateAttemptJournalPayload(journal.payload);
+      if (seenFilenames.has(journal.filename) || seenDigests.has(journal.sha256)) {
+        fail('BUNDLE_ARTIFACT_INVALID');
+      }
+      seenFilenames.add(journal.filename);
+      seenDigests.add(journal.sha256);
       validated.push(journal);
     }
     if (validated.length > 0) payerAttemptJournals = Object.freeze(validated);
