@@ -26,14 +26,14 @@ const MUTANTS = [
   { id: 'M09-guard-skips-nested-values', file: 'secretBox.ts', find: 'walk(d.value, depth + 1);', replace: 'void d;' },
   { id: 'M10-scope-close-skips-buffer-wipe', file: 'scope.ts', find: '      try {\n        wipe(b);', replace: '      try {\n        void b;' },
   { id: 'M11-withScope-no-close-on-throw', file: 'scope.ts', find: '  } catch (e) {\n    closeQuietly(scope);\n    throw e;\n  }\n  scope.close();\n  return result;\n}\n\n/** Closes while', replace: '  } catch (e) {\n    throw e;\n  }\n  scope.close();\n  return result;\n}\n\n/** Closes while' },
-  { id: 'M12-use-leaves-async-rejection-unhandled', file: 'secretBox.ts', find: 'r.then(undefined, noop);', replace: 'void r;' },
+  { id: 'M12-use-leaves-async-rejection-unhandled', file: 'secretBox.ts', find: 'Reflect.apply(thenProp as (...args: unknown[]) => unknown, v, [undefined, noop]);', replace: 'void thenProp;' },
   { id: 'M13-closed-scope-track-keeps-bytes', file: 'scope.ts', find: 'if (this.closed) {\n      wipe(buffer);\n      throw', replace: 'if (this.closed) {\n      throw' },
-  { id: 'M14-copyOf-never-wipes-source', file: 'secretBox.ts', find: 'if (opts.wipeSource !== false) wipe(source);', replace: 'void source;' },
-  { id: 'M15-use-ignores-thenable-result', file: 'secretBox.ts', find: 'if (isThenable(r)) {', replace: 'if (false as boolean && isThenable(r)) {' },
+  { id: 'M14-copyOf-never-wipes-source', file: 'secretBox.ts', find: 'if (shouldWipe) wipe(source);', replace: 'void shouldWipe;' },
+  { id: 'M15-use-ignores-thenable-result', file: 'secretBox.ts', find: "rejectIfThenable(r, 'use() callback returned a promise; use useAsync()');", replace: 'void r;' },
   { id: 'M16-guard-skips-Map-contents', file: 'secretBox.ts', find: 'for (const [k, val] of v) {\n        walk(k, depth + 1);\n        walk(val, depth + 1);\n      }', replace: 'void v;' },
   { id: 'M17-wipe-uses-overridable-fill', file: 'secretBox.ts', find: 'TYPED_FILL.call(b, 0);', replace: 'b.fill(0);' },
   { id: 'M18-withScopeAsync-no-close-on-reject', file: 'scope.ts', find: '    result = await fn(scope);\n  } catch (e) {\n    closeQuietly(scope);', replace: '    result = await fn(scope);\n  } catch (e) {' },
-  { id: 'M19-keep-is-a-noop', file: 'scope.ts', find: 'this.boxes = this.boxes.filter((b) => b !== box);', replace: 'void box;' },
+  { id: 'M19-keep-is-a-noop', file: 'scope.ts', find: 'this.boxes.splice(idx, 1);', replace: 'void idx;' },
   { id: 'M20-label-regex-accepts-anything', file: 'secretBox.ts', find: "const LABEL_RE = /^[A-Za-z0-9_.-]{1,32}$/;", replace: 'const LABEL_RE = /^[\\s\\S]*$/;' },
 ];
 
