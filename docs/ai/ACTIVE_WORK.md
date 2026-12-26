@@ -1,3 +1,12 @@
+## Consolidation Batch 11 (2026-12-26, stacked on Batch 10 / #1189)
+
+Worker: Antigravity (`integration/antigravity-batch-11-20261226`). Base: `integration/antigravity-batch-10-20261226` (`0a7afa8b`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff`:
+- `#1137` (`597a1cf3`, subsumes `#1131` `47685cfa`): dormant, unimported `apps/web/src/lib/activity/*`, `activityAdapter.ts`, and privacy-masked `ActivityHistory.tsx` (zero `App.tsx`/`AppLean.tsx`/`AppShell.tsx` wiring, zero F04 analytics/KPIs/totals/exports, zero lean bundle impact; `docs/ai/ACTIVE_WORK.md` resolved additively). Future wiring note: parent must toggle `props.locked` `true -> false` to clear `lockedBySignal` on same-account re-unlock.
+Targeted security/hygiene cherry-picks from `#1125` (`59380fab`) without activating non-EVM devnet scanning or changing RPC leakage (`#1124`/`#1125` remain held for owner approval; `#1121` remains standalone option):
+- `packages/solana-stealth/src/announcement.ts`, `scan.ts`, `scan.test.ts`: export `MAX_ANNOUNCEMENT_MEMO_LEN`, bound `memosOf` payload length (`MAX_MEMO_DATA_CHARS`) and decoded instruction count (`MAX_MEMOS_PER_TX = 64`) before `base58.decode` (quadratic DoS guard), and `zeroize(m.tweak)` on skipped duplicate and zero-credit matches (duplicate check kept ahead of `creditsFor`).
+Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs`, `git diff --check integration/antigravity-batch-10-20261226`, and conflict-marker check. Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 10 (2026-12-26, stacked on Batch 9 / #1188)
 
 Worker: Antigravity (`integration/antigravity-batch-10-20261226`). Base: `integration/antigravity-batch-9-20261226` (`d05619fa`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
@@ -213,6 +222,11 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/hosting-kit-conta
 Scope: with umask 027 or 077, `profile` and `demo` wrote files in `container/` that the container user (uid 101) cannot read. The generated `container/` folder now always gets modes 0755 and 0644; everything else keeps the operator's umask.
 Owned paths: `tools/portable-hosting-kit/src/cli.mjs` (`generateProfiles` only), `tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs` (one new test), this claim.
 Acceptance: the new test fails on the old code; the output directory itself stays 0700; no key or other private file is ever written to `container/`.
+## Activity history application boundary & privacy integration (2026-12-25)
+
+Worker: Antigravity Team 4 (`feat/antigravity-activity-history-wiring`). Base: `origin/main` `35071c23` + merged `origin/pr-1131` `47685cfa` (preserving all `#1131` commits and files intact).
+Owned paths: new `apps/web/src/lib/activity/index.ts`, new `apps/web/src/lib/activityAdapter.ts`, new `apps/web/src/lib/activityAdapter.test.ts`, new `apps/web/src/components/ActivityHistory.tsx`, new `apps/web/src/components/ActivityHistory.test.tsx`, new `apps/web/src/components/ActivityHistory.a11y.test.tsx`, and this additive `docs/ai/ACTIVE_WORK.md` entry. Untouched: `Scan.tsx`, `Pay.tsx`, `Sweep.tsx`, `AppShell.tsx`, `ReconciliationLedger.tsx`, `apps/web/locales/*.json`, `securityKeys.ts`, `package.json`, lockfiles, and all existing `#1131` files.
+Acceptance: strictly individual privacy-preserving payment & wallet-attempt activity boundary (zero stopped F04 merchant dashboard analytics, totals/KPIs, charts, or CSV exports); fail-closed `activityAdapter.ts` merging incoming `ReconciliationRecord[]` and outgoing `WalletAttempt[]` (+ optional `AttemptResolution`) via `#1131` mappers, enforcing `scope.ts` generation & account-isolation guards on account/chain switching and vault lock, tracking invalid/out-of-scope counts transparently, never fabricating `finalized` or displaying `submitted`/`pending`/`unknown` as paid/confirmed; accessible `ActivityHistory.tsx` wrapped in `SensitiveContent` with zero digits/addresses/hashes/amounts/memos in DOM, attributes, accessibility tree, or live regions when masked, deliberate reveal via `PrivacyMode`, `<bdi dir="auto">` isolation + untrusted-symbol warning on untrusted symbols/memos, explicit exact-amount disclosure on lossy compact amounts, visible malformed query refusal and "not recorded" (never zero) outgoing states, zero network egress or plaintext storage; 100% coverage preserved on `src/lib/activity/`, plus passing Vitest, typecheck, lint, web build, `scripts/scan-secrets.sh`, and `git diff --check`.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -7847,3 +7861,8 @@ Acceptance: each fix has a test that fails first, each finding has a second revi
 Worker: Claude Code thread session (single worker). Branch `chore/protection-script-optional-codeql`, base `main` `51d46e50`.
 Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`; this additive claim.
 Acceptance: the owner script drops an `Analyze (...)` check that has not reported on `main`'s head with a warning and still stops on any other missing check. Docs only; no setting changed.
+## Claim: GP-ACTIVITY-HISTORY-FINAL (dormant activity-history presentation layer), 2026-12-24
+Worker: Claude Code lead. Branch: `claude/vibrant-bardeen-mn6l4l` (PR #957 was closed as a docs-only record; this continues the code it announced). Base: `origin/main` `7c72d5dab`.
+Owned paths (NEW files only): `apps/web/src/lib/activity/**`, `docs/handoffs/ACTIVITY_HISTORY_*`, this entry. Nothing in an existing component, route, locale or package is edited; the layer is dormant (no import from any view).
+Scope: pure typed row model over existing `ReconciliationRecord` and `WalletAttempt`/`AttemptResolution`, bigint-only amounts, read-only status mapping (never invents finality), deterministic filter/sort/search, scope isolation. Dec 15 scope: protocol-independent P1/P2 work with synthetic fixtures, dormant. No export, network, storage, telemetry, dependency or contract change. Stopped products untouched.
+Acceptance: typecheck, lint, unit, nocov fuzz/stress and per-file coverage pass on the exact head; independent review findings resolved or recorded.
