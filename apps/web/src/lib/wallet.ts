@@ -871,6 +871,12 @@ export async function pollReceipt(
       }
       if (blockHash !== undefined) {
         const block = await rpc.request('eth_getBlockByNumber', [`0x${blockNumber.toString(16)}`, false]);
+        // A load-balanced RPC can serve the receipt from one backend and the block from another that is still behind.
+        // Without the block the receipt proves nothing yet, so both are read again; the last attempt still refuses.
+        if (block === null && i + 1 < attempts) {
+          await sleep(2000);
+          continue;
+        }
         if (block === null || typeof block !== 'object' || Array.isArray(block)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }

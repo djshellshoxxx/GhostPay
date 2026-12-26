@@ -79,6 +79,7 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
   const root = useRef<HTMLElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
   const statusEl = useRef<HTMLParagraphElement | null>(null);
+  const alertEl = useRef<HTMLParagraphElement | null>(null);
   const abort = useRef<AbortController | null>(null);
   const pasteAbort = useRef<AbortController | null>(null);
   const live = useRef(false);
@@ -103,6 +104,12 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
   const [status, setStatus] = useState<MessageKey | undefined>();
   const [alert, setAlert] = useState<MessageKey | undefined>();
   const [transfer, setTransfer] = useState<Transfer | undefined>();
+  // Counts refused imports, so the same answer twice is brought into view twice. A running camera scan never counts.
+  const [refusals, setRefusals] = useState(0);
+  const refused = (): void => { if (live.current) setRefusals((count) => count + 1); };
+  useEffect(() => {
+    if (refusals > 0) (alertEl.current ?? statusEl.current)?.scrollIntoView?.({ block: 'nearest' });
+  }, [refusals]);
 
   /** Stops camera tracks and aborts camera, paste and image imports. A started transfer is kept (see resetTransfer). */
   const stop = useCallback((keepSwitch = false): void => {
@@ -278,7 +285,7 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
           return false;
         }, { signal: controller.signal });
       } catch (error) {
-        if (isActive()) setStatus(cameraMessage(error));
+        if (isActive()) { setStatus(cameraMessage(error)); refused(); }
       } finally {
         if (abort.current === controller) { abort.current = null; if (live.current) { setRunning(false); setCanSwitch(false); } }
       }
@@ -299,7 +306,7 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
     const controller = new AbortController(); pasteAbort.current = controller; setBusy(true);
     void submit(text, controller).then((outcome) => {
       if (controller.signal.aborted || !live.current) return;
-      if (outcome !== 'failed') setText('');
+      if (outcome === 'failed') refused(); else setText('');
     }).finally(() => {
       if (pasteAbort.current === controller) { pasteAbort.current = null; if (live.current) setBusy(false); }
     });
@@ -320,10 +327,10 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
       try {
         const decoded = await decodeQrImage(file, { signal: controller.signal });
         if (controller.signal.aborted || !visible()) return;
-        if (decoded === null) setStatus('camera.file.noQr');
-        else await submit(decoded, controller);
+        if (decoded === null) { setStatus('camera.file.noQr'); refused(); }
+        else if (await submit(decoded, controller) === 'failed' && !controller.signal.aborted) refused();
       } catch (error) {
-        if (!controller.signal.aborted && visible()) setStatus(imageMessage(error));
+        if (!controller.signal.aborted && visible()) { setStatus(imageMessage(error)); refused(); }
       } finally {
         if (pasteAbort.current === controller) { pasteAbort.current = null; if (live.current) setBusy(false); }
       }
@@ -354,9 +361,9 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
         {running || busy ? <button type="button" className="btn" onClick={() => { stop(); resetTransfer(); inputChanged.current?.(); setStatus('camera.status.stopped'); }}>{t('camera.stop')}</button>
           : <button type="button" className="btn" disabled={!active} onClick={() => { begin(); }}>{t('camera.scan')}</button>}
         {running && canSwitch ? <button type="button" className="btn" onClick={switchCamera}>{t('camera.switch')}</button> : null}
-        <label>{t('camera.pasteLabel')}<textarea rows={3} dir="ltr" maxLength={65_536} autoComplete="off" spellCheck={false} value={text} onChange={(event) => { stop(); inputChanged.current?.(); setStatus(assembler.current === null ? undefined : 'camera.multipart.progress'); setText(event.target.value); }} /></label>
+        <label className="stack-label">{t('camera.pasteLabel')}<textarea rows={3} dir="ltr" maxLength={65_536} autoComplete="off" spellCheck={false} value={text} onChange={(event) => { stop(); inputChanged.current?.(); setStatus(assembler.current === null ? undefined : 'camera.multipart.progress'); setText(event.target.value); }} /></label>
         <button type="button" className="btn" disabled={!active || busy || text.trim() === ''} onClick={paste}>{t('camera.usePasted')}</button>
-        <label>{t('camera.file.label')}<input type="file" accept="image/*" disabled={!active || busy} onChange={readImage} /></label>
+        <label className="stack-label">{t('camera.file.label')}<input type="file" accept="image/*" disabled={!active || busy} onChange={readImage} /></label>
         {transfer === undefined ? null : (
           <>
             <progress max={transfer.total} value={transfer.received} aria-label={t('camera.multipart.progressLabel')} aria-valuetext={progressText(transfer)} />
@@ -364,7 +371,7 @@ export function CameraImporter({ label, onText, scopeKey, active = true, onInput
           </>
         )}
         <p ref={statusEl} tabIndex={-1} role="status" aria-live="polite">{statusText()}</p>
-        {alert === undefined ? null : <p role="alert">{t(alert)}</p>}
+        {alert === undefined ? null : <p ref={alertEl} role="alert">{t(alert)}</p>}
       </div>
     </section>
   );

@@ -115,6 +115,11 @@ export function ContextHelp(props: ContextHelpProps): ReactNode {
           blurPending.current = true;
           return;
         }
+        // Keyboard focus moved on. Closing the in-flow explanation pulls that control up, at high zoom out of the window.
+        const next = event.relatedTarget;
+        if (open && next instanceof Element) {
+          requestAnimationFrame(() => { if (next === document.activeElement) next.scrollIntoView?.({ block: 'nearest' }); });
+        }
         setFocused(false);
         setPinned(false);
       }}
