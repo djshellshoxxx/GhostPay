@@ -40,6 +40,12 @@ Worker: Antigravity (Lane E). Branch: `fix/vault-proposals-cap-and-ledger-rate-2
 Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-proposals-cap.test.ts`, `packages/merchant-ledger/src/export.ts`, `packages/merchant-ledger/src/decimal.ts`, `packages/merchant-ledger/src/export.rate-and-exponent.test.ts`, this claim.
 Acceptance: (1) `ReconciliationVault.proposals()` accepts up to `MAX_SCAN_OBSERVATIONS` (20,000) current observations matching `confirmProposal()` and rejects 20,001; (2) `totalsOf()` validates `taxRateBps` is an integer in `0..100_000` even when `taxMinor` is explicit; (3) `currencyExponent()` guards `overrides` with `Object.hasOwn`. Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable locally).
 
+## Release exclusion and retention verifier hardening (2026-12-26)
+
+Worker: Antigravity (Lane A). Branch: `fix/release-gate-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/release/verify-release-exclusions.mjs`, `scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/release-gate-hardening.test.mjs`, this claim.
+Acceptance: (1) `verify-release-exclusions.mjs` rejects symlinked/non-regular report files, symlinked/non-directory `siteDir`, special files (e.g., FIFOs) without hanging, and reports with zero rendered Worker module evidence (matching `verify-paused-exclusions.mjs`); (2) `verify-core-privacy-retention.mjs` skips invoking Playwright across the full suite when zero browser specs are cited and reports unreadable vitest JSON as a structured problem instead of throwing. Verified locally on Node 22.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

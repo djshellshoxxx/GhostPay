@@ -81,6 +81,7 @@ export function checkReportExclusions(report) {
   const groups = reportGroups(report, problems);
   let modules = 0;
   let appModules = 0;
+  let workerModules = 0;
   for (const { chunk, worker } of groups) {
     for (const m of chunk.modules) {
       const id = typeof m?.id === 'string' ? m.id : '';
@@ -96,13 +97,17 @@ export function checkReportExclusions(report) {
       }
       if (rendered === 0) continue;
       modules += 1;
-      if (!worker) appModules += 1;
+      if (worker) workerModules += 1;
+      else appModules += 1;
       const product = stoppedProductForModule(id);
       if (product !== undefined) problems.push(`stopped product ${describe(product)} module rendered into the site: ${id}`);
     }
   }
   if (Array.isArray(report.chunks) && report.chunks.length > 0 && appModules === 0) {
     problems.push('lean report has no rendered application module evidence');
+  }
+  if (Array.isArray(report.workers) && report.workers.length > 0 && workerModules === 0) {
+    problems.push('lean report has no rendered Worker module evidence');
   }
   if (Array.isArray(report.publicCopied)) {
     for (const name of report.publicCopied) {
@@ -133,6 +138,18 @@ function safeChunkName(name) {
  */
 export function checkSiteExclusions(siteDir, report) {
   const problems = [];
+  let rootStat;
+  try {
+    rootStat = lstatSync(siteDir);
+  } catch (e) {
+    return { problems: [`cannot inspect site directory ${siteDir}: ${e instanceof Error ? e.message : String(e)}`], files: 0 };
+  }
+  if (rootStat.isSymbolicLink()) {
+    return { problems: [`site directory is a symlink (refused): ${siteDir}`], files: 0 };
+  }
+  if (!rootStat.isDirectory()) {
+    return { problems: [`site directory is not a directory: ${siteDir}`], files: 0 };
+  }
   const emitted = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir).sort()) {
@@ -141,10 +158,12 @@ export function checkSiteExclusions(siteDir, report) {
       const st = lstatSync(full);
       if (st.isSymbolicLink()) problems.push(`${rel}: symlink in site output`);
       else if (st.isDirectory()) walk(full);
-      else {
+      else if (st.isFile()) {
         emitted.push(rel);
         const product = stoppedProductForModule(`site/${rel}`);
         if (product !== undefined) problems.push(`stopped product ${describe(product)} file emitted into the site: ${rel}`);
+      } else {
+        problems.push(`${rel}: special file in site output (refused)`);
       }
     }
   };
@@ -171,6 +190,18 @@ export function checkSiteExclusions(siteDir, report) {
 
 /** Full check of a lean report file and, optionally, its emitted site directory. */
 export function verifyReleaseExclusions(reportPath, siteDir) {
+  let reportStat;
+  try {
+    reportStat = lstatSync(reportPath);
+  } catch (e) {
+    return { problems: [`cannot read lean report: ${e instanceof Error ? e.message : String(e)}`], modules: 0, files: 0, textFiles: 0, unusedAllow: [] };
+  }
+  if (reportStat.isSymbolicLink()) {
+    return { problems: [`lean report must not be a symlink: ${reportPath}`], modules: 0, files: 0, textFiles: 0, unusedAllow: [] };
+  }
+  if (!reportStat.isFile()) {
+    return { problems: [`lean report must be a regular file: ${reportPath}`], modules: 0, files: 0, textFiles: 0, unusedAllow: [] };
+  }
   let report;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
