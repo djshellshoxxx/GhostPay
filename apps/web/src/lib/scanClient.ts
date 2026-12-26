@@ -265,7 +265,12 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       };
       p.signal.addEventListener('abort', onAbort, { once: true });
       failed = (e) => done(() => reject(e));
-      register((m) => done(() => resolve(m)));
+      try {
+        register((m) => done(() => resolve(m)));
+      } catch (e) {
+        done(() => reject(e instanceof Error ? e : new Error('scan operation failed')));
+        return;
+      }
       if (p.signal.aborted) onAbort();
     });
 
@@ -517,6 +522,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
             break;
           }
         }
+        // Rollback is confirmed (by both providers when configured): prune orphaned replay blocks so they are
+        // not passed back to onCheckpoint / unreplayedBlocks ahead of a rolled-back cursor.
+        for (const block of unreplayed) if (block >= res.reorg.rolledBackTo) unreplayed.delete(block);
         try {
           await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height));
         } catch (cause) {
@@ -846,8 +854,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   const counted = trustedSeen + openSeen > 0 || scanned > 0;
   let transfers: TransferEstimate | undefined;
   if (p.privacySetTransfers === true && counted && !p.signal.aborted) {
-    // The latest ERC-20 payment found sets the token and the amount band; the query itself names neither address.
-    const paid = all.filter((m) => m.metadata?.kind === 'erc20').sort((x, y) => (x.announcement.blockNumber < y.announcement.blockNumber ? 1 : x.announcement.blockNumber > y.announcement.blockNumber ? -1 : 0))[0];
+    // Only a verified, allowlisted ERC-20 router payment sets the token and amount band; ignoring forged direct,
+    // unverified, or unlisted-token announcements prevents attacker-chosen eth_getLogs queries that leak a match.
+    const paid = all.filter((m) => m.viaRouter && m.receipt === 'verified' && m.metadata !== undefined && m.metadata.kind === 'erc20' && findToken(p.chain.chainId, m.metadata.token) !== undefined)
+      .sort((x, y) => (x.announcement.blockNumber < y.announcement.blockNumber ? 1 : x.announcement.blockNumber > y.announcement.blockNumber ? -1 : 0))[0];
     transfers = paid?.metadata === undefined
       ? { status: 'unknown', reason: 'noPayment' }
       : await estimateSimilarTransfers({ client: fetchClient, chain: p.chain, token: paid.metadata.token, amount: paid.metadata.netAmount, head: windowHead }).catch((e: unknown) => {
