@@ -158,7 +158,11 @@ function parseEnvInt(raw: string | undefined, name: string): number | undefined 
  */
 export function parseTorEnv(env: Readonly<Record<string, string | undefined>>): TorConfig {
   const explicitEnabled = parseEnvBool(env['GHOSTPAY_TOR_ENABLED'], 'GHOSTPAY_TOR_ENABLED');
-  const proxyRaw = env['GHOSTPAY_TOR_PROXY']?.trim();
+  const rawProxy = env['GHOSTPAY_TOR_PROXY'];
+  if (rawProxy !== undefined && rawProxy !== '' && rawProxy.trim() === '') {
+    throw new NetTransportError('INVALID_CONFIG', 'GHOSTPAY_TOR_PROXY must not be blank');
+  }
+  const proxyRaw = rawProxy?.trim();
   const hasProxy = proxyRaw !== undefined && proxyRaw !== '';
   const enabled = explicitEnabled ?? hasProxy;
   const strict = parseEnvBool(env['GHOSTPAY_TOR_STRICT'], 'GHOSTPAY_TOR_STRICT');
