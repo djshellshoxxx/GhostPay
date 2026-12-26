@@ -7400,3 +7400,9 @@ Worker: Claude Code, session `session_01Tj2YcxuZG3pyFjLRpcZ7vh`, branch `claude/
 Owned paths: `packages/address-safety/src/{address,meta,text,errors,index}.ts`, the new `hardening.regressions.test.ts` and `hardening.fuzz.test.ts`, small edits to `address-safety.fuzz.test.ts` and `parity-regression.test.ts` (reason list, one NFC-length input), `packages/address-safety/DEVIATIONS.md`, this entry.
 Not touched: `apps/web/**` (its `displayText.ts` keeps its own script and hostile-character lists; see DEVIATIONS item 8), `packages/payment-uri`, other packages, contracts, workflows, dependencies.
 Acceptance: red tests first; list checks read each length once and refuse lists over 10,000; `payeeTrust` stops at 10,000 pinned entries; sanitizer refuses noncharacters, U+2800 and runs of more than four `Mn`/`Me` marks; 10,000-case seeded fuzz; package coverage thresholds unchanged. Unaudited, no activation.
+
+## Fix PR #1148: repair stale secret-box mutant anchors and refresh HANDOFF (2026-12-26)
+
+Worker: Antigravity. Branch `fix/hardening-1148-secretbox-browser`. Base: `pr/1148` (`078ff611ba53335e25868d2f7223b5d61b8d3067`, `test/antigravity-secretbox-browser-qual`).
+Owned paths: `packages/secret-box/scripts/mutation-controls.mjs`, `docs/handoffs/GP-SECRETBOX-BROWSER/HANDOFF.md`, this entry.
+Acceptance: all 20 mutant `find` anchors match exactly once against post-`#914` `secretBox.ts`/`scope.ts` (`M12`, `M14`, `M15`, `M19` updated); `HANDOFF.md` reflects post-`#914` F1 repair, `.github/workflows/secret-box-browser.yml`, and pre-`#914` `evidence/mutation-*.json` caveat; action pin check, secret scan, and `git diff --check pr/1148` pass.
