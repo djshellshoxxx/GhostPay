@@ -263,6 +263,18 @@ Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf
 - 2026-12-10 update: the owner overrode D8b (archive) in this session and approved merging on green CI. Branch refreshed onto main `5517b129`; ADR renumbered to ADR-0031 (main took 0030); the service now serves every well-formed announcer log so the current client's `posted` path matches an RPC read. Still optional, unwired, testnet-only, not deployed.
 
 ---
+## Recover invoice line limit and unsaved Settings feedback from #770 and #789 (2026-12-25)
+
+Worker: Codex integration, branch `fix/770-form-feedback`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/views/{Settings,CreateInvoice}{,.test}.tsx`, the two new keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, and this entry.
+Acceptance: restore the item limit status and unsaved draft feedback from `b37a97002`, preserving focus, validation, downgrade confirmation, session-only endpoints and cross-tab edits. Verify the focused tests and translations.
+
+## Receipt accessibility recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847` owns the ReceiptPanel QR, issue time and archive controls, their focused component tests and the three related entries in the web catalogs and security keys.
+Recover the applicable changes from #770 (`0a158a51`) with keyboard dismissal, localized UTC display and separate archive progress for a prior receipt. Preserve signed bytes, match-card names, invalid-time handling and #1159's separate download recovery.
+
+---
 # Vault receipt archive signer binding — 2026-12-10
 
 Worker: Antigravity (`fix/vault-receipt-signer-binding`). Base `origin/main` `3fca20d7`.
@@ -1025,6 +1037,19 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+
+Codex integration coordinator on `fix/recover-receipt-770` at `9f8b0975438752392ff65c0fcac22711e1506aff` also owns the ReceiptPanel download handler, focused regression, security key and four catalogs. Preserve the signed JSON and retry path after a blocked download, combining #1156 and #770.
+
+Codex coordinator on `fix/recover-receipt-770`, base `b227e50dd3a54c483704d19e4449396a4d5f774a`. Restore the remaining #770 assertions in Settings.test and ReceiptPanel.downloadFailed.test for an erased timeout and exact JSON copy and retry.
+
+Codex integration worker on `fix/recover-receipt-770`, base `d9542216b6483ae69bc2c2c81d5986207be7ec3b`. Restore #770’s primary RPC test label in the four `apps/web/locales` catalogs. Own only its matching selectors in `apps/web/src/views/Settings{,.race}.test.tsx`, `apps/web/e2e/{contextual-help.spec,devnet/pages,https-rpc-compatibility.spec,pages-devnet.spec,recovery-matrix/restore.matrix,responsive-pages.spec}.ts` and `scripts/qa/tor-privacy/{chromium-session,i2p-assess,lib/cases,lib/chromium-driver,native-stress}.mjs`. Verify both RPC controls, local browser behavior and compatibility with #1158.
+
+Codex integration coordinator on `fix/recover-receipt-770`, base `5ff42bbed66fcf6b994c5a11cd40d33c392459b6`. Own the two RPC button selectors in `scripts/qa/tor-driver-probe.patch` for the hosted #916 harness pinned to `3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0`. The patched consent case must exactly match the local case. Preserve driver attribution, every consent assertion and both origin jobs.
+
+## Static help and privacy navigation recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `ff4428cdb0285596e6032068fda64b21e2f05f7a` owns the internal links, payment request file guidance and keyboard coverage in `apps/web/{help.html,privacy.html,e2e/static-help.spec.ts}`.
+Restore the #770 walkthrough and privacy links without JavaScript, match the Pay file picker and size limit, and retain the verified external backup requirements from #1086.
 
 # Static guide footer keyboard navigation
 

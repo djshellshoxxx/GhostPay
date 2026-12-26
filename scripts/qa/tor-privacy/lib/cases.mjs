@@ -316,12 +316,12 @@ export async function caseRpcConsent(ctx) {
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`); await P.sleep(3000);
   const typed = ctx.so.records.filter((r) => r.host === HOST).length; const typedSrv = ctx.rpc?.requests.length ?? 0;
   // http .onion RPC must be rejected without any request
-  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await P.sleep(2000);
+  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test primary RPC for Base Sepolia'); await P.sleep(2000);
   const httpText = await P.mainText();
   const httpRejected = httpText.includes('RPC URL rejected'); // error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername
   const afterHttp = ctx.so.records.filter((r) => r.host === HOST || r.host === 'example.onion').length;
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`);
-  await P.click('Test Base Sepolia');
+  await P.click('Test primary RPC for Base Sepolia');
   await P.waitFor(`/Failed|unreachable|Connected/.test(document.body.innerText)`, { timeoutMs: 60000, what: 'RPC test result' });
   await P.sleep(1500);
   const resText = await P.mainText();

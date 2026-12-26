@@ -16,3 +16,11 @@
 @@ -268 +270 @@
 -    const { findings } = classifyDestinations(parseStrace(fs.existsSync(tb.stracePath) ? fs.readFileSync(tb.stracePath, 'utf8') : ''), tb.allowedPorts);
 +    const { findings } = classifyDestinations(parseStrace(browserTrace(fs.existsSync(tb.stracePath) ? fs.readFileSync(tb.stracePath, 'utf8') : '', tb.stracePath)), tb.allowedPorts);
+--- a/scripts/qa/tor-privacy/lib/cases.mjs
++++ b/scripts/qa/tor-privacy/lib/cases.mjs
+@@ -319 +319 @@ export async function caseRpcConsent(ctx) {
+-  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await P.sleep(2000);
++  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test primary RPC for Base Sepolia'); await P.sleep(2000);
+@@ -324 +324 @@ export async function caseRpcConsent(ctx) {
+-  await P.click('Test Base Sepolia');
++  await P.click('Test primary RPC for Base Sepolia');
