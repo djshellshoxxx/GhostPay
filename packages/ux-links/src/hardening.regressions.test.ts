@@ -88,6 +88,15 @@ describe('redactUri security hardening', () => {
     );
     // Email address in query stays intact when not in authority
     expect(redactUri('https://pay.test/p?contact=a@b.test')).toBe('https://pay.test/p?contact=a@b.test');
+    // Authority passwords with %23, ';', '&', percent-encoded nested authorities, bracketed short keys, and >2x encoding
+    expect(redactUri(`https://alice:secret%23pw${shortSecret}@pay.test/p`)).toBe('https://[redacted]@pay.test/p');
+    expect(redactUri(`https://alice:p;w${shortSecret}@pay.test/p`)).toBe('https://[redacted]@pay.test/p');
+    expect(redactUri(`https://alice:p&w${shortSecret}@pay.test/p`)).toBe('https://[redacted]@pay.test/p');
+    expect(redactUri(`https://pay.test/share?url=https%3A%2F%2Fuser%3A${shortSecret}%40other.test%2Fx`)).toBe(
+      'https://pay.test/share?url=https%3A%2F%2F[redacted]@other.test%2Fx',
+    );
+    expect(redactUri(`https://pay.test/p?k[]=${shortSecret}&k[0]=${shortSecret}&gpi[v1]=${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?%25256b=${shortSecret}`)).not.toContain(shortSecret);
   });
 
   it('keeps semicolons inside a masked value unless a new parameter follows', () => {

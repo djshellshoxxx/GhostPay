@@ -169,40 +169,71 @@ export function parsePaymentUri(uri: unknown): PaymentUri {
   return out;
 }
 
-const SECRET_PARAM_NAME = /^(?:k|gpi)$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
+const SECRET_PARAM_NAME = /^(?:k|gpi)(?:\[[^\]]*\])?$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
 const SCHEME_CHAR_RE = /^[A-Za-z0-9+.-]$/;
 const ALPHA_RE = /^[A-Za-z]$/;
+const AUTHORITY_SEP_RE = /:\/\/|%3a%2f%2f|%253a%252f%252f/gi;
+const QUERY_CONTEXT_RE = /[?&;=]|%3[fFbBdD]|%26|%253[fFbBdD]|%2526/i;
+
+function encodedDelimiterLength(s: string, index: number, encodedSep: boolean): number {
+  const lower = s.slice(index, index + 5).toLowerCase();
+  if (encodedSep && (lower.startsWith('%252f') || lower.startsWith('%253f'))) return 5;
+  if (encodedSep && (lower.startsWith('%2f') || lower.startsWith('%3f'))) return 3;
+  return 0;
+}
+
+function encodedAtLength(s: string, index: number): number {
+  const lower = s.slice(index, index + 5).toLowerCase();
+  if (lower.startsWith('%2540')) return 5;
+  if (lower.startsWith('%40')) return 3;
+  return 0;
+}
 
 function redactAuthorityUserinfo(s: string): string {
   let out = '';
   let pos = 0;
   for (;;) {
-    const sep = s.indexOf('://', pos);
-    if (sep === -1) {
+    AUTHORITY_SEP_RE.lastIndex = pos;
+    const match = AUTHORITY_SEP_RE.exec(s);
+    if (match === null) {
       out += s.slice(pos);
       break;
     }
+    const sep = match.index;
+    const sepLen = match[0].length;
+    const encodedSep = sepLen > 3;
     let schemeStart = sep;
     while (schemeStart > pos && SCHEME_CHAR_RE.test(s.charAt(schemeStart - 1))) {
       schemeStart--;
     }
-    const authStart = sep + 3;
+    const authStart = sep + sepLen;
     if (schemeStart === sep || !ALPHA_RE.test(s.charAt(schemeStart))) {
       out += s.slice(pos, authStart);
       pos = authStart;
       continue;
     }
+    const inQuery = QUERY_CONTEXT_RE.test(s.slice(0, schemeStart));
     let cursor = authStart;
-    let atIdx = -1;
+    let atEnd = -1;
     while (cursor < s.length) {
       const ch = s.charAt(cursor);
-      if (ch === '/' || ch === '?' || ch === '#' || ch === '&' || ch === ';' || /\s/.test(ch)) break;
-      if (ch === '@') atIdx = cursor;
+      if (ch === '/' || ch === '?' || ch === '#' || /\s/.test(ch)) break;
+      if (inQuery && (ch === '&' || ch === ';')) break;
+      if (ch === '%') {
+        if (encodedDelimiterLength(s, cursor, encodedSep) > 0) break;
+        const encAt = encodedAtLength(s, cursor);
+        if (encAt > 0) {
+          atEnd = cursor + encAt;
+          cursor += encAt;
+          continue;
+        }
+      }
+      if (ch === '@') atEnd = cursor + 1;
       cursor++;
     }
-    if (atIdx > authStart) {
+    if (atEnd > authStart) {
       out += s.slice(pos, authStart) + '[redacted]@';
-      pos = atIdx + 1;
+      pos = atEnd;
     } else {
       out += s.slice(pos, authStart);
       pos = authStart;
@@ -213,7 +244,7 @@ function redactAuthorityUserinfo(s: string): string {
 
 function decodeKeyName(raw: string): string {
   let decoded = raw;
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     const next = decoded.replace(/%[0-9A-Fa-f]{2}/g, (match) =>
       String.fromCharCode(Number.parseInt(match.slice(1), 16)),
     );
@@ -255,13 +286,15 @@ function redactQuerySecrets(s: string): string {
 }
 
 /**
- * Returns the URI with its fragment (including `%23`/`%2523`), authority credentials, and query secret parameters
- * removed, safe for logs and analytics-free diagnostics. Does not validate.
+ * Returns the URI with its authority credentials (including encoded forms), fragment (including `%23`/`%2523`),
+ * and query secret parameters removed, safe for logs and analytics-free diagnostics. Does not validate.
  * @security Use before displaying or storing a link anywhere that is not the payer's own device.
  */
 export function redactUri(uri: string): string {
   if (typeof uri !== 'string') return '';
-  const fragIdx = uri.search(/#|%23|%2523/i);
-  const stripped = fragIdx === -1 ? uri : `${uri.slice(0, fragIdx)}#[redacted]`;
-  return redactQuerySecrets(redactAuthorityUserinfo(stripped));
+  // Redact authority userinfo before fragment stripping so `%23` inside a password does not leak the prefix.
+  const withoutAuth = redactAuthorityUserinfo(uri);
+  const fragIdx = withoutAuth.search(/#|%23|%2523/i);
+  const stripped = fragIdx === -1 ? withoutAuth : `${withoutAuth.slice(0, fragIdx)}#[redacted]`;
+  return redactQuerySecrets(stripped);
 }

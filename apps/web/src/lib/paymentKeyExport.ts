@@ -280,9 +280,14 @@ export async function exportMasterBackup(credential: SecretExportCredential, pas
   requireNewPassphrase(passphrase);
   const still = await authorize(credential, options.signal, check);
   const exportedAt = new Date();
-  const text = await withMasterKeysAsync((keys) => encryptMasterBackup(keys, { passphrase, exportedAt, ...cost(options.N) }));
-  still();
-  return { filename: STEALTH_EXPORT_FILENAMES.master, text, type: 'application/json' };
+  try {
+    const text = await withMasterKeysAsync((keys) => encryptMasterBackup(keys, { passphrase, exportedAt, ...cost(options.N) }));
+    still();
+    return { filename: STEALTH_EXPORT_FILENAMES.master, text, type: 'application/json' };
+  } catch (error) {
+    still();
+    throw error;
+  }
 }
 
 function closed(): never {

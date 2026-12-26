@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { encodeMetaAddress, generateKeySet } from '@ghostpay/core-crypto';
-import { createClient, validateRpcUrl } from '@ghostpay/chain-adapters';
+import { encodeMetaAddress, generateKeySet, parseMetadata } from '@ghostpay/core-crypto';
+import { createClient, ghostPayRouterAbi, grossForNet, validateRpcUrl, type Address, type Hex, type RpcLog } from '@ghostpay/chain-adapters';
 import userEvent from '@testing-library/user-event';
+import { decodeAbiParameters, encodeFunctionData } from 'viem/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, generateSession } from '../lib/session';
 import { SOURCE_TRANSLATOR } from '../i18n/context';
@@ -196,8 +197,43 @@ describe('Scan privacy (spec 10)', () => {
     const seller = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ privacySetTransfers: true }));
-    const payment = makeLog({ announcer: FAKE_ANNOUNCER, caller: FAKE_ROUTER, metaAddress: seller.metaAddress, block: 120, index: 0 });
-    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log]));
+    const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+    const payer = '0x2222222222222222222222222222222222222222' as Address;
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, caller: FAKE_ROUTER, metaAddress: seller.metaAddress, block: 120, index: 100 });
+    const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], payment.log.data as Hex);
+    const parsed = parseMetadata(metadata);
+    if (parsed.kind !== 'erc20') throw new Error('expected ERC-20 fixture');
+    const transfer: RpcLog = {
+      address: parsed.token.toLowerCase() as Address,
+      blockNumber: payment.log.blockNumber,
+      blockHash: payment.log.blockHash,
+      ...(payment.log.transactionHash === undefined ? {} : { transactionHash: payment.log.transactionHash }),
+      logIndex: '0x63',
+      topics: [TRANSFER_TOPIC, `0x${payer.slice(2).padStart(64, '0')}`, payment.log.topics[2]!],
+      data: `0x${parsed.netAmount.toString(16).padStart(64, '0')}`,
+    };
+    const txHash = payment.log.transactionHash?.toLowerCase();
+    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log], (method, params) => {
+      if (method !== 'eth_getTransactionReceipt' && method !== 'eth_getTransactionByHash') return undefined;
+      if (txHash === undefined || String(params[0]).toLowerCase() !== txHash) return undefined;
+      const common = { to: FAKE_ROUTER, from: payer, blockHash: payment.log.blockHash, blockNumber: payment.log.blockNumber };
+      if (method === 'eth_getTransactionReceipt') {
+        return { ...common, status: '0x1', transactionHash: payment.log.transactionHash, logs: [transfer, payment.log] };
+      }
+      if (method === 'eth_getTransactionByHash') {
+        return {
+          ...common,
+          hash: payment.log.transactionHash,
+          value: '0x0',
+          input: encodeFunctionData({
+            abi: ghostPayRouterAbi,
+            functionName: 'payERC20',
+            args: [parsed.token, payment.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata],
+          }),
+        };
+      }
+      return undefined;
+    }));
     let tokenReads = 0;
     const client: typeof base = { ...base, getLogs: async (filter) => {
       if (filter.address.toLowerCase() === TOKEN_84532.toLowerCase() && filter.topics.length === 1) {

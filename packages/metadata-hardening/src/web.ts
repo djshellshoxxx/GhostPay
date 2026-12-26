@@ -109,6 +109,7 @@ const MAX_ORIGINS = 32;
  * after load, so a changed list needs a reload.
  */
 export function buildConnectSources(origins: readonly string[]): string[] {
+  requireInput(Array.isArray(origins), 'origins must be an array');
   requireInput(origins.length <= MAX_ORIGINS, 'too many origins');
   const set = new Set<string>();
   for (const o of origins) {

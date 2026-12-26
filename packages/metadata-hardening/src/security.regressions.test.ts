@@ -175,5 +175,7 @@ describe('security regressions: BTC Bech32 reuse, scan topic normalization, and 
     expect(() => padPrivatePart([] as unknown as Record<string, unknown>, canon)).toThrow(MetadataHardeningError);
     expect(() => padBody([] as unknown as Record<string, unknown>)).toThrow(MetadataHardeningError);
     expect(() => padBody({}, sparseBuckets)).toThrow(MetadataHardeningError);
+    expect(() => buildConnectSources('https://rpc.example' as unknown as readonly string[])).toThrow(MetadataHardeningError);
+    expect(() => buildConnectSources(null as unknown as readonly string[])).toThrow(MetadataHardeningError);
   });
 });
