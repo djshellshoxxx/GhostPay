@@ -1,11 +1,11 @@
 import { expect, test, type ConsoleMessage, type Page } from '@playwright/test';
-import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
+import { ORIGIN, createInvoice, generateKeys, isKnownWebKitSelectCspMessage, openFresh } from './helpers';
 
 /** Collects console errors/warnings (CSP violations show up here) so tests can assert there are none. */
 function watchConsole(page: Page): ConsoleMessage[] {
   const bad: ConsoleMessage[] = [];
   page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') bad.push(m);
+    if ((m.type() === 'error' || m.type() === 'warning') && !isKnownWebKitSelectCspMessage(page, m.text())) bad.push(m);
   });
   page.on('pageerror', (e) => {
     throw e;

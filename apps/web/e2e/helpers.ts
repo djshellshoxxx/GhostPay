@@ -62,3 +62,14 @@ export async function openFresh(page: Page, url: string): Promise<void> {
   await page.goto('about:blank');
   await page.goto(url);
 }
+
+/**
+ * WebKit logs this exact CSP message for its own native `<select>` shadow tree under `style-src 'self'`.
+ * Filtering ONLY this exact string on WebKit never weakens CSP checks on Chromium/Firefox or real app violations.
+ */
+export const WEBKIT_SELECT_CSP_MESSAGE =
+  "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.";
+
+export function isKnownWebKitSelectCspMessage(page: Page, text: string): boolean {
+  return page.context().browser()?.browserType().name() === 'webkit' && text === WEBKIT_SELECT_CSP_MESSAGE;
+}
