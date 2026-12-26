@@ -95,6 +95,9 @@ export function totalsOf(inv: ExportInvoice, options: ExportOptions = {}): Invoi
     return { description: l.description, quantity, unitMinor, amountMinor: quantity * unitMinor };
   });
   const subtotalMinor = lines.reduce((a, l) => a + l.amountMinor, 0n);
+  if (!Number.isInteger(inv.taxRateBps) || inv.taxRateBps < 0 || inv.taxRateBps > 100_000) {
+    throw new LedgerError('bad-rate');
+  }
   const taxMinor =
     inv.taxMinor === undefined ? computeTax(subtotalMinor, inv.taxRateBps, options.rounding) : parseMinor(inv.taxMinor);
   return {
