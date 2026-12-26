@@ -65,9 +65,18 @@ export function buildDirectPayment(input: DirectPaymentInput): DirectPayment {
   const announcer = addr(input.announcer);
   const router = addr(input.routerAddress);
   const stealth = addr(input.stealthAddress);
-  requireInput(input.amount > 0n, 'amount must be positive');
+  requireInput(
+    typeof input.amount === 'bigint' && input.amount > 0n && input.amount < (1n << 256n),
+    'amount must be positive',
+  );
   parseCompressedPoint(input.ephemeralPublicKey);
   requireInput(input.metadata.length >= 1, 'metadata needs the view tag byte');
+  requireInput(
+    typeof input.asset === 'object' &&
+      input.asset !== null &&
+      (input.asset.kind === 'native' || input.asset.kind === 'erc20'),
+    'unsupported asset kind',
+  );
   const token = input.asset.kind === 'erc20' ? addr(input.asset.token) : undefined;
   const lower = (s: string): string => s.toLowerCase();
   if ([announcer, stealth, token].some((t) => t !== undefined && lower(t) === lower(router))) {

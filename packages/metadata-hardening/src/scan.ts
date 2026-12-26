@@ -13,8 +13,18 @@ export interface LogFilterLike {
   readonly topics?: readonly (string | readonly string[] | null)[];
 }
 
+const MAX_SCAN_REQUESTS = 10_000;
+
 function pad32(addr: string): string {
   return '0x' + addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
+}
+
+function normalizeAddr(addr: string): string {
+  return '0x' + addr.toLowerCase().replace(/^0x/, '');
+}
+
+function normalizeTopicHex(v: string): string {
+  return /^(?:0x)?[0-9a-fA-F]{1,64}$/.test(v) ? pad32(v) : v.toLowerCase();
 }
 
 /**
@@ -36,7 +46,7 @@ export function assertNoUserAddressFilter(
     if (t === undefined || t === null) continue;
     if (strict) throw new MetadataHardeningError('POLICY_REJECTED', 'topic2/topic3 filters are not allowed');
     const vals = typeof t === 'string' ? [t] : t;
-    if (vals.some((v) => mine.has(v.toLowerCase()))) {
+    if (vals.some((v) => typeof v === 'string' && mine.has(normalizeTopicHex(v)))) {
       throw new MetadataHardeningError('POLICY_REJECTED', 'log filter would reveal a user address');
     }
   }
@@ -87,7 +97,10 @@ export function alignedScanRange(opts: AlignedScanOptions, rng?: RandomSource): 
   requireInput(Number.isSafeInteger(grid) && grid >= 1, 'grid out of range');
   requireInput(Number.isSafeInteger(extra) && extra >= 0 && extra <= 100, 'lookback out of range');
   requireInput(Number.isSafeInteger(windowSize) && windowSize >= 1, 'window out of range');
-  requireInput(Number.isSafeInteger(maxRequests) && maxRequests >= 1, 'budget out of range');
+  requireInput(
+    Number.isSafeInteger(maxRequests) && maxRequests >= 1 && maxRequests <= MAX_SCAN_REQUESTS,
+    'budget out of range',
+  );
   requireInput(Number.isSafeInteger(opts.wantedFrom) && opts.wantedFrom >= 0, 'wantedFrom out of range');
   requireInput(Number.isSafeInteger(opts.head) && opts.head >= opts.wantedFrom, 'head must be >= wantedFrom');
   const back = extra === 0 ? 0 : randomInt(extra + 1, rng);
@@ -147,14 +160,14 @@ export function roleForRequest(
 ): RpcRole {
   if (!SCAN_METHODS.has(method)) return 'query';
   if (method !== 'eth_getLogs' || filter === undefined) return 'scan';
-  const mine = new Set(userAddresses.map((a) => a.toLowerCase()));
+  const mine = new Set(userAddresses.map(normalizeAddr));
   const mine32 = new Set(userAddresses.map(pad32));
   const addrs = filter.address === undefined ? [] : typeof filter.address === 'string' ? [filter.address] : filter.address;
-  if (addrs.some((a) => mine.has(a.toLowerCase()))) return 'query';
+  if (addrs.some((a) => typeof a === 'string' && mine.has(normalizeAddr(a)))) return 'query';
   for (const t of filter.topics ?? []) {
-    if (t === null) continue;
+    if (t === undefined || t === null) continue;
     const vals = typeof t === 'string' ? [t] : t;
-    if (vals.some((v) => mine32.has(v.toLowerCase()))) return 'query';
+    if (vals.some((v) => typeof v === 'string' && mine32.has(normalizeTopicHex(v)))) return 'query';
   }
   return 'scan';
 }

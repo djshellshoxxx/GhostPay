@@ -27,8 +27,21 @@ export function parseTagMode(s: string): TagMode {
   return { kind: 'mask', bits: Number(m[1]) };
 }
 
+function assertTagMode(mode: unknown): asserts mode is TagMode {
+  requireInput(typeof mode === 'object' && mode !== null, 'unknown tag mode');
+  const rec = mode as Record<string, unknown>;
+  const kind = rec['kind'];
+  if (kind === 'full' || kind === 'ignore') return;
+  const bits = rec['bits'];
+  requireInput(
+    kind === 'mask' && typeof bits === 'number' && Number.isInteger(bits) && bits >= 1 && bits <= 7,
+    'unknown tag mode',
+  );
+}
+
 /** UI copy for a tag mode. Normative "does NOT" text for MH-TAG-2 (spec). */
 export function describeTagMode(mode: TagMode): string {
+  assertTagMode(mode);
   if (mode.kind === 'full') return 'Full view tag (default). Keeps compatibility with other ERC-5564 wallets.';
   return (
     'Reduced view tag: removes some bits of a shared-secret hash from public data (benefit is marginal). ' +
@@ -56,6 +69,7 @@ function checkByte(b: number): void {
  */
 export function encodeViewTagByte(trueTag: number, mode: TagMode, rng?: RandomSource): number {
   checkByte(trueTag);
+  assertTagMode(mode);
   if (mode.kind === 'full') return trueTag;
   if (mode.kind === 'ignore') return 0;
   const hm = highMask(mode.bits);
@@ -72,6 +86,7 @@ export function encodeViewTagByte(trueTag: number, mode: TagMode, rng?: RandomSo
 export function viewTagAccepts(announced: number, trueTag: number, mode: TagMode): boolean {
   checkByte(announced);
   checkByte(trueTag);
+  assertTagMode(mode);
   if (mode.kind === 'full') return announced === trueTag;
   if (mode.kind === 'ignore') return true;
   const hm = highMask(mode.bits);

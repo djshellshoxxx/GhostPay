@@ -107,7 +107,9 @@ export function validateHardening(s: HardeningSettings): HardeningReport {
   if (on('MH-AMT-1') && on('MH-AMT-2')) errors.push('MH-AMT-1 and MH-AMT-2: pick one.');
   if (on('MH-FEE-1') && on('MH-FEE-2')) errors.push('MH-FEE-1 and MH-FEE-2 are mutually exclusive.');
   if (on('MH-TAG-1') && on('MH-TAG-2')) errors.push('MH-TAG-1 (keep tag) and MH-TAG-2 (drop/mask tag) conflict.');
-  if (on('MH-TAG-2') && s.tagMode === 'full') errors.push('MH-TAG-2 needs tagMode ignore or mask:k.');
+  if (on('MH-TAG-2') && !(s.tagMode === 'ignore' || /^mask:[1-7]$/.test(s.tagMode))) {
+    errors.push('MH-TAG-2 needs tagMode ignore or mask:k.');
+  }
   if (!on('MH-TAG-2') && s.tagMode !== 'full') errors.push('tagMode other than full needs MH-TAG-2.');
   if (on('MH-INV-1') && !on('MH-INV-2')) warnings.push('MH-INV-1 padding is moot without MH-INV-2 encryption.');
   if (on('MH-ANN-3') && !on('MH-FEE-1')) warnings.push('MH-ANN-3 only works with MH-FEE-1: the router forces 57-byte metadata.');

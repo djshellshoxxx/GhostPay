@@ -130,6 +130,10 @@ export function deriveInvoiceKeys(seed: Uint8Array, index: number, options: Deri
   const { chainId } = options;
   if (chainId !== undefined) assertTestnetChain(chainId);
   const signerMode = options.signerMode ?? 'per-invoice';
+  requireInput(
+    signerMode === 'per-invoice' || signerMode === 'per-chain' || signerMode === 'long-lived',
+    'unknown signer mode',
+  );
   if (signerMode === 'per-chain' && chainId === undefined) {
     throw new MetadataHardeningError('INVALID_INPUT', 'per-chain signer needs a chain id');
   }

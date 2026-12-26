@@ -69,6 +69,45 @@ describe('redactUri security hardening', () => {
 
     // Existing redaction guarantees remain intact
     expect(redactUri(`ghostpay:${META_A}#memo=secret`)).toBe(`ghostpay:${META_A}#[redacted]`);
+
+    // Percent-encoded, double-encoded, bracketed, semicolon-separated query secrets and URL userinfo credentials
+    expect(redactUri(`https://pay.test/p?%6b=${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?%256b%253D${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?%73ecret=${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?access%5Ftoken=${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?%67pi=v1.${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?auth[token]=${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://pay.test/p?a=1;k=${shortSecret};b=2`)).toBe('https://pay.test/p?a=1;k=[redacted];b=2');
+    expect(redactUri(`https://pay.test/p?a%3D1%26k%3D${shortSecret}`)).not.toContain(shortSecret);
+    expect(redactUri(`https://alice:${shortSecret}@pay.test/p?amount=1`)).toBe(
+      'https://[redacted]@pay.test/p?amount=1',
+    );
+    expect(redactUri(`https://alice:p@ss${shortSecret}@pay.test/p`)).toBe('https://[redacted]@pay.test/p');
+    expect(redactUri(`https://pay.test/p?next=https://bob:${shortSecret}@other.test/x`)).toBe(
+      'https://pay.test/p?next=https://[redacted]@other.test/x',
+    );
+    // Email address in query stays intact when not in authority
+    expect(redactUri('https://pay.test/p?contact=a@b.test')).toBe('https://pay.test/p?contact=a@b.test');
+  });
+
+  it('keeps semicolons inside a masked value unless a new parameter follows', () => {
+    for (const separator of [';', '%3B', '%253b']) {
+      expect(redactUri(`https://pay.test/?k=part${separator}tail&amount=2`)).toBe(
+        'https://pay.test/?k=[redacted]&amount=2',
+      );
+    }
+    expect(redactUri('https://pay.test/?k=part%3Btail=value&amount=2')).toBe(
+      'https://pay.test/?k=[redacted]&amount=2',
+    );
+    expect(redactUri('https://pay.test/?a=1;k=part;token=tail;b=2')).toBe(
+      'https://pay.test/?a=1;k=[redacted];token=[redacted];b=2',
+    );
+  });
+
+  it('ignores prototype-inherited fields in snapshotFields', () => {
+    const inherited = Object.create({ memo: 'inherited-memo', secret: 'A'.repeat(32) }) as { target: string };
+    inherited.target = META_A;
+    expect(buildPaymentUri(inherited)).toBe(`ghostpay:${META_A}`);
   });
 });
 

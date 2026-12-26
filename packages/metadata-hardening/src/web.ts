@@ -1,5 +1,5 @@
 import { sha256, sha384, sha512 } from '@noble/hashes/sha2.js';
-import { MetadataHardeningError, requireInput } from './guard.js';
+import { isValidHostname, MetadataHardeningError, requireInput } from './guard.js';
 
 /** Result of an anchor audit. */
 export interface UnsafeAnchor {
@@ -7,24 +7,91 @@ export interface UnsafeAnchor {
   readonly reason: 'MISSING_REL' | 'MISSING_NOREFERRER' | 'MISSING_NOOPENER';
 }
 
+function isAsciiSpace(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
+}
+
 /**
  * MH-WEB-1 R3: finds `<a target="_blank">` tags without `rel` containing `noreferrer` and
- * `noopener`. Regex scan over markup text: a lint aid, not an HTML parser.
+ * `noopener`. Linear attribute scan over markup text: a lint aid, not a full HTML parser.
  */
 export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
   const out: UnsafeAnchor[] = [];
-  const tagRe = /<a\b[^>]*>/gi;
-  let m: RegExpExecArray | null;
+  const n = markup.length;
   let i = 0;
-  while ((m = tagRe.exec(markup)) !== null) {
-    const tag = m[0];
-    const idx = i++;
-    if (!/\starget\s*=\s*["']?_blank/i.test(tag)) continue;
-    const rel = /\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
-    const val = (rel?.[1] ?? rel?.[2] ?? rel?.[3])?.toLowerCase();
-    if (val === undefined) out.push({ index: idx, reason: 'MISSING_REL' });
+  let anchorIdx = 0;
+  while (i < n) {
+    const lt = markup.indexOf('<', i);
+    if (lt === -1) break;
+    const next = markup.charAt(lt + 1);
+    const after = markup.charAt(lt + 2);
+    if (
+      (next !== 'a' && next !== 'A') ||
+      (after !== '' && !isAsciiSpace(after) && after !== '/' && after !== '>')
+    ) {
+      i = lt + 1;
+      continue;
+    }
+    if (after === '') break;
+    let p = lt + 2;
+    let target: string | undefined;
+    let rel: string | undefined;
+    let closed = false;
+    while (p < n) {
+      const ch = markup.charAt(p);
+      if (isAsciiSpace(ch) || ch === '/') {
+        p++;
+        continue;
+      }
+      if (ch === '>') {
+        closed = true;
+        p++;
+        break;
+      }
+      const nameStart = p;
+      while (p < n) {
+        const c = markup.charAt(p);
+        if (isAsciiSpace(c) || c === '=' || c === '/' || c === '>') break;
+        p++;
+      }
+      const name = markup.slice(nameStart, p).toLowerCase();
+      while (p < n && isAsciiSpace(markup.charAt(p))) p++;
+      let value: string | undefined;
+      if (p < n && markup.charAt(p) === '=') {
+        p++;
+        while (p < n && isAsciiSpace(markup.charAt(p))) p++;
+        const q = markup.charAt(p);
+        if (q === '"' || q === "'") {
+          p++;
+          const valStart = p;
+          const closeQuote = markup.indexOf(q, p);
+          if (closeQuote === -1) {
+            value = markup.slice(valStart);
+            p = n;
+          } else {
+            value = markup.slice(valStart, closeQuote);
+            p = closeQuote + 1;
+          }
+        } else {
+          const valStart = p;
+          while (p < n) {
+            const c = markup.charAt(p);
+            if (isAsciiSpace(c) || c === '>') break;
+            p++;
+          }
+          value = markup.slice(valStart, p);
+        }
+      }
+      if (name === 'target' && target === undefined && value !== undefined) target = value;
+      else if (name === 'rel' && rel === undefined && value !== undefined) rel = value;
+    }
+    i = p;
+    if (!closed) break;
+    const idx = anchorIdx++;
+    if (target?.toLowerCase() !== '_blank') continue;
+    if (rel === undefined) out.push({ index: idx, reason: 'MISSING_REL' });
     else {
-      const tokens = val.split(/\s+/);
+      const tokens = rel.toLowerCase().trim().split(/\s+/);
       if (!tokens.includes('noreferrer')) out.push({ index: idx, reason: 'MISSING_NOREFERRER' });
       else if (!tokens.includes('noopener')) out.push({ index: idx, reason: 'MISSING_NOOPENER' });
     }
@@ -53,7 +120,15 @@ export function buildConnectSources(origins: readonly string[]): string[] {
     }
     const loop = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
     const ok = u.protocol === 'https:' || u.protocol === 'wss:' || ((u.protocol === 'http:' || u.protocol === 'ws:') && loop);
-    if (!ok || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '' || u.pathname !== '' && u.pathname !== '/' || u.hostname.includes('*')) {
+    if (
+      !ok ||
+      !isValidHostname(u.hostname) ||
+      u.username !== '' ||
+      u.password !== '' ||
+      u.search !== '' ||
+      u.hash !== '' ||
+      (u.pathname !== '' && u.pathname !== '/')
+    ) {
       throw new MetadataHardeningError('INVALID_INPUT', 'origin must be a bare https/wss origin');
     }
     set.add(u.origin);
