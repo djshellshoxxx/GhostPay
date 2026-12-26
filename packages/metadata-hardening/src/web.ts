@@ -101,6 +101,10 @@ export function findUnsafeAnchors(markup: string): UnsafeAnchor[] {
 
 const MAX_ORIGINS = 32;
 
+function isOriginArray(v: unknown): boolean {
+  return Array.isArray(v);
+}
+
 /**
  * MH-WEB-2b: normalises configured RPC/relayer origins to `connect-src` sources.
  *
@@ -109,7 +113,7 @@ const MAX_ORIGINS = 32;
  * after load, so a changed list needs a reload.
  */
 export function buildConnectSources(origins: readonly string[]): string[] {
-  requireInput(Array.isArray(origins), 'origins must be an array');
+  requireInput(isOriginArray(origins), 'origins must be an array');
   requireInput(origins.length <= MAX_ORIGINS, 'too many origins');
   const set = new Set<string>();
   for (const o of origins) {
