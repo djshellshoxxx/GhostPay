@@ -85,7 +85,8 @@ async function outputMatchesInput(target: string, inputs: ReadonlySet<string>, r
 
 /** Stage privately, fsync, then publish atomically. Parent directories must be trusted. */
 async function writeTextFile(path: string, data: string | Uint8Array, overwrite: boolean): Promise<void> {
-  if (typeof data !== 'string' && data.byteLength > MAX_BINARY_BYTES) throw new Error('too large');
+  const byteLength = typeof data === 'string' ? Buffer.byteLength(data, 'utf8') : data.byteLength;
+  if (byteLength > MAX_BINARY_BYTES) throw new Error('too large');
   const target = resolve(path);
   const parent = dirname(target);
   try {

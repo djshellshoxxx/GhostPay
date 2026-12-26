@@ -159,6 +159,12 @@ describe('export', () => {
     expect(io.out.join('')).not.toContain('\x1b');
     expect(io.out.join('')).not.toContain('\u202e');
   });
+  it('refuses oversized raw fields and excessive total line items in export', async () => {
+    const tooLongCustomer = [{ ...row, customer: 'A'.repeat(1025) }];
+    expect(await cli(makeIo({ 'in.json': JSON.stringify(tooLongCustomer) }), 'export', '--in', 'in.json', '--format', 'xero')).toBe(1);
+    const tooManyLines = [{ ...row, lineItems: Array.from({ length: 5001 }, () => ({ description: 'x', quantity: '1', unitMinor: '1' })) }];
+    expect(await cli(makeIo({ 'in.json': JSON.stringify(tooManyLines) }), 'export', '--in', 'in.json', '--format', 'iif')).toBe(1);
+  });
   it('accepts schema invoice wrappers', async () => {
     const mk = makeIo({ 'spec.json': JSON.stringify({ ...SPEC, signer: SIGNER }) });
     await cli(mk, 'invoice', 'create', '--in', 'spec.json');
