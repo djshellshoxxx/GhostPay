@@ -1,3 +1,20 @@
+## Consolidation Batch 9 (2026-12-26, stacked on Batch 8 / #1187)
+
+Worker: Antigravity (`integration/antigravity-batch-9-20261226`). Base: `integration/antigravity-batch-8-20261226` (`1cbcb089`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (2 full PRs + 1 split commit; zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- `#1103` (`f851cfcf5768`): qualification workflow draft/concurrency/path-filter hardening and `scripts/tests/ci-qualification-workflows.test.mjs` (compatible with `#1170` Tor QA patch; zero SHA pin skew).
+- `#1138` Part 1 only (`f22e18e66dca`): `scripts/testnet/deploy.sh` hardening, `scripts/tests/testnet-deploy.test.mjs`, `verification/independent-beta/*` chain-config finality derivation, and operator/API doc reconciliation. Commit `0ebf45e1` (`packages/external-pools/*`) is explicitly NOT included and remains held pending owner confirmation on `SCOPE_RECONCILIATION_20261216.md` wording/scope (`provider-boundary.ts`).
+- `#1169` (`b7a511112c6c`): web UX, error focus, live status region, and E2E experience suite (`CreateInvoice.tsx` auto-merged cleanly with Batch 8).
+Follow-up commit on top:
+- `.github/workflows/tor-browser-compatibility.yml` & `scripts/tests/ci-qualification-workflows.test.mjs`: added `apps/web/src/views/Settings.tsx` to Tor qualification `paths:` filter and corresponding workflow-filter test expectation.
+Known non-blocking review notes (not changed here):
+- `apps/web/src/views/Home.tsx` (`#1169`): `cache: 'no-cache'` overrides `release.ts` `cache: 'no-store'`.
+- `apps/web/src/views/SellerKeys.tsx` (`#1169`): `Decrypting…` renders inside `role="note"`.
+- `apps/web/src/components/ContextHelp.tsx` (`#1169`): `requestAnimationFrame` callback is not cancelled on unmount.
+- `apps/web/playwright.native.config.ts` (`#1169`): re-enables Firefox on Playwright 1.64.1; monitor hosted run stability.
+- `.github/workflows/tor-browser-compatibility.yml` (`#1103`): confirm `qualify` job completes cleanly without `build:libs` on hosted CI.
+Local verification: `node --test scripts/tests/ci-qualification-workflows.test.mjs scripts/tests/testnet-deploy.test.mjs` (22/22 pass), `bash scripts/check-actions-pinned.sh` (134 `uses:` references pinned), `bash scripts/scan-secrets.sh` (OK), `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), and `git diff --check integration/antigravity-batch-8-20261226` PASS. Not run locally (`registry.npmjs.org` unreachable: `EAI_AGAIN`): `verification/independent-beta/harness/selftest.test.mjs` (imports `viem`), Vitest, `tsc`, ESLint, `npm run build`, and Playwright.
+
 ## Consolidation Batch 8 (2026-12-26, stacked on Batch 7 / #1185)
 
 Worker: Antigravity (`integration/antigravity-batch-8-20261226`). Base: `integration/antigravity-batch-7-20261226` (`dcd540f3`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits. All donor branches/PR refs preserved intact; no donor PR closed.

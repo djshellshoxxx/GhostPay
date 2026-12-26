@@ -37,6 +37,7 @@ test('a pull request that is ready starts only the qualifications its files need
     ['apps/web/src/App.tsx', ['beta']],
     ['apps/web/src/lib/invoice.test.ts', []],
     ['apps/web/src/views/CreateInvoice.tsx', ['beta', 'tor']],
+    ['apps/web/src/views/Settings.tsx', ['beta', 'tor']],
     ['apps/web/src/views/SellerKeys.tsx', ['beta', 'mobile']],
     ['apps/web/e2e/devices.spec.ts', ['mobile']],
     ['apps/web/e2e/devnet-journey.spec.ts', ['beta']],

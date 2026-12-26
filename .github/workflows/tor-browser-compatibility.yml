@@ -14,6 +14,7 @@ on:
       - 'apps/web/src/lib/keyVault.ts'
       - 'apps/web/src/AppShell.tsx'
       - 'apps/web/src/views/CreateInvoice.tsx'
+      - 'apps/web/src/views/Settings.tsx'
 
 permissions:
   contents: read
