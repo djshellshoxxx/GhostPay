@@ -1,3 +1,12 @@
+## Consolidation Batch 11 (2026-12-26, stacked on Batch 10 / #1189)
+
+Worker: Antigravity (`integration/antigravity-batch-11-20261226`). Base: `integration/antigravity-batch-10-20261226` (`0a7afa8b`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff`:
+- `#1137` (`597a1cf3`, subsumes `#1131` `47685cfa`): dormant, unimported `apps/web/src/lib/activity/*`, `activityAdapter.ts`, and privacy-masked `ActivityHistory.tsx` (zero `App.tsx`/`AppLean.tsx`/`AppShell.tsx` wiring, zero F04 analytics/KPIs/totals/exports, zero lean bundle impact; `docs/ai/ACTIVE_WORK.md` resolved additively). Future wiring note: parent must toggle `props.locked` `true -> false` to clear `lockedBySignal` on same-account re-unlock.
+Targeted security/hygiene cherry-picks from `#1125` (`59380fab`) without activating non-EVM devnet scanning or changing RPC leakage (`#1124`/`#1125` remain held for owner approval; `#1121` remains standalone option):
+- `packages/solana-stealth/src/announcement.ts`, `scan.ts`, `scan.test.ts`: export `MAX_ANNOUNCEMENT_MEMO_LEN`, bound `memosOf` payload length (`MAX_MEMO_DATA_CHARS`) and decoded instruction count (`MAX_MEMOS_PER_TX = 64`) before `base58.decode` (quadratic DoS guard), and `zeroize(m.tweak)` on skipped duplicate and zero-credit matches (duplicate check kept ahead of `creditsFor`).
+Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs`, `git diff --check integration/antigravity-batch-10-20261226`, and conflict-marker check. Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 10 (2026-12-26, stacked on Batch 9 / #1188)
 
 Worker: Antigravity (`integration/antigravity-batch-10-20261226`). Base: `integration/antigravity-batch-9-20261226` (`d05619fa`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.

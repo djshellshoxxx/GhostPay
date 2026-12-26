@@ -371,6 +371,20 @@ describe('Solana adapter scan over mock RPC', () => {
     const k = encodeAnnouncementMemo(alice.viewPublicKey, 1);
     expect(k.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
   });
+
+  it('caps memo payload length and instruction count in memosOf before base58 decoding', async () => {
+    const { txs } = await fixtureChain();
+    const recs = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n, indexAddress: MEMO_PROGRAM_V1 }));
+    const tx = recs[0]!.tx;
+    const validIx = tx.instructions.find((ix) => {
+      const p = tx.accountKeys[ix.programIdIndex];
+      return p !== undefined && p === MEMO_PROGRAM_V1;
+    }) ?? tx.instructions[0]!;
+    const oversized = { ...validIx, data: '1'.repeat(40_000) };
+    const many = Array.from({ length: 70 }, () => validIx);
+    expect(memosOf({ ...tx, instructions: [oversized, validIx] })).toHaveLength(1);
+    expect(memosOf({ ...tx, instructions: many })).toHaveLength(64);
+  });
 });
 
 describe('Solana adapter surface', () => {
