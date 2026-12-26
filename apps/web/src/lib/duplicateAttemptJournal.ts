@@ -122,10 +122,18 @@ export function browserAttemptLocks(bounded = true): AttemptLockManager {
       // sent yet, but never indefinitely: refuse with the typed journal error instead (JRNL-L1).
       let signal: AbortSignal | undefined;
       if (bounded) { try { signal = AbortSignal.timeout(LOCK_WAIT_MS); } catch { signal = undefined; } }
+      let acquired = false;
       try {
-        return await manager.request(name, signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal }, callback);
+        return await manager.request(
+          name,
+          signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal },
+          () => {
+            acquired = true;
+            return callback();
+          },
+        );
       } catch (e) {
-        if (signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
+        if (!acquired && signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
         throw e;
       }
     },
