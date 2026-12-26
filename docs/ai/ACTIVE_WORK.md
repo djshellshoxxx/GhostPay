@@ -1,3 +1,18 @@
+## Consolidation Batch 10 (2026-12-26, stacked on Batch 9 / #1188)
+
+Worker: Antigravity (`integration/antigravity-batch-10-20261226`). Base: `integration/antigravity-batch-9-20261226` (`d05619fa`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (10 PRs; zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively where needed):
+- Cleanup wave (6 PRs, zero conflicts): `#1161` (`44898d4b77d1`, affected-check scoping + workspace build reuse), `#1163` (`8d2f83e7bda7`, `scripts/agent/find.mjs` task routing), `#1171` (`eec6549c3a84`, scoped markdown link checks + `statCache`), `#1173` (`479f2dcb050b`, `palette-registry.ts` split), `#1174` (`7ca50abf591c`, `ux-notify` record/view split), `#1175` (`86f0c5980db8`, `portable-hosting-kit` `zip-format`/`zip-writer` split).
+- Hardening/ops wave (4 PRs): `#1151` (`358f25bb4569`, `qr-exchange` `height > 65_536` DoS cap, abort check, `DecompressionStream` catch, `floorUrl` authority/scheme checks), `#1149` (`02464a4f19af`, PoC static server path-component containment & symlink escape guard), `#1123` (`e245049770d7`, `portable-hosting-kit` container profile umask-safe modes), `#1130` (`f1877a99fef7`, optional CodeQL check warning in `BRANCH_PROTECTION.md`).
+Follow-up core P2/P3 hardening commit on top (from read-only audit of `batch-8`):
+- `packages/chain-adapters/src/payments.ts` & `payments.c01.test.ts`: wrap `transferMatches` in per-log `try/catch`, parse `logIndex` once, add `receiptBlock.number !== blockNumber` parity check in `verifyPaymentByTxHash`, and add malformed-sibling-log regression test.
+- `apps/web/src/lib/duplicateAttemptJournal.ts` & `duplicateAttemptJournal.c07.test.ts`: isolate `parseDismissed(copies.dismissed)` inside an inner `try/catch` so corrupt `dismissed-payments` rows report `snapshot: 'invalid'` rather than `'unavailable'`, with regression test.
+- `apps/web/src/lib/sweepAttemptStore.ts` & `sweepAttemptStore.discardMemory.test.ts`: normalize and sort `otherHashes` copies in `sameLock` to match `canonicalStored` set semantics, with regression test.
+Known minor pre-existing/non-blocking notes (not changed here):
+- `docs/tools/check-links.mjs` (`#1171`): outgoing link targets do not verify repo-root containment or `realpath(ROOT)` prefix.
+- `tools/portable-hosting-kit/src/core/zip-writer.mjs` (`#1175`): empty `entries` emits a 22-byte EOCD that `readZip` rejects.
+Local verification: `node --test scripts/agent/affected.test.mjs scripts/agent/workspaces.test.mjs scripts/agent/find.test.mjs scripts/tests/check-links.test.mjs docs/audits/poc/static-server.test.mjs tools/portable-hosting-kit/test/core/zip.test.mjs tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs scripts/tests/ci-qualification-workflows.test.mjs scripts/tests/testnet-deploy.test.mjs` (142/142 pass, 0 fail, 0 skipped). Secret scan, `check-tx-review-guard.mjs`, `i18n/check.mjs`, and `git diff --check` run before push; Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 9 (2026-12-26, stacked on Batch 8 / #1187)
 
 Worker: Antigravity (`integration/antigravity-batch-9-20261226`). Base: `integration/antigravity-batch-8-20261226` (`1cbcb089`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
@@ -182,6 +197,22 @@ Acceptance: `deploy.sh` validates bounded `GAS_MULTIPLIER` (`100..1000` -> `--ga
 Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
 Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
 Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
+## QR exchange: harden floorUrl authority checks, PNG height DoS cap, and DecompressionStream fallback (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-qr-exchange-url-and-png-hardening`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/qr-exchange/src/{settings-exchange.ts,pngFrame.ts,readers.ts,input-qa.regressions.test.ts,pngFrame.test.ts}`, this claim.
+Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` (`https:@a/x://y`) authority/userinfo bypasses; `screenshotPngFrame` bounds `height <= 65_536`, checks `signal?.aborted` inside the row loop, and catches `DecompressionStream` errors so `decodeQrImage` falls back cleanly to `createImageBitmap`/canvas instead of throwing `SCAN_FAILED`; regression tests, typecheck, lint, and CI pass.
+## Audit PoC static server: path-component containment, realpath symlink guard, and malformed-URL handling (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-poc-static-server-traversal`. Base: `origin/main` `35071c230`. Donor: conflicting PR #935 (`226`/SonarCloud S2083 & S6549).
+Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this claim.
+Acceptance: `node --test docs/audits/poc/static-server.test.mjs` fails on unfixed `origin/main` (escaping symlinks return 200, malformed URLs/percent-encoding/fs errors crash) and passes 10/10 after fix; zero new deps; zero overlap with open PRs.
+## Hosting kit: container profile readable whatever the umask (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/hosting-kit-container-modes`. Base: `origin/main` `7c72d5dab`.
+Scope: with umask 027 or 077, `profile` and `demo` wrote files in `container/` that the container user (uid 101) cannot read. The generated `container/` folder now always gets modes 0755 and 0644; everything else keeps the operator's umask.
+Owned paths: `tools/portable-hosting-kit/src/cli.mjs` (`generateProfiles` only), `tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs` (one new test), this claim.
+Acceptance: the new test fails on the old code; the output directory itself stays 0700; no key or other private file is ever written to `container/`.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -336,6 +367,12 @@ Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a4
 Owned paths: `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/scanPrivacy.ts` (`privatePathForbidsDirect` only), new `apps/web/src/views/Pay.privacy.test.tsx`, additive `pay.direct.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, `docs/user/privacy-limits.md`, one sentence in `docs/pages/tor-rpc-compatibility.md`, this claim.
 Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check, gas buffer, Prepare, Send, Revoke) sends nothing to the Settings RPC until the payer presses an explicit button under a direct-connection warning. The permission is memory only and ends with another invoice, a changed RPC or scan privacy setting, or a wallet change. The second RPC stays uncontacted. No new dependency or egress. Not covered: the explicit **Check status** button in `WalletAttempts`, which still asks the Settings RPC without this warning.
 
+## Focused Markdown verification (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-doc-links`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: docs/tools/check-links.mjs, scripts/tests/check-links.test.mjs and this entry.
+Acceptance: support focused offline checks, avoid repeated filesystem lookups and preserve full diagnostics by default. No CI, release or evidence edits. Session A owns integration.
+
 ## Wallet attempt journal: dismissed payment cap (2026-12-24)
 
 Worker: Claude Code. Branch `claude/attempt-journal-cap`. Base `origin/main` `a9a42a256`.
@@ -354,11 +391,24 @@ Worker: Claude Code. Branch `claude/scan-light-posted-hashes`. Base: `origin/mai
 Owned paths: `packages/scan-source/src/light.ts`, `packages/scan-source/src/light.evidence.test.ts`.
 Acceptance: a posted record in a block the light client rejects fails with `HEAD_MISMATCH`; package tests, typecheck and lint pass.
 
+## Local change selection and workspace graph (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-checks`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: scripts/agent/{affected,affected.test,workspaces,workspaces.test,package-map}.mjs, .claude/skills/ghostpay-affected-checks/SKILL.md and this entry.
+Also own the build instructions in docs/developer/{README,extending,local-setup,testing,api/README,api/btc-silent-payments}.md.
+Acceptance: Reliable pinned change lists, faster opt-in checks, equivalent dependency ordering and full default coverage. Match setup guidance to the actual build scopes. No CI changes. Session A owns integration.
+
 ## Consolidation Batch 5 & parallel core/UX/workflow hardening (2026-12-22)
 
 Worker: Antigravity coordinator with 5 parallel disjoint teams (`integration/batch-5-20261222`). Base: `origin/main` `61bde7ab235d11cb86a99ff7961f92db56109eca`.
 Owned paths: Team 1 (`packages/cli/src/backup-data{,.test}.ts`, `packages/ux-receipts/src/{verify,verify.rcpt-i1.test}.ts`); Team 2 (`apps/web/src/features/policy/{PolicyReceive,PolicyView}.tsx`, `apps/web/src/components/{WalletAttempts,PrintableBill,StealthExportPayment,ReceiptPanel,NeedsRpcNotice,Common}.tsx`, `apps/web/src/views/{Pay,Scan}.tsx`, related unit tests and `apps/web/e2e/` Scan card prefix regexes); Team 3 (`packages/ops-monitor/**` from PR `#911`, `packages/hygiene/**` from PR `#973`); Team 4 (`.github/workflows/*.yml` and `.github/actions/{setup-node-libs,setup-forge}/action.yml` from PR `#1036` + pin alignment, `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md` and `docs/developer/ci.md` from PR `#1002`, `docs/engineering/{SECURITY_FINDINGS,BUG_HUNT_20261203}.md` from PR `#1068`); Team 5 (read-only triage of `#1066`, `#1065`, `#954`, `#968`, `#970`, `#976`, `#977`); coordinator (`docs/ai/{ACTIVE_WORK,HANDOFF}.md`).
 Acceptance: zero new third-party deps; no edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`); all source branches preserved intact; build, typecheck, lint, stdlib/i18n/pin checks, and targeted Vitest/regression suites green with real outcomes recorded.
+
+## Task lookup and startup reading (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-navigation`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: AGENTS.md (startup only), CLAUDE.md, docs/ai/WORKFLOW.md, scripts/agent/find{,.test}.mjs, .claude/skills/ghostpay-package-map/SKILL.md and this entry.
+Acceptance: One offline lookup per task with checked source, spec and test paths. Preserve scope, handoff evidence and release gates. Session A owns integration.
 
 ## Standard payment link verification and offline recovery proof, 2026-12-20
 
@@ -394,6 +444,12 @@ Acceptance: when the stored envelope cannot be decrypted or fails validation, th
 Worker: Claude Code, lane `bl05`. Branch `nodata/determined-curie-bc4agx-bl05-storage-health`. Base `main` `d428dffc57472149bf64bfced016965a972e3b7a`.
 Owned paths: new `apps/web/src/lib/storageHealth.ts` and `storageHealth.test.ts`; `apps/web/src/components/BackupPanel.tsx` and `BackupPanel.test.tsx`. Additive only, one `backup.storage.*` key namespace: the four locale catalogs `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/src/i18n/securityKeys.ts` and `securityKeys.test.ts`; one short paragraph in `docs/user/session-security.md`. Not touched: `browserChecks.ts`, `idbStore.ts`.
 Acceptance: a helper reports persistent, notPersistent, lowHeadroom or unsupported from `navigator.storage.persisted()` and `estimate()`, never throws and degrades silently (Tor Browser, private windows, hostile or hanging answers). `persist()` runs only from an explicit button in the backup panel, never on load. The panel says the browser may still evict data and that this is not a backup. Local commits only; browser APIs checked against MDN.
+## Command palette cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-palette`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: packages/ux-core/src/palette{,-registry,.test}.ts and this entry.
+Acceptance: Separate command registration from palette interaction, consolidate built-in navigation definitions and simplify ranking without changing ordering, shortcuts, highlights, registration or exported API. Package checks and regression evidence. Session A owns integration.
+
 # BL-04 frozen byte-level vectors for the reconciliation vault envelope (2026-12-16)
 
 Worker: Claude Code lane `bl04`. Branch `nodata/determined-curie-bc4agx-bl04-reconciliation-vault-vectors`; base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
@@ -418,6 +474,12 @@ Known limit, not fixed here: the claim is about those three controls only, never
 
 ---
 
+## Notification responsibilities cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-notify`. Base: `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: packages/ux-notify/src/notification.ts, notification.test.ts and new internal notification-*.ts modules and this entry.
+Acceptance: Separate presentation from queue state, preserve API, snapshot format, redaction and privacy checks. No product activation. Package checks and regression evidence. Session A owns integration.
+
 # BL-08 No-RPC first run: localized manifest refusal reasons and an Open Settings action (2026-12-16)
 
 Worker: Claude Code BL-08 lane. Branch `nodata/determined-curie-bc4agx-bl08-no-rpc-first-run`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
@@ -435,6 +497,12 @@ Worker: Claude Code, lane `bl06`. Branch `nodata/determined-curie-bc4agx-bl06-th
 Owned paths: `THIRD_PARTY.md`, `docs/tools/third-party-table.mjs`, new `scripts/tests/third-party-register.test.mjs`, and this additive claim. `.github/workflows/ci.yml` is not edited: the new test runs through the existing `scripts/tests/*.test.mjs` step.
 Acceptance: `node docs/tools/third-party-table.mjs --check` exits 0; curated note for `@bufbuild/protobuf` 2.17.0 (runtime dependency of `packages/btc-silent-payments`); the install-script facts name every lockfile entry with an install script (`fsevents`, `keccak`, `secp256k1`, all dev only) instead of claiming `fsevents` is the only one; a script test fails on drift and its message says that every dependency-bump PR must run `--write`. No new dependency, no workflow change, no change to any shipped package.
 Known limitation (review repair): the drift test does not run on docs-only pull requests, because `.github/workflows/ci.yml` treats `THIRD_PARTY.md` and `docs/tools/third-party-table.mjs` as docs and skips `ts-test`; it runs on pushes to `main` and on any pull request that changes a non-docs file (every dependency bump). Closing it needs a `ci.yml` filter change, left to the lead. The generator sorts rows by code unit, so `--write` and `--check` no longer depend on the machine locale.
+## Hosting kit ZIP writer cleanup (2026-12-25)
+
+Worker: Codex Session B. Branch `cleanup/efficiency-zip`. Base: `d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc`.
+Owned paths: `tools/portable-hosting-kit/src/core/zip{,-format,-writer}.mjs`, `tools/portable-hosting-kit/test/core/zip.test.mjs` and this entry.
+Acceptance: separate deterministic archive creation from reading, remove repeated header encoding and preserve exact bytes, public exports, limits and validation. Verify with kit checks and baseline comparisons. Session A owns integration.
+
 # BL-07 dependency tooling guards: single resolved viem and an isolated viem Dependabot group (2026-12-16)
 
 Worker: Claude Code subagent (BL-07). Branch `nodata/determined-curie-bc4agx-bl07-dependency-tooling-guards`, base `origin/main` `d428dffc57472149bf64bfced016965a972e3b7a`.
@@ -7772,3 +7840,10 @@ Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base mai
 Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
 Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
 Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.
+---
+
+# Protection script: tolerate missing code-scanning checks (2026-12-25)
+
+Worker: Claude Code thread session (single worker). Branch `chore/protection-script-optional-codeql`, base `main` `51d46e50`.
+Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`; this additive claim.
+Acceptance: the owner script drops an `Analyze (...)` check that has not reported on `main`'s head with a warning and still stops on any other missing check. Docs only; no setting changed.

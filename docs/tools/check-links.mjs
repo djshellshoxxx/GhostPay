@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Validates relative links and #anchors in every *.md file in the repository.
 // External http(s)/mailto/other-scheme links are NOT fetched.
-// Usage: node docs/tools/check-links.mjs   (exit 0 = no broken links, 1 = broken links found)
-import { lstat, readdir, readFile } from 'node:fs/promises';
+// Usage: node docs/tools/check-links.mjs [README.md docs/INDEX.md ...]
+// Paths are relative to the repository root and select outgoing links only.
+// Exit 0 for clean files, 1 for broken links, 2 for invalid inputs.
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +23,28 @@ async function walk(dir, out) {
     }
   }
   return out;
+}
+
+// Remember missing targets too. Each reference still gets its own diagnostic.
+const statCache = new Map();
+async function statOf(file) {
+  if (!statCache.has(file)) statCache.set(file, await lstat(file).catch(() => null));
+  return statCache.get(file);
+}
+
+async function selectFiles(args) {
+  if (!args.length) return walk(ROOT, []);
+  const files = new Set();
+  for (const arg of args) {
+    const file = resolve(ROOT, arg);
+    if (arg.startsWith('-') || !file.endsWith('.md') || !file.startsWith(ROOT + sep) ||
+        await realpath(file).catch(() => null) !== file || !(await statOf(file))?.isFile()) {
+      console.error(`Expected a Markdown file inside the repository: ${arg}`);
+      process.exit(2);
+    }
+    files.add(file);
+  }
+  return [...files];
 }
 
 // GitHub heading slug (github-slugger rules): lowercase, drop punctuation/symbols
@@ -42,8 +66,7 @@ function headingText(raw) {
     .trim();
 }
 
-// Walks lines, skipping fenced code blocks. Yields {line, lineNo, text} with
-// inline code spans blanked (same length, so columns are preserved).
+// Skip fenced blocks and mask inline code before looking for links.
 function* prose(lines) {
   let fence = null;
   for (let i = 0; i < lines.length; i++) {
@@ -87,20 +110,18 @@ async function anchorsOf(file) {
   return set;
 }
 
-function targetsOf(text) {
-  const found = [];
-  for (const m of text.matchAll(LINK_RE)) found.push({ target: m[2], col: m.index + 1 });
+function* targetsOf(text) {
+  for (const m of text.matchAll(LINK_RE)) yield m[2];
   const ref = REF_DEF_RE.exec(text);
-  if (ref) found.push({ target: ref[1], col: 1 });
-  return found;
+  if (ref) yield ref[1];
 }
 
 async function checkFile(file) {
   const problems = [];
   const lines = (await readFile(file, 'utf8')).split(/\r?\n/);
   for (const { lineNo, text } of prose(lines)) {
-    for (const { target: rawTarget } of targetsOf(text)) {
-      let target = rawTarget.replace(/^<|>$/g, '');
+    for (const rawTarget of targetsOf(text)) {
+      const target = rawTarget.replace(/^<|>$/g, '');
       if (!target || target.startsWith('//') || SCHEME_RE.test(target)) continue;
       const hash = target.indexOf('#');
       const pathPart = hash === -1 ? target : target.slice(0, hash);
@@ -118,10 +139,8 @@ async function checkFile(file) {
       let targetFile = file;
       if (decodedPath !== '') {
         const abs = decodedPath.startsWith('/') ? join(ROOT, decodedPath) : resolve(dirname(file), decodedPath);
-        let stat;
-        try {
-          stat = await lstat(abs);
-        } catch {
+        const stat = await statOf(abs);
+        if (!stat) {
           problems.push({ lineNo, target: rawTarget, reason: 'target file does not exist' });
           continue;
         }
@@ -139,7 +158,7 @@ async function checkFile(file) {
   return problems;
 }
 
-const files = (await walk(ROOT, [])).sort();
+const files = (await selectFiles(process.argv.slice(2))).sort();
 let total = 0;
 for (const file of files) {
   const rel = relative(ROOT, file).split(sep).join('/');

@@ -109,4 +109,57 @@ describe('selected PNG screenshot readback', () => {
     }
     await expect(screenshotPngFrame(good, 1, 1, 1, 1, AbortSignal.abort())).resolves.toBeUndefined();
   });
+
+  it('returns undefined on DecompressionStream trailing-junk errors and lets decodeQrImage fall back to native canvas', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(2, 0);
+    header.writeUInt32BE(2, 4);
+    header[8] = 8;
+    header[9] = 2;
+    const validZlib = deflateSync(new Uint8Array(2 * (1 + 2 * 3)));
+    const withTrailingJunk = Buffer.concat([validZlib, Buffer.from([0x00, 0x00, 0x00, 0x00])]);
+    const paddedPng = Uint8Array.from(
+      Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', withTrailingJunk), chunk('IEND', Buffer.alloc(0))]),
+    );
+
+    await expect(screenshotPngFrame(paddedPng, 2, 2, 2, 2)).resolves.toBeUndefined();
+
+    const close = vi.fn();
+    const createImageBitmap = vi.fn(() => Promise.resolve({ width: 2, height: 2, close }));
+    const env = {
+      createImageBitmap,
+      document: {
+        createElement: () => ({
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: () => undefined,
+            getImageData: (_x: number, _y: number, w: number, h: number) => ({
+              data: new Uint8ClampedArray(w * h * 4),
+              width: w,
+              height: h,
+            }),
+          }),
+        }),
+      },
+    };
+    const decoder = { decode: vi.fn(() => 'ghostpay:canvas-fallback-ok') };
+    await expect(decodeQrImage(new Blob([paddedPng], { type: 'image/png' }), { env, decoder })).resolves.toBe('ghostpay:canvas-fallback-ok');
+    expect(createImageBitmap).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses extreme PNG height (> 65_536) before decompressing to prevent tall-image main-thread DoS', async () => {
+    const tallHeight = 65_537;
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(1, 0);
+    header.writeUInt32BE(tallHeight, 4);
+    header[8] = 8;
+    header[9] = 6;
+    const compressed = deflateSync(new Uint8Array(tallHeight * 5));
+    const tallPng = Uint8Array.from(
+      Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', compressed), chunk('IEND', Buffer.alloc(0))]),
+    );
+    await expect(screenshotPngFrame(tallPng, 1, tallHeight, 1, 64)).resolves.toBeUndefined();
+  });
 });

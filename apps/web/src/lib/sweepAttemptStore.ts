@@ -151,7 +151,7 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
   return a.status === b.status
     && a.nonce === b.nonce
     && a.expectedHash?.toLowerCase() === b.expectedHash?.toLowerCase()
-    && (a.otherHashes ?? []).join().toLowerCase() === (b.otherHashes ?? []).join().toLowerCase()
+    && [...(a.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join() === [...(b.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join()
     && a.order?.relayer.toLowerCase() === b.order?.relayer.toLowerCase()
     && a.order?.nonce === b.order?.nonce
     && a.order?.deadline === b.order?.deadline;

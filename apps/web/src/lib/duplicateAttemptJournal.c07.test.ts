@@ -490,6 +490,11 @@ describe('C07 payment recovery after acknowledgement', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined as unknown as string);
     expect(await diagnoseAttemptJournal()).toMatchObject({ mirror: 'invalid', legacy: 'invalid', complete: false });
   });
+
+  it('reports corrupt dismissed-payments row as invalid rather than unavailable', async () => {
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]', dismissed: '{not json' }));
+    expect(await diagnoseAttemptJournal()).toMatchObject({ snapshot: 'invalid', complete: false });
+  });
 });
 
 describe('portable C07 payment evidence', () => {

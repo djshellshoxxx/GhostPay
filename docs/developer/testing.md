@@ -34,12 +34,16 @@ Naming and conventions you will meet:
 
 ## 2. Running tests
 
-```bash
-npm run build:libs                       # first, always
-npm test                                 # all workspaces, with coverage thresholds
-npm test -w @ghostpay/core-crypto        # one workspace
-cd packages/core-crypto && npx vitest run src/vectors.test.ts    # one file
-```
+After `npm ci --ignore-scripts`, choose a scope from the root.
+
+| Scope | Command |
+|---|---|
+| One file | `cd packages/core-crypto && npx --no -- vitest run src/vectors.test.ts` |
+| One workspace | `npm test -w @ghostpay/core-crypto` |
+| All workspaces with coverage thresholds | `npm run build:libs && npm test` |
+
+For a workspace with internal dependencies, use the [focused preparation command](local-setup.md#2-install-and-build-typescript)
+when those builds are missing or stale. The focused commands cover only the selected tests.
 
 Coverage thresholds (`vitest.config.ts`): statements/lines/functions 95, branches 90 for core-crypto, invoice-schema,
 chain-adapters, policy-scheme (ABI files excluded), btc-silent-payments (`adapter-types.ts` excluded) and the relayer
