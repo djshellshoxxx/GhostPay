@@ -538,7 +538,7 @@ export function Scan(): ReactNode {
           }
           cursor = { nextBlock: BigInt(start.trim()) };
         }
-        const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal);
+        const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal, plan.torResilient);
         const clients = await awaitCurrent(() => openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal }));
         assertScopeCurrent();
         if (clients === undefined) {
