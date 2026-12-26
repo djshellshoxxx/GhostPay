@@ -36,7 +36,7 @@ export function parseMinor(s: unknown): bigint {
 
 /** Number of minor-unit decimals for a currency: the GhostPay app's (0 for ZERO_DECIMAL_CURRENCIES, else 2). */
 export function currencyExponent(currency: string, overrides?: Readonly<Record<string, number>>): number {
-  const o = overrides?.[currency];
+  const o = overrides !== undefined && Object.hasOwn(overrides, currency) ? overrides[currency] : undefined;
   if (o !== undefined) {
     if (!Number.isInteger(o) || o < 0 || o > 18) throw new LedgerError('bad-exponent');
     return o;
