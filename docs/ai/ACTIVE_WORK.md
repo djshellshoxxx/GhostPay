@@ -1,3 +1,9 @@
+## Verify-release-core SBOM SHA-512, PGP subkey revocation, and policyStatus precedence (2026-12-26)
+
+Worker: Antigravity (Lane F). Branch: `fix/verify-release-core-pgp-sbom-policy-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/release/verify-release-core.mjs`, `scripts/tests/verify-release-core-hardening.test.mjs`, this claim.
+Acceptance: (1) SBOM SHA-512 digest check enforces exact 128 hex characters; (2) PGP `VALIDSIG` extracts signing subkey fingerprint (field 1) alongside primary fingerprint (field 10) and checks both against `policy.revokedSigners`; (3) `policyStatus` preserves higher-severity verdicts (`revoked`, `downgrade-rejected`, `failed`) over `stale-warning`. Verified locally on Node 22.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
