@@ -1,3 +1,26 @@
+## Consolidation Batch 7 (2026-12-26)
+
+Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (16/16 PRs, zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- 2026-12-26 hardening wave (8 PRs): `#1184` (`c42e152df69b`), `#1183` (`9b5247f7abae`), `#1182` (`01c226d503c8`), `#1181` (`aa82fce66b93` — prior `ts-test (rest-2)` failure was `packages/invoice-schema/src/passphrase.test.ts:330` 60 s timeout, fixed here by `#1146`), `#1180` (`9f11ec2b1044` — prior `ts-test (web)` failure was `apps/web/src/views/Scan.privacy.test.tsx:221`, fixed here in `f35522d7`), `#1179` (`3d6d9686d4aa`), `#1178` (`7233dda39758`), `#1177` (`2198ce3ba013` — prior `ts-test (web)` was 30 m runner timeout, zero web files touched).
+- Ready/donor wave (8 PRs): `#1176` (`7fea70d51fbe`), `#1170` (`1367d203f836`), `#1160` (`d1e8a18ce2f0`), `#1146` (`b85bcb082a46`), `#1145` (`b0fd1d17c75e`), `#1144` (`96e1c29a38ab`), `#1141` (`746ab4934dff`), `#1142` (`24969d1bab3c` — disjoint hunks with `#1178` in `packages/merchant-ledger/src/export.ts`).
+Follow-up commit `f35522d7`:
+- `apps/web/src/views/Scan.privacy.test.tsx`: added matching `Transfer` log, `eth_getTransactionReceipt`, and `payERC20` `eth_getTransactionByHash` responses in the `privacySetTransfers` test so `#1180`'s verified-allowlisted-router requirement is exercised end to end (`keep` queries token logs, `revoke` sends 0).
+- `packages/ux-links/src/uri.ts` & `hardening.regressions.test.ts`: run `redactAuthorityUserinfo` before fragment stripping (prevents `%23` password prefix leak), preserve `;`/`&` inside top-level authority while keeping query-embedded URLs bounded, match encoded `%3A%2F%2F`/`%253A%252F%252F` and `%40`/`%2540`, match bracketed `k[...]`/`gpi[...]`, and loop `decodeKeyName` up to 8 passes.
+- `packages/metadata-hardening/src/web.ts` & `security.regressions.test.ts`: require `Array.isArray(origins)` in `buildConnectSources`.
+- `apps/web/src/lib/paymentKeyExport.ts`: call `still()` in `catch` inside `exportMasterBackup`, matching `#1182`'s `exportOnePayment` and `exportPaymentArchive`.
+Explicitly held / deferred from Batch 7:
+- `#1172` (`aeebb7315b0e`): held pending fixes for review findings (unlocked `createStorageAtomicRestoreAdapter` reads, optional `lockManager`, unconditional dirty-staging wipe in `staged-restore.ts:506-520`, deterministic `stagingId`, merge guard missing `signerPublicKeyFingerprint`/artifact/completeness preservation and swallowing future-version nested artifacts, incomplete `verifyOptions` snapshotting, read/version misclassification as `corrupt-snapshot`, and disabled mainnets in `DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS`). Addressed on follow-up branch `fix/hardening-1172-staged-restore`.
+- `#1169` (`b7a511112c6c`): clean merge-tree with `#1170`, held due to 30 m `ts-test (web)` runner timeout.
+- `#1134`/`#1135`/`#1138`/`#1139`/`#1103`: queued after Batch 7 (`#1138` requires scope split check for `external-pools`).
+Local verification (Node `v22.23.5`, Python `3.12.16`; `registry.npmjs.org` unreachable `EAI_AGAIN` so Vitest/tsc/eslint/build/Playwright run on hosted CI):
+- `node --test` (16 release + pages suites incl. `#1183`, `#1181`, `#1177` hardening suites): **283/283 passed** (0 failed, 0 skipped).
+- `node --test scripts/tests/tor-*.test.mjs scripts/agent/*.test.mjs`: **12/12 passed**.
+- `python3 scripts/tests/audit-cli.test.py`: **13/13 OK**; `python3 scripts/tests/audit-permissions.test.py`: **16/16 OK**.
+- `node --experimental-strip-types` runtime check on `redactUri`: **15/15 assertions passed**.
+- `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), `git diff --check origin/main`: **PASS**.
+- Not run locally: Vitest, `tsc`, ESLint, `npm run build`, Foundry (`forge`/`anvil` absent), Playwright E2E, `smoke-walk.test.mjs` (needs `@ghostpay/invoice-schema`). Hosted GitHub Actions CI on this PR is the gate.
+
 ## Tor Browser mode Settings RPC timeouts (2026-12-26)
 
 Worker: Antigravity (Lane H). Branch: `fix/tor-browser-settings-rpc-timeouts-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
