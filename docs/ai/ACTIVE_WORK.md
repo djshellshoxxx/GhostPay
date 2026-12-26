@@ -63,6 +63,12 @@ Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 
 Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `packages/address-safety/README.md`, `docs/remote/specs/address-safety.md`, the test "validates the destination" in `apps/web/src/lib/sweep.test.ts` (released by C4 on 2026-12-25), this claim.
 Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code.
 
+## Invoice schema passphrase tests: 120s timeout on multi-scrypt cases (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-passphrase-timeout`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/invoice-schema/src/passphrase.test.ts`, this claim.
+Acceptance: raise Vitest timeout from default 60s to 120s on the three sequential multi-scrypt tests (`tampering any authenticated field`, `authentic but malformed plaintext`, `random ciphertext bytes`) so busy CI runners under V8 coverage do not flake; zero assertions weakened, zero production code or dependency changes.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
