@@ -1,3 +1,9 @@
+## Pages verifier CSP/HTML/report hardening (2026-12-26)
+
+Worker: Antigravity (Lane G). Branch: `fix/pages-site-csp-and-report-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/pages/verify-pages-site.mjs`, `scripts/pages/verify-pages-site-hardening.test.mjs`, this claim.
+Acceptance: (1) reset `prev` after closing quote in `scanHtml()`; (2) inspect all CSP meta tags regardless of quote/attribute order with exact directive checks and `script-src-elem` parity; (3) reject `<script data-src>`, entity/whitespace-obfuscated schemes, `xlink:href`, `srcset`, `poster`, `formaction`, `action`, `data`, and `http-equiv=refresh`; (4) fail closed in `checkLeanReport` on missing worker chunks, empty module lists, and missing/malformed `renderedLength`. Verified locally on Node 22.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
