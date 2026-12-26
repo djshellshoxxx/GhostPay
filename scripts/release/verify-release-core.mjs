@@ -871,7 +871,7 @@ export function validateSbom(bytes, {
             continue;
           }
           if (sha512s.length > 0) {
-            if (sha512s.some((h) => h.content.length === 0 || h.content.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(h.content))) {
+            if (sha512s.some((h) => !/^[0-9a-fA-F]{128}$/.test(h.content))) {
               errors.push(`SBOM component ${c.name}@${c.version} has malformed SHA-512 hex digest`);
               continue;
             }
@@ -1865,12 +1865,13 @@ export function verifyDetachedSignature({
     if (!/^\[GNUPG:\]\s*GOODSIG\b/m.test(statusOut)) {
       return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'no GOODSIG status from gpg' };
     }
-    const validMatch = /^\[GNUPG:\]\s*VALIDSIG\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+([0-9A-F]+)/m.exec(statusOut);
-    const primary = validMatch ? validMatch[1] : null;
+    const validMatch = /^\[GNUPG:\]\s*VALIDSIG\s+([0-9A-F]+)\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+([0-9A-F]+)/m.exec(statusOut);
+    const signingFingerprint = validMatch ? validMatch[1] : null;
+    const primary = validMatch ? validMatch[2] : null;
     if (!primary || !pinned.includes(primary)) {
-      return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'PGP signature primary key is not in pinned keyring' };
+      return { ok: false, format: 'pgp', principal: null, fingerprint: null, signingFingerprint: null, error: 'PGP signature primary key is not in pinned keyring' };
     }
-    return { ok: true, format: 'pgp', principal: `PGP ${primary}`, fingerprint: primary, error: null };
+    return { ok: true, format: 'pgp', principal: `PGP ${primary}`, fingerprint: primary, signingFingerprint, error: null };
   } catch (e) {
     return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: `PGP verification error: ${e.message}` };
   } finally {
@@ -2000,15 +2001,20 @@ export function verifySignedPolicy({
     if (signerPrincipal || signerFingerprint) {
       candidateSigners.push({ principal: signerPrincipal, fingerprint: signerFingerprint });
     }
-    candidateSigners.push({ principal: sigRes.principal, fingerprint: sigRes.fingerprint });
+    candidateSigners.push({
+      principal: sigRes.principal,
+      fingerprint: sigRes.fingerprint,
+      ...(sigRes.signingFingerprint ? { signingFingerprint: sigRes.signingFingerprint } : {}),
+    });
+    const matchesFingerprint = (revEntry, candidate) => {
+      if (!candidate) return false;
+      if (revEntry === candidate) return true;
+      return /^[0-9a-f]{16,}$/i.test(revEntry) && revEntry.toUpperCase() === candidate.toUpperCase();
+    };
     const signerMatches = (revEntry, signer) => {
       if (!signer || typeof revEntry !== 'string' || revEntry === '') return false;
       if (signer.principal && revEntry === signer.principal) return true;
-      if (signer.fingerprint) {
-        if (revEntry === signer.fingerprint) return true;
-        if (/^[0-9a-f]{16,}$/i.test(revEntry) && revEntry.toUpperCase() === signer.fingerprint.toUpperCase()) return true;
-      }
-      return false;
+      return matchesFingerprint(revEntry, signer.fingerprint) || matchesFingerprint(revEntry, signer.signingFingerprint);
     };
     for (const s of policy.revokedSigners) {
       if (candidateSigners.some((signer) => signerMatches(s, signer))) {
@@ -2308,7 +2314,12 @@ export function verifyRelease(options) {
     });
     if (sigRes.ok) {
       artifactAuthChecksSucceeded++;
-      const s = { format: sigRes.format, principal: sigRes.principal, fingerprint: sigRes.fingerprint };
+      const s = {
+        format: sigRes.format,
+        principal: sigRes.principal,
+        fingerprint: sigRes.fingerprint,
+        ...(sigRes.signingFingerprint ? { signingFingerprint: sigRes.signingFingerprint } : {}),
+      };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
       ok(`detached signature on ${sumsName} verified for ${sigRes.principal}`);
@@ -2331,7 +2342,12 @@ export function verifyRelease(options) {
     });
     if (mSigRes.ok) {
       artifactAuthChecksSucceeded++;
-      const s = { format: mSigRes.format, principal: mSigRes.principal, fingerprint: mSigRes.fingerprint };
+      const s = {
+        format: mSigRes.format,
+        principal: mSigRes.principal,
+        fingerprint: mSigRes.fingerprint,
+        ...(mSigRes.signingFingerprint ? { signingFingerprint: mSigRes.signingFingerprint } : {}),
+      };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
       ok(`detached signature on ${manifestName} verified for ${mSigRes.principal}`);
@@ -2353,8 +2369,13 @@ export function verifyRelease(options) {
       const r = verifyTagRunner({ repoDir, tagName: effectiveTag, expectedCommit, allowedSignersPath, pgpKeysPath, revocationFilePath, ancestorOf });
       if (r.ok) {
         tagVerified = true;
-        if (r.principal || r.fingerprint) {
-          const s = { format: r.format ?? 'git-tag', principal: r.principal ?? null, fingerprint: r.fingerprint ?? null };
+        if (r.principal || r.fingerprint || r.signingFingerprint) {
+          const s = {
+            format: r.format ?? 'git-tag',
+            principal: r.principal ?? null,
+            fingerprint: r.fingerprint ?? null,
+            ...(r.signingFingerprint ? { signingFingerprint: r.signingFingerprint } : {}),
+          };
           if (!signerInfo) signerInfo = s;
           verifiedSigners.push(s);
         }
@@ -2422,7 +2443,8 @@ export function verifyRelease(options) {
       authRevoked = true;
       if (verifyTag) tagRevoked = true;
     }
-    if (polRes.status !== 'ok' || policyStatus === 'not-checked') {
+    const POLICY_SEVERITY = { 'not-checked': 0, ok: 1, 'stale-warning': 2, failed: 3, 'downgrade-rejected': 4, revoked: 5 };
+    if ((POLICY_SEVERITY[polRes.status] ?? 3) > (POLICY_SEVERITY[policyStatus] ?? 0)) {
       policyStatus = polRes.status;
     }
     if (failOnStale && polRes.warnings.length > 0) {
