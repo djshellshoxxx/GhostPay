@@ -874,11 +874,22 @@ function guardTransport(inner: RpcTransport, assertCurrent: () => void): RpcTran
 
 /** Opens a per-scan Settings client. Recheck consent on the handshake, reconnects and transport retries. */
 export function openSettingsScanRpc(
-  chain: ChainConfig, url: string | undefined, createRpc: typeof createClient, assertCurrent: () => void, openSignal: AbortSignal,
+  chain: ChainConfig,
+  url: string | undefined,
+  createRpc: typeof createClient,
+  assertCurrent: () => void,
+  openSignal: AbortSignal,
+  torResilient?: boolean,
 ): Promise<RpcClient | undefined> {
   return checkedCall(assertCurrent, () => url === undefined
     ? Promise.resolve(undefined)
-    : createRpc(chain, url, { transport: guardTransport(settingsTransport, assertCurrent), openSignal }));
+    : createRpc(chain, url, {
+        transport: guardTransport(settingsTransport, assertCurrent),
+        openSignal,
+        ...(torResilient === true
+          ? { timeoutMs: TOR_RPC_TIMEOUT_MS, retries: TOR_RPC_RETRIES, baseDelayMs: TOR_RPC_BASE_DELAY_MS }
+          : {}),
+      }));
 }
 
 export interface ScanClients {

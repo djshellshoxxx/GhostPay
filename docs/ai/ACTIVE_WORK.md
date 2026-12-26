@@ -1,3 +1,9 @@
+## Tor Browser mode Settings RPC timeouts (2026-12-26)
+
+Worker: Antigravity (Lane H). Branch: `fix/tor-browser-settings-rpc-timeouts-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/lib/services.ts`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/views/Scan.tsx` (`openSettingsRpc` call site), `apps/web/src/lib/scanPrivacy.torResilient.test.ts`, this claim.
+Acceptance: when `plan.torResilient === true` (e.g. `tor-browser` mode on a clearnet origin using Settings RPCs), both primary and secondary Settings RPCs receive `TOR_RPC_TIMEOUT_MS`, `TOR_RPC_RETRIES`, and `TOR_RPC_BASE_DELAY_MS` instead of silently falling back to non-Tor defaults. Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable locally).
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
