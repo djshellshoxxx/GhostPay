@@ -1,3 +1,20 @@
+## Consolidation Batch 8 (2026-12-26, stacked on Batch 7 / #1185)
+
+Worker: Antigravity (`integration/antigravity-batch-8-20261226`). Base: `integration/antigravity-batch-7-20261226` (`dcd540f3`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits. All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (4/4 PRs, zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- `#1135` (`1393cfb0c8b2`): `WalletDisclosure` P1 focus, `WalletAttempts` HD-6 reorg + `onResolved`, `error.invoice.field` allowlist, `pay.ts` `quoteMaxAgeSeconds` & `sweepGasBounds`.
+- `#1162` (`914b9efedaf8`): offline payment journal reader paste fallback when file reads fail.
+- `#1134` (`ff8813c24412`): `assertServesChain` (`eth_chainId` per page/reorg) in `scanClient.ts` + secondary lag decoupling in `apps/relayer/src/sourceChecks.ts` (clean interaction with `#1180`).
+- `#1139` (`bafb608b1e81`): `sameRpcUrl` guard in `settings.ts`, lazy `viem/ens`, `FallbackSpan`, WebKit E2E unblocking.
+Follow-up commit on top:
+- `apps/web/src/lib/scanClient.ts`: pass `p.chain.chainId` (instead of `client.chainId`) into `canonicalHashAt`, execute `assertServesChain` in parallel with `getBlock` (`Promise.all`), normalize non-`CHAIN_MISMATCH` errors to `ABORTED` when `signal.aborted`, and check primary + secondary `eth_chainId` in parallel inside `confirmRollback`.
+- `apps/web/src/lib/errors.ts`: guard `typeof error.path === 'string'` before `SAFE_INVOICE_FIELD_RE.test`.
+Known minor follow-ups noted from read-only review (not changed here):
+- `apps/web/e2e/helpers.ts`: `WEBKIT_SELECT_CSP_MESSAGE` suppresses any inline `style-src` refusal on WebKit (Chromium/Firefox unaffected); tighten to correlate with `<select>` interaction if feasible.
+- `apps/relayer/src/sourceChecks.ts`: `DEFAULT_MAX_LAG_MS = 180_000` tightens Ethereum L1 lag from 64 blocks to 15 blocks (fail-closed `503`); verify operationally.
+- `apps/web/src/test/mockRpc.ts`: default `eth_chainId` fallback may mask tests intentionally returning `undefined` or throwing `unexpected` for `eth_chainId`.
+Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), and `git diff --check integration/antigravity-batch-7-20261226` PASS. Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 7 (2026-12-26)
 
 Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.

@@ -89,7 +89,7 @@ export function captureUserMessage(error: unknown): DisplayMessage {
   if (error instanceof UserFacingError) return error.translation ?? error.message;
   if (error instanceof InvoiceError) {
     const key = INVOICE_TEXT[error.code] ?? 'error.invoice.rejected';
-    if (error.path !== undefined && SAFE_INVOICE_FIELD_RE.test(error.path)) {
+    if (typeof error.path === 'string' && SAFE_INVOICE_FIELD_RE.test(error.path)) {
       return { key: 'error.invoice.field', values: { message: { key }, field: error.path } };
     }
     return { key };

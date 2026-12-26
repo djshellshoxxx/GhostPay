@@ -568,7 +568,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // not passed back to onCheckpoint / unreplayedBlocks ahead of a rolled-back cursor.
         for (const block of unreplayed) if (block >= res.reorg.rolledBackTo) unreplayed.delete(block);
         try {
-          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.signal));
+          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.chain.chainId, p.signal));
         } catch (cause) {
           if (isAbortedError(cause)) throw ABORTED;
           if (!p.signal.aborted) await p.onUnresolvedEvidence?.(res.reorg.rolledBackTo);
@@ -814,7 +814,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       const resumed = p.cursor.last !== undefined;
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
-        canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.signal),
+        canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.chain.chainId, p.signal),
         retryFrom: (height) => {
           const retry = height > pageHead ? pageHead + 1n : height;
           // A resumed scan may need to revisit a linked observation quarantined during an earlier interruption.
@@ -920,16 +920,31 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
  * confirmed rollback it tells orphaned saved observations from unchanged ones; a missing block or any disagreement
  * throws, so nothing is invalidated and the next scan retries.
  */
-async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefined, height: bigint, signal?: AbortSignal): Promise<Hex> {
+async function canonicalHashAt(
+  client: RpcClient,
+  secondary: RpcClient | undefined,
+  height: bigint,
+  expectedChainId: number,
+  signal?: AbortSignal,
+): Promise<Hex> {
   const aborted = (): boolean => signal?.aborted === true;
-  const [primary, independent] = await Promise.all([client.getBlock(height), secondary?.getBlock(height)]);
-  if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
-  await assertServesChain(client, client.chainId);
-  if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
-  if (secondary !== undefined) {
-    await assertServesChain(secondary, client.chainId);
-    if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
+  let primary: Awaited<ReturnType<RpcClient['getBlock']>>;
+  let independent: Awaited<ReturnType<RpcClient['getBlock']>> | undefined;
+  try {
+    const chainChecks: Promise<void>[] = [assertServesChain(client, expectedChainId)];
+    if (secondary !== undefined) chainChecks.push(assertServesChain(secondary, expectedChainId));
+    [primary, independent] = await Promise.all([
+      client.getBlock(height),
+      secondary?.getBlock(height),
+      Promise.all(chainChecks),
+    ]);
+  } catch (cause) {
+    if (aborted() && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) {
+      throw new ChainAdapterError('ABORTED', 'request aborted');
+    }
+    throw cause;
   }
+  if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
   const hash = primary?.hash.toLowerCase();
   if (hash === undefined || (secondary !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
     throw new ChainAdapterError('RPC_FAILURE', 'canonical block hash unavailable');
@@ -965,7 +980,10 @@ async function confirmRollback(p: ScanParams, client: RpcClient, secondary: RpcC
         observed.set(number, hash);
       }
     }
-    await assertServesChain(secondary, p.chain.chainId);
+    await Promise.all([
+      assertServesChain(client, p.chain.chainId),
+      assertServesChain(secondary, p.chain.chainId),
+    ]);
     if (p.signal.aborted) return [];
     return [];
   } catch (cause) {
