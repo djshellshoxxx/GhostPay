@@ -1,3 +1,20 @@
+## Consolidation Batch 8 (2026-12-26, stacked on Batch 7 / #1185)
+
+Worker: Antigravity (`integration/antigravity-batch-8-20261226`). Base: `integration/antigravity-batch-7-20261226` (`dcd540f3`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits. All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (4/4 PRs, zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- `#1135` (`1393cfb0c8b2`): `WalletDisclosure` P1 focus, `WalletAttempts` HD-6 reorg + `onResolved`, `error.invoice.field` allowlist, `pay.ts` `quoteMaxAgeSeconds` & `sweepGasBounds`.
+- `#1162` (`914b9efedaf8`): offline payment journal reader paste fallback when file reads fail.
+- `#1134` (`ff8813c24412`): `assertServesChain` (`eth_chainId` per page/reorg) in `scanClient.ts` + secondary lag decoupling in `apps/relayer/src/sourceChecks.ts` (clean interaction with `#1180`).
+- `#1139` (`bafb608b1e81`): `sameRpcUrl` guard in `settings.ts`, lazy `viem/ens`, `FallbackSpan`, WebKit E2E unblocking.
+Follow-up commit on top:
+- `apps/web/src/lib/scanClient.ts`: pass `p.chain.chainId` (instead of `client.chainId`) into `canonicalHashAt`, execute `assertServesChain` in parallel with `getBlock` (`Promise.all`), normalize non-`CHAIN_MISMATCH` errors to `ABORTED` when `signal.aborted`, and check primary + secondary `eth_chainId` in parallel inside `confirmRollback`.
+- `apps/web/src/lib/errors.ts`: guard `typeof error.path === 'string'` before `SAFE_INVOICE_FIELD_RE.test`.
+Known minor follow-ups noted from read-only review (not changed here):
+- `apps/web/e2e/helpers.ts`: `WEBKIT_SELECT_CSP_MESSAGE` suppresses any inline `style-src` refusal on WebKit (Chromium/Firefox unaffected); tighten to correlate with `<select>` interaction if feasible.
+- `apps/relayer/src/sourceChecks.ts`: `DEFAULT_MAX_LAG_MS = 180_000` tightens Ethereum L1 lag from 64 blocks to 15 blocks (fail-closed `503`); verify operationally.
+- `apps/web/src/test/mockRpc.ts`: default `eth_chainId` fallback may mask tests intentionally returning `undefined` or throwing `unexpected` for `eth_chainId`.
+Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), and `git diff --check integration/antigravity-batch-7-20261226` PASS. Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 7 (2026-12-26)
 
 Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
@@ -115,6 +132,24 @@ Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVA
 Worker: Antigravity. Branch `fix/antigravity-export-bounds-and-sponsor-abi`. Base: `origin/main` `35071c23`.
 Owned paths: `packages/merchant-ledger/src/{export,ledger.test}.ts`, `packages/cli/src/{commands/export,node-io,cli2.test}.ts`, `packages/payer-sponsor/src/sponsor/{service,service.test}.ts`, this claim. (Unclaimed zero-overlap slice from PR `#1100`.)
 Acceptance: accounting exports bound total line items (5,000), field lengths, and output size (16 MiB) with hoisted formatting; `writeTextFile` enforces `MAX_BINARY_BYTES` on UTF-8 strings; `payer-sponsor` rejects dirty high bytes and non-hex 32-byte ABI words.
+
+## Payment UX, wallet focus, reorg truthfulness, invoice field precision and gas/quote bounds (2026-12-25)
+
+Worker: Antigravity Team 2 (Payment State Machine, Wallet Focus & Error Precision Specialist; Missions B + H + E). Branch `feat/antigravity-payment-ux-and-reorg-integrity`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/components/WalletDisclosure.tsx`, `apps/web/src/components/WalletAttempts.tsx`, `apps/web/src/lib/errors.ts`, `apps/web/src/lib/pay.ts`, new `apps/web/src/components/WalletDisclosure.focus.test.tsx`, new `apps/web/src/components/WalletAttempts.reorg.test.tsx`, new `apps/web/src/lib/errors.invoiceField.test.ts`, new `apps/web/src/lib/pay.gasBounds.test.ts`, this claim.
+Acceptance: (1) P1 `WalletDisclosure.tsx` focuses `main h2` -> `main h1` -> `h2` -> `h1` with guarded `scrollIntoView({ block: 'nearest' })` while preserving opener restoration and `#355`/`#286` masked privacy-control focus; (2) HD-6 `WalletAttempts.tsx` propagates completed resolutions via optional `onResolved`, truthfully clears/updates included status on reorg/replacement/nonce-consumed/RPC failure without auto-resubmitting, and drops stale outcomes on identity/chain/account/replacement changes; (3) C2 `errors.ts` renders allowlisted structural invoice field paths (`memo`, `lineItems`, `lineItems[0..49]` and their subfields) with `error.invoice.field` while rejecting untrusted/hostile paths (`#286` item 5); (4) C3-PAY `pay.ts` clamps Chainlink `maxAgeSeconds` by `feed.heartbeatSec` when set and models direct vs relayed sweep gas bounds without breaking existing caps or tests.
+
+## Scan chain-identity verification, secondary-RPC lag decoupling & cancellation safety (2026-12-25)
+
+Worker: Antigravity Team 1 (Discovery & Cross-Provider Integrity Specialist — Missions C + G). Branch `feat/antigravity-scan-chain-and-lag-integrity`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/test/mockRpc.ts`, new `apps/web/src/lib/scanClient.criticalPath.test.ts`, `apps/relayer/src/sourceChecks.ts`, new `apps/relayer/src/sourceChecks.lag.test.ts`, this claim.
+Acceptance: `assertServesChain` verifies `eth_chainId` after every fetched page (before reorg reporting, checkpoint writes, or finishing) and inside `canonicalHashAt` before accepting reorg evidence (respecting abort signals immediately); secondary-RPC lag thresholds in `scanClient.ts` (`maxSecondaryLagBlocks`) and `apps/relayer/src/sourceChecks.ts` (optional `maxLagBlocks` plus bounded default) decouple lag tolerance from multi-thousand-block L2 `finalityDepth` without weakening small-finality chains; aborting `signal` halts further RPC/verification work immediately without advancing checkpoints past unverified blocks or marking incomplete scans finished. Targeted Vitest suites, `@ghostpay/web` and `@ghostpay/relayer` typecheck/lint, secret scan, and `git diff --check` pass.
+
+## WebKit native test repair, C5-NET-1 RPC dedup, ENS lazy-load & A1 Arabic fallback (2026-12-25)
+
+Worker: Antigravity Wave-2 Team 7 (`feat/antigravity-webkit-ens-a11y-and-rpc-dedup`). Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/settings.ts`, new `apps/web/src/lib/settings.sameRpc.test.ts`, `packages/chain-adapters/src/registryEns.ts`, new `packages/chain-adapters/src/registryEns.lazy.test.ts`, `apps/web/src/i18n/context.tsx`, new `apps/web/src/i18n/context.fallbackLang.test.tsx`, `apps/web/e2e/{no-real-dns.ts,helpers.ts,app.spec.ts,c06-wallet-authorization.spec.ts,ux-home-layout.spec.ts}`, and this additive `docs/ai/ACTIVE_WORK.md` entry. Untouched: `Scan.tsx`, `AppShell.tsx`, `flows.spec.ts`, `playwright.native.config.ts`, locales, `package.json`, and lockfiles.
+Acceptance: canonical `sameRpcUrl`/`areIndependentRpcUrls` in `settings.ts` (C5-NET-1); lazy dynamic `import('viem/ens')` in `registryEns.ts` removing `@adraffy/ens-normalize` (~27 KB gzip) from the lean web entry chunk without weakening ENS validation; WebKit-safe `no-real-dns.ts` Chromium-only flag gating, exact WebKit native-`<select>` CSP filter in `helpers.ts`/`app.spec.ts`/`c06-wallet-authorization.spec.ts` (zero weakening on Chromium/Firefox), and transition-flake-free color assertion in `ux-home-layout.spec.ts`; `isEnglishFallback`/`fallbackLangProps`/`FallbackSpan` in `i18n/context.tsx` marking English fallbacks on non-English/RTL pages with `lang="en" dir="ltr"` without breaking `t(): string`. Passing TDD tests, typecheck, targeted ESLint, lean build + `scan-bundle.mjs`, secret scan, and `git diff --check`.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -7686,3 +7721,10 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## Offline journal access in restricted browsers (Session C, 2026-12-25)
+
+Worker Codex C, branch `feature/complete-offline-journal`, main base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths are `tools/payment-journal-reader/reader.ts`, new `tools/payment-journal-reader/restricted.test.mjs` and this entry. #1004 is superseded on main. #1101, #1108 and #1152 keep their packaging, template and test changes.
+Acceptance requires offline journal access without a functioning file picker, exact bounded v1 inspection before credentials, one opaque authentication error, clear instructions when decryption APIs are unavailable, and clearing stale evidence on input changes. Use synthetic browser tests with no networking, persistence or wallet calls. No change to cryptography or recovery formats.
+Scope clarification after inspecting the active SWB-TOR-RECOVERY v2 claim on #1133: the new `tools/payment-journal-reader/journalInput.ts` owns browser access and paste handling. The `reader.ts` boundary connects the input only. Leave version handling, parsing, decryption, existing tests and packaging to their owners.

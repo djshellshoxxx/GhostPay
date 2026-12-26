@@ -1,3 +1,4 @@
+import { mountJournalInput, type JournalSource } from './journalInput';
 import { JOURNAL_ERROR } from './messages';
 import { inspectJournalBackup, openJournalBackup } from '../../apps/web/src/lib/attemptJournalPortable';
 import {
@@ -71,7 +72,7 @@ function clear(): void {
   openButton.disabled = true;
 }
 
-async function selectJournal(file?: File): Promise<void> {
+async function selectJournal(file?: JournalSource): Promise<void> {
   clear();
   const current = revision;
   if (!file) return;
@@ -79,9 +80,18 @@ async function selectJournal(file?: File): Promise<void> {
     refuse();
     return;
   }
+  let text: string;
   try {
-    const text = await file.text();
-    if (current !== revision) return;
+    text = await file.text();
+  } catch {
+    if (current === revision) {
+      status.textContent = 'This browser could not read the file. Keep the original and try selecting it again, '
+        + 'or paste the complete encrypted text below the file picker.';
+    }
+    return;
+  }
+  if (current !== revision) return;
+  try {
     // Only the exact ASCII v1 envelope can request a passphrase. Authentication still happens on explicit open.
     if (text.length !== file.size) throw new Error(JOURNAL_ERROR);
     inspectJournalBackup(text, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
@@ -94,7 +104,6 @@ async function selectJournal(file?: File): Promise<void> {
   }
 }
 
-fileInput.addEventListener('change', () => { void selectJournal(fileInput.files?.[0]); });
 passphrase.addEventListener('input', invalidate);
 document.querySelector('#clear-journal')!.addEventListener('click', clear);
 window.addEventListener('pagehide', clear);
@@ -147,4 +156,4 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   void openSelectedJournal();
 });
-form.hidden = false;
+mountJournalInput(form, fileInput, status, selectJournal);

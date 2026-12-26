@@ -171,6 +171,31 @@ export interface FeedDeps {
   readonly nowSeconds: number;
 }
 
+/** Minimum tolerated Chainlink price-feed age window in seconds. */
+export const MIN_PRICE_AGE_SECONDS = 60;
+/** Hard upper bound on tolerated Chainlink price-feed age in seconds (24 hours). */
+export const MAX_PRICE_AGE_SECONDS = 86_400;
+
+/**
+ * Computes the tolerated Chainlink price age for a `fiat_quote` invoice: clamped to
+ * `[MIN_PRICE_AGE_SECONDS, MAX_PRICE_AGE_SECONDS]`, never exceeding the invoice's quote lifetime, and tightened to
+ * `feed.heartbeatSec` when the feed defines a valid positive integer heartbeat.
+ */
+export function quoteMaxAgeSeconds(
+  invoiceQuote: Pick<Invoice['quote'], 'timestamp' | 'expiresAt'>,
+  feed?: { readonly heartbeatSec?: number | undefined },
+): bigint {
+  const lifetime = Math.min(
+    Math.max(invoiceQuote.expiresAt - invoiceQuote.timestamp, MIN_PRICE_AGE_SECONDS),
+    MAX_PRICE_AGE_SECONDS,
+  );
+  const heartbeat = feed?.heartbeatSec;
+  if (heartbeat !== undefined && Number.isSafeInteger(heartbeat) && heartbeat >= 1) {
+    return BigInt(Math.min(lifetime, Math.min(heartbeat, MAX_PRICE_AGE_SECONDS)));
+  }
+  return BigInt(lifetime);
+}
+
 /**
  * Builds the payment request from a review that has no blockers. For `fiat_quote` invoices the token amount comes
  * from a configured Chainlink feed through the user's RPC; with no feed or no RPC this fails closed.
@@ -193,7 +218,7 @@ export async function createPayContext(review: Review, client: RpcClient | undef
     const price = await readPrice(createAggregatorReader(client), feed.address, {
       now: BigInt(deps.nowSeconds),
       ...(feed.decimals === undefined ? {} : { expectedDecimals: feed.decimals }),
-      maxAgeSeconds: BigInt(Math.min(Math.max(inv.quote.expiresAt - inv.quote.timestamp, 60), 86_400)),
+      maxAgeSeconds: quoteMaxAgeSeconds(inv.quote, feed),
     });
     quoted = fiatToTokenAmount({
       fiatMinorUnits: BigInt(inv.fiat.minorUnits),
@@ -209,16 +234,53 @@ export async function createPayContext(review: Review, client: RpcClient | undef
   return { review, adapter, request, manifest, chain, client: rpc, quotedTokenAmount: quoted };
 }
 
-/** Default sweep-gas estimate (per-token table fallback floor). Conservative for plain ERC-20 transfers. */
+/** Default direct ERC-20 sweep-gas estimate (per-token table fallback floor). Conservative for plain self-paid ERC-20 transfers. */
 export const SWEEP_GAS_ESTIMATE = 100_000n;
-/** Upper bound for a simulated sweep; above it the token is treated as unsuitable for a buffer (fail closed). */
+/** Upper bound for a simulated direct ERC-20 sweep; above it the token is treated as unsuitable for a buffer (fail closed). */
 export const MAX_SIMULATED_SWEEP_GAS = 500_000n;
+/**
+ * Default gas estimate for a relayed ERC-20 sweep (`GhostPaySweepRelayer`: permit + transferFrom + fee transfer).
+ * Sized above observed ~536k gas relayed sweeps on Ethereum Sepolia proxy tokens; distinct from direct `ERC20.transfer` buffers.
+ */
+export const RELAYED_SWEEP_GAS_ESTIMATE = 600_000n;
+/** Upper bound for a simulated relayed ERC-20 sweep (fail closed above 1,000,000 gas). */
+export const MAX_SIMULATED_RELAYED_SWEEP_GAS = 1_000_000n;
 /** Simulated gas is scaled by this margin (bps over 100 %) to absorb drift between the payer's and the stealth sweep. */
 export const SWEEP_SIMULATION_MARGIN_BPS = 2_500n;
 /** Hard cap on any gas buffer (0.01 native unit). */
 export const MAX_BUFFER_WEI = 10n ** 16n;
 /** Spec 13: a buffer quote older than 60 s is rejected. */
 export const BUFFER_QUOTE_TTL_SECONDS = 60;
+
+export type SweepGasMode = 'direct' | 'relayed';
+
+export interface SweepGasBounds {
+  readonly mode: SweepGasMode;
+  readonly defaultGas: bigint;
+  readonly maxSimulatedGas: bigint;
+}
+
+/** Returns the conservative gas floor and fail-closed simulation ceiling for direct vs relayed sweeps. */
+export function sweepGasBounds(mode: SweepGasMode = 'direct'): SweepGasBounds {
+  return mode === 'relayed'
+    ? { mode: 'relayed', defaultGas: RELAYED_SWEEP_GAS_ESTIMATE, maxSimulatedGas: MAX_SIMULATED_RELAYED_SWEEP_GAS }
+    : { mode: 'direct', defaultGas: SWEEP_GAS_ESTIMATE, maxSimulatedGas: MAX_SIMULATED_SWEEP_GAS };
+}
+
+/**
+ * Validates a simulated sweep gas estimate against the mode's ceiling and applies
+ * {@link SWEEP_SIMULATION_MARGIN_BPS}, floored at the mode's default estimate. Fails closed on non-positive or
+ * over-ceiling gas.
+ */
+export function applySweepSimulationBounds(simulated: bigint, mode: SweepGasMode = 'direct'): bigint {
+  const bounds = sweepGasBounds(mode);
+  if (simulated <= 0n || simulated > bounds.maxSimulatedGas) {
+    throw new UserFacingError({ key: 'error.pay.theSimulatedTokenTransferNeedsAnUnexpectedAmountOfGas' });
+  }
+  const margined = (simulated * (FEE_SCHEDULE.BPS + SWEEP_SIMULATION_MARGIN_BPS) + FEE_SCHEDULE.BPS - 1n) / FEE_SCHEDULE.BPS;
+  return margined > bounds.defaultGas ? margined : bounds.defaultGas;
+}
+
 /** Fixed non-zero recipient for the sweep simulation, so the estimate includes a zero-to-non-zero balance write. */
 const SWEEP_SIMULATION_RECIPIENT = '0x000000000000000000000000000000000000dEaD' as Address;
 /**
@@ -314,11 +376,7 @@ export async function quoteBuffer(rpc: Pick<RpcClient, 'request' | 'chainId'>, n
     } catch {
       throw new UserFacingError({ key: 'error.pay.theTokenTransferCouldNotBeSimulatedSoASafe' });
     }
-    if (simulated === 0n || simulated > MAX_SIMULATED_SWEEP_GAS) {
-      throw new UserFacingError({ key: 'error.pay.theSimulatedTokenTransferNeedsAnUnexpectedAmountOfGas' });
-    }
-    const margined = (simulated * (FEE_SCHEDULE.BPS + SWEEP_SIMULATION_MARGIN_BPS) + FEE_SCHEDULE.BPS - 1n) / FEE_SCHEDULE.BPS;
-    if (margined > gasLimit) gasLimit = margined;
+    gasLimit = applySweepSimulationBounds(simulated, 'direct');
   }
   const gasPrice = parseQuantity(await rpc.request('eth_gasPrice', []));
   const { maxFeePerGas } = sweepFeeFields(gasPrice);
