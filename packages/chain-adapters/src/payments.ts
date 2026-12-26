@@ -274,6 +274,7 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
     const head = await client.blockNumber();
     throwIfAborted(signal);
     if (!isSupportedBlockHeight(head)) fail('RPC_FAILURE', 'implausible chain head');
+    if (head < a.blockNumber) return done('unverified-claim', 'Your RPC has not reached the payment block yet.', observed);
     const block = await client.getBlock(a.blockNumber);
     throwIfAborted(signal);
     if (block === null || block.number !== a.blockNumber || block.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
@@ -430,6 +431,7 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
       return fail('RPC_FAILURE', 'your RPC could not verify this transaction');
     }
   };
+  if (client.chainId !== i.chain.chainId) return fail('CHAIN_MISMATCH', 'RPC chain differs from the requested chain');
   const rc = await rpcRead(() => client.request('eth_getTransactionReceipt', [txHash], i.signal));
   if (rc === null) return fail('PAYMENT_UNVERIFIED', 'your RPC does not know this transaction');
   if (typeof rc !== 'object') return fail('RPC_FAILURE', 'malformed receipt');
@@ -438,7 +440,13 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
   if (typeof r['transactionHash'] !== 'string' || r['transactionHash'].toLowerCase() !== txHash) {
     return fail('PAYMENT_UNVERIFIED', 'receipt transaction hash does not match the requested transaction');
   }
-  const blockNumber = parseQuantity(r['blockNumber']);
+  let blockNumber: bigint;
+  try {
+    blockNumber = parseQuantity(r['blockNumber']);
+  } catch {
+    return fail('RPC_FAILURE', 'malformed receipt block number');
+  }
+  if (!isSupportedBlockHeight(blockNumber)) return fail('RPC_FAILURE', 'implausible receipt block number');
   if (typeof r['blockHash'] !== 'string' || !HASH32.test(r['blockHash'])) return fail('RPC_FAILURE', 'malformed receipt block hash');
   const receiptBlock = await rpcRead(() => client.getBlock(blockNumber));
   if (receiptBlock === null || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {

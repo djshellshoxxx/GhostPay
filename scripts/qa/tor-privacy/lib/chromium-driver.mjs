@@ -11,7 +11,6 @@
 //   * optional (default ON for the qualification run) removal of Playwright's background-network-disabling default args so
 //     Chromium's own background traffic is visible; `bg:false` keeps Playwright's defaults for comparison.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import https from 'node:https';
 import net from 'node:net';

@@ -74,9 +74,12 @@ describe('key derivation and destination checks', () => {
     const owner = '0x52908400098527886E0F7030069857D2E4169EE7' as Address;
     expect(checkDestination(DEST.toLowerCase(), owner, manifest)).toBe(DEST);
     expect(() => checkDestination('nope', owner, manifest)).toThrow(/valid destination/);
-    // A valid EIP-55 checksum can happen to be all uppercase. The strict input policy rejects
-    // that presentation, so use accepted lowercase input to reach the separate self-payment guard.
-    expect(() => checkDestination(owner, owner, manifest)).toThrow(/valid destination/);
+    // A valid EIP-55 checksum can happen to have no lowercase letter (about 1 in 4,050): accepted, but any other
+    // address in uppercase carries no checksum and is refused.
+    const upper = '0x8617E340B3D01FA5F11F306F4090FD50E238070D' as Address;
+    expect(checkDestination(upper, owner, manifest)).toBe(upper);
+    expect(() => checkDestination('0xD8DA6BF26964AF9D7EED9E03E53415D37AA96045', owner, manifest)).toThrow(/valid destination/);
+    expect(() => checkDestination(owner, owner, manifest)).toThrow(/must differ/);
     expect(() => checkDestination(owner.toLowerCase(), owner, manifest)).toThrow(/must differ/);
     for (const bad of [FAKE_ROUTER, FAKE_SWEEP_RELAYER, FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT]) {
       expect(() => checkDestination(bad, owner, manifest)).toThrow(/GhostPay contract or the fee recipient/);
@@ -978,6 +981,23 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
     expect(parseTransaction(seen.raw!).nonce).toBe(7);
     expect(res.attempt).toMatchObject({ nonce: 7, status: 'submitted' });
     expect(rpc.calls.filter((c) => c.method === 'eth_getTransactionCount').map((c) => c.params[1])).toEqual(['latest']);
+  });
+
+  it.each([['an ERC-20', () => target, 777n], ['a native', native, BALANCE]] as const)(
+    'REC-P1-07: refuses %s sweep while the address already has a pending transaction this browser has no record of', async (_n, of, amount) => {
+      const rpc = chainRpc(84532, { pending: '0x8', latest: '0x7' }, {});
+      const onBeforeHandoff = vi.fn(() => Promise.resolve());
+      const input = { target: of(), manifest, destination: DEST, amount, rpc };
+      await expect(sweepModule.reviewDirectSweep(input)).rejects.toThrow(/may still be pending/);
+      await expect(directSweep({ ...input, onBeforeHandoff })).rejects.toThrow(/may still be pending/);
+      expect(onBeforeHandoff).not.toHaveBeenCalled();
+      expect(sends(rpc)).toBe(0);
+    });
+
+  it('REC-P1-07: refuses a pending count below the mined one, whose nonce could never be mined', async () => {
+    const rpc = chainRpc(84532, { pending: '0x6', latest: '0x7' }, {});
+    await expect(directSweep({ target, manifest, destination: DEST, amount: 777n, rpc })).rejects.toThrow(/RPC_NONCE_BEHIND/);
+    expect(sends(rpc)).toBe(0);
   });
 
   it('refuses a re-sign once a transaction with that nonce is mined (a replacement could never be included)', async () => {

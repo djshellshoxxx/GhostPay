@@ -2,7 +2,7 @@
 
 Pure checks that an address or display text means what it appears to mean. Spec: [`docs/remote/specs/address-safety.md`](../../docs/remote/specs/address-safety.md).
 
-- `parseStrictAddress`: `0x` + 40 hex; lowercase accepted, mixed case must be valid EIP-55, all-uppercase rejected. Returns the checksummed address or a `Reason`.
+- `parseStrictAddress`: `0x` + 40 hex; lowercase accepted, mixed case must be valid EIP-55, all-uppercase rejected unless it is exactly the EIP-55 form. Returns the checksummed address or a `Reason`.
 - `lookalikeScore`, `findLookalikes`: first/last N nibble matches against known addresses (address poisoning).
 - `classifyDestination`: `saved`, `own_stealth`, `fee_recipient`, `lookalike_of_saved` (hard stop) or `new`.
 - `fingerprint`: full address in fixed four-nibble groups, never truncated.

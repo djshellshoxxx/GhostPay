@@ -23,8 +23,8 @@ describe('readPrice', () => {
     expect(await readPrice(reader(round()), FEED, opts)).toEqual({ answer: 2_000_00000000n, decimals: 8, updatedAt: NOW - 10n, roundId: 100n });
   });
   it('boundary: age exactly maxAge is ok, +1 is stale', async () => {
-    await expect(readPrice(reader(round({ updatedAt: NOW - 3600n })), FEED, opts)).resolves.toBeDefined();
-    await rejects(round({ updatedAt: NOW - 3601n }), /stale/);
+    await expect(readPrice(reader(round({ startedAt: NOW - 3600n, updatedAt: NOW - 3600n })), FEED, opts)).resolves.toBeDefined();
+    await rejects(round({ startedAt: NOW - 3601n, updatedAt: NOW - 3601n }), /stale/);
   });
   it('accepts small future skew, rejects large', async () => {
     await expect(readPrice(reader(round({ updatedAt: NOW + 60n })), FEED, opts)).resolves.toBeDefined();
@@ -117,6 +117,41 @@ describe('readPrice', () => {
     expect(isQuoteAvailable(84532, 'USDC', 'USD')).toBe(true);
     expect(isQuoteAvailable(1, 'ETH', 'USD')).toBe(false);
   });
+  it('validates startedAt, answeredInRound, and forwards sequencerFeed and enforceUsdPeg to reference reads', async () => {
+    await rejects(round({ startedAt: 0n }), /startedAt/);
+    await rejects(round({ startedAt: NOW }), /startedAt/);
+    await rejects(round({ answeredInRound: MAX_UINT256 + 1n }), /answeredInRound/);
+    await rejects(round({ updatedAt: MAX_UINT256 + 1n }), /not updated/);
+
+    const refFeed = getAddress('0x00000000000000000000000000000000000000f3');
+    const refSeq = getAddress('0x00000000000000000000000000000000000000f4');
+    const primary = reader(round({ answer: 101_500_000n }));
+    const refBadSeq: AggregatorReader = {
+      decimals: () => Promise.resolve(8),
+      latestRoundData: (feed) => Promise.resolve(
+        feed === refSeq
+          ? round({ answer: 1n, startedAt: NOW - 4000n, updatedAt: NOW - 4000n })
+          : round({ answer: 101_500_000n }),
+      ),
+    };
+    await expect(readPrice(primary, FEED, {
+      ...opts,
+      reference: { reader: refBadSeq, feed: refFeed, expectedDecimals: 8, maxAgeSeconds: 3600n, sequencerFeed: refSeq },
+    })).rejects.toThrow(/sequencer/);
+
+    const invalidRefSeq: AggregatorReader = { decimals: () => Promise.resolve(8), latestRoundData: () => Promise.resolve(round()) };
+    await expect(readPrice(invalidRefSeq, FEED, {
+      ...opts,
+      reference: { reader: invalidRefSeq, feed: refFeed, expectedDecimals: 8, maxAgeSeconds: 3600n, sequencerFeed: refFeed },
+    })).rejects.toThrow(/reference feed configuration/);
+
+    // Primary $1.019 passes peg and is within 1% of reference $1.025, which must fail forwarded enforceUsdPeg.
+    await expect(readPrice(reader(round({ answer: 101_900_000n })), FEED, {
+      ...opts,
+      enforceUsdPeg: true,
+      reference: { reader: reader(round({ answer: 102_500_000n })), feed: refFeed, expectedDecimals: 8, maxAgeSeconds: 3600n },
+    })).rejects.toThrow(/USD peg/);
+  });
 });
 
 describe('fiatToTokenAmount', () => {
@@ -158,8 +193,11 @@ describe('fiatToTokenAmount', () => {
   it('fails closed', () => {
     const ok = { ...base, fiatMinorUnits: 1000n, price: { answer: 1n, decimals: 8 }, tokenDecimals: 6, side: 'payer' } as const;
     expect(() => fiatToTokenAmount({ ...ok, priceQuoteCurrency: 'EUR' })).toThrow(/currency/);
+    expect(() => fiatToTokenAmount({ ...ok, fiatCurrency: '', priceQuoteCurrency: '' })).toThrow(/currency/);
     expect(() => fiatToTokenAmount({ ...ok, fiatMinorUnits: 0n })).toThrow(/positive/);
     expect(() => fiatToTokenAmount({ ...ok, fiatMinorUnits: -5n })).toThrow(/positive/);
+    expect(() => fiatToTokenAmount({ ...ok, fiatMinorUnits: 10 as unknown as bigint })).toThrow(/positive/);
+    expect(() => fiatToTokenAmount({ ...ok, side: 'invalid' as 'payer' })).toThrow(/rounding side/);
     expect(() => fiatToTokenAmount({ ...ok, price: { answer: 0n, decimals: 8 } })).toThrow(/price/);
     expect(() => fiatToTokenAmount({ ...ok, tokenDecimals: 37 })).toThrow(/decimals/);
     expect(() => fiatToTokenAmount({ ...ok, fiatDecimals: -1 })).toThrow(/decimals/);

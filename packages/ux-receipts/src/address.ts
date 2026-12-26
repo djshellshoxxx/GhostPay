@@ -40,6 +40,7 @@ export function matchesAddress(revealed: string, actual: string): boolean {
   if (i < 0) return norm(revealed) === norm(actual);
   const head = revealed.slice(0, i);
   const tail = revealed.slice(i + 3);
+  if (head.length === 0 || tail.length === 0 || tail.includes('...')) return false;
   const a = norm(actual);
   const suffix = a.startsWith('0x') ? tail.toLowerCase() : tail;
   return a.length > head.length + tail.length && a.startsWith(norm(head)) && a.endsWith(suffix);

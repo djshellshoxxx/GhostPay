@@ -8,7 +8,7 @@ import { startStaticServer } from './static-server.mjs';
 import { launchBrowser, readPrefs, clearPrefs } from './tor-browser.mjs';
 import { createPageDriver } from './page-driver.mjs';
 import { readCspConsole, resetConsole, summariseStrace, straceCases } from './level-run.mjs';
-import { syntheticOnion, classifySocks, straceBaselineKey } from './util.mjs';
+import { syntheticOnion, straceBaselineKey } from './util.mjs';
 
 const TESTNET_IP = '203.0.113.7'; // RFC 5737 documentation address: never routable
 const nav = async (wd, url, ms = 9000) => { try { await wd.url(url, ms); } catch { /* load may time out or fail by design */ } };

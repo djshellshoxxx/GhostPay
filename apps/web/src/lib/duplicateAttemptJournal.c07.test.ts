@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
+import { enablePaymentGuards, readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
 import {
   ATTEMPT_JOURNAL_KEY,
   attemptTxDigest,
@@ -129,6 +129,37 @@ describe('readJournalSnapshot (QA-I1 read-only IDB access)', () => {
         },
       });
       await expect(readJournalSnapshot()).rejects.toThrow('wallet attempt database unavailable');
+    }
+  });
+
+  it('waits up to OPEN_TIMEOUT_MS on blocked during enablePaymentGuards v1->v2 upgrade and still times out if stuck', async () => {
+    vi.useFakeTimers();
+    try {
+      const closeSpy = vi.fn();
+      const db = { version: 2, objectStoreNames: { contains: () => true }, close: closeSpy, onversionchange: null as (() => void) | null };
+      const req: Record<string, unknown> = {
+        result: db, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null,
+      };
+      vi.stubGlobal('indexedDB', { open: () => req });
+      const upgrading = enablePaymentGuards();
+      (req['onblocked'] as (() => void) | null)?.();
+      await vi.advanceTimersByTimeAsync(1_000);
+      (req['onsuccess'] as (() => void) | null)?.();
+      await expect(upgrading).resolves.toBeUndefined();
+      expect(typeof db.onversionchange).toBe('function');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+
+      const stuckReq: Record<string, unknown> = {
+        result: { version: 2, objectStoreNames: { contains: () => true }, close: vi.fn(), onversionchange: null },
+        onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null,
+      };
+      vi.stubGlobal('indexedDB', { open: () => stuckReq });
+      const stuck = expect(enablePaymentGuards()).rejects.toThrow('wallet attempt database unavailable');
+      (stuckReq['onblocked'] as (() => void) | null)?.();
+      await vi.advanceTimersByTimeAsync(10_005);
+      await stuck;
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

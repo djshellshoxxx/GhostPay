@@ -302,6 +302,19 @@ describe('tx-review hardening regressions', () => {
         kind: 'unknown',
         reason: 'INVALID_TYPED_DATA',
       });
+      for (const invalid of [
+        relayedSweep({ feeTo: STEALTH }),
+        relayedSweep({ feeTo: DEST }),
+        relayedSweep({ token: RELAYER }),
+        relayedSweep({ owner: RELAYER }),
+        relayedSweep({ destination: RELAYER }),
+        relayedSweep({ feeTo: RELAYER }),
+      ]) {
+        expect(decodeTypedData(buildTyped(invalid))).toEqual({
+          kind: 'unknown',
+          reason: 'INVALID_TYPED_DATA',
+        });
+      }
       // Positive control: zero relayer fee with amount = 1n stays valid (used by web sweep relayer free-quote tests).
       expect(decodeTypedData(buildTyped(relayedSweep({ amount: 1n, fee: 0n }))).kind).toBe('relayed_sweep_sig');
     });

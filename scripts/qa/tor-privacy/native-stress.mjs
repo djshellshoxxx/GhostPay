@@ -21,7 +21,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const trunc = (s, n = 200) => (String(s).length > n ? `${String(s).slice(0, n)}...` : String(s));
 const brief = (r) => `${r.host}:${r.port}[${r.decision}]`;
 export const STEP_IDS = { 1: 'ST-LAUNCH-CYCLES', 2: 'ST-CONCURRENT-OFFLINE', 3: 'ST-FREEZE-RESUME', 4: 'ST-STORAGE-QUOTA', 5: 'ST-INTERRUPTED-DOWNLOAD', 6: 'ST-REVOKE-IN-FLIGHT', 7: 'ST-TOR-LAUNCH-CYCLES' };
-const RPC_HOSTS = [C.RPC_HOST];
 
 async function makeRig({ artifact, runDir }) {
   const cert = C.makeTestCert(path.join(runDir, 'certs'));
@@ -69,7 +68,6 @@ export async function settlePending(track, timeoutMs = 3000) {
 }
 const tmpProfiles = () => { try { return fs.readdirSync(os.tmpdir()).filter((f) => /^playwright_chromiumdev_profile-/.test(f)).length; } catch { return null; } };
 const R = (status, evidence, reason = '') => ({ status, evidence, reason });
-const listLinkJs = `const l=ctl('Link',true); return l? l.value : null`;
 async function createInvoiceFresh(P, description, prev) {
   await P.nav('Create invoice');
   await P.select('Chain', 'Base Sepolia'); await P.fill('Token amount', '0.5'); await P.fill('Item 1 description', description); await P.fill('Item 1 unit price', '50.00');
@@ -77,7 +75,6 @@ async function createInvoiceFresh(P, description, prev) {
   await P.waitFor(`(()=>{const l=ctl('Link',true); return !!l && l.value && l.value!==arguments[0]})()`, { args: [prev ?? ''], what: 'fresh invoice link', timeoutMs: 30000 });
   return P.value('Link');
 }
-const newCrContext = async (cr, track0) => { const ctx = await cr.browser.newContext({ acceptDownloads: true }); return ctx; };
 
 // ------------------------------------------------------------------------------------------------ step 1
 async function step1(rig, pw, runDir, cycles) {

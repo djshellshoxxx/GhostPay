@@ -119,7 +119,7 @@ export async function runLevel({ kind = 'tor-browser', level = 'Standard', origi
   const so = await startSocksObserver({ allow });
   // Firefox has no isolation key: only exact host:port seen in the idle-browser probe is browser-internal (QA-EVID-05)
   const cls = socksClassifierOpts({ tor, appHosts: [O.host, RPC_HOST], idleBaseline });
-  const sessions = []; const cases = []; const straceFindings = []; const secrets = [C.PASSPHRASE];
+  const sessions = []; const cases = []; const straceFindings = [];
   let tb;
   const id = (c) => `${PFX}-${c}`;
   const add = (c, r0) => { const r = tor ? r0 : qualifyUnattributed(r0); cases.push({ id: id(c), ...r }); log(`  ${levelName}/${origin} ${id(c)}: ${r.status}${r.reason ? ' - ' + r.reason.slice(0, 120) : ''}`); };

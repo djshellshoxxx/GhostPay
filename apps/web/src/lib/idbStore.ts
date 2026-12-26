@@ -166,7 +166,13 @@ export class IdbTagStore implements TagStore {
     await this.withDb((db) => {
       guard?.();
       return new Promise<void>((resolve, reject) => {
-        const tx = db.transaction([RECORDS, META], 'readwrite');
+        let tx: IDBTransaction;
+        try {
+          tx = db.transaction([RECORDS, META], 'readwrite', { durability: 'strict' });
+        } catch (error) {
+          if (!(error instanceof TypeError)) { reject(error instanceof Error ? error : new Error('IndexedDB batch failed')); return; }
+          tx = db.transaction([RECORDS, META], 'readwrite');
+        }
         let failure: Error | undefined;
         const checked = (action: () => void): void => {
           try {

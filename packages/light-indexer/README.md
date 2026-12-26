@@ -49,7 +49,7 @@ node packages/light-indexer/dist/cli.js
 | `GHOSTPAY_INDEXER_ALIGN_BLOCKS` | `1000` | Window grid (match the client's window). |
 | `GHOSTPAY_INDEXER_MAX_WINDOW_BLOCKS` | `2 x align` | Largest window. |
 | `GHOSTPAY_INDEXER_MAX_PAGE_SIZE` | `1000` | Record cap per page. |
-| `GHOSTPAY_INDEXER_MAX_RESPONSE_BYTES` | `8388608` | Body cap (keep at or below the client's 16 MiB read cap). |
+| `GHOSTPAY_INDEXER_MAX_RESPONSE_BYTES` | `8388608` | Body cap per page. The client's read cap (default 16 MiB) covers all pages of a window together, so keep this well below it. |
 
 ## Tests
 
