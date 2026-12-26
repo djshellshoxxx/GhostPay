@@ -8,7 +8,7 @@ This page follows [FEE_SCHEDULE.md](../FEE_SCHEDULE.md). If they ever disagree, 
 |---|---|---|---|
 | **Checkout fee** | A payment sent through the GhostPay router | **0.25 % (25 basis points)** of the gross amount, rounded down | On-chain, by the router. Rate and recipient are fixed when the router is deployed. |
 | **Gas-sponsored sweep** | You use a relayer to sweep | `max(relayer gas cost x 1.10, 0.50 %)` of the swept amount, **capped at 3 %** | The exact fee and fee recipient are inside your signature; the contract cannot take more than you signed. The pricing rule is applied by the relayer and checked by the client. |
-| **Policy-account creation** | Creating the experimental guarded account | A flat fee in a stablecoin (default design value: USD 3.00 equivalent, owner to confirm) | On-chain at account creation. Experimental web controls exist but are disabled by default; no pinned deployment is provided. |
+| **Policy-account creation** | Creating the experimental guarded account | A flat fee in a stablecoin (default design value: USD 3.00 equivalent, owner to confirm) | On-chain at account creation. Experimental web controls exist in the full build only and are disabled by default; no pinned deployment is provided. |
 | Everything else | Scanning, tagging, delay, QR codes, invoice creation | Free | Nothing to enforce |
 
 ## Worked example (made-up numbers)

@@ -1,3 +1,20 @@
+## Consolidation Batch 9 (2026-12-26, stacked on Batch 8 / #1187)
+
+Worker: Antigravity (`integration/antigravity-batch-9-20261226`). Base: `integration/antigravity-batch-8-20261226` (`1cbcb089`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (2 full PRs + 1 split commit; zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- `#1103` (`f851cfcf5768`): qualification workflow draft/concurrency/path-filter hardening and `scripts/tests/ci-qualification-workflows.test.mjs` (compatible with `#1170` Tor QA patch; zero SHA pin skew).
+- `#1138` Part 1 only (`f22e18e66dca`): `scripts/testnet/deploy.sh` hardening, `scripts/tests/testnet-deploy.test.mjs`, `verification/independent-beta/*` chain-config finality derivation, and operator/API doc reconciliation. Commit `0ebf45e1` (`packages/external-pools/*`) is explicitly NOT included and remains held pending owner confirmation on `SCOPE_RECONCILIATION_20261216.md` wording/scope (`provider-boundary.ts`).
+- `#1169` (`b7a511112c6c`): web UX, error focus, live status region, and E2E experience suite (`CreateInvoice.tsx` auto-merged cleanly with Batch 8).
+Follow-up commit on top:
+- `.github/workflows/tor-browser-compatibility.yml` & `scripts/tests/ci-qualification-workflows.test.mjs`: added `apps/web/src/views/Settings.tsx` to Tor qualification `paths:` filter and corresponding workflow-filter test expectation.
+Known non-blocking review notes (not changed here):
+- `apps/web/src/views/Home.tsx` (`#1169`): `cache: 'no-cache'` overrides `release.ts` `cache: 'no-store'`.
+- `apps/web/src/views/SellerKeys.tsx` (`#1169`): `Decrypting…` renders inside `role="note"`.
+- `apps/web/src/components/ContextHelp.tsx` (`#1169`): `requestAnimationFrame` callback is not cancelled on unmount.
+- `apps/web/playwright.native.config.ts` (`#1169`): re-enables Firefox on Playwright 1.64.1; monitor hosted run stability.
+- `.github/workflows/tor-browser-compatibility.yml` (`#1103`): confirm `qualify` job completes cleanly without `build:libs` on hosted CI.
+Local verification: `node --test scripts/tests/ci-qualification-workflows.test.mjs scripts/tests/testnet-deploy.test.mjs` (22/22 pass), `bash scripts/check-actions-pinned.sh` (134 `uses:` references pinned), `bash scripts/scan-secrets.sh` (OK), `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), and `git diff --check integration/antigravity-batch-8-20261226` PASS. Not run locally (`registry.npmjs.org` unreachable: `EAI_AGAIN`): `verification/independent-beta/harness/selftest.test.mjs` (imports `viem`), Vitest, `tsc`, ESLint, `npm run build`, and Playwright.
+
 ## Consolidation Batch 8 (2026-12-26, stacked on Batch 7 / #1185)
 
 Worker: Antigravity (`integration/antigravity-batch-8-20261226`). Base: `integration/antigravity-batch-7-20261226` (`dcd540f3`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits. All donor branches/PR refs preserved intact; no donor PR closed.
@@ -150,6 +167,21 @@ Acceptance: `assertServesChain` verifies `eth_chainId` after every fetched page 
 Worker: Antigravity Wave-2 Team 7 (`feat/antigravity-webkit-ens-a11y-and-rpc-dedup`). Base: `origin/main` `35071c23`.
 Owned paths: `apps/web/src/lib/settings.ts`, new `apps/web/src/lib/settings.sameRpc.test.ts`, `packages/chain-adapters/src/registryEns.ts`, new `packages/chain-adapters/src/registryEns.lazy.test.ts`, `apps/web/src/i18n/context.tsx`, new `apps/web/src/i18n/context.fallbackLang.test.tsx`, `apps/web/e2e/{no-real-dns.ts,helpers.ts,app.spec.ts,c06-wallet-authorization.spec.ts,ux-home-layout.spec.ts}`, and this additive `docs/ai/ACTIVE_WORK.md` entry. Untouched: `Scan.tsx`, `AppShell.tsx`, `flows.spec.ts`, `playwright.native.config.ts`, locales, `package.json`, and lockfiles.
 Acceptance: canonical `sameRpcUrl`/`areIndependentRpcUrls` in `settings.ts` (C5-NET-1); lazy dynamic `import('viem/ens')` in `registryEns.ts` removing `@adraffy/ens-normalize` (~27 KB gzip) from the lean web entry chunk without weakening ENS validation; WebKit-safe `no-real-dns.ts` Chromium-only flag gating, exact WebKit native-`<select>` CSP filter in `helpers.ts`/`app.spec.ts`/`c06-wallet-authorization.spec.ts` (zero weakening on Chromium/Firefox), and transition-flake-free color assertion in `ux-home-layout.spec.ts`; `isEnglishFallback`/`fallbackLangProps`/`FallbackSpan` in `i18n/context.tsx` marking English fallbacks on non-English/RTL pages with `lang="en" dir="ltr"` without breaking `t(): string`. Passing TDD tests, typecheck, targeted ESLint, lean build + `scan-bundle.mjs`, secret scan, and `git diff --check`.
+## Lane C2: CI throughput, qualification workflows (2026-12-24)
+
+Worker: Claude Code. Branch `nodata/gallant-feynman-qiwag9`. Base: `origin/main` `7c72d5dab`. Claim C2 on `automation/ghostpay-work-claims`.
+Owned paths: `.github/workflows/{integration,beta-acceptance,mobile-browser-qualification,tor-browser-compatibility,cli-operator,contract-analysis,p13-settlement-browser,p13-tfhe-qualification}.yml`, new `scripts/tests/workflow-model.mjs` and `scripts/tests/ci-qualification-workflows.test.mjs`, the qualification sections of `docs/developer/ci.md`, this entry. The companion branch `nodata/gallant-feynman-qiwag9-ci-gate` (stacked on `claude/release-pubkeys-ci`) owns the `ci.yml`, `nightly.yml` and `hosting-kit.yml` part.
+Acceptance: drafts start none of these jobs; a newer push cancels the superseded pull request run; each path filter covers the dependency closure of what it builds; every test removed as a duplicate still runs in a named job; script tests, action pin check and actionlint pass.
+## Testnet activation engineering & dormant GP-CS-001 boundaries (2026-12-25)
+
+Worker: Antigravity Team 5 (Testnet Activation Engineering & Dormant GP-CS-001 Boundary Specialist; Missions J + D). Branch `feat/antigravity-testnet-deploy-and-gpcs-boundary`. Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`.
+Owned paths: `scripts/testnet/deploy.sh`, new `scripts/tests/testnet-deploy.test.mjs`, `verification/independent-beta/harness/{seller-oracle.mjs,seller-scenarios.mjs,selftest.test.mjs}`, `verification/independent-beta/SAFETY_MODEL.md`, `apps/relayer/README.md`, `docs/operators/relayer-monitoring.md`, `docs/developer/api/chain-adapters.md`, `packages/external-pools/src/{recovery.ts,vault.ts,snapshot-restore.ts,snapshot-restore.test.ts,provider-boundary.ts,provider-boundary.test.ts,index.ts}`, this claim.
+Acceptance: `deploy.sh` validates bounded `GAS_MULTIPLIER` (`100..1000` -> `--gas-estimate-multiplier`) fail-closed and cleanly handles `EXPECTED_ANNOUNCER_CODEHASH` in local `rehearse` mode without bypassing it in `simulate`/`broadcast`, verified by pure-Node shim tests; `verification/independent-beta` reads Base Sepolia `finalityDepth` from `@ghostpay/chain-adapters` (with configurable override keeping self-tests fast) and `SAFETY_MODEL.md` cites `CHAINS` config; relayer and chain-adapters docs reconcile `heartbeat + 300` guidance and actual `packages/chain-adapters/src/` exports; `packages/external-pools` hardens `Vault.importBundle` cleanup verification and adds dormant, protocol-independent `restoreVaultSnapshot` and `provider-boundary` guards with full unit/coverage/typecheck/lint and lean-build exclusion checks passing. Zero new dependencies, zero edits to stopped products or paused/deferred/frozen/canceled crypto packages, zero broadcasts or contract changes.
+## Browser experience qualification, lane C6 (2026-12-24)
+
+Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
+Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
+Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -309,6 +341,12 @@ Acceptance: when `privatePathForbidsDirect(...)` is true, checkout (chain check,
 Worker: Claude Code. Branch `claude/attempt-journal-cap`. Base `origin/main` `a9a42a256`.
 Owned paths: `apps/web/src/lib/duplicateAttemptJournal.ts`, new `apps/web/src/lib/attemptJournalGuards.ts`, new `apps/web/src/lib/duplicateAttemptJournal.guards.test.ts`, the dismissed-row assertions in `apps/web/src/lib/duplicateAttemptJournal.policy.test.ts`, `apps/web/src/components/WalletAttemptsBackup.tsx` (limit message only), one additive `error.duplicateAttemptJournal.*` key in the four locale catalogs and `apps/web/src/i18n/securityKeys.ts`, `tools/payment-journal-reader/README.md`, `docs/guides/getting-started-payers.md` (backup section) and this claim.
 Acceptance: more than 256 cleared payments never block clearing or new payments; every dismissed payment keeps a permanent guard (compact format 2, cap 10,000 and 5,000,000 bytes, clear error at the cap, nothing evicted); existing full records and existing backups load without loss; unreadable data is refused; older builds refuse the new format. Expected overlap with open PRs #908 and #991 (same journal file and locale catalogs) and #1004 (offline reader README).
+
+## Browser payment and recovery integration (2026-12-25)
+
+Worker: Codex integration coordinator, branch `fix/qualify-browser-1107-1129`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: integrate the already reviewed scope of #1107 and #1129, resolve this claims file only. Preserve the original C5 and C6 claims.
+Acceptance: retain both donor diffs and main's inventory test split and card selectors. Check receipt retry and refusal, seller outcomes and browser regressions. Require fresh CI before merging.
 
 ## Light source: verify posted-record block hashes (2026-12-24)
 
@@ -7728,3 +7766,9 @@ Worker Codex C, branch `feature/complete-offline-journal`, main base `b5fb316329
 Owned paths are `tools/payment-journal-reader/reader.ts`, new `tools/payment-journal-reader/restricted.test.mjs` and this entry. #1004 is superseded on main. #1101, #1108 and #1152 keep their packaging, template and test changes.
 Acceptance requires offline journal access without a functioning file picker, exact bounded v1 inspection before credentials, one opaque authentication error, clear instructions when decryption APIs are unavailable, and clearing stale evidence on input changes. Use synthetic browser tests with no networking, persistence or wallet calls. No change to cryptography or recovery formats.
 Scope clarification after inspecting the active SWB-TOR-RECOVERY v2 claim on #1133: the new `tools/payment-journal-reader/journalInput.ts` owns browser access and paste handling. The `reader.ts` boundary connects the input only. Leave version handling, parsing, decryption, existing tests and packaging to their owners.
+## Lane C5: security delta review of `d428dffc5..7c72d5dab` (2026-12-24)
+
+Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base main `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
+Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
+Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.

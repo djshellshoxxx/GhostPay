@@ -2,27 +2,53 @@ name: CLI operator qualification
 
 on:
   pull_request:
+    # Drafts are covered by the per-push gate in ci.yml; marking a pull request ready starts this workflow.
+    types: [opened, synchronize, reopened, ready_for_review]
+    # The CLI and its workspace dependency closure (checked by scripts/tests/ci-qualification-workflows.test.mjs). The
+    # tests of the dependencies themselves do not run here.
     paths:
-      - 'packages/**'
-      - 'apps/web/src/lib/**'
-      - 'examples/subscription-cron/**'
+      - '.github/workflows/cli-operator.yml'
+      - 'packages/cli/**'
+      - 'packages/btc-silent-payments/**'
+      - 'packages/chain-adapters/**'
+      - 'packages/chain-solana/**'
+      - 'packages/chain-tron/**'
+      - 'packages/core-crypto/**'
+      - 'packages/i18n/**'
+      - 'packages/invoice-schema/**'
+      - 'packages/merchant-billing/**'
+      - 'packages/merchant-hooks/**'
+      - 'packages/merchant-ledger/**'
+      - 'packages/merchant-multisig/**'
+      - 'packages/net-harness/**'
+      - 'packages/net-transport/**'
+      - 'packages/qr-exchange/**'
+      - 'packages/sandbox/**'
+      - 'packages/ux-vault/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'tsconfig.base.json'
       - 'scripts/build-workspaces.mjs'
       - 'scripts/tests/build-cli.test.mjs'
-      - '.github/workflows/cli-operator.yml'
+      # Imported by packages/cli/src/c04.backupRecovery.test.ts.
+      - 'scripts/recovery/stealth-export-recover.mjs'
+      - '!packages/*/src/**/*.test.ts'
+      - '!**/*.md'
+      - 'packages/cli/src/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the superseded run. Manual and scheduled runs are never cancelled.
 concurrency:
-  group: cli-operator-${{ github.ref }}
-  cancel-in-progress: true
+  group: cli-operator-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   portable-cli:
     name: CLI (${{ matrix.os }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       fail-fast: false
       matrix:
@@ -38,8 +64,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run test:cli-build
       - run: npm run build:cli
-      - run: npm run typecheck -w @ghostpay/cli
-      - run: npm test -w @ghostpay/cli -- --maxWorkers=2
+      # On pull requests ci.yml already runs these three on Linux. The compiled-CLI tests below run nowhere else.
+      - if: runner.os != 'Linux' || github.event_name != 'pull_request'
+        run: npm run test:cli-build
+      - if: runner.os != 'Linux' || github.event_name != 'pull_request'
+        run: npm run typecheck -w @ghostpay/cli
+      - if: runner.os != 'Linux' || github.event_name != 'pull_request'
+        run: npm test -w @ghostpay/cli -- --maxWorkers=2
       - run: npm run test:compiled -w @ghostpay/cli

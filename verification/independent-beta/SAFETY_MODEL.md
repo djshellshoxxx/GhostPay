@@ -125,8 +125,8 @@ merchant dashboard/analytics (F04), device sync (P07), fiat (F13).
 | S32 | linked totals count distinct transaction logs once; only live, final-at-scan observations | UR:35-41 |
 | S38/S39 | lock, chain, seller-key or session change clears state; each action re-checks scope; writes are compare-and-swap | ADR:129-142 |
 
-Finality for 84532: `finalityDepth: 100` (`packages/chain-adapters/src/config/chains.ts:42`, configuration, not a
-documented requirement; RS:25 says depth is not independent finality verification).
+Finality for 84532: read from `CHAINS` (`finalityDepth` for chain `84532` in `packages/chain-adapters/src/config/chains.ts`,
+configuration, not a documented requirement; RS:25 says depth is not independent finality verification).
 
 ## Seller invariants (black-box)
 
@@ -135,7 +135,7 @@ documented requirement; RS:25 says depth is not independent finality verificatio
 
 | Inv | Statement | From |
 |---|---|---|
-| SI1 no false paid | X shows linked/paid only if its payment is mined, successful, canonical and at least 100 blocks deep at the last scan, or was explicitly accepted late on such evidence. Pending or unverified evidence never shows as linked/paid. | S9, S30, S32 |
+| SI1 no false paid | X shows linked/paid only if its payment is mined, successful, canonical and at least the chain's configured `finalityDepth` (`CHAINS`) blocks deep at the last scan, or was explicitly accepted late on such evidence. Pending or unverified evidence never shows as linked/paid. | S9, S30, S32 |
 | SI2 proposal only | X becomes linked only after a seller confirm or accept-late action recorded by the harness. | S1, S7 |
 | SI3 late needs acceptance | A payment with block time ≥ X's expiry never links X through ordinary confirm; only "Accept late payment", after a complete scan. | S9, S10, S13 |
 | SI4 reorg | After X's linked inclusion is reorged out and the seller rescans or reloads, X no longer shows linked/paid; an invalidation notice or reopened state is shown; an accepted-late decision time stays visible. | S14, S16, S18 |
@@ -161,7 +161,7 @@ panel; armed RPC faults must be seen to hit the scan; unknown RPC methods and of
 
 ## Ambiguities recorded (M2)
 
-- SA1 Depth 100 is configuration, not a documented requirement; scenarios use it as the app's own rule.
+- SA1 Configured `finalityDepth` (from `CHAINS` in `@ghostpay/chain-adapters`) is configuration, not a documented requirement; scenarios and the oracle read it as the app's own rule.
 - SA2 Whether a recheck failure's "unverified" marking is persisted is unspecified (HO:48 vs ADR:193).
 - SA3 Cross-tab seller refresh (BroadcastChannel) has no documented requirement (requirements report S41); SI8 checks
   only the compare-and-swap guarantee (S39).
