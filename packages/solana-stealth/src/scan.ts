@@ -190,27 +190,28 @@ export async function* scanAnnouncements(
     const { ephemeralPublicKey, viewTag } = rec.announcement;
     const m = checkAnnouncement(viewSecret, spendPublicKey, ephemeralPublicKey, viewTag);
     if (m === null) continue;
-    const key = `${rec.signature}:${m.stealthAddress}`;
-    if (seen.has(key)) {
-      zeroize(m.tweak);
-      continue;
+    let handedOff = false;
+    try {
+      const key = `${rec.signature}:${m.stealthAddress}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const credits = creditsFor(rec.tx, m.stealthAddress);
+      if (credits.lamports === 0n && credits.tokens.length === 0) continue;
+      const payment: DetectedSolanaPayment = {
+        family: 'solana',
+        signature: rec.signature,
+        slot: rec.slot,
+        stealthAddress: m.stealthAddress,
+        ephemeralPublicKey,
+        viewTag,
+        lamportsReceived: credits.lamports,
+        tokenReceipts: credits.tokens,
+        tweak: m.tweak,
+      };
+      handedOff = true;
+      yield payment;
+    } finally {
+      if (!handedOff) zeroize(m.tweak);
     }
-    seen.add(key);
-    const credits = creditsFor(rec.tx, m.stealthAddress);
-    if (credits.lamports === 0n && credits.tokens.length === 0) {
-      zeroize(m.tweak);
-      continue;
-    }
-    yield {
-      family: 'solana',
-      signature: rec.signature,
-      slot: rec.slot,
-      stealthAddress: m.stealthAddress,
-      ephemeralPublicKey,
-      viewTag,
-      lamportsReceived: credits.lamports,
-      tokenReceipts: credits.tokens,
-      tweak: m.tweak,
-    };
   }
 }
