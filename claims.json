@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:44:01Z",
+  "updated_at": "2026-12-27T14:53:28Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1540,7 +1540,7 @@
       "shared_interfaces": "Additive ACTIVE_WORK claim. Local read-only probe or formatting logic only. No hosted service, request, CLI, private key, chain, relayer, contract, web or workflow changes.",
       "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
       "acceptance": "Count standard payments on existing configured networks. Preserve explicit custom lists, all other supported defaults, thresholds and handling of removed logs. Use local fixtures only.",
-      "integration": "Independent child of main for review. No integration lease."
+      "integration": "#1230 at 683cc7b2b815a8e37b18d380158adbb985793b8c on main. Existing owners retain review and qualification. No integration lease."
     },
     {
       "id": "GP-1227-ALERT",
