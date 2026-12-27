@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T15:35:15Z",
+  "updated_at": "2026-12-27T15:46:03Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1596,12 +1596,14 @@
       "scope": "Reconcile only the typed start block handling of #1084 with current main. Preserve user input when the manifest or checkpoint arrives, retain existing defaults and separate seller and chain scopes.",
       "paths": [
         "apps/web/src/views/Scan.tsx (start field state, scope and its reset only)",
-        "apps/web/src/views/Scan.startBlock.test.tsx (new)"
+        "apps/web/src/views/Scan.startBlock.test.tsx (new)",
+        "apps/web/src/views/Scan.c01Race.test.tsx (assert a new session receives a blank legacy input and type 0 before its second Start only, preserve post-click focus and cancellation checks)"
       ],
-      "shared_interfaces": "No provider, route capture, finality, withheld row, scan outcome or deployment-default edits. Branch-local ACTIVE_WORK only.",
+      "shared_interfaces": "No provider, route capture, finality, withheld row, scan outcome or deployment-default edits. Branch-local ACTIVE_WORK only. #1155 retains the adjacent post-start focus checks. No edit to #1155 or to its aria-disabled assertions.",
       "dependencies": "Isolate the input fix from a5d5163a0df48590b84909a56445c61b93b4dcab. Existing #1084, #1200 and #1206 owners retain their work.",
       "acceptance": "Delayed manifest cannot silently replace typed input. Invalid input stays visible with an accessible error and zero scan requests. Preserve explicit numeric starting block. New seller or chain never inherits a different scope. Verify focused tests, browser validation and build.",
-      "integration": "Separate main-based follow-up for owner review. No integration lease."
+      "integration": "Main-based correction for controlled missing alert reproduced on #1206 and main. Proposed as an additive commit on our own #1206 after qualification. No change to parent owners or integration lease.",
+      "heartbeat_at": "2026-12-27T15:46:03Z"
     }
   ],
   "observed_external": [
