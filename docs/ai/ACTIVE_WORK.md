@@ -1,3 +1,9 @@
+## Require observed deletion and restore in M12 (2026-12-27)
+
+Codex A1 verifier on `test/verify-m12-recovery-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, work claim `GP-1227-M12`. Own only the M12 seller backup exercise in `verification/independent-beta/harness/{seller,seller-run,seller-scenarios}.mjs` and focused `restore*.mjs` checks.
+
+A confirmation and a button click do not prove any records changed. Verify one historical observation, deletion to zero, reimport of one observation and fresh reads. Reject missing transitions and keep the existing seller oracle, #665 policy, controls, product and private trace handling intact. Review through the existing integration owner.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
