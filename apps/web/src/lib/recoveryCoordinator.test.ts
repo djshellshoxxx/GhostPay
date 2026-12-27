@@ -14,7 +14,7 @@ import {
   type StagedRestoreValidator,
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   RECOVERY_SNAPSHOT_STORAGE_KEY,
   RECOVERY_STAGING_STORAGE_KEY,
@@ -578,6 +578,73 @@ describe('web recovery coordinator', () => {
       expect(store.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
     },
   );
+
+  it.each(['missing', 'blocked', 'denied'])('refuses shared browser mutations with %s Web Locks', async (mode) => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('navigator', {
+      get locks() {
+        if (mode === 'blocked') throw new DOMException('blocked', 'SecurityError');
+        if (mode === 'missing') return undefined;
+        return { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) };
+      },
+    });
+    try {
+      const coordinator = createRecoveryCoordinator({ storage });
+      const { receipt } = await coordinator.restoreBundle(bundleJson);
+      expect(receipt).toMatchObject({
+        status: 'refused-invalid',
+        reason: 'storage-lock-unavailable',
+        publishedAtTarget: 'unchanged',
+        requiresExplicitDiscard: false,
+        canSpendWithoutVerification: false,
+      });
+      expect(storage.entries.size).toBe(0);
+
+      const adapter = createStorageAtomicRestoreAdapter(storage);
+      await expect(adapter.writeStaging('test', bundleJson)).rejects.toThrow();
+      await expect(adapter.compareAndSwapEmpty(bundleJson)).rejects.toThrow();
+      storage.setItem(RECOVERY_STAGING_STORAGE_KEY, 'interrupted');
+      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, bundleJson);
+      await expect(adapter.compareAndSwap!(bundleJson, 'changed')).rejects.toThrow();
+      await expect(adapter.clearStaging()).rejects.toThrow();
+      expect(await coordinator.discardInterruptedStaging()).toEqual({ cleared: false });
+      expect((await coordinator.inspectStorage()).state).toBe('interrupted-restore-detected');
+      expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(bundleJson);
+      expect(storage.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBe('interrupted');
+
+      if (mode === 'missing') {
+        const memory = makeFakeWebStorage();
+        expect((await restoreFromRecoveryBundle(bundleJson, { storage: memory })).receipt.status).toBe('published');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not discard unreadable staging even when stale marker cleanup is allowed', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage({ [RECOVERY_STAGING_STORAGE_KEY]: 'unreadable' });
+    storage.getItem = () => { throw new Error('blocked'); };
+    const { receipt } = await restoreFromRecoveryBundle(bundleJson, { storage, allowStaleStagingCleanup: true });
+    expect(receipt).toMatchObject({
+      status: 'ambiguous-outcome',
+      reason: 'target-read-failed',
+      requiresExplicitDiscard: false,
+      stagingCleaned: false,
+    });
+    expect(storage.entries.get(RECOVERY_STAGING_STORAGE_KEY)).toBe('unreadable');
+    expect(storage.entries.has(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(false);
+  });
 
   it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
     const storage = makeFakeWebStorage();

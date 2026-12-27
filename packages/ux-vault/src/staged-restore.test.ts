@@ -959,8 +959,10 @@ describe('atomic staged restore engine', () => {
       validateRestored: () => true,
     });
     expect(badVe.status).toBe('ambiguous-outcome');
-    expect(badVe.reason).toBe('interrupted-staging-cleanup-failed');
-    expect(badVe.requiresExplicitDiscard).toBe(true);
+    expect(badVe.reason).toBe('target-read-failed');
+    expect(badVe.requiresExplicitDiscard).toBe(false);
+    expect(badVerifyEmpty.clearStagingCalls).toBe(0);
+    expect(badVerifyEmpty.writeStagingCalls).toBe(0);
 
     // Merge on occupied non-v1 snapshot succeeds when mergeStrategy produces a valid v1 bundle, and respects post-merge validator
     const legacyOccupied = createMemoryRestoreStorage('legacy-opaque-blob');
