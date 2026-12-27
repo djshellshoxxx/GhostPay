@@ -858,8 +858,10 @@ export function Scan(): ReactNode {
           return;
         }
         if (privateMode) setPrivateStatus(e instanceof ScanStateError && (e.code === 'invalid' || e.code === 'stale') ? 'invalidated' : 'failed');
-        if (privateMode && e instanceof ScanStateError) setPrivateFailure(privateScanError(e));
-        else setError(e instanceof Error && e.message === 'manifest' ? msg('scan.error.noManifest') : { error: captureUserMessage(e) });
+        if (privateMode && e instanceof ScanStateError) {
+          stopAutomaticChecks();
+          setPrivateFailure(privateScanError(e));
+        } else setError(e instanceof Error && e.message === 'manifest' ? msg('scan.error.noManifest') : { error: captureUserMessage(e) });
       } finally {
         ctl.signal.removeEventListener('abort', lockPrivateVault);
         privateVault?.lock();

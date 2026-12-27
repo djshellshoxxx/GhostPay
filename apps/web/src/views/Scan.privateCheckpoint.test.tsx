@@ -241,11 +241,15 @@ describe('private seller checkpoint UI', () => {
   it('keeps the completed checkpoint behind a failed durable write and reports a fixed recoverable failure', async () => {
     const s = setup();
     const { user } = await open(s.services);
+    const automatic = screen.getByLabelText<HTMLInputElement>('Keep checking for new payments while this page is open');
+    await user.click(automatic);
     s.saved.fail();
     await user.clear(screen.getByLabelText('Start block'));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     const alert = await screen.findByRole('alert');
+    expect(automatic.checked).toBe(false);
+    expect(screen.getByText(/Automatic checking stopped/)).toBeTruthy();
     expect(alert.textContent).toMatch(/saved|storage|checkpoint/i);
     expect(alert.textContent).not.toContain('synthetic private RPC diagnostic');
     expect(screen.queryByText(/Finished\./)).toBeNull();
