@@ -7534,3 +7534,7 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## Public seller file download recovery (2026-12-27)
+
+Codex C, `fix/public-config-download-1227` on `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Only the existing public file download and focused regression in `apps/web/src/views/SellerPairing{,.test}.tsx`. A blocked local download must give a retryable, fixed error while preserving the displayed public text, QR and copy controls. Keep import, sessions, key storage and QR generation unchanged. Retain #906's separate tip wrapper if composed. No device synchronization.

@@ -68,6 +68,17 @@ export function SellerPairing(props: { readonly session: SessionPublic | undefin
     );
   };
   const exportText = exported.text;
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  useEffect(() => { setDownloadFailed(false); }, [exportText]);
+  const download = (): void => {
+    if (exportText === undefined) return;
+    try {
+      downloadText('ghostpay-seller-public.json', exportText, 'application/json');
+      setDownloadFailed(false);
+    } catch {
+      setDownloadFailed(true);
+    }
+  };
   const verdict = preview === undefined ? undefined : compareToLoaded(preview, session);
 
   return (
@@ -82,8 +93,9 @@ export function SellerPairing(props: { readonly session: SessionPublic | undefin
           <Field label={t('sellerKeys.pairing.textLabel')}>{(id) => <textarea id={id} dir="ltr" readOnly rows={4} spellCheck={false} value={exportText} />}</Field>
           <p>
             <CopyButton text={exportText} label={t('sellerKeys.pairing.copy')} />{' '}
-            <button type="button" className="btn" onClick={() => { downloadText('ghostpay-seller-public.json', exportText, 'application/json'); }}>{t('sellerKeys.pairing.download')}</button>
+            <button type="button" className="btn" onClick={download}>{t('sellerKeys.pairing.download')}</button>
           </p>
+          {downloadFailed && <Notice kind="error">{t('stealthExport.downloadBlocked')}</Notice>}
         </>
       )}
       <h4>{t('sellerKeys.pairing.importHeading')}</h4>

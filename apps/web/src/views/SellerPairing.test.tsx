@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Common from '../components/Common';
 import { exportSellerPairing, parseSellerPairing } from '../lib/sellerPairing';
 import { clearSession, generateSession, getSessionPublic } from '../lib/session';
 import { generateWaivedSession } from '../test/keys';
@@ -32,6 +33,29 @@ function otherDevice(): string {
 const pairing = (): HTMLElement => document.getElementById('pairing-h')!.closest('section')!;
 
 describe('SellerPairing', () => {
+  it('keeps a blocked public config download private and retryable without disturbing the text or QR', () => {
+    const download = vi.spyOn(Common, 'downloadText').mockImplementation(() => { throw new Error('private browser details'); });
+    const me = generateWaivedSession();
+    const view = render(<SellerPairing session={me} chainIds={[84532]} />);
+    const original = exportSellerPairing(me, [84532]);
+    const button = screen.getByRole('button', { name: 'Download config file' });
+    fireEvent.click(button);
+    expect(screen.getByRole('alert').textContent).toContain('The browser did not start the download. Try again');
+    expect(document.body.textContent).not.toContain('private browser details');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Same config as text').value).toBe(original);
+    expect(screen.getByRole('button', { name: 'Copy config text' })).toBeTruthy();
+    expect(pairing().querySelector('[data-qr-kind="device"]')).not.toBeNull();
+    download.mockImplementationOnce(() => undefined);
+    fireEvent.click(button);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(download).toHaveBeenLastCalledWith('ghostpay-seller-public.json', original, 'application/json');
+    fireEvent.click(button);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    view.rerender(<SellerPairing session={me} chainIds={[11155111]} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(getSessionPublic()).toEqual(me);
+  });
+
   it('exports parseable public config as QR text, copy and file, and never starts the camera', async () => {
     const getUserMedia = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
