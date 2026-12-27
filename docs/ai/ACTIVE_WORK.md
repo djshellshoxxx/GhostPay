@@ -7884,3 +7884,17 @@ Acceptance criteria:
 ## Session C • Individual payment history
 
 Worker Codex C, branch `feature/complete-payment-activity`, base #1152 `fc7f71d75cd96226400eecd8530fe0e8ad52d9cd`, main `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Depends on #1137. Own new apps/web/src/components/LocalActivity{,.test}.tsx. Shared integration limited to opt-in mounts beside record count in ReconciliationLedger and inside OwnedAttempts in WalletAttempts, separate from #1155 late payment decisions and Tor backup/handoff. Acceptance requires showing only unlocked seller history or connected account and chain attempts, clearing on lock or switch, no new data collection, storage, network calls, export, aggregates or fabricated finality.
+
+## Individual payment history language (2026-12-27)
+
+Codex-20261227, claim GP-1227-HISTORY at registry `5c04707775046c8c6287b4725f4b47c51930af92`. Dedicated child `fix/activity-language-1227` from draft #1165 at `919c883876c5af34bb25622bdf44cda10c74f605`. The original owner retains integration. No edits to #1165 or #1190.
+
+Under `apps/web`, C owns `src/components/LocalActivity.tsx` and its new `LocalActivity.i18n.test.tsx`, A owns the new `ActivityHistory.i18n.test.tsx`, and the coordinator owns visible wording in `src/components/ActivityHistory.tsx`, the new `activityHistory.*` keys only in `locales/{en,es,ar,ja}.json` and `src/i18n/securityKeys.ts`, and this entry. Combine isolated test and presentation changes here.
+
+Address the English-only wrapper and view in #1192 on their existing individual payment scopes. Verify localized neutral controls, marked English fallbacks for unreviewed disclosures, masking, direction, exact values and distinction between a request and a verified payment. Preserve existing private storage, scope transitions, data sources and network behavior. No changes to mounting, data collection, transaction logic or translation review status.
+
+## Interrupted sweep test compatibility on #1232 · 2026-12-27
+
+Codex coordinator and B, GP-1227-ERC20-TEST, on fix/activity-language-1227 at 887adf96a5b4024ef52051c23854d110b539874d above #1165.
+Own only apps/web/src/lib/erc20SweepInterrupted.anvil.test.ts for job 161200942313. Both failures reproduced with the pinned Anvil. Carry forward only the existing #1159 test blob from 3a2d204c0bb712129e8817c02d845697750aa71d, retaining all other owners and the original source. This is separate from the history presentation.
+Require all seven cases with REQUIRE_ANVIL=1. Verify early refusal on a pending nonce, preserve the drained dry run, exercise a dropped transaction with a funded same-nonce replacement, and retain exactly-once assertions. No production, fee policy, contract, finality, timeout or workflow changes.
