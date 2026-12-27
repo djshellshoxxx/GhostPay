@@ -148,24 +148,23 @@ function record(
   allowed: readonly string[],
   required: readonly string[],
 ): Record<string, unknown> {
-  let isObj = false;
-  let proto: unknown;
+  if (typeof v !== 'object' || v === null) return fail(path);
+  const obj: object = v;
   let keys: (string | symbol)[];
   try {
-    isObj = typeof v === 'object' && v !== null && !Array.isArray(v);
-    if (!isObj) return fail(path);
-    proto = Object.getPrototypeOf(v);
+    if (Array.isArray(obj)) return fail(path);
+    const proto: unknown = Object.getPrototypeOf(obj);
     if (proto !== null && proto !== Object.prototype) return fail(path);
     // Only own enumerable data can be part of signed JSON. Never invoke accessors or
     // admit inherited values when reading required or optional fields.
-    keys = Reflect.ownKeys(v);
+    keys = Reflect.ownKeys(obj);
   } catch {
     return fail(path);
   }
   const rec = Object.create(null) as Record<string, unknown>;
   for (const key of keys) {
     if (typeof key !== 'string' || !allowed.includes(key)) return fail(path);
-    rec[key] = dataField(v, key, path);
+    rec[key] = dataField(obj, key, path);
   }
   for (const k of required)
     if (rec[k] === undefined) return fail(path === '$' ? k : `${path}.${k}`);
@@ -220,15 +219,15 @@ function text(v: unknown, path: string, max: number, allowLf = false): string {
 }
 
 function validateLineItems(v: unknown, path: string): readonly LineItem[] {
-  let isArr = false;
+  if (typeof v !== 'object' || v === null) return fail(path);
+  const arr: object = v;
   let length: number;
   let ownKeyCount: number;
   try {
-    isArr = Array.isArray(v);
-    if (!isArr) return fail(path);
-    length = safeInt(dataField(v, 'length', path, false), path, 0, MAX_LINE_ITEMS);
+    if (!Array.isArray(arr)) return fail(path);
+    length = safeInt(dataField(arr, 'length', path, false), path, 0, MAX_LINE_ITEMS);
     // Dense indices and length only. A custom iterator could substitute a different list.
-    ownKeyCount = Reflect.ownKeys(v).length;
+    ownKeyCount = Reflect.ownKeys(arr).length;
   } catch (e) {
     if (e instanceof SchemaError) throw e;
     return fail(path);
@@ -237,7 +236,7 @@ function validateLineItems(v: unknown, path: string): readonly LineItem[] {
   return Array.from({ length }, (_, i) => {
     const p = `${path}[${i}]`;
     const r = record(
-      dataField(v, String(i), p),
+      dataField(arr, String(i), p),
       p,
       ['description', 'quantity', 'unitMinorUnits'],
       ['description', 'quantity', 'unitMinorUnits'],
