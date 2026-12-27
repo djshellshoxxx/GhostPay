@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T11:46:48Z",
+  "updated_at": "2026-12-27T11:53:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1096,6 +1096,39 @@
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Show a redacted download error, retain the public text and QR and allow retry.",
       "integration": "#1203 at 9f07dc4f6cf47df1b89f32a0168ada4533829c4b on main. Awaiting review and qualification by the existing coordinator. No integration lease."
+    },
+    {
+      "id": "GP-1227-C-REPLAY",
+      "coordinator": "Codex-20261227",
+      "worker": "C-REPLAY",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:53:30Z",
+      "base_sha": "d7fab826c3be6258829d236b8e5d2506a18fae43",
+      "branch": "test/await-checkpoint-1227",
+      "scope": "Test-only follow-up for #1159. Existing owner retains the stack and all implementations. Existing assertion sequence only, distinct from first-run and W3-SCAN-WITHHELD additions.",
+      "paths": [
+        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (existing later-payment fixture, await replay result only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
+      "acceptance": "Keep the refusal, completed scan, later payment, saved observations, existing timeout and depth assertions. Reproduce delayed provider in an isolated harness.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-C-WORDING",
+      "coordinator": "Codex-20261227",
+      "worker": "C-WORDING",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:53:30Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "cleanup/account-warning-catalog-1227",
+      "scope": "Remove only the three unused translation keys for pre-W3 previousBroadcast from #1192 duet-8b855ae8b3. Preserve active scoped warnings, matching and all presentation and #665 rules.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (i18n-use marker only, three obsolete tokens)",
+        "apps/web/src/i18n/securityKeys.ts and apps/web/locales/{ar,en,es,ja}.json (pay.previous.title, pay.previous.body and pay.announce.previous only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
+      "acceptance": "No runtime checkout code change. Existing invoice-switch and account privacy assertions, catalog and security checks pass.",
+      "integration": "Review by existing owners. No integration lease requested."
     }
   ],
   "observed_external": [
