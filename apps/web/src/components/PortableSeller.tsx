@@ -3,7 +3,7 @@ import { BACKUP_INVENTORY_LIMITS, type VerifiedRecoveryBundle } from '@ghostpay/
 import { createFailureMessage } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDeployments } from '../lib/portableSeller';
-import { downloadText, Field, Notice } from './Common';
+import { downloadText, Field, Mono, Notice } from './Common';
 import { SensitiveContent } from './SensitiveContent';
 import { newPassphraseProblem, useExportOperation, useExportT } from './StealthExportCommon';
 
@@ -57,6 +57,15 @@ export function PortableSeller(props: Props): ReactNode {
     setError(undefined); setDownloaded(false);
     try { download(); setDownloaded(true); }
     catch { setError({ key: 'stealthExport.downloadBlocked' }); }
+  };
+
+  // The independent reader checks names as well as bytes. Keep browser history neutral
+  // and only show a library-generated name when the authenticated artifact agrees.
+  const nameHint = (original: string, fixed: string, libraryName?: string): ReactNode => {
+    if (original === fixed) return null;
+    return <p className="hint">{original === libraryName
+      ? <>{t('portableSeller.verifyName')} <Mono>{libraryName}</Mono></>
+      : t('portableSeller.customName')}</p>;
   };
 
   const select = (input: HTMLInputElement): void => {
@@ -150,16 +159,23 @@ export function PortableSeller(props: Props): ReactNode {
               <button type="button" className="btn" onClick={() => save(() => { downloadText('ghostpay-keystore.json', artifacts.keystore!.payload, 'application/json'); })}>{t('portableSeller.keys')}</button>
               <button type="button" className="btn" onClick={() => save(() => { downloadText('ghostpay-backup-inventory.json', artifacts.backupInventory!.payload, 'application/json'); })}>{t('backupInventory.download')}</button>
             </div>
+            {nameHint(artifacts.keystore!.filename, 'ghostpay-keystore.json')}
             {preview.deployments.map(({ chainId }) => {
               const ledger = artifacts.reconciliationLedgers?.find(item => item.chainId === chainId);
-              return ledger ? <button type="button" className="btn" key={chainId} onClick={() => save(() => {
-                downloadText('ghostpay-reconciliation-encrypted.json', ledger.payload, 'application/json');
-              })}>{t('portableSeller.ledger', { chainId: String(chainId) })}</button> : <p key={chainId}>{t('portableSeller.missingLedger', { chainId: String(chainId) })}</p>;
+              if (!ledger) return <p key={chainId}>{t('portableSeller.missingLedger', { chainId: String(chainId) })}</p>;
+              return <div key={chainId}>
+                <button type="button" className="btn" onClick={() => save(() => {
+                  downloadText('ghostpay-reconciliation-encrypted.json', ledger.payload, 'application/json');
+                })}>{t('portableSeller.ledger', { chainId: String(chainId) })}</button>
+                {nameHint(ledger.filename, 'ghostpay-reconciliation-encrypted.json', `ghostpay-reconciliation-${chainId}.json`)}
+              </div>;
             })}
-            {artifacts.payerAttemptJournals?.map((item, index) =>
-              <button type="button" className="btn" key={index} onClick={() => save(() => {
+            {artifacts.payerAttemptJournals?.map((item, index) => <div key={index}>
+              <button type="button" className="btn" onClick={() => save(() => {
                 downloadText('ghostpay-wallet-attempts.txt', item.payload, 'text/plain');
-              })}>{t('portableSeller.journal', { index: index + 1 })}</button>) ?? <p>{t('portableSeller.missingJournal')}</p>}
+              })}>{t('portableSeller.journal', { index: index + 1 })}</button>
+              {nameHint(item.filename, 'ghostpay-wallet-attempts.txt', `ghostpay-wallet-attempts-${index + 1}.txt`)}
+            </div>) ?? <p>{t('portableSeller.missingJournal')}</p>}
           </SensitiveContent>
           {props.load ? <>
             <Field label={t('portableSeller.password')}>{id =>

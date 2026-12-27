@@ -1313,6 +1313,8 @@
     "portableSeller.checked": "Los archivos coinciden con el inventario autenticado. Verifica la dirección antes de cargar las claves. Falta comprobar el contenido y los pagos.",
     "portableSeller.next": "Solo se cargarán las claves en esta pestaña. Guarda el historial y los intentos e impórtalos por separado. Vuelve a explorar cada red desde el inicio y revisa la cartera antes de repetir pagos.",
     "portableSeller.keys": "Guardar claves cifradas",
+    "portableSeller.verifyName": "Para comprobar el inventario sin conexión, cambia el nombre de una copia a",
+    "portableSeller.customName": "Este archivo tenía un nombre personalizado. Conserva el archivo original para comprobar el inventario sin conexión.",
     "portableSeller.ledger": "Guardar historial cifrado de la cadena {chainId}",
     "portableSeller.missingLedger": "Sin historial de la cadena {chainId}.",
     "portableSeller.journal": "Guardar archivo de intentos {index}",

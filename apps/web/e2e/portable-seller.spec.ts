@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { createReconciliationApi, deriveSellerIdentityFromKeystore } from '@ghostpay/ux-vault/portable';
+import {
+  buildInventoryEntry, createBackupInventory, createReconciliationApi, createRecoveryBundle,
+  deriveSellerIdentityFromKeystore, sealBackupInventory,
+} from '@ghostpay/ux-vault/portable';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { expect, test, type Page } from '@playwright/test';
 import attempts from '../../../test-vectors/attempt-journal-v1.json' with { type: 'json' };
@@ -119,4 +122,54 @@ test('extracts encrypted history and wallet evidence byte for byte for independe
   expect(verifyBackupInventory(opened, saved).ok).toBe(true);
   expect(verifyBackupInventory(opened, saved.slice(0, 2)).ok).toBe(false);
   await expect(page.getByRole('button', { name: 'Generate new keys' })).toBeVisible();
+});
+
+test('maps library filenames privately while keeping the browser download names fixed', async ({ page }) => {
+  test.setTimeout(150_000);
+  const createdAt = new Date();
+  const original = 'private-keystore-copy.exe';
+  const history = await encryptedHistory();
+  const journals = [attempts.valid[0]!.file, attempts.valid[2]!.file];
+  const entries = [
+    buildInventoryEntry({ id: '001', filename: original, kind: 'seller-keystore-v1', bytes: keystore.buffer, metaAddress: keys.seller.metaAddress }),
+    buildInventoryEntry({ id: '002', filename: 'ghostpay-reconciliation-84532.json', kind: 'reconciliation-vault-v1', bytes: history, chainId: 84532 }),
+    ...journals.map((payload, index) => buildInventoryEntry({
+      id: String(index + 3).padStart(3, '0'), filename: `ghostpay-wallet-attempts-${index + 1}.txt`,
+      kind: 'payment-journal-v1', bytes: Buffer.from(payload),
+    })),
+  ];
+  const inventory = await sealBackupInventory(createBackupInventory({ createdAt, sessionProfile: 'standard', entries }), { passphrase: secret });
+  const { json } = createRecoveryBundle({
+    createdAt, recordedOrigin: 'offline',
+    deployments: [{
+      chainId: 84532, announcer: '0x55649e01b5df198d18d95b5cc5051630cfd45564',
+      router: '0x1111111111111111111111111111111111111111', deploymentBlock: 0,
+    }],
+    keystore: { filename: original, payload: keystore.buffer.toString() },
+    backupInventory: { payload: inventory },
+    reconciliationLedgers: [{ chainId: 84532, payload: history.toString() }],
+    payerAttemptJournals: journals.map(payload => ({ payload })),
+  });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openPanel(page, '/');
+  await page.context().setOffline(true);
+  await preview(page, Buffer.from(json));
+  const opened = await decryptBackupInventory(inventory, secret);
+  const saved: { filename: string; bytes: Buffer }[] = [{ filename: original, bytes: keystore.buffer }];
+  expect((await download(page, 'Save encrypted keystore', keystore.name)).equals(keystore.buffer)).toBe(true);
+  for (const [label, filename] of [
+    ['Save encrypted history for chain 84532', 'ghostpay-reconciliation-encrypted.json'],
+    ['Save wallet attempts file 1', 'ghostpay-wallet-attempts.txt'],
+    ['Save wallet attempts file 2', 'ghostpay-wallet-attempts.txt'],
+  ] as const) saved.push({ filename, bytes: await download(page, label, filename) });
+  expect(verifyBackupInventory(opened, saved).ok).toBe(false);
+  const names = page.locator('details[open] code').filter({ hasText: /^ghostpay-/ });
+  await expect(names).toHaveText(entries.slice(1).map(entry => entry.filename));
+  for (const [index, filename] of (await names.allTextContents()).entries()) saved[index + 1]!.filename = filename;
+  expect(verifyBackupInventory(opened, saved).ok).toBe(true);
+  await expect(page.getByText(/This file had a custom name/)).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toContain(original);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('banner').getByRole('switch', { name: 'Privacy mode', exact: true }).check();
+  await expect(names).toHaveCount(0);
 });

@@ -1313,6 +1313,8 @@
     "portableSeller.checked": "Files match the authenticated inventory. Check the seller address before loading. File contents and payment status still need verification.",
     "portableSeller.next": "Only seller keys load into this tab. Save any history and attempts below and import them separately. Rescan each network from the start and check your wallet before retrying payments.",
     "portableSeller.keys": "Save encrypted keystore",
+    "portableSeller.verifyName": "For the offline inventory check, rename a copy to",
+    "portableSeller.customName": "This file had a custom name. Keep the original file for the offline inventory check.",
     "portableSeller.ledger": "Save encrypted history for chain {chainId}",
     "portableSeller.missingLedger": "No saved history for chain {chainId}.",
     "portableSeller.journal": "Save wallet attempts file {index}",

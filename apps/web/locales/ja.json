@@ -1313,6 +1313,8 @@
     "portableSeller.checked": "ファイルは認証済みの一覧と一致します。読み込む前に販売者アドレスを確認してください。内容と支払い状況は未確認です。",
     "portableSeller.next": "このタブに読み込むのは販売者の鍵だけです。履歴や試行は別途保存し、個別に取り込んでください。各ネットワークを最初から再スキャンし、再送前にウォレットを確認してください。",
     "portableSeller.keys": "暗号化鍵ファイルを保存",
+    "portableSeller.verifyName": "オフラインで一覧と照合するには、コピーを次の名前で保存してください。",
+    "portableSeller.customName": "このファイルには独自の名前が付いていました。オフラインで一覧と照合するために元のファイルを保管してください。",
     "portableSeller.ledger": "チェーン {chainId} の暗号化履歴を保存",
     "portableSeller.missingLedger": "チェーン {chainId} の履歴がありません。",
     "portableSeller.journal": "支払い試行ファイル {index} を保存",

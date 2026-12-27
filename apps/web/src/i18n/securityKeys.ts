@@ -42,6 +42,8 @@ export const SECURITY_KEY_GROUPS = {
     'portableSeller.checked',
     'portableSeller.next',
     'portableSeller.keys',
+    'portableSeller.verifyName',
+    'portableSeller.customName',
     'portableSeller.ledger',
     'portableSeller.missingLedger',
     'portableSeller.journal',
