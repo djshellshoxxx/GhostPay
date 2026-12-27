@@ -264,6 +264,7 @@ async function withRecoveryLock<T>(
 // Web Locks exclude competing writers, but another renderer can still read a stale localStorage
 // cache. This separate key in the existing vault store holds only digests, never bundle contents.
 const SNAPSHOT_GUARD_KEY = 'ghostpay.recovery.bundle.v1.digest';
+const STAGING_GUARD_KEY = 'ghostpay.recovery.staging.v1.digest';
 const guardStore = new IdbReconciliationVaultStore();
 const PENDING_GUARD = /^pending:(empty|0x[0-9a-f]{64}):(0x[0-9a-f]{64})$/;
 
@@ -333,6 +334,55 @@ async function publishSnapshot(storage: RecoveryWebStorage, expected: string | n
   return true;
 }
 
+// The renderer can lag on staging changes too. A cleared digest ignores only the exact marker
+// that was removed. An active digest keeps the restore interrupted even before that marker arrives.
+async function readStagingState(storage: RecoveryWebStorage) {
+  const guard = isBrowserStorage(storage) ? await guardStore.read(STAGING_GUARD_KEY) : null;
+  const raw = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+  if (guard === null) return { raw, guard, marker: raw };
+  if (!/^(?:cleared:)?0x[0-9a-f]{64}$/.test(guard)) throw new RestoreSnapshotConflictError();
+  const digest = snapshotDigest(raw);
+  if (guard.startsWith('cleared:')) {
+    return { raw, guard, marker: guard === `cleared:${digest}` ? null : raw };
+  }
+  if (raw !== null && digest !== guard) throw new RestoreSnapshotConflictError();
+  return { raw, guard, marker: raw ?? guard };
+}
+
+function ownsStaging(marker: string, stagingId: string): boolean {
+  try {
+    const parsed: unknown = parseStrictJson(marker);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) &&
+      Object.hasOwn(parsed, 'stagingId') && (parsed as Record<string, unknown>)['stagingId'] === stagingId;
+  } catch {
+    return false;
+  }
+}
+
+async function updateStaging(storage: RecoveryWebStorage, next: string | null, stagingId?: string): Promise<void> {
+  const { raw, guard, marker } = await readStagingState(storage);
+  if (next === null) {
+    if (marker === null || (stagingId !== undefined && !ownsStaging(marker, stagingId))) return;
+  } else if (marker !== null) {
+    throw new RestoreSnapshotConflictError();
+  }
+
+  const check = (value: string | null) => {
+    if (storage.getItem(RECOVERY_STAGING_STORAGE_KEY) !== value) throw new RestoreSnapshotConflictError();
+  };
+  check(raw);
+  if (next === null) storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
+  else storage.setItem(RECOVERY_STAGING_STORAGE_KEY, next);
+  check(next);
+  if (isBrowserStorage(storage)) {
+    // When only an active digest remains, explicit discard acknowledges a prior interrupted cleanup.
+    const clearedDigest = raw === null ? guard : snapshotDigest(raw);
+    const updated = next === null ? `cleared:${clearedDigest}` : snapshotDigest(next);
+    const committed = await guardStore.compareAndSwap(STAGING_GUARD_KEY, guard, updated, () => check(next));
+    if (!committed) throw new RestoreSnapshotConflictError();
+  }
+}
+
 function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage, retryPayload?: string): AtomicRestoreStorage {
   return {
     async readSnapshot() {
@@ -340,44 +390,20 @@ function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage, 
     },
     compareAndSwapEmpty: (payload) => publishSnapshot(storage, null, payload),
     compareAndSwap: (expected, next) => publishSnapshot(storage, expected, next),
-    readStaging(): Promise<string | undefined> {
-      const value = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
-      return Promise.resolve(value === null ? undefined : value);
+    async readStaging() {
+      return (await readStagingState(storage)).marker ?? undefined;
     },
     writeStaging(stagingId: string, payload: string): Promise<void> {
       const bytes = utf8ToBytes(payload);
-      const marker = JSON.stringify({
+      return updateStaging(storage, JSON.stringify({
         stagingId,
         digest: sha256Hex(bytes),
         byteLength: bytes.byteLength,
-      });
-      storage.setItem(RECOVERY_STAGING_STORAGE_KEY, marker);
-      return Promise.resolve();
+      }));
     },
-    clearStaging(stagingId?: string): Promise<void> {
-      if (stagingId !== undefined) {
-        const current = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
-        if (current === null) return Promise.resolve();
-        try {
-          const parsed: unknown = parseStrictJson(current);
-          if (
-            typeof parsed !== 'object' ||
-            parsed === null ||
-            Array.isArray(parsed) ||
-            !Object.hasOwn(parsed, 'stagingId') ||
-            (parsed as Record<string, unknown>)['stagingId'] !== stagingId
-          ) {
-            return Promise.resolve();
-          }
-        } catch {
-          return Promise.resolve();
-        }
-      }
-      storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
-      return Promise.resolve();
-    },
-    verifyEmpty(): Promise<boolean> {
-      return Promise.resolve(storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null);
+    clearStaging: (stagingId) => updateStaging(storage, null, stagingId),
+    async verifyEmpty() {
+      return (await readStagingState(storage)).marker === null;
     },
   };
 }
@@ -458,6 +484,7 @@ export async function inspectRecoveryStorageState(
   let snapshot: string | null;
   try {
     stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
+    if (isBrowserStorage(storage)) stagingMarker = (await readStagingState(storage)).marker;
     snapshot = await readRecoverySnapshot(storage);
   } catch {
     return Object.freeze({
@@ -548,13 +575,9 @@ export function discardInterruptedStaging(
   storage: RecoveryWebStorage,
   lockManager?: RecoveryLockManager,
 ): Promise<{ readonly cleared: boolean }> {
-  return withRecoveryLock(storage, lockManager, () => {
-    try {
-      storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
-      return Promise.resolve(Object.freeze({ cleared: storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null }));
-    } catch {
-      return Promise.resolve(Object.freeze({ cleared: false }));
-    }
+  return withRecoveryLock(storage, lockManager, async () => {
+    await updateStaging(storage, null);
+    return Object.freeze({ cleared: (await readStagingState(storage)).marker === null });
   }).catch(() => Object.freeze({ cleared: false }));
 }
 
