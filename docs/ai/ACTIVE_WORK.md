@@ -1,3 +1,25 @@
+## Scan RPC fixture replies on #1134 (2026-12-27)
+
+Codex-20261227 A2 tests, GP-1227-SCAN-TEST on `test/strict-scan-rpc-1227`, based on `ff8813c24412c48113db4aad60f59d0cc6d77c77`.
+This test-only child is for the #1134 owner to review. The parent, production code and integration queue stay with their current owners.
+
+Owned changes are this entry, restoring the pre-#1134 `apps/web/src/test/mockRpc.ts`, two controls in `apps/web/src/lib/scanClient.criticalPath.test.ts`, and explicit identity replies only in the following `apps/web/src/lib/` fixtures.
+
+- `scanClient.test.ts`
+- `scanClient.checkpoint.test.ts`
+- `scanClient.c01Cancel.test.ts`
+- `scanClient.deepPage.test.ts`
+- `scanClient.fuzz.test.ts`
+- `scanClient.secondaryAbort.test.ts`
+- `scanClient.reorgClear.test.ts`
+- `scanPrivacy.indexer.omission.test.ts`
+- `scanPrivacy.indexer.posted.test.ts`
+- `c01StealthReceiving.acceptance.test.ts`
+- `scannerCore.spam.nocov.test.ts`
+- `privateScanPerformance.nocov.test.ts`
+
+Acceptance requires omitted and rejected chain identity replies to reach the scanner without any page publication or checkpoint mutation. Successful fixtures must opt into the expected chain, and all existing assertions stay in force.
+
 ## Scan chain-identity verification, secondary-RPC lag decoupling & cancellation safety (2026-12-25)
 
 Worker: Antigravity Team 1 (Discovery & Cross-Provider Integrity Specialist — Missions C + G). Branch `feat/antigravity-scan-chain-and-lag-integrity`. Base: `origin/main` `35071c23`.
