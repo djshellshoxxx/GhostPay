@@ -1,3 +1,9 @@
+## Require verified inclusion before a checkout reorg test (2026-12-27)
+
+Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
+
+A mined transaction without an announcement left checkout unverified. Require the displayed block to match the synthetic payment, its removal and drop, and a manual check of the same attempt before reload. Keep #665's oracle, A1, control expectations and output isolation unchanged. Check the original missing-event case, targeted Chromium traces and independent self-tests. No production, #906 output, #1138 seller or historical run changes. Route to the existing integration coordinator.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
