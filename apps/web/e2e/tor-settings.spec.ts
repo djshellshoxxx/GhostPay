@@ -1,0 +1,95 @@
+import { expect, test, type Route } from '@playwright/test';
+import { CORS } from './flowMocks';
+import { generateKeys } from './helpers';
+
+// Ordinary Chromium on a clearnet origin. Neither the .example endpoints nor a Tor network is contacted.
+const endpoints = ['https://first.example/', 'https://second.example/'] as const;
+
+for (const target of [0, 1]) {
+  test(`Tor Browser scan preference applies to Settings RPC ${target + 1} through exhaustion and cancellation`, async ({ context, page, baseURL }, testInfo) => {
+    test.setTimeout(90_000);
+    const unexpected: string[] = [];
+    const trace: { endpoint: number; ms: number; method: string }[] = [];
+    const start = performance.now();
+    let attempts = 0;
+    let cancelling = false;
+    let pending: Route | undefined;
+    await context.routeWebSocket('**/*', (socket) => { unexpected.push('websocket'); return socket.close(); });
+    await context.route('**/*', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin === baseURL && req.method() === 'GET') return route.continue();
+      const endpoint = endpoints.findIndex((endpointUrl) => endpointUrl === url.href);
+      if (endpoint >= 0 && req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      if (endpoint < 0 || req.method() !== 'POST') {
+        unexpected.push(req.resourceType());
+        return route.abort();
+      }
+      const { method, id } = req.postDataJSON() as { method: string; id: number };
+      trace.push({ endpoint, ms: Math.round(performance.now() - start), method });
+      if (endpoint !== target) return route.fulfill({ headers: CORS, json: { id, jsonrpc: '2.0', result: '0x14a34' } });
+      attempts++;
+      // Leave the first request unanswered until the transport's own timeout. In the second run cancel mid-read.
+      if (attempts === 1) return;
+      if (cancelling) {
+        pending = route;
+        return;
+      }
+      return route.fulfill({ headers: CORS, status: attempts === 2 ? 429 : 503 });
+    });
+
+    await page.goto('/');
+    await generateKeys(page);
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await nav.getByRole('button', { name: 'Settings' }).click();
+    await page.getByLabel('Base Sepolia RPC URL', { exact: true }).fill(endpoints[0]);
+    await page.getByLabel('Base Sepolia second RPC URL (optional)').fill(endpoints[1]);
+    await page.getByRole('button', { name: 'Save settings' }).click();
+    await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
+    await page.getByLabel('Scan transport').selectOption('tor-browser');
+    await page.getByRole('button', { name: 'Save scan privacy' }).click();
+    await expect(page.getByText('Scan privacy settings saved. They apply to the next scan.')).toBeVisible();
+    await nav.getByRole('button', { name: 'Scan and receive' }).click();
+    await page.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
+    await page.getByLabel('Start block').fill('0');
+    expect(trace).toEqual([]);
+
+    // Fix the single-word retry jitter sample at 0.5 after key generation. Timers and network waits stay real.
+    await page.evaluate(() => {
+      const random = crypto.getRandomValues.bind(crypto);
+      crypto.getRandomValues = (array) => {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = 0x80000000;
+          return array;
+        }
+        return random(array);
+      };
+    });
+    const scan = page.getByRole('button', { name: 'Start scan' });
+    await scan.click();
+    await expect.poll(() => attempts, { timeout: 48_000 }).toBe(4);
+    await expect(scan).toBeEnabled();
+    expect(trace.map((r) => r.endpoint)).toEqual(target === 0 ? [0, 0, 0, 0] : [0, 1, 1, 1, 1]);
+    const reads = trace.filter((r) => r.endpoint === target);
+    // First gap includes the 30s timeout. Full jitter then waits floor(0.5 * 500 * 2^attempt).
+    for (const [index, delay] of [30_250, 500, 1000].entries()) {
+      const elapsed = reads[index + 1]!.ms - reads[index]!.ms;
+      expect(elapsed).toBeGreaterThanOrEqual(delay - 75);
+      expect(elapsed).toBeLessThan(delay + 2000);
+    }
+
+    cancelling = true;
+    await scan.click();
+    await expect.poll(() => attempts).toBe(5);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByText('Cancelled. The scan stopped before completing.').first()).toBeVisible();
+    // A late retryable response must not restart the cancelled scan. Observe past the next retry slot.
+    if (!pending) throw new Error('Expected the selected request to be in flight');
+    await pending.fulfill({ headers: CORS, status: 503 });
+    await page.waitForTimeout(750);
+    await testInfo.attach('redacted-rpc-trace', { body: JSON.stringify(trace), contentType: 'application/json' });
+    expect(trace.map((r) => r.endpoint)).toEqual(target === 0 ? [0, 0, 0, 0, 0] : [0, 1, 1, 1, 1, 0, 1]);
+    expect(trace.every((r) => r.method === 'eth_chainId')).toBe(true);
+    expect(unexpected).toEqual([]);
+  });
+}
