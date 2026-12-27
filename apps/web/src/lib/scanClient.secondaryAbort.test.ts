@@ -40,6 +40,7 @@ function hangingSecondary(hangOn: string) {
 
 function primaryClient() {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return '0x1f4';
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);

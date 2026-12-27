@@ -87,6 +87,7 @@ function receiptsClient(real: Fixture['real']) {
     topics: [TRANSFER_TOPIC, word(payer), log.topics[2]!], data: `0x${1_000_000n.toString(16).padStart(64, '0')}`, logIndex: `0x${(REAL_INDEX - 1).toString(16)}`,
   });
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${HEAD.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = BigInt(params[0] as bigint);

@@ -46,6 +46,7 @@ function chainWith(head: number, logs: RpcLog[]) {
     }];
   });
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);
@@ -1388,6 +1389,7 @@ describe('WEB-APP-04 / CHAIN-ADAPTERS-03: checkpoints', () => {
     const orphan = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(s.keys), block: 49_950, index: 0, caller: FAKE_ROUTER });
     let forked = false;
     const client = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_blockNumber') return '0xea60'; // 60 000
       if (method === 'eth_getBlockByNumber') {
         const n = Number(params[0]);
@@ -1669,6 +1671,7 @@ describe('spec 05: spam lanes, backlog and local telemetry', () => {
     let forked = false;
     const hashAt = (n: number): string => (forked ? blockHash(n + 5_000_000) : blockHash(n));
     const client = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_blockNumber') return `0x${(120_000).toString(16)}`;
       if (method === 'eth_getBlockByNumber') {
         const n = Number(params[0]);

@@ -98,6 +98,7 @@ function provider(payments: readonly Payment[], head: number, o: {
     topics: [TRANSFER_TOPIC, word(PAYER), p.log.topics[2] as string], data: `0x${p.amount.toString(16).padStart(64, '0')}`,
   }));
   return mockRpc(CHAIN_ID, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);

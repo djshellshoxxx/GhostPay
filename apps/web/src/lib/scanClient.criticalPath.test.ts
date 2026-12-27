@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeLog, TOKEN_84532 } from '../test/announcements';
 import { FAKE_ANNOUNCER, FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
 import { InlineWorker } from '../test/inlineWorker';
+import { chainWithLogs } from '../test/mockChain';
 import { mockRpc } from '../test/mockRpc';
 import { recordFromObservedMatch } from './reconciliationLedger';
 import { ReconciliationVault } from './reconciliationVault';
@@ -276,6 +277,48 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     expect(onCheckpoint).not.toHaveBeenCalled();
     expect(worker.terminated).toBe(true);
     expect(viewingKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it.each(['missing', 'throwing'] as const)('HD-2: a %s chain identity stops the page without publication', async (reply) => {
+    const seller = makeSeller();
+    const fixture = makeChainRpc({ head: 500, logs: [] });
+    const failure = new Error('unexpected eth_chainId rejection');
+    const client = mockRpc(84532, (method, params) => {
+      if (method !== 'eth_chainId') return fixture.request(method, params);
+      if (reply === 'throwing') throw failure;
+      return undefined;
+    });
+    const cp = memoryCheckpoints();
+    const worker = new InlineWorker();
+    const viewingKey = unsafeRevealSecret(seller.keys.viewingSecret).slice();
+    const onProgress = vi.fn();
+    const onCheckpoint = vi.fn();
+    const onPageMatches = vi.fn();
+    const task = runScan({
+      chain: baseChain, manifest, client, checkpoints: cp.store, cursor: { nextBlock: 0n },
+      spendingPublicKeyHex: seller.spendingPublicKeyHex, keyId: seller.keyId, viewingKey,
+      createWorker: () => worker, signal: new AbortController().signal, onProgress, onCheckpoint, onPageMatches,
+    });
+    if (reply === 'throwing') await expect(task).rejects.toBe(failure);
+    else await expect(task).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(client.calls.filter((call) => call.method === 'eth_chainId')).toHaveLength(1);
+    expect(onProgress).not.toHaveBeenCalled();
+    expect(onCheckpoint).not.toHaveBeenCalled();
+    expect(onPageMatches).not.toHaveBeenCalled();
+    expect(cp.save).not.toHaveBeenCalled();
+    expect(cp.clear).not.toHaveBeenCalled();
+    expect(worker.terminated).toBe(true);
+    expect(viewingKey.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('honors a scan view fixture’s chain identity, including overrides and failures', async () => {
+    const healthy = chainWithLogs(84532, 500, []);
+    await expect(assertServesChain(healthy, 84532)).resolves.toBeUndefined();
+    const switched = chainWithLogs(84532, 500, [], () => '0x1');
+    await expect(assertServesChain(switched, 84532)).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    const failure = new Error('unexpected eth_chainId rejection');
+    const unavailable = chainWithLogs(84532, 500, [], () => { throw failure; });
+    await expect(assertServesChain(unavailable, 84532)).rejects.toBe(failure);
   });
 
   it('canonicalHashAt rejects a foreign-chain block hash even when getBlock returns a block during onReorg', async () => {

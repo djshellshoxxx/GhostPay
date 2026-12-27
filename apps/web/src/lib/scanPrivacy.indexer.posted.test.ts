@@ -56,6 +56,7 @@ function indexer(records: readonly Record<string, unknown>[]) {
 
 function rpc(logs: readonly RpcLog[]): MockRpc {
   return mockRpc(chain.chainId, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${HEAD.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = BigInt(params[0] as bigint);
