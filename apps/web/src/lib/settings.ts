@@ -217,22 +217,24 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
-/** A stored WebSocket RPC URL: accepted by earlier versions, refused now that only https is (bug hunt 2026-12-03 #3). */
-function isStoredWebSocketUrl(v: string): boolean {
+/**
+ * Keep formerly valid choices blocked until the user repairs or removes them. Dropping one can
+ * substitute a session-only provider or silently disable the second provider's cross-check.
+ * This never authorizes a connection. Both opening and editing the route still validate it.
+ */
+function keepBlockedRpc(v: string, secondary: boolean): boolean {
   try {
     const u = new URL(v.trim());
-    return u.protocol === 'wss:' || u.protocol === 'ws:';
+    if (u.protocol === 'wss:' || u.protocol === 'ws:') return secondary;
+    if (u.protocol !== 'https:' || u.username || u.password || u.hash) return false;
+    const host = u.hostname.replace(/\.+$/, '');
+    return host === 'i2p' || host.endsWith('.i2p');
   } catch {
     return false;
   }
 }
 
-/**
- * `keepRejectedWebSocket`: a stored second RPC is a user-chosen cross-check. A `wss:`/`ws:` entry saved by an earlier
- * version is kept as given (unusable), so opening it fails and Scan blocks until the user fixes or removes
- * it, instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error.
- */
-function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: OnionUrlValidationOptions): Record<string, string> {
+function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -240,8 +242,7 @@ function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: Onio
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        if (keepRejectedWebSocket && isStoredWebSocketUrl(v)) out[k] = v.trim();
-        /* otherwise drop the invalid entry */
+        if (keepBlockedRpc(v, secondary)) out[k] = v.trim();
       }
     }
   }

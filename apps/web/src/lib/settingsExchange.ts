@@ -38,9 +38,11 @@ function knownChains(map: Readonly<Record<string, string>>, chainIds: readonly n
   return out;
 }
 
-function isExportableRpcScheme(url: string): boolean {
+function isExportableRpc(url: string): boolean {
   try {
     const protocol = new URL(url).protocol;
+    // A saved HTTPS choice can be preserved for repair even though it can no longer be used.
+    if (protocol === 'https:') checkRpcUrl(url);
     return protocol === 'https:' || protocol === 'wss:';
   } catch {
     return false;
@@ -51,7 +53,7 @@ function isExportableRpcScheme(url: string): boolean {
 function exportableChains(map: Readonly<Record<string, string>>, chainIds: readonly number[], slot: RpcSlot): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, url] of Object.entries(knownChains(map, chainIds))) {
-    if (!isRpcSessionOnly(slot, key, url) && !rpcUrlLooksSecret(url) && isExportableRpcScheme(url)) out[key] = url;
+    if (!isRpcSessionOnly(slot, key, url) && !rpcUrlLooksSecret(url) && isExportableRpc(url)) out[key] = url;
   }
   return out;
 }
