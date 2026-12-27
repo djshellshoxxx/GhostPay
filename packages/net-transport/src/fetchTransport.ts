@@ -27,11 +27,22 @@ export interface FetchTransportOptions {
 }
 
 /**
+ * Returns true for bare `i2p` or `*.i2p` hostnames, ignoring ASCII case and trailing dots.
+ *
+ * @internal
+ */
+export function isI2pHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/\.+$/, '');
+  return normalized === 'i2p' || normalized.endsWith('.i2p');
+}
+
+/**
  * `RpcTransport` over a fetch implementation, honouring the contract: bounded `timeoutMs`, streamed
  * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
  * loopback http or canonical v3 `.onion` http only with explicit flags), so it is always http(s).
+ * `.i2p` destinations are rejected so non-I2P transports cannot leak them.
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {
@@ -47,6 +58,7 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         ...(o.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
       });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
+      if (isI2pHost(new URL(checked).hostname)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
