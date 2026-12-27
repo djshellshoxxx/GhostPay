@@ -1,3 +1,8 @@
+## Keep failed retries from refreshing stale network status (2026-12-27)
+
+Worker Codex B on `fix/netstate-stale-retry-1227` from `main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `packages/ux-core/src/netstate.ts`, `packages/ux-core/src/netstate.stale-retry.test.ts` and this entry. Extract only the network reducer and regression from `cbdfc2aade0bc70fef04bf60d69dc04058d54ff8`. The reconnect and privacy tests are already present.
+Acceptance covers RPC and relayer probes. Timeouts must leave expired successes stale. Preserve the freshness deadline across failures, the configured failure threshold and recovery on a real success. Verify the package tests, typecheck, build, lint and repository guards. The current web app does not consume this reducer. No service, probe scheduling or UI changes.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
