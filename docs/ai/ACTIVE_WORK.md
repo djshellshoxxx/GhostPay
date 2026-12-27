@@ -6,9 +6,9 @@ Acceptance: signed testnet binding on creation, no external service, verified in
 
 ## Portable recovery preservation and qualification · 2026-12-27
 
-Codex Swarm A on `fix/recovery-preservation-1227` from #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Owns `packages/ux-vault/src/{recovery-bundle,staged-restore}{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts` and this claim. Target the #1186 stack with the original branches preserved.
+Codex Swarm A on `fix/recovery-preservation-1227` from #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Owns `packages/ux-vault/src/{recovery-bundle,staged-restore}{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts`, `apps/web/scripts/test-recovery-tabs.mjs` and this claim. Target the #1186 stack with the original branches preserved.
 
-Acceptance for the #1192 recovery reports covers creation/verification agreement for journal duplicates, preservation of both input bundles before staged publication, safe inspection of unavailable storage or unsupported deployments, and a definitive failure only on confirmed unchanged quota failures. Verify using synthetic fixtures and targeted library/web checks. Browser storage publication alone does not activate seller keys, ledgers or payment journals in the app. No stopped products or protocol changes.
+Acceptance for the #1192 recovery reports covers creation/verification agreement for journal duplicates, preservation of both input bundles before staged publication, safe inspection of unavailable storage or unsupported deployments, and a definitive failure only on confirmed unchanged quota failures. Verify using synthetic fixtures and targeted library/web checks. Native Chromium qualification also checks that a competing tab cannot overwrite the winner using stale localStorage, and missing Web Locks cannot permit publication or staging cleanup. Browser storage publication alone does not activate seller keys, ledgers or payment journals in the app. No stopped products or protocol changes.
 
 ## Portable recovery bundle & staged restore hardening (2026-12-26, #1172 follow-up)
 

@@ -656,7 +656,9 @@ describe('web recovery coordinator', () => {
     expect(storage.entries.has(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(false);
   });
 
-  it('uses a digest guard across stale localStorage views and admits only the reserved payload after interruption', async () => {
+  const snapshotGuard = 'ghostpay.recovery.bundle.v1.digest';
+
+  function guardedStorageFixture() {
     const binding = deploymentBindingFromManifest(
       makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
       5_000_000,
@@ -673,12 +675,18 @@ describe('web recovery coordinator', () => {
       guards.set(key, next);
       return Promise.resolve(true);
     });
+    return { first, second, input, lockManager, guards };
+  }
+
+  it('uses a digest guard across stale localStorage views and rolls back a refused write', async () => {
+    const { first, second, lockManager, guards } = guardedStorageFixture();
     try {
       const holder = makeFakeWebStorage();
       vi.stubGlobal('localStorage', holder);
       expect((await restoreFromRecoveryBundle(first, { storage: holder, lockManager })).receipt.status).toBe('published');
-      expect(guards.size).toBe(1);
-      const committed = [...guards.values()][0]!;
+      expect(guards.size).toBe(2);
+      expect(guards.get('ghostpay.recovery.staging.v1.digest')).toMatch(/^cleared:0x[0-9a-f]{64}$/);
+      const committed = guards.get(snapshotGuard);
       expect(committed).toMatch(/^0x[0-9a-f]{64}$/);
 
       // A refused merge must restore the exact committed digest.
@@ -691,7 +699,7 @@ describe('web recovery coordinator', () => {
       expect(failedMerge.receipt.reason).toBe('storage-quota-exceeded');
       expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
       expect(holder.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
-      expect([...guards.values()]).toEqual([committed]);
+      expect(guards.get(snapshotGuard)).toBe(committed);
       holder.setItem = write;
 
       const stale = makeFakeWebStorage();
@@ -712,10 +720,54 @@ describe('web recovery coordinator', () => {
       expect(await planHistoricalRescanFromStorage(holder)).toBeUndefined();
       expect((await restoreFromRecoveryBundle(first, { ...merge, storage: holder })).receipt.status).toBe('refused-occupied');
       expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
 
-      guards.clear();
-      const interrupted = makeFakeWebStorage();
-      vi.stubGlobal('localStorage', interrupted);
+  it('distinguishes a stale cleared marker from an interrupted restore in a different renderer', async () => {
+    const { first, second, lockManager } = guardedStorageFixture();
+    const owner = makeFakeWebStorage();
+    const stale = makeFakeWebStorage();
+    const write = owner.setItem.bind(owner);
+    owner.setItem = (key, value) => {
+      write(key, value);
+      stale.setItem(key, value);
+    };
+    vi.stubGlobal('localStorage', owner);
+    try {
+      expect((await restoreFromRecoveryBundle(first, { storage: owner, lockManager })).receipt.status).toBe('published');
+      expect(owner.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+      expect(stale.getItem(RECOVERY_STAGING_STORAGE_KEY)).not.toBeNull();
+      vi.stubGlobal('localStorage', stale);
+      expect((await inspectRecoveryStorageState(stale)).state).toBe('restored');
+      const refused = await restoreFromRecoveryBundle(second, { storage: stale, lockManager });
+      expect(refused.receipt.status).toBe('refused-occupied');
+
+      // Conversely, the losing renderer may not yet see a real interrupted marker.
+      vi.stubGlobal('localStorage', owner);
+      owner.setItem = write;
+      await createStorageAtomicRestoreAdapter(owner, lockManager).writeStaging('interrupted', second);
+      stale.removeItem(RECOVERY_STAGING_STORAGE_KEY);
+      vi.stubGlobal('localStorage', stale);
+      expect((await inspectRecoveryStorageState(stale)).state).toBe('interrupted-restore-detected');
+      const interrupted = await restoreFromRecoveryBundle(second, { storage: stale, lockManager, mergeStrategy: () => second });
+      expect(interrupted.receipt.reason).toBe('interrupted-staging-cleanup-failed');
+      expect(stale.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+      expect(owner.getItem(RECOVERY_STAGING_STORAGE_KEY)).toContain('interrupted');
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(['empty', 'merge'])('retries only the exact reserved payload after interrupted publication (%s)', async (mode) => {
+    const { first, second, input, lockManager, guards } = guardedStorageFixture();
+    const initial = mode === 'merge' ? exportPortableRecoveryBundle({ ...input, recordedOrigin: 'offline' }).bundleJson : null;
+    const interrupted = makeFakeWebStorage(initial === null ? {} : { [RECOVERY_SNAPSHOT_STORAGE_KEY]: initial });
+    vi.stubGlobal('localStorage', interrupted);
+    try {
       const getItem = interrupted.getItem.bind(interrupted);
       const setItem = interrupted.setItem.bind(interrupted);
       let powerLoss = false;
@@ -724,18 +776,33 @@ describe('web recovery coordinator', () => {
         if (powerLoss) interrupted.getItem = () => { throw new Error('offline'); };
         throw new DOMException('refused', 'QuotaExceededError');
       };
-      const options = { storage: interrupted, lockManager };
-      expect((await restoreFromRecoveryBundle(second, options)).receipt.reason).toBe('storage-quota-exceeded');
+      // A merge may produce bytes different from both the existing and incoming snapshot.
+      const publish = (payload: string) => restoreFromRecoveryBundle(initial === null ? payload : second, {
+        storage: interrupted,
+        lockManager,
+        mergeStrategy: () => payload,
+      });
+      expect((await publish(second)).receipt.reason).toBe('storage-quota-exceeded');
       powerLoss = true;
-      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('ambiguous-outcome');
+      expect((await publish(first)).receipt.status).toBe('ambiguous-outcome');
       interrupted.getItem = getItem;
-      interrupted.setItem = setItem;
+      powerLoss = false;
       await discardInterruptedStaging(interrupted, lockManager);
-      expect((await restoreFromRecoveryBundle(second, options)).receipt.status).toBe('refused-occupied');
-      expect(interrupted.entries.size).toBe(0);
-      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('published');
+      expect((await inspectRecoveryStorageState(interrupted)).state).toBe('storage-unavailable');
+      expect((await publish(second)).receipt.status).toBe('refused-occupied');
+      expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(initial);
+
+      // A second quota refusal cannot prove whether the interrupted operation wrote in another renderer.
+      const reserved = guards.get(snapshotGuard);
+      expect((await publish(first)).receipt).toMatchObject({
+        status: 'ambiguous-outcome',
+        publishedAtTarget: 'unknown',
+      });
+      expect(guards.get(snapshotGuard)).toBe(reserved);
+      interrupted.setItem = setItem;
+      expect((await publish(first)).receipt.status).toBe('published');
       expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
-      expect([...guards.values()]).toEqual([committed]);
+      expect(guards.get(snapshotGuard)).toMatch(/^0x[0-9a-f]{64}$/);
     } finally {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
