@@ -280,7 +280,7 @@ jobs:
           node --test tools/offline-recovery/test.mjs
           node tools/offline-recovery/browser-test.mjs
           node --test tools/payment-journal-reader/test.mjs
-      - name: Native reconciliation IndexedDB check
+      - name: Native reconciliation, seller vault and tags IndexedDB checks
         if: matrix.profile == 'full'
         working-directory: apps/web
         env:
@@ -291,6 +291,8 @@ jobs:
           test -x "$GHOSTPAY_CHROMIUM"
           export GHOSTPAY_CHROMIUM
           node scripts/test-reconciliation-idb.mjs
+          node scripts/test-seller-vault-idb.mjs
+          node scripts/test-tags-concurrency.mjs
       - name: Record the build used by the successful browser run
         env:
           BUILD_PROFILE: ${{ matrix.profile }}

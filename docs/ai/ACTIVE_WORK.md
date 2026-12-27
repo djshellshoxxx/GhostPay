@@ -1,3 +1,9 @@
+## CI: run native seller-vault and tags IndexedDB concurrency checks (`duet-e0ffe206cf`, 2026-12-27)
+
+Worker: Antigravity (`fix/ci-concurrency-checks-1227`). Base: `origin/main` (`b07732f0455ed2d4960c511c3b62a9592fdfc2cd`).
+Owned paths: `.github/workflows/ci.yml` (full-profile native IndexedDB check step only), `docs/ai/ACTIVE_WORK.md` (this additive entry).
+Acceptance: execute existing zero-egress Chromium two-tab scripts `apps/web/scripts/test-seller-vault-idb.mjs` (port `4194`) and `apps/web/scripts/test-tags-concurrency.mjs` (port `4197`) alongside `test-reconciliation-idb.mjs` (port `4193`) in the `e2e (full)` CI job; require owner review (`CODEOWNERS` covers `/.github/workflows/`), `check-actions-pinned.sh`, and green hosted `e2e (full)`.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
