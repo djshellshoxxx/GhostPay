@@ -4,6 +4,12 @@ Worker Codex B, branch `fix/portable-seller-1227`. Base #1186 `44f1ec8657e70e3a9
 Owned paths in `apps/web`: `src/components/{BackupInventory,PortableSeller}*`, `src/lib/{backupInventory,portableSeller,downloadNames}*`, `src/views/SellerKeys.tsx` (mount only), `src/i18n/securityKeys.ts`, `locales/{ar,en,es,ja}.json` (inventory and portable strings only), `e2e/portable-seller.spec.ts`. Add this claim to `docs/ai/ACTIVE_WORK.md`.
 Acceptance: signed testnet binding on creation, no external service, verified inventory before empty-session key import, explicit missing artifacts, original encrypted file extraction, interruptible operations, no persistent overwrite. Verify focused unit suites, local offline Chromium journey, lean build, lint, catalogs and payment guards.
 
+## Selected seller keystore file compatibility · 2026-12-27
+
+Codex A for GP-1227-SELLER on `local/seller-file-1227` from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. This follow-up owns only `packages/ux-vault/src/recovery-bundle{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts`, `apps/web/src/components/PortableSeller{,.test}.tsx` and this claim. The integration lead owns journal changes separately.
+
+Accept one leading UTF-8 byte-order mark on a selected keystore file up to 8192 physical bytes. Preserve the entire file for inventory verification and download, keep the v1 text parser strict, and test identity checks, passphrase proof and fresh-session loading. Target the existing #1205 stack.
+
 ## Portable recovery preservation and qualification · 2026-12-27
 
 Codex Swarm A on `fix/recovery-preservation-1227` from #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Owns `packages/ux-vault/src/{recovery-bundle,staged-restore}{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts`, `apps/web/scripts/test-recovery-tabs.mjs` and this claim. Target the #1186 stack with the original branches preserved.
