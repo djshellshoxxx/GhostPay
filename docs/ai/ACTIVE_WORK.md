@@ -167,6 +167,11 @@ Acceptance: (1) `verify-release-exclusions.mjs` rejects symlinked/non-regular re
 
 Worker Codex B on `fix/netstate-stale-retry-1227` from `main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `packages/ux-core/src/netstate.ts`, `packages/ux-core/src/netstate.stale-retry.test.ts` and this entry. Extract only the network reducer and regression from `cbdfc2aade0bc70fef04bf60d69dc04058d54ff8`. The reconnect and privacy tests are already present.
 Acceptance covers RPC and relayer probes. Timeouts must leave expired successes stale. Preserve the freshness deadline across failures, the configured failure threshold and recovery on a real success. Verify the package tests, typecheck, build, lint and repository guards. The current web app does not consume this reducer. No service, probe scheduling or UI changes.
+## GP-1227-AG-DISCLOSURE: rpcDisclosure /v1/logs cursor support (2026-12-27)
+
+Worker: Antigravity (W3a). Branch: `fix/rpc-disclosure-cursor-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/test/rpcDisclosure.ts`, `apps/web/src/test/rpcDisclosure.test.ts`, this claim.
+Scope (`W3-IDX` review follow-up): update `instrumentHttpTransport` to accept optional canonical decimal `cursor` (`from < cursor <= to`) on `GET /v1/logs`, reject leading zeros and duplicate/invalid/extra params as `unknown`, report continuation span `to - (cursor ?? from) + 1`, and check `from`, `to`, and `cursor` against the grid for `revealsScanProgress`. Zero dependency or production-code changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
