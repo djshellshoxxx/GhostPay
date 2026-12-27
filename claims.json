@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:53:28Z",
+  "updated_at": "2026-12-27T14:53:31Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1562,7 +1562,7 @@
       "shared_interfaces": "Additive ACTIVE_WORK entry. Local read-only findings, file replacement assurance and guidance only. No change to CLI implementation, permissions, service, network, web app, relayer, contracts or workflows.",
       "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
       "acceptance": "Two distinct conditions on the same subject at equal severity survive. Keep repeat suppression across changing counters, escalation, expiry, bounded state and subject privacy. No remote delivery. Preserve other probes and existing generic keys. Check both writes on POSIX. Never broaden access. Explain the separate collector account limitation and existing alternative outputs.",
-      "integration": "Independent child of main for review. No integration lease."
+      "integration": "#1231 at 10353df7fb3972fd6c28363233b5a59e601ef76e on main. Existing owners retain review and qualification. No integration lease."
     }
   ],
   "observed_external": [
