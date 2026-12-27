@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:43:24Z",
+  "updated_at": "2026-12-27T14:44:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1545,21 +1545,23 @@
     {
       "id": "GP-1227-ALERT",
       "coordinator": "Codex-20261227",
-      "worker": "B",
+      "worker": "B then coordinator",
       "status": "active",
       "claimed_at": "2026-12-27T14:41:18Z",
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "branch": "fix/ops-finding-key-1227",
-      "scope": "Keep separate W4 alert conditions visible under one configured subject. #1192 duet-95c37e9e3e.",
+      "scope": "Keep separate W4 alert conditions visible under one configured subject. #1192 duet-95c37e9e3e. Separate guidance and test for the current private output-file behavior under #1192 duet-06af48a501.",
       "paths": [
         "packages/ops-monitor/src/w4.ts",
         "packages/ops-monitor/src/types.ts",
         "packages/ops-monitor/src/output.ts",
-        "packages/ops-monitor/src/output.test.ts"
+        "packages/ops-monitor/src/output.test.ts",
+        "packages/ops-monitor/README.md (operator output guidance)",
+        "packages/ops-monitor/src/cli.test.ts (existing file replacement test only)"
       ],
-      "shared_interfaces": "Additive ACTIVE_WORK claim. Local read-only probe or formatting logic only. No hosted service, request, CLI, private key, chain, relayer, contract, web or workflow changes.",
+      "shared_interfaces": "Additive ACTIVE_WORK entry. Local read-only findings, file replacement assurance and guidance only. No change to CLI implementation, permissions, service, network, web app, relayer, contracts or workflows.",
       "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
-      "acceptance": "Two distinct conditions on the same subject at equal severity survive. Keep repeat suppression across changing counters, escalation, expiry, bounded state and subject privacy. No remote delivery. Preserve other probes and existing generic keys.",
+      "acceptance": "Two distinct conditions on the same subject at equal severity survive. Keep repeat suppression across changing counters, escalation, expiry, bounded state and subject privacy. No remote delivery. Preserve other probes and existing generic keys. Check both writes on POSIX. Never broaden access. Explain the separate collector account limitation and existing alternative outputs.",
       "integration": "Independent child of main for review. No integration lease."
     }
   ],
