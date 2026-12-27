@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:17:28Z",
+  "updated_at": "2026-12-27T14:27:06Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1521,7 +1521,7 @@
       "shared_interfaces": "Child of our own #1223, #1195. Existing consent, retention and filenames apply. No changes to shared clipboard, QR rendering, global settings, receipt creation, payment signing or status logic.",
       "dependencies": "#1223 and #1195.",
       "acceptance": "Access to the exact selectable JSON is independent of QR capacity and clipboard access. Explicit reveal and hide only. Preserve proof retention and original QR behavior, no automatic exports, navigation or requests.",
-      "integration": "Independent #1223 child for review. No integration lease."
+      "integration": "#1228 at c4860f95f1767376022c365abb0ef1e8d65dff02 on #1223. Existing owners retain review and qualification. No integration lease."
     }
   ],
   "observed_external": [
