@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { LogFilter, RpcLog } from '@ghostpay/chain-adapters';
-import { A, FakeRpc, manifest } from './fixtures.testutil.js';
+import { erc5564AnnouncerAbi, ghostPayRouterAbi, type LogFilter, type RpcLog } from '@ghostpay/chain-adapters';
+import { getAbiItem, toEventSelector } from 'viem';
+import { A, FakeRpc, manifest, numWord } from './fixtures.testutil.js';
 import { createW4Probe, type W4Inputs } from './w4.js';
 import { createW5Probe } from './w5.js';
 import { createW6Probe } from './w6.js';
@@ -165,6 +166,38 @@ describe('W5', () => {
       },
     });
   const p = createW5Probe({ baselinePerBlock: 1, windowBlocks: 100 });
+
+  it.each([
+    { name: 'default schemes', options: {}, expected: [1n, 0x47500002n], count: 11, severity: 'page' },
+    { name: 'explicit override', options: { schemeIds: [0x47500001n] }, expected: [0x47500001n], count: 1, severity: 'info' },
+  ])('requests the exact announcement topics for $name', async ({ options, expected, count, severity }) => {
+    const announcement = toEventSelector(getAbiItem({ abi: erc5564AnnouncerAbi, name: 'Announcement' }));
+    const fee = toEventSelector(getAbiItem({ abi: ghostPayRouterAbi, name: 'FeeCollected' }));
+    const filters: LogFilter[] = [];
+    const rpc = new FakeRpc({
+      chainId: 84532,
+      head: 100n,
+      handler: () => null,
+      logs: (filter) => {
+        filters.push(filter);
+        if (filter.address === A.router && filter.topics[0] === fee) return [log];
+        if (filter.address !== A.announcer || filter.topics[0] !== announcement) return [];
+        // Ordinary announcements use GhostPayRouter.SCHEME_ID. Other schemes have only one event each.
+        const active = filter.topics[1] === numWord(1n) ? 10 : 1;
+        return [...Array<RpcLog>(active).fill(log), { removed: true } as RpcLog];
+      },
+    });
+    const probe = createW5Probe({ baselinePerBlock: 0.1, windowBlocks: 10, ...options });
+    const findings = await probe.run({ rpcs: [rpc], manifests: [manifest({ chainId: rpc.chainId })], now: 0 });
+
+    const range = { fromBlock: 91n, toBlock: 100n };
+    expect(filters).toEqual([
+      ...expected.map((id) => ({ ...range, address: A.announcer, topics: [announcement, numWord(id)] })),
+      { ...range, address: A.router, topics: [fee] },
+    ]);
+    expect(findings[0]).toMatchObject({ severity, subject: A.announcer });
+    expect(findings[0]?.detail).toContain(`${String(count)} announcements in 10 blocks`);
+  });
 
   it('normal', async () => {
     const f = await p.run(dummy([make(100, 50)]));

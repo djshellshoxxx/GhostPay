@@ -4,11 +4,11 @@ import { clientsFor, errTag, mk, topicOf } from './util.js';
 
 /** Options for {@link createW5Probe}. */
 export interface W5Options {
-  /** GhostPay scheme ids (default 0x47500001 and 0x47500002). */
+  /** ERC-5564 scheme IDs. An explicit list replaces the defaults of 1 and 0x47500002. */
   readonly schemeIds?: readonly bigint[];
   /** Blocks to look back, 1..5000 (default 300). */
   readonly windowBlocks?: number;
-  /** Normal GhostPay announcements per block (> 0). */
+  /** Normal matching announcements per block (> 0). */
   readonly baselinePerBlock: number;
   /** Rate/baseline for `warn` (default 3) and `page` (default 10). */
   readonly warnFactor?: number;
@@ -24,14 +24,15 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 const word = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, '0')}`;
 
 /**
- * W5 announcement spam: GhostPay-scheme announcements per block on the canonical announcer against a
- * baseline, with the share backed by router `FeeCollected` events (spam pays no fee).
+ * W5 compares the rate of matching announcements on the canonical announcer against a baseline.
+ * GhostPayRouter uses scheme 1, which other callers can also use. The aggregate ratio of router
+ * `FeeCollected` events to announcements cannot attribute individual announcements to the router.
  *
  * @security Counts logs only; never reads or stores `stealthAddress`, keys or metadata, so no user data
  * can reach a finding. Subject is the configured announcer.
  */
 export function createW5Probe(opts: W5Options): Probe {
-  const schemes = opts.schemeIds ?? [0x47500001n, 0x47500002n];
+  const schemes = opts.schemeIds ?? [1n, 0x47500002n];
   const window = opts.windowBlocks ?? 300;
   const warnF = opts.warnFactor ?? 3;
   const pageF = opts.pageFactor ?? 10;
