@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:53:31Z",
+  "updated_at": "2026-12-27T15:01:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1563,6 +1563,25 @@
       "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
       "acceptance": "Two distinct conditions on the same subject at equal severity survive. Keep repeat suppression across changing counters, escalation, expiry, bounded state and subject privacy. No remote delivery. Preserve other probes and existing generic keys. Check both writes on POSIX. Never broaden access. Explain the separate collector account limitation and existing alternative outputs.",
       "integration": "#1231 at 10353df7fb3972fd6c28363233b5a59e601ef76e on main. Existing owners retain review and qualification. No integration lease."
+    },
+    {
+      "id": "GP-1227-HISTORY",
+      "coordinator": "Codex-20261227",
+      "worker": "C wrapper, A display tests, coordinator views and catalogs",
+      "status": "active",
+      "claimed_at": "2026-12-27T15:01:25Z",
+      "base_sha": "919c883876c5af34bb25622bdf44cda10c74f605",
+      "branch": "fix/activity-language-1227",
+      "scope": "Individual payment history language, direction and conditional fallback on draft #1165. No mounting or behavior changes.",
+      "paths": [
+        "apps/web/src/components/{ActivityHistory,LocalActivity}.tsx (strings and presentation of existing data only)",
+        "apps/web/src/components/{ActivityHistory,LocalActivity}.i18n.test.tsx",
+        "apps/web/src/i18n/securityKeys.ts and apps/web/locales/{en,ar,es,ja}.json (activityHistory.* only)"
+      ],
+      "shared_interfaces": "Use the existing reviewed translation boundary and structured activity fields. No mapper, format helper, journal, scope, routing, authority, network or existing donor changes.",
+      "dependencies": "#1165 and its existing #1137 presentation. No work on mixed #1190.",
+      "acceptance": "Translate neutral activity controls and retain English, labeled fallback for sensitive messages in draft locales. Preserve masking, exact amounts, bidirectional isolation and explicit status distinctions.",
+      "integration": "Separate child of #1165 for its owner. Review and integration stay with the existing coordinator."
     }
   ],
   "observed_external": [
