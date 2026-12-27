@@ -9,8 +9,12 @@ export function ProofDownload({ text, kind = 'proof' }: { readonly text: string;
   useEffect(() => { setFailed(false); }, [text, kind]);
   const download = (): void => {
     try {
-      if (kind === 'receipt' && !window.confirm(t('pay.receipt.download.confirm'))) return;
-      downloadText(kind === 'receipt' ? 'ghostpay-receipt.json' : 'ghostpay-proof-of-payment.json', text, 'application/json');
+      if (kind === 'receipt') {
+        if (!window.confirm(t('pay.receipt.download.confirm'))) return;
+        downloadText('ghostpay-receipt.json', text, 'application/json');
+      } else {
+        downloadText('ghostpay-proof-of-payment.json', text, 'application/json');
+      }
       setFailed(false);
     } catch {
       setFailed(true);
