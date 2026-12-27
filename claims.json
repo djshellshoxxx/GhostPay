@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T11:26:25Z",
+  "updated_at": "2026-12-27T11:33:09Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1068,13 +1068,14 @@
       "claimed_at": "2026-12-27T11:11:18Z",
       "base_sha": "08c9e7c4fcdb230db659d69ce08415c179d5cd61",
       "branch": "fix/tor-rpc-timing-1227",
-      "scope": "Use #1184 client timing contract in Settings RPC checks and primary/secondary app cache, with explicit disclosure. No route or endpoint changes. Guard each transport retry against stale consent, preserving a pending broadcast response.",
+      "scope": "Use #1184 client timing contract in Settings RPC checks and primary/secondary app cache, with explicit disclosure. No route or endpoint changes. Guard each transport retry against stale consent, preserving a pending broadcast response. Invalidate a prepared single-provider context when secondary verification becomes required again.",
       "paths": [
         "apps/web/src/AppShell.tsx (rpcFor cache, consent revocation and retry timing only)",
         "apps/web/src/views/Settings.tsx (RPC test timeout, retry consent and related disclosure only)",
         "apps/web/src/AppShell.rpcTiming.test.tsx",
         "apps/web/src/lib/rpcTiming*.ts",
-        "apps/web/e2e/tor-settings.spec.ts (non-scan tests and common fixture only)"
+        "apps/web/e2e/tor-settings.spec.ts (non-scan tests and common fixture only)",
+        "apps/web/src/views/Pay.privacy.test.tsx (secondary eligibility transitions only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Current saved Tor timing at client open and cache invalidation, no change to consent, writes or proxy routing, synthetic tests.",
