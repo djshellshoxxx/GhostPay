@@ -5,8 +5,9 @@ import type { LocalReceipt } from '../lib/payExec';
 import { makeQr } from '../lib/qr';
 import { kindForPayload } from '../lib/qrKinds';
 import { usePresentationRetention } from '../lib/useInvoicePreviewRetention';
-import { CopyButton, Mono, Notice, downloadText } from './Common';
+import { CopyButton, Mono, Notice } from './Common';
 import { MetadataRetentionControls } from './MetadataRetentionControls';
+import { ProofDownload } from './ProofDownload';
 import { QrFrame } from './QrFrame';
 
 /** One payment request per chain family. Amounts follow each standard: atomic units for EVM, whole units for Solana/TRON. */
@@ -123,7 +124,7 @@ export function PaymentProofQr(props: { readonly receipt: LocalReceipt; readonly
           <button type="button" className="btn" onClick={show}>{t('proof.show')}</button>
         )}
         <CopyButton text={text} label={t('proof.copy')} />
-        <button type="button" className="btn" onClick={() => { downloadText('ghostpay-proof-of-payment.json', text, 'application/json'); }}>{t('proof.download')}</button>
+        <ProofDownload text={text} />
       </div>
       {error !== undefined && <Notice kind="error">{error}</Notice>}
       <div aria-live="polite">
