@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T11:53:30Z",
+  "updated_at": "2026-12-27T12:00:14Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1111,7 +1111,7 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
       "acceptance": "Keep the refusal, completed scan, later payment, saved observations, existing timeout and depth assertions. Reproduce delayed provider in an isolated harness.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "integration": "#1207 at b7e4b5abd9c851ade7e115db5be1196b581ef8a1 on #1159. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-C-WORDING",
@@ -1128,7 +1128,7 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
       "acceptance": "No runtime checkout code change. Existing invoice-switch and account privacy assertions, catalog and security checks pass.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "integration": "#1208 at b9e787a5e9bdad39431b5cb6d285ec038069a695 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     }
   ],
   "observed_external": [
