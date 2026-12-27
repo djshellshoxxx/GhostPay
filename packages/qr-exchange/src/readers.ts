@@ -285,7 +285,8 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     throw new QrExchangeError('BAD_INPUT');
   }
   const { signal } = options;
-  const type = typeof source === 'object' && source !== null && typeof source.type === 'string' ? source.type.toLowerCase() : '';
+  const rawType = typeof source === 'object' && source !== null ? source.type : undefined;
+  const type = typeof rawType === 'string' ? rawType.toLowerCase() : '';
   if (!IMAGE_MIME_RE.test(type) || type === 'image/svg+xml') throw new QrExchangeError('BAD_INPUT');
   const size = source.size;
   if (!Number.isSafeInteger(size) || size <= 0) throw new QrExchangeError('BAD_INPUT');
@@ -295,11 +296,13 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
   // undefined means this PNG encoding needs the browser. null means a frame decoded but held no readable QR.
   let readPng: (() => Promise<string | null | undefined>) | undefined;
+  const rawSlice = source.slice;
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
-  if (typeof source.slice === 'function') {
+  if (typeof rawSlice === 'function') {
+    const slice = rawSlice.bind(source);
     let header: Uint8Array<ArrayBuffer>;
     try {
-      header = new Uint8Array(await source.slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
+      header = new Uint8Array(await slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
     } catch {
       throw new QrExchangeError('SCAN_FAILED');
     }
@@ -312,7 +315,6 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
         header[28] === 0) {
       const { width, height } = declared;
       const scale = Math.min(1, maxDim / Math.max(width, height));
-      const slice = source.slice.bind(source);
       readPng = async () => {
         const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
         throwIfAborted(signal);

@@ -98,14 +98,21 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
     throw new ScanSourceError('INVALID_ARGUMENT', 'malformed indexer url');
   }
   requireArg(base.protocol === 'https:' || base.protocol === 'http:', 'unsupported url scheme');
-  const origin = base.origin + base.pathname.replace(/\/+$/, '');
+  let pathname = base.pathname;
+  while (pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+  const origin = base.origin + pathname;
   const windowBlocks = o.windowBlocks ?? 1000;
   const align = o.align ?? windowBlocks;
   const minSpan = o.minSpan ?? windowBlocks;
   const pageSize = o.pageSize ?? 1000;
   const maxCross = o.maxCrossChecks ?? 200;
+  const maxBytes = o.maxBytes ?? 16 * 1024 * 1024;
+  const timeoutMs = o.timeoutMs ?? 30_000;
   const scheme = o.schemeId ?? 1n;
   requireArg(Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= 100_000, 'pageSize out of range');
+  requireArg(Number.isSafeInteger(maxBytes) && maxBytes >= 1, 'maxBytes out of range');
+  requireArg(Number.isSafeInteger(maxCross) && maxCross >= 1, 'maxCrossChecks out of range');
+  requireArg(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1, 'timeoutMs out of range');
   padWindow(0n, 0n, align, minSpan);
 
   return {
@@ -122,14 +129,14 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
       const url = `${origin}/v1/logs?chainId=${String(o.chainId)}&from=${padded.from.toString()}&to=${padded.to.toString()}&pageSize=${String(pageSize)}`;
       const allHeaders: unknown[] = [];
       const allAnnouncements: unknown[] = [];
-      let budget = o.maxBytes ?? 16 * 1024 * 1024;
+      let budget = maxBytes;
       let pageStart = padded.from;
       let pageUrl = url;
       let previous: Record<string, unknown> | undefined;
       for (let pages = 1; ; pages++) {
         let body: Uint8Array;
         try {
-          const r = await o.transport.request({ method: 'GET', url: pageUrl, timeoutMs: o.timeoutMs ?? 30_000, maxBytes: budget, signal });
+          const r = await o.transport.request({ method: 'GET', url: pageUrl, timeoutMs, maxBytes: budget, signal });
           if (r.status !== 200) throw new ScanSourceError('TRANSPORT', 'indexer request failed');
           body = r.body;
         } catch (e) {
@@ -147,9 +154,16 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
         }
         if (typeof json !== 'object' || json === null) return bad();
         const page = json as Record<string, unknown>;
-        if (
-          previous !== undefined &&
-          (page['version'] !== previous['version'] || page['chainId'] !== previous['chainId'] || page['announcer'] !== previous['announcer'] || !headFollows(previous['head'], page['head']))
+        if (previous === undefined) {
+          if (
+            (page['version'] !== undefined && page['version'] !== 1) ||
+            (page['chainId'] !== undefined && page['chainId'] !== o.chainId) ||
+            (page['announcer'] !== undefined && (typeof page['announcer'] !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(page['announcer'])))
+          ) {
+            return bad();
+          }
+        } else if (
+          page['version'] !== previous['version'] || page['chainId'] !== previous['chainId'] || page['announcer'] !== previous['announcer'] || !headFollows(previous['head'], page['head'])
         ) {
           throw new ScanSourceError('CONTINUITY', 'indexer pages disagree');
         }

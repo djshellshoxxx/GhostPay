@@ -218,6 +218,7 @@ function selected(source: DeviceSettings): Record<string, unknown> {
   if (typeof source !== 'object' || source === null || Array.isArray(source)) throw new SettingsExchangeError();
   const out: Record<string, unknown> = {};
   for (const section of DEVICE_SETTINGS_SECTIONS) {
+    if (!Object.hasOwn(source, section)) continue;
     const value = source[section];
     if (value !== undefined) out[section] = section === 'preferences' ? pickPreferences(value as SharedSettings) : value;
   }

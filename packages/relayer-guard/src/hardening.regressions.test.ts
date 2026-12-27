@@ -1006,16 +1006,23 @@ describe('limiter.ts hardening regressions', () => {
     expect(chargeCalls).toBe(1);
   });
 
-  it('resolve and allowsAll remain atomic on MAX_LOSS_KINDS failure (no partial keys/groups/overflow leak)', () => {
+  it('resolve and allowsAll remain read-only and atomic on MAX_LOSS_KINDS failure (no partial keys/groups/overflow leak)', () => {
     const b1 = new LossBudget(
       { windowMs: 1000, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 1 },
       () => 0,
     );
-    // Register 7 kinds via allowsAll (0 keys in keys table since maxKeys=1 was never reserved/charged)
-    for (let i = 0; i < 7; i++) {
-      expect(b1.allowsAll([{ key: `probe${i}`, kind: i === 0 ? '' : `k${i}` }])).toBe(true);
+    // Read-only allowsAll probes must never consume overflow kind slots (even past MAX_LOSS_KINDS).
+    for (let i = 0; i < 12; i++) {
+      expect(b1.allowsAll([{ key: `probe${i}`, kind: `p${i}` }])).toBe(true);
     }
-    // Source 0 uses new kind k7 (8th) and new key src1; source 1 exceeds MAX_LOSS_KINDS with k8 (9th)
+    // Occupy the single keys slot with 'slot0', then register 7 distinct overflow kinds via reserveAll (0n).
+    expect(b1.reserve('slot0', 1n)).not.toBeNull();
+    for (let i = 0; i < 7; i++) {
+      expect(
+        b1.reserveAll([{ key: `ov${i}`, kind: i === 0 ? '' : `k${i}` }], 0n),
+      ).not.toBeNull();
+    }
+    // Source 0 uses new kind k7 (8th); source 1 exceeds MAX_LOSS_KINDS with k8 (9th).
     expect(() =>
       b1.reserveAll(
         [
@@ -1025,28 +1032,16 @@ describe('limiter.ts hardening regressions', () => {
         10n,
       ),
     ).toThrow(GuardError);
-    // src1 must NOT have taken the single keys slot (overflow must be false)
-    const legit = b1.reserve('legit', 10n);
-    expect(legit).not.toBeNull();
-    expect(legit?.overflow).toBe(false);
-    // k7 must NOT have been leaked into overflowKeys/overflowGroups, so an 8th kind still fits
-    expect(b1.allowsAll([{ key: 'probe7', kind: 'k_valid_8th' }])).toBe(true);
+    // k7 must NOT have been leaked into overflowKeys/overflowGroups, so an 8th kind still fits.
+    expect(b1.reserveAll([{ key: 'valid8', kind: 'k_valid_8th' }], 1n)).not.toBeNull();
 
-    // Same atomicity check for allowsAll with partial new kind before MAX_LOSS_KINDS failure
+    // Non-overflowing reserveAll with 2 slots left must not consume overflow slots either.
     const b2 = new LossBudget(
       { windowMs: 1000, perKeyLimit: 100n, globalLimit: 1000n, maxKeys: 2 },
       () => 0,
     );
-    for (let i = 0; i < 7; i++) {
-      expect(b2.allowsAll([{ key: `p${i}`, kind: `k${i}` }])).toBe(true);
-    }
-    expect(() =>
-      b2.allowsAll([
-        { key: 'a', kind: 'k7' },
-        { key: 'b', kind: 'k8' },
-      ]),
-    ).toThrow(GuardError);
-    expect(b2.allowsAll([{ key: 'a', kind: 'k_valid_8th' }])).toBe(true);
+    expect(b2.allowsAll([{ key: 'a', kind: 'k7' }, { key: 'b', kind: 'k8' }])).toBe(true);
+    expect(b2.reserveAll([{ key: 'a', kind: 'k_valid_8th' }], 1n)).not.toBeNull();
   });
 
   it('readSources reads sources.length once and rejects invalid Proxy array lengths cleanly', () => {

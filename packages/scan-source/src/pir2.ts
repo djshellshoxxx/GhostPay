@@ -80,6 +80,16 @@ export function createPir2Source(o: Pir2SourceOptions): PublicLogSource {
             else parsed.push(a);
           }
         }
+        const headNumber = BigInt(m.toBlock);
+        const headHash = typeof m.headHash === 'string' ? m.headHash.toLowerCase() : undefined;
+        const hashes = new Map<bigint, string>();
+        for (const a of parsed) {
+          const seen = hashes.get(a.blockNumber);
+          if ((seen !== undefined && seen !== a.blockHash) || (a.blockNumber === headNumber && headHash !== a.blockHash)) {
+            throw new ScanSourceError('PIR_INTEGRITY', 'inconsistent block hashes in PIR result');
+          }
+          hashes.set(a.blockNumber, a.blockHash);
+        }
         const norm = normalizeSet(parsed, from, to);
         // headHash is non-null here: the third-source check in open() requires it
         return {

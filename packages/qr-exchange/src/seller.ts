@@ -38,11 +38,14 @@ function trimAscii(text: string): string {
 function chains(value: unknown, normalize: boolean, allowedChainIds: readonly number[]): readonly number[] {
   if (!Array.isArray(allowedChainIds)) return bad();
   if (!Array.isArray(value) || value.length > MAX_PAIRING_CHAINS) return bad();
-  const ids = value as unknown[];
-  for (const id of ids) {
+  const len = value.length;
+  const numbers: number[] = [];
+  for (let i = 0; i < len; i += 1) {
+    if (!Object.hasOwn(value, i)) return bad();
+    const id: unknown = value[i];
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !allowedChainIds.includes(id)) return bad();
+    numbers.push(id);
   }
-  const numbers = ids as number[];
   if (normalize) return [...new Set(numbers)].sort((a, b) => a - b);
   for (let i = 1; i < numbers.length; i += 1) if (numbers[i - 1]! >= numbers[i]!) return bad();
   return numbers;

@@ -544,35 +544,33 @@ export class LossBudget {
 
   /** Finds (or with `create`, inserts) the distinct entries of `sources`; a read-only probe changes nothing. */
   private resolve(sources: readonly ValidatedLossSource[], create: boolean, w: number): Resolved {
-    const newKeyKinds = new Set<string>();
-    const newGroupKinds = new Set<string>();
-    for (const src of sources) {
-      if (!this.overflowKeys.has(src.kind)) newKeyKinds.add(src.kind);
-      if (!this.overflowGroups.has(src.kind)) newGroupKinds.add(src.kind);
-    }
-    requireConfig(
-      this.overflowKeys.size + newKeyKinds.size <= MAX_LOSS_KINDS &&
-        this.overflowGroups.size + newGroupKinds.size <= MAX_LOSS_KINDS,
-      'at most 8 loss source kinds',
-    );
-
     const entries = new Set<Spend>();
     const inserted: (() => void)[] = [];
     let overflow = false;
+    const undo = (): void => {
+      for (const remove of inserted) remove();
+    };
     const spillOf = (spills: Map<string, Spend>, kind: string): Spend => {
-      let spill = spills.get(kind);
-      if (spill === undefined) {
-        spill = { window: -1, spent: 0n, lost: 0n };
-        spills.set(kind, spill);
-        if (create) inserted.push(() => spills.delete(kind));
+      const existing = spills.get(kind);
+      if (existing !== undefined) return existing;
+      if (create) {
+        if (spills.size >= MAX_LOSS_KINDS) {
+          undo();
+          requireConfig(false, 'at most 8 loss source kinds');
+        }
+        const fresh = { window: -1, spent: 0n, lost: 0n };
+        spills.set(kind, fresh);
+        inserted.push(() => spills.delete(kind));
+        return fresh;
       }
-      return spill;
+      return { window: -1, spent: 0n, lost: 0n };
     };
     const pick = (
       table: BoundedTable<Spend, number>,
       key: string,
       group: string,
-      spill: Spend,
+      spills: Map<string, Spend>,
+      kind: string,
       partition: boolean,
     ): Spend => {
       const hit = create ? table.get(key) : table.peek(key);
@@ -586,18 +584,21 @@ export class LossBudget {
         return fresh;
       }
       overflow = true;
-      return spill;
+      return spillOf(spills, kind);
     };
-    for (const src of sources) {
-      entries.add(pick(this.keys, src.key, src.group, spillOf(this.overflowKeys, src.kind), true));
-      entries.add(pick(this.groups, src.group, '', spillOf(this.overflowGroups, src.kind), false));
+    try {
+      for (const src of sources) {
+        entries.add(pick(this.keys, src.key, src.group, this.overflowKeys, src.kind, true));
+        entries.add(pick(this.groups, src.group, '', this.overflowGroups, src.kind, false));
+      }
+    } catch (e) {
+      undo();
+      throw e;
     }
     return {
       entries: [...entries],
       overflow,
-      undo: () => {
-        for (const remove of inserted) remove();
-      },
+      undo,
     };
   }
 

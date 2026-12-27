@@ -63,9 +63,11 @@ export function createRangeSource(o: RangeSourceOptions): PublicLogSource {
         for (const r of raw) {
           const a = parseAnnouncement(r, scheme);
           if (a === undefined || a.blockNumber < start || a.blockNumber > end) skipped++;
-          else all.push(a);
+          else {
+            all.push(a);
+            if (all.length > maxLogs) throw new ScanSourceError('TRUNCATED', 'log budget exceeded');
+          }
         }
-        if (all.length > maxLogs) throw new ScanSourceError('TRUNCATED', 'log budget exceeded');
       }
       // One answer must describe one chain: two hashes for a block, or a record at the head block under another hash,
       // mean a reorg or a lying server mixed forks, and one side would credit a payment that is not on the chain.
