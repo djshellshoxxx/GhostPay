@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:10:53Z",
+  "updated_at": "2026-12-27T14:14:34Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1485,7 +1485,7 @@
       "scope": "Isolated test-only follow-up for review by the #1134 owner. Make chain identity replies explicit and preserve missing and rejected replies.",
       "paths": [
         "apps/web/src/test/mockRpc.ts (restore pre-#1134 helper on child only)",
-        "apps/web/src/lib/scanClient.criticalPath.test.ts (two additive controls)",
+        "apps/web/src/lib/scanClient.criticalPath.test.ts (identity and fixture controls)",
         "apps/web/src/lib/scanClient.test.ts",
         "apps/web/src/lib/scanClient.checkpoint.test.ts",
         "apps/web/src/lib/scanClient.c01Cancel.test.ts",
@@ -1497,7 +1497,8 @@
         "apps/web/src/lib/scanPrivacy.indexer.posted.test.ts",
         "apps/web/src/lib/c01StealthReceiving.acceptance.test.ts",
         "apps/web/src/lib/scannerCore.spam.nocov.test.ts",
-        "apps/web/src/lib/privateScanPerformance.nocov.test.ts"
+        "apps/web/src/lib/privateScanPerformance.nocov.test.ts",
+        "apps/web/src/test/mockChain.ts (chainWithLogs explicit success respecting extra overrides)"
       ],
       "shared_interfaces": "Additive ACTIVE_WORK claim. No parent edits, production changes or changed test expectations.",
       "dependencies": "Draft #1134. Its author retains ownership and disposition of the parent.",
