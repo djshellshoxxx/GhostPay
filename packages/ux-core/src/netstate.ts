@@ -108,6 +108,12 @@ export function initNetState(browserOnline: boolean, config: Partial<NetConfig> 
 const isChainId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 const isTime = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
+function lastSuccess(e: EndpointState): number | undefined {
+  // Earlier callers recorded only the probe time. Capture that evidence before recording a failure.
+  return e.lastSuccessAtMs ??
+    (e.reachability === 'reachable' || e.reachability === 'degraded' ? e.lastProbeAtMs : undefined);
+}
+
 function applyProbe(
   prev: EndpointState,
   result: ProbeResult,
@@ -124,7 +130,7 @@ function applyProbe(
       reachability: down ? 'unreachable' : effective(prev, localNowMs, cfg),
       failures,
       lastProbeAtMs: atMs,
-      lastSuccessAtMs: prev.lastSuccessAtMs,
+      lastSuccessAtMs: lastSuccess(prev),
       lastReason: result.reason,
       latencyMs: undefined,
       clockSkewSec: undefined,
@@ -210,7 +216,7 @@ export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetS
 
 /** Reachability as seen at `nowMs`: old results read as `stale`. */
 export function effective(e: EndpointState, nowMs: number, cfg: NetConfig): Reachability {
-  const checkedAtMs = e.lastSuccessAtMs ?? e.lastProbeAtMs;
+  const checkedAtMs = lastSuccess(e);
   if (checkedAtMs === undefined) return e.reachability;
   if (e.reachability === 'unknown' || e.reachability === 'unreachable') return e.reachability;
   return nowMs - checkedAtMs > cfg.staleAfterMs ? 'stale' : e.reachability;
