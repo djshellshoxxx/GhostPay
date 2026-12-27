@@ -48,9 +48,10 @@ it('saves a selected keystore file with its BOM and loads the seller in a fresh 
   expect(guidance).toContain('Save any history and wallet attempts before loading keys');
   expect(guidance).toContain('Only seller keys load into this tab');
   expect(guidance).toContain('clears the preview and its download buttons');
+  expect.soft(guidance).toMatch(/English labels.*translated/);
   expect(guidance).toMatch(/Scan and receive.*Local payment reconciliation/);
+  expect(guidance).toMatch(/On each network, uncheck .*Resume from checkpoint.*if shown.*Set .*Start block.* to 0, then rescan/);
   expect(guidance).toMatch(/Pay.*Restore wallet attempts/);
-  expect(guidance).toMatch(/uncheck .*Resume from checkpoint.*if shown.*rescan from block 0/);
   expect(guidance).toContain('Check your wallet before retrying a payment');
   fireEvent.click(screen.getByRole('button', { name: 'Save encrypted keystore' }));
   expect(download).toHaveBeenCalledWith(file.name, payload, 'application/json');

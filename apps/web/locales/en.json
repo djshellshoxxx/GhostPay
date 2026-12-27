@@ -1311,7 +1311,7 @@
     "portableSeller.download": "Download recovery bundle",
     "portableSeller.preview": "Verify inventory and preview",
     "portableSeller.checked": "Files match the authenticated inventory. Check the seller address before loading. File contents and payment status still need verification.",
-    "portableSeller.next": "Save any history and wallet attempts before loading keys. Only seller keys load into this tab. Loading them clears the preview and its download buttons. In “Scan and receive”, import history under “Local payment reconciliation”. In “Pay”, choose “Restore wallet attempts”. On each network, uncheck “Resume from checkpoint” if shown and rescan from block 0. Check your wallet before retrying a payment.",
+    "portableSeller.next": "Save any history and wallet attempts before loading keys. Only seller keys load into this tab. Loading them clears the preview and its download buttons. These English labels may be translated in your app. In “Scan and receive”, import history under “Local payment reconciliation”. On each network, uncheck “Resume from checkpoint” if shown. Set “Start block” to 0, then rescan. In “Pay”, choose “Restore wallet attempts”. Check your wallet before retrying a payment.",
     "portableSeller.keys": "Save encrypted keystore",
     "portableSeller.verifyName": "For the offline inventory check, rename a copy to",
     "portableSeller.customName": "This file had a custom name. Keep the original file for the offline inventory check.",
