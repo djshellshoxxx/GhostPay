@@ -125,6 +125,7 @@
     "settings.changedElsewhere": "Settings changed in another tab. The changed values are shown here now. Check them before you save.",
     "settings.announce": "Settings updated.",
     "settings.error.pins": "Pinned signer keys must be 66 hexadecimal characters starting with 02 or 03, one per line.",
+    "settings.error.pinLimit": "You can pin at most {limit} distinct signer keys. Remove extra keys before saving.",
     "settings.error.lock": "Lock timeout must be 1 to 240 minutes.",
     "i18n.picker.label": "Language",
     "i18n.picker.auto": "Automatic (browser language)",

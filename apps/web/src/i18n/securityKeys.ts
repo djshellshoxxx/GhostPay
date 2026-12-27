@@ -1289,6 +1289,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.storageUnavailable',
     'settings.changedElsewhere',
     'settings.error.pins',
+    'settings.error.pinLimit',
     'settings.exchange.description',
     // My-devices transfer: what leaves the device, what is applied, and every trust-changing consent.
     'settings.exchange.includedHeading',

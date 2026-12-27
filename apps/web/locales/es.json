@@ -123,6 +123,7 @@
     "settings.changedElsewhere": "Los ajustes cambiaron en otra pestaña. Aquí se muestran ahora los valores modificados. Compruébelos antes de guardar.",
     "settings.announce": "Ajustes actualizados.",
     "settings.error.pins": "Las claves de firma fijadas deben tener 66 caracteres hexadecimales que empiecen por 02 o 03, una por línea.",
+    "settings.error.pinLimit": "Puedes fijar hasta {limit} claves de firma distintas. Quita las que sobren antes de guardar.",
     "settings.error.lock": "El tiempo de bloqueo debe ser de 1 a 240 minutos.",
     "i18n.picker.label": "Idioma",
     "i18n.picker.auto": "Automático (idioma del navegador)",

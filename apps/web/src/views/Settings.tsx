@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
@@ -84,6 +85,7 @@ export function Settings(): ReactNode {
   const [clipboardDelaySec, setClipboardDelaySec] = useState(s.invoiceLinkClipboardDelaySec);
   const [autoClear, setAutoClear] = useState(s.autoClearFragment);
   const [pins, setPins] = useState(s.pinnedSigners.join('\n'));
+  const pinnedSigners = useMemo(() => [...new Set(pins.split('\n').map((line) => line.trim().toLowerCase()).filter(Boolean))], [pins]);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
   // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
@@ -175,8 +177,11 @@ export function Settings(): ReactNode {
       field = 'lock';
       const lockTimeoutMin = lock;
       if (!Number.isInteger(lockTimeoutMin) || lockTimeoutMin < 1 || lockTimeoutMin > 240) throw new UserFacingError({ key: 'settings.error.lock' });
-      const pinnedSigners = pins.split('\n').map((line) => line.trim().toLowerCase()).filter(Boolean);
+      // i18n-use: settings.error.pins settings.error.pinLimit
       field = 'pins';
+      if (pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) {
+        throw new UserFacingError({ key: 'settings.error.pinLimit', values: { limit: String(MAX_DEVICE_SETTINGS_PINNED_SIGNERS) } });
+      }
       if (pinnedSigners.some((pin) => !/^(?:02|03)[0-9a-f]{64}$/.test(pin))) throw new UserFacingError({ key: 'settings.error.pins' });
       field = '';
       const next: SettingsData = {
@@ -208,6 +213,7 @@ export function Settings(): ReactNode {
         }
       });
       followed.current = next;
+      setPins(pinnedSigners.join('\n'));
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
       if (saved) app.announce(t('settings.announce'));
     } catch (err) {
@@ -362,7 +368,7 @@ export function Settings(): ReactNode {
           <Field error={validation.fieldError('pins')} label={t('settings.pins.label')} hint={t('settings.pins.hint')}>
             {(id, d) => <textarea id={id} {...validation.control('pins')} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} />}
           </Field>
-          <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
+          <p className="hint">{t('settings.pins.count', { count: pinnedSigners.length })}</p>
         </fieldset>
         {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.save')}</button>

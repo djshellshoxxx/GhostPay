@@ -123,6 +123,7 @@
     "settings.changedElsewhere": "別のタブで設定が変更されました。変更された値がここに表示されています。保存する前に確認してください。",
     "settings.announce": "設定を更新しました。",
     "settings.error.pins": "固定する署名鍵は、02 または 03 で始まる 66 文字の 16 進数で、1 行に 1 つ入力してください。",
+    "settings.error.pinLimit": "固定できる署名鍵は重複を除いて {limit} 個までです。余分な鍵を削除してから保存してください。",
     "settings.error.lock": "ロックまでの時間は 1 分から 240 分の範囲で指定してください。",
     "i18n.picker.label": "言語",
     "i18n.picker.auto": "自動（ブラウザーの言語）",

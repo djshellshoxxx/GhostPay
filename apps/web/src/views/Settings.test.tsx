@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, saveSettings } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, loadSettings, saveSettings } from '../lib/settings';
 import { exportSettingsExchange } from '../lib/settingsExchange';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
 import { mockRpc } from '../test/mockRpc';
@@ -87,6 +87,35 @@ describe('Settings', () => {
     });
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(JSON.stringify(stored())).not.toMatch(/secret|private|seed/i);
+  });
+
+  it('rejects excess signer keys before changing any setting and keeps the editable list', async () => {
+    const previous = { ...DEFAULT_SETTINGS, pinnedSigners: [`03${'ab'.repeat(32)}`] };
+    saveSettings(previous);
+    const user = await open();
+    const input = screen.getByLabelText<HTMLTextAreaElement>(/Pinned seller signing keys/);
+    const keys = Array.from({ length: 51 }, (_, i) => `02${i.toString(16).padStart(64, '0')}`).join('\n');
+    fireEvent.change(input, { target: { value: keys } });
+    await user.selectOptions(screen.getByLabelText('Theme'), 'light');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at most 50 distinct/);
+    expectFieldError(/Pinned seller signing keys/);
+    expect(input.value).toBe(keys);
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    expect(document.documentElement.getAttribute('data-theme')).toBe(previous.theme);
+    expect(loadSettings()).toEqual(previous);
+  });
+
+  it('counts distinct signer keys and keeps all 50 after reload despite duplicate lines', async () => {
+    const user = await open();
+    const input = screen.getByLabelText<HTMLTextAreaElement>(/Pinned seller signing keys/);
+    const keys = Array.from({ length: 50 }, (_, i) => `02${i.toString(16).padStart(64, 'a')}`);
+    fireEvent.change(input, { target: { value: [` ${keys[0]!.toUpperCase()} `, '', ...keys].join('\n') } });
+    expect(screen.getByText('50 pinned signer keys')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(input.value).toBe(keys.join('\n'));
+    expect(loadSettings().pinnedSigners).toEqual(keys);
   });
 
   it('saves a validated second RPC per chain (WEB-APP-04)', async () => {
