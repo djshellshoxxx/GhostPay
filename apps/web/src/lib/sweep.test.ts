@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER, fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
-import { checkDestination, describeDestination, deriveVerifiedSweepKey, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, OP_STACK_GAS_PRICE_ORACLE, readBalance, reconcileRelayedOrder, reconcileSweepLock, RELAYED_EXPIRY_MARGIN_SECONDS, relayedSweep, type RelayedOrderRef, type SweepLock, type SweepTarget } from './sweep';
+import { checkDestination, describeDestination, deriveVerifiedSweepKey, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, OP_STACK_GAS_PRICE_ORACLE, readBalance, reconcileDirectSweep, reconcileRelayedOrder, reconcileSweepLock, RELAYED_EXPIRY_MARGIN_SECONDS, relayedSweep, type RelayedOrderRef, type SweepLock, type SweepTarget } from './sweep';
 import { ChainAdapterError, createClient, findChain, erc20Abi, ghostPaySweepRelayerAbi, tokensForChain } from '@ghostpay/chain-adapters';
 import { quoteBuffer } from './pay';
 import { userMessage } from './errors';
@@ -1313,5 +1313,58 @@ describe('sweep permit state messages (spec 04)', () => {
   it.each([['permit_failed', 502], ['permit_expired', 409], ['owner_failure_limit', 500]])('does not map %s with status %i (outcome unknown, not proven pre-broadcast)', async (code, status) => {
     const { RelayerRefusedError } = await import('./relayerClient');
     expect(sweepModule.sweepPermitRefusalKey(new RelayerRefusedError('x', status, code))).toBeUndefined();
+  });
+});
+
+describe('sweep boundary hardening regressions', () => {
+  it('refuses destination matching lowercase owner or manifest addresses', () => {
+    const lowerManifest = {
+      ...manifest,
+      router: manifest.router.toLowerCase() as Address,
+      sweepRelayer: manifest.sweepRelayer.toLowerCase() as Address,
+      announcer: manifest.announcer.toLowerCase() as Address,
+      feeRecipient: manifest.feeRecipient.toLowerCase() as Address,
+    };
+    expect(() => checkDestination(target.owner, target.owner.toLowerCase() as Address, manifest)).toThrow(/must differ/);
+    for (const addr of [manifest.router, manifest.sweepRelayer, manifest.announcer, manifest.feeRecipient]) {
+      expect(() => checkDestination(addr, target.owner, lowerManifest)).toThrow(/GhostPay contract or the fee recipient/);
+    }
+  });
+
+  it('refuses quote feeTo matching lowercase target owner or destination', async () => {
+    const lowerTarget = { ...target, owner: target.owner.toLowerCase() as Address };
+    await expect(getSweepQuote('https://relay.test', lowerTarget, DEST, 1_000_000n, NOW, manifest.feeRecipient, quoteFetch({ feeTo: target.owner }))).rejects.toThrow(/fee address is unacceptable/);
+  });
+
+  it('reconcileDirectSweep matches uppercase expectedHash case-insensitively', async () => {
+    const lowerHash = `0x${'ab'.repeat(32)}` as const;
+    const upperHash = `0x${'AB'.repeat(32)}` as const;
+    const res = await reconcileDirectSweep(minedRpc(lowerHash, '0x1'), { chainId: 84532, expectedHash: upperHash, status: 'submitted' });
+    expect(res.status).toBe('included');
+  });
+
+  it('reconcileRelayedOrder ignores mismatched rpc.chainId and avoids float overflow on MAX_SAFE_INTEGER deadline', async () => {
+    const order: RelayedOrderRef = { relayer: FAKE_SWEEP_RELAYER, nonce: 1n, deadline: Number.MAX_SAFE_INTEGER };
+    const wrongRpc = mockRpc(1, () => { throw new Error('wrong chain RPC must not be called'); });
+    const unchanged = await reconcileRelayedOrder(wrongRpc, { chainId: 84532, owner: target.owner, order, status: 'submitted' });
+    expect(unchanged.status).toBe('submitted');
+
+    // Exact deadline + margin = 2^53 - 1 + 600; IEEE-754 addition would round down or lose precision.
+    const exactThreshold = BigInt(Number.MAX_SAFE_INTEGER) + BigInt(RELAYED_EXPIRY_MARGIN_SECONDS);
+    const rpcAtThreshold = mockRpc(84532, (method) => {
+      if (method === 'eth_call') return `0x${'0'.repeat(64)}`;
+      if (method === 'eth_getBlockByNumber') return { hash: `0x${'cc'.repeat(32)}`, timestamp: `0x${exactThreshold.toString(16)}` };
+      throw new Error(method);
+    });
+    const stillActive = await reconcileRelayedOrder(rpcAtThreshold, { chainId: 84532, owner: target.owner, order, status: 'submitted' });
+    expect(stillActive.status).toBe('submitted');
+
+    const rpcPastThreshold = mockRpc(84532, (method) => {
+      if (method === 'eth_call') return `0x${'0'.repeat(64)}`;
+      if (method === 'eth_getBlockByNumber') return { hash: `0x${'cc'.repeat(32)}`, timestamp: `0x${(exactThreshold + 1n).toString(16)}` };
+      throw new Error(method);
+    });
+    const expired = await reconcileRelayedOrder(rpcPastThreshold, { chainId: 84532, owner: target.owner, order, status: 'submitted' });
+    expect(expired.status).toBe('expired');
   });
 });

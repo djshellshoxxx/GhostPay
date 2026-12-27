@@ -348,14 +348,20 @@ describe('tx-review hardening regressions', () => {
       });
     });
 
-    it('enforces ctx.paymentGross against permit_sig value when paymentGross is supplied', () => {
+    it('enforces ctx.paymentGross against permit_sig value and requires paymentGross for router permits', () => {
       const oversizedPermit = permitSig({ value: 2_000n });
       expect(review(oversizedPermit, oversizedPermit, policy(), NOW, { paymentGross: 1_000n })).toEqual({
         ok: false,
         reasons: ['APPROVE_EXCEEDS_GROSS'],
       });
-      // When paymentGross is omitted for a relayed sweep permit, it continues to pass.
-      expect(review(oversizedPermit, oversizedPermit, policy(), NOW)).toEqual({ ok: true });
+      // Router payment permits must bind paymentGross; omitting it fails closed.
+      expect(review(oversizedPermit, oversizedPermit, policy(), NOW)).toEqual({
+        ok: false,
+        reasons: ['APPROVE_WITHOUT_PAYMENT'],
+      });
+      // Relayed sweep permits (spender === sweepRelayer) do not require paymentGross.
+      const sweepPermit = permitSig({ spender: RELAYER, value: 2_000n });
+      expect(review(sweepPermit, sweepPermit, policy(), NOW)).toEqual({ ok: true });
     });
 
     it('validatePolicy rejects ZERO_ADDRESS contracts/feeRecipient, null/non-object containers, bad tokens Map, and unsafe maxDeadlineSeconds with TxReviewError', () => {

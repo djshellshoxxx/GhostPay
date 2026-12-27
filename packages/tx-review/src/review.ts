@@ -211,7 +211,11 @@ function policyReasons(i: Intent, policy: ReviewPolicy, now: number, ctx: Review
       if (!listed(i.token)) out.push('TOKEN_NOT_ALLOWLISTED');
       if (!eq(i.spender, router) && !eq(i.spender, sweepRelayer)) out.push('SPENDER_NOT_MANIFEST');
       require_(isUint256(i.value), 'INVALID_INPUT', 'value');
-      if (ctx.paymentGross !== undefined && i.value > ctx.paymentGross) out.push('APPROVE_EXCEEDS_GROSS');
+      if (eq(i.spender, router) && !eq(i.spender, sweepRelayer) && ctx.paymentGross === undefined) {
+        out.push('APPROVE_WITHOUT_PAYMENT');
+      } else if (ctx.paymentGross !== undefined && i.value > ctx.paymentGross) {
+        out.push('APPROVE_EXCEEDS_GROSS');
+      }
       deadlineReasons(i.deadline, now, policy, out);
       break;
   }
