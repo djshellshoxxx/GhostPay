@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:14:22Z",
+  "updated_at": "2026-12-27T12:19:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1270,7 +1270,8 @@
       ],
       "scope": "Wave 3 security hardening (N1-N4/N6): httpConnect fail-closed DNS lookup + SocketReader bound, .i2p isolation across non-I2P profiles/transports, fetchAdapter abort unhandled-rejection & bounds, timeoutMs <= 2_147_483_647 cap, bhttp header/1xx caps.",
       "claimed_at": "2026-12-27T12:14:22Z",
-      "heartbeat_at": "2026-12-27T12:14:22Z"
+      "heartbeat_at": "2026-12-27T12:19:48Z",
+      "pr": 1219
     },
     {
       "id": "GP-1227-AG-INVOICE-SCHEMA",
@@ -1280,13 +1281,14 @@
       "branch": "fix/invoice-schema-surrogate-keysep-1227",
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "paths": [
-        "packages/invoice-schema/src/{json,merchantProfile,schema,sign}.ts",
-        "packages/invoice-schema/src/*.test.ts",
+        "packages/invoice-schema/src/{json,merchantProfile,sign}.ts",
+        "packages/invoice-schema/src/{json,merchantProfile,sign,envelope}.test.ts",
         "docs/ai/ACTIVE_WORK.md (additive entry)"
       ],
       "scope": "Wave 3 hardening (I1-I2; skips receipts.ts to avoid #1096): reject lone UTF-16 surrogates in parseStrictJson and merchantProfile.name, enforce ADR-0002 receiving/signing key separation in validateInvoice/verifyInvoiceSignature.",
       "claimed_at": "2026-12-27T12:14:22Z",
-      "heartbeat_at": "2026-12-27T12:14:22Z"
+      "heartbeat_at": "2026-12-27T12:19:48Z",
+      "pr": 1218
     },
     {
       "id": "GP-1227-AG-QR-PNG",
@@ -1302,7 +1304,8 @@
       ],
       "scope": "Wave 3 hardening (Q1-Q2): positive lower/upper bounds on width/height/outWidth/outHeight, 64 MiB raw scanline expansion cap, and contiguous IDAT chunk enforcement.",
       "claimed_at": "2026-12-27T12:14:22Z",
-      "heartbeat_at": "2026-12-27T12:14:22Z"
+      "heartbeat_at": "2026-12-27T12:19:48Z",
+      "pr": 1216
     },
     {
       "id": "GP-1227-AG-CLI-BACKUP",
@@ -1320,7 +1323,8 @@
       ],
       "scope": "Wave 3 hardening (B1-B2): map VaultError WEAK_PASSWORD to BAD_PASSPHRASE in withBackupErrors, cap inspectBackup GPVT/GPA1 size, and use injected platform parameter at node-io.ts:35.",
       "claimed_at": "2026-12-27T12:14:22Z",
-      "heartbeat_at": "2026-12-27T12:14:22Z"
+      "heartbeat_at": "2026-12-27T12:19:48Z",
+      "pr": 1217
     }
   ],
   "observed_external": [
