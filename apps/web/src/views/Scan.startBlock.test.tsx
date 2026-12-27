@@ -39,7 +39,8 @@ async function openPending() {
   });
   const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
   const user = userEvent.setup();
-  renderApp(makeServices({ loadManifest, createRpc, privateScanStore: new IdbReconciliationVaultStore() }));
+  const privateScanStore = new IdbReconciliationVaultStore();
+  renderApp(makeServices({ loadManifest, createRpc, privateScanStore }));
   const visit = (name: string) => user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name }));
   const selectBase = () => user.selectOptions(screen.getByLabelText('Chain'), '84532');
   await visit('Scan and receive');
@@ -51,7 +52,7 @@ async function openPending() {
     await act(async () => { release(); await pending; });
     await ready();
   };
-  return { user, visit, selectBase, createRpc, resolveManifest };
+  return { user, visit, selectBase, createRpc, resolveManifest, privateScanStore };
 }
 
 describe('Scan start block while the manifest loads', () => {
@@ -107,6 +108,42 @@ describe('Scan start block while the manifest loads', () => {
     });
     await ready();
     expect(field().value).toBe('0');
+    expect(createRpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { edit: false, expected: '0' },
+    { edit: true, expected: '321' },
+  ])('clearing saved history leaves start block $expected (edited while clearing: $edit)', async ({ edit, expected }) => {
+    const { user, resolveManifest, privateScanStore, createRpc } = await openPending();
+    await resolveManifest();
+    await user.clear(field());
+    await user.type(field(), '123');
+    await user.click(start());
+    await screen.findByText(/Finished\./);
+    createRpc.mockClear();
+    await user.clear(field());
+    await user.click(screen.getByRole('button', { name: 'Find earlier payments' }));
+    expect(field().value).toBe('123');
+
+    // Pause the actual history clear after the earlier start has been read from the saved checkpoint.
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const commit = privateScanStore.compareAndSwap.bind(privateScanStore);
+    const write = vi.spyOn(privateScanStore, 'compareAndSwap').mockImplementationOnce(async (...args) => {
+      await pending;
+      return commit(...args);
+    });
+    await user.click(screen.getByRole('button', { name: 'Clear saved scan history' }));
+    await waitFor(() => { expect(write).toHaveBeenCalledOnce(); });
+    if (edit) {
+      await user.clear(field());
+      await user.type(field(), '321');
+    }
+    await act(async () => { release(); await pending; });
+    await screen.findByText(/Saved scan history cleared\./);
+    expect(screen.queryByLabelText('Resume from checkpoint')).toBeNull();
+    expect(field().value).toBe(expected);
     expect(createRpc).not.toHaveBeenCalled();
   });
 });
