@@ -1,3 +1,9 @@
+## Batch 11 solana-stealth memosOf test fix (2026-12-27)
+
+Worker: W1 (`GP-1227-AG-SOLANA`). Branch: `fix/batch11-solana-memos-test-1227`. Base: `origin/integration/antigravity-batch-11-20261226` (`a6276a5fb252657114f8e883d93246d5aaa07080`).
+Owned paths: `packages/solana-stealth/src/scan.test.ts`, `docs/ai/ACTIVE_WORK.md`.
+Acceptance: fix `ts-test (rest-1)` failure at `packages/solana-stealth/src/scan.test.ts:385` by matching `SCANNED_MEMO_PROGRAMS` instead of `MEMO_PROGRAM_V1` only, removing the silent `?? tx.instructions[0]!` fallback in favor of explicit assertions/narrowing, and adding exact payload-length and 64/65/70 instruction-count boundary assertions; confirm `MAX_MEMO_DATA_CHARS` base58 bound holds for all 96-byte inputs and report `scan.ts` `zeroize(m.tweak)` audit without modifying `scan.ts`. Local checks only (`node_modules` unavailable / `registry.npmjs.org` blocked); Vitest, `tsc`, and ESLint run on hosted CI.
+
 ## Consolidation Batch 11 (2026-12-26, stacked on Batch 10 / #1189)
 
 Worker: Antigravity (`integration/antigravity-batch-11-20261226`). Base: `integration/antigravity-batch-10-20261226` (`0a7afa8b`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
