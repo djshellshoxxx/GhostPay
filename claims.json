@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T16:36:14Z",
+  "updated_at": "2026-12-27T16:44:04Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1087,8 +1087,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry, storage observer and associated held/allowDirect refresh blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
       "acceptance": "Recheck saved RPC consent and review when a secondary becomes eligible. Keep dispatched transaction replies. Await the actual compare-and-swap without relaxing timeouts or the history and input assertions. Reproduce with a delayed local write and run the original pair of files.",
-      "integration": "#1206 at ab11f45d604ceaf0c4264fd2cfbe74328fda309d on #1199. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Includes the separately registered GP-1227-START correction.",
-      "heartbeat_at": "2026-12-27T16:36:14Z"
+      "integration": "#1206 at 79efb2451b1bd867518f4d0bfc041897b2016a66 on #1199. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Includes GP-1227-START plus its confirmation test correction.",
+      "heartbeat_at": "2026-12-27T16:44:04Z"
     },
     {
       "id": "GP-1227-C-EXPORT",
@@ -1591,7 +1591,8 @@
       "shared_interfaces": "Use the existing reviewed translation boundary and structured activity fields. No mapper, format helper, journal, scope, routing, authority, network or existing donor changes.",
       "dependencies": "#1165 and its existing #1137 presentation. No work on mixed #1190.",
       "acceptance": "Translate neutral activity controls and retain English, labeled fallback for sensitive messages in draft locales. Preserve masking, exact amounts, bidirectional isolation and explicit status distinctions.",
-      "integration": "#1232 at 887adf96a5b4024ef52051c23854d110b539874d on #1165. Existing owners retain review and qualification. No integration lease."
+      "integration": "#1232 at f8f5e090504c8bd38f6e65f473eaf172b6739d6a on #1165. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. The independent GP-1227-ERC20-TEST correction reuses one inherited test from #1159.",
+      "heartbeat_at": "2026-12-27T16:44:04Z"
     },
     {
       "id": "GP-1227-START",
@@ -1610,8 +1611,8 @@
       "shared_interfaces": "No provider, route capture, finality, withheld row, scan outcome or deployment-default edits. Branch-local ACTIVE_WORK only. #1155 retains the adjacent post-start focus checks. No edit to #1155 or to its aria-disabled assertions.",
       "dependencies": "Isolate the input fix from a5d5163a0df48590b84909a56445c61b93b4dcab. Existing #1084, #1200 and #1206 owners retain their work.",
       "acceptance": "Delayed manifest cannot silently replace typed input. Invalid input stays visible with an accessible error and zero scan requests. Preserve explicit numeric starting block. New seller or chain never inherits a different scope. Verify focused tests, browser validation and build.",
-      "integration": "Standalone delta at 1bd52b3f970a8a7d3f36cf6c2f74d689ecbf4bb3 included in #1206 ab11f45d604ceaf0c4264fd2cfbe74328fda309d on #1199, preserving both histories. No separate PR. Existing owner retains integration.",
-      "heartbeat_at": "2026-12-27T15:59:16Z"
+      "integration": "Standalone delta at 1bd52b3f970a8a7d3f36cf6c2f74d689ecbf4bb3 included through #1206 79efb2451b1bd867518f4d0bfc041897b2016a66 on #1199. No separate PR. Existing coordinator retains integration.",
+      "heartbeat_at": "2026-12-27T16:44:04Z"
     },
     {
       "id": "GP-1227-ERC20-TEST",
@@ -1628,7 +1629,8 @@
       "shared_interfaces": "Coordinate the inherited test on #1232 with GP-1227-HISTORY. Reuse the #1159 owner file as-is. No owner or donor edits. Additive task log only.",
       "dependencies": "Review by the existing #1165 and #1159 owners. No policy transfer or blanket qualification.",
       "acceptance": "Original #1232 fails the same two Anvil cases. Transfer exactly the fixture blob at 3a2d204c0bb712129e8817c02d845697750aa71d. Require all seven cases, zero skips, retained pending refusal, no duplicate transfers and the existing drained-account dry run.",
-      "integration": "Review on #1232 only. Coordinate the identical donor if the upstream stack takes it first. No integration lease."
+      "integration": "Test-only donor transfer on #1232 at f8f5e090504c8bd38f6e65f473eaf172b6739d6a from 3a2d204c0bb712129e8817c02d845697750aa71d. No parent change. Existing coordinator retains integration.",
+      "heartbeat_at": "2026-12-27T16:44:04Z"
     }
   ],
   "observed_external": [
