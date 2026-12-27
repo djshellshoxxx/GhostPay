@@ -18,6 +18,7 @@ import { DISCLOSURE_SHIM, clickSend, openAndPrepare, settingsInitScript, settle 
 import { routerExecutor, withDeadline } from './router-model.mjs';
 import { clickLedgerAction, createRegisteredInvoice, createSellerKeys, deleteObservations, exportBackup, importBackup, manualLink, observeSeller, openScan, runScan, unlockLedger, unlockSellerKeys } from './seller.mjs';
 import { SellerOracle } from './seller-oracle.mjs';
+import { verifyReservation, withReservationFault } from './reservation.mjs';
 import { restoreObservation } from './restore.mjs';
 import { SELLER_CONTROLS, SELLER_NAMED, sellerGenerated } from './seller-scenarios.mjs';
 import { serveDist } from './serve.mjs';
@@ -183,7 +184,7 @@ async function runScenario(launcher, origin, scenario) {
     for (let i = 0; i < scenario.steps.length; i += 1) {
       const step = scenario.steps[i];
       const rec = { i, step, t: Date.now() - started };
-      const before = await snapshot(world);
+      const before = await snapshot(world, step.reservation !== undefined);
       try {
         rec.result = await execStep(world, oracle, step, i);
       } catch (e) {
@@ -218,8 +219,14 @@ async function runScenario(launcher, origin, scenario) {
         const ok = rec.error === undefined && success();
         if (!ok) throw new Error(`harness: step ${i} (${step.op}) did not take effect: ${JSON.stringify(rec.result ?? rec.error).slice(0, 200)}`);
       }
-      const obs = await snapshot(world);
+      const obs = await snapshot(world, step.reservation !== undefined);
       oracle.check(i, step, before, obs, rec.result);
+      // A real exact proposal for the reserved invoice is an SI11 violation, even if it replaces the manual action.
+      if (step.reservation && !oracle.violations.some((v) => v.inv === 'SI11')) {
+        if (rec.error !== undefined || !verifyReservation(step, world, before, obs, rec.result)) {
+          throw new Error(`harness: step ${i} did not demonstrate reservation stage ${step.reservation}`);
+        }
+      }
       // Score any revived credit first. A click or a stale card alone cannot qualify M12.
       if (step.expectRecords !== undefined) {
         const hash = world.payments.X[0]?.hash;
@@ -292,11 +299,11 @@ function countBy(xs) {
   return m;
 }
 
-async function snapshot(world) {
+async function snapshot(world, reservation) {
   const out = {};
   for (const label of ['S1', 'S2']) {
     const p = world.tabs[label];
-    out[label] = p === undefined ? { closed: true } : await observeSeller(p).catch(() => ({ closed: true }));
+    out[label] = p === undefined ? { closed: true } : await observeSeller(p, reservation).catch(() => ({ closed: true }));
   }
   return out;
 }
@@ -392,10 +399,10 @@ async function execStep(world, oracle, step, i) {
       const page = world.tabs[step.tab];
       await sellerReady(world, step.tab);
       const refusedBefore = world.rpc.calls.filter((c) => c.method === '(refused: rpc down)').length;
-      const r = await runScan(page, {
-        fromStart: step.fromStart === true,
-        beforeStart: step.failAfterCalls === undefined ? undefined : async () => { world.rpc.failAfter = step.failAfterCalls; },
-      });
+      const scan = (beforeStart) => runScan(page, { fromStart: step.fromStart === true, beforeStart });
+      const r = step.reservation === 'interrupt' || step.reservation === 'competing'
+        ? await withReservationFault(world.rpc, step.reservation, world.payments.X[0]?.hash, scan)
+        : await scan(step.failAfterCalls === undefined ? undefined : () => { world.rpc.failAfter = step.failAfterCalls; });
       world.rpc.failAfter = null;
       if (step.failAfterCalls !== undefined) {
         world.rpc.mode = 'up';

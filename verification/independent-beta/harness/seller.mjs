@@ -133,15 +133,16 @@ export async function clickLedgerAction(page, name) {
 }
 
 /** Everything the seller can read on the Scan view: found payments, ledger records, registered invoice cards. */
-export async function observeSeller(page) {
+export async function observeSeller(page, reservation = false) {
   if (page.isClosed()) return { closed: true };
-  return page.evaluate(() => {
+  return page.evaluate((reservation) => {
     const t = (el) => (el?.innerText ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const scan = document.querySelector('section[aria-labelledby="scan-h"]');
     const ledger = document.querySelector('section[aria-labelledby="ledger-heading"], .reconciliation-ledger');
     const matches = [...(scan?.querySelectorAll('.matches > li') ?? [])].map(t);
     // Registered invoice cards: li.card elements whose text names an invoice digest.
-    const cards = [...(ledger?.querySelectorAll('li.card') ?? [])]
+    const rows = [...(ledger?.querySelectorAll('li.card') ?? [])];
+    const cards = rows
       .map((li) => ({ text: t(li), digest: (t(li).match(/Invoice (0x[0-9a-f]{64})/i) ?? [])[1]?.toLowerCase() ?? null, units: (t(li).match(/(\d{6,}) base units of native/) ?? [])[1] ?? null, validUntil: (t(li).match(/valid until ([0-9T:.\-]+Z)/) ?? [])[1] ?? null }))
       // Only registered-invoice cards ("Invoice 0x… N base units of native; valid until …"); stored observation
       // records are also li.card but carry no amount line (harness fix H9).
@@ -153,12 +154,15 @@ export async function observeSeller(page) {
       scanStatus: [...(scan?.querySelectorAll('[role="status"]') ?? [])].map(t).filter(Boolean),
       alerts: [...document.querySelectorAll('main [role="alert"]')].map(t).filter(Boolean),
       matches,
-      ledgerText: t(ledger).slice(0, 12_000),
+      // Check the transaction, invoice and status on the same row. Never add these rows to the trace.
+      storedRows: reservation ? rows.map(t).filter((s) => /Transaction:\s*0x[0-9a-f]{64}/i.test(s)) : undefined,
+      // SI11 must see even an exact offer near the end of the ledger, regardless of button visibility.
+      ledgerText: reservation ? t(ledger) : t(ledger).slice(0, 12_000),
       ledgerLocked: !!ledger && [...ledger.querySelectorAll('button')].some((b) => /Unlock encrypted reconciliation vault/.test(b.textContent ?? '')),
       cards,
       buttons: [...(ledger?.querySelectorAll('button') ?? [])].map((b) => (b.textContent ?? '').trim()).filter(Boolean),
     };
-  });
+  }, reservation);
 }
 
 /** Export the encrypted reconciliation backup; returns the saved file path. */
