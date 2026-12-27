@@ -3,7 +3,7 @@ import { digestBody } from './digest.js';
 import type { ReceiptIssue } from './errors.js';
 import { parseReceipt } from './parse.js';
 import type { Receipt } from './types.js';
-import { isAddress, isDecimals } from './validate.js';
+import { isAddress, isAmountBase, isAssetSymbol, isDecimals, isRedactedAddress } from './validate.js';
 
 /** Facts a chain lookup can return about a transaction. All optional: adapters report what they know. */
 export interface ChainFacts {
@@ -291,8 +291,8 @@ async function checkChain(
     if (typeof confirmed !== 'boolean') return none('unavailable');
     // Malformed optional evidence must not be mistaken for a valid match or throw during address comparisons.
     if (
-      (amountBase !== undefined && typeof amountBase !== 'string') ||
-      (assetSymbol !== undefined && typeof assetSymbol !== 'string') ||
+      (amountBase !== undefined && !isAmountBase(amountBase)) ||
+      (assetSymbol !== undefined && !isAssetSymbol(assetSymbol)) ||
       (sender !== undefined && !isAddress(sender)) ||
       (recipient !== undefined && !isAddress(recipient)) ||
       (confirmations !== undefined && !isNonNegativeSafeInt(confirmations)) ||
@@ -327,8 +327,13 @@ async function checkChain(
     ) {
       return { status: 'unconfirmed', mismatches, matched };
     }
-    // Asset symbol/decimals alone cannot corroborate a payment's amount or parties.
-    const corroboratedPayment = matched.some((field) => field === 'amount' || field === 'sender' || field === 'recipient');
+    // Asset symbol/decimals and truncated (redacted) addresses alone cannot corroborate a payment's amount or parties.
+    const corroboratedPayment = matched.some(
+      (field) =>
+        field === 'amount' ||
+        (field === 'sender' && r.sender !== undefined && !isRedactedAddress(r.sender)) ||
+        (field === 'recipient' && r.recipient !== undefined && !isRedactedAddress(r.recipient)),
+    );
     return { status: corroboratedPayment ? 'confirmed' : 'tx_exists_only', mismatches, matched };
   } catch {
     return none('unavailable');
