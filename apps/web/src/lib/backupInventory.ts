@@ -8,7 +8,6 @@ import {
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { inspectJournalBackup } from './attemptJournalPortable';
-import { readJournalCopies } from './attemptJournalStorage';
 import { browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts } from './duplicateAttemptJournal';
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
@@ -46,21 +45,6 @@ export interface PaymentJournalState { readonly readable: boolean; readonly unre
 export type PaymentJournalProbe = () => Promise<PaymentJournalState>;
 
 /**
- * Whether the committed database snapshot, the authoritative copy, holds an active payment attempt. The mirror can be
- * absent or empty while the snapshot is not. Throws when the snapshot is not a journal list, so the caller fails closed.
- */
-async function snapshotHoldsPayment(previousCount: number): Promise<boolean> {
-  const { snapshot } = await readJournalCopies();
-  if (snapshot !== undefined && typeof snapshot !== 'string') return invalid();
-  // This copy may have changed after the diagnostic. Reuse the bounded journal reader so
-  // malformed entries cannot be mistaken for an empty list of pending payments.
-  const attempts = readAttempts({ getItem: () => snapshot ?? null, setItem: invalid });
-  // A shorter or missing snapshot cannot account for payments seen during the diagnostic.
-  if (attempts.length < previousCount) return invalid();
-  return attempts.some(attempt => attempt.kind === 'payment');
-}
-
-/**
  * Read-only: takes no lock and writes nothing. Outside a browser there is no journal, so nothing is unresolved.
  * Unresolved means an active payment attempt in any copy: the database snapshot, the mirror, the legacy tab copy or
  * a returned hash not yet saved. Dismissed payments are not active, as the journal itself defines.
@@ -69,10 +53,16 @@ export async function readPaymentJournalState(): Promise<PaymentJournalState> {
   try {
     if (browserAttemptStorage() === undefined) return { readable: true, unresolved: false };
     // The mirror alone is no proof of completeness: every copy must be readable and fit together first.
-    const diagnostic = await diagnoseAttemptJournal();
-    if (!diagnostic.complete) return { readable: false, unresolved: false };
-    const unresolved = readAttempts().some((attempt) => attempt.kind === 'payment') ||
-      await snapshotHoldsPayment(diagnostic.snapshotRecords ?? 0);
+    const first = await diagnoseAttemptJournal();
+    if (!first.complete) return { readable: false, unresolved: false };
+    const second = await diagnoseAttemptJournal();
+    if (!second.complete || (second.snapshotRecords ?? 0) < (first.snapshotRecords ?? 0)) {
+      return { readable: false, unresolved: false };
+    }
+    // Check synchronous copies again after the last IndexedDB read. Even a same-size
+    // replacement may have lost a payment from the first complete union.
+    const unresolved = readAttempts().some((attempt) => attempt.kind === 'payment') || second.activePayment === true;
+    if (first.activePayment && !unresolved) return { readable: false, unresolved: false };
     return { readable: true, unresolved };
   } catch {
     return { readable: false, unresolved: false };

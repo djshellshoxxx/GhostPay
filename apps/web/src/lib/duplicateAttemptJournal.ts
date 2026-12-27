@@ -943,6 +943,8 @@ export interface AttemptJournalDiagnostic {
   readonly snapshotRecords?: number;
   readonly dismissedPayments?: number;
   readonly legacy: JournalCopyStatus;
+  /** An active payment was present in the complete union. Dismissed payments do not count. */
+  readonly activePayment?: true;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
 }
@@ -972,6 +974,7 @@ function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
  * does not create the IndexedDB database, and returns only statuses and counts. Never unblocks a send.
  */
 export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
+  let activePayment = false;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
@@ -995,6 +998,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
       const finalUnion = mergeRecords(stored, partition.retained);
       mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+      activePayment = finalUnion.some((attempt) => attempt.kind === 'payment');
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||
@@ -1015,6 +1019,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),
     legacy: legacy.status,
+    ...(complete && activePayment ? { activePayment: true } : {}),
     complete,
   };
 }
