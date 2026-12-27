@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T15:30:57Z",
+  "updated_at": "2026-12-27T15:35:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1105,18 +1105,20 @@
     {
       "id": "GP-1227-C-REPLAY",
       "coordinator": "Codex-20261227",
-      "worker": "C-REPLAY",
+      "worker": "C-REPLAY then B for large scan test timing",
       "status": "active",
       "claimed_at": "2026-12-27T11:53:30Z",
       "base_sha": "d7fab826c3be6258829d236b8e5d2506a18fae43",
       "branch": "test/await-checkpoint-1227",
       "scope": "Test-only follow-up for #1159. Existing owner retains the stack and all implementations. Existing assertion sequence only, distinct from first-run and W3-SCAN-WITHHELD additions.",
       "paths": [
-        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (existing later-payment fixture, await replay result only)"
+        "apps/web/src/views/Scan.privateCheckpoint.test.tsx (existing later-payment fixture, await replay result only)",
+        "apps/web/src/views/Scan.flood.nocov.test.tsx (existing wait for committed scan completion before assertions only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
-      "acceptance": "Keep the refusal, completed scan, later payment, saved observations, existing timeout and depth assertions. Reproduce delayed provider in an isolated harness.",
-      "integration": "#1207 at b7e4b5abd9c851ade7e115db5be1196b581ef8a1 on #1159. Awaiting review and qualification by the existing coordinator. No integration lease."
+      "acceptance": "Keep the refusal, completed scan, later payment, saved observations, existing timeout and depth assertions. Reproduce delayed provider in an isolated harness. Check both #1207 large scan cases with no count or timeout changes. Preserve every read, retry, checkpoint and later-payment assertion.",
+      "integration": "#1207 at b7e4b5abd9c851ade7e115db5be1196b581ef8a1 on #1159. Awaiting review and qualification by the existing coordinator. No integration lease.",
+      "heartbeat_at": "2026-12-27T15:35:15Z"
     },
     {
       "id": "GP-1227-C-WORDING",
@@ -1582,6 +1584,24 @@
       "dependencies": "#1165 and its existing #1137 presentation. No work on mixed #1190.",
       "acceptance": "Translate neutral activity controls and retain English, labeled fallback for sensitive messages in draft locales. Preserve masking, exact amounts, bidirectional isolation and explicit status distinctions.",
       "integration": "#1232 at 887adf96a5b4024ef52051c23854d110b539874d on #1165. Existing owners retain review and qualification. No integration lease."
+    },
+    {
+      "id": "GP-1227-START",
+      "coordinator": "Codex-20261227",
+      "worker": "A new test file, coordinator input only",
+      "status": "active",
+      "claimed_at": "2026-12-27T15:35:15Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/scan-start-pending-1227",
+      "scope": "Reconcile only the typed start block handling of #1084 with current main. Preserve user input when the manifest or checkpoint arrives, retain existing defaults and separate seller and chain scopes.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (start field state, scope and its reset only)",
+        "apps/web/src/views/Scan.startBlock.test.tsx (new)"
+      ],
+      "shared_interfaces": "No provider, route capture, finality, withheld row, scan outcome or deployment-default edits. Branch-local ACTIVE_WORK only.",
+      "dependencies": "Isolate the input fix from a5d5163a0df48590b84909a56445c61b93b4dcab. Existing #1084, #1200 and #1206 owners retain their work.",
+      "acceptance": "Delayed manifest cannot silently replace typed input. Invalid input stays visible with an accessible error and zero scan requests. Preserve explicit numeric starting block. New seller or chain never inherits a different scope. Verify focused tests, browser validation and build.",
+      "integration": "Separate main-based follow-up for owner review. No integration lease."
     }
   ],
   "observed_external": [
