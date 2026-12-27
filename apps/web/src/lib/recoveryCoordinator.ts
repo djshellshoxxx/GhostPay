@@ -43,7 +43,15 @@ export interface RecoveryLockManager {
   request<T>(name: string, callback: () => Promise<T>): Promise<T>;
 }
 
+type UnverifiedSnapshotState = 'unsupported-version' | 'unsupported-deployment' | 'inspection-unavailable';
+
 export type RecoveryStorageState =
+  | {
+      readonly state: 'storage-unavailable';
+      readonly hasPublishedSnapshot: null;
+      readonly hasInterruptedStaging: boolean | null;
+      readonly requiresExplicitDiscard: false;
+    }
   | {
       readonly state: 'empty-needs-recovery';
       readonly hasPublishedSnapshot: false;
@@ -56,7 +64,7 @@ export type RecoveryStorageState =
       readonly requiresCleanupOrDiscard: true;
     }
   | {
-      readonly state: 'unsupported-version';
+      readonly state: UnverifiedSnapshotState;
       readonly hasPublishedSnapshot: true;
       readonly hasInterruptedStaging: false;
       readonly requiresExplicitDiscard: false;
@@ -355,18 +363,17 @@ export async function inspectRecoveryStorageState(
   storage: RecoveryWebStorage,
   options: InspectRecoveryStorageOptions = {},
 ): Promise<RecoveryStorageState> {
-  const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
-  let stagingMarker: string | null;
+  let stagingMarker: string | null | undefined;
   let snapshot: string | null;
   try {
     stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
     snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
   } catch {
     return Object.freeze({
-      state: 'corrupt-snapshot',
-      hasPublishedSnapshot: true,
-      hasInterruptedStaging: false,
-      requiresExplicitDiscard: true,
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: stagingMarker === undefined ? null : stagingMarker !== null,
+      requiresExplicitDiscard: false,
     });
   }
 
@@ -389,7 +396,7 @@ export async function inspectRecoveryStorageState(
 
   try {
     const verified = await verifyRecoveryBundle(snapshot, {
-      targetOrigin: currentOrigin,
+      targetOrigin: resolveCurrentOrigin(options.currentOrigin),
       ...definedEntries({
         allowedChainIds: options.allowedChainIds,
         verifiedCheckpoints: options.verifiedCheckpoints,
@@ -411,13 +418,30 @@ export async function inspectRecoveryStorageState(
       reconstructionPlans: verified.reconstructionPlans,
     });
   } catch (error) {
-    if (error instanceof RecoveryBundleError && error.code === 'BUNDLE_UNSUPPORTED_VERSION') {
-      return Object.freeze({
-        state: 'unsupported-version',
-        hasPublishedSnapshot: true,
-        hasInterruptedStaging: false,
-        requiresExplicitDiscard: false,
-      });
+    const unverified = (state: UnverifiedSnapshotState) => Object.freeze({
+      state,
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    if (!(error instanceof RecoveryBundleError) || error.code === 'BUNDLE_TOO_LARGE') {
+      return unverified('inspection-unavailable');
+    }
+    if (error.code === 'BUNDLE_UNSUPPORTED_VERSION') return unverified('unsupported-version');
+    if (error.code === 'BUNDLE_INVALID_DEPLOYMENT' || error.code === 'BUNDLE_DEPLOYMENT_MISMATCH') {
+      return unverified('unsupported-deployment');
+    }
+    if (error.code === 'BUNDLE_MALFORMED') {
+      // Invalid origin or checkpoint options can produce this same error. Confirm a structural
+      // failure independently, without allowing a fallback result to authorize restoration.
+      try {
+        await verifyRecoveryBundle(snapshot);
+        return unverified('inspection-unavailable');
+      } catch (recheck) {
+        if (!(recheck instanceof RecoveryBundleError) || recheck.code !== 'BUNDLE_MALFORMED') {
+          return unverified('inspection-unavailable');
+        }
+      }
     }
     return Object.freeze({
       state: 'corrupt-snapshot',

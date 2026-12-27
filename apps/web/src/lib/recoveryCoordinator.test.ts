@@ -468,6 +468,42 @@ describe('web recovery coordinator', () => {
     expect(corruptStorage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe('{not-valid-recovery-bundle');
   });
 
+  it('keeps unreadable or unsupported snapshots out of the discard path', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage({ [RECOVERY_SNAPSHOT_STORAGE_KEY]: bundleJson });
+    expect(await inspectRecoveryStorageState(storage, { allowedChainIds: [BASE_SEPOLIA_CHAIN_ID] })).toEqual({
+      state: 'unsupported-deployment',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    expect(await inspectRecoveryStorageState(storage, { verifiedCheckpoints: { [SEPOLIA_CHAIN_ID]: -1 } })).toEqual({
+      state: 'inspection-unavailable',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    const blocked = {
+      ...storage,
+      getItem(key: string) {
+        if (key === RECOVERY_SNAPSHOT_STORAGE_KEY) throw new Error('read denied');
+        return storage.getItem(key);
+      },
+    };
+    expect(await inspectRecoveryStorageState(blocked)).toEqual({
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(bundleJson);
+    expect((await inspectRecoveryStorageState(storage)).state).toBe('restored');
+  });
+
   it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
     const storage = makeFakeWebStorage();
     const lockCalls: string[] = [];
@@ -572,7 +608,7 @@ describe('web recovery coordinator', () => {
     expect(strictOutcome.receipt.status).toBe('published');
     expect(strictAcquisitions).toBe(2);
 
-    // Throwing storage.getItem fails closed as corrupt-snapshot (never empty-needs-recovery) and undefined rescan plan
+    // A denied read cannot establish the presence or integrity of a stored snapshot.
     const brokenReadStorage: RecoveryWebStorage = {
       getItem: () => {
         throw new Error('storage read denied');
@@ -581,10 +617,10 @@ describe('web recovery coordinator', () => {
       removeItem: () => undefined,
     };
     expect(await inspectRecoveryStorageState(brokenReadStorage)).toEqual({
-      state: 'corrupt-snapshot',
-      hasPublishedSnapshot: true,
-      hasInterruptedStaging: false,
-      requiresExplicitDiscard: true,
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: null,
+      requiresExplicitDiscard: false,
     });
     expect(await planHistoricalRescanFromStorage(brokenReadStorage)).toBeUndefined();
 
