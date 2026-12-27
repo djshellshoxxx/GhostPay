@@ -7571,3 +7571,9 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## Portable seller file recovery guidance · 2026-12-27
+
+Codex C on `fix/portable-seller-1227` from #1205 `2249fe8072d7841f46e200c5f61cee2ab838372a` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.intro` and `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and the corresponding assertions in `apps/web/src/components/PortableSeller.test.tsx`.
+
+Acceptance requires guidance that applies when creating or opening a bundle, explains how to reopen a cleared preview and save files before loading keys, names both separate import destinations and describes a manual scan from block 0 with checkpoint resume off. Retain the wallet check, original files and passphrase guidance, tab-only key import, IN-3 review policy and existing authority boundaries.
