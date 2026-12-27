@@ -1,3 +1,9 @@
+## Fee preview, chain comparison, and timing snapshot hardening (2026-12-27)
+
+Worker: Antigravity (`fix/ux-fees-snapshots-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/ux-fees/src/{preview,cheapest,timing}.ts`, `packages/ux-fees/src/hardening-20261227.test.ts`, this claim.
+Acceptance: (1) `preview.ts` snapshots `input`, `asset`, `feeSchedule`, `networkFee`, `gasBuffer`, `flatSecurityFee`, `sponsoredSweep`, `privacy`, `feeRecipient`, and `recipientFromSignedManifest` once with non-null object guards; (2) `cheapest.ts` reads quotes/rates via own properties once into fresh snapshots, enforces dense bounded `supportedChainIds`, validates `fiatCurrency` and `rates.native`, and reads options/payment once; (3) `timing.ts` snapshots `history` densely and scalar fields once; (4) regression tests in `hardening-20261227.test.ts`. Local checks: `scan-secrets.sh`, `check-tx-review-guard.mjs`, `git diff --check`, and Node `stripTypeScriptTypes` + `node --check`; full Vitest/typecheck/lint verified on GitHub Actions.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

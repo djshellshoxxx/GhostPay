@@ -147,12 +147,36 @@ function checkAsset(a: PreviewAsset, what: string): PreviewAsset {
   return a;
 }
 
-function checkSchedule(s: PreviewFeeSchedule): void {
+function snapObj(v: unknown, what: string): Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(what);
+  return v as Record<string, unknown>;
+}
+
+function snapAsset(raw: unknown, what: string): PreviewAsset {
+  const o = snapObj(raw, what);
+  const a: PreviewAsset = {
+    id: o['id'] as string,
+    symbol: o['symbol'] as string,
+    decimals: o['decimals'] as number,
+  };
+  return checkAsset(a, what);
+}
+
+function snapSchedule(raw: unknown): PreviewFeeSchedule {
+  const o = snapObj(raw, 'feeSchedule');
+  const s: PreviewFeeSchedule = {
+    routerFeeBps: o['routerFeeBps'] as number,
+    sponsorMinBps: o['sponsorMinBps'] as number,
+    sponsorCapBps: o['sponsorCapBps'] as number,
+    sponsorGasNum: o['sponsorGasNum'] as number,
+    sponsorGasDen: o['sponsorGasDen'] as number,
+  };
   intIn(s.routerFeeBps, 'routerFeeBps', 0, 1000);
   intIn(s.sponsorMinBps, 'sponsorMinBps', 0, 1000);
   intIn(s.sponsorCapBps, 'sponsorCapBps', 1, 1000);
   intIn(s.sponsorGasNum, 'sponsorGasNum', 1, 1000);
   intIn(s.sponsorGasDen, 'sponsorGasDen', 1, 1000);
+  return s;
 }
 
 /** Router fee: `floor(gross * bps / 10_000)`. */
@@ -195,30 +219,70 @@ function line(l: Omit<FeeLine, 'display'>): FeeLine {
  * @throws {UxFeesError} INVALID_INPUT for structurally invalid input (types/ranges).
  */
 export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPreview {
-  checkAsset(input.asset, 'asset');
-  checkSchedule(input.feeSchedule);
-  bigintIn(input.amount, 'amount', 0n);
-  if (input.route !== 'router' && input.route !== 'direct') return fail('route');
-  if (input.amountMode !== 'gross' && input.amountMode !== 'net') return fail('amountMode');
-  const status: CheckoutStatus = input.checkoutStatus ?? 'enforced';
+  const rawInput = snapObj(input, 'input');
+  const asset = snapAsset(rawInput['asset'], 'asset');
+  const sched = snapSchedule(rawInput['feeSchedule']);
+  const amount = bigintIn(rawInput['amount'], 'amount', 0n);
+  const route = rawInput['route'];
+  if (route !== 'router' && route !== 'direct') return fail('route');
+  const amountMode = rawInput['amountMode'];
+  if (amountMode !== 'gross' && amountMode !== 'net') return fail('amountMode');
+  const rawStatus = rawInput['checkoutStatus'];
+  const status: CheckoutStatus = rawStatus === undefined ? 'enforced' : (rawStatus as CheckoutStatus);
   if (status !== 'enforced' && status !== 'not_enforceable' && status !== 'not_deployed')
     return fail('checkoutStatus');
-  if (input.networkFee !== undefined) {
-    checkAsset(input.networkFee.asset, 'networkFee asset');
-    bigintIn(input.networkFee.amount, 'networkFee');
-  }
-  if (input.gasBuffer !== undefined) {
-    checkAsset(input.gasBuffer.asset, 'gasBuffer asset');
-    bigintIn(input.gasBuffer.amount, 'gasBuffer');
-  }
-  if (input.flatSecurityFee !== undefined) {
-    checkAsset(input.flatSecurityFee.asset, 'flatSecurityFee asset');
-    bigintIn(input.flatSecurityFee.amount, 'flatSecurityFee');
-  }
-  if (input.sponsoredSweep !== undefined) {
-    bigintIn(input.sponsoredSweep.expectedAmount, 'expectedAmount');
-    bigintIn(input.sponsoredSweep.gasReimbursementTokenUnits, 'gasReimbursement');
-  }
+  const rawNetFee = rawInput['networkFee'];
+  const networkFee =
+    rawNetFee === undefined
+      ? undefined
+      : (() => {
+          const o = snapObj(rawNetFee, 'networkFee');
+          return {
+            asset: snapAsset(o['asset'], 'networkFee asset'),
+            amount: bigintIn(o['amount'], 'networkFee'),
+          };
+        })();
+  const rawGasBuffer = rawInput['gasBuffer'];
+  const gasBuffer =
+    rawGasBuffer === undefined
+      ? undefined
+      : (() => {
+          const o = snapObj(rawGasBuffer, 'gasBuffer');
+          return {
+            asset: snapAsset(o['asset'], 'gasBuffer asset'),
+            amount: bigintIn(o['amount'], 'gasBuffer'),
+          };
+        })();
+  const rawFlatFee = rawInput['flatSecurityFee'];
+  const flatSecurityFee =
+    rawFlatFee === undefined
+      ? undefined
+      : (() => {
+          const o = snapObj(rawFlatFee, 'flatSecurityFee');
+          return {
+            asset: snapAsset(o['asset'], 'flatSecurityFee asset'),
+            amount: bigintIn(o['amount'], 'flatSecurityFee'),
+          };
+        })();
+  const rawSponsored = rawInput['sponsoredSweep'];
+  const sponsoredSweep =
+    rawSponsored === undefined
+      ? undefined
+      : (() => {
+          const o = snapObj(rawSponsored, 'sponsoredSweep');
+          return {
+            expectedAmount: bigintIn(o['expectedAmount'], 'expectedAmount'),
+            gasReimbursementTokenUnits: bigintIn(o['gasReimbursementTokenUnits'], 'gasReimbursement'),
+          };
+        })();
+  const rawPrivacy = snapObj(rawInput['privacy'], 'privacy');
+  const privacy = {
+    usesStealthAddress: rawPrivacy['usesStealthAddress'],
+    sweepMode: rawPrivacy['sweepMode'],
+    timingJitter: rawPrivacy['timingJitter'],
+  };
+  const feeRecipient = rawInput['feeRecipient'];
+  const recipientFromSignedManifest = rawInput['recipientFromSignedManifest'];
 
   const warnings: PreviewWarning[] = [];
   const warn = (
@@ -228,11 +292,10 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
   ): void => {
     warnings.push({ severity, message: msg(key, params) });
   };
-  const sched = input.feeSchedule;
-  const onRouter = input.route === 'router';
+  const onRouter = route === 'router';
   const feeApplies = onRouter && status === 'enforced' && sched.routerFeeBps > 0;
 
-  if (input.amount === 0n) warn('block', 'fees.preview.warn.zeroAmount');
+  if (amount === 0n) warn('block', 'fees.preview.warn.zeroAmount');
   if (onRouter && status === 'not_deployed') warn('block', 'fees.preview.warn.checkoutNotDeployed');
   if (sched.routerFeeBps !== DEFAULT_FEE_SCHEDULE.routerFeeBps && feeApplies) {
     warn('warn', 'fees.preview.warn.scheduleDiffersFromDefault', { bps: sched.routerFeeBps });
@@ -241,79 +304,80 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
     warn('warn', 'fees.preview.warn.feeUnusuallyHigh', { bps: sched.routerFeeBps });
 
   // --- checkout fee ---------------------------------------------------------------------------
-  let gross = input.amount;
+  let gross = amount;
   let fee = 0n;
-  if (feeApplies && input.amount > 0n) {
-    gross = input.amountMode === 'net' ? grossFor(input.amount, sched.routerFeeBps) : input.amount;
+  if (feeApplies && amount > 0n) {
+    gross = amountMode === 'net' ? grossFor(amount, sched.routerFeeBps) : amount;
     fee = feeOf(gross, sched.routerFeeBps);
   }
   const recipientReceives = gross - fee;
-  if (feeApplies && input.amount > 0n) {
+  if (feeApplies && amount > 0n) {
     if (fee === 0n) warn('info', 'fees.preview.info.dustNoFee');
-    if (input.amountMode === 'net' && recipientReceives > input.amount) {
+    if (amountMode === 'net' && recipientReceives > amount) {
       warn('info', 'fees.preview.info.roundingExtra', {
-        extra: (recipientReceives - input.amount).toString(),
+        extra: (recipientReceives - amount).toString(),
       });
     }
   }
 
   let recipientOk = true;
+  let checkedRecipient: string | undefined;
   if (feeApplies) {
-    const r = input.feeRecipient;
-    if (r === undefined || !ADDR.test(r) || /^0x0{40}$/i.test(r)) {
+    if (typeof feeRecipient !== 'string' || !ADDR.test(feeRecipient) || /^0x0{40}$/i.test(feeRecipient)) {
       recipientOk = false;
       warn('block', 'fees.preview.warn.feeRecipientInvalid');
-    } else if (input.recipientFromSignedManifest !== true) {
+    } else if (recipientFromSignedManifest !== true) {
       recipientOk = false;
       warn('block', 'fees.preview.warn.feeRecipientUnverified');
+    } else {
+      checkedRecipient = feeRecipient;
     }
   }
 
   const lines: FeeLine[] = [];
   const disclosure: MessageRef[] = [];
   if (feeApplies) {
-    const rcp = input.feeRecipient;
     lines.push(
       line({
         id: 'F-PAY',
         labelKey: 'fees.preview.line.checkoutFee',
         phase: 'now',
-        bearer: input.amountMode === 'net' ? 'payer' : 'recipient',
-        asset: input.asset,
+        bearer: amountMode === 'net' ? 'payer' : 'recipient',
+        asset,
         amount: fee,
         goesToGhostPay: true,
         bps: sched.routerFeeBps,
-        ...(recipientOk && rcp !== undefined ? { recipient: rcp } : {}),
+        ...(recipientOk && checkedRecipient !== undefined ? { recipient: checkedRecipient } : {}),
         notes: [msg('fees.preview.note.checkoutFeeFloor')],
       }),
     );
     disclosure.push(
       msg('fees.preview.disclosure.router', {
         pct: formatUnits(BigInt(sched.routerFeeBps), 2),
-        recipient: recipientOk && rcp !== undefined ? shortAddr(rcp) : '',
+        recipient: recipientOk && checkedRecipient !== undefined ? shortAddr(checkedRecipient) : '',
       }),
     );
   } else if (onRouter && status === 'not_enforceable') {
     disclosure.push(msg('fees.preview.disclosure.notEnforceableHere'));
-  } else if (input.route === 'direct') {
+  } else if (route === 'direct') {
     disclosure.push(msg('fees.preview.disclosure.directNoFee'));
   }
 
-  if (input.networkFee !== undefined) {
+  if (networkFee !== undefined) {
     lines.push(
       line({
         id: 'NETWORK',
         labelKey: 'fees.preview.line.networkFee',
         phase: 'now',
         bearer: 'payer',
-        asset: input.networkFee.asset,
-        amount: input.networkFee.amount,
+        asset: networkFee.asset,
+        amount: networkFee.amount,
         goesToGhostPay: false,
         notes: [msg('fees.preview.note.networkFeeEstimate')],
       }),
     );
   }
-  if (input.gasBuffer !== undefined) {
+  if (gasBuffer !== undefined) {
     if (onRouter) {
       lines.push(
         line({
@@ -321,8 +385,8 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
           labelKey: 'fees.preview.line.gasBuffer',
           phase: 'now',
           bearer: 'payer',
-          asset: input.gasBuffer.asset,
-          amount: input.gasBuffer.amount,
+          asset: gasBuffer.asset,
+          amount: gasBuffer.amount,
           goesToGhostPay: false,
           notes: [msg('fees.preview.note.bufferNoFee')],
         }),
@@ -331,28 +395,28 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
       warn('warn', 'fees.preview.warn.bufferNeedsRouter');
     }
   }
-  if (input.flatSecurityFee !== undefined) {
+  if (flatSecurityFee !== undefined) {
     lines.push(
       line({
         id: 'F-SECURE',
         labelKey: 'fees.preview.line.securityFee',
         phase: 'now',
         bearer: 'payer',
-        asset: input.flatSecurityFee.asset,
-        amount: input.flatSecurityFee.amount,
+        asset: flatSecurityFee.asset,
+        amount: flatSecurityFee.amount,
         goesToGhostPay: true,
         notes: [msg('fees.preview.note.securityFeeOptIn')],
       }),
     );
   }
   if (
-    input.sponsoredSweep !== undefined &&
-    input.privacy.sweepMode === 'sponsored' &&
-    input.sponsoredSweep.expectedAmount > 0n
+    sponsoredSweep !== undefined &&
+    privacy.sweepMode === 'sponsored' &&
+    sponsoredSweep.expectedAmount > 0n
   ) {
-    const amt = input.sponsoredSweep.expectedAmount;
+    const amt = sponsoredSweep.expectedAmount;
     const gasTerm = ceilDiv(
-      input.sponsoredSweep.gasReimbursementTokenUnits * BigInt(sched.sponsorGasNum),
+      sponsoredSweep.gasReimbursementTokenUnits * BigInt(sched.sponsorGasNum),
       BigInt(sched.sponsorGasDen),
     );
     const minTerm = ceilDiv(amt * BigInt(sched.sponsorMinBps), BPS);
@@ -364,7 +428,7 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
         labelKey: 'fees.preview.line.sponsoredSweepFee',
         phase: 'later',
         bearer: 'recipient',
-        asset: input.asset,
+        asset,
         amount: want > cap ? cap : want,
         goesToGhostPay: true,
         bps: sched.sponsorCapBps,
@@ -378,46 +442,45 @@ export function buildFeePrivacyPreview(input: FeePreviewInput): FeePrivacyPrevie
 
   // --- totals (what the payer's wallet spends now) -------------------------------------------
   const totals = new Map<string, AssetTotal>();
-  const add = (asset: PreviewAsset, amount: bigint): void => {
-    const prev = totals.get(asset.id);
-    const sum = (prev?.amount ?? 0n) + amount;
-    totals.set(asset.id, {
-      assetId: asset.id,
-      symbol: asset.symbol,
-      decimals: asset.decimals,
+  const add = (targetAsset: PreviewAsset, amt: bigint): void => {
+    const prev = totals.get(targetAsset.id);
+    const sum = (prev?.amount ?? 0n) + amt;
+    totals.set(targetAsset.id, {
+      assetId: targetAsset.id,
+      symbol: targetAsset.symbol,
+      decimals: targetAsset.decimals,
       amount: sum,
-      display: formatTotalUnits(sum, asset.decimals),
+      display: formatTotalUnits(sum, targetAsset.decimals),
     });
   };
-  add(input.asset, gross);
+  add(asset, gross);
   for (const l of lines) {
     if (l.phase === 'now' && l.id !== 'F-PAY') add(l.asset, l.amount);
   }
   // Asset ids must not conflate different token displays or precisions in payer totals.
-  for (const asset of [input.asset, ...lines.map((l) => l.asset)]) {
-    const t = totals.get(asset.id);
-    if (t !== undefined && (t.decimals !== asset.decimals || t.symbol !== asset.symbol))
+  for (const seenAsset of [asset, ...lines.map((l) => l.asset)]) {
+    const t = totals.get(seenAsset.id);
+    if (t !== undefined && (t.decimals !== seenAsset.decimals || t.symbol !== seenAsset.symbol))
       warn('block', 'fees.preview.warn.assetMismatch');
   }
-  if (input.networkFee !== undefined && input.networkFee.asset.id === input.asset.id && gross > 0n) {
-    if (input.networkFee.amount * 10n > gross) warn('warn', 'fees.preview.warn.networkFeeLargeVsAmount');
+  if (networkFee !== undefined && networkFee.asset.id === asset.id && gross > 0n) {
+    if (networkFee.amount * 10n > gross) warn('warn', 'fees.preview.warn.networkFeeLargeVsAmount');
   }
 
   // --- privacy ---------------------------------------------------------------------------------
   const privacyNotes: MessageRef[] = [];
-  const p = input.privacy;
-  if (!p.usesStealthAddress) privacyNotes.push(msg('fees.preview.privacy.noStealthLinksRecipient'));
+  if (!privacy.usesStealthAddress) privacyNotes.push(msg('fees.preview.privacy.noStealthLinksRecipient'));
   else privacyNotes.push(msg('fees.preview.privacy.stealthHidesRecipient'));
   privacyNotes.push(msg('fees.preview.privacy.amountPublic'));
   if (onRouter) {
     privacyNotes.push(msg('fees.preview.privacy.routerEventPublic'));
     if (feeApplies) privacyNotes.push(msg('fees.preview.privacy.feeRecipientPublic'));
   }
-  if (input.gasBuffer !== undefined && onRouter) privacyNotes.push(msg('fees.preview.privacy.bufferVisible'));
-  if (p.sweepMode === 'sponsored') privacyNotes.push(msg('fees.preview.privacy.sponsoredRelayerSees'));
+  if (gasBuffer !== undefined && onRouter) privacyNotes.push(msg('fees.preview.privacy.bufferVisible'));
+  if (privacy.sweepMode === 'sponsored') privacyNotes.push(msg('fees.preview.privacy.sponsoredRelayerSees'));
   else privacyNotes.push(msg('fees.preview.privacy.selfSweepGasLink'));
-  if (!p.timingJitter) privacyNotes.push(msg('fees.preview.privacy.enableJitter'));
-  if (!p.usesStealthAddress) warn('warn', 'fees.preview.warn.noStealth');
+  if (!privacy.timingJitter) privacyNotes.push(msg('fees.preview.privacy.enableJitter'));
+  if (!privacy.usesStealthAddress) warn('warn', 'fees.preview.warn.noStealth');
 
   const canProceed = !warnings.some((w) => w.severity === 'block');
   return {

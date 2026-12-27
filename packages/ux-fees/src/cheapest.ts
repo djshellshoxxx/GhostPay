@@ -147,35 +147,74 @@ interface Valid {
   readonly confirmSeconds: number;
 }
 
-function quoteValid(q: unknown): q is ChainFeeQuote {
-  if (typeof q !== 'object' || q === null) return false;
-  const o = q as Record<string, unknown>;
-  const int = (v: unknown, lo: number, hi: number): boolean =>
-    typeof v === 'number' && Number.isSafeInteger(v) && v >= lo && v <= hi;
-  const big = (v: unknown, lo: bigint, hi: bigint): boolean => typeof v === 'bigint' && v >= lo && v <= hi;
-  if (!int(o['chainId'], 1, 2 ** 53 - 1)) return false;
-  if (typeof o['name'] !== 'string' || o['name'].length === 0 || o['name'].length > 64) return false;
-  if (typeof o['nativeSymbol'] !== 'string' || !ID.test(o['nativeSymbol'])) return false;
-  if (!int(o['nativeDecimals'], 0, 36)) return false;
-  if (typeof o['enabled'] !== 'boolean') return false;
-  if (!big(o['gasUnits'], 1n, 30_000_000n)) return false;
-  if (!big(o['maxFeePerGas'], 1n, 10n ** 15n)) return false;
-  if (o['checkout'] !== 'enforced' && o['checkout'] !== 'not_enforceable' && o['checkout'] !== 'not_deployed')
-    return false;
-  if (o['checkout'] === 'enforced' && !int(o['checkoutBps'], 0, 1000)) return false;
-  if (o['checkoutBps'] !== undefined && !int(o['checkoutBps'], 0, 1000)) return false;
-  if (!int(o['blockTimeMs'], 1, 3_600_000)) return false;
-  if (!int(o['finalityDepth'], 0, 100_000)) return false;
-  return big(o['quotedAt'], 0n, 1n << 62n);
+function readOwn(o: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(o, key) ? o[key] : undefined;
 }
 
-function validRate(r: FiatRate | undefined, now: bigint, maxAge: bigint, skew: bigint): r is FiatRate {
-  if (r === undefined || typeof r !== 'object') return false;
-  if (typeof r.answer !== 'bigint' || r.answer <= 0n || r.answer > 1n << 128n) return false;
-  if (!Number.isInteger(r.decimals) || r.decimals < 0 || r.decimals > 30) return false;
-  if (typeof r.asOf !== 'bigint' || r.asOf <= 0n) return false;
-  if (r.asOf > now + skew) return false;
-  return now <= r.asOf || now - r.asOf <= maxAge;
+function readQuote(raw: unknown): ChainFeeQuote | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const int = (v: unknown, lo: number, hi: number): v is number =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v >= lo && v <= hi;
+  const big = (v: unknown, lo: bigint, hi: bigint): v is bigint =>
+    typeof v === 'bigint' && v >= lo && v <= hi;
+  const chainId = readOwn(o, 'chainId');
+  const name = readOwn(o, 'name');
+  const nativeSymbol = readOwn(o, 'nativeSymbol');
+  const nativeDecimals = readOwn(o, 'nativeDecimals');
+  const enabled = readOwn(o, 'enabled');
+  const gasUnits = readOwn(o, 'gasUnits');
+  const maxFeePerGas = readOwn(o, 'maxFeePerGas');
+  const checkout = readOwn(o, 'checkout');
+  const checkoutBps = readOwn(o, 'checkoutBps');
+  const blockTimeMs = readOwn(o, 'blockTimeMs');
+  const finalityDepth = readOwn(o, 'finalityDepth');
+  const quotedAt = readOwn(o, 'quotedAt');
+  if (!int(chainId, 1, 2 ** 53 - 1)) return undefined;
+  if (typeof name !== 'string' || name.length === 0 || name.length > 64) return undefined;
+  if (typeof nativeSymbol !== 'string' || !ID.test(nativeSymbol)) return undefined;
+  if (!int(nativeDecimals, 0, 36)) return undefined;
+  if (typeof enabled !== 'boolean') return undefined;
+  if (!big(gasUnits, 1n, 30_000_000n)) return undefined;
+  if (!big(maxFeePerGas, 1n, 10n ** 15n)) return undefined;
+  if (checkout !== 'enforced' && checkout !== 'not_enforceable' && checkout !== 'not_deployed') {
+    return undefined;
+  }
+  if (checkout === 'enforced' && !int(checkoutBps, 0, 1000)) return undefined;
+  if (checkoutBps !== undefined && !int(checkoutBps, 0, 1000)) return undefined;
+  if (!int(blockTimeMs, 1, 3_600_000)) return undefined;
+  if (!int(finalityDepth, 0, 100_000)) return undefined;
+  if (!big(quotedAt, 0n, 1n << 62n)) return undefined;
+  return {
+    chainId,
+    name,
+    nativeSymbol,
+    nativeDecimals,
+    enabled,
+    gasUnits,
+    maxFeePerGas,
+    checkout,
+    ...(checkoutBps === undefined ? {} : { checkoutBps }),
+    blockTimeMs,
+    finalityDepth,
+    quotedAt,
+  };
+}
+
+function readValidRate(r: unknown, now: bigint, maxAge: bigint, skew: bigint): FiatRate | undefined {
+  if (r === undefined || r === null || typeof r !== 'object' || Array.isArray(r)) return undefined;
+  const o = r as Record<string, unknown>;
+  const answer = readOwn(o, 'answer');
+  const decimals = readOwn(o, 'decimals');
+  const asOf = readOwn(o, 'asOf');
+  if (typeof answer !== 'bigint' || answer <= 0n || answer > 1n << 128n) return undefined;
+  if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > 30) {
+    return undefined;
+  }
+  if (typeof asOf !== 'bigint' || asOf <= 0n) return undefined;
+  if (asOf > now + skew) return undefined;
+  if (now > asOf && now - asOf > maxAge) return undefined;
+  return { answer, decimals, asOf };
 }
 
 /** Rounds UP: `ceil(units * answer * 1e6 / (10^rateDecimals * 10^assetDecimals))`. */
@@ -185,34 +224,48 @@ function toFiatMicro(units: bigint, assetDecimals: number, r: FiatRate): bigint 
 }
 
 function checkOptions(opts: CheapestOptions): {
+  now: bigint;
   maxQuoteAge: bigint;
   maxRateAge: bigint;
   skew: bigint;
   tolBps: bigint;
   thresholdBps: bigint;
+  supported: ReadonlySet<number> | undefined;
+  preferredChainId: number | undefined;
+  currentChainId: number | undefined;
 } {
-  bigintIn(opts.now, 'now');
+  if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) return fail('opts invalid');
+  const now = bigintIn(opts.now, 'now');
+  const rawMaxQuoteAge = opts.maxQuoteAgeSeconds;
   const maxQuoteAge =
-    opts.maxQuoteAgeSeconds === undefined
-      ? 120n
-      : bigintIn(opts.maxQuoteAgeSeconds, 'maxQuoteAgeSeconds', 1n, 86_400n);
+    rawMaxQuoteAge === undefined ? 120n : bigintIn(rawMaxQuoteAge, 'maxQuoteAgeSeconds', 1n, 86_400n);
+  const rawMaxRateAge = opts.maxRateAgeSeconds;
   const maxRateAge =
-    opts.maxRateAgeSeconds === undefined
-      ? 3600n
-      : bigintIn(opts.maxRateAgeSeconds, 'maxRateAgeSeconds', 1n, 604_800n);
-  const skew =
-    opts.maxFutureSkewSeconds === undefined
-      ? 60n
-      : bigintIn(opts.maxFutureSkewSeconds, 'maxFutureSkewSeconds', 0n, 3600n);
-  const tolBps = BigInt(
-    opts.tieToleranceBps === undefined ? 100 : intIn(opts.tieToleranceBps, 'tieToleranceBps', 0, 5000),
-  );
+    rawMaxRateAge === undefined ? 3600n : bigintIn(rawMaxRateAge, 'maxRateAgeSeconds', 1n, 604_800n);
+  const rawSkew = opts.maxFutureSkewSeconds;
+  const skew = rawSkew === undefined ? 60n : bigintIn(rawSkew, 'maxFutureSkewSeconds', 0n, 3600n);
+  const rawTol = opts.tieToleranceBps;
+  const tolBps = BigInt(rawTol === undefined ? 100 : intIn(rawTol, 'tieToleranceBps', 0, 5000));
+  const rawThreshold = opts.switchThresholdBps;
   const thresholdBps = BigInt(
-    opts.switchThresholdBps === undefined
-      ? 500
-      : intIn(opts.switchThresholdBps, 'switchThresholdBps', 0, 10_000),
+    rawThreshold === undefined ? 500 : intIn(rawThreshold, 'switchThresholdBps', 0, 10_000),
   );
-  return { maxQuoteAge, maxRateAge, skew, tolBps, thresholdBps };
+  const rawSupported = opts.supportedChainIds;
+  let supported: ReadonlySet<number> | undefined;
+  if (rawSupported !== undefined) {
+    if (!Array.isArray(rawSupported)) return fail('supportedChainIds must be an array');
+    const len = rawSupported.length;
+    if (len > 1024) return fail('supportedChainIds too large');
+    const set = new Set<number>();
+    for (let i = 0; i < len; i++) {
+      if (!Object.hasOwn(rawSupported, i)) return fail('supportedChainIds must be dense');
+      set.add(intIn(rawSupported[i], 'supportedChainIds', 1, 2 ** 53 - 1));
+    }
+    supported = set;
+  }
+  const preferredChainId = opts.preferredChainId;
+  const currentChainId = opts.currentChainId;
+  return { now, maxQuoteAge, maxRateAge, skew, tolBps, thresholdBps, supported, preferredChainId, currentChainId };
 }
 
 /**
@@ -245,23 +298,49 @@ export function suggestCheapestChain(
   opts: CheapestOptions,
   rates?: CheapestRates,
 ): CheapestResult {
-  if (!Array.isArray(quotes) || quotes.length > 64) return fail('quotes must be an array of at most 64');
-  bigintIn(payment.gross, 'gross', 0n);
-  intIn(payment.tokenDecimals, 'tokenDecimals', 0, 36);
-  const { maxQuoteAge, maxRateAge, skew, tolBps, thresholdBps } = checkOptions(opts);
-  const supported = opts.supportedChainIds === undefined ? undefined : new Set(opts.supportedChainIds);
-
-  const excluded: Exclusion[] = [];
-  const counts = new Map<number, number>();
-  for (const q of quotes as readonly unknown[]) {
-    if (quoteValid(q)) counts.set(q.chainId, (counts.get(q.chainId) ?? 0) + 1);
+  if (!Array.isArray(quotes)) return fail('quotes must be an array of at most 64');
+  const quoteCount = quotes.length;
+  if (quoteCount > 64) return fail('quotes must be an array of at most 64');
+  if (typeof payment !== 'object' || payment === null || Array.isArray(payment)) return fail('payment invalid');
+  const gross = bigintIn(payment.gross, 'gross', 0n);
+  const tokenDecimals = intIn(payment.tokenDecimals, 'tokenDecimals', 0, 36);
+  const { now, maxQuoteAge, maxRateAge, skew, tolBps, thresholdBps, supported, preferredChainId, currentChainId } =
+    checkOptions(opts);
+  let snapRates:
+    | { readonly fiatCurrency: string; readonly token: unknown; readonly native: Record<string, unknown> }
+    | undefined;
+  if (rates !== undefined) {
+    if (typeof rates !== 'object' || rates === null || Array.isArray(rates)) return fail('rates invalid');
+    const fiatCurrency = readOwn(rates as unknown as Record<string, unknown>, 'fiatCurrency');
+    const rawNative = readOwn(rates as unknown as Record<string, unknown>, 'native');
+    const rawToken = readOwn(rates as unknown as Record<string, unknown>, 'token');
+    if (typeof fiatCurrency !== 'string' || !/^[A-Z]{3}$/.test(fiatCurrency)) {
+      return fail('fiatCurrency invalid');
+    }
+    if (typeof rawNative !== 'object' || rawNative === null || Array.isArray(rawNative)) {
+      return fail('rates.native invalid');
+    }
+    snapRates = {
+      fiatCurrency,
+      token: rawToken,
+      native: rawNative as Record<string, unknown>,
+    };
   }
 
+  const parsedQuotes: (ChainFeeQuote | undefined)[] = [];
+  const counts = new Map<number, number>();
+  for (let i = 0; i < quoteCount; i++) {
+    const q = Object.hasOwn(quotes, i) ? readQuote(quotes[i]) : undefined;
+    parsedQuotes.push(q);
+    if (q !== undefined) counts.set(q.chainId, (counts.get(q.chainId) ?? 0) + 1);
+  }
+
+  const excluded: Exclusion[] = [];
   const valid: Valid[] = [];
   const warnings: MessageRef[] = [];
   const dupReported = new Set<number>();
-  for (const q of quotes as readonly unknown[]) {
-    if (!quoteValid(q)) {
+  for (const q of parsedQuotes) {
+    if (q === undefined) {
       excluded.push({
         chainId: null,
         reason: 'invalid_quote',
@@ -295,13 +374,13 @@ export function suggestCheapestChain(
       exclude('checkout_not_deployed', 'fees.cheapest.excluded.checkoutNotDeployed');
       continue;
     }
-    if (q.quotedAt > opts.now + skew) {
+    if (q.quotedAt > now + skew) {
       exclude('quote_from_future', 'fees.cheapest.excluded.fromFuture');
       continue;
     }
-    if (opts.now > q.quotedAt && opts.now - q.quotedAt > maxQuoteAge) {
+    if (now > q.quotedAt && now - q.quotedAt > maxQuoteAge) {
       exclude('quote_stale', 'fees.cheapest.excluded.stale', {
-        ageSeconds: Number(opts.now - q.quotedAt),
+        ageSeconds: Number(now - q.quotedAt),
         maxSeconds: Number(maxQuoteAge),
       });
       continue;
@@ -310,7 +389,7 @@ export function suggestCheapestChain(
     valid.push({
       q,
       networkFee: q.gasUnits * q.maxFeePerGas,
-      checkoutFee: (payment.gross * bps) / BPS,
+      checkoutFee: (gross * bps) / BPS,
       confirmSeconds: Math.ceil((q.blockTimeMs * q.finalityDepth) / 1000),
     });
   }
@@ -329,14 +408,13 @@ export function suggestCheapestChain(
 
   // --- pricing -----------------------------------------------------------------------------
   const tokenRate =
-    rates !== undefined && validRate(rates.token, opts.now, maxRateAge, skew) ? rates.token : undefined;
+    snapRates !== undefined ? readValidRate(snapRates.token, now, maxRateAge, skew) : undefined;
   const priced = new Map<number, { network: bigint; checkout: bigint }>();
   const missingSymbols = new Set<string>();
-  if (rates !== undefined) {
+  if (snapRates !== undefined) {
     for (const v of valid) {
-      const nr = ownGet(rates.native, v.q.nativeSymbol);
-      const nativeOk = validRate(nr, opts.now, maxRateAge, skew);
-      if (!nativeOk) {
+      const nr = readValidRate(ownGet(snapRates.native, v.q.nativeSymbol), now, maxRateAge, skew);
+      if (nr === undefined) {
         missingSymbols.add(v.q.nativeSymbol);
         continue;
       }
@@ -346,7 +424,7 @@ export function suggestCheapestChain(
         checkout:
           v.checkoutFee === 0n || tokenRate === undefined
             ? 0n
-            : toFiatMicro(v.checkoutFee, payment.tokenDecimals, tokenRate),
+            : toFiatMicro(v.checkoutFee, tokenDecimals, tokenRate),
       });
     }
     if (tokenRate === undefined) warnings.push(msg('fees.cheapest.warn.tokenRateUnavailable'));
@@ -356,7 +434,7 @@ export function suggestCheapestChain(
       );
   }
 
-  const allPriced = rates !== undefined && valid.every((v) => priced.has(v.q.chainId));
+  const allPriced = snapRates !== undefined && valid.every((v) => priced.has(v.q.chainId));
   const sameAsset = valid.every(
     (v) => v.q.nativeSymbol === valid[0]?.q.nativeSymbol && v.q.nativeDecimals === valid[0].q.nativeDecimals,
   );
@@ -380,7 +458,7 @@ export function suggestCheapestChain(
           }
         : {}),
       confirmSeconds: v.confirmSeconds,
-      ageSeconds: opts.now > v.q.quotedAt ? opts.now - v.q.quotedAt : 0n,
+      ageSeconds: now > v.q.quotedAt ? now - v.q.quotedAt : 0n,
       notes,
     };
   };
@@ -442,9 +520,9 @@ export function suggestCheapestChain(
   } else {
     why.push(msg('fees.cheapest.why.nearTie', { count: group.length, tolerancePct: Number(tolBps) / 100 }));
     const pref =
-      opts.preferredChainId === undefined
+      preferredChainId === undefined
         ? undefined
-        : group.find((v) => v.q.chainId === opts.preferredChainId);
+        : group.find((v) => v.q.chainId === preferredChainId);
     if (pref !== undefined) {
       winner = pref;
       why.push(msg('fees.cheapest.why.tieBrokenByPreference', { chain: pref.q.name }));
@@ -481,15 +559,15 @@ export function suggestCheapestChain(
     why,
     warnings,
   };
-  if (mode === 'fiat' && rates !== undefined) result.fiatCurrency = rates.fiatCurrency;
+  if (mode === 'fiat' && snapRates !== undefined) result.fiatCurrency = snapRates.fiatCurrency;
   const next = rest[0];
   if (next !== undefined && mode !== 'single') {
     const saving = metric(next) - metric(winner);
     result.savingsVsNext = { unit, amount: saving > 0n ? saving : 0n };
   }
 
-  if (opts.currentChainId !== undefined && mode !== 'single') {
-    const cur = valid.find((v) => v.q.chainId === opts.currentChainId);
+  if (currentChainId !== undefined && mode !== 'single') {
+    const cur = valid.find((v) => v.q.chainId === currentChainId);
     if (cur === undefined) {
       warnings.push(msg('fees.cheapest.warn.currentChainUnavailable'));
     } else {
