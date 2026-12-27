@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BACKUP_INVENTORY_LIMITS, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
+import { BACKUP_INVENTORY_LIMITS, keystoreTextFromRecoveryFile, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
 import { createFailureMessage } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDeployments } from '../lib/portableSeller';
@@ -107,7 +107,7 @@ export function PortableSeller(props: Props): ReactNode {
         return () => save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
       }, createFailureMessage);
     } else if (preview?.bundle.artifacts.keystore) {
-      props.load?.(preview.bundle.artifacts.keystore.payload, secret);
+      props.load?.(keystoreTextFromRecoveryFile(preview.bundle.artifacts.keystore.payload), secret);
     } else if (bundle) {
       run(async () => {
         const checked = await previewSellerBundle(bundle, secret);

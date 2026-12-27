@@ -405,6 +405,26 @@ describe('web recovery coordinator', () => {
     expect(freshStorage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(exported.bundleJson);
   });
 
+  it('proves the selected keystore passphrase without changing a leading BOM in the published file', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const keystoreText = '\uFEFF' + shared.keystoreText;
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage();
+    const refused = await restoreFromRecoveryBundle(bundleJson, { storage, keystorePassphrase: 'incorrect' });
+    expect(refused.receipt.status).toBe('refused-invalid');
+    expect(refused.keystorePassphraseVerified).toBe(false);
+    expect(storage.entries.size).toBe(0);
+
+    const restored = await restoreFromRecoveryBundle(bundleJson, { storage, keystorePassphrase: KEYSTORE_PASS });
+    expect(restored.receipt.status).toBe('published');
+    expect(restored.keystorePassphraseVerified).toBe(true);
+    expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(bundleJson);
+    expect((await inspectRecoveryBundle(bundleJson)).bundle.artifacts.keystore?.payload).toBe(keystoreText);
+  });
+
   it('refuses restoration before touching storage on wrong keystore passphrase, bad bundle, or rejecting/non-boolean custom validator', async () => {
     const binding = deploymentBindingFromManifest(
       makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
