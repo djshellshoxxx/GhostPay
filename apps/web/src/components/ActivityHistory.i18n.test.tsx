@@ -5,6 +5,8 @@ import { afterEach, expect, it } from 'vitest';
 import ar from '../../locales/ar.json';
 import es from '../../locales/es.json';
 import { I18nProvider, useI18n } from '../i18n/context';
+import type { ActivityStatus } from '../lib/activity';
+import { SECURITY_KEYS } from '../i18n/securityKeys';
 import { ACCOUNT, DIGEST, SELLER, SEPOLIA, TX, validAttempt, validRecord } from '../lib/activity/testkit.testutil';
 import { PrivacyProvider, resetPrivacyModeForTests } from '../lib/privacyMode';
 import { ActivityHistory } from './ActivityHistory';
@@ -80,6 +82,19 @@ it('localizes history controls without changing a wallet outcome, exact amount o
   for (const phrase of ['Submitted (unobserved)', 'Amount not recorded']) {
     expect(within(row).getByText(phrase).closest('[lang="en"][dir="ltr"]')).not.toBeNull();
   }
+  for (const label of ['Amount', 'Fee']) {
+    expect(within(row).getByText(label).closest('[lang="en"][dir="ltr"]')).not.toBeNull();
+  }
+  expect(SECURITY_KEYS.has('activityHistory.chain')).toBe(true);
+  const status = screen.getByRole<HTMLSelectElement>('combobox', { name: ar.messages['activityHistory.status'] });
+  await user.selectOptions(status, 'submitted');
+  expect(status.lang).toBe('en');
+  expect(status.dir).toBe('ltr');
+  const all = within(status).getByRole('option', { name: ar.messages['activityHistory.allStatuses'] });
+  expect(all.lang).toBe('ar');
+  expect(all.dir).toBe('rtl');
+  await user.selectOptions(status, 'all');
+  expect(status.closest('[lang]')?.getAttribute('lang')).toBe('ar');
   expect(row.textContent).not.toMatch(/\b(?:paid|confirmed|finalized)\b/i);
   screen.getByRole('button', { name: ar.messages['activityHistory.reset'] });
 
@@ -102,4 +117,24 @@ it('keeps private values out of masked markup when the document language and dir
     expect(screen.queryByRole('list')).toBeNull();
     expectRedacted(document.body);
   }
+});
+
+it('refuses an invalid initial status in a translated select and lets the user reset it', async () => {
+  const user = userEvent.setup();
+  render(
+    <I18nProvider initialPreference="ar">
+      <ActivityHistory
+        scope={{ sellerKeyId: SELLER, chainId: SEPOLIA }}
+        incomingRecords={[record]}
+        initialQuery={{ status: 'paid' as ActivityStatus }}
+      />
+    </I18nProvider>,
+  );
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Reset filters to view history.');
+  expectRedacted(alert);
+  expect(screen.queryByText(TX)).toBeNull();
+  await user.click(await screen.findByRole('button', { name: ar.messages['activityHistory.reset'] }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText(TX)).toBeTruthy();
 });
