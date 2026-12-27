@@ -18,6 +18,7 @@ import { DISCLOSURE_SHIM, clickSend, openAndPrepare, settingsInitScript, settle 
 import { routerExecutor, withDeadline } from './router-model.mjs';
 import { clickLedgerAction, createRegisteredInvoice, createSellerKeys, deleteObservations, exportBackup, importBackup, manualLink, observeSeller, openScan, runScan, unlockLedger, unlockSellerKeys } from './seller.mjs';
 import { SellerOracle } from './seller-oracle.mjs';
+import { restoreObservation } from './restore.mjs';
 import { SELLER_CONTROLS, SELLER_NAMED, sellerGenerated } from './seller-scenarios.mjs';
 import { serveDist } from './serve.mjs';
 
@@ -219,6 +220,20 @@ async function runScenario(launcher, origin, scenario) {
       }
       const obs = await snapshot(world);
       oracle.check(i, step, before, obs, rec.result);
+      // Score any revived credit first. A click or a stale card alone cannot qualify M12.
+      if (step.expectRecords !== undefined) {
+        const hash = world.payments.X[0]?.hash;
+        const invoice = world.actions.X.find((a) => a.op === 'confirm')?.proposalFor;
+        if (rec.error !== undefined || !world.reorged.has(hash) || chain.truth(hash).state !== 'dropped') {
+          throw new Error(`harness: M12 step ${i} did not exercise the dropped payment`);
+        }
+        rec.observedRecords = {};
+        for (const tab of step.op === 'compareTabs' ? ['S1', 'S2'] : [step.tab]) {
+          const count = restoreObservation(obs[tab], hash, invoice);
+          if (count !== step.expectRecords) throw new Error(`harness: M12 step ${i} did not show the expected observation state in ${tab}`);
+          rec.observedRecords[tab] = count;
+        }
+      }
       rec.obs = Object.fromEntries(Object.entries(obs).map(([k, o]) => [k, o.closed ? 'closed' : { matches: o.matches, cards: o.cards.map((c) => c.text.slice(0, 400)), alerts: o.alerts, scanStatus: o.scanStatus, ledgerLocked: o.ledgerLocked }]));
       trace.push(rec);
     }
