@@ -78,8 +78,32 @@ describe('Pay: payer proof of a completed payment', () => {
     // The receipt download hands out the same record, not one stamped at the moment of the click.
     await user.keyboard('{Escape}');
     const download = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await user.click(screen.getByRole('button', { name: 'Download local receipt' }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const save = screen.getByRole('button', { name: 'Download local receipt' });
+    await user.click(save);
     expect(download).toHaveBeenCalledWith('ghostpay-receipt.json', shown, 'application/json');
+
+    const calls = wallet.calls.length;
+    const warning = /The browser did not start the download/;
+    download.mockImplementationOnce(() => { throw new Error('private download diagnostics'); });
+    await user.click(save);
+    expect(screen.getByText(warning).closest('[role="alert"]')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('private download diagnostics');
+    expect(screen.getByRole('button', { name: 'Copy hash' })).toBeTruthy();
+    expect(within(proof).getByRole('button', { name: 'Copy proof JSON' })).toBeTruthy();
+    expect(text()).toBe(shown);
+
+    confirm.mockReturnValueOnce(false);
+    await user.click(save);
+    expect(download).toHaveBeenCalledTimes(2);
+    await user.click(save);
+    expect(confirm).toHaveBeenCalledTimes(4);
+    for (const [message] of confirm.mock.calls) {
+      expect(message).toMatch(/receipt contains the amount and time of your payment/i);
+    }
+    expect(download).toHaveBeenCalledTimes(3);
+    expect(download).toHaveBeenLastCalledWith('ghostpay-receipt.json', shown, 'application/json');
+    expect(screen.queryByText(warning)).toBeNull();
+    expect(wallet.calls).toHaveLength(calls);
   });
 });

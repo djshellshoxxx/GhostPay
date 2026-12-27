@@ -1,3 +1,9 @@
+## Interrupted local receipt downloads (2026-12-27)
+
+Codex lead under GP-1227-RECEIPT on `fix/payer-receipt-download-1227`, stacked on #1195 `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`. Own the local receipt button and import in `apps/web/src/views/Pay.tsx`, the completed-payment exercise in `Pay.proofReceipt.test.tsx` and the confirmed receipt variant in `apps/web/src/components/ProofDownload.tsx`. Preserve the separate #1155 status rendering and #1170 seller receipt controls.
+
+On a blocked export, show a fixed localizable error. Keep the existing confirmation, filename, exact receipt, proof QR and copy control. A cancelled save issues no download. A permitted retry must not make another wallet call.
+
 ## Payer proof download recovery (2026-12-25)
 
 Worker: Codex Session C, payment. Branch `feature/complete-payment-proof-download`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
