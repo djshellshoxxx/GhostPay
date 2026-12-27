@@ -2,6 +2,7 @@
 
 - Branch `fix/settings-pin-limit-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Target main. See #1192 at `c3ca07b14` for the two reports.
 - Own the pin validation/count and scan window display in `apps/web/src/views/Settings.tsx`, disclosure in `views/Scan.tsx`, the matching `lib/{settings,scanPrivacy,privacyDowngrade}.ts` code and focused tests under `apps/web/src`, and the localized pin error under `apps/web/locales` and its `apps/web/src/i18n/securityKeys.ts` classification. Leave RPC routing, Tor selection (#1184/#1188), and scan lifecycle (#1168) to their owners.
+- Follow-up on the same paths and scan disclosure locale keys. With fixed windows off, distinguish indexer padding from exact secondary RPC ranges and verify both requests using the local test doubles.
 - Reject excess distinct signer keys before any save, preserve trusted keys across reload, and match displayed windows and downgrade prompts to actual chain limits. Verify with synthetic browser fixtures and focused regressions.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
