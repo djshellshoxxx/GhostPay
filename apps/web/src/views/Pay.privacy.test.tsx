@@ -4,6 +4,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readAttempts } from '../lib/duplicateAttemptJournal';
 import type { InvoiceForm } from '../lib/invoiceCreate';
 import { DEFAULT_SCAN_PRIVACY, SCAN_PRIVACY_KEY, type ScanPrivacySettings } from '../lib/scanPrivacy';
 import type { Services } from '../lib/services';
@@ -15,7 +16,7 @@ import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
-import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+import { approveWalletDisclosure, useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 import en from '../../locales/en.json';
 
 const RPC = 'https://rpc.test';
@@ -32,7 +33,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   setHash('');
 });
-useAutoApprovedWalletDisclosures();
 
 const requirePrivatePath = (): void => { window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, ...PRIVATE })); };
 const settle = (): Promise<void> => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
@@ -69,6 +69,8 @@ async function toWallet(user: ReturnType<typeof userEvent.setup>): Promise<void>
 }
 
 describe('Pay behind a required private path', () => {
+  useAutoApprovedWalletDisclosures();
+
   it('contacts no Settings RPC when an invoice link is opened and shows the direct-connection warning', async () => {
     requirePrivatePath();
     const m = await open();
@@ -222,5 +224,116 @@ describe('Pay behind a required private path', () => {
     await waitFor(() => { expect(continueButton().disabled).toBe(false); });
     expect(m.requests.length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+  });
+});
+
+describe('Pay while the transaction disclosure is open', () => {
+  const twoProviders = { ...DEFAULT_SCAN_PRIVACY, transport: 'tor-browser', requireProxy: true };
+
+  async function connect(route: 'private' | 'both' | 'rechecked' | 'unreadable') {
+    if (route === 'unreadable') window.localStorage.setItem(SCAN_PRIVACY_KEY, '{');
+    else if (route !== 'both') requirePrivatePath();
+    const m = await open(NATIVE, route === 'private');
+    if (route !== 'both') await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    if (route === 'rechecked') {
+      act(() => { saveElsewhere(SCAN_PRIVACY_KEY, twoProviders); });
+      await waitFor(() => { expect(m.opened()).toContain('https://second.test/'); });
+      await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    }
+    await m.user.click(continueButton());
+    await m.user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+    await approveWalletDisclosure(m.user, 'eth_requestAccounts');
+    return m;
+  }
+
+  async function pendingPayment(route: 'private' | 'both' | 'rechecked' = 'private') {
+    const m = await connect(route);
+    await m.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' });
+    expect(m.opened().includes('https://second.test/')).toBe(route !== 'private');
+    await m.user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+    await screen.findByRole('dialog', { name: 'Review wallet disclosure' });
+    expect(m.wallet.sent).toBeUndefined();
+    return m;
+  }
+
+  async function expectRefusal(m: Awaited<ReturnType<typeof pendingPayment>>) {
+    const before = m.requests.length;
+    await approveWalletDisclosure(m.user, 'eth_sendTransaction');
+    const warning = en.messages['pay.error.reviewChanged'];
+    await waitFor(() => { expect(m.wallet.sent !== undefined || screen.queryByText(warning) !== null).toBe(true); });
+    expect(m.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(screen.getByText(warning)).toBeTruthy();
+    expect(m.requests).toHaveLength(before);
+    expect(readAttempts()).toHaveLength(0);
+  }
+
+  it.each([
+    ['a second provider becomes required', 'private', SCAN_PRIVACY_KEY, twoProviders],
+    ['the primary changes', 'both', SETTINGS_KEY, { ...BASE, rpcUrls: { '84532': 'https://other.test' } }],
+    ['the secondary changes', 'both', SETTINGS_KEY, { ...BASE, rpcUrlsSecondary: { '84532': 'https://other.test' } }],
+    ['the private path becomes required', 'both', SCAN_PRIVACY_KEY, { ...DEFAULT_SCAN_PRIVACY, ...PRIVATE }],
+  ] as const)('refuses when %s before the storage event arrives', async (_change, route, key, value) => {
+    const m = await pendingPayment(route);
+    // The new value is readable before this tab receives the storage event.
+    window.localStorage.setItem(key, JSON.stringify(value));
+    await expectRefusal(m);
+  });
+
+  it('checks again if the second provider becomes required during the final wallet account check', async () => {
+    const m = await pendingPayment();
+    const request = m.wallet.request.bind(m.wallet);
+    vi.spyOn(m.wallet, 'request').mockImplementation((args) => {
+      if (args.method === 'eth_accounts') window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify(twoProviders));
+      return request(args);
+    });
+    await expectRefusal(m);
+  });
+
+  it('does not treat two unreadable privacy snapshots as matching consent', async () => {
+    const m = await connect('unreadable');
+    await m.user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    await screen.findByText(en.messages['pay.error.reviewChanged']);
+    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+  });
+
+  it.each([SETTINGS_KEY, SCAN_PRIVACY_KEY])('refuses if the browser stops allowing reads of %s', async (key) => {
+    const m = await pendingPayment();
+    const local = window.localStorage.getItem.bind(window.localStorage);
+    const session = window.sessionStorage.getItem.bind(window.sessionStorage);
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+      if (this === window.sessionStorage) return session(k);
+      if (k === key) throw new DOMException('unavailable', 'SecurityError');
+      return local(k);
+    });
+    try { await expectRefusal(m); } finally { blocked.mockRestore(); }
+  });
+
+  it.each([
+    ['the unchanged private route', 'private'],
+    ['the same two providers after a theme-only save', 'both'],
+    ['two providers after a fresh review', 'rechecked'],
+  ] as const)('allows %s', async (_scenario, route) => {
+    const m = await pendingPayment(route);
+    if (route === 'both') window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...BASE, theme: 'light' }));
+    await approveWalletDisclosure(m.user, 'eth_sendTransaction');
+    await screen.findByRole('heading', { name: 'Submitted' });
+    expect(m.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('keeps the hash when the second provider becomes eligible after dispatch', async () => {
+    const m = await pendingPayment();
+    const request = m.wallet.request.bind(m.wallet);
+    vi.spyOn(m.wallet, 'request').mockImplementation((args) => {
+      const response = request(args);
+      if (args.method === 'eth_sendTransaction') window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify(twoProviders));
+      return response;
+    });
+    await approveWalletDisclosure(m.user, 'eth_sendTransaction');
+    const hash = `0x${'9'.repeat(64)}`;
+    await waitFor(() => { expect(document.body.textContent).toContain(hash); });
+    expect(readAttempts().filter((attempt) => attempt.hash === hash)).toHaveLength(1);
+    expect(m.wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
   });
 });

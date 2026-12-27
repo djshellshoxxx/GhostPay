@@ -11,8 +11,10 @@ const TOR_TIMING = Object.freeze({
 /** The same saved privacy choices checked by checkout, including any private-path requirement. */
 export function savedRpcSelection() {
   const privacy = loadScanPrivacy(browserStorage());
+  const settings = storedSettingsText();
   return {
-    settings: storedSettingsText(),
+    settings,
+    readable: settings !== undefined && privacy.unreadable !== true,
     consent: JSON.stringify(privacy),
     secondaryBlocked: privatePathForbidsDirect(privacy),
     tor: privacy.unreadable !== true && privacy.transport === 'tor-browser',

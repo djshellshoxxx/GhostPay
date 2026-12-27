@@ -36,6 +36,7 @@ import {
   type PayContext,
 } from '../lib/pay';
 import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
+import { sameRpcSelection, savedRpcSelection } from '../lib/rpcTiming';
 import { SCAN_PRIVACY_KEY, browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
 import { SETTINGS_KEY, loadEffectiveSettings, settingsFromText } from '../lib/settings';
 import {
@@ -594,8 +595,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
   // An operation asks the wallet for nothing more once settings were saved while it ran; the outcome of what was asked is
   // still shown. A later Send of a handed-off checkout reads the contracts back through the saved RPC first.
+  // A storage event can arrive after the wallet disclosure closes. Recheck the route captured by this handler
+  // synchronously at the provider boundary, even when React still holds the old settings object.
+  const walletRoute = wallet === undefined ? undefined : savedRpcSelection();
   const assertSameSettings = (): void => {
-    if (latest.current.settings !== app.settings) throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+    if (latest.current.settings !== app.settings || !walletRoute?.readable || !sameRpcSelection(walletRoute)) {
+      throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+    }
   };
   const cancelInvoiceOpening = (expectedFragment: string | undefined, revision: number): void => {
     if (!mounted.current || flowRevision.current !== revision || latest.current.fragment !== expectedFragment) return;
