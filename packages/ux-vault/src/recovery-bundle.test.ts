@@ -679,6 +679,17 @@ describe('portable recovery bundle v1', () => {
     wrongAnnouncer.deployments[0]!['announcer'] = '0x3333333333333333333333333333333333333333';
     expect(await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(wrongAnnouncer)))).toBe('BUNDLE_INVALID_DEPLOYMENT');
 
+    // Known but disabled chains cannot enter the default browser recovery plan.
+    const disabled = {
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: [{ ...fx.deployments[0]!, chainId: 1 }],
+      keystore: { payload: fx.keystorePayload },
+    };
+    expect(syncErrorCodeOf(() => createRecoveryBundle(disabled))).toBe('BUNDLE_INVALID_DEPLOYMENT');
+    const disabledCopy = { ...fx.created.document, deployments: disabled.deployments };
+    expect(await errorCodeOf(() => verifyRecoveryBundle(disabledCopy))).toBe('BUNDLE_INVALID_DEPLOYMENT');
+
     // Unknown chainId outside default allowlist rejected
     expect(
       syncErrorCodeOf(() =>
@@ -901,6 +912,28 @@ describe('portable recovery bundle v1', () => {
       'ghostpay-wallet-attempts-1.txt',
       'ghostpay-wallet-attempts-2.txt',
     ]);
+    const verified = await verifyRecoveryBundle(multiJournal.json);
+    expect(verified.bundle.artifacts.payerAttemptJournals).toEqual(multiJournal.document.artifacts.payerAttemptJournals);
+  });
+
+  it('rejects duplicate journal filenames and content before emitting an unusable backup', () => {
+    const first = { filename: 'ghostpay-wallet-attempts.txt', payload: fx.attemptJournalPayload };
+    const secondPayload = makeEncryptedAttemptJournal('b2');
+    const input = {
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: fx.deployments,
+      keystore: { payload: fx.keystorePayload },
+    };
+    for (const payerAttemptJournals of [
+      [first, { filename: first.filename, payload: secondPayload }],
+      [first, { filename: 'copy.txt', payload: first.payload }],
+      [{ payload: first.payload }, { filename: 'ghostpay-wallet-attempts-1.txt', payload: secondPayload }],
+    ]) {
+      expect(syncErrorCodeOf(() => createRecoveryBundle({ ...input, payerAttemptJournals }))).toBe(
+        'BUNDLE_ARTIFACT_INVALID',
+      );
+    }
   });
 
   it('refuses future and unsupported schema versions fail-closed', async () => {

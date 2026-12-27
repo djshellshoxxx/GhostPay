@@ -2,6 +2,7 @@ import { manifestDigest, type DeploymentManifest } from '@ghostpay/chain-adapter
 import { zeroize } from '@ghostpay/core-crypto';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
+  DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS,
   computeReconstructionPlan,
   createKeystoreApi,
   createRecoveryBundle,
@@ -43,7 +44,15 @@ export interface RecoveryLockManager {
   request<T>(name: string, callback: () => Promise<T>): Promise<T>;
 }
 
+type UnverifiedSnapshotState = 'unsupported-version' | 'unsupported-deployment' | 'inspection-unavailable';
+
 export type RecoveryStorageState =
+  | {
+      readonly state: 'storage-unavailable';
+      readonly hasPublishedSnapshot: null;
+      readonly hasInterruptedStaging: boolean | null;
+      readonly requiresExplicitDiscard: false;
+    }
   | {
       readonly state: 'empty-needs-recovery';
       readonly hasPublishedSnapshot: false;
@@ -56,7 +65,7 @@ export type RecoveryStorageState =
       readonly requiresCleanupOrDiscard: true;
     }
   | {
-      readonly state: 'unsupported-version';
+      readonly state: UnverifiedSnapshotState;
       readonly hasPublishedSnapshot: true;
       readonly hasInterruptedStaging: false;
       readonly requiresExplicitDiscard: false;
@@ -162,6 +171,14 @@ function definedEntries<T extends Record<string, unknown>>(obj: T): DefinedPrope
     if (v !== undefined) out[k] = v;
   }
   return out as DefinedProperties<T>;
+}
+
+/** Explicit offline library overrides do not expand the browser's testnet policy. */
+function browserRecoveryChains(
+  requested: readonly number[] | undefined,
+  approved = DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS,
+): readonly number[] {
+  return requested === undefined ? approved : approved.filter((chainId) => requested.includes(chainId));
 }
 
 /** Resolves the current browser/offline origin string safely without network calls or hardcoded hosts. */
@@ -323,7 +340,7 @@ export function exportPortableRecoveryBundle(input: ExportRecoveryBundleInput): 
           : { filename: 'ghostpay-backup-inventory.json', payload: input.backupInventoryText },
       reconciliationLedgers: input.reconciliationLedgers,
       payerAttemptJournals: input.payerAttemptJournals,
-      allowedChainIds: input.allowedChainIds,
+      allowedChainIds: browserRecoveryChains(input.allowedChainIds),
     }),
   });
 
@@ -344,6 +361,7 @@ export function inspectRecoveryBundle(
   return verifyRecoveryBundle(bundleJson, {
     ...options,
     targetOrigin: resolveCurrentOrigin(options.targetOrigin),
+    allowedChainIds: browserRecoveryChains(options.allowedChainIds),
   });
 }
 
@@ -355,18 +373,17 @@ export async function inspectRecoveryStorageState(
   storage: RecoveryWebStorage,
   options: InspectRecoveryStorageOptions = {},
 ): Promise<RecoveryStorageState> {
-  const currentOrigin = resolveCurrentOrigin(options.currentOrigin);
-  let stagingMarker: string | null;
+  let stagingMarker: string | null | undefined;
   let snapshot: string | null;
   try {
     stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
     snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
   } catch {
     return Object.freeze({
-      state: 'corrupt-snapshot',
-      hasPublishedSnapshot: true,
-      hasInterruptedStaging: false,
-      requiresExplicitDiscard: true,
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: stagingMarker === undefined ? null : stagingMarker !== null,
+      requiresExplicitDiscard: false,
     });
   }
 
@@ -389,9 +406,9 @@ export async function inspectRecoveryStorageState(
 
   try {
     const verified = await verifyRecoveryBundle(snapshot, {
-      targetOrigin: currentOrigin,
+      targetOrigin: resolveCurrentOrigin(options.currentOrigin),
       ...definedEntries({
-        allowedChainIds: options.allowedChainIds,
+        allowedChainIds: browserRecoveryChains(options.allowedChainIds),
         verifiedCheckpoints: options.verifiedCheckpoints,
       }),
     });
@@ -411,13 +428,30 @@ export async function inspectRecoveryStorageState(
       reconstructionPlans: verified.reconstructionPlans,
     });
   } catch (error) {
-    if (error instanceof RecoveryBundleError && error.code === 'BUNDLE_UNSUPPORTED_VERSION') {
-      return Object.freeze({
-        state: 'unsupported-version',
-        hasPublishedSnapshot: true,
-        hasInterruptedStaging: false,
-        requiresExplicitDiscard: false,
-      });
+    const unverified = (state: UnverifiedSnapshotState) => Object.freeze({
+      state,
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    if (!(error instanceof RecoveryBundleError) || error.code === 'BUNDLE_TOO_LARGE') {
+      return unverified('inspection-unavailable');
+    }
+    if (error.code === 'BUNDLE_UNSUPPORTED_VERSION') return unverified('unsupported-version');
+    if (error.code === 'BUNDLE_INVALID_DEPLOYMENT' || error.code === 'BUNDLE_DEPLOYMENT_MISMATCH') {
+      return unverified('unsupported-deployment');
+    }
+    if (error.code === 'BUNDLE_MALFORMED') {
+      // Invalid origin or checkpoint options can produce this same error. Confirm a structural
+      // failure independently, without allowing a fallback result to authorize restoration.
+      try {
+        await verifyRecoveryBundle(snapshot);
+        return unverified('inspection-unavailable');
+      } catch (recheck) {
+        if (!(recheck instanceof RecoveryBundleError) || recheck.code !== 'BUNDLE_MALFORMED') {
+          return unverified('inspection-unavailable');
+        }
+      }
     }
     return Object.freeze({
       state: 'corrupt-snapshot',
@@ -454,7 +488,7 @@ export async function planHistoricalRescanFromStorage(
     const verified = await verifyRecoveryBundle(
       snapshot,
       definedEntries({
-        allowedChainIds: options.allowedChainIds,
+        allowedChainIds: browserRecoveryChains(options.allowedChainIds),
         verifiedCheckpoints: options.verifiedCheckpoints,
         forceFullRescan: options.forceFullRescan,
       }),
@@ -504,11 +538,12 @@ export async function restoreFromRecoveryBundle(
   // using an unlocked internal adapter so non-reentrant Web Locks cannot deadlock.
   const adapter = createUnlockedStorageAtomicRestoreAdapter(options.storage);
 
+  const allowedChainIds = browserRecoveryChains(options.allowedChainIds);
   const verifyOptions: VerifyRecoveryBundleOptions = {
     targetOrigin,
     ...definedEntries({
       inventoryPassphrase: options.inventoryPassphrase,
-      allowedChainIds: options.allowedChainIds,
+      allowedChainIds,
       expectedSellerIdentity: options.expectedSellerIdentity,
       expectedDeployments: options.expectedDeployments,
       verifiedCheckpoints: options.verifiedCheckpoints,
@@ -533,7 +568,7 @@ export async function restoreFromRecoveryBundle(
       keystorePassphraseVerified = await verifyKeystorePassphraseInMemory(
         candidateJson,
         options.keystorePassphrase,
-        options.allowedChainIds,
+        allowedChainIds,
       );
       if (!keystorePassphraseVerified) return false;
     }
@@ -577,13 +612,14 @@ export function createRecoveryCoordinator(config: {
   readonly currentOrigin?: string;
   readonly allowedChainIds?: readonly number[];
 }) {
+  const allowedChainIds = browserRecoveryChains(config.allowedChainIds);
   return Object.freeze({
     inspectStorage(options: Omit<InspectRecoveryStorageOptions, 'currentOrigin' | 'allowedChainIds'> = {}) {
       return inspectRecoveryStorageState(config.storage, {
         ...options,
         ...definedEntries({
           currentOrigin: config.currentOrigin,
-          allowedChainIds: config.allowedChainIds,
+          allowedChainIds,
         }),
       });
     },
@@ -592,7 +628,7 @@ export function createRecoveryCoordinator(config: {
         ...input,
         ...definedEntries({
           recordedOrigin: input.recordedOrigin ?? config.currentOrigin,
-          allowedChainIds: config.allowedChainIds,
+          allowedChainIds,
         }),
       });
     },
@@ -601,7 +637,7 @@ export function createRecoveryCoordinator(config: {
         ...options,
         ...definedEntries({
           targetOrigin: options.targetOrigin ?? config.currentOrigin,
-          allowedChainIds: options.allowedChainIds ?? config.allowedChainIds,
+          allowedChainIds: browserRecoveryChains(options.allowedChainIds, allowedChainIds),
         }),
       });
     },
@@ -618,7 +654,7 @@ export function createRecoveryCoordinator(config: {
         ...definedEntries({
           lockManager: config.lockManager,
           targetOrigin: options.targetOrigin ?? config.currentOrigin,
-          allowedChainIds: options.allowedChainIds ?? config.allowedChainIds,
+          allowedChainIds: browserRecoveryChains(options.allowedChainIds, allowedChainIds),
         }),
       });
     },
@@ -627,7 +663,7 @@ export function createRecoveryCoordinator(config: {
         config.storage,
         {
           ...options,
-          ...definedEntries({ allowedChainIds: config.allowedChainIds }),
+          allowedChainIds,
         },
       );
     },

@@ -234,6 +234,38 @@ describe('web recovery coordinator', () => {
     expect(() => deploymentBindingFromManifest(manifest, 1.5)).toThrow(RangeError);
   });
 
+  it('allows callers to narrow but never expand approved browser recovery chains', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage();
+    const coord = createRecoveryCoordinator({ storage, allowedChainIds: [BASE_SEPOLIA_CHAIN_ID] });
+    const requested = { allowedChainIds: [SEPOLIA_CHAIN_ID] };
+    await expect(coord.inspectBundle(bundleJson, requested)).rejects.toMatchObject({ code: 'BUNDLE_INVALID_DEPLOYMENT' });
+    expect((await coord.restoreBundle(bundleJson, requested)).receipt.status).toBe('refused-invalid');
+    expect(storage.entries.size).toBe(0);
+
+    const disabled = { ...binding, chainId: 1 };
+    const legacy = JSON.stringify({ ...JSON.parse(bundleJson) as object, deployments: [disabled] });
+    const allowedChainIds = [1];
+    expect(() => exportPortableRecoveryBundle({
+      keystoreText: shared.keystoreText,
+      deployments: [disabled],
+      allowedChainIds,
+    })).toThrow();
+    await expect(inspectRecoveryBundle(legacy, { allowedChainIds })).rejects.toMatchObject({
+      code: 'BUNDLE_INVALID_DEPLOYMENT',
+    });
+    expect((await restoreFromRecoveryBundle(legacy, { storage, allowedChainIds })).receipt.status).toBe('refused-invalid');
+    expect(storage.entries.size).toBe(0);
+    storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, legacy);
+    expect((await inspectRecoveryStorageState(storage, { allowedChainIds })).state).toBe('unsupported-deployment');
+    expect(await planHistoricalRescanFromStorage(storage, { allowedChainIds })).toBeUndefined();
+    expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(legacy);
+  });
+
   it('simulates end-to-end browser data-loss & cross-origin restoration with original wallet/deployment binding and zero plaintext secret persistence', async () => {
     const sepoliaBinding = deploymentBindingFromManifest(
       makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
@@ -468,6 +500,85 @@ describe('web recovery coordinator', () => {
     expect(corruptStorage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe('{not-valid-recovery-bundle');
   });
 
+  it('keeps unreadable or unsupported snapshots out of the discard path', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage({ [RECOVERY_SNAPSHOT_STORAGE_KEY]: bundleJson });
+    expect(await inspectRecoveryStorageState(storage, { allowedChainIds: [BASE_SEPOLIA_CHAIN_ID] })).toEqual({
+      state: 'unsupported-deployment',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    expect(await inspectRecoveryStorageState(storage, { verifiedCheckpoints: { [SEPOLIA_CHAIN_ID]: -1 } })).toEqual({
+      state: 'inspection-unavailable',
+      hasPublishedSnapshot: true,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    const blocked = {
+      ...storage,
+      getItem(key: string) {
+        if (key === RECOVERY_SNAPSHOT_STORAGE_KEY) throw new Error('read denied');
+        return storage.getItem(key);
+      },
+    };
+    expect(await inspectRecoveryStorageState(blocked)).toEqual({
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: false,
+      requiresExplicitDiscard: false,
+    });
+    expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(bundleJson);
+    expect((await inspectRecoveryStorageState(storage)).state).toBe('restored');
+  });
+
+  it.each(['staging', 'empty-target', 'merge', 'write-then-throw', 'readback'])(
+    'reports quota refusal only for confirmed unchanged storage (%s)',
+    async (failure) => {
+      const binding = deploymentBindingFromManifest(
+        makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+        5_000_000,
+      );
+      const input = { keystoreText: shared.keystoreText, deployments: [binding] };
+      const { bundleJson } = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_MIRROR });
+      const original = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_PRIMARY }).bundleJson;
+      const initial = failure === 'merge' ? original : null;
+      const store = makeFakeWebStorage(initial === null ? {} : { [RECOVERY_SNAPSHOT_STORAGE_KEY]: initial });
+      let blocked = false;
+      const storage: RecoveryWebStorage = {
+        ...store,
+        getItem(key) {
+          if (key === RECOVERY_SNAPSHOT_STORAGE_KEY && blocked) throw new Error('storage unavailable');
+          return store.getItem(key);
+        },
+        setItem(key, value) {
+          if (failure !== 'staging' && key === RECOVERY_STAGING_STORAGE_KEY) return store.setItem(key, value);
+          if (failure === 'write-then-throw') store.setItem(key, value);
+          if (failure === 'readback') blocked = true;
+          throw new DOMException('quota canary', 'QuotaExceededError');
+        },
+      };
+      const { receipt } = await restoreFromRecoveryBundle(bundleJson, { storage, mergeStrategy: () => bundleJson });
+      if (failure === 'write-then-throw' || failure === 'readback') {
+        expect(receipt).toMatchObject({ status: 'ambiguous-outcome', reason: 'cas-error', publishedAtTarget: 'unknown' });
+      } else {
+        expect(receipt).toMatchObject({
+          status: 'refused-invalid',
+          reason: 'storage-quota-exceeded',
+          publishedAtTarget: 'unchanged',
+          requiresExplicitDiscard: false,
+        });
+      }
+      expect(JSON.stringify(receipt)).not.toContain('quota canary');
+      expect(store.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(failure === 'write-then-throw' ? bundleJson : initial);
+      expect(store.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+    },
+  );
+
   it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
     const storage = makeFakeWebStorage();
     const lockCalls: string[] = [];
@@ -572,7 +683,7 @@ describe('web recovery coordinator', () => {
     expect(strictOutcome.receipt.status).toBe('published');
     expect(strictAcquisitions).toBe(2);
 
-    // Throwing storage.getItem fails closed as corrupt-snapshot (never empty-needs-recovery) and undefined rescan plan
+    // A denied read cannot establish the presence or integrity of a stored snapshot.
     const brokenReadStorage: RecoveryWebStorage = {
       getItem: () => {
         throw new Error('storage read denied');
@@ -581,10 +692,10 @@ describe('web recovery coordinator', () => {
       removeItem: () => undefined,
     };
     expect(await inspectRecoveryStorageState(brokenReadStorage)).toEqual({
-      state: 'corrupt-snapshot',
-      hasPublishedSnapshot: true,
-      hasInterruptedStaging: false,
-      requiresExplicitDiscard: true,
+      state: 'storage-unavailable',
+      hasPublishedSnapshot: null,
+      hasInterruptedStaging: null,
+      requiresExplicitDiscard: false,
     });
     expect(await planHistoricalRescanFromStorage(brokenReadStorage)).toBeUndefined();
 
