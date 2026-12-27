@@ -18,8 +18,10 @@ for (const target of [0, 1]) {
     await context.route('**/*', async (route) => {
       const req = route.request();
       const url = new URL(req.url());
-      if (url.origin === baseURL && req.method() === 'GET' &&
-        ['document', 'script', 'stylesheet', 'image', 'font', 'manifest'].includes(req.resourceType())) return route.continue();
+      // Home re-fetches its own JS entry for the build fingerprint. Only allow static site assets.
+      if (url.origin === baseURL && req.method() === 'GET' && !url.search &&
+        (['/', '/appearance.css', '/cdl-mark.svg', '/favicon.svg'].includes(url.pathname) ||
+          /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/.test(url.pathname))) return route.continue();
       const endpoint = endpoints.findIndex((endpointUrl) => endpointUrl === url.href);
       if (endpoint >= 0 && req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       if (endpoint < 0 || req.method() !== 'POST') {
@@ -66,7 +68,7 @@ for (const target of [0, 1]) {
         return random(array);
       };
       const delays: number[] = [];
-      window.setTimeout = new Proxy(window.setTimeout, {
+      window.setTimeout = new Proxy(window.setTimeout.bind(window), {
         apply(fn, receiver, args: Parameters<typeof window.setTimeout>) {
           if (args[1] !== undefined) delays.push(args[1]);
           return Reflect.apply(fn, receiver, args);
