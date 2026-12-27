@@ -435,8 +435,53 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+function remainingBudgetMs(timeoutMs: number, deadline: number, now: () => number): number {
+  return Math.floor(Math.min(timeoutMs, deadline - now()));
+}
+
+async function runFetchAttempt(
+  fetchImpl: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  callerSignal: AbortSignal | undefined,
+  remainingMs: number,
+): Promise<{ res: Response } | { err: unknown; timedOut: boolean }> {
+  const attemptCtl = new AbortController();
+  const attemptInit: RequestInit =
+    init === undefined ? { signal: attemptCtl.signal } : { ...init, signal: attemptCtl.signal };
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const guard = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        attemptCtl.abort();
+        reject(new ChainAdapterError('RPC_FAILURE', 'transport timeout'));
+      }, remainingMs);
+      if (callerSignal !== undefined) {
+        onAbort = (): void => {
+          attemptCtl.abort();
+          reject(new DOMException('request aborted', 'AbortError'));
+        };
+        callerSignal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    void guard.catch(() => undefined);
+    const pending = fetchImpl(input, attemptInit);
+    void pending.catch(() => undefined);
+    return { res: await Promise.race([pending, guard]) };
+  } catch (err) {
+    return { err, timedOut };
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) callerSignal?.removeEventListener('abort', onAbort);
+  }
+}
+
 /**
- * Wraps `factory.fetch(purpose)` with Tor-aware backoff and automatic circuit rotation on retry.
+ * Wraps `factory.fetch(purpose)` with Tor-aware backoff, automatic circuit rotation on retry,
+ * and a single total elapsed deadline budget across all attempts and retry sleeps.
  *
  * @security ONLY retries `GET` requests or `POST` requests whose body passes {@link isIdempotentJsonRpcBody}.
  * Non-idempotent POSTs (e.g. `eth_sendRawTransaction`, sweep submissions, webhooks) execute strictly ONCE.
@@ -449,10 +494,16 @@ export function createResilientTorFetch(
 ): typeof fetch {
   const policy = parsePolicy(opts);
   const timeoutMs = opts.timeoutMs ?? factory.config.requestTimeoutMs;
-  const inner = factory.fetch(purpose, {
-    timeoutMs,
-    ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
-  });
+  requireConfig(
+    Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 2_147_483_647,
+    'timeoutMs must be an integer between 1 and 2147483647',
+  );
+  const makeInner = (budgetMs: number): typeof fetch =>
+    factory.fetch(purpose, {
+      timeoutMs: budgetMs,
+      ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
+    });
+  const initialInner = makeInner(timeoutMs);
   return async (input, init) => {
     const request = typeof input === 'string' || input instanceof URL ? undefined : input;
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
@@ -461,25 +512,38 @@ export function createResilientTorFetch(
       method === 'GET' ||
       (method === 'POST' && init?.body !== undefined && isIdempotentJsonRpcBody(init.body));
     const maxAttempts = idempotent ? 1 + policy.maxRetries : 1;
-    const started = policy.now();
+    const deadline = policy.now() + timeoutMs;
     let lastErr: unknown;
+    let lastRes: Response | undefined;
+    const isAborted = (): boolean => signal?.aborted === true;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      if (signal?.aborted === true) throw new DOMException('request aborted', 'AbortError');
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
+      const remaining = remainingBudgetMs(timeoutMs, deadline, policy.now);
+      if (remaining <= 0) break;
       if (attempt > 0) factory.rotateCircuit(purpose);
-      try {
-        const res = await inner(input, init);
+      const inner = remaining === timeoutMs ? initialInner : makeInner(remaining);
+      const outcome = await runFetchAttempt(inner, input, init, signal, remaining);
+      if ('res' in outcome) {
+        const res = outcome.res;
+        lastErr = undefined;
+        lastRes = res;
         if (!isRetryableStatus(res.status) || attempt + 1 >= maxAttempts) return res;
         const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
-        if (timeoutMs - Math.max(0, policy.now() - started) <= delay) return res;
+        if (remainingBudgetMs(timeoutMs, deadline, policy.now) <= delay) return res;
         await policy.sleep(delay, signal);
-      } catch (err) {
-        lastErr = err;
-        if (attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
-        const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
-        if (timeoutMs - Math.max(0, policy.now() - started) <= delay) throw err;
-        await policy.sleep(delay, signal);
+        continue;
       }
+      const err = outcome.err;
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
+      lastErr = err;
+      lastRes = undefined;
+      if (outcome.timedOut || attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
+      const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
+      if (remainingBudgetMs(timeoutMs, deadline, policy.now) <= delay) throw err;
+      await policy.sleep(delay, signal);
     }
-    throw lastErr instanceof Error ? lastErr : new ChainAdapterError('RPC_FAILURE', 'transport timeout');
+    if (lastErr instanceof Error) throw lastErr;
+    if (lastRes !== undefined) return lastRes;
+    throw new ChainAdapterError('RPC_FAILURE', 'transport timeout');
   };
 }

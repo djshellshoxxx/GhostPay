@@ -82,6 +82,12 @@ test('createZip refuses unsafe or colliding names', () => {
   assert.deepEqual(single.entries.map((e) => ({ name: e.name, data: Array.from(e.data) })), [{ name: 'a/B', data: [7] }]);
 });
 
+test('createZip refuses empty entry lists', () => {
+  for (const compression of /** @type {const} */ (['store', 'deflate'])) {
+    throwsCode(() => createZip([], { compression }), 'E_ARCHIVE', /empty archive/);
+  }
+});
+
 const PY_READ = `
 import hashlib, json, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])

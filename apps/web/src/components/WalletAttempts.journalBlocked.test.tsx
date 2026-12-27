@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WalletAttempts } from './WalletAttempts';
 import { ATTEMPT_JOURNAL_KEY, type WalletAttempt } from '../lib/duplicateAttemptJournal';
-import { readJournalSnapshot, updateJournalSnapshot } from '../lib/attemptJournalStorage';
+import { enablePaymentGuards, readJournalCopies, readJournalSnapshot, updateJournalSnapshot } from '../lib/attemptJournalStorage';
 import { clearSession } from '../lib/session';
 
 const BLOCKED = /New transactions are blocked because this browser cannot read the full wallet attempt journal/;
@@ -91,4 +91,20 @@ it('does not warn about a readable journal after migration', async () => {
   expect(await readJournalSnapshot()).toBe(current);
   expect(screen.queryByRole('button', { name: CHECK })).toBeNull();
   expect(screen.queryByText(BLOCKED)).toBeNull();
+});
+
+it('identifies a damaged dismissed list without blaming the readable snapshot or exposing records', async () => {
+  await enablePaymentGuards();
+  const snapshot = JSON.stringify([record(1)]);
+  const dismissed = '{bad row';
+  await updateJournalSnapshot(() => ({ result: undefined, snapshot, dismissed }));
+  const getRpc = vi.fn(() => Promise.resolve(undefined));
+  render(<WalletAttempts getRpc={getRpc} />);
+  expect(await screen.findByText(BLOCKED)).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('button', { name: CHECK }));
+  expect(await screen.findByText(/Database copy is readable/)).toBeTruthy();
+  expect(screen.getByText(/The dismissed payments list is unreadable/)).toBeTruthy();
+  for (const detail of [account, hash, dismissed]) expect(document.body.textContent).not.toContain(detail);
+  expect(getRpc).not.toHaveBeenCalled();
+  expect(await readJournalCopies()).toEqual({ snapshot, dismissed });
 });

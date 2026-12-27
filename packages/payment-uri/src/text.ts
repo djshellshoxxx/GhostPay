@@ -1,7 +1,7 @@
 import { fail } from './errors.js';
 
 const UNSAFE =
-  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\uFFFD]/u;
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u3000\uFFFD]/u;
 const LATIN = /\p{Script=Latin}/u;
 const LOOKALIKE = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
 
@@ -16,8 +16,8 @@ const enc = new TextEncoder();
 
 /**
  * Validates untrusted display text. Rejects (never repairs): control, format (`Cf`), unassigned, private-use,
- * surrogate, bidi-control, default-ignorable (incl. zero-width), non-ASCII space separators and tag characters,
- * non-NFC text, empty text and text over `maxBytes`.
+ * surrogate, bidi-control, default-ignorable (incl. zero-width), non-ASCII space separators, U+2800 (blank Braille),
+ * tag characters, non-NFC text, empty text and text over `maxBytes`.
  *
  * @security The result is PLAIN TEXT. Render it with `textContent`, never as HTML.
  */

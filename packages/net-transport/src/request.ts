@@ -87,7 +87,13 @@ export function requestOverTunnel(
   open: OpenTunnel,
   extras: TlsExtras = {},
 ): Promise<TunnelResponse> {
-  if (!Number.isInteger(opts.timeoutMs) || opts.timeoutMs < 1 || !Number.isSafeInteger(opts.maxBytes) || opts.maxBytes < 1) {
+  if (
+    !Number.isInteger(opts.timeoutMs) ||
+    opts.timeoutMs < 1 ||
+    opts.timeoutMs > 2_147_483_647 ||
+    !Number.isSafeInteger(opts.maxBytes) ||
+    opts.maxBytes < 1
+  ) {
     return Promise.reject(new NetTransportError('INVALID_CONFIG', 'invalid transport limits'));
   }
   if (opts.method === 'GET' && opts.body !== undefined) {

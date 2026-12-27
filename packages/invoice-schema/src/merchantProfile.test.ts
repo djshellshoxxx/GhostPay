@@ -98,4 +98,12 @@ describe('merchant profile', () => {
       expect(res.profile.tokens).toEqual(['USDC']);
     }
   });
+  it('rejects lone UTF-16 surrogates in name while accepting valid surrogate pairs', () => {
+    for (const badName of ['Shop\ud800', 'Shop\udc00', '\udbffShop', '\udfff']) {
+      expect(verifyMerchantProfile(tampered({ name: badName }), NOW)).toEqual({ ok: false, reason: 'format' });
+      expect(() => signMerchantProfile({ ...body, name: badName }, KEY)).toThrow();
+    }
+    const emojiProfile = signMerchantProfile({ ...body, name: 'Café 😀' }, KEY);
+    expect(verifyMerchantProfile(JSON.stringify(emojiProfile), NOW)).toEqual({ ok: true, profile: emojiProfile });
+  });
 });

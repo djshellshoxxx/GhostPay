@@ -2,6 +2,7 @@ import { isAddress } from 'viem';
 import { ReviewRefusedError, TxReviewError, require_ } from './errors.js';
 import type {
   Address,
+  DecodeFailureCode,
   DirectSweepIntent,
   Intent,
   MismatchCode,
@@ -51,6 +52,25 @@ const KIND_FIELDS: Readonly<Record<Intent['kind'], readonly string[]>> = {
   relayed_sweep_sig: ['chainId', 'verifyingContract', 'owner', 'token', 'destination', 'amount', 'fee', 'feeTo', 'deadline', 'nonce'],
   permit_sig: ['chainId', 'token', 'owner', 'spender', 'value', 'nonce', 'deadline'],
 };
+
+const DECODE_FAILURE_CODES: Readonly<Record<DecodeFailureCode, true>> = {
+  UNKNOWN_SELECTOR: true,
+  MALFORMED_CALLDATA: true,
+  TRAILING_BYTES: true,
+  NON_CANONICAL_CALLDATA: true,
+  VALUE_UNEXPECTED: true,
+  BUFFER_PAYMENT_UNSUPPORTED: true,
+  INVALID_PAYMENT: true,
+  INVALID_TX_FIELD: true,
+  UNSUPPORTED_TX_FEATURE: true,
+  MISSING_TX_FIELD: true,
+  UNKNOWN_TYPED_DATA: true,
+  INVALID_TYPED_DATA: true,
+};
+
+function isDecodeFailureCode(v: unknown): v is DecodeFailureCode {
+  return typeof v === 'string' && Object.hasOwn(DECODE_FAILURE_CODES, v);
+}
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -284,8 +304,8 @@ export function review(
     } catch {
       throw new TxReviewError('INVALID_INPUT', 'reason');
     }
-    require_(typeof reason === 'string', 'INVALID_INPUT', 'reason');
-    return { ok: false, reasons: [reason as ReasonCode] };
+    if (!isDecodeFailureCode(reason)) throw new TxReviewError('INVALID_INPUT', 'reason');
+    return { ok: false, reasons: [reason] };
   }
   require_(typeof intentKind === 'string' && Object.hasOwn(KIND_FIELDS, intentKind), 'INVALID_INPUT', 'intent');
   require_(typeof expectedKind === 'string' && Object.hasOwn(KIND_FIELDS, expectedKind), 'INVALID_INPUT', 'expected');
