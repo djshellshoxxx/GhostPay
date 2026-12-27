@@ -1,3 +1,9 @@
+## Keep blocked RPC choices visible on reload (2026-12-27)
+
+Worker Codex A3, branch `fix/settings-retain-rpc-1227` on #1220 `b23ff4552484e3ef0633a8f60a83a9652b9721cd`. Claim `GP-1227-RPC-RESTORE` covers the rejected HTTPS migration in `apps/web/src/lib/settings.ts`, export eligibility in `settingsExchange.ts`, `settings.legacyRpc.test.ts` and this entry. Antigravity W14 owns the transport restriction.
+
+A previously accepted HTTPS I2P RPC must remain unusable without losing the choice, downgrading the second provider, exporting a blocked endpoint or falling back to another route. Check reload, explicit replacement and removal, old WebSocket behavior, UI refusals and build. No I2P support, new endpoints or provider traffic.
+
 ## Worker W14: chain-adapters validateRpcUrl .i2p isolation (2026-12-27)
 
 Worker: Antigravity (W14, `GP-1227-AG-RPC-I2P`). Branch: `fix/chain-adapters-i2p-isolation-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
