@@ -1,3 +1,9 @@
+## Count ordinary announcements in the existing W5 probe (2026-12-27)
+
+Codex A on `fix/ops-w5-scheme-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim `GP-1227-PROBE` covers `packages/ops-monitor/src/w5.ts`, `packages/ops-monitor/src/w456.test.ts` and this entry for #1192 (`duet-feaa76fb44`). Independent review against main.
+
+Use the ordinary router's scheme ID 1 in the default filters. Preserve the second default, explicit overrides, thresholds and removed-log handling. Verify the actual indexed topics with a local provider fixture and document the limits of shared-scheme counts. Keep the existing probe read-only and inactive. No live requests, service, CLI, workflow, deployment or contract changes.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
