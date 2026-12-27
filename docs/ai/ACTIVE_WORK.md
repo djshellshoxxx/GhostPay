@@ -7939,3 +7939,7 @@ Codex integration workers on `fix/stack-sweep-ci-1156` at `f3c8d0b8c40cd71536bd8
 ## Checkpoint replay test · 2026-12-27
 
 Codex C, claim `GP-1227-C-REPLAY`, branch `test/await-checkpoint-1227` on #1159 `d7fab826c3be6258829d236b8e5d2506a18fae43`. The existing coordinator retains the stack. Limit changes to the later-payment case in `apps/web/src/views/Scan.privateCheckpoint.test.tsx`. Await its saved-history warning before checking the refusal count and verify that Start scan is available again. Keep the completion, later payment and remount assertions, original mock depths and timeouts. Check the race with an isolated delayed mock provider.
+
+## Flood scan completion · 2026-12-27
+
+Codex worker B extends `GP-1227-C-REPLAY` on `test/await-checkpoint-1227` at `b7e4b5abd9c851ade7e115db5be1196b581ef8a1`, based on #1159 `d7fab826c3be6258829d236b8e5d2506a18fae43`. Own only the existing completion waits and durable-block assertion in `apps/web/src/views/Scan.flood.nocov.test.tsx` plus this entry. Wait for both native and accessible readiness and read the block independently of the saved observation count. Preserve both flood sizes, all scans, mock heads, timeouts, the checkpoint threshold and later-payment checks. No app or workflow changes. The existing owner retains the parent stack.

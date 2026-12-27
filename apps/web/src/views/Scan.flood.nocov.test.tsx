@@ -71,6 +71,16 @@ async function open(services: Services) {
   return { user, view };
 }
 
+async function waitForScanCompletion(): Promise<void> {
+  // Start scan stays focusable while running. A click during that interval cannot resume the scan.
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+  await waitFor(() => {
+    expect(start.isConnected).toBe(true);
+    expect(start.disabled).toBe(false);
+    expect(start.getAttribute('aria-disabled')).toBeNull();
+  }, { timeout: 240_000 });
+}
+
 beforeEach(() => {
   clearSession();
   window.localStorage.clear();
@@ -94,10 +104,12 @@ describe('private scan under a flood of public claims', () => {
     await screen.findByText(/Finished\./);
     rpc = chainWithLogs(84532, MOCK_HEAD + 2000, [saved1.log, ...claims, payment.log]);
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false), { timeout: 240_000 });
+    await waitForScanCompletion();
     // The 10,000-claim page commits: the durable cursor moves past it (a clean per-run limit stop may follow).
     expect(screen.queryByText(/observation safety limit/)).toBeNull();
-    const advanced = screen.getByTestId('private-scan-state').textContent?.match(/Last durably completed block: (\d+)/);
+    // The following paragraph starts with a count. Reading the whole panel joins those digits to the block.
+    const advanced = within(screen.getByTestId('private-scan-state'))
+      .getByText(/^Last durably completed block:/, { selector: 'p' }).textContent?.match(/: (\d+)$/);
     expect(Number(advanced?.[1])).toBeGreaterThan(1009);
     if (screen.queryAllByText(payment.stealthAddress).length === 0) {
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -120,7 +132,7 @@ describe('private scan under a flood of public claims', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     // Each run stops cleanly at the per-run match limit and saves; resuming continues until the later payment is listed.
     for (let run = 0; run < 6 && screen.queryAllByText(payment.stealthAddress).length === 0; run++) {
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false), { timeout: 240_000 });
+      await waitForScanCompletion();
       expect(screen.queryByText(/observation safety limit/)).toBeNull();
       if (screen.queryAllByText(payment.stealthAddress).length > 0) break;
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
