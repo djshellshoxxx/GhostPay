@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T13:44:02Z",
+  "updated_at": "2026-12-27T14:10:53Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1473,6 +1473,36 @@
       "shared_interfaces": "Additive ACTIVE_WORK claim only. Preserve #665 decisions and the existing seller oracle.",
       "acceptance": "A confirmed no-op, an omitted backup activation or failed persistence must not qualify M12. Exercise one observation, delete to zero, restore one and re-read without reviving credit. Preserve the positive control and classified findings.",
       "integration": "#1227 at 6050a52e8bd60dfe0462fcc6dadf6a0bde3db397 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
+    },
+    {
+      "id": "GP-1227-SCAN-TEST",
+      "coordinator": "Codex-20261227",
+      "worker": "A2 tests",
+      "status": "active",
+      "claimed_at": "2026-12-27T14:10:53Z",
+      "base_sha": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
+      "branch": "test/strict-scan-rpc-1227",
+      "scope": "Isolated test-only follow-up for review by the #1134 owner. Make chain identity replies explicit and preserve missing and rejected replies.",
+      "paths": [
+        "apps/web/src/test/mockRpc.ts (restore pre-#1134 helper on child only)",
+        "apps/web/src/lib/scanClient.criticalPath.test.ts (two additive controls)",
+        "apps/web/src/lib/scanClient.test.ts",
+        "apps/web/src/lib/scanClient.checkpoint.test.ts",
+        "apps/web/src/lib/scanClient.c01Cancel.test.ts",
+        "apps/web/src/lib/scanClient.deepPage.test.ts",
+        "apps/web/src/lib/scanClient.fuzz.test.ts",
+        "apps/web/src/lib/scanClient.secondaryAbort.test.ts",
+        "apps/web/src/lib/scanClient.reorgClear.test.ts",
+        "apps/web/src/lib/scanPrivacy.indexer.omission.test.ts",
+        "apps/web/src/lib/scanPrivacy.indexer.posted.test.ts",
+        "apps/web/src/lib/c01StealthReceiving.acceptance.test.ts",
+        "apps/web/src/lib/scannerCore.spam.nocov.test.ts",
+        "apps/web/src/lib/privateScanPerformance.nocov.test.ts"
+      ],
+      "shared_interfaces": "Additive ACTIVE_WORK claim. No parent edits, production changes or changed test expectations.",
+      "dependencies": "Draft #1134. Its author retains ownership and disposition of the parent.",
+      "acceptance": "A missing or rejected chain identity must surface from the test double. No results or checkpoints on failure. Preserve positive fixtures.",
+      "integration": "Test-only child of #1134 for review. No integration lease."
     }
   ],
   "observed_external": [
