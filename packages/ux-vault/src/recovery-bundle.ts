@@ -607,6 +607,17 @@ function validateAttemptJournalPayload(payload: string): void {
   }
 }
 
+// Filenames may already be bound by an encrypted inventory. Never silently rename or drop a journal.
+function assertDistinctAttemptJournals(journals: readonly RecoveryArtifactRecord[]): void {
+  const seenFilenames = new Set<string>();
+  const seenDigests = new Set<string>();
+  for (const journal of journals) {
+    if (seenFilenames.has(journal.filename) || seenDigests.has(journal.sha256)) fail('BUNDLE_ARTIFACT_INVALID');
+    seenFilenames.add(journal.filename);
+    seenDigests.add(journal.sha256);
+  }
+}
+
 function identitiesEqual(a: RecoverySellerIdentity, b: RecoverySellerIdentity): boolean {
   return (
     a.sellerKeyId === b.sellerKeyId &&
@@ -830,6 +841,7 @@ export function createRecoveryBundle(input: CreateRecoveryBundleInput): {
       validateAttemptJournalPayload(itemSnap['payload']);
       validatedJournals.push(buildRecoveryArtifactRecord(filename, itemSnap['payload']));
     }
+    assertDistinctAttemptJournals(validatedJournals);
     if (validatedJournals.length > 0) attemptRecords = validatedJournals;
   }
 
@@ -1046,18 +1058,12 @@ export async function verifyRecoveryBundle(
       'BUNDLE_TOO_LARGE',
     );
     const validated: RecoveryArtifactRecord[] = [];
-    const seenFilenames = new Set<string>();
-    const seenDigests = new Set<string>();
     for (const rawJournal of rawJournals) {
       const journal = validateArtifactRecord(rawJournal);
       validateAttemptJournalPayload(journal.payload);
-      if (seenFilenames.has(journal.filename) || seenDigests.has(journal.sha256)) {
-        fail('BUNDLE_ARTIFACT_INVALID');
-      }
-      seenFilenames.add(journal.filename);
-      seenDigests.add(journal.sha256);
       validated.push(journal);
     }
+    assertDistinctAttemptJournals(validated);
     if (validated.length > 0) payerAttemptJournals = Object.freeze(validated);
   }
 

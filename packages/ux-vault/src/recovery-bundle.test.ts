@@ -901,6 +901,28 @@ describe('portable recovery bundle v1', () => {
       'ghostpay-wallet-attempts-1.txt',
       'ghostpay-wallet-attempts-2.txt',
     ]);
+    const verified = await verifyRecoveryBundle(multiJournal.json);
+    expect(verified.bundle.artifacts.payerAttemptJournals).toEqual(multiJournal.document.artifacts.payerAttemptJournals);
+  });
+
+  it('rejects duplicate journal filenames and content before emitting an unusable backup', () => {
+    const first = { filename: 'ghostpay-wallet-attempts.txt', payload: fx.attemptJournalPayload };
+    const secondPayload = makeEncryptedAttemptJournal('b2');
+    const input = {
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: fx.deployments,
+      keystore: { payload: fx.keystorePayload },
+    };
+    for (const payerAttemptJournals of [
+      [first, { filename: first.filename, payload: secondPayload }],
+      [first, { filename: 'copy.txt', payload: first.payload }],
+      [{ payload: first.payload }, { filename: 'ghostpay-wallet-attempts-1.txt', payload: secondPayload }],
+    ]) {
+      expect(syncErrorCodeOf(() => createRecoveryBundle({ ...input, payerAttemptJournals }))).toBe(
+        'BUNDLE_ARTIFACT_INVALID',
+      );
+    }
   });
 
   it('refuses future and unsupported schema versions fail-closed', async () => {
