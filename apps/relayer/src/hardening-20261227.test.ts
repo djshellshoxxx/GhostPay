@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isPublicIp } from './alerts.js';
 import { DailyBudget } from './budget.js';
 import { FileStateBackend, StateError, decodeState } from './stateStore.js';
-import { startHarness, type Harness } from './harness.testutil.js';
+import { CHAIN_ID, DEST, OWNER, USDC, startHarness, type Harness } from './harness.testutil.js';
 
 const dirs: string[] = [];
 let harness: Harness | undefined;
@@ -27,7 +27,7 @@ describe('relayer durability and safety regressions (2026-12-27)', () => {
   it('releases restored future-clamped DailyBudget reservations until the day rolls', () => {
     const DAY_MS = 86_400_000;
     let wall = 100 * DAY_MS;
-    const mono = 1_000;
+    let mono = 1_000;
     const budget = new DailyBudget(1_000n, () => wall, { day: 105, spentWei: 100n }, () => mono);
     expect(budget.currentDay).toBe(100);
     expect(budget.remaining).toBe(900n);
@@ -39,10 +39,10 @@ describe('relayer durability and safety regressions (2026-12-27)', () => {
     expect(budget.remaining).toBe(1_000n);
     // After rolling to the next day, the cleared clampedFromDay no longer applies.
     wall = 101 * DAY_MS;
-    const b2 = new DailyBudget(1_000n, () => wall, { day: 105, spentWei: 100n }, () => mono);
-    expect(b2.reserveDay(200n)).toEqual({ ok: true, day: 101 });
-    b2.release(100n, 105);
-    expect(b2.remaining).toBe(700n);
+    mono += DAY_MS;
+    expect(budget.reserveDay(200n)).toEqual({ ok: true, day: 101 });
+    budget.release(100n, 105);
+    expect(budget.remaining).toBe(800n);
   });
 
   it('rejects 16-digit chain IDs above Number.MAX_SAFE_INTEGER in decodeState', () => {
@@ -93,11 +93,11 @@ describe('relayer durability and safety regressions (2026-12-27)', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        chainId: 11155111,
-        token: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
-        owner: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8',
-        destination: '0x90F79bf6EB2c4f870365E785982E1f101E93b906',
-        amount: '100',
+        chainId: CHAIN_ID,
+        token: USDC,
+        owner: OWNER,
+        destination: DEST,
+        amount: '1000',
       }),
     });
     expect(reply.status).toBe(503);
