@@ -7577,3 +7577,9 @@ Acceptance: one command reruns the matrix on local chains and the built Pages si
 Codex C on `fix/portable-seller-1227` from #1205 `2249fe8072d7841f46e200c5f61cee2ab838372a` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.intro` and `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and the corresponding assertions in `apps/web/src/components/PortableSeller.test.tsx`.
 
 Acceptance requires guidance that applies when creating or opening a bundle, explains how to reopen a cleared preview and save files before loading keys, names both separate import destinations and describes a manual scan from block 0 with checkpoint resume off. Retain the wallet check, original files and passphrase guidance, tab-only key import, IN-3 review policy and existing authority boundaries.
+
+## Portable seller rescan controls · 2026-12-27
+
+Codex C on `local/precise-seller-1227` from #1205 `be995564c72b116e32d02b7fb6bf085f6d1374d2` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and its guidance assertions in `apps/web/src/components/PortableSeller.test.tsx`.
+
+Acceptance requires all six control names to match each catalog. Explain that labels can differ by language. For each network, uncheck Resume from checkpoint if shown, set Start block to 0 and rescan. Retain the save-first, separate import and wallet guidance, existing IN-3 gates and current key-loading behavior.
