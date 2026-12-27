@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:25:16Z",
+  "updated_at": "2026-12-27T12:29:20Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1008,8 +1008,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session. Never certify a clear journal when a payment was observed in either read. No new record details in the summary. Parse one file mark without modifying the ciphertext, export or digest.",
-      "integration": "#1205 at 9d9cef3e539bc9fbc69028a015f0947924f91e8f on #1204. Awaiting review and qualification by the existing coordinator. No integration lease.",
-      "heartbeat_at": "2026-12-27T12:10:37Z"
+      "integration": "#1205 at 2249fe8072d7841f46e200c5f61cee2ab838372a on #1204. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
+      "heartbeat_at": "2026-12-27T12:29:20Z"
     },
     {
       "id": "GP-1227-SCAN",
@@ -1083,8 +1083,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry, storage observer and associated held/allowDirect refresh blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
       "acceptance": "Recheck saved RPC consent and review when a secondary becomes eligible. Keep dispatched transaction replies.",
-      "integration": "#1206 at f810bba1f47052394c1a0f0c719c01156d5911b7 on #1199. Awaiting review and qualification by the existing coordinator. No integration lease.",
-      "heartbeat_at": "2026-12-27T12:10:37Z"
+      "integration": "#1206 at a83b845d9393655df44f733fcde6a097d4040be9 on #1199. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
+      "heartbeat_at": "2026-12-27T12:29:20Z"
     },
     {
       "id": "GP-1227-C-EXPORT",
@@ -1394,7 +1394,8 @@
       ],
       "shared_interfaces": "GP-1227-B keeps the proof JSON variant and QR. The #1155 status revision only reindents this existing button. No checkout, receipt production or status changes.",
       "acceptance": "Fixed localized notice on a blocked confirmed download, confirmation on each attempt, no replay, exact unchanged bytes on retry, QR and copy remain available.",
-      "integration": "Stack on #1195, preserving its verified head. Existing coordinator retains authority."
+      "integration": "#1223 at fb2fbb55cee79757718a7e35d0384beacc22e678 on #1195. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
+      "heartbeat_at": "2026-12-27T12:29:20Z"
     }
   ],
   "observed_external": [
