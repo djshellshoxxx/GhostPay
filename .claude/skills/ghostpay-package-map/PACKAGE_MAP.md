@@ -49,7 +49,7 @@
 | `privacy-pipeline` | Privacy pipeline planner, validator and executor chaining privacy steps (testnet PoC). | - | - | - |
 | `privacy-profiles` | Privacy option catalogue, presets, compatibility rules and honest labels (testnet PoC). | - | - | - |
 | `qr-exchange` | Multipart QR transfer (chunk, reassemble, verify) and camera scanning behind small interfaces for moving data between computer and phone. | core-crypto, invoice-schema | apps/web, cli | - |
-| `relayer-guard` | Abuse controls for the GhostPay sweep relayer: non-wedging circuit breaker, trusted-proxy client address, IPv6 /64 buckets, flood-proof token bucket, unreimbursed-gas budget. | - | apps/relayer, payer-sponsor, pool-relayer | - |
+| `relayer-guard` | Abuse controls for the GhostPay sweep relayer: non-wedging circuit breaker, trusted-proxy client address, IPv6 /64 buckets, flood-proof token bucket, unreimbursed-gas budget. | - | apps/relayer, apps/web, payer-sponsor, pool-relayer | - |
 | `sandbox` | GhostPay sandbox / test mode: deterministic in-memory mock chain, faucet, clock and fault injection. | - | cli, ux-sandbox | - |
 | `scan-source` | Scan source abstraction: range, indexer, pir2, light-client (testnet PoC). | pir-two-server | apps/web, light-indexer | pretypecheck, pretest |
 | `sdk` | GhostPay typed SDK: client, invoice builder and verification, typed events, React hook factories. | invoice-schema | - | emit:schema |
@@ -71,12 +71,12 @@
 | `ux-notify` | GhostPay usability: notify (pure logic, no UI, no network). | - | - | - |
 | `ux-presets` | GhostPay usability: presets (pure logic, no UI, no network). | - | - | - |
 | `ux-privacy` | GhostPay usability: privacy (pure logic, no UI, no network). | - | - | - |
-| `ux-receipts` | GhostPay usability: receipts (pure logic, no UI, no network). | - | - | - |
+| `ux-receipts` | GhostPay usability: receipts (pure logic, no UI, no network). | - | apps/web | - |
 | `ux-sandbox` | GhostPay usability: sandbox (pure logic, no UI, no network). | sandbox | - | - |
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli | - |
 | `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, relayer-guard | - | start, ops, smoke:container |
-| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
+| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, preview, validate:deployments, test:e2e, e2e:devnet |
 
 ## Foundry projects (no package.json; run `forge` inside the directory)
 
