@@ -132,6 +132,22 @@ describe('signature rejection', () => {
       verifyInvoiceSignature({ invoice: { ...good.invoice, chainId: 0 }, signature: good.signature }),
     ).toThrow(SchemaError);
   });
+  it('rejects otherwise-valid signatures when signer reuses spendPub or viewPub (ADR-0002)', () => {
+    const other = good.invoice.metaAddress.slice('st:eth:0x'.length + 66);
+    for (const keys of [SIGNER + other, other + SIGNER]) {
+      const reused = validateInvoice({ ...good.invoice, metaAddress: `st:eth:0x${keys}` });
+      const rawSig = bytesToHex(
+        secp256k1.sign(invoiceDigest(reused), SIGNING_KEY, { prehash: false, lowS: true }),
+      );
+      expect(
+        secp256k1.verify(hexToBytes(rawSig), invoiceDigest(reused), hexToBytes(SIGNER), {
+          prehash: false,
+          lowS: true,
+        }),
+      ).toBe(true);
+      expect(verifyInvoiceSignature({ invoice: reused, signature: rawSig })).toBe(false);
+    }
+  });
 });
 
 describe('tamper: every field flip invalidates the signature', () => {

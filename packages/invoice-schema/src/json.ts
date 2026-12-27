@@ -7,6 +7,7 @@ const MAX_DEPTH = 8;
 const MAX_CANONICAL_DEPTH = 64;
 const INT_RE = /^(?:0|[1-9][0-9]{0,15})$/;
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const LONE_SURROGATE_RE = /\p{Cs}/u;
 
 class Parser {
   private i = 0;
@@ -103,8 +104,21 @@ class Parser {
         case 'u': {
           const hex = this.s.slice(this.i, this.i + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new JsonParseError();
-          out += String.fromCharCode(parseInt(hex, 16));
+          const unit = parseInt(hex, 16);
           this.i += 4;
+          if (unit >= 0xd800 && unit <= 0xdbff) {
+            if (!this.s.startsWith('\\u', this.i)) throw new JsonParseError();
+            const lowHex = this.s.slice(this.i + 2, this.i + 6);
+            if (!/^[0-9a-fA-F]{4}$/.test(lowHex)) throw new JsonParseError();
+            const low = parseInt(lowHex, 16);
+            if (low < 0xdc00 || low > 0xdfff) throw new JsonParseError();
+            this.i += 6;
+            out += String.fromCharCode(unit, low);
+          } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+            throw new JsonParseError();
+          } else {
+            out += String.fromCharCode(unit);
+          }
           break;
         }
         default:
@@ -160,10 +174,11 @@ class Parser {
  * Strict JSON parser for untrusted invoice data.
  *
  * @remarks Differs from `JSON.parse`: rejects duplicate keys, the keys
- * `__proto__`/`constructor`/`prototype`, any number that is not a non-negative
- * integer <= 2^53-1 (so no floats, exponents, NaN, Infinity, negatives, `-0`,
- * leading zeros or huge values), and nesting deeper than 8. Objects have a null
- * prototype. Trailing content is rejected.
+ * `__proto__`/`constructor`/`prototype`, lone UTF-16 surrogates (raw or
+ * escaped), any number that is not a non-negative integer <= 2^53-1 (so no
+ * floats, exponents, NaN, Infinity, negatives, `-0`, leading zeros or huge
+ * values), and nesting deeper than 8. Objects have a null prototype. Trailing
+ * content is rejected.
  *
  * @param text Decoded JSON text.
  * @returns Parsed value.
@@ -172,7 +187,7 @@ class Parser {
  * @testVector json-strict
  */
 export function parseStrictJson(text: string): JsonValue {
-  if (typeof text !== 'string') throw new JsonParseError();
+  if (typeof text !== 'string' || LONE_SURROGATE_RE.test(text)) throw new JsonParseError();
   return new Parser(text).parseDocument();
 }
 
