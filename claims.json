@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:29:20Z",
+  "updated_at": "2026-12-27T12:36:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1396,6 +1396,25 @@
       "acceptance": "Fixed localized notice on a blocked confirmed download, confirmation on each attempt, no replay, exact unchanged bytes on retry, QR and copy remain available.",
       "integration": "#1223 at fb2fbb55cee79757718a7e35d0384beacc22e678 on #1195. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
       "heartbeat_at": "2026-12-27T12:29:20Z"
+    },
+    {
+      "id": "GP-1227-RPC-RESTORE",
+      "coordinator": "Codex-20261227",
+      "worker": "A3-web",
+      "status": "active",
+      "claimed_at": "2026-12-27T12:36:30Z",
+      "base_sha": "b23ff4552484e3ef0633a8f60a83a9652b9721cd",
+      "branch": "fix/settings-retain-rpc-1227",
+      "scope": "Preserve a previously selected but now rejected HTTPS .i2p RPC as an unusable choice on reload. Prevent a silent loss of the secondary cross-check under #1220.",
+      "paths": [
+        "apps/web/src/lib/settings.ts (stored rejected HTTPS RPC migration only)",
+        "apps/web/src/lib/settingsExchange.ts (withholding unsupported RPC choices on export only)",
+        "apps/web/src/lib/settings.legacyRpc.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive claim)"
+      ],
+      "shared_interfaces": "No adapter, transport or user interface changes. Parent #1220 belongs to Antigravity W14.",
+      "acceptance": "Reject all use of these choices. Preserve valid HTTPS and existing WebSocket behavior. Verify saved cross-check, no silent session override, settings exchange and selection after repair.",
+      "integration": "Stack on #1220. Existing owners retain integration."
     }
   ],
   "observed_external": [
