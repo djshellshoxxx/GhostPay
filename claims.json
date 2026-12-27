@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:41:18Z",
+  "updated_at": "2026-12-27T14:42:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1534,7 +1534,8 @@
       "scope": "Use the actual ordinary router announcement scheme in the existing read-only W5 count. #1192 duet-feaa76fb44.",
       "paths": [
         "packages/ops-monitor/src/w5.ts",
-        "packages/ops-monitor/src/w456.test.ts"
+        "packages/ops-monitor/src/w456.test.ts",
+        "packages/ops-monitor/DEVIATIONS.md (W5 description only)"
       ],
       "shared_interfaces": "Additive ACTIVE_WORK claim. Local read-only probe or formatting logic only. No hosted service, request, CLI, private key, chain, relayer, contract, web or workflow changes.",
       "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
