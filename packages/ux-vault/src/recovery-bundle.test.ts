@@ -679,6 +679,17 @@ describe('portable recovery bundle v1', () => {
     wrongAnnouncer.deployments[0]!['announcer'] = '0x3333333333333333333333333333333333333333';
     expect(await errorCodeOf(() => verifyRecoveryBundle(JSON.stringify(wrongAnnouncer)))).toBe('BUNDLE_INVALID_DEPLOYMENT');
 
+    // Known but disabled chains cannot enter the default browser recovery plan.
+    const disabled = {
+      createdAt: CREATED_AT,
+      recordedOrigin: ORIGIN_A,
+      deployments: [{ ...fx.deployments[0]!, chainId: 1 }],
+      keystore: { payload: fx.keystorePayload },
+    };
+    expect(syncErrorCodeOf(() => createRecoveryBundle(disabled))).toBe('BUNDLE_INVALID_DEPLOYMENT');
+    const disabledCopy = { ...fx.created.document, deployments: disabled.deployments };
+    expect(await errorCodeOf(() => verifyRecoveryBundle(disabledCopy))).toBe('BUNDLE_INVALID_DEPLOYMENT');
+
     // Unknown chainId outside default allowlist rejected
     expect(
       syncErrorCodeOf(() =>

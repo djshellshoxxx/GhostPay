@@ -234,6 +234,38 @@ describe('web recovery coordinator', () => {
     expect(() => deploymentBindingFromManifest(manifest, 1.5)).toThrow(RangeError);
   });
 
+  it('allows callers to narrow but never expand approved browser recovery chains', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
+    const storage = makeFakeWebStorage();
+    const coord = createRecoveryCoordinator({ storage, allowedChainIds: [BASE_SEPOLIA_CHAIN_ID] });
+    const requested = { allowedChainIds: [SEPOLIA_CHAIN_ID] };
+    await expect(coord.inspectBundle(bundleJson, requested)).rejects.toMatchObject({ code: 'BUNDLE_INVALID_DEPLOYMENT' });
+    expect((await coord.restoreBundle(bundleJson, requested)).receipt.status).toBe('refused-invalid');
+    expect(storage.entries.size).toBe(0);
+
+    const disabled = { ...binding, chainId: 1 };
+    const legacy = JSON.stringify({ ...JSON.parse(bundleJson) as object, deployments: [disabled] });
+    const allowedChainIds = [1];
+    expect(() => exportPortableRecoveryBundle({
+      keystoreText: shared.keystoreText,
+      deployments: [disabled],
+      allowedChainIds,
+    })).toThrow();
+    await expect(inspectRecoveryBundle(legacy, { allowedChainIds })).rejects.toMatchObject({
+      code: 'BUNDLE_INVALID_DEPLOYMENT',
+    });
+    expect((await restoreFromRecoveryBundle(legacy, { storage, allowedChainIds })).receipt.status).toBe('refused-invalid');
+    expect(storage.entries.size).toBe(0);
+    storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, legacy);
+    expect((await inspectRecoveryStorageState(storage, { allowedChainIds })).state).toBe('unsupported-deployment');
+    expect(await planHistoricalRescanFromStorage(storage, { allowedChainIds })).toBeUndefined();
+    expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(legacy);
+  });
+
   it('simulates end-to-end browser data-loss & cross-origin restoration with original wallet/deployment binding and zero plaintext secret persistence', async () => {
     const sepoliaBinding = deploymentBindingFromManifest(
       makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),

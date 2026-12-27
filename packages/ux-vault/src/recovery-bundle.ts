@@ -35,7 +35,7 @@ export const MAX_ATTEMPT_JOURNAL_FILE_BYTES =
 export const CANONICAL_RECOVERY_ANNOUNCER = CANONICAL_ANNOUNCER.toLowerCase();
 
 export const DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS: readonly number[] = Object.freeze(
-  CHAINS.map((chain) => chain.chainId),
+  CHAINS.filter((chain) => chain.enabled && chain.testnet).map((chain) => chain.chainId),
 );
 
 export const RECOVERY_BUNDLE_LIMITS = Object.freeze({
