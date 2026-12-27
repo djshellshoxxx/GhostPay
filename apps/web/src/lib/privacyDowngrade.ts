@@ -110,10 +110,12 @@ export function scanPrivacyDowngrades(
   const from = scanWindowRange(before.windowBlocks, chains);
   const to = scanWindowRange(after.windowBlocks, chains);
   if (to.max < from.max) {
+    // i18n-use: settings.scanPrivacy.downgrade.windowsIndexer settings.scanPrivacy.downgrade.windowsExact settings.scanPrivacy.downgrade.windows
+    const off = after.source === 'indexer' ? 'settings.scanPrivacy.downgrade.windowsIndexer' : 'settings.scanPrivacy.downgrade.windowsExact';
     out.push({
       kind: 'windows',
       message: to.max === 0
-        ? { key: 'settings.scanPrivacy.downgrade.windowsExact', values: { from: from.label } }
+        ? { key: off, values: { from: from.label } }
         : { key: 'settings.scanPrivacy.downgrade.windows', values: { from: from.label, to: to.label } },
     });
   }

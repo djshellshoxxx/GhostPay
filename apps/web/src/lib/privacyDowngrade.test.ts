@@ -86,6 +86,13 @@ describe('scanPrivacyDowngrades', () => {
     ]);
   });
 
+  it('keeps the warning about exact RPC ranges without claiming that the indexer sees them', () => {
+    const list = scanPrivacyDowngrades(PRIVATE, { ...PRIVATE, source: 'indexer', windowBlocks: 0 }, COVER, COVER);
+    expect(list.map((d) => d.message)).toEqual([
+      { key: 'settings.scanPrivacy.downgrade.windowsIndexer', values: { from: '1000' } },
+    ]);
+  });
+
   it('names Tor Browser as the transport given up and says when windows are turned off', () => {
     const tor: ScanPrivacySettings = { ...PRIVATE, transport: 'tor-browser', requireProxy: false };
     const list = scanPrivacyDowngrades(tor, { ...tor, transport: 'direct', windowBlocks: 0 }, NO_COVER, NO_COVER);
