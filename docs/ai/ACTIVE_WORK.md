@@ -1,3 +1,9 @@
+## 2026-12-27 · Codex C · Settings trust and disclosure
+
+- Branch `fix/settings-pin-limit-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Target main. See #1192 at `c3ca07b14` for the two reports.
+- Own the pin validation/count and scan window display in `apps/web/src/views/Settings.tsx`, disclosure in `views/Scan.tsx`, the matching `lib/{settings,scanPrivacy,privacyDowngrade}.ts` code and focused tests under `apps/web/src`, and the localized pin error under `apps/web/locales`. Leave RPC routing, Tor selection (#1184/#1188), and scan lifecycle (#1168) to their owners.
+- Reject excess distinct signer keys before any save, preserve trusted keys across reload, and match displayed windows and downgrade prompts to actual chain limits. Verify with synthetic browser fixtures and focused regressions.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
