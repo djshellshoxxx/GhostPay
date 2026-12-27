@@ -4,8 +4,8 @@ import { merchantProfileUrl } from './merchantIdentity';
 import { parseEmbedMessage, type EmbedDone, type EmbedMessage } from './embedProtocol';
 
 /**
- * Checkout side of the embed protocol. Runs only when this page is framed AND the deployment opted in (header-capable host:
- * `frame-ancestors` allowlist in deploy/nginx/embed-frame.conf). On GitHub Pages the flag is off, so the checkout never
+ * Framed checkout requires an opted-in host with a `frame-ancestors` allowlist.
+ * See deploy/nginx/security-headers-embed.conf. The flag is off on GitHub Pages, so checkout never
  * answers a parent and the SDK falls back to a top-level popup.
  */
 

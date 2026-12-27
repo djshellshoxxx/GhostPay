@@ -3,8 +3,8 @@ import { auditAccessibility, retainAccessibilityAudit } from './accessibility-au
 import { generateKeys } from './helpers';
 
 /*
- * Design-system qualification for the shell and the Home task hub (docs/ux/DESIGN_SYSTEM.md, docs/ux/QUALIFICATION.md).
- * Chromium only: the widths are viewport emulation, not real devices, and axe is automated checking, not an AT review.
+ * Design-system qualification for the shell and the Home task hub (docs/ux/DESIGN_SYSTEM.md#qualification).
+ * These tests use Chromium viewport emulation and automated axe checks. Physical devices and assistive technology need separate review.
  */
 const WIDTHS = [320, 375, 390, 768, 1024, 1440, 1920] as const;
 // CI runs both build profiles. The lean (Pages) shell has 9 destinations; the full shell adds the BTC, Solana and TRON
