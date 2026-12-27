@@ -426,8 +426,8 @@ function looksLikeRecoveryBundle(raw: string): boolean {
     if (Object.hasOwn(parsed, 'format') && (parsed as Record<string, unknown>)['format'] === RECOVERY_BUNDLE_FORMAT) {
       return true;
     }
-    // A damaged or missing format tag does not make an existing backup safe to overwrite.
-    return ['sellerIdentity', 'deployments', 'artifacts'].every((key) => Object.hasOwn(parsed, key));
+    // Even one surviving recovery section may be the only copy of the seller's data.
+    return ['sellerIdentity', 'deployments', 'artifacts'].some((key) => Object.hasOwn(parsed, key));
   } catch {
     // An interrupted JSON object could be a truncated recovery bundle. Never replace it as opaque data.
     return raw.trimStart().startsWith('{');
