@@ -1,6 +1,6 @@
 ## Count ordinary announcements in the existing W5 probe (2026-12-27)
 
-Codex A on `fix/ops-w5-scheme-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim `GP-1227-PROBE` covers `packages/ops-monitor/src/w5.ts`, `packages/ops-monitor/src/w456.test.ts` and this entry for #1192 (`duet-feaa76fb44`). Independent review against main.
+Codex A on `fix/ops-w5-scheme-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim `GP-1227-PROBE` covers `packages/ops-monitor/src/w5.ts`, `packages/ops-monitor/src/w456.test.ts`, the W5 note in `packages/ops-monitor/DEVIATIONS.md` and this entry for #1192 (`duet-feaa76fb44`). Independent review against main.
 
 Use the ordinary router's scheme ID 1 in the default filters. Preserve the second default, explicit overrides, thresholds and removed-log handling. Verify the actual indexed topics with a local provider fixture and document the limits of shared-scheme counts. Keep the existing probe read-only and inactive. No live requests, service, CLI, workflow, deployment or contract changes.
 
