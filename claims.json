@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T15:54:00Z",
+  "updated_at": "2026-12-27T15:59:16Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -988,8 +988,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Fresh targeted web build and test-only workspace dependencies. Regenerate with scripts/agent/package-map.mjs and verify the committed graph matches the two declared test prerequisites.",
-      "integration": "#1196 at c5c6ee597c6c1403f57d63c06ce36102718c9acd on main. Awaiting review and qualification by the existing coordinator. No integration lease.",
-      "heartbeat_at": "2026-12-27T15:54:00Z"
+      "integration": "#1196 at b9b92b7e82e849ef1014cbac051c8beeceb7200c on main. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease.",
+      "heartbeat_at": "2026-12-27T15:59:16Z"
     },
     {
       "id": "GP-1227-SELLER",
@@ -1085,8 +1085,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry, storage observer and associated held/allowDirect refresh blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
       "acceptance": "Recheck saved RPC consent and review when a secondary becomes eligible. Keep dispatched transaction replies.",
-      "integration": "#1206 at a83b845d9393655df44f733fcde6a097d4040be9 on #1199. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
-      "heartbeat_at": "2026-12-27T12:29:20Z"
+      "integration": "#1206 at ab11f45d604ceaf0c4264fd2cfbe74328fda309d on #1199. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Includes the separately registered GP-1227-START correction.",
+      "heartbeat_at": "2026-12-27T15:59:16Z"
     },
     {
       "id": "GP-1227-C-EXPORT",
@@ -1119,8 +1119,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
       "acceptance": "Keep the refusal, completed scan, later payment, saved observations, existing timeout and depth assertions. Reproduce delayed provider in an isolated harness. Check both #1207 large scan cases with no count or timeout changes. Preserve every read, retry, checkpoint and later-payment assertion.",
-      "integration": "#1207 at b7e4b5abd9c851ade7e115db5be1196b581ef8a1 on #1159. Awaiting review and qualification by the existing coordinator. No integration lease.",
-      "heartbeat_at": "2026-12-27T15:35:15Z"
+      "integration": "#1207 at df02da69ccea60401932518f5363589ba1944d90 on #1159. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease.",
+      "heartbeat_at": "2026-12-27T15:59:16Z"
     },
     {
       "id": "GP-1227-C-WORDING",
@@ -1604,8 +1604,8 @@
       "shared_interfaces": "No provider, route capture, finality, withheld row, scan outcome or deployment-default edits. Branch-local ACTIVE_WORK only. #1155 retains the adjacent post-start focus checks. No edit to #1155 or to its aria-disabled assertions.",
       "dependencies": "Isolate the input fix from a5d5163a0df48590b84909a56445c61b93b4dcab. Existing #1084, #1200 and #1206 owners retain their work.",
       "acceptance": "Delayed manifest cannot silently replace typed input. Invalid input stays visible with an accessible error and zero scan requests. Preserve explicit numeric starting block. New seller or chain never inherits a different scope. Verify focused tests, browser validation and build.",
-      "integration": "Main-based correction for controlled missing alert reproduced on #1206 and main. Proposed as an additive commit on our own #1206 after qualification. No change to parent owners or integration lease.",
-      "heartbeat_at": "2026-12-27T15:46:03Z"
+      "integration": "Standalone delta at 1bd52b3f970a8a7d3f36cf6c2f74d689ecbf4bb3 included in #1206 ab11f45d604ceaf0c4264fd2cfbe74328fda309d on #1199, preserving both histories. No separate PR. Existing owner retains integration.",
+      "heartbeat_at": "2026-12-27T15:59:16Z"
     }
   ],
   "observed_external": [
