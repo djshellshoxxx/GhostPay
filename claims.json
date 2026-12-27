@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-25T03:57:10Z",
+  "updated_at": "2026-12-27T10:49:54Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -887,6 +887,106 @@
       "dependencies": "No onion service is published and no key or real onion hostname enters the repo.",
       "acceptance": "Regression tests first; adversarial review of each worker branch before it is merged into the candidate; nothing reported as verified that did not run.",
       "integration": "Draft PR #1133. No merge to main without the owner's explicit go."
+    },
+    {
+      "id": "GP-1227-A1",
+      "coordinator": "Codex-20261227",
+      "worker": "A1",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46",
+      "branch": "fix/recovery-preservation-1227",
+      "scope": "Qualify #1186 and preserve both inputs in staged restore, validate journal inventory and handle storage errors",
+      "paths": [
+        "packages/ux-vault/src/{recovery-bundle,staged-restore}*.ts",
+        "apps/web/src/lib/recoveryCoordinator*.ts"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-A2",
+      "coordinator": "Codex-20261227",
+      "worker": "A2",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "0a7afa8bf067cb3ee59c9bb3082723f8352e51eb",
+      "branch": "fix/journal-diagnostics-1227",
+      "scope": "Fix #1189 version-2 fixture and distinguish damaged dismissal list from readable wallet snapshot",
+      "paths": [
+        "apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts (diagnoseAttemptJournal only)",
+        "apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx (JournalBlocked copy status only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-A3",
+      "coordinator": "Codex-20261227",
+      "worker": "A3",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "c42e152df69b68c35837b3c830363451cd2a9360",
+      "branch": "test/tor-settings-1227",
+      "scope": "Qualify #1184 selected RPC timings with local synthetic Chromium tests",
+      "paths": [
+        "apps/web/e2e/tor-settings.spec.ts"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-B",
+      "coordinator": "Codex-20261227",
+      "worker": "B",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/payment-interruption-proof-1227",
+      "scope": "Reconcile #1166 and #1167 without payment replay",
+      "paths": [
+        "apps/web/src/lib/useWalletPrivacy*.ts* (abort on wallet scope change)",
+        "apps/web/src/components/{PaymentRequestQr*,ProofDownload}.tsx (proof download retry)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-C",
+      "coordinator": "Codex-20261227",
+      "worker": "C",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/settings-pin-limit-1227",
+      "scope": "Prevent silent signer pin truncation and disclose actual capped scan range",
+      "paths": [
+        "apps/web/src/views/{Settings*,Scan}.tsx (pin limit and disclosure only)",
+        "apps/web/src/lib/{settings*,scanPrivacy*,privacyDowngrade*}.ts (pin count and effective block window only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-BUILD",
+      "coordinator": "Codex-20261227",
+      "worker": "BUILD",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:49:54Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/web-test-prerequisites-1227",
+      "scope": "Include web test prerequisites in targeted builds",
+      "paths": [
+        "apps/web/package.json and package-lock.json (web devDependencies only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
     }
   ],
   "observed_external": [
