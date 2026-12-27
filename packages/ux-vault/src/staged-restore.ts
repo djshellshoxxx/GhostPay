@@ -49,6 +49,9 @@ const MAX_LIMIT_CEILINGS: StagedRestoreLimits = Object.freeze({
   maxAttemptJournals: 64,
 });
 
+/** A durable storage guard disagrees with the local snapshot. No mutation is safe. */
+export class RestoreSnapshotConflictError extends Error {}
+
 /** Injected atomic storage boundary supporting compare-and-swap and verified staging cleanup. */
 export interface AtomicRestoreStorage {
   /** Fresh, consistent read of durable snapshot (`undefined` = absent; any string, including `""`, = occupied). */
@@ -734,15 +737,16 @@ export async function stageAndPublishRestore(
   let current: unknown;
   try {
     current = await storage.readSnapshot();
-  } catch {
+  } catch (error) {
+    const conflict = error instanceof RestoreSnapshotConflictError;
     return makeReceipt({
-      status: 'ambiguous-outcome',
-      reason: 'target-read-failed',
+      status: conflict ? 'refused-occupied' : 'ambiguous-outcome',
+      reason: conflict ? 'cas-conflict' : 'target-read-failed',
       bundleDigest: verified.bundleDigest,
       completeness: verified.completeness,
       stagingCleaned: true,
       requiresExplicitDiscard: false,
-      publishedAtTarget: 'unknown',
+      publishedAtTarget: conflict ? 'unchanged' : 'unknown',
     });
   }
   if (current !== undefined && typeof current !== 'string') {

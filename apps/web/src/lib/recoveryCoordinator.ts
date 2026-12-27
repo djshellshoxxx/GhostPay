@@ -8,6 +8,7 @@ import {
   createKeystoreApi,
   createRecoveryBundle,
   RecoveryBundleError,
+  RestoreSnapshotConflictError,
   sha256Hex,
   stageAndPublishRestore,
   verifyRecoveryBundle,
@@ -25,6 +26,7 @@ import {
   type VerifyRecoveryBundleOptions,
 } from '@ghostpay/ux-vault/portable';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { IdbReconciliationVaultStore } from './reconciliationVault';
 
 /**
  * Browser recovery coordinator connecting `@ghostpay/ux-vault`'s portable recovery bundle
@@ -218,8 +220,8 @@ function browserWebLocks(): RecoveryLockManager | undefined {
     const locks = globalThis.navigator?.locks;
     if (locks === undefined || typeof locks.request !== 'function') return undefined;
     return {
-      request<T>(name: string, callback: () => Promise<T>): Promise<T> {
-        return locks.request(name, { mode: 'exclusive' }, callback);
+      async request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+        return await locks.request(name, { mode: 'exclusive' }, callback);
       },
     };
   } catch {
@@ -259,28 +261,77 @@ async function withRecoveryLock<T>(
   }
 }
 
-function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage): AtomicRestoreStorage {
+// Web Locks exclude competing writers, but another renderer can still read a stale localStorage
+// cache. This separate key in the existing vault store holds only digests, never bundle contents.
+const SNAPSHOT_GUARD_KEY = 'ghostpay.recovery.bundle.v1.digest';
+const guardStore = new IdbReconciliationVaultStore();
+const PENDING_GUARD = /^pending:(?:empty|0x[0-9a-f]{64}):(0x[0-9a-f]{64})$/;
+
+function snapshotDigest(snapshot: string | null): string {
+  return snapshot === null ? 'empty' : sha256Hex(utf8ToBytes(snapshot));
+}
+
+function guardMatches(guard: string | null, digest: string): boolean {
+  // A missing row admits legacy copies. An interrupted finalization is safe only on exact new bytes.
+  return guard === null || guard === digest || PENDING_GUARD.exec(guard)?.[1] === digest;
+}
+
+async function readRecoverySnapshot(storage: RecoveryWebStorage, retryPayload?: string): Promise<string | null> {
+  const value = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+  if (!isBrowserStorage(storage)) return value;
+  const guard = await guardStore.read(SNAPSHOT_GUARD_KEY);
+  const digest = snapshotDigest(value);
+  if (guardMatches(guard, digest)) return value;
+  if (retryPayload !== undefined && guard === `pending:${digest}:${snapshotDigest(retryPayload)}`) return value;
+  throw new RestoreSnapshotConflictError();
+}
+
+async function publishSnapshot(storage: RecoveryWebStorage, expected: string | null, next: string): Promise<boolean> {
+  const current = () => storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+  if (current() !== expected) return false;
+  if (!isBrowserStorage(storage)) {
+    storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
+    if (current() !== next) throw new Error('post-write readback mismatch');
+    return true;
+  }
+
+  const check = (value: string | null) => {
+    if (current() !== value) throw new RestoreSnapshotConflictError();
+  };
+  const prior = await guardStore.read(SNAPSHOT_GUARD_KEY);
+  const before = snapshotDigest(expected);
+  const after = snapshotDigest(next);
+  const reservation = `pending:${before}:${after}`;
+  const resume = prior === reservation;
+  if (!resume) {
+    if (!guardMatches(prior, before)) return false;
+    if (!await guardStore.compareAndSwap(SNAPSHOT_GUARD_KEY, prior, reservation, () => check(expected))) return false;
+  }
+
+  // Reserve before mutating Web Storage. A crash admits a retry only with the exact reserved bytes.
+  check(expected);
+  try {
+    storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
+  } catch (error) {
+    if (!resume && current() === expected) {
+      const reverted = await guardStore.compareAndSwap(SNAPSHOT_GUARD_KEY, reservation, before, () => check(expected));
+      if (!reverted) throw new RestoreSnapshotConflictError();
+    }
+    throw error;
+  }
+  check(next);
+  const committed = await guardStore.compareAndSwap(SNAPSHOT_GUARD_KEY, reservation, after, () => check(next));
+  if (!committed) throw new RestoreSnapshotConflictError();
+  return true;
+}
+
+function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage, retryPayload?: string): AtomicRestoreStorage {
   return {
-    readSnapshot(): Promise<string | undefined> {
-      const value = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
-      return Promise.resolve(value === null ? undefined : value);
+    async readSnapshot() {
+      return (await readRecoverySnapshot(storage, retryPayload)) ?? undefined;
     },
-    compareAndSwapEmpty(payload: string): Promise<boolean> {
-      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return Promise.resolve(false);
-      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
-      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== payload) {
-        throw new Error('post-write readback mismatch');
-      }
-      return Promise.resolve(true);
-    },
-    compareAndSwap(expected: string, next: string): Promise<boolean> {
-      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== expected) return Promise.resolve(false);
-      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
-      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== next) {
-        throw new Error('post-write readback mismatch');
-      }
-      return Promise.resolve(true);
-    },
+    compareAndSwapEmpty: (payload) => publishSnapshot(storage, null, payload),
+    compareAndSwap: (expected, next) => publishSnapshot(storage, expected, next),
     readStaging(): Promise<string | undefined> {
       const value = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
       return Promise.resolve(value === null ? undefined : value);
@@ -399,7 +450,7 @@ export async function inspectRecoveryStorageState(
   let snapshot: string | null;
   try {
     stagingMarker = storage.getItem(RECOVERY_STAGING_STORAGE_KEY);
-    snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+    snapshot = await readRecoverySnapshot(storage);
   } catch {
     return Object.freeze({
       state: 'storage-unavailable',
@@ -505,7 +556,7 @@ export async function planHistoricalRescanFromStorage(
   options: HistoricalRescanOptions = {},
 ): Promise<readonly ChainReconstructionPlan[] | undefined> {
   try {
-    const snapshot = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
+    const snapshot = await readRecoverySnapshot(storage);
     if (snapshot === null) return undefined;
     const verified = await verifyRecoveryBundle(
       snapshot,
@@ -559,7 +610,7 @@ export async function restoreFromRecoveryBundle(
   // Hold the restore lock across the full staged-restore critical section (not per-operation),
   // using an unlocked internal adapter so non-reentrant Web Locks cannot deadlock.
   const storage = options.storage;
-  const adapter = createUnlockedStorageAtomicRestoreAdapter(storage);
+  const adapter = createUnlockedStorageAtomicRestoreAdapter(storage, bundleJson);
 
   const allowedChainIds = browserRecoveryChains(options.allowedChainIds);
   const verifyOptions: VerifyRecoveryBundleOptions = {

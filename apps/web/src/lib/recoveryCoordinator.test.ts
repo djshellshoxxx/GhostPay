@@ -15,6 +15,7 @@ import {
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { IdbReconciliationVaultStore } from './reconciliationVault';
 import {
   RECOVERY_SNAPSHOT_STORAGE_KEY,
   RECOVERY_STAGING_STORAGE_KEY,
@@ -586,6 +587,7 @@ describe('web recovery coordinator', () => {
     );
     const { bundleJson } = exportPortableRecoveryBundle({ keystoreText: shared.keystoreText, deployments: [binding] });
     const storage = makeFakeWebStorage();
+    const guardRead = vi.spyOn(IdbReconciliationVaultStore.prototype, 'read').mockResolvedValue(null);
     vi.stubGlobal('localStorage', storage);
     vi.stubGlobal('navigator', {
       get locks() {
@@ -615,6 +617,13 @@ describe('web recovery coordinator', () => {
       await expect(adapter.clearStaging()).rejects.toThrow();
       expect(await coordinator.discardInterruptedStaging()).toEqual({ cleared: false });
       expect((await coordinator.inspectStorage()).state).toBe('interrupted-restore-detected');
+      guardRead.mockRejectedValue(new Error('IndexedDB denied'));
+      expect(await coordinator.inspectStorage()).toEqual({
+        state: 'storage-unavailable',
+        hasPublishedSnapshot: null,
+        hasInterruptedStaging: true,
+        requiresExplicitDiscard: false,
+      });
       expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(bundleJson);
       expect(storage.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBe('interrupted');
 
@@ -623,6 +632,7 @@ describe('web recovery coordinator', () => {
         expect((await restoreFromRecoveryBundle(bundleJson, { storage: memory })).receipt.status).toBe('published');
       }
     } finally {
+      guardRead.mockRestore();
       vi.unstubAllGlobals();
     }
   });
@@ -644,6 +654,92 @@ describe('web recovery coordinator', () => {
     });
     expect(storage.entries.get(RECOVERY_STAGING_STORAGE_KEY)).toBe('unreadable');
     expect(storage.entries.has(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(false);
+  });
+
+  it('uses a digest guard across stale localStorage views and admits only the reserved payload after interruption', async () => {
+    const binding = deploymentBindingFromManifest(
+      makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+      5_000_000,
+    );
+    const input = { keystoreText: shared.keystoreText, deployments: [binding] };
+    const first = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_PRIMARY }).bundleJson;
+    const second = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_MIRROR }).bundleJson;
+    const lockManager = { request: <T>(_name: string, work: () => Promise<T>) => work() };
+    const guards = new Map<string, string>();
+    vi.spyOn(IdbReconciliationVaultStore.prototype, 'read').mockImplementation((key) => Promise.resolve(guards.get(key) ?? null));
+    vi.spyOn(IdbReconciliationVaultStore.prototype, 'compareAndSwap').mockImplementation((key, expected, next, guard) => {
+      guard();
+      if ((guards.get(key) ?? null) !== expected) return Promise.resolve(false);
+      guards.set(key, next);
+      return Promise.resolve(true);
+    });
+    try {
+      const holder = makeFakeWebStorage();
+      vi.stubGlobal('localStorage', holder);
+      expect((await restoreFromRecoveryBundle(first, { storage: holder, lockManager })).receipt.status).toBe('published');
+      expect(guards.size).toBe(1);
+      const committed = [...guards.values()][0]!;
+      expect(committed).toMatch(/^0x[0-9a-f]{64}$/);
+
+      // A refused merge must restore the exact committed digest.
+      const write = holder.setItem.bind(holder);
+      holder.setItem = (key, value) => {
+        if (key === RECOVERY_SNAPSHOT_STORAGE_KEY) throw new DOMException('full', 'QuotaExceededError');
+        write(key, value);
+      };
+      const failedMerge = await restoreFromRecoveryBundle(second, { storage: holder, lockManager, mergeStrategy: () => second });
+      expect(failedMerge.receipt.reason).toBe('storage-quota-exceeded');
+      expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+      expect(holder.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+      expect([...guards.values()]).toEqual([committed]);
+      holder.setItem = write;
+
+      const stale = makeFakeWebStorage();
+      vi.stubGlobal('localStorage', stale);
+      expect((await inspectRecoveryStorageState(stale)).state).toBe('storage-unavailable');
+      const loser = await restoreFromRecoveryBundle(second, { storage: stale, lockManager });
+      expect(loser.receipt.status).toBe('refused-occupied');
+      expect(stale.entries.size).toBe(0);
+      expect(await createStorageAtomicRestoreAdapter(stale, lockManager).compareAndSwapEmpty(second)).toBe(false);
+      expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+
+      // A legacy occupied copy with no digest can be merged, preserving a guard for subsequent merges.
+      guards.clear();
+      stale.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, first);
+      const merge = { storage: stale, lockManager, mergeStrategy: () => second };
+      expect((await restoreFromRecoveryBundle(second, merge)).receipt.status).toBe('published');
+      vi.stubGlobal('localStorage', holder);
+      expect(await planHistoricalRescanFromStorage(holder)).toBeUndefined();
+      expect((await restoreFromRecoveryBundle(first, { ...merge, storage: holder })).receipt.status).toBe('refused-occupied');
+      expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+
+      guards.clear();
+      const interrupted = makeFakeWebStorage();
+      vi.stubGlobal('localStorage', interrupted);
+      const getItem = interrupted.getItem.bind(interrupted);
+      const setItem = interrupted.setItem.bind(interrupted);
+      let powerLoss = false;
+      interrupted.setItem = (key, value) => {
+        if (key !== RECOVERY_SNAPSHOT_STORAGE_KEY) return setItem(key, value);
+        if (powerLoss) interrupted.getItem = () => { throw new Error('offline'); };
+        throw new DOMException('refused', 'QuotaExceededError');
+      };
+      const options = { storage: interrupted, lockManager };
+      expect((await restoreFromRecoveryBundle(second, options)).receipt.reason).toBe('storage-quota-exceeded');
+      powerLoss = true;
+      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('ambiguous-outcome');
+      interrupted.getItem = getItem;
+      interrupted.setItem = setItem;
+      await discardInterruptedStaging(interrupted, lockManager);
+      expect((await restoreFromRecoveryBundle(second, options)).receipt.status).toBe('refused-occupied');
+      expect(interrupted.entries.size).toBe(0);
+      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('published');
+      expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+      expect([...guards.values()]).toEqual([committed]);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
