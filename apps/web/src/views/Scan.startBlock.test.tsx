@@ -92,9 +92,12 @@ describe('Scan start block while the manifest loads', () => {
     expect(field().value).toBe('123');
     expect(createRpc).not.toHaveBeenCalled();
     await user.click(start());
-    await screen.findByText(/Finished\./);
+    await waitFor(() => { expect(runner).toHaveBeenCalledOnce(); });
     expect(createRpc.mock.calls[0]?.[1]).toBe('https://next.test/');
     expect(runner.mock.calls[0]?.[0].cursor).toEqual({ nextBlock: 123n });
+    await act(async () => { await runner.mock.results[0]?.value; });
+    await screen.findByText(/Finished\./);
+    expect(runner).toHaveBeenCalledOnce();
   });
 
   it.each(['same', 'different'])('starts a new session at zero with %s seller keys', async (which) => {
