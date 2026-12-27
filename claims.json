@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:56:15Z",
+  "updated_at": "2026-12-27T13:06:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1415,6 +1415,42 @@
       "shared_interfaces": "No adapter, transport or user interface changes. Parent #1220 belongs to Antigravity W14.",
       "acceptance": "Reject all use of these choices. Preserve valid HTTPS and existing WebSocket behavior. Verify saved cross-check, no silent session override, settings exchange and selection after repair.",
       "integration": "#1224 at 357b260a227ba446b7e242521201fc2318bd12b4 on #1220. Awaiting review and qualification by the existing coordinator. No integration lease."
+    },
+    {
+      "id": "GP-1227-N8",
+      "coordinator": "Codex-20261227",
+      "worker": "A2 verifier",
+      "status": "active",
+      "claimed_at": "2026-12-27T13:06:01Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "test/require-checkout-inclusion-1227",
+      "scope": "Exercise a real synthetic included checkout before the N8 reorg and require an actual same-attempt check. Keep #665 policy, adopted ambiguities, controls, production and archived raw records unchanged.",
+      "paths": [
+        "verification/independent-beta/harness/run.mjs (N8 model selection and check prerequisites only)",
+        "verification/independent-beta/harness/scenarios.mjs (N8 only)",
+        "verification/independent-beta/harness/{inclusion,inclusion.test}.mjs (new, targeted preconditions)"
+      ],
+      "shared_interfaces": "Current trimmed verifier only. #906 output policy and #1138 seller paths, oracle, model and historic records remain separate. Additive ACTIVE_WORK.",
+      "acceptance": "Reject the original logged missing-event run. Exercise inclusion, reorg, drop, check and reload on the current test app. Preserve positive-control detection and report actual A1 status.",
+      "integration": "Independent review on main. Existing coordinator retains the queue. No lease or release."
+    },
+    {
+      "id": "GP-1227-NOWALLET",
+      "coordinator": "Codex-20261227",
+      "worker": "C guidance",
+      "status": "active",
+      "claimed_at": "2026-12-27T13:06:01Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/wallet-lookup-guidance-1227",
+      "scope": "Reconcile W4 and #1155 guidance for a missing browser wallet. The warning serves both checkout and a journal lookup. No install or plain reload advice.",
+      "paths": [
+        "apps/web/locales/{ar,en,es,ja}.json (existing pay.noWallet value only)",
+        "apps/web/src/views/Pay.test.tsx (existing no-wallet test only)",
+        "apps/web/src/components/WalletAttempts.lookup.test.tsx (new)"
+      ],
+      "shared_interfaces": "Catalog-only wording. SWB-TOR-WEB owns notices and handoff. W3-PAY-REREAD holds pasted input, GP-1227-A2 holds diagnostics. Reconcile the existing single key with #1155. Additive ACTIVE_WORK.",
+      "acceptance": "Use a trusted wallet, preserve original private link guidance only for invoice payments and allow existing history lookup to retry. Test both contexts and all four catalogs. No runtime logic changed.",
+      "integration": "Independent review on main. Existing coordinator retains the queue. No lease or release."
     }
   ],
   "observed_external": [
