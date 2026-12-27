@@ -182,6 +182,11 @@ Acceptance: `checkText` rejects `U+2800` (BRAILLE PATTERN BLANK) and `U+3000` (I
 Worker: W6 (Antigravity). Branch: `fix/tx-review-unknown-reason-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `packages/tx-review/src/types.ts`, `packages/tx-review/src/review.ts`, `packages/tx-review/src/hardening.regressions.test.ts`, this claim.
 Acceptance: `review()` and `assertReviewed()` accept only exhaustive `DecodeFailureCode` own keys for `kind: 'unknown'` (via `Object.hasOwn` against a module-private `Record<DecodeFailureCode, true>`), throwing `TxReviewError('INVALID_INPUT', 'reason')` without echoing caller text for any non-member, non-string, whitespace, or prototype key while preserving `ReviewRefusedError` for all 12 valid `DecodeFailureCode` values and reading `reason` once. Zero overlap with open PRs touching `packages/tx-review`.
+## W10: invoice-schema surrogate validation and ADR-0002 verify key separation (2026-12-27)
+
+Worker: W10 (`GP-1227-AG-INVOICE-SCHEMA`). Branch: `fix/invoice-schema-surrogate-keysep-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/invoice-schema/src/{json,merchantProfile,sign}.ts`, `packages/invoice-schema/src/{json,merchantProfile,sign,envelope}.test.ts` (excluding `receipts.ts` and `receipts.test.ts`, owned by PR #1096), this claim.
+Acceptance: (1) `parseStrictJson` rejects raw and `\uXXXX`-escaped lone UTF-16 surrogates with `JsonParseError` while keeping valid surrogate pairs accepted; `envelope.test.ts` updated accordingly; (2) `merchantProfile.ts` rejects lone UTF-16 surrogates in `name` while allowing valid surrogate pairs; (3) `verifyInvoiceSignature` rejects invoices where `signer` reuses `spendPub` or `viewPub` (ADR-0002) via shared `usesReceivingKey` helper with `signInvoice` (preserving `SigningError` in `signInvoice` required by `c05.validation.test.ts` and `packages/cli/src/cli.test.ts`).
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 

@@ -62,6 +62,12 @@ export function signerPublicKeyHex(signingKey: Uint8Array): string {
   }
 }
 
+function usesReceivingKey(invoice: Invoice): boolean {
+  const keys = invoice.metaAddress.slice('st:eth:0x'.length).toLowerCase();
+  const signer = invoice.signer.toLowerCase();
+  return keys.slice(0, 66) === signer || keys.slice(66) === signer;
+}
+
 /**
  * Signs an invoice with the invoice-signing key (ECDSA secp256k1, low-s, 64-byte compact).
  *
@@ -77,8 +83,7 @@ export function signerPublicKeyHex(signingKey: Uint8Array): string {
  */
 export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInvoice {
   const clean = validateInvoice(invoice);
-  const keys = clean.metaAddress.slice('st:eth:0x'.length);
-  if (keys.startsWith(clean.signer) || keys.endsWith(clean.signer)) throw new SigningError();
+  if (usesReceivingKey(clean)) throw new SigningError();
   if (signerPublicKeyHex(signingKey) !== clean.signer) throw new SigningError();
   // The key was validated by signerPublicKeyHex above, so noble cannot reject it here.
   const signature = bytesToHex(
@@ -90,12 +95,13 @@ export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInv
 /**
  * Verifies the invoice signature against the embedded `signer` key.
  *
- * @remarks Digest as in {@link invoiceDigest}; high-s (malleable) and malformed
- * signatures are rejected. A `true` result means only that the holder of the
- * embedded signer key signed these exact bytes. It does not identify the seller.
+ * @remarks Digest as in {@link invoiceDigest}; high-s (malleable), malformed
+ * signatures, and invoices whose `signer` reuses a receiving key (ADR-0002) are
+ * rejected. A `true` result means only that the holder of the embedded signer
+ * key signed these exact bytes. It does not identify the seller.
  *
  * @param signed Invoice and signature.
- * @returns `true` only for a valid, low-s signature.
+ * @returns `true` only for a valid, low-s signature from a key distinct from `metaAddress`.
  * @throws {SchemaError} If the invoice itself is invalid.
  * @security Never present `true` as "verified seller"; compare `signer` with a pinned key.
  * @testVector invoice-v1-sample
@@ -103,6 +109,7 @@ export function signInvoice(invoice: Invoice, signingKey: Uint8Array): SignedInv
 export function verifyInvoiceSignature(signed: SignedInvoice): boolean {
   if (typeof signed !== 'object' || signed === null) throw new SchemaError('$');
   const clean = validateInvoice(signed.invoice);
+  if (usesReceivingKey(clean)) return false;
   const signature: unknown = signed.signature;
   if (typeof signature !== 'string' || !SIG_RE.test(signature)) return false;
   try {
