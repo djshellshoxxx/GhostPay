@@ -834,6 +834,10 @@ describe('atomic staged restore engine', () => {
     const { document, json } = fx.singleChainBundle;
     for (const current of [
       JSON.stringify({ ...document, format: undefined }),
+      JSON.stringify({ ...document, format: undefined, deployments: undefined }),
+      JSON.stringify({ artifacts: document.artifacts }),
+      JSON.stringify({ sellerIdentity: document.sellerIdentity }),
+      JSON.stringify({ deployments: document.deployments }),
       JSON.stringify({ ...document, format: 'damaged' }),
       JSON.stringify({ ...document, sellerIdentity: {} }),
       JSON.stringify({ ...document, artifacts: null }),
@@ -850,6 +854,18 @@ describe('atomic staged restore engine', () => {
       expect(storage.writeStagingCalls).toBe(0);
       expect(storage.casMergeCalls).toBe(0);
     }
+  });
+
+  it('keeps explicit, validated merges available for legacy JSON without recovery fields', async () => {
+    const { json } = fx.singleChainBundle;
+    const storage = createMemoryRestoreStorage(JSON.stringify({ version: 0, payload: 'legacy' }));
+    const result = await stageAndPublishRestore(json, {
+      storage,
+      validateRestored: () => true,
+      mergeStrategy: () => json,
+    });
+    expect(result).toMatchObject({ status: 'published', mergedWithExisting: true });
+    expect(storage.snapshot).toBe(json);
   });
 
   it('rejects getter-TOCTOU options, invalid limits, invalid storage contract, missing validator, and record/byte limits before storage access', async () => {
