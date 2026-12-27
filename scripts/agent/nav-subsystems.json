@@ -1,0 +1,545 @@
+{
+  "schemaVersion": 1,
+  "lifecycleDefinitions": {
+    "lean-beta-core": "Active static GitHub Pages browser beta core (bundled or directly imported by apps/web lean profile).",
+    "core-supporting": "Active core supporting libraries, contracts, SDK, CLI, or verification surfaces outside the minimal lean browser bundle.",
+    "full-profile-experimental": "Experimental, non-EVM, relayer, or full-profile-only workspaces excluded from the lean Pages beta build.",
+    "dormant-optional": "Preserved pure-logic or optional workspaces not mounted in the lean browser beta.",
+    "stopped-archived": "Excluded under 2026-11-25 owner stop-work directive (STOP_WORK_20261125.md); keep dormant/disabled and preserve source.",
+    "paused-deferred-crypto": "Paused (Privacy Pools v2 pending official SDK) or deferred (RAILGUN) under 2026-12-15 owner scope; keep dormant.",
+    "frozen-crypto": "Custom P14 shielded pool frozen under 2026-12-15 owner scope; preserve code/tests/evidence only.",
+    "canceled-crypto": "P13 FHE canceled under 2026-12-15 owner scope; never reactivate or implement."
+  },
+  "workspaceLifecycle": {
+    "apps/web": "lean-beta-core",
+    "apps/relayer": "full-profile-experimental",
+    "packages/address-safety": "lean-beta-core",
+    "packages/amount-blur": "dormant-optional",
+    "packages/btc-family": "full-profile-experimental",
+    "packages/btc-payjoin": "full-profile-experimental",
+    "packages/btc-silent-payments": "full-profile-experimental",
+    "packages/chain-adapters": "lean-beta-core",
+    "packages/chain-evm-extra": "full-profile-experimental",
+    "packages/chain-solana": "full-profile-experimental",
+    "packages/chain-tron": "full-profile-experimental",
+    "packages/cli": "core-supporting",
+    "packages/confidential-amounts": "canceled-crypto",
+    "packages/confidential-contracts": "canceled-crypto",
+    "packages/contracts": "core-supporting",
+    "packages/core-crypto": "lean-beta-core",
+    "packages/donation": "dormant-optional",
+    "packages/external-pools": "paused-deferred-crypto",
+    "packages/external-pools-privacypools": "paused-deferred-crypto",
+    "packages/external-pools-railgun": "paused-deferred-crypto",
+    "packages/hops": "dormant-optional",
+    "packages/hygiene": "dormant-optional",
+    "packages/i18n": "core-supporting",
+    "packages/invoice-schema": "lean-beta-core",
+    "packages/light-indexer": "full-profile-experimental",
+    "packages/merchant-billing": "dormant-optional",
+    "packages/merchant-hooks": "stopped-archived",
+    "packages/merchant-ledger": "dormant-optional",
+    "packages/merchant-multisig": "dormant-optional",
+    "packages/metadata-hardening": "dormant-optional",
+    "packages/metadata-timing-policy": "dormant-optional",
+    "packages/net-harness": "dormant-optional",
+    "packages/net-transport": "lean-beta-core",
+    "packages/ops-monitor": "dormant-optional",
+    "packages/payer-hiding-contracts": "full-profile-experimental",
+    "packages/payer-sponsor": "full-profile-experimental",
+    "packages/payment-uri": "lean-beta-core",
+    "packages/pir-two-server": "full-profile-experimental",
+    "packages/plugin-api": "dormant-optional",
+    "packages/policy-scheme": "full-profile-experimental",
+    "packages/pool-circuits": "frozen-crypto",
+    "packages/pool-contracts": "frozen-crypto",
+    "packages/pool-prover": "frozen-crypto",
+    "packages/pool-relayer": "frozen-crypto",
+    "packages/pool-sdk": "frozen-crypto",
+    "packages/privacy-pipeline": "dormant-optional",
+    "packages/privacy-profiles": "dormant-optional",
+    "packages/qr-exchange": "lean-beta-core",
+    "packages/relayer-guard": "full-profile-experimental",
+    "packages/sandbox": "dormant-optional",
+    "packages/scan-source": "lean-beta-core",
+    "packages/sdk": "core-supporting",
+    "packages/secret-box": "lean-beta-core",
+    "packages/selective-disclosure": "dormant-optional",
+    "packages/solana-stealth": "full-profile-experimental",
+    "packages/tron-adapter": "full-profile-experimental",
+    "packages/tx-review": "lean-beta-core",
+    "packages/ux-connect": "dormant-optional",
+    "packages/ux-core": "dormant-optional",
+    "packages/ux-export": "dormant-optional",
+    "packages/ux-fees": "dormant-optional",
+    "packages/ux-fiat": "stopped-archived",
+    "packages/ux-flow": "dormant-optional",
+    "packages/ux-guide": "dormant-optional",
+    "packages/ux-i18n": "dormant-optional",
+    "packages/ux-intake": "dormant-optional",
+    "packages/ux-links": "dormant-optional",
+    "packages/ux-notify": "dormant-optional",
+    "packages/ux-presets": "dormant-optional",
+    "packages/ux-privacy": "dormant-optional",
+    "packages/ux-receipts": "core-supporting",
+    "packages/ux-sandbox": "dormant-optional",
+    "packages/ux-schedule": "dormant-optional",
+    "packages/ux-vault": "lean-beta-core"
+  },
+  "subsystems": [
+    {
+      "id": "payment",
+      "title": "Payment & checkout execution",
+      "aliases": ["payments", "pay", "checkout", "router", "tx-review", "attempt-journal"],
+      "status": "active-lean-beta",
+      "summary": "Payer invoice review, pre-sign calldata verification, wallet handoff, router payment execution, and durable wallet-attempt tracking.",
+      "scopedGuide": "apps/web/AGENTS.md",
+      "workspaces": ["apps/web", "packages/chain-adapters", "packages/tx-review", "packages/core-crypto", "packages/address-safety"],
+      "entryPoints": [
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/lib/pay.ts",
+        "apps/web/src/lib/payExec.ts",
+        "apps/web/src/lib/txGuard.ts",
+        "apps/web/src/lib/attemptStatus.ts",
+        "apps/web/src/lib/duplicateAttemptJournal.ts",
+        "apps/web/src/lib/transactionOutcome.ts",
+        "apps/web/src/lib/wallet.ts",
+        "packages/chain-adapters/src/router.ts",
+        "packages/chain-adapters/src/payments.ts",
+        "packages/tx-review/src/decode.ts",
+        "packages/tx-review/src/review.ts"
+      ],
+      "tests": [
+        "apps/web/src/views/Pay.test.tsx",
+        "apps/web/src/views/Pay.privacy.test.tsx",
+        "apps/web/src/lib/payExec.acceptance.test.ts",
+        "apps/web/src/lib/txGuard.test.ts",
+        "apps/web/src/lib/attemptStatus.test.ts",
+        "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts",
+        "apps/web/src/lib/transactionOutcome.test.ts",
+        "packages/chain-adapters/src/router.test.ts",
+        "packages/chain-adapters/src/payments.test.ts",
+        "packages/tx-review/src/hardening.regressions.test.ts"
+      ],
+      "docs": [
+        "docs/APP_AND_RELAYER_SPEC.md",
+        "docs/beta/CORE_BETA_COMPLETION_TRACKER.md",
+        "docs/specs/04-permit-griefing-fallback.md",
+        "docs/specs/13-gas-buffer-v2.md"
+      ],
+      "quickChecks": [
+        "npx --prefix apps/web vitest run src/lib/payExec.acceptance.test.ts src/lib/txGuard.test.ts --coverage=false",
+        "node scripts/check-tx-review-guard.mjs",
+        "node scripts/agent/affected.mjs --run --checks typecheck,lint,test"
+      ]
+    },
+    {
+      "id": "invoices",
+      "title": "Invoice creation, links, QR & SDK",
+      "aliases": ["invoice", "create", "links", "qr", "payment-uri", "sdk"],
+      "status": "active-lean-beta",
+      "summary": "Canonical v1 invoice schema, fragment links, passphrase envelopes, multipart QR exchange, payment URIs, and typed SDK verification.",
+      "scopedGuide": "apps/web/AGENTS.md",
+      "workspaces": ["apps/web", "packages/invoice-schema", "packages/payment-uri", "packages/qr-exchange", "packages/sdk"],
+      "entryPoints": [
+        "apps/web/src/views/CreateInvoice.tsx",
+        "apps/web/src/lib/invoiceCreate.ts",
+        "packages/invoice-schema/src/schema.ts",
+        "packages/invoice-schema/src/envelope.ts",
+        "packages/invoice-schema/src/sign.ts",
+        "packages/payment-uri/src/parse.ts",
+        "packages/qr-exchange/src/readers.ts",
+        "packages/sdk/src/client.ts"
+      ],
+      "tests": [
+        "apps/web/src/views/CreateInvoice.test.tsx",
+        "apps/web/src/lib/invoiceCreate.test.ts",
+        "packages/invoice-schema/src/schema.test.ts",
+        "packages/qr-exchange/src/assembler.test.ts",
+        "packages/sdk/src/client.test.ts"
+      ],
+      "docs": [
+        "packages/invoice-schema/README.md",
+        "packages/sdk/README.md",
+        "docs/adr/ADR-LOG.md"
+      ],
+      "quickChecks": [
+        "npx --prefix packages/invoice-schema vitest run src/schema.test.ts --coverage=false",
+        "npx --prefix apps/web vitest run src/lib/invoiceCreate.test.ts --coverage=false"
+      ]
+    },
+    {
+      "id": "recovery",
+      "title": "Recovery, encrypted backups & vault storage",
+      "aliases": ["backup", "backups", "restore", "vault", "keystore", "storage", "offline-recovery", "stealth-export"],
+      "status": "active-lean-beta",
+      "summary": "Seller key vault (IndexedDB), Spec 18 encrypted keystore/stealth-keypair exports, Spec 19 backup inventory, reconciliation backups, and standalone offline recovery readers.",
+      "scopedGuide": "packages/ux-vault/AGENTS.md",
+      "workspaces": ["apps/web", "packages/ux-vault", "packages/secret-box", "packages/core-crypto", "packages/cli"],
+      "entryPoints": [
+        "apps/web/src/views/SellerKeys.tsx",
+        "apps/web/src/lib/keyVault.ts",
+        "apps/web/src/lib/keystore.ts",
+        "apps/web/src/lib/idbStore.ts",
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/lib/recoveryFile.ts",
+        "apps/web/src/lib/stealthExport.ts",
+        "apps/web/src/lib/paymentKeyExport.ts",
+        "apps/web/src/lib/storageHealth.ts",
+        "apps/web/src/components/StealthExportRecovery.tsx",
+        "apps/web/src/components/WalletAttemptsBackup.tsx",
+        "packages/ux-vault/src/keystore-portable.ts",
+        "packages/ux-vault/src/backup-inventory.ts",
+        "packages/ux-vault/src/reconciliation-portable.ts",
+        "packages/secret-box/src/secretBox.ts",
+        "packages/cli/src/backup-data.ts",
+        "tools/offline-recovery/README.md",
+        "tools/payment-journal-reader/README.md"
+      ],
+      "tests": [
+        "apps/web/src/views/SellerKeys.recovery.test.tsx",
+        "apps/web/src/components/StealthExportRecovery.test.tsx",
+        "apps/web/src/lib/keyVault.idb.test.ts",
+        "apps/web/src/lib/backupInventory.test.ts",
+        "apps/web/src/lib/attemptJournal.vectors.test.ts",
+        "apps/web/src/lib/idbStore.test.ts",
+        "apps/web/src/lib/storageHealth.test.ts",
+        "packages/ux-vault/src/keystore-portable.vectors.test.ts",
+        "packages/ux-vault/src/backup-inventory.vectors.test.ts",
+        "packages/ux-vault/src/reconciliation-vectors.test.ts",
+        "packages/secret-box/src/secretBox.test.ts",
+        "packages/cli/src/backup-data.test.ts",
+        "tools/offline-recovery/test.mjs",
+        "tools/payment-journal-reader/test.mjs"
+      ],
+      "docs": [
+        "docs/specs/18-seller-keystore-v1-format.md",
+        "docs/specs/18-stealth-keypair-export.md",
+        "docs/specs/18-stealth-keypair-export-formats.md",
+        "docs/specs/19-backup-inventory-v1-format.md",
+        "test-vectors/README.md"
+      ],
+      "quickChecks": [
+        "npx --prefix apps/web vitest run src/lib/keyVault.idb.test.ts src/lib/backupInventory.test.ts --coverage=false",
+        "npx --prefix packages/ux-vault vitest run src/keystore-portable.vectors.test.ts src/backup-inventory.vectors.test.ts --coverage=false",
+        "node tools/offline-recovery/test.mjs && node tools/payment-journal-reader/test.mjs"
+      ]
+    },
+    {
+      "id": "scanning",
+      "title": "Scanning, receipts & reconciliation",
+      "aliases": ["scan", "scanner", "reconciliation", "receipts", "receipt"],
+      "status": "active-lean-beta",
+      "summary": "ERC-5564 announcement scanning, worker isolation, spam filtering, private scan storage, receipt verification, and encrypted local reconciliation.",
+      "scopedGuide": "apps/web/AGENTS.md",
+      "workspaces": ["apps/web", "packages/scan-source", "packages/core-crypto", "packages/ux-receipts", "packages/ux-vault"],
+      "entryPoints": [
+        "apps/web/src/views/Scan.tsx",
+        "apps/web/src/lib/scanClient.ts",
+        "apps/web/src/lib/scannerCore.ts",
+        "apps/web/src/lib/privateScanStore.ts",
+        "apps/web/src/lib/reconciliationLedger.ts",
+        "apps/web/src/lib/reconciliationVault.ts",
+        "apps/web/src/components/ReconciliationLedger.tsx",
+        "apps/web/src/components/ReceiptPanel.tsx",
+        "packages/scan-source/src/indexer.ts",
+        "packages/ux-receipts/src/verify.ts"
+      ],
+      "tests": [
+        "apps/web/src/views/Scan.test.tsx",
+        "apps/web/src/lib/scannerCore.test.ts",
+        "apps/web/src/lib/privateScanStore.test.ts",
+        "packages/scan-source/src/indexer.test.ts",
+        "packages/ux-receipts/src/verify.rcpt-i1.test.ts"
+      ],
+      "docs": [
+        "docs/specs/02-scanner-robustness-and-payment-verification.md",
+        "docs/specs/05-announcer-spam-anonymity-set.md",
+        "docs/specs/indexer-logs-api-v1.md"
+      ],
+      "quickChecks": [
+        "npx --prefix apps/web vitest run src/lib/scannerCore.test.ts src/views/Scan.test.tsx --coverage=false",
+        "npx --prefix packages/ux-receipts vitest run src/verify.rcpt-i1.test.ts --coverage=false"
+      ]
+    },
+    {
+      "id": "sweep",
+      "title": "Sweeping & optional gas-sponsorship relayer",
+      "aliases": ["sweeps", "relayer", "withdraw"],
+      "status": "active-lean-beta",
+      "summary": "Direct and relayed sweeping from one-time stealth addresses, durable sweep attempt journal, salvage recovery, and optional non-Pages relayer service.",
+      "scopedGuide": "apps/web/AGENTS.md",
+      "workspaces": ["apps/web", "packages/chain-adapters", "apps/relayer", "packages/relayer-guard"],
+      "entryPoints": [
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/lib/sweep.ts",
+        "apps/web/src/lib/sweepAttemptJournal.ts",
+        "apps/web/src/lib/sweepAttemptStore.ts",
+        "apps/web/src/lib/sweepJournalSalvage.ts",
+        "apps/web/src/lib/relayerClient.ts",
+        "packages/chain-adapters/src/sweep.ts",
+        "apps/relayer/src/index.ts",
+        "apps/relayer/src/main.ts"
+      ],
+      "tests": [
+        "apps/web/src/views/Sweep.test.tsx",
+        "apps/web/src/lib/sweep.test.ts",
+        "apps/web/src/lib/sweepAttemptJournal.test.ts",
+        "apps/web/src/lib/sweepJournalSalvage.test.ts",
+        "packages/chain-adapters/src/sweep.test.ts",
+        "apps/relayer/src/api.test.ts"
+      ],
+      "docs": [
+        "docs/user/sweep-and-gas-privacy.md",
+        "apps/relayer/PRIVACY.md",
+        "docs/operators/relayer-runbook.md"
+      ],
+      "quickChecks": [
+        "npx --prefix apps/web vitest run src/lib/sweep.test.ts src/lib/sweepAttemptJournal.test.ts --coverage=false",
+        "npx --prefix packages/chain-adapters vitest run src/sweep.test.ts --coverage=false"
+      ]
+    },
+    {
+      "id": "rpc",
+      "title": "RPC handling, network privacy, Tor & manifests",
+      "aliases": ["network", "tor", "manifest", "manifests", "settings", "transport", "logs", "quote", "chain-adapters"],
+      "status": "active-lean-beta",
+      "summary": "Fail-closed JSON-RPC client, eth_getLogs chunking/fallback, signed deployment manifests, RPC provider disclosure, Tor compatibility, and settings exchange.",
+      "scopedGuide": "packages/chain-adapters/AGENTS.md",
+      "workspaces": ["packages/chain-adapters", "packages/net-transport", "apps/web"],
+      "entryPoints": [
+        "packages/chain-adapters/src/rpc.ts",
+        "packages/chain-adapters/src/logs.ts",
+        "packages/chain-adapters/src/deployments.ts",
+        "packages/chain-adapters/src/deploymentsVerify.ts",
+        "packages/chain-adapters/src/quote.ts",
+        "packages/net-transport/src/profiles.ts",
+        "apps/web/src/views/Settings.tsx",
+        "apps/web/src/lib/services.ts",
+        "apps/web/src/lib/manifest.ts",
+        "apps/web/src/lib/scanPrivacy.ts",
+        "apps/web/src/lib/settingsExchange.ts",
+        "apps/web/src/lib/walletDisclosure.ts",
+        "apps/web/src/components/NeedsRpcNotice.tsx"
+      ],
+      "tests": [
+        "packages/chain-adapters/src/rpc.test.ts",
+        "packages/chain-adapters/src/logs.test.ts",
+        "packages/chain-adapters/src/deploymentsVerify.test.ts",
+        "packages/chain-adapters/src/quote.test.ts",
+        "packages/net-transport/src/core.test.ts",
+        "apps/web/src/views/Settings.test.tsx",
+        "apps/web/src/lib/manifest.test.ts",
+        "apps/web/src/lib/scanPrivacy.torqa.test.ts",
+        "apps/web/src/lib/settingsExchange.test.ts",
+        "apps/web/src/components/NeedsRpcNotice.test.tsx"
+      ],
+      "docs": [
+        "docs/pages/tor-rpc-compatibility.md",
+        "docs/specs/01-manifest-readback.md",
+        "docs/specs/09-chain-token-deployment-matrix-and-pins.md",
+        "docs/privacy/browser-network-isolation.md"
+      ],
+      "quickChecks": [
+        "npx --prefix packages/chain-adapters vitest run src/rpc.test.ts src/logs.test.ts --coverage=false",
+        "npx --prefix apps/web vitest run src/components/NeedsRpcNotice.test.tsx src/lib/manifest.test.ts --coverage=false",
+        "npm run build -w packages/chain-adapters && node scripts/agent/affected.mjs --run --checks typecheck,lint,test"
+      ]
+    },
+    {
+      "id": "ui",
+      "title": "Web UI shell, accessibility, masking & i18n",
+      "aliases": ["web", "shell", "a11y", "i18n", "locales", "masking", "components"],
+      "status": "active-lean-beta",
+      "summary": "Lean vs full React 19 shell, session/masking boundaries, bidi/display sanitization, accessible shared controls, and 4-catalog localization.",
+      "scopedGuide": "apps/web/AGENTS.md",
+      "workspaces": ["apps/web", "packages/address-safety", "packages/i18n"],
+      "entryPoints": [
+        "apps/web/src/AppLean.tsx",
+        "apps/web/src/AppShell.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/state.tsx",
+        "apps/web/src/components/Common.tsx",
+        "apps/web/src/components/SensitiveContent.tsx",
+        "apps/web/src/components/PrivacyControls.tsx",
+        "apps/web/src/components/NeedsRpcNotice.tsx",
+        "apps/web/src/i18n/securityKeys.ts",
+        "packages/address-safety/src/address.ts"
+      ],
+      "tests": [
+        "apps/web/src/AppLean.test.tsx",
+        "apps/web/src/i18n/securityKeys.test.ts",
+        "apps/web/src/i18n/claimsWording.test.ts",
+        "apps/web/src/stoppedProductRoutes.test.tsx",
+        "apps/web/src/components/NeedsRpcNotice.test.tsx",
+        "packages/address-safety/src/address.test.ts"
+      ],
+      "docs": [
+        "apps/web/README.md",
+        "docs/pages/README.md",
+        "docs/user/privacy-limits.md"
+      ],
+      "quickChecks": [
+        "npx --prefix apps/web vitest run src/AppLean.test.tsx --coverage=false",
+        "node scripts/i18n/check.mjs",
+        "npm run typecheck -w apps/web && npm run lint -w apps/web"
+      ]
+    },
+    {
+      "id": "crypto",
+      "title": "Core stealth cryptography & secret handling",
+      "aliases": ["core-crypto", "stealth", "secret-box", "keys"],
+      "status": "active-lean-beta",
+      "summary": "ERC-5564 scheme-1 secp256k1 stealth derivation (ADR-0001) and closure-held SecretBox zeroization primitives.",
+      "scopedGuide": null,
+      "workspaces": ["packages/core-crypto", "packages/secret-box"],
+      "entryPoints": [
+        "packages/core-crypto/src/index.ts",
+        "packages/core-crypto/src/stealth.ts",
+        "packages/secret-box/src/index.ts",
+        "packages/secret-box/src/secretBox.ts"
+      ],
+      "tests": [
+        "packages/core-crypto/src/vectors.test.ts",
+        "packages/core-crypto/src/differential.test.ts",
+        "packages/core-crypto/src/audit-regressions.test.ts",
+        "packages/secret-box/src/secretBox.test.ts"
+      ],
+      "docs": [
+        "packages/core-crypto/README.md",
+        "packages/secret-box/README.md",
+        "docs/adr/ADR-LOG.md",
+        "SECURITY.md"
+      ],
+      "quickChecks": [
+        "npm test -w packages/core-crypto",
+        "npm test -w packages/secret-box"
+      ]
+    },
+    {
+      "id": "contracts",
+      "title": "Immutable Solidity contracts (Foundry, non-Pages)",
+      "aliases": ["solidity", "foundry", "forge", "router-contract"],
+      "status": "non-pages-contracts",
+      "summary": "Immutable, ownerless EVM contracts: GhostPayRouter (25 bps fee), GhostPaySweepRelayer, and experimental PolicyAccount.",
+      "scopedGuide": null,
+      "workspaces": ["packages/contracts"],
+      "entryPoints": [
+        "packages/contracts/src/GhostPayRouter.sol",
+        "packages/contracts/src/GhostPaySweepRelayer.sol",
+        "packages/contracts/src/PolicyAccount.sol"
+      ],
+      "tests": [
+        "packages/contracts/test/GhostPayRouter.t.sol",
+        "packages/contracts/test/GhostPaySweepRelayer.t.sol"
+      ],
+      "docs": [
+        "docs/CONTRACTS_SPEC.md",
+        "packages/contracts/README.md",
+        "packages/contracts/DEVIATIONS.md"
+      ],
+      "quickChecks": [
+        "forge test --root packages/contracts",
+        "forge fmt --check --root packages/contracts"
+      ]
+    },
+    {
+      "id": "release-gates",
+      "title": "Pages build, privacy retention & exclusion gates",
+      "aliases": ["pages", "release", "privacy", "exclusions", "security", "ci"],
+      "status": "active-lean-beta",
+      "summary": "Static GitHub Pages lean build, bundle scanner, core-privacy-retention gate, stopped/paused/canceled exclusion checks, secret scan, and workflow pin checks.",
+      "scopedGuide": null,
+      "workspaces": ["apps/web"],
+      "entryPoints": [
+        "scripts/pages/build-pages.sh",
+        "scripts/pages/verify-pages-site.mjs",
+        "scripts/release/verify-core-privacy-retention.mjs",
+        "scripts/release/verify-release-exclusions.mjs",
+        "scripts/release/verify-paused-exclusions.mjs",
+        "apps/web/scripts/stoppedProducts.mjs",
+        "apps/web/scripts/scan-bundle.mjs",
+        "scripts/scan-secrets.sh",
+        "scripts/check-actions-pinned.sh",
+        "scripts/check-tx-review-guard.mjs"
+      ],
+      "tests": [
+        "scripts/pages/verify-pages-site.test.mjs",
+        "scripts/tests/core-privacy-retention.test.mjs",
+        "scripts/tests/release-exclusions.test.mjs",
+        "scripts/tests/release-paused-exclusions.test.mjs",
+        "apps/web/src/privacyInvariants.test.ts",
+        "apps/web/src/scanBundle.test.ts",
+        "apps/web/src/shieldedExclusion.test.ts"
+      ],
+      "docs": [
+        "docs/privacy/CORE_PRIVACY_RETENTION.md",
+        "docs/privacy/stopped-product-dormancy.md",
+        "docs/pages/RELEASE_MATRIX.md",
+        "docs/ai/STOP_WORK_20261125.md",
+        "docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md"
+      ],
+      "quickChecks": [
+        "node scripts/release/verify-core-privacy-retention.mjs",
+        "bash scripts/scan-secrets.sh && bash scripts/check-actions-pinned.sh && node scripts/check-tx-review-guard.mjs",
+        "node --test scripts/tests/core-privacy-retention.test.mjs scripts/tests/release-exclusions.test.mjs scripts/tests/release-paused-exclusions.test.mjs"
+      ]
+    },
+    {
+      "id": "agent-tooling",
+      "title": "Agent navigation, affected checks & search tooling",
+      "aliases": ["agent", "nav", "navigation", "tooling", "affected", "search"],
+      "status": "core-supporting",
+      "summary": "Workspace dependency graph, affected-check selector, deterministic navigation index, and scoped search helper.",
+      "scopedGuide": null,
+      "workspaces": [],
+      "entryPoints": [
+        "scripts/agent/nav-index.mjs",
+        "scripts/agent/nav-subsystems.json",
+        "scripts/agent/search.mjs",
+        "scripts/agent/affected.mjs",
+        "scripts/agent/package-map.mjs",
+        "scripts/agent/workspaces.mjs"
+      ],
+      "tests": [
+        "scripts/agent/workspaces.test.mjs",
+        "scripts/agent/nav-index.test.mjs",
+        "scripts/agent/search.test.mjs"
+      ],
+      "docs": [
+        "AGENTS.md",
+        "docs/ai/SESSION_START.md",
+        "docs/ai/ARCHITECTURE_MAP.md",
+        "docs/ai/HANDOFF_TEMPLATE.md",
+        "docs/ai/WORKFLOW.md"
+      ],
+      "quickChecks": [
+        "node scripts/agent/nav-index.mjs --check",
+        "node scripts/agent/package-map.mjs --check",
+        "node --test scripts/agent/*.test.mjs"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "path": "tools/offline-recovery",
+      "purpose": "Standalone single-file offline stealth-keypair recovery reader (kept separate from hosted Pages site).",
+      "test": "node tools/offline-recovery/test.mjs"
+    },
+    {
+      "path": "tools/payment-journal-reader",
+      "purpose": "Standalone offline wallet-attempt journal backup reader.",
+      "test": "node tools/payment-journal-reader/test.mjs"
+    },
+    {
+      "path": "tools/portable-hosting-kit",
+      "purpose": "Self-hosted static distribution kit (not hosted by GhostPay).",
+      "test": "npm test --prefix tools/portable-hosting-kit"
+    },
+    {
+      "path": "tools/device-compatibility",
+      "purpose": "Device/browser compatibility test runner and matrix records.",
+      "test": "python3 -m unittest discover -s tools/device-compatibility -p 'test_*.py'"
+    }
+  ]
+}

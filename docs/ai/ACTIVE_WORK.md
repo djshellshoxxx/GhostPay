@@ -1,3 +1,10 @@
+## Session context & navigation efficiency improvements (2026-12-27)
+
+Worker: Antigravity (`chore/session-context-efficiency`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Non-destructive docs, navigation index, search-exclusion, and agent-tooling task; zero changes to payment, recovery, crypto, contract, deployment, or stopped/paused/frozen/canceled product behavior.
+Owned paths: `.rgignore`, additive fast-start block in `AGENTS.md` (preserving lines 5–40 owner directives verbatim for `verify-core-privacy-retention.mjs`), `docs/ai/{ARCHITECTURE_MAP.md,SESSION_START.md,HANDOFF_TEMPLATE.md,NAV_INDEX.json}`, `scripts/agent/{nav-subsystems.json,nav-index.mjs,nav-index.test.mjs,search.mjs,search.test.mjs}`, scoped guides `{apps/web,packages/chain-adapters,packages/ux-vault}/AGENTS.md`, secondary-objective brainstorm artifact `antigravity_credit_efficentcy_possibilities.txt`, and this claim.
+Deliberately untouched to avoid overlap with open PRs `#1161`, `#1163`, `#1171`, `#1094`, and consolidation batches `#1185–#1190`: `CLAUDE.md`, `docs/ai/WORKFLOW.md`, `docs/ai/HANDOFF.md`, `.claude/skills/*`, `scripts/agent/{affected,workspaces,package-map}.*`, `docs/developer/*`, `docs/tools/check-links.mjs`.
+Acceptance: `node scripts/agent/nav-index.mjs --check`, `node --test scripts/agent/*.test.mjs`, `node scripts/release/verify-core-privacy-retention.mjs`, `bash scripts/scan-secrets.sh`, relative markdown link validation, and reproducible before/after discovery proxy measurements on payment, recovery, and UI/RPC check-selection tasks.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

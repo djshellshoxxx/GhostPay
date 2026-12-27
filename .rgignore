@@ -1,0 +1,44 @@
+# Default ripgrep (.rgignore) search exclusions for GhostPay.
+#
+# Purpose: keep ordinary code/doc searches fast and free of multi-megabyte historical
+# dumps, generated registers, large test vectors, translated locale catalogs, and
+# vendored contract libraries (~45+ MB of non-source noise).
+#
+# Non-destructive: affects `rg` searches only (never git, npm, Vite, or Foundry).
+# To search excluded paths explicitly, pass `rg --no-ignore ...` or run:
+#   node scripts/agent/search.mjs --all <pattern>
+#   node scripts/agent/search.mjs --include-excluded <pattern>
+#   node scripts/agent/search.mjs --claims <path-or-term>
+
+# Build, dependency, coverage, and cache outputs
+node_modules/
+dist/
+coverage/
+out/
+cache/
+broadcast/
+
+# Large historical/archival doc dumps (preserved history, not authoritative for current code)
+docs/consolidation/
+docs/handoffs/
+docs/remote/
+docs/beta/dispositions/
+docs/agent-results/
+docs/research/
+docs/future/
+docs/audits/CHATGPT_RANDOM_AUDIT_LEDGER.md
+docs/HANDOFF.md
+docs/HANDOFF-2026-10-23.md
+docs/HANDOFF-2026-10-24-PR26-CAS.md
+
+# Append-only claim ledger (~984 KB); search via `node scripts/agent/search.mjs --claims <term>`
+# or `rg --no-ignore -n <term> docs/ai/ACTIVE_WORK.md`
+docs/ai/ACTIVE_WORK.md
+
+# Large generated manifests, lockfiles, vendored libraries, fixtures, and locale catalogs
+THIRD_PARTY.md
+package-lock.json
+test-vectors/*.json
+packages/btc-silent-payments/test-vectors/
+packages/contracts/lib/
+apps/web/locales/*.json
