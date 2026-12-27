@@ -318,7 +318,10 @@ async function publishSnapshot(storage: RecoveryWebStorage, expected: string | n
   try {
     storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, next);
   } catch (error) {
-    if (!resume && current() === expected) {
+    // The interrupted attempt may already have published in a different renderer. An old
+    // local view is admissible for replay only, never as proof that this retry changed nothing.
+    if (resume) throw new RestoreSnapshotConflictError();
+    if (current() === expected) {
       const reverted = await guardStore.compareAndSwap(SNAPSHOT_GUARD_KEY, reservation, before, () => check(expected));
       if (!reverted) throw new RestoreSnapshotConflictError();
     }

@@ -747,11 +747,20 @@ describe('web recovery coordinator', () => {
       powerLoss = true;
       expect((await publish(first)).receipt.status).toBe('ambiguous-outcome');
       interrupted.getItem = getItem;
-      interrupted.setItem = setItem;
+      powerLoss = false;
       await discardInterruptedStaging(interrupted, lockManager);
       expect((await inspectRecoveryStorageState(interrupted)).state).toBe('storage-unavailable');
       expect((await publish(second)).receipt.status).toBe('refused-occupied');
       expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(initial);
+
+      // A second quota refusal cannot prove whether the interrupted operation wrote in another renderer.
+      const reserved = [...guards.values()];
+      expect((await publish(first)).receipt).toMatchObject({
+        status: 'ambiguous-outcome',
+        publishedAtTarget: 'unknown',
+      });
+      expect([...guards.values()]).toEqual(reserved);
+      interrupted.setItem = setItem;
       expect((await publish(first)).receipt.status).toBe('published');
       expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
       expect([...guards.values()]).toEqual([expect.stringMatching(/^0x[0-9a-f]{64}$/)]);
