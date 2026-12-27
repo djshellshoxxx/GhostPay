@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T11:40:27Z",
+  "updated_at": "2026-12-27T11:46:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -903,8 +903,8 @@
         "apps/web/scripts/test-recovery-tabs.mjs (synthetic two-tab verification)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Preserve encrypted artifacts from both inputs, reject duplicate journals and recover interrupted reservations. Staging stays library-only.",
+      "integration": "#1204 at 0277adb915fc1624574f730c503b9c9e9bf817a0 on #1186. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-A2",
@@ -920,8 +920,8 @@
         "apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx (JournalBlocked copy status only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Invalid dismissal lists stay separate from readable snapshots without mutating any copies.",
+      "integration": "#1194 at 9c25d60b6933bbd31dff7eb58a5b4abdc6be540d on #1189. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-A3",
@@ -936,8 +936,8 @@
         "apps/web/e2e/tor-settings.spec.ts (scan cases at 08c9e7c4f only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Choose only configured RPCs, exhaust bounded retries and stop on cancellation in local Chromium.",
+      "integration": "#1199 at 08c9e7c4fcdb230db659d69ce08415c179d5cd61 on #1184. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-B",
@@ -953,8 +953,8 @@
         "apps/web/src/components/{PaymentRequestQr*,ProofDownload}.tsx (proof download retry)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Interrupt wallet lookups and retries, retain copy, QR and proof download retry. Preserves #1166 and #1167.",
+      "integration": "#1195 at 73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-C",
@@ -970,8 +970,8 @@
         "apps/web/src/lib/{settings*,scanPrivacy*,privacyDowngrade*}.ts (pin count and effective block window only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Retain 50 pins, reject 51 before storage, disclose the effective scan window.",
+      "integration": "#1197 at 6d26c02c9bcac2ae77f7f027b7ce894cce72be77 on main. Awaiting review and qualification by the existing coordinator. No integration lease. Separate documentation references in #1198 at cee31eb8de11efef41a317bf5ff47fd57151c0de on main."
     },
     {
       "id": "GP-1227-BUILD",
@@ -986,8 +986,8 @@
         "apps/web/package.json and package-lock.json (web devDependencies only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Fresh targeted web build and test-only workspace dependencies.",
+      "integration": "#1196 at c5c6ee597c6c1403f57d63c06ce36102718c9acd on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-SELLER",
@@ -1005,8 +1005,8 @@
         "apps/web/src/views/SellerKeys.tsx (portable restore only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session.",
+      "integration": "#1205 at 9d9cef3e539bc9fbc69028a015f0947924f91e8f on #1204. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-SCAN",
@@ -1024,8 +1024,8 @@
         "apps/web/e2e/core-journey.spec.ts (unreplayed outcome only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Focused tests and build. Preserve all release gates.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Stop on failed private checkpoints. Resume correctly on missing headers and reorgs.",
+      "integration": "#1200 at ade78b0ba80f2f9d81af9851138f8069d7f6c2c8 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-B-NET",
@@ -1041,8 +1041,8 @@
         "packages/ux-core/src/netstate.stale-retry.test.ts"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Failed retries cannot renew expired network status. Targeted reducer tests, lint and typecheck.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Prevent stale retries reviving or extending health evidence. Library only.",
+      "integration": "#1202 at 8d92c29658681f925275e58448f255d91e6dfea9 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-C-DEVICE",
@@ -1057,8 +1057,8 @@
         "tools/device-compatibility/test_check.py"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Local fixture acceptance and rejection with the current capabilities. No device runs or workflow changes.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Verify compatibility fixtures on existing capabilities, without a physical device claim.",
+      "integration": "#1201 at fe2c16d48b069195615e2c9019445471b91ddaa1 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-A-TIMING",
@@ -1078,8 +1078,8 @@
         "apps/web/src/views/Pay.privacy.test.tsx (secondary eligibility transitions only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry, storage observer and associated held/allowDirect refresh blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
-      "acceptance": "Current saved Tor timing at client open and cache invalidation, no change to consent, writes or proxy routing, synthetic tests.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Recheck saved RPC consent and review when a secondary becomes eligible. Keep dispatched transaction replies.",
+      "integration": "#1206 at f810bba1f47052394c1a0f0c719c01156d5911b7 on #1199. Awaiting review and qualification by the existing coordinator. No integration lease."
     },
     {
       "id": "GP-1227-C-EXPORT",
@@ -1094,8 +1094,8 @@
         "apps/web/src/views/SellerPairing{,.test}.tsx (download failure only, preserve #906 tip wrapper in composition)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Generic retry feedback on blocked public file, no raw error or key exposure; preserve copy, text and QR.",
-      "integration": "Review by existing owners. No integration lease requested."
+      "acceptance": "Show a redacted download error, retain the public text and QR and allow retry.",
+      "integration": "#1203 at 9f07dc4f6cf47df1b89f32a0168ada4533829c4b on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     }
   ],
   "observed_external": [
