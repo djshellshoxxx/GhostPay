@@ -833,6 +833,8 @@ describe('atomic staged restore engine', () => {
   it('does not reinterpret damaged recovery snapshots as opaque legacy data during a merge', async () => {
     const { document, json } = fx.singleChainBundle;
     for (const current of [
+      JSON.stringify({ ...document, format: undefined }),
+      JSON.stringify({ ...document, format: 'damaged' }),
       JSON.stringify({ ...document, sellerIdentity: {} }),
       JSON.stringify({ ...document, artifacts: null }),
       json.slice(0, -1),
