@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:43:00Z",
+  "updated_at": "2026-12-27T12:56:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1394,8 +1394,8 @@
       ],
       "shared_interfaces": "GP-1227-B keeps the proof JSON variant and QR. The #1155 status revision only reindents this existing button. No checkout, receipt production or status changes.",
       "acceptance": "Fixed localized notice on a blocked confirmed download, confirmation on each attempt, no replay, exact unchanged bytes on retry, QR and copy remain available.",
-      "integration": "#1223 at fb2fbb55cee79757718a7e35d0384beacc22e678 on #1195. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
-      "heartbeat_at": "2026-12-27T12:29:20Z"
+      "integration": "#1223 at c5f3ee0221ec2b20022b885903f620292eb5c81b on #1195. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
+      "heartbeat_at": "2026-12-27T12:56:15Z"
     },
     {
       "id": "GP-1227-RPC-RESTORE",
