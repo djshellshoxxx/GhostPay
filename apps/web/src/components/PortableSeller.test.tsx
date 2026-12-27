@@ -44,13 +44,24 @@ it('saves a selected keystore file with its BOM and loads the seller in a fresh 
   fireEvent.change(await screen.findByLabelText('Inventory passphrase'), { target: { value: passphrase } });
   fireEvent.click(screen.getByRole('button', { name: 'Verify inventory and preview' }));
   const password = await screen.findByLabelText('Original keystore passphrase', {}, { timeout: 10_000 });
+  const guidance = screen.getByRole('note').textContent;
+  expect(guidance).toContain('Save any history and wallet attempts before loading keys');
+  expect(guidance).toContain('Only seller keys load into this tab');
+  expect(guidance).toContain('clears the preview and its download buttons');
+  expect(guidance).toMatch(/Scan and receive.*Local payment reconciliation/);
+  expect(guidance).toMatch(/Pay.*Restore wallet attempts/);
+  expect(guidance).toMatch(/uncheck .*Resume from checkpoint.*if shown.*rescan from block 0/);
+  expect(guidance).toContain('Check your wallet before retrying a payment');
   fireEvent.click(screen.getByRole('button', { name: 'Save encrypted keystore' }));
   expect(download).toHaveBeenCalledWith(file.name, payload, 'application/json');
   expect(getSessionPublic()).toBeUndefined();
   try {
     fireEvent.change(password, { target: { value: keys.passphrase } });
     fireEvent.click(screen.getByRole('button', { name: 'Load seller keys into this tab' }));
-    await loaded;
+    await act(async () => { await loaded; });
+    expect(screen.queryByRole('button', { name: 'Save encrypted keystore' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download encrypted inventory' })).toBeNull();
+    expect(screen.getByLabelText('Recovery bundle file')).toBeTruthy();
     expect(getSessionPublic()).toMatchObject({ metaAddress: keys.seller.metaAddress, signerPublicKey: keys.seller.signer });
   } finally { clearSession(); }
 }, 60_000);
@@ -102,6 +113,10 @@ it('drops the partial selection and passphrase when an added file batch exceeds 
   render(<PortableSeller importing={false} cancel={vi.fn()} />);
   fireEvent.click(screen.getByText('Portable seller recovery'));
   fireEvent.click(await screen.findByRole('button', { name: 'Create bundle' }));
+  const intro = screen.getByText(/Keep the original files and passphrases outside the browser/).textContent;
+  expect(intro).toContain('Create or check a bundle on this device');
+  expect(intro).toMatch(/Closing this panel clears the preview.*reopen the bundle and verify the inventory/);
+  expect(screen.queryByText(/before loading keys/)).toBeNull();
   const temporary = screen.getByLabelText<HTMLInputElement>('Tor or temporary session');
   fireEvent.click(temporary);
   const input = screen.getByLabelText(/Add original downloads/);
