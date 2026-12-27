@@ -1,3 +1,17 @@
+import { MockRpc } from './rpc.mjs';
+
+// A click alone is not a status check. Observe only the synthetic transaction
+// hashes looked up during the check, without recording request bodies.
+export class ReorgRpc extends MockRpc {
+  lookups = new Set();
+
+  answer(method, params) {
+    const result = super.answer(method, params);
+    if (method === 'eth_getTransactionByHash') this.lookups.add(String(params[0]).toLowerCase());
+    return result;
+  }
+}
+
 // The payer oracle reads this same checkout text with the wallet journal removed.
 // Record only the block and synthetic transaction, never the full page.
 export function checkoutInclusion(mainText, hash, truth) {
@@ -18,7 +32,8 @@ export function reorgCoverageError(trace) {
   }
   const tab = send.step.tab;
   const observed = (r) => r.step.tab === tab && r.obs?.[tab] !== undefined && r.obs[tab] !== 'closed';
-  if (check?.step.op !== 'check' || !observed(check) || !check.result?.checked || check.result.hash !== hash) {
+  if (check?.step.op !== 'check' || !observed(check) || !check.result?.checked || check.result.hash !== hash
+    || !check.checkedTransaction || !check.result.cls?.length) {
     return 'harness: N8 did not check the orphaned payment';
   }
   if (reload?.step.op !== 'reload' || !observed(reload) || reload.result === undefined) return 'harness: N8 did not reload checkout';

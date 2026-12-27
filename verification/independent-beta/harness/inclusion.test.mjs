@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NAMED } from './scenarios.mjs';
-import { checkoutInclusion, reorgCoverageError } from './inclusion.mjs';
+import { SyntheticChain } from './chain.mjs';
+import { checkoutInclusion, reorgCoverageError, ReorgRpc } from './inclusion.mjs';
 
 const n8 = NAMED.find((s) => s.name === 'N8-included-then-reorg-done-panel');
 const hash = '0x' + 'ab'.repeat(32);
@@ -15,6 +16,7 @@ function run() {
     { dropped: 1 }, { checked: true, hash, cls: ['unknown'] }, {}];
   const trace = n8.steps.map((step, i) => ({ step, result: results[i], obs: { A: {} } }));
   trace[1].inclusion = checkoutInclusion(text, hash, mined);
+  trace[4].checkedTransaction = true;
   return trace;
 }
 
@@ -23,6 +25,17 @@ test('only the N8 prefix requires a verified inclusion and its own recheck', () 
   const trace = run();
   assert.deepEqual(trace[1].inclusion, { hash, block: 501 });
   assert.equal(reorgCoverageError(trace), null);
+});
+
+test('only the checked transaction counts, including a null result after a drop', () => {
+  const rpc = new ReorgRpc(new SyntheticChain());
+  rpc.answer('eth_getTransactionByHash', [hash]);
+  rpc.lookups.clear();
+  rpc.answer('eth_chainId', []);
+  rpc.answer('eth_getTransactionByHash', [other]);
+  assert.equal(rpc.lookups.has(hash), false);
+  assert.equal(rpc.answer('eth_getTransactionByHash', [hash]), null);
+  assert.equal(rpc.lookups.has(hash), true);
 });
 
 test('mining without the checkout inclusion does not exercise N8', () => {
@@ -62,4 +75,19 @@ test('the recheck and reload must observe the same checkout tab', () => {
     trace[i].step = { ...trace[i].step, tab: 'B' };
     assert.match(reorgCoverageError(trace), /N8/);
   }
+});
+
+test('a click alone, unclassified row or missing lookup cannot count as the recheck', () => {
+  for (const cls of [[], undefined]) {
+    const trace = run();
+    trace[4].result.cls = cls;
+    assert.match(reorgCoverageError(trace), /check/);
+  }
+  const trace = run();
+  trace[4].checkedTransaction = false;
+  assert.match(reorgCoverageError(trace), /check/);
+  // A stale success still goes to the unchanged strict oracle as an app failure.
+  trace[4].checkedTransaction = true;
+  trace[4].result.cls = ['success'];
+  assert.equal(reorgCoverageError(trace), null);
 });

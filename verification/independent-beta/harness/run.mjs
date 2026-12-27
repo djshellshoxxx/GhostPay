@@ -10,7 +10,7 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { DIST, PRODUCTION_PATHS, REPO, distFingerprint, sourceIdentity } from './build.mjs';
 import { SyntheticChain } from './chain.mjs';
-import { checkoutInclusion, reorgCoverageError } from './inclusion.mjs';
+import { checkoutInclusion, reorgCoverageError, ReorgRpc } from './inclusion.mjs';
 import { routerExecutor } from './router-model.mjs';
 import { Rng } from './prng.mjs';
 import { MockRpc } from './rpc.mjs';
@@ -61,7 +61,7 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
   // N8 needs the seller harness's Announcement logs for a verifiable receipt.
   if (scenario.requireCheckoutReorg) chain.executor = routerExecutor;
   const rng = new Rng(scenario.seed ?? hashName(scenario.name));
-  const rpc = new MockRpc(chain);
+  const rpc = scenario.requireCheckoutReorg ? new ReorgRpc(chain) : new MockRpc(chain);
   const pageIds = new WeakMap();
   const docs = new WeakMap(); // page -> number of documents loaded (DOMContentLoaded; hash changes do not count)
   const tabOfPage = new WeakMap();
@@ -168,8 +168,11 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
     for (let i = 0; i < steps.length; i += 1) {
       const step = steps[i];
       const rec = { i, step, t: Date.now() - started };
+      const recheck = scenario.requireCheckoutReorg && step.op === 'check' && !step.suffix;
+      if (recheck) rpc.lookups.clear();
       try {
         rec.result = await execStep(world, wallet, oracle, newTab, step, i);
+        if (recheck) rec.checkedTransaction = rpc.lookups.has(rec.result.hash);
       } catch (e) {
         rec.error = String(e?.message ?? e).split('\n')[0];
       }
