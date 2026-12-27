@@ -1,3 +1,9 @@
+## GP-1227-AG-DISCLOSURE: rpcDisclosure /v1/logs cursor support (2026-12-27)
+
+Worker: Antigravity (W3a). Branch: `fix/rpc-disclosure-cursor-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/test/rpcDisclosure.ts`, `apps/web/src/test/rpcDisclosure.test.ts`, this claim.
+Scope (`W3-IDX` review follow-up): update `instrumentHttpTransport` to accept optional canonical decimal `cursor` (`from < cursor <= to`) on `GET /v1/logs`, reject leading zeros and duplicate/invalid/extra params as `unknown`, report continuation span `to - (cursor ?? from) + 1`, and check `from`, `to`, and `cursor` against the grid for `revealsScanProgress`. Zero dependency or production-code changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
