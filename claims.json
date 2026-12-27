@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:19:48Z",
+  "updated_at": "2026-12-27T12:20:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1325,6 +1325,55 @@
       "claimed_at": "2026-12-27T12:14:22Z",
       "heartbeat_at": "2026-12-27T12:19:48Z",
       "pr": 1217
+    },
+    {
+      "id": "GP-1227-AG-RECEIPTS",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W13",
+      "branch": "fix/ux-receipts-bounds-and-corrob-1227",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "paths": [
+        "packages/ux-receipts/src/{verify,parse}.ts",
+        "packages/ux-receipts/src/verify.corroboration.test.ts",
+        "packages/ux-receipts/src/parse.bounds.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 4 hardening (R2-R4): exclude redacted addresses from corroboratedPayment, validate amountBase/assetSymbol format in checkChain, bound snapshot() key count/string length on object inputs.",
+      "claimed_at": "2026-12-27T12:20:44Z",
+      "heartbeat_at": "2026-12-27T12:20:44Z"
+    },
+    {
+      "id": "GP-1227-AG-RPC-I2P",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W14",
+      "branch": "fix/chain-adapters-i2p-isolation-1227",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "paths": [
+        "packages/chain-adapters/src/rpc.ts",
+        "packages/chain-adapters/src/rpc.i2p.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 4 hardening (N2 companion): reject .i2p / .I2P / .i2p. hosts by default in validateRpcUrl to prevent hostname leaks outside I2P.",
+      "claimed_at": "2026-12-27T12:20:44Z",
+      "heartbeat_at": "2026-12-27T12:20:44Z"
+    },
+    {
+      "id": "GP-1227-AG-NET-RESILIENCE",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W15",
+      "branch": "fix/batch7-net-relay-resilience-1227",
+      "base_sha": "4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d",
+      "paths": [
+        "packages/net-transport/src/resilience.ts",
+        "packages/net-transport/src/resilience.budget.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 4 hardening (N6): enforce total elapsed deadline budget across retries in createResilientTorFetch (matching createResilientTorTransport).",
+      "claimed_at": "2026-12-27T12:20:44Z",
+      "heartbeat_at": "2026-12-27T12:20:44Z"
     }
   ],
   "observed_external": [
