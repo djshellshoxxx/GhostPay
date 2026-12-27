@@ -1,3 +1,9 @@
+## GP-1227-AG-CONTEXTHELP: cancel pending blur scroll rAF on unmount (2026-12-27)
+
+Worker: Antigravity (W3b). Branch: `fix/batch9-contexthelp-raf-1227`. Base: `origin/integration/antigravity-batch-9-20261226` `af7afdb70dcabcac5f2687df7baea0c24f35a2ed`.
+Owned paths: `apps/web/src/components/ContextHelp.tsx`, `apps/web/src/components/ContextHelp.test.tsx`, this claim.
+Scope (Batch 9 / PR `#1188` review follow-up): store the blur scroll `requestAnimationFrame` id in `scrollFrame` (`useRef<number | null>(null)`), cancel any prior pending frame before scheduling a new one, clear the ref when the callback runs (guarding against stale/synchronous callbacks), and cancel on unmount via a dedicated `useEffect` cleanup. Added focused regression tests covering unmount cancellation, second-blur cancellation, and normal active-element scrolling. Zero dependency changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
+
 ## Consolidation Batch 9 (2026-12-26, stacked on Batch 8 / #1187)
 
 Worker: Antigravity (`integration/antigravity-batch-9-20261226`). Base: `integration/antigravity-batch-8-20261226` (`1cbcb089`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.

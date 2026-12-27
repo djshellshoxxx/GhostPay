@@ -33,6 +33,14 @@ export function ContextHelp(props: ContextHelpProps): ReactNode {
   // after that press's click has been dispatched. Any keydown ends a press, so keyboard blur (Tab) still closes at once.
   const pressing = useRef(false);
   const blurPending = useRef(false);
+  const scrollFrame = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (scrollFrame.current === null) return;
+    const frame = scrollFrame.current;
+    scrollFrame.current = null;
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     if (!open && !reserveHoverSpace) return;
@@ -118,7 +126,21 @@ export function ContextHelp(props: ContextHelpProps): ReactNode {
         // Keyboard focus moved on. Closing the in-flow explanation pulls that control up, at high zoom out of the window.
         const next = event.relatedTarget;
         if (open && next instanceof Element) {
-          requestAnimationFrame(() => { if (next === document.activeElement) next.scrollIntoView?.({ block: 'nearest' }); });
+          if (scrollFrame.current !== null) {
+            const pending = scrollFrame.current;
+            scrollFrame.current = null;
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pending);
+          }
+          let frame: number | undefined;
+          let settled = false;
+          frame = requestAnimationFrame(() => {
+            if (settled) return;
+            settled = true;
+            if (frame !== undefined && scrollFrame.current !== frame) return;
+            scrollFrame.current = null;
+            if (next === document.activeElement) next.scrollIntoView?.({ block: 'nearest' });
+          });
+          if (!settled) scrollFrame.current = frame;
         }
         setFocused(false);
         setPinned(false);
