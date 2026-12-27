@@ -1,3 +1,9 @@
+## CLI backup WEAK_PASSWORD mapping, inspectBackup cap, and readSecretFile platform consistency (2026-12-27)
+
+Worker: Antigravity W12 (`GP-1227-AG-CLI-BACKUP`). Branch: `fix/batch7-cli-backup-weakpass-1227`. Base: `origin/integration/antigravity-batch-7-20261226` `4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d`.
+Owned paths: `packages/cli/src/backup-data.ts`, `packages/cli/src/backup-data.test.ts`, `packages/cli/src/node-io.ts`, `packages/cli/src/node-io-regression.test.ts`, this entry.
+Acceptance: (1) map `VaultError('WEAK_PASSWORD')` in `withBackupErrors` to `usageError('BAD_PASSPHRASE', 'the passphrase does not satisfy the existing backup strength policy.')` (exit 2) matching `PortableVaultError` strength-policy handling; (2) enforce `MAX_BINARY_BYTES` (20 MiB) at the top of `inspectBackup` before `GPVT`/`GPA1`/`GPA*` prefix handling so direct callers receive `BACKUP_TOO_LARGE`; (3) use injectable `platform !== 'win32'` at `node-io.ts:35` consistently with line 27; (4) add focused regression tests in `backup-data.test.ts` and `node-io-regression.test.ts`. Local checks (Node `v22.23.5`, `node_modules` absent): `node --experimental-transform-types` runtime assertions (with dependency stubs), `node --experimental-strip-types --check`, `bash scripts/scan-secrets.sh`, and `git diff --check` passed; Vitest/tsc/eslint run on hosted CI.
+
 ## Consolidation Batch 7 (2026-12-26)
 
 Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.

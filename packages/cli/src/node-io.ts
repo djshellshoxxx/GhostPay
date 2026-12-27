@@ -32,7 +32,7 @@ async function readTextFile(path: string, secret = false, platform = process.pla
     const before = await file.stat({ bigint: true });
     if (before.dev !== named.dev || before.ino !== named.ino) throw new Error('input changed before opening');
     if (!before.isFile() || before.size > BigInt(MAX_INPUT_BYTES)) throw new Error('invalid input');
-    if (secret && (before.nlink !== 1n || (process.platform !== 'win32' &&
+    if (secret && (before.nlink !== 1n || (platform !== 'win32' &&
       ((before.mode & 0o077n) !== 0n || (process.getuid !== undefined && before.uid !== BigInt(process.getuid()))))))
       throw new Error('private file required');
     const buffer = new Uint8Array(64 * 1024);
