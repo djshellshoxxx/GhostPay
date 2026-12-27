@@ -154,7 +154,7 @@ export function PortableSeller(props: Props): ReactNode {
               const ledger = artifacts.reconciliationLedgers?.find(item => item.chainId === chainId);
               return ledger ? <button type="button" className="btn" key={chainId} onClick={() => save(() => {
                 downloadText('ghostpay-reconciliation-encrypted.json', ledger.payload, 'application/json');
-              })}>{t('portableSeller.ledger', { chainId })}</button> : <p key={chainId}>{t('portableSeller.missingLedger', { chainId })}</p>;
+              })}>{t('portableSeller.ledger', { chainId: String(chainId) })}</button> : <p key={chainId}>{t('portableSeller.missingLedger', { chainId: String(chainId) })}</p>;
             })}
             {artifacts.payerAttemptJournals?.map((item, index) =>
               <button type="button" className="btn" key={index} onClick={() => save(() => {
