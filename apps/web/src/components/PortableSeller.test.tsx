@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { loadDeployment } from '@ghostpay/chain-adapters';
 import { BACKUP_INVENTORY_LIMITS, buildInventoryEntry, createBackupInventory, sealBackupInventory } from '@ghostpay/ux-vault/portable';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
+import baseSepolia from '../../e2e/fixtures/84532.json';
 import { notifyAppLock } from '../lib/appLock';
+import * as manifests from '../lib/manifest';
 import { exportPortableRecoveryBundle } from '../lib/recoveryCoordinator';
 import * as portable from '../lib/portableSeller';
+import { clearSession, getSessionPublic, importKeystore } from '../lib/session';
+import * as common from './Common';
 import { PortableSeller } from './PortableSeller';
 
 const passphrase = 'cobalt harbor maple velvet grove';
@@ -19,12 +24,36 @@ const deployments = [{
 const json = exportPortableRecoveryBundle({ keystoreText, deployments }).bundleJson;
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-async function choose(file: BrowserFile): Promise<void> {
-  render(<PortableSeller importing={false} cancel={vi.fn()} />);
+async function choose(file: BrowserFile, load?: (text: string, password: string) => void): Promise<void> {
+  render(<PortableSeller importing={false} cancel={vi.fn()} {...(load && { load })} />);
   fireEvent.click(screen.getByText('Portable seller recovery'));
   const input = await screen.findByLabelText('Recovery bundle file');
   fireEvent.change(input, { target: { files: [file] } });
 }
+
+it('saves a selected keystore file with its BOM and loads the seller in a fresh session', async () => {
+  const manifest = loadDeployment(JSON.stringify(baseSepolia), 84532);
+  vi.spyOn(manifests, 'loadBundledManifest').mockImplementation(id =>
+    id === manifest.chainId ? { status: 'loaded', trust: 'signed', manifest } : { status: 'absent' });
+  const download = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  const payload = '\uFEFF' + keystoreText;
+  const file = new File([payload], 'ghostpay-keystore.json');
+  const bundle = await portable.packageSellerFiles([file], passphrase, false, new AbortController().signal);
+  let loaded: ReturnType<typeof importKeystore> | undefined;
+  await choose(new BrowserFile([bundle], 'bundle.json'), (text, password) => { loaded = importKeystore(text, password); });
+  fireEvent.change(await screen.findByLabelText('Inventory passphrase'), { target: { value: passphrase } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify inventory and preview' }));
+  const password = await screen.findByLabelText('Original keystore passphrase', {}, { timeout: 10_000 });
+  fireEvent.click(screen.getByRole('button', { name: 'Save encrypted keystore' }));
+  expect(download).toHaveBeenCalledWith(file.name, payload, 'application/json');
+  expect(getSessionPublic()).toBeUndefined();
+  try {
+    fireEvent.change(password, { target: { value: keys.passphrase } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load seller keys into this tab' }));
+    await loaded;
+    expect(getSessionPublic()).toMatchObject({ metaAddress: keys.seller.metaAddress, signerPublicKey: keys.seller.signer });
+  } finally { clearSession(); }
+}, 60_000);
 
 it('declines an inventory-free file before asking for a credential, without requiring any deployment', async () => {
   await choose(new BrowserFile([json], 'private.json'));

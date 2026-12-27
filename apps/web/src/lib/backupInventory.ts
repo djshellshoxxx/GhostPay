@@ -1,7 +1,8 @@
 import { decodeMetaAddress } from '@ghostpay/core-crypto';
 import {
   BACKUP_INVENTORY_LIMITS as limits, buildInventoryEntry, checkpointKeyId, createBackupInventory,
-  createReconciliationApi, inspectBackupInventoryHeader, inspectTagArchiveHeader, openBackupInventory, PortableVaultError,
+  createReconciliationApi, inspectBackupInventoryHeader, inspectTagArchiveHeader, keystoreTextFromRecoveryFile,
+  openBackupInventory, PortableVaultError,
   sealBackupInventory, sha256Hex, verifyBackupInventoryDigests,
   type BackupInventoryBlocker, type BackupInventoryEntry, type BackupInventoryFileDigest, type BackupInventoryVerificationStatus,
   type BackupSessionProfile,
@@ -97,9 +98,8 @@ export async function createSavedInventory(
       const base = { id: String(entries.length + 1).padStart(3, '0'), filename, bytes };
       switch (filename) {
         case SELLER_KEYSTORE: {
-          // Spec 18 permits one leading BOM when reading a seller keystore. Spec 19 binds the original bytes.
-          const text = decoder.decode(bytes);
-          const { meta } = validateKeystoreEnvelope(text.startsWith('\uFEFF') ? text.slice(1) : text);
+          // Interpret the selected file under spec 18b. Spec 19 binds the original bytes.
+          const { meta } = validateKeystoreEnvelope(keystoreTextFromRecoveryFile(decoder.decode(bytes)));
           signers.add(meta.signer);
           return buildInventoryEntry({ ...base, kind: 'seller-keystore-v1', metaAddress: meta.metaAddress });
         }

@@ -364,6 +364,29 @@ describe('portable recovery bundle v1', () => {
     expect(syncErrorCodeOf(() => deriveSellerIdentityFromKeystore('not-json'))).toBe('BUNDLE_ARTIFACT_INVALID');
   });
 
+  it('preserves one leading BOM and the physical byte limit of a selected keystore file', async () => {
+    const limit = keystoreApi.MAX_KEYSTORE_BYTES;
+    const payload = '\uFEFF' + fx.keystorePayload.padEnd(limit - 3);
+    const input = { createdAt: CREATED_AT, recordedOrigin: ORIGIN_A, deployments: fx.deployments };
+    expect(utf8ToBytes(payload).byteLength).toBe(limit);
+    expect(() => keystoreApi.validateKeystoreEnvelope(payload)).toThrow();
+    expect(syncErrorCodeOf(() => deriveSellerIdentityFromKeystore(payload))).toBe('BUNDLE_ARTIFACT_INVALID');
+    const created = createRecoveryBundle({ ...input, keystore: { payload } });
+    const verified = await verifyRecoveryBundle(created.json);
+    expect(verified.sellerIdentity).toEqual(deriveSellerIdentityFromKeystore(fx.keystorePayload));
+    expect(verified.bundle.artifacts.keystore).toMatchObject({
+      payload, byteLength: limit, sha256: '0x' + bytesToHex(sha256(utf8ToBytes(payload))),
+    });
+
+    for (const invalid of [payload + ' ', '\uFEFF\uFEFF' + fx.keystorePayload, ' \uFEFF' + fx.keystorePayload]) {
+      const keystore = buildRecoveryArtifactRecord('ghostpay-keystore.json', invalid);
+      expect(syncErrorCodeOf(() => createRecoveryBundle({ ...input, keystore: { payload: invalid } })))
+        .toBe('BUNDLE_ARTIFACT_INVALID');
+      expect(await errorCodeOf(() => verifyRecoveryBundle({ ...created.document, artifacts: { keystore } })))
+        .toBe('BUNDLE_ARTIFACT_INVALID');
+    }
+  });
+
   it('creates and verifies a complete bundle with authenticated backup inventory and deterministic reconstruction plans', async () => {
     expect(fx.created.document.format).toBe(RECOVERY_BUNDLE_FORMAT);
     expect(fx.created.document.version).toBe(RECOVERY_BUNDLE_VERSION);

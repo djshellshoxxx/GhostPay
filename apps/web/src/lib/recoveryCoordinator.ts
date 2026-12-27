@@ -7,6 +7,7 @@ import {
   computeReconstructionPlan,
   createKeystoreApi,
   createRecoveryBundle,
+  keystoreTextFromRecoveryFile,
   RecoveryBundleError,
   RestoreSnapshotConflictError,
   sha256Hex,
@@ -618,7 +619,7 @@ async function verifyKeystorePassphraseInMemory(
   if (ksPayload === undefined) return false;
   let secrets: Awaited<ReturnType<typeof keystoreApi.decryptKeystore>> | undefined;
   try {
-    secrets = await keystoreApi.decryptKeystore(ksPayload, passphrase);
+    secrets = await keystoreApi.decryptKeystore(keystoreTextFromRecoveryFile(ksPayload), passphrase);
     return true;
   } catch {
     return false;

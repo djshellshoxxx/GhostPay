@@ -353,6 +353,18 @@ function assertBackupInventoryHeaderValid(payload: string): void {
   }
 }
 
+/**
+ * Match the selected-file reader in spec 18b. Count the physical UTF-8 bytes before
+ * dropping one leading BOM for the strict v1 codec. Hash and save the original payload.
+ */
+export function keystoreTextFromRecoveryFile(payload: string): string {
+  const limit = keystoreApi.MAX_KEYSTORE_BYTES;
+  if (typeof payload !== 'string' || payload.length > limit || utf8ToBytes(payload).byteLength > limit) {
+    fail('BUNDLE_ARTIFACT_INVALID');
+  }
+  return payload.startsWith('\uFEFF') ? payload.slice(1) : payload;
+}
+
 /** Derives and validates a seller identity binding from an encrypted v1 keystore envelope (no passphrase required). */
 export function deriveSellerIdentityFromKeystore(keystoreText: string): RecoverySellerIdentity {
   let ks: ReturnType<typeof keystoreApi.validateKeystoreEnvelope>;
@@ -754,7 +766,7 @@ export function createRecoveryBundle(input: CreateRecoveryBundleInput): {
     const ksSnap = snapshotPlainObject(snap['keystore'], ['filename', 'payload'], ['payload'], 'BUNDLE_MALFORMED');
     const filename = ksSnap['filename'] === undefined ? 'ghostpay-keystore.json' : validateFilename(ksSnap['filename']);
     if (typeof ksSnap['payload'] !== 'string') fail('BUNDLE_ARTIFACT_INVALID');
-    const derived = deriveSellerIdentityFromKeystore(ksSnap['payload']);
+    const derived = deriveSellerIdentityFromKeystore(keystoreTextFromRecoveryFile(ksSnap['payload']));
     if (snap['sellerIdentity'] !== undefined) {
       const explicit = validateSellerIdentity(snap['sellerIdentity']);
       if (!identitiesEqual(derived, explicit)) fail('BUNDLE_IDENTITY_MISMATCH');
@@ -1017,7 +1029,7 @@ export async function verifyRecoveryBundle(
   let keystore: RecoveryArtifactRecord | undefined;
   if (artSnap['keystore'] !== undefined) {
     keystore = validateArtifactRecord(artSnap['keystore']);
-    const derived = deriveSellerIdentityFromKeystore(keystore.payload);
+    const derived = deriveSellerIdentityFromKeystore(keystoreTextFromRecoveryFile(keystore.payload));
     if (!identitiesEqual(derived, sellerIdentity)) fail('BUNDLE_IDENTITY_MISMATCH');
   }
 
