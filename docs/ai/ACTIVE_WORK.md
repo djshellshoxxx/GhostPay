@@ -1,3 +1,9 @@
+## Recover payment cancellation and proof retry on current main (2026-12-27)
+
+Worker: Codex B, branch `fix/payment-interruption-proof-1227`. Base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: integration of #1166 (`69636ab387b7e017427628718a1c97d261d82c6a`) in `apps/web/src/lib/useWalletPrivacy.{ts,test.tsx}`, #1167 (`f0d523b064c01d269e3131693ddd86eef66d1d7b`) in `apps/web/src/components/{PaymentRequestQr,PaymentRequestQr.test,ProofDownload}.tsx`, and additive claims here. Preserve both donor branches and #1155's separate Pay view.
+Acceptance: canceled payment reads cannot retry, a fresh scope can query, and blocked proof downloads keep copy, QR, and safe retry. Verify targeted tests, lint, build, translations, and payment guards. No signing, journal, chain or deployment changes.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
