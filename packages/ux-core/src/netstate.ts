@@ -28,6 +28,8 @@ export interface EndpointState {
   /** Consecutive failures since the last success; reset when the browser comes back online. */
   readonly failures: number;
   readonly lastProbeAtMs: number | undefined;
+  /** Freshness follows the last successful probe even when a later failure is tolerated. */
+  readonly lastSuccessAtMs?: number | undefined;
   readonly lastReason: FailReason | undefined;
   readonly latencyMs: number | undefined;
   /** local clock minus block timestamp, seconds (RPC only). */
@@ -106,6 +108,12 @@ export function initNetState(browserOnline: boolean, config: Partial<NetConfig> 
 const isChainId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 const isTime = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 
+function lastSuccess(e: EndpointState): number | undefined {
+  // Earlier callers recorded only the probe time. Capture that evidence before recording a failure.
+  return e.lastSuccessAtMs ??
+    (e.reachability === 'reachable' || e.reachability === 'degraded' ? e.lastProbeAtMs : undefined);
+}
+
 function applyProbe(
   prev: EndpointState,
   result: ProbeResult,
@@ -118,15 +126,11 @@ function applyProbe(
     const failures = prev.failures + 1;
     const down = failures >= cfg.failThreshold;
     return {
-      reachability: down
-        ? 'unreachable'
-        : prev.reachability === 'unreachable'
-          ? 'unreachable'
-          : prev.reachability === 'reachable' || prev.reachability === 'degraded'
-            ? prev.reachability
-            : 'unknown',
+      // A failed probe cannot renew expired evidence from an earlier success.
+      reachability: down ? 'unreachable' : effective(prev, localNowMs, cfg),
       failures,
       lastProbeAtMs: atMs,
+      lastSuccessAtMs: lastSuccess(prev),
       lastReason: result.reason,
       latencyMs: undefined,
       clockSkewSec: undefined,
@@ -147,6 +151,7 @@ function applyProbe(
     reachability: result.latencyMs > cfg.slowMs ? 'degraded' : 'reachable',
     failures: 0,
     lastProbeAtMs: atMs,
+    lastSuccessAtMs: atMs,
     lastReason: undefined,
     latencyMs: result.latencyMs,
     clockSkewSec: skew,
@@ -157,14 +162,16 @@ function applyProbe(
  * Pure transition. While the browser is offline, probe failures are not counted (the network is the
  * cause, not the endpoint). Coming back online resets failure counters and marks results unknown so
  * the user re-checks.
- * @param nowMs Injected clock, used only for skew calculation.
+ * @param nowMs Injected clock, used for evidence freshness and skew calculation.
  */
 export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetState {
   switch (event.type) {
     case 'browser-offline':
       return { ...state, browserOnline: false };
     case 'browser-online': {
-      const reset = (e: EndpointState): EndpointState => ({ ...e, failures: 0, reachability: 'unknown', clockSkewSec: undefined });
+      const reset = (e: EndpointState): EndpointState => ({
+        ...e, failures: 0, reachability: 'unknown', lastSuccessAtMs: undefined, clockSkewSec: undefined,
+      });
       const rpc: Record<number, EndpointState> = {};
       for (const [k, v] of Object.entries(state.rpc)) rpc[Number(k)] = reset(v);
       return { ...state, browserOnline: true, rpc, relayer: reset(state.relayer) };
@@ -209,9 +216,10 @@ export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetS
 
 /** Reachability as seen at `nowMs`: old results read as `stale`. */
 export function effective(e: EndpointState, nowMs: number, cfg: NetConfig): Reachability {
-  if (e.lastProbeAtMs === undefined) return e.reachability;
+  const checkedAtMs = lastSuccess(e);
+  if (checkedAtMs === undefined) return e.reachability;
   if (e.reachability === 'unknown' || e.reachability === 'unreachable') return e.reachability;
-  return nowMs - e.lastProbeAtMs > cfg.staleAfterMs ? 'stale' : e.reachability;
+  return nowMs - checkedAtMs > cfg.staleAfterMs ? 'stale' : e.reachability;
 }
 
 export interface NetSummary {
