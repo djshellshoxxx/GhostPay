@@ -158,7 +158,10 @@ export function Scan(): ReactNode {
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
   }>();
-  const [autoRescan, setAutoRescan] = useState(false);
+  const [autoCheck, setAutoRescan] = useState<boolean | 'stopped'>(false);
+  const autoRescan = autoCheck === true;
+  // Read the latest selection, since it may change while a scan is running.
+  const stopAutomaticChecks = (): void => setAutoRescan((current) => current === true ? 'stopped' : current);
   // Bumped to re-arm the timer after a tick that was skipped because the tab was hidden.
   const [autoWake, setAutoWake] = useState(0);
   const autoTick = useRef<() => void>(() => undefined);
@@ -432,6 +435,7 @@ export function Scan(): ReactNode {
     abort.current = ctl;
     startingScope.current = scope;
     setRunning(true);
+    setAutoRescan((current) => current === true);
     app.announce('');
     setLateReview(undefined);
     setError(undefined);
@@ -773,7 +777,7 @@ export function Scan(): ReactNode {
           // alone must not restore payment actions or report the previous save as this run's.
           if (persistenceIssue) {
             setPrivateStatus('failed');
-            setAutoRescan(false);
+            stopAutomaticChecks();
             app.announce(''); // The visible error already has role=alert.
             return;
           }
@@ -836,7 +840,8 @@ export function Scan(): ReactNode {
         const indexerCaveat = plan.indexerUrl === undefined ? [] : [msg('scan.done.indexerCaveat')];
         const summary = outcome.summary === undefined ? [] : [msg(outcome.summary, counts)];
         setDone({ status: outcome.status, messages: [...summary, note, ...indexerCaveat] });
-        if (outcome.status !== 'finished') setAutoRescan(false);
+        if (outcome.status === 'cancelled') setAutoRescan(false);
+        else if (outcome.status !== 'finished') stopAutomaticChecks();
         const announcement = outcome.announcement === undefined ? [] : [latestT.current(outcome.announcement)];
         app.announce([...announcement, ...indexerCaveat.map((message) => show(message, latestT.current))].join(' '));
       } catch (e) {
@@ -1038,7 +1043,9 @@ export function Scan(): ReactNode {
       <div aria-live="polite">{lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}</div>
       {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{show(error, t)}</NeedsRpcNotice> : <Notice kind="error">{show(error, t)}</Notice>)}
       {privateFailure !== undefined && <Notice kind="error">{show(privateFailure, t)}</Notice>}
-      {autoRescan && error !== undefined && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}
+      <div aria-live="polite">
+        {(autoCheck === 'stopped' || (autoRescan && error !== undefined)) && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}
+      </div>
 
       <Matches
         chainId={chainId}

@@ -17,6 +17,7 @@ afterEach(() => {
 });
 
 it.each([
+  { cause: 'block limit', result: { limitReached: true }, warning: /This scan reached its safety limit/i },
   { cause: 'disagreement', result: { discrepancies: [{ kind: 'secondary_error' as const, ref: '120' }] }, warning: /second RPC provider disagreed/ },
   { cause: 'deferred work', result: { backlog: 2 }, warning: /deferred by the per-scan budget/ },
   { cause: 'provider lag', result: { secondaryLag: { secondaryHead: 119n, head: 1000n } }, warning: /second RPC reports block 119/ },
@@ -46,10 +47,12 @@ it.each([
   await screen.findByText(warning);
   expect(screen.queryByText(/Finished\.|Scan finished\./)).toBeNull();
   expect(auto.checked).toBe(false);
+  expect(screen.getByText(/Automatic checking stopped/)).toBeTruthy();
   expect(screen.getByText(/Started at block 10/)).toBeTruthy();
 
   await user.click(start);
   await screen.findByText(/Finished\. 1 announcements checked/);
   expect(screen.queryByText(warning)).toBeNull();
+  expect(screen.queryByText(/Automatic checking stopped/)).toBeNull();
   expect(runner).toHaveBeenCalledTimes(2);
 });
