@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:42:45Z",
+  "updated_at": "2026-12-27T14:43:24Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1503,7 +1503,7 @@
       "shared_interfaces": "Additive ACTIVE_WORK claim. No parent edits, production changes or changed test expectations.",
       "dependencies": "Draft #1134. Its author retains ownership and disposition of the parent.",
       "acceptance": "A missing or rejected chain identity must surface from the test double. No results or checkpoints on failure. Preserve positive fixtures.",
-      "integration": "Test-only child of #1134 for review. No integration lease."
+      "integration": "#1229 at 2535907a3e0f855fb59cfba0eb69fc4042de960c on #1134. Existing owners retain review and qualification. No integration lease."
     },
     {
       "id": "GP-1227-C-MANUAL",
