@@ -1,3 +1,9 @@
+## Payment URI unsafe blank characters (GP-1227-AG-PAYMENT-URI, 2026-12-27)
+
+Worker: W5 (`fix/payment-uri-unsafe-spaces-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/payment-uri/src/text.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts` (owns the `checkText` `BUG-URI-03` tests), this claim.
+Acceptance: `checkText` rejects `U+2800` (BRAILLE PATTERN BLANK) and `U+3000` (IDEOGRAPHIC SPACE) with `UNSAFE_TEXT` while continuing to accept ASCII space `U+0020` and visible Braille `U+2801`; Unicode sweep across `0x0000..0x10FFFF` confirms `U+0020` is the only remaining `\p{Zs}`/`\p{White_Space}`/`\s` character allowed. Offline environment (no `node_modules`); Vitest, typecheck, and ESLint run in CI.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
