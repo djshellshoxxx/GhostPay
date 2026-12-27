@@ -1,3 +1,9 @@
+## Manual selection of a payer proof (2026-12-27)
+
+Codex worker C under GP-1227-C-MANUAL on `fix/proof-manual-copy-1227`, based on #1223 `c5f3ee0221ec2b20022b885903f620292eb5c81b` above #1195. Registry `aaf599417008ff56f4181505edb33d2234dc2913`. Own only `PaymentProofQr` in `apps/web/src/components/PaymentRequestQr.tsx`, its manual selection and retention tests in `PaymentRequestQr*.test.tsx`, and this entry.
+
+The payer can explicitly reveal, select and hide the exact local JSON even if copying, downloading or generating a QR fails. Keep the existing QR and export actions. Changing presentation must preserve the current retention deadline. No automatic reveal, transfer, navigation or request.
+
 ## Interrupted local receipt downloads (2026-12-27)
 
 Codex lead under GP-1227-RECEIPT on `fix/payer-receipt-download-1227`, stacked on #1195 `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`. Own the local receipt button and import in `apps/web/src/views/Pay.tsx`, the completed-payment exercise in `Pay.proofReceipt.test.tsx` and the confirmed receipt variant in `apps/web/src/components/ProofDownload.tsx`. Preserve the separate #1155 status rendering and #1170 seller receipt controls.
