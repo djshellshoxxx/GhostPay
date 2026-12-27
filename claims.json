@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T11:33:09Z",
+  "updated_at": "2026-12-27T11:36:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1077,7 +1077,7 @@
         "apps/web/e2e/tor-settings.spec.ts (non-scan tests and common fixture only)",
         "apps/web/src/views/Pay.privacy.test.tsx (secondary eligibility transitions only)"
       ],
-      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry and storage observer blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
       "acceptance": "Current saved Tor timing at client open and cache invalidation, no change to consent, writes or proxy routing, synthetic tests.",
       "integration": "Review by existing owners. No integration lease requested."
     },
