@@ -409,6 +409,7 @@
     "settings.scanPrivacy.refused": "This browser refused to store the scan privacy settings.",
     "settings.scanPrivacy.legend": "Scan privacy",
     "settings.scanPrivacy.hint": "These options change how announcements are fetched, not what is on-chain. A web page cannot open a SOCKS connection or check that it runs in Tor Browser: “Tor Browser” means you opened this page in Tor Browser yourself; “Local proxy” means a JSON-RPC forwarder you run on this computer (for example one that sends traffic over Tor). Defaults add no new destination.",
+    "settings.scanPrivacy.rpcTiming": "Saving Tor Browser also changes the timing of new Settings RPC clients, including endpoint checks and payments. Each attempt can take up to 30 seconds. GhostPay can retry reads up to three times and never retries transaction submissions. Your Settings RPCs stay the same. This option cannot start Tor or send these requests through a scan proxy.",
     "settings.scanPrivacy.transport": "Scan transport",
     "settings.scanPrivacy.transportDirect": "Direct (default)",
     "settings.scanPrivacy.transportTor": "Tor Browser (you run it)",

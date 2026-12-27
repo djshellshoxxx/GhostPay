@@ -45,12 +45,13 @@ const saveElsewhere = (key: string, value: object): void => {
 };
 const savePrivacy = (patch: Partial<ScanPrivacySettings>): void => { saveElsewhere(SCAN_PRIVACY_KEY, { ...DEFAULT_SCAN_PRIVACY, ...PRIVATE, ...patch }); };
 
-async function open(form: Partial<InvoiceForm> = NATIVE) {
+async function open(form: Partial<InvoiceForm> = NATIVE, secondUnavailable = false) {
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BASE));
   const { fragment } = await makeParsed(form);
   const wallet = new MockWallet();
   const requests: string[] = [];
-  const createRpc = vi.fn<Services['createRpc']>(() => {
+  const createRpc = vi.fn<Services['createRpc']>((_chain, url) => {
+    if (secondUnavailable && url === 'https://second.test/') return Promise.reject(new Error('secondary unavailable'));
     const rpc = withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
     return Promise.resolve({ ...rpc, request: (method: string, params: readonly unknown[]) => { requests.push(method); return rpc.request(method, params); } });
   });
@@ -194,6 +195,25 @@ describe('Pay behind a required private path', () => {
     });
     await settle();
     expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+  });
+
+  it.each([true, false])('requires a new two-provider review before sending when the private exception ends (event delivered: %s)', async (delivered) => {
+    requirePrivatePath();
+    const m = await open(NATIVE, true);
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await toWallet(m.user);
+    await m.user.click(screen.getByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' });
+    expect(m.opened()).toEqual([`${RPC}/`]);
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, transport: 'tor-browser', requireProxy: true }));
+    if (delivered) act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SCAN_PRIVACY_KEY })); });
+    const send = screen.queryByRole('button', { name: 'Send payment in my wallet' });
+    if (send) await m.user.click(send);
+    await settle();
+    expect(m.wallet.sent).toBeUndefined();
+    await waitFor(() => { expect(m.opened()).toContain('https://second.test/'); });
+    expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+    expect(continueButton().disabled).toBe(true);
   });
 
   it('keeps checking automatically when the private path is not required', async () => {

@@ -409,6 +409,7 @@
     "settings.scanPrivacy.refused": "このブラウザーはスキャンのプライバシー設定の保存を拒否しました。",
     "settings.scanPrivacy.legend": "スキャンのプライバシー",
     "settings.scanPrivacy.hint": "これらのオプションは、アナウンスの取得方法を変更するもので、チェーン上の内容は変えません。ウェブページはSOCKS接続を開くことも、Tor Browser内で動作しているか確認することもできません。「Tor Browser」は、自分でTor Browserでこのページを開いたことを意味します。「ローカルプロキシ」は、このコンピューターで自分が実行するJSON-RPC転送サービス（たとえばTor経由で通信を送るもの）を意味します。既定の設定では新たな通信先は追加されません。",
+    "settings.scanPrivacy.rpcTiming": "Tor Browser を選んで保存すると、接続テストや支払いなどで設定の RPC に新しく接続する際の待ち時間も変わります。1 回の試行には最大 30 秒かかります。GhostPay は読み取りを最大 3 回再試行しますが、取引を再送することはありません。設定の RPC は変わりません。このオプションで Tor を起動したり、これらのリクエストをスキャン用プロキシ経由で送信したりすることはできません。",
     "settings.scanPrivacy.transport": "スキャンの通信経路",
     "settings.scanPrivacy.transportDirect": "直接（既定）",
     "settings.scanPrivacy.transportTor": "Tor Browser（自分で実行）",

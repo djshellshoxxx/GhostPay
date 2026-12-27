@@ -16,6 +16,7 @@ import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPriva
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
 import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
+import { sameRpcSelection, savedRpcSelection, settingsRpcOptions } from '../lib/rpcTiming';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
 import { useApp } from '../state';
@@ -253,7 +254,9 @@ export function Settings(): ReactNode {
       };
       report({ key: 'settings.rpc.checking' });
       try {
-        await services.createRpc(chain, checkRpcUrl(url), { openSignal: controller.signal });
+        const selection = savedRpcSelection();
+        await services.createRpc(chain, checkRpcUrl(url), settingsRpcOptions(selection, controller.signal));
+        if (!sameRpcSelection(selection)) { report({ key: 'settings.changedElsewhere' }); return; }
         report({ key: 'settings.rpc.connected' });
       } catch (err) {
         report(err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err));
@@ -731,6 +734,7 @@ function ScanPrivacySection(): ReactNode {
         <p className="hint">
           {t('settings.scanPrivacy.hint')}
         </p>
+        <p className="hint">{t('settings.scanPrivacy.rpcTiming')}</p>
         <Field label={t('settings.scanPrivacy.transport')}>
           {(id) => (
             <select id={id} value={cfg.transport} onChange={(e) => { set({ transport: e.target.value as ScanTransportKind }); }}>

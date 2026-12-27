@@ -409,6 +409,7 @@
     "settings.scanPrivacy.refused": "Este navegador rechazó guardar los ajustes de privacidad del análisis.",
     "settings.scanPrivacy.legend": "Privacidad del análisis",
     "settings.scanPrivacy.hint": "Estas opciones cambian cómo se obtienen los anuncios, no lo que está en la cadena. Una página web no puede abrir una conexión SOCKS ni comprobar si se ejecuta en Tor Browser: «Tor Browser» significa que tú abriste esta página en Tor Browser; «Proxy local» significa un reenviador JSON-RPC que ejecutas en este ordenador (por ejemplo, uno que envía el tráfico por Tor). Los valores predeterminados no añaden ningún destino nuevo.",
+    "settings.scanPrivacy.rpcTiming": "Guardar la opción Navegador Tor también cambia los tiempos de los nuevos clientes RPC de Ajustes, incluidas las comprobaciones de conexión y los pagos. Cada intento puede tardar hasta 30 segundos. GhostPay puede reintentar las lecturas hasta tres veces y nunca reintenta el envío de transacciones. Los RPC de Ajustes no cambian. Esta opción no inicia Tor ni envía estas solicitudes a través de un proxy de escaneo.",
     "settings.scanPrivacy.transport": "Transporte del análisis",
     "settings.scanPrivacy.transportDirect": "Directo (predeterminado)",
     "settings.scanPrivacy.transportTor": "Tor Browser (lo ejecutas tú)",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { WalletDisclosureProvider } from './components/WalletDisclosure';
 import { SessionPresentationBoundary } from './components/SessionPresentationBoundary';
 import { PrivacyControls } from './components/PrivacyControls';
@@ -9,6 +9,8 @@ import type { RpcClient } from '@ghostpay/chain-adapters';
 import { clearFragment, readInvoiceFragment } from './lib/fragment';
 import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
+import { sameRpcEndpoints, sameRpcSelection, savedRpcSelection, settingsRpcOptions } from './lib/rpcTiming';
+import { SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
 import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
@@ -160,31 +162,58 @@ export function AppShell(props: AppShellProps): ReactNode {
   // Framed by another site outside the explicit embed mode: key, sweep and settings views are refused (SEC-18).
   const [framed] = useState(() => isFramed(window));
   const embedMode = embedModeEnabled(import.meta.env.VITE_EMBED_IFRAME, profile);
-  const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
+  const rpcSettings = useRef(settings);
+  const rpcCache = useRef<{
+    selection: ReturnType<typeof savedRpcSelection>;
+    controller: AbortController;
+    clients: Map<string, Promise<RpcClient>>;
+  }>(undefined);
+  const revokeRpcClients = useCallback(() => {
+    rpcCache.current?.controller.abort();
+    rpcCache.current = undefined;
+  }, []);
+  // A payment review can outlive its cached RPC. Once the second provider is permitted again,
+  // invalidate any single-provider review before another request or wallet handoff.
+  const checkout = useRef<{ primaryOnly: boolean } | undefined>(undefined);
+  useLayoutEffect(() => {
+    checkout.current = view === 'pay' ? { primaryOnly: false } : undefined;
+  }, [view, fragment]);
+  const requireFreshReview = useCallback((selection: ReturnType<typeof savedRpcSelection>): boolean => {
+    if (!checkout.current?.primaryOnly || selection.secondaryBlocked) return false;
+    checkout.current.primaryOnly = false;
+    revokeRpcClients();
+    // Pay tracks the settings object it reviewed. Preserve this tab's choices, including unsaved endpoints.
+    setSettings((current) => ({ ...current }));
+    return true;
+  }, [revokeRpcClients]);
   // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
   const idleLease = useRef<IdleLease | undefined>(undefined);
 
-  // Another tab saved settings: take them over and forget every opened client, so a removed RPC, relayer or signer pin
-  // is not used from this tab's older copy. Wallet attempts and sweep locks are separate records and stay as they are.
+  // Adopt changes from another tab and retire clients for replaced endpoints. Wallet attempts and sweep locks stay.
   const adoptStoredSettings = useCallback((): void => {
     settingsText.current = storedSettingsText();
-    rpcCache.current.clear();
     // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
     const raw = settingsFromText(settingsText.current);
     pruneSessionOnlyAgainst(raw);
     const stored = withSessionOnlyRpc(raw);
+    if (!sameRpcEndpoints(rpcSettings.current, stored)) revokeRpcClients();
+    rpcSettings.current = stored;
     setUnsavedRpcBaseline(undefined);
     setSettings((current) => mergeSettings(current, stored));
-  }, []);
+  }, [revokeRpcClients]);
   useEffect(() => {
     const onStorage = (event: StorageEvent): void => {
       if (event.key === null || event.key === SETTINGS_KEY) adoptStoredSettings();
+      if (event.key === null || event.key === SCAN_PRIVACY_KEY) {
+        const selection = savedRpcSelection();
+        if (!requireFreshReview(selection) && rpcCache.current && !sameRpcSelection(rpcCache.current.selection, selection)) revokeRpcClients();
+      }
     };
     window.addEventListener('storage', onStorage);
     // Saved between the first read and this subscription.
     if (storedSettingsText() !== settingsText.current) adoptStoredSettings();
-    return () => { window.removeEventListener('storage', onStorage); };
-  }, [adoptStoredSettings]);
+    return () => { window.removeEventListener('storage', onStorage); revokeRpcClients(); };
+  }, [adoptStoredSettings, requireFreshReview, revokeRpcClients]);
 
   // Remove a sensitive invoice fragment on initial load and when the user re-enables automatic clearing.
   // Hash changes arriving later are handled by the listener below.
@@ -415,29 +444,41 @@ export function AppShell(props: AppShellProps): ReactNode {
   }, [view, fragment]);
 
   const rpcFor = useCallback(
-    (urls: Readonly<Record<string, string>>, chainId: number): Promise<RpcClient | undefined> => {
-      // A storage event may still be queued. Do not open even a cached client under stale consent.
-      if (storedSettingsText() !== settingsText.current) {
+    (slot: 'rpcUrls' | 'rpcUrlsSecondary', url: string | undefined, chainId: number): Promise<RpcClient | undefined> => {
+      const selection = savedRpcSelection();
+      // Reject retained callbacks as well as another tab's save awaiting its storage event.
+      if (selection.settings !== settingsText.current || rpcSettings.current[slot][String(chainId)] !== url || requireFreshReview(selection)) {
         return Promise.reject(new UserFacingError({ key: 'settings.changedElsewhere' }));
       }
-      const url = urls[String(chainId)];
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
-      const key = `${String(chainId)}|${url}`;
-      let p = rpcCache.current.get(key);
-      if (p === undefined) {
-        p = services.createRpc(chain, url);
-        rpcCache.current.set(key, p);
-        p.catch(() => {
-          rpcCache.current.delete(key);
-        });
+      // Same-tab saves of scan preferences do not send a storage event.
+      if (!rpcCache.current || !sameRpcSelection(rpcCache.current.selection, selection)) {
+        revokeRpcClients();
+        rpcCache.current = { selection, controller: new AbortController(), clients: new Map() };
       }
-      return p;
+      const { clients, controller } = rpcCache.current;
+      const key = `${String(chainId)}|${url}`;
+      let opening = clients.get(key);
+      if (!opening) {
+        opening = services.createRpc(chain, url, settingsRpcOptions(selection, controller.signal)).then((client) => {
+          if (controller.signal.aborted || !sameRpcSelection(selection)) throw new UserFacingError({ key: 'settings.changedElsewhere' });
+          return client;
+        });
+        clients.set(key, opening);
+        opening.catch(() => { clients.delete(key); });
+      }
+      const review = checkout.current;
+      if (!review || slot !== 'rpcUrls' || !selection.secondaryBlocked || rpcSettings.current.rpcUrlsSecondary[String(chainId)] === undefined) return opening;
+      return opening.then((client) => {
+        review.primaryOnly = true;
+        return client;
+      });
     },
-    [services],
+    [services, requireFreshReview, revokeRpcClients],
   );
-  const getRpc = useCallback((chainId: number) => rpcFor(settings.rpcUrls, chainId), [rpcFor, settings.rpcUrls]);
-  const getSecondaryRpc = useCallback((chainId: number) => rpcFor(settings.rpcUrlsSecondary, chainId), [rpcFor, settings.rpcUrlsSecondary]);
+  const getRpc = useCallback((id: number) => rpcFor('rpcUrls', settings.rpcUrls[String(id)], id), [rpcFor, settings.rpcUrls]);
+  const getSecondaryRpc = useCallback((id: number) => rpcFor('rpcUrlsSecondary', settings.rpcUrlsSecondary[String(id)], id), [rpcFor, settings.rpcUrlsSecondary]);
 
   const state = useMemo<AppState>(
     () => ({
@@ -456,6 +497,8 @@ export function AppShell(props: AppShellProps): ReactNode {
         commit();
         // This tab's own save is authoritative: no session-only mark may outlive the endpoint it was given for.
         retainSessionOnlyFor(s);
+        if (!sameRpcEndpoints(rpcSettings.current, s)) revokeRpcClients();
+        rpcSettings.current = s;
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
         const saved = saveSettings(s);
@@ -475,7 +518,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings, revokeRpcClients],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.
