@@ -1,3 +1,7 @@
+## Batch 10 link containment and empty ZIP writer fix (2026-12-27)
+
+Worker: W2 (`GP-1227-AG-LINKS-ZIP`). Branch: `fix/batch10-links-and-zip-1227`. Base: `origin/integration/antigravity-batch-10-20261226` (`0a7afa8bf067cb3ee59c9bb3082723f8352e51eb`). Owned paths: `docs/tools/check-links.mjs`, `scripts/tests/check-links.test.mjs`, `tools/portable-hosting-kit/src/core/zip-writer.mjs`, `tools/portable-hosting-kit/test/core/zip.test.mjs`, and this entry. Acceptance: `check-links.mjs` resolves `ROOT_REAL` once, checks `selectFiles` against `ROOT_REAL + sep`, rejects outgoing targets containing NUL bytes, escaping `ROOT_REAL` (relative or root-relative), or resolving through symlinks outside `ROOT_REAL` (with regression tests); `createZip([], opts)` throws `KitError` (`E_ARCHIVE`, `archive: cannot create an empty archive`) for both `store` and `deflate` (with regression test); full `portable-hosting-kit` Node tests, repo-wide `check-links.mjs` baseline comparison, secret scan, and `git diff --check` pass.
+
 ## Consolidation Batch 10 (2026-12-26, stacked on Batch 9 / #1188)
 
 Worker: Antigravity (`integration/antigravity-batch-10-20261226`). Base: `integration/antigravity-batch-9-20261226` (`d05619fa`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
