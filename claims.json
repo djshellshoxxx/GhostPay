@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T10:50:25Z",
+  "updated_at": "2026-12-27T10:58:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -899,7 +899,8 @@
       "scope": "Qualify #1186 and preserve both inputs in staged restore, validate journal inventory and handle storage errors",
       "paths": [
         "packages/ux-vault/src/{recovery-bundle,staged-restore}*.ts",
-        "apps/web/src/lib/recoveryCoordinator*.ts"
+        "apps/web/src/lib/recoveryCoordinator*.ts",
+        "apps/web/scripts/test-recovery-tabs.mjs (synthetic two-tab verification)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Focused tests and build. Preserve all release gates.",
@@ -1002,6 +1003,25 @@
         "apps/web/src/components/{BackupInventory*,PortableSeller*}.tsx",
         "apps/web/src/lib/{backupInventory*,portableSeller,downloadNames*}.ts",
         "apps/web/src/views/SellerKeys.tsx (portable restore only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-SCAN",
+      "coordinator": "Codex-20261227",
+      "worker": "A scan",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:58:25Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/scan-outcome-1227",
+      "scope": "Reconcile #1168 incomplete scan results and tag cancellation with main. Report automatic checking stopped on partial results.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (outcome, stopping notice, obsolete tag lookup only)",
+        "apps/web/src/lib/scanOutcome.ts",
+        "apps/web/src/views/Scan*.test.tsx (outcome and tag regressions)",
+        "apps/web/e2e/core-journey.spec.ts (unreplayed outcome only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Focused tests and build. Preserve all release gates.",
