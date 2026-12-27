@@ -1333,7 +1333,9 @@ describe('sweep boundary hardening regressions', () => {
 
   it('refuses quote feeTo matching lowercase target owner or destination', async () => {
     const lowerTarget = { ...target, owner: target.owner.toLowerCase() as Address };
-    await expect(getSweepQuote('https://relay.test', lowerTarget, DEST, 1_000_000n, NOW, manifest.feeRecipient, quoteFetch({ feeTo: target.owner }))).rejects.toThrow(/fee address is unacceptable/);
+    const fetchOwnerFeeTo = (): Promise<Response> =>
+      Promise.resolve(new Response(JSON.stringify({ fee: '5000', feeTo: target.owner, expiresAt: NOW + 60, quoteToken: 'tok' })));
+    await expect(getSweepQuote('https://relay.test', lowerTarget, DEST, 1_000_000n, NOW, manifest.feeRecipient, fetchOwnerFeeTo)).rejects.toThrow(/fee address is unacceptable/);
   });
 
   it('reconcileDirectSweep matches uppercase expectedHash case-insensitively', async () => {
