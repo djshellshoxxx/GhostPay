@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T10:58:25Z",
+  "updated_at": "2026-12-27T11:11:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1025,6 +1025,75 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-B-NET",
+      "coordinator": "Codex-20261227",
+      "worker": "B-NET",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:11:18Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/netstate-stale-retry-1227",
+      "scope": "Carry only stale reducer state correction from cbdfc2aade, no network or service changes",
+      "paths": [
+        "packages/ux-core/src/netstate.ts",
+        "packages/ux-core/src/netstate.stale-retry.test.ts"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Failed retries cannot renew expired network status. Targeted reducer tests, lint and typecheck.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-C-DEVICE",
+      "coordinator": "Codex-20261227",
+      "worker": "C-DEVICE",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:11:18Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "test/device-compatibility-1227",
+      "scope": "Recover missing isolated fixture tests from 8e0332cc6a on the current lab verifier.",
+      "paths": [
+        "tools/device-compatibility/test_check.py"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Local fixture acceptance and rejection with the current capabilities. No device runs or workflow changes.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-A-TIMING",
+      "coordinator": "Codex-20261227",
+      "worker": "A-TIMING",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:11:18Z",
+      "base_sha": "08c9e7c4fcdb230db659d69ce08415c179d5cd61",
+      "branch": "fix/tor-rpc-timing-1227",
+      "scope": "Use #1184 client timing contract in Settings RPC checks and primary/secondary app cache, with explicit disclosure. No route or endpoint changes.",
+      "paths": [
+        "apps/web/src/AppShell.tsx (rpcFor client cache timing only)",
+        "apps/web/src/views/Settings.tsx (RPC test timeout and related disclosure only)",
+        "apps/web/src/AppShell.rpcTiming.test.tsx",
+        "apps/web/src/lib/rpcTiming*.ts",
+        "apps/web/e2e/tor-settings.spec.ts (additional non-scan context)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Current saved Tor timing at client open and cache invalidation, no change to consent, writes or proxy routing, synthetic tests.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-C-EXPORT",
+      "coordinator": "Codex-20261227",
+      "worker": "C-EXPORT",
+      "status": "active",
+      "claimed_at": "2026-12-27T11:11:18Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/public-config-download-1227",
+      "scope": "Only blocked local download of existing public seller configuration. No sync, transfer, import or QR change.",
+      "paths": [
+        "apps/web/src/views/SellerPairing{,.test}.tsx (download failure only, preserve #906 tip wrapper in composition)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Generic retry feedback on blocked public file, no raw error or key exposure; preserve copy, text and QR.",
       "integration": "Review by existing owners. No integration lease requested."
     }
   ],
