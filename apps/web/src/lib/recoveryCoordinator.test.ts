@@ -504,6 +504,49 @@ describe('web recovery coordinator', () => {
     expect((await inspectRecoveryStorageState(storage)).state).toBe('restored');
   });
 
+  it.each(['staging', 'empty-target', 'merge', 'write-then-throw', 'readback'])(
+    'reports quota refusal only for confirmed unchanged storage (%s)',
+    async (failure) => {
+      const binding = deploymentBindingFromManifest(
+        makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
+        5_000_000,
+      );
+      const input = { keystoreText: shared.keystoreText, deployments: [binding] };
+      const { bundleJson } = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_MIRROR });
+      const original = exportPortableRecoveryBundle({ ...input, recordedOrigin: ORIGIN_PRIMARY }).bundleJson;
+      const initial = failure === 'merge' ? original : null;
+      const store = makeFakeWebStorage(initial === null ? {} : { [RECOVERY_SNAPSHOT_STORAGE_KEY]: initial });
+      let blocked = false;
+      const storage: RecoveryWebStorage = {
+        ...store,
+        getItem(key) {
+          if (key === RECOVERY_SNAPSHOT_STORAGE_KEY && blocked) throw new Error('storage unavailable');
+          return store.getItem(key);
+        },
+        setItem(key, value) {
+          if (failure !== 'staging' && key === RECOVERY_STAGING_STORAGE_KEY) return store.setItem(key, value);
+          if (failure === 'write-then-throw') store.setItem(key, value);
+          if (failure === 'readback') blocked = true;
+          throw new DOMException('quota canary', 'QuotaExceededError');
+        },
+      };
+      const { receipt } = await restoreFromRecoveryBundle(bundleJson, { storage, mergeStrategy: () => bundleJson });
+      if (failure === 'write-then-throw' || failure === 'readback') {
+        expect(receipt).toMatchObject({ status: 'ambiguous-outcome', reason: 'cas-error', publishedAtTarget: 'unknown' });
+      } else {
+        expect(receipt).toMatchObject({
+          status: 'refused-invalid',
+          reason: 'storage-quota-exceeded',
+          publishedAtTarget: 'unchanged',
+          requiresExplicitDiscard: false,
+        });
+      }
+      expect(JSON.stringify(receipt)).not.toContain('quota canary');
+      expect(store.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(failure === 'write-then-throw' ? bundleJson : initial);
+      expect(store.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+    },
+  );
+
   it('serializes CAS mutations through injected Web Lock manager and handles CAS pre-image mismatch', async () => {
     const storage = makeFakeWebStorage();
     const lockCalls: string[] = [];

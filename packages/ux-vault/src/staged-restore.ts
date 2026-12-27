@@ -129,6 +129,7 @@ export type StagedRestoreReason =
   | 'merge-validation-failed'
   | 'interrupted-staging-cleanup-failed'
   | 'staging-write-failed'
+  | 'storage-quota-exceeded'
   | 'cas-conflict'
   | 'cas-error'
   | 'cas-invalid-return'
@@ -328,6 +329,14 @@ async function checkStagingEmpty(storage: AtomicRestoreStorage): Promise<'empty'
     return 'empty';
   } catch {
     return 'error';
+  }
+}
+
+function isStorageQuotaError(error: unknown): boolean {
+  try {
+    return typeof error === 'object' && error !== null && 'name' in error && error.name === 'QuotaExceededError';
+  } catch {
+    return false;
   }
 }
 
@@ -875,7 +884,7 @@ export async function stageAndPublishRestore(
   const stagingId = createStagingId(finalVerified.bundleDigest);
   try {
     await storage.writeStaging(stagingId, payloadToPublish);
-  } catch {
+  } catch (error) {
     const cleaned = await cleanupStaging(storage, stagingId);
     if (!cleaned) {
       return makeReceipt({
@@ -890,7 +899,7 @@ export async function stageAndPublishRestore(
     }
     return makeReceipt({
       status: 'refused-invalid',
-      reason: 'staging-write-failed',
+      reason: isStorageQuotaError(error) ? 'storage-quota-exceeded' : 'staging-write-failed',
       bundleDigest: finalVerified.bundleDigest,
       completeness: finalVerified.completeness,
       stagingCleaned: true,
@@ -905,16 +914,26 @@ export async function stageAndPublishRestore(
       expectedPreImage === undefined
         ? await storage.compareAndSwapEmpty(payloadToPublish)
         : await storage.compareAndSwap!(expectedPreImage, payloadToPublish);
-  } catch {
+  } catch (error) {
+    // A quota failure is conclusive only if fresh storage still contains the exact pre-image.
+    // Any other exception, missing acknowledgement or unreadable target remains ambiguous.
+    let quotaRefused = false;
+    if (isStorageQuotaError(error)) {
+      try {
+        quotaRefused = (await storage.readSnapshot()) === expectedPreImage;
+      } catch {
+        // Readback could not confirm what was published.
+      }
+    }
     const cleaned = await cleanupStaging(storage, stagingId);
     return makeReceipt({
-      status: 'ambiguous-outcome',
-      reason: 'cas-error',
+      status: quotaRefused && cleaned ? 'refused-invalid' : 'ambiguous-outcome',
+      reason: quotaRefused ? 'storage-quota-exceeded' : 'cas-error',
       bundleDigest: finalVerified.bundleDigest,
       completeness: finalVerified.completeness,
       stagingCleaned: cleaned,
       requiresExplicitDiscard: !cleaned,
-      publishedAtTarget: 'unknown',
+      publishedAtTarget: quotaRefused ? 'unchanged' : 'unknown',
     });
   }
 
