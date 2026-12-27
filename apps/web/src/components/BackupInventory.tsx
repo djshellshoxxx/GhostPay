@@ -1,9 +1,38 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_FILENAME, BACKUP_INVENTORY_LIMITS } from '@ghostpay/ux-vault/portable';
-import { compareBackupFiles, createSavedInventory, inspectSavedInventory } from '../lib/backupInventory';
+import {
+  compareBackupFiles, createFailureMessage, createSavedInventory, inspectFailureMessage, inspectSavedInventory,
+  type BackupCheckBlocker, type BackupCheckResult,
+} from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
+import type { MessageKey } from '../i18n/catalog';
 import { downloadText, Field, Notice } from './Common';
 import { newPassphraseProblem, useExportOperation, useExportT, type ExportMessage } from './StealthExportCommon';
+
+/** One localized reason for each blocker. A check that fails without a reason here still shows only the lead-in sentence. */
+const REASONS: Readonly<Record<BackupCheckBlocker, MessageKey>> = {
+  'tampered-artifact': 'backupInventory.reason.tampered',
+  'missing-required-artifact': 'backupInventory.reason.missingRequired',
+  'missing-file': 'backupInventory.reason.missingFile',
+  'missing-key-backup': 'backupInventory.reason.missingKeyBackup',
+  'meta-address-mismatch': 'backupInventory.reason.metaAddress',
+  'chain-mismatch': 'backupInventory.reason.chain',
+  'extra-file': 'backupInventory.reason.extra',
+  'missing-payment-journal': 'backupInventory.reason.paymentJournal',
+  'journal-unreadable': 'backupInventory.reason.journalUnreadable',
+};
+type Message = ExportMessage & { readonly reasons?: readonly MessageKey[] };
+
+/** Files that differ keep the original lead-in. When every file matched, only the coverage is incomplete. */
+function failedCheck(result: BackupCheckResult): Message {
+  const { missing, tampered, extra } = result.counts;
+  const differs = missing + tampered + extra > 0 || result.status === 'tampered' || result.status === 'mismatched';
+  return {
+    kind: 'error',
+    text: { key: differs ? 'backupInventory.mismatch' : 'backupInventory.incomplete' },
+    reasons: result.blockers.map((blocker) => REASONS[blocker]),
+  };
+}
 
 /** The inventory proves file matches only. Neither path changes the seller backup gate or any payment journal. */
 export function BackupInventory(): ReactNode {
@@ -17,7 +46,7 @@ export function BackupInventory(): ReactNode {
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [inventory, setInventory] = useState<File>();
-  const [message, setMessage] = useState<ExportMessage>();
+  const [message, setMessage] = useState<Message>();
   const reset = (): void => {
     form.current?.reset();
     setFiles([]);
@@ -37,9 +66,8 @@ export function BackupInventory(): ReactNode {
     setInventory(undefined);
     void inspectSavedInventory(file, controller.signal).then(
       () => { if (operation.current(controller)) setInventory(file); },
-      () => {
-        if (operation.current(controller))
-          setMessage({ kind: 'error', text: { key: 'backupInventory.invalidHeader' } });
+      (error: unknown) => {
+        if (operation.current(controller)) setMessage({ kind: 'error', text: inspectFailureMessage(error) });
       },
     );
   };
@@ -80,11 +108,10 @@ export function BackupInventory(): ReactNode {
     void (async () => {
       try {
         if (checking && inventory) {
-          const matches = await compareBackupFiles(inventory, files, secret, controller.signal);
+          const result = await compareBackupFiles(inventory, files, secret, controller.signal);
           if (!current()) return;
           reset();
-          if (matches) setMessage({ kind: 'ok', text: { key: 'backupInventory.matches' } });
-          else reject({ key: 'backupInventory.mismatch' });
+          setMessage(result.ok ? { kind: 'ok', text: { key: 'backupInventory.matches' } } : failedCheck(result));
         } else {
           const sealed = await createSavedInventory(files, profile, secret, controller.signal);
           if (!current()) return;
@@ -92,8 +119,8 @@ export function BackupInventory(): ReactNode {
           reset();
           setMessage({ kind: 'ok', text: { key: 'backupInventory.downloaded' } });
         }
-      } catch {
-        if (current()) reject({ key: checking ? 'backupInventory.checkFailed' : 'backupInventory.createFailed' });
+      } catch (error) {
+        if (current()) reject(checking ? { key: 'backupInventory.checkFailed' } : createFailureMessage(error));
       } finally {
         if (current()) setBusy(false);
       }
@@ -137,11 +164,13 @@ export function BackupInventory(): ReactNode {
           <button type="button" className="btn" onClick={clear}>{t('backupInventory.clear')}</button>
         </div>
         {busy && <p role="status">{t('walletAttempts.backup.busy')}</p>}
-        {message && (message.kind === 'error' ? <Notice kind="error">{displayMessage(message.text, t)}</Notice>
-          : <p role="status">{displayMessage(message.text, t)}</p>)}
+        {message && (message.kind === 'error' ? <Notice kind="error">
+          <p>{displayMessage(message.text, t)}</p>
+          {message.reasons !== undefined && message.reasons.length > 0 && <ul>{message.reasons.map((reason) => <li key={reason}>{t(reason)}</li>)}</ul>}
+        </Notice> : <p role="status">{displayMessage(message.text, t)}</p>)}
       </form>
     </details>
   );
 }
 
-// i18n-use: backupInventory.choose backupInventory.matches backupInventory.mismatch backupInventory.downloaded backupInventory.checkFailed backupInventory.createFailed
+// i18n-use: backupInventory.choose backupInventory.matches backupInventory.mismatch backupInventory.incomplete backupInventory.downloaded backupInventory.checkFailed backupInventory.createFailed backupInventory.journalRequired backupInventory.reason.tampered backupInventory.reason.missingRequired backupInventory.reason.missingFile backupInventory.reason.missingKeyBackup backupInventory.reason.metaAddress backupInventory.reason.chain backupInventory.reason.extra backupInventory.reason.paymentJournal backupInventory.reason.journalUnreadable
