@@ -69,9 +69,9 @@ describe('golden vectors from chain-adapters builders', () => {
     const expected: Intent = { kind: 'permit_sig', chainId: CHAIN, token: USDC, owner: OWNER, spender: ROUTER, value: 5_000_000n, nonce: 4n, deadline };
     const decoded = decodeTypedData(td);
     expect(decoded).toEqual(expected);
-    expect(() => { assertReviewed(decoded, expected, P, NOW); }).not.toThrow();
+    expect(() => { assertReviewed(decoded, expected, P, NOW, { paymentGross: 5_000_000n }); }).not.toThrow();
     const swapped = await buildPermitTypedData({ chainId: CHAIN, token: USDC, owner: OWNER, spender: DEST, value: 5_000_000n, deadline, reader });
-    expect(() => { assertReviewed(decodeTypedData(swapped), expected, P, NOW); }).toThrow(/SPENDER_NOT_MANIFEST/);
+    expect(() => { assertReviewed(decodeTypedData(swapped), expected, P, NOW, { paymentGross: 5_000_000n }); }).toThrow(/SPENDER_NOT_MANIFEST/);
   });
 
   it('the ABIs this package relies on expose the expected entry points', () => {

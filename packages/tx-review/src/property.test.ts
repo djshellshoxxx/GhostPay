@@ -50,7 +50,7 @@ describe('property: review(decode(build(x)), x) = ok for random valid x', () => 
       const s = relayedSweep({ amount: amt, fee, nonce, deadline: dl, owner });
       expect(ok(decodeTypedData(buildTyped(s)), s)).toBe(true);
       const p = permitSig({ value: amt, nonce, deadline: dl, owner });
-      expect(ok(decodeTypedData(buildTyped(p)), p)).toBe(true);
+      expect(ok(decodeTypedData(buildTyped(p)), p, amt)).toBe(true);
     }), { numRuns: 100 });
   });
   it('a mutated builder output never reviews ok (random byte flip in router calldata)', () => {
