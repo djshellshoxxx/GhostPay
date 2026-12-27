@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T16:44:04Z",
+  "updated_at": "2026-12-27T16:50:55Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1631,6 +1631,26 @@
       "acceptance": "Original #1232 fails the same two Anvil cases. Transfer exactly the fixture blob at 3a2d204c0bb712129e8817c02d845697750aa71d. Require all seven cases, zero skips, retained pending refusal, no duplicate transfers and the existing drained-account dry run.",
       "integration": "Test-only donor transfer on #1232 at f8f5e090504c8bd38f6e65f473eaf172b6739d6a from 3a2d204c0bb712129e8817c02d845697750aa71d. No parent change. Existing coordinator retains integration.",
       "heartbeat_at": "2026-12-27T16:44:04Z"
+    },
+    {
+      "id": "GP-1227-MASK",
+      "coordinator": "Codex-20261227",
+      "worker": "Coordinator with C browser replay and B integration review",
+      "status": "active",
+      "claimed_at": "2026-12-27T16:50:55Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/neutral-mask-focus-1227",
+      "scope": "Keep a keystroke after automatic masking from switching off the saved privacy preference. Limit edits to the focus target and its two direct test files.",
+      "paths": [
+        "apps/web/src/components/PrivacyControls.tsx",
+        "apps/web/src/components/PrivacyControls.donor300.test.tsx",
+        "apps/web/src/components/WalletDisclosure.quickHide.test.tsx"
+      ],
+      "shared_interfaces": "Keep the single marker, wallet inert cleanup, QR focus trap, explicit reveal, preference API and duration. Additive task log only. Leave the owner of the separate #906 tooltip wrapper intact.",
+      "dependencies": "Baseline main. Reconcile with #906 d57edadaf8f98a9ea32d4d65333d5501afff0843 only through its owner. No timing or idle-policy change.",
+      "acceptance": "After reveal expires with a focused draft, Space and Enter must leave masking and the saved preference intact. Keyboard users can still deliberately reveal and change the switch. Verify Quick Hide, disclosure and QR focus as well as the Pay and history paths.",
+      "integration": "Independent PR to main via existing owner queue. No integration lease.",
+      "heartbeat_at": "2026-12-27T16:50:55Z"
     }
   ],
   "observed_external": [
