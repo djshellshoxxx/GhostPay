@@ -35,6 +35,10 @@ describe('payment journal state when the snapshot changes between the completene
       () => Promise.resolve({ snapshot: '{"kind":"payment"}', dismissed: undefined }),
       () => Promise.resolve({ snapshot: '[1]', dismissed: undefined }),
       () => Promise.resolve({ snapshot: '[null]', dismissed: undefined }),
+      () => Promise.resolve({ snapshot: '[{}]', dismissed: undefined }),
+      () => Promise.resolve({ snapshot: '[[]]', dismissed: undefined }),
+      () => Promise.resolve({ snapshot: '[{"kind":"approval"}]', dismissed: undefined }),
+      () => Promise.resolve({ snapshot: '[{"kind":"payment"}]', dismissed: undefined }),
     ];
     for (const outcome of outcomes) {
       reads.calls = 0;
@@ -44,7 +48,11 @@ describe('payment journal state when the snapshot changes between the completene
   });
 
   it('counts a payment that appears in the second read', async () => {
-    reads.second = () => Promise.resolve({ snapshot: '[{"kind":"payment"}]', dismissed: undefined });
+    const payment = {
+      id: '00000000-0000-4000-8000-000000000001', key: `0x${'1'.repeat(64)}`, chainId: 84532,
+      account: `0x${'2'.repeat(40)}`, kind: 'payment', createdAt: 1_700_000_000_000, status: 'unknown',
+    };
+    reads.second = () => Promise.resolve({ snapshot: JSON.stringify([payment]), dismissed: undefined });
     await expect(readPaymentJournalState()).resolves.toEqual({ readable: true, unresolved: true });
   });
 });

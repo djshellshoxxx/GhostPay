@@ -1,5 +1,4 @@
 import { decodeMetaAddress } from '@ghostpay/core-crypto';
-import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
   BACKUP_INVENTORY_LIMITS as limits, buildInventoryEntry, checkpointKeyId, createBackupInventory,
   createReconciliationApi, inspectBackupInventoryHeader, inspectTagArchiveHeader, openBackupInventory, PortableVaultError,
@@ -53,14 +52,10 @@ export type PaymentJournalProbe = () => Promise<PaymentJournalState>;
 async function snapshotHoldsPayment(): Promise<boolean> {
   const { snapshot } = await readJournalCopies();
   if (snapshot === undefined) return false;
-  const records: unknown = typeof snapshot === 'string' ? parseStrictJson(snapshot) : undefined;
-  if (!Array.isArray(records)) throw new Error('Unreadable journal snapshot');
-  let payment = false;
-  for (const record of records as unknown[]) {
-    if (typeof record !== 'object' || record === null) throw new Error('Unreadable journal snapshot');
-    if ((record as { readonly kind?: unknown }).kind === 'payment') payment = true;
-  }
-  return payment;
+  if (typeof snapshot !== 'string') return invalid();
+  // This copy may have changed after the diagnostic. Reuse the bounded journal reader so
+  // malformed entries cannot be mistaken for an empty list of pending payments.
+  return readAttempts({ getItem: () => snapshot, setItem: invalid }).some(attempt => attempt.kind === 'payment');
 }
 
 /**
