@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T13:19:57Z",
+  "updated_at": "2026-12-27T13:33:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1455,6 +1455,24 @@
       "acceptance": "Use a trusted wallet, preserve original private link guidance only for invoice payments and allow existing history lookup to retry. Test both contexts and all four catalogs. No runtime logic changed. Distinguish reload from a closed private session. Preserve the page-only warning, encryption and independent recovery guidance. No changes to scan or persistence.",
       "integration": "#1226 at a81a17c72c2ec6670510198f0eb14ffeed503103 on main. Awaiting independent approval and hosted qualification. The existing integration owner retains the queue.",
       "heartbeat_at": "2026-12-27T13:19:57Z"
+    },
+    {
+      "id": "GP-1227-M12",
+      "coordinator": "Codex-20261227",
+      "worker": "A1 verifier",
+      "status": "active",
+      "claimed_at": "2026-12-27T13:33:12Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "test/verify-m12-recovery-1227",
+      "scope": "Verify actual observation deletion and restoration in the existing M12 seller backup scenario. No product or oracle changes.",
+      "paths": [
+        "verification/independent-beta/harness/seller.mjs (deleteObservations and importBackup for M12 only)",
+        "verification/independent-beta/harness/{seller-run,seller-scenarios}.mjs (M12 preconditions and reload only)",
+        "verification/independent-beta/harness/{restore,restore.test}.mjs (new M12 verification as needed)"
+      ],
+      "shared_interfaces": "Additive ACTIVE_WORK claim only. Preserve #665 decisions and the existing seller oracle.",
+      "acceptance": "A confirmed no-op, an omitted backup activation or failed persistence must not qualify M12. Exercise one observation, delete to zero, restore one and re-read without reviving credit. Preserve the positive control and classified findings.",
+      "integration": "Separate verifier-only PR on main for existing integration owner. No integration lease."
     }
   ],
   "observed_external": [
