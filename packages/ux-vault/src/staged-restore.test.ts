@@ -20,6 +20,7 @@ import {
   CANONICAL_RECOVERY_ANNOUNCER,
   createRecoveryBundle,
   deriveSellerIdentityFromKeystore,
+  verifyRecoveryBundle,
 } from './recovery-bundle.js';
 import {
   DEFAULT_STAGED_RESTORE_LIMITS,
@@ -733,11 +734,49 @@ describe('atomic staged restore engine', () => {
     expect(dropExistingDep.reason).toBe('merge-validation-failed');
     expect(storageWithTwo.casMergeCalls).toBe(0);
 
-    // Validated non-destructive merge preserving seller identity and all deployments publishes via compareAndSwap
-    const goodMerge = await stageAndPublishRestore(fx.twoChainBundle.json, {
+    // This two-chain input contains the original ledger and journal but omits the existing inventory.
+    const lostInventory = await stageAndPublishRestore(fx.twoChainBundle.json, {
       storage,
       validateRestored: () => true,
       mergeStrategy: () => fx.twoChainBundle.json,
+    });
+    expect(lostInventory.reason).toBe('merge-validation-failed');
+    expect(storage.casMergeCalls).toBe(0);
+    expect(storage.snapshot).toBe(fx.singleChainBundle.json);
+
+    const mergedJson = JSON.stringify({
+      ...fx.twoChainBundle.document,
+      artifacts: {
+        ...fx.twoChainBundle.document.artifacts,
+        backupInventory: fx.singleChainBundle.document.artifacts.backupInventory,
+      },
+    });
+    // The authenticated inventory covers only the existing chain. If authenticated, the new unbound
+    // ledger downgrades a complete snapshot, which an automatic merge cannot silently approve.
+    const downgraded = await stageAndPublishRestore(fx.twoChainBundle.json, {
+      storage,
+      verifyOptions: { inventoryPassphrase: INV_PASS },
+      validateRestored: () => true,
+      mergeStrategy: () => mergedJson,
+    });
+    expect(downgraded.reason).toBe('merge-validation-failed');
+    expect(storage.casMergeCalls).toBe(0);
+    expect(storage.snapshot).toBe(fx.singleChainBundle.json);
+  });
+
+  it('combines an existing encrypted ledger and inventory with the missing incoming journal', async () => {
+    const { document, json } = fx.singleChainBundle;
+    const { keystore, payerAttemptJournals } = document.artifacts;
+    const storage = createMemoryRestoreStorage(JSON.stringify({
+      ...document,
+      artifacts: { ...document.artifacts, payerAttemptJournals: [] },
+    }));
+    const incoming = JSON.stringify({ ...document, artifacts: { keystore, payerAttemptJournals } });
+    const goodMerge = await stageAndPublishRestore(incoming, {
+      storage,
+      verifyOptions: { inventoryPassphrase: INV_PASS },
+      validateRestored: () => true,
+      mergeStrategy: () => json,
     });
     expect(goodMerge.status).toBe('published');
     expect(goodMerge.mergedWithExisting).toBe(true);
@@ -745,7 +784,70 @@ describe('atomic staged restore engine', () => {
     expect(goodMerge.requiresChainReconciliation).toBe(true);
     expect(goodMerge.canSpendWithoutVerification).toBe(false);
     expect(storage.casMergeCalls).toBe(1);
-    expect(storage.snapshot).toBe(fx.twoChainBundle.json);
+    expect(storage.snapshot).toBe(json);
+    expect(goodMerge.verifiedBundle?.bundle.artifacts).toEqual(document.artifacts);
+    expect(goodMerge.verifiedBundle?.inventoryStatus).toBe('authenticated');
+    expect(goodMerge.completeness).toBe('complete');
+  });
+
+  it('refuses to omit or replace artifacts from either side of a merge before staging', async () => {
+    const { document, json } = fx.singleChainBundle;
+    const { artifacts } = document;
+    const ledger = artifacts.reconciliationLedgers![0]!;
+    const inventory = artifacts.backupInventory!;
+    const keystore = artifacts.keystore!;
+    const replacementLedger = await makeEncryptedLedger(fx.sellerKeyId, SEPOLIA_CHAIN_ID);
+    const partial = JSON.stringify({ ...document, artifacts: { keystore } });
+    // All candidates are structurally valid for the same identity and chain.
+    const candidates = [
+      { payerAttemptJournals: [] },
+      { reconciliationLedgers: [] },
+      { reconciliationLedgers: [{ ...ledger, ...buildRecoveryArtifactRecord(ledger.filename, replacementLedger) }] },
+      { reconciliationLedgers: [{ ...ledger, checkpointBlock: 5_501_000 }] },
+      { backupInventory: buildRecoveryArtifactRecord(inventory.filename, inventory.payload + '\n') },
+      { keystore: buildRecoveryArtifactRecord(keystore.filename, keystore.payload + '\n') },
+    ];
+    for (const change of candidates) {
+      const merged = JSON.stringify({ ...document, artifacts: { ...artifacts, ...change } });
+      await verifyRecoveryBundle(merged);
+      for (const [existing, incoming] of [[partial, json], [json, partial]] as const) {
+        const storage = createMemoryRestoreStorage(existing);
+        const receipt = await stageAndPublishRestore(incoming, {
+          storage,
+          validateRestored: () => true,
+          mergeStrategy: () => merged,
+        });
+        expect(receipt).toMatchObject({
+          status: 'refused-invalid',
+          reason: 'merge-validation-failed',
+          mergedWithExisting: false,
+          publishedAtTarget: 'unchanged',
+        });
+        expect(storage.snapshot).toBe(existing);
+        expect(storage.writeStagingCalls).toBe(0);
+        expect(storage.casMergeCalls).toBe(0);
+      }
+    }
+  });
+
+  it('does not reinterpret damaged recovery snapshots as opaque legacy data during a merge', async () => {
+    const { document, json } = fx.singleChainBundle;
+    for (const current of [
+      JSON.stringify({ ...document, sellerIdentity: {} }),
+      JSON.stringify({ ...document, artifacts: null }),
+      json.slice(0, -1),
+    ]) {
+      const storage = createMemoryRestoreStorage(current);
+      const result = await stageAndPublishRestore(json, {
+        storage,
+        validateRestored: () => true,
+        mergeStrategy: () => json,
+      });
+      expect(result.reason).toBe('merge-validation-failed');
+      expect(storage.snapshot).toBe(current);
+      expect(storage.writeStagingCalls).toBe(0);
+      expect(storage.casMergeCalls).toBe(0);
+    }
   });
 
   it('rejects getter-TOCTOU options, invalid limits, invalid storage contract, missing validator, and record/byte limits before storage access', async () => {
@@ -943,7 +1045,7 @@ describe('atomic staged restore engine', () => {
     const badOptsReceipt = await stageAndPublishRestore(fx.singleChainBundle.json, {
       storage: createMemoryRestoreStorage(),
       validateRestored: () => true,
-      verifyOptions: badVerifyOpts as unknown as NonNullable<Parameters<typeof stageAndPublishRestore>[1]['verifyOptions']>,
+      verifyOptions: badVerifyOpts,
     });
     expect(badOptsReceipt.status).toBe('refused-invalid');
     expect(badOptsReceipt.reason).toBe('invalid-options');

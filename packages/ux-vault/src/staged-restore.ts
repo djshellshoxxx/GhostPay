@@ -5,6 +5,7 @@ import {
   verifyRecoveryBundle,
   type ChainReconstructionPlan,
   type OriginMigrationVerdict,
+  type RecoveryArtifactRecord,
   type RecoveryBundleCompleteness,
   type RecoveryDeploymentBinding,
   type RecoveryRequiredAction,
@@ -368,33 +369,38 @@ function identitiesEqual(a: RecoverySellerIdentity, b: RecoverySellerIdentity): 
   );
 }
 
-function preservesArtifacts(
-  existing: VerifiedRecoveryBundle,
-  candidate: VerifiedRecoveryBundle,
+// Both records have already passed the length and SHA-256 checks. Preserve the filename too,
+// since the encrypted inventory binds the artifact to that exact name.
+function preservesArtifact(
+  required: RecoveryArtifactRecord | undefined,
+  candidate: RecoveryArtifactRecord | undefined,
 ): boolean {
-  if (existing.completeness === 'complete' && candidate.completeness !== 'complete') {
-    return false;
-  }
-  if (existing.bundle.artifacts.keystore !== undefined && candidate.bundle.artifacts.keystore === undefined) {
-    return false;
-  }
+  return required === undefined || (required.filename === candidate?.filename && required.sha256 === candidate.sha256);
+}
+
+function preservesBundle(required: VerifiedRecoveryBundle, candidate: VerifiedRecoveryBundle): boolean {
   if (
-    existing.bundle.artifacts.backupInventory !== undefined &&
-    candidate.bundle.artifacts.backupInventory === undefined
-  ) {
-    return false;
+    !identitiesEqual(required.sellerIdentity, candidate.sellerIdentity) ||
+    !preservesDeployments(required.deployments, candidate.deployments) ||
+    (required.completeness === 'complete' && candidate.completeness !== 'complete')
+  ) return false;
+
+  const before = required.bundle.artifacts;
+  const after = candidate.bundle.artifacts;
+  if (
+    !preservesArtifact(before.keystore, after.keystore) ||
+    !preservesArtifact(before.backupInventory, after.backupInventory)
+  ) return false;
+
+  const ledgers = new Map((after.reconciliationLedgers ?? []).map((ledger) => [ledger.chainId, ledger]));
+  for (const ledger of before.reconciliationLedgers ?? []) {
+    const next = ledgers.get(ledger.chainId);
+    if (!preservesArtifact(ledger, next)) return false;
+    if (ledger.checkpointBlock !== undefined && ledger.checkpointBlock !== next?.checkpointBlock) return false;
   }
-  const candidateLedgerChains = new Set(
-    (candidate.bundle.artifacts.reconciliationLedgers ?? []).map((ledger) => ledger.chainId),
-  );
-  for (const ledger of existing.bundle.artifacts.reconciliationLedgers ?? []) {
-    if (!candidateLedgerChains.has(ledger.chainId)) return false;
-  }
-  const candidateJournals = new Set(
-    (candidate.bundle.artifacts.payerAttemptJournals ?? []).map((j) => `${j.filename}\0${j.sha256}`),
-  );
-  for (const journal of existing.bundle.artifacts.payerAttemptJournals ?? []) {
-    if (!candidateJournals.has(`${journal.filename}\0${journal.sha256}`)) return false;
+  const journals = new Map((after.payerAttemptJournals ?? []).map((journal) => [journal.filename, journal]));
+  for (const journal of before.payerAttemptJournals ?? []) {
+    if (!preservesArtifact(journal, journals.get(journal.filename))) return false;
   }
   return true;
 }
@@ -410,7 +416,8 @@ function looksLikeRecoveryBundle(raw: string): boolean {
       (parsed as Record<string, unknown>)['format'] === 'ghostpay-recovery-bundle'
     );
   } catch {
-    return false;
+    // An interrupted JSON object could be a truncated recovery bundle. Never replace it as opaque data.
+    return raw.trimStart().startsWith('{');
   }
 }
 
@@ -794,9 +801,8 @@ export async function stageAndPublishRestore(
 
     if (
       mergedVerified.completeness === 'unrecoverable' ||
-      !identitiesEqual(mergedVerified.sellerIdentity, verified.sellerIdentity) ||
       exceedsRecordLimits(mergedVerified, limits) ||
-      !preservesDeployments(verified.deployments, mergedVerified.deployments)
+      !preservesBundle(verified, mergedVerified)
     ) {
       return makeReceipt({
         status: 'refused-invalid',
@@ -814,12 +820,9 @@ export async function stageAndPublishRestore(
     try {
       const existingVerified = await verifyRecoveryBundle(current, {
         ...(verifyOptions?.allowedChainIds === undefined ? {} : { allowedChainIds: verifyOptions.allowedChainIds }),
+        ...(verifyOptions?.inventoryPassphrase === undefined ? {} : { inventoryPassphrase: verifyOptions.inventoryPassphrase }),
       });
-      if (
-        !identitiesEqual(existingVerified.sellerIdentity, mergedVerified.sellerIdentity) ||
-        !preservesDeployments(existingVerified.deployments, mergedVerified.deployments) ||
-        !preservesArtifacts(existingVerified, mergedVerified)
-      ) {
+      if (!preservesBundle(existingVerified, mergedVerified)) {
         return makeReceipt({
           status: 'refused-invalid',
           reason: 'merge-validation-failed',
@@ -832,18 +835,14 @@ export async function stageAndPublishRestore(
       }
     } catch (error) {
       if (
-        error instanceof RecoveryBundleError &&
-        (error.code === 'BUNDLE_UNSUPPORTED_VERSION' ||
-          error.code === 'BUNDLE_INVALID_DEPLOYMENT' ||
-          error.code === 'BUNDLE_DEPLOYMENT_MISMATCH' ||
-          error.code === 'BUNDLE_IDENTITY_MISMATCH' ||
-          ((error.code === 'BUNDLE_ARTIFACT_INVALID' || error.code === 'BUNDLE_DIGEST_MISMATCH') &&
-            looksLikeRecoveryBundle(current)))
+        !(error instanceof RecoveryBundleError) ||
+        error.code !== 'BUNDLE_MALFORMED' ||
+        looksLikeRecoveryBundle(current)
       ) {
         return makeReceipt({
           status: 'refused-invalid',
           reason: 'merge-validation-failed',
-          errorCode: error.code,
+          ...(error instanceof RecoveryBundleError ? { errorCode: error.code } : {}),
           bundleDigest: verified.bundleDigest,
           completeness: verified.completeness,
           stagingCleaned: true,
