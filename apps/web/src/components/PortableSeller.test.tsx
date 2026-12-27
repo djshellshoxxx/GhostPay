@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { buildInventoryEntry, createBackupInventory, sealBackupInventory } from '@ghostpay/ux-vault/portable';
+import { BACKUP_INVENTORY_LIMITS, buildInventoryEntry, createBackupInventory, sealBackupInventory } from '@ghostpay/ux-vault/portable';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
 import { notifyAppLock } from '../lib/appLock';
 import { exportPortableRecoveryBundle } from '../lib/recoveryCoordinator';
-import { previewSellerBundle } from '../lib/portableSeller';
+import * as portable from '../lib/portableSeller';
 import { PortableSeller } from './PortableSeller';
 
 const passphrase = 'cobalt harbor maple velvet grove';
@@ -64,6 +64,28 @@ it('requires exact inventory coverage and refuses an added journal or a missing 
     const { bundleJson } = exportPortableRecoveryBundle({
       keystoreText, deployments, backupInventoryText, payerAttemptJournals: included ? [] : [{ payload }],
     });
-    await expect(previewSellerBundle(bundleJson, passphrase)).rejects.toThrow('Incomplete inventory');
+    await expect(portable.previewSellerBundle(bundleJson, passphrase)).rejects.toThrow('Incomplete inventory');
   }
 }, 60_000);
+
+it('drops the partial selection and passphrase when an added file batch exceeds the inventory limit', async () => {
+  vi.spyOn(portable, 'recoveryDeployments').mockReturnValue(deployments);
+  render(<PortableSeller importing={false} cancel={vi.fn()} />);
+  fireEvent.click(screen.getByText('Portable seller recovery'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Create bundle' }));
+  const temporary = screen.getByLabelText<HTMLInputElement>('Tor or temporary session');
+  fireEvent.click(temporary);
+  const input = screen.getByLabelText(/Add original downloads/);
+  const file = new BrowserFile([keystoreText], 'ghostpay-keystore.json');
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(screen.getByText('Selected files 1')).toBeTruthy();
+  const pass = screen.getByLabelText<HTMLInputElement>('Inventory passphrase');
+  fireEvent.change(pass, { target: { value: passphrase } });
+  const batch = Array.from({ length: BACKUP_INVENTORY_LIMITS.maxEntries }, () => file);
+  fireEvent.change(input, { target: { files: batch } });
+  expect(screen.getByText(/Too many files/)).toBeTruthy();
+  expect(screen.queryByText('Selected files 1')).toBeNull();
+  expect(pass.value).toBe('');
+  expect(temporary.checked).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download recovery bundle' }).disabled).toBe(true);
+});

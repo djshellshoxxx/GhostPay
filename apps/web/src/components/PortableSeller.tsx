@@ -30,6 +30,10 @@ export function PortableSeller(props: Props): ReactNode {
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
+  const clearPasswords = (): void => {
+    if (pass.current) pass.current.value = '';
+    if (repeat.current) repeat.current.value = '';
+  };
   const reset = (): void => {
     form.current?.reset();
     setFiles([]); setBundle(undefined); setPreview(undefined);
@@ -60,6 +64,9 @@ export function PortableSeller(props: Props): ReactNode {
     if (!chosen?.length || active) return;
     const maximum = packing ? BACKUP_INVENTORY_LIMITS.maxEntries : 1;
     if (chosen.length + files.length > maximum) {
+      // Refuse the whole selection without changing the user's temporary-session policy.
+      clearPasswords();
+      setFiles([]); setBundle(undefined); setDownloaded(false);
       setError({ key: 'backupInventory.tooMany', values: { maximum } });
     } else if (packing) {
       setError(undefined); setDownloaded(false);
@@ -81,8 +88,7 @@ export function PortableSeller(props: Props): ReactNode {
     const secret = pass.current?.value ?? '';
     const pass2 = repeat.current?.value ?? '';
     const ephemeral = temporary.current?.checked === true;
-    if (pass.current) pass.current.value = '';
-    if (repeat.current) repeat.current.value = '';
+    clearPasswords();
     setError(undefined); setDownloaded(false);
     if (packing) {
       const problem = newPassphraseProblem({ pass: secret, pass2, suggested: undefined });

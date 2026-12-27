@@ -1,6 +1,5 @@
-import { CHAINS } from '@ghostpay/chain-adapters';
 import {
-  BACKUP_INVENTORY_LIMITS, RECOVERY_BUNDLE_LIMITS, createReconciliationApi,
+  BACKUP_INVENTORY_LIMITS, DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS, RECOVERY_BUNDLE_LIMITS, createReconciliationApi,
   type RecoveryDeploymentBinding, type VerifiedRecoveryBundle,
 } from '@ghostpay/ux-vault/portable';
 import { createSavedInventory } from './backupInventory';
@@ -8,14 +7,13 @@ import { MAX_KEYSTORE_BYTES } from './keystore';
 import { loadBundledManifest } from './manifest';
 import { deploymentBindingFromManifest, exportPortableRecoveryBundle, inspectRecoveryBundle } from './recoveryCoordinator';
 
-const testnets = CHAINS.filter(chain => chain.enabled && chain.testnet).map(chain => chain.chainId);
 const { maxBundleBytes } = RECOVERY_BUNDLE_LIMITS;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** Never use endpoints, checkpoints or trust roots from a backup. Zero requests a full
  * history scan from genesis when no verified deployment receipt is available offline. */
 export function recoveryDeployments(): RecoveryDeploymentBinding[] {
-  return testnets.flatMap(chainId => {
+  return DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS.flatMap(chainId => {
     const state = loadBundledManifest(chainId);
     return state.status === 'loaded' && state.trust === 'signed'
       ? [deploymentBindingFromManifest(state.manifest, 0)] : [];
@@ -36,7 +34,7 @@ async function read(file: File, limit: number, signal: AbortSignal): Promise<str
 /** Structural preflight only. Never ask for a password for an unrelated or unsupported file. */
 export async function readSellerBundle(file: File, signal: AbortSignal): Promise<string> {
   const json = await read(file, maxBundleBytes, signal);
-  const { bundle } = await inspectRecoveryBundle(json, { allowedChainIds: testnets });
+  const { bundle } = await inspectRecoveryBundle(json);
   if (!bundle.artifacts.keystore || !bundle.artifacts.backupInventory) throw new Error('Missing key or inventory');
   return json;
 }
@@ -44,7 +42,7 @@ export async function readSellerBundle(file: File, signal: AbortSignal): Promise
 /** "authenticated" alone can still mean missing inventory entries or extra, unbound files.
  * Missing history or journal outside the inventory is recoverable but must stay visible. */
 export async function previewSellerBundle(json: string, inventoryPassphrase: string): Promise<VerifiedRecoveryBundle> {
-  const verified = await inspectRecoveryBundle(json, { allowedChainIds: testnets, inventoryPassphrase, forceFullRescan: true });
+  const verified = await inspectRecoveryBundle(json, { inventoryPassphrase, forceFullRescan: true });
   if (verified.inventoryStatus !== 'authenticated' || !verified.bundle.artifacts.keystore ||
       verified.missingArtifacts.some(reason => reason.startsWith('inventory-'))) {
     throw new Error('Incomplete inventory');
@@ -81,7 +79,7 @@ export async function packageSellerFiles(
   const backupInventoryText = await createSavedInventory(files, temporary ? 'tor-ephemeral' : 'standard', passphrase, signal);
   signal.throwIfAborted();
   const { bundleJson } = exportPortableRecoveryBundle({
-    deployments, keystoreText, backupInventoryText, reconciliationLedgers, payerAttemptJournals, allowedChainIds: testnets,
+    deployments, keystoreText, backupInventoryText, reconciliationLedgers, payerAttemptJournals,
     // Avoid recording a potentially identifying origin (including a private mirror).
     recordedOrigin: 'offline',
   });
