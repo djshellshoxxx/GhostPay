@@ -244,6 +244,27 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ transport: 'direct', requireProxy: false });
   });
 
+  it('compares effective windows, preserving the requested size when all chains cap it', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ windowBlocks: 5000 }));
+    const user = await open();
+    const field = screen.getByLabelText<HTMLInputElement>('Fixed scan window (blocks, 0 = off)');
+    const save = screen.getByRole('button', { name: 'Save scan privacy' });
+    expect(field.value).toBe('5000');
+    expect(screen.getByRole('group', { name: 'Scan privacy' }).textContent).toContain('fixed 1000-block windows');
+
+    fireEvent.change(field, { target: { value: '2000' } });
+    await user.click(save);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ windowBlocks: 2000 });
+
+    fireEvent.change(field, { target: { value: '800' } });
+    await user.click(save);
+    expect(within(dialog()).getByText(/Reducing fixed scan windows from 1000 to 800 blocks/)).toBeTruthy();
+    await user.click(within(dialog()).getByRole('button', { name: 'Cancel and keep the current settings' }));
+    expect(field.value).toBe('2000');
+    expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ windowBlocks: 2000 });
+  });
+
   it('names finer windows and cover lookups turned off; Enter in a field never saves while asking', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ windowBlocks: 1000 }));
     window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ matchCover: true }));

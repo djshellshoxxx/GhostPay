@@ -21,6 +21,20 @@ const disclosureCases = (['direct', 'tor-browser', 'local-proxy'] as const).flat
 );
 
 describe('scan privacy message data', () => {
+  it.each(['rpc', 'indexer'] as const)('shows the planned %s window on both providers without rewriting the saved preference', (source) => {
+    const settings = { ...DEFAULT_SCAN_PRIVACY, source, windowBlocks: 5000, indexerUrls: { '84532': 'https://indexer.test/' } };
+    const selected = { ...chain, getLogsMaxRange: 750 };
+    const plan = planScan(settings, selected);
+    expect(plan).toMatchObject({ kind: 'ready', window: { windowBlocks: 750 } });
+    const options = { hasSecondary: true, chains: [selected] };
+    const rows = describeScanDisclosure(settings, options);
+    const rendered = describeScanDisclosureMessages(settings, options).map((row) => ({ party: displayMessage(row.party), learns: displayMessage(row.learns) }));
+    expect(rendered).toEqual(rows);
+    expect(rows.filter((row) => row.learns.includes('fixed 750-block windows')).map((row) => row.party))
+      .toEqual([source === 'rpc' ? 'Scan RPC' : 'Indexer operator', 'Second RPC']);
+    expect(settings.windowBlocks).toBe(5000);
+  });
+
   it('preserves every source-English party and disclosure across transport, source, window and secondary-path choices', () => {
     expect(disclosureCases).toHaveLength(48);
     for (const { hasSecondary, ...settings } of disclosureCases) {

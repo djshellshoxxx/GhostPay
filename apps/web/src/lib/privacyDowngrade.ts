@@ -1,5 +1,5 @@
 import type { MessageDescriptor } from './errors';
-import type { ScanPrivacySettings } from './scanPrivacy';
+import { scanWindowRange, type ScanPrivacySettings, type ScanWindowChain } from './scanPrivacy';
 import type { ScanLaneSettings } from './scanSpam';
 import type { RpcSlot, Settings } from './settings';
 
@@ -97,6 +97,7 @@ export function scanPrivacyDowngrades(
   after: ScanPrivacySettings,
   lanesBefore: Pick<ScanLaneSettings, 'matchCover' | 'unreadable'>,
   lanesAfter: Pick<ScanLaneSettings, 'matchCover'>,
+  chains?: readonly ScanWindowChain[],
 ): Downgrade[] {
   const out: Downgrade[] = [];
   if (before.transport !== 'direct' && after.transport === 'direct') {
@@ -105,12 +106,15 @@ export function scanPrivacyDowngrades(
   if ((before.requireProxy || before.unreadable === true) && !after.requireProxy) {
     out.push({ kind: 'requireProxy', message: { key: 'settings.scanPrivacy.downgrade.requireProxy' } });
   }
-  if (before.windowBlocks > 0 && after.windowBlocks < before.windowBlocks) {
+  // A smaller preference matters only if at least one chain actually requests smaller windows.
+  const from = scanWindowRange(before.windowBlocks, chains);
+  const to = scanWindowRange(after.windowBlocks, chains);
+  if (to.max < from.max) {
     out.push({
       kind: 'windows',
-      message: after.windowBlocks === 0
-        ? { key: 'settings.scanPrivacy.downgrade.windowsExact', values: { from: String(before.windowBlocks) } }
-        : { key: 'settings.scanPrivacy.downgrade.windows', values: { from: String(before.windowBlocks), to: String(after.windowBlocks) } },
+      message: to.max === 0
+        ? { key: 'settings.scanPrivacy.downgrade.windowsExact', values: { from: from.label } }
+        : { key: 'settings.scanPrivacy.downgrade.windows', values: { from: from.label, to: to.label } },
     });
   }
   if (after.jitterMinMs < before.jitterMinMs || after.jitterMaxMs < before.jitterMaxMs) {

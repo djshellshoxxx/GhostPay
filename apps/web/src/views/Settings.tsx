@@ -686,7 +686,7 @@ function ScanPrivacySection(): ReactNode {
       const next = { ...cfg, endpoints, indexerUrls };
       // The stored values match what this form was filled from (checked above): compare against them.
       const before = loadScanPrivacy(browserStorage());
-      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes);
+      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes, services.chains);
       if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
         setMessage(undefined);
         setDowngrade({ list: weaker, before, revision });
@@ -796,7 +796,7 @@ function ScanPrivacySection(): ReactNode {
         <p className="hint">{t('settings.scanLanes.matchCoverHint')}</p>
         <h3>{t('settings.scanPrivacy.learnsHeading')}</h3>
         <ul>
-          {describeScanDisclosureMessages(cfg, { hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
+          {describeScanDisclosureMessages(cfg, { chains: services.chains, hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {lanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}

@@ -132,6 +132,16 @@ describe('createWindowedScanClient', () => {
     await expect(windowed(inner).getLogs({ address: FAKE_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC, SCHEME_TOPIC as `0x${string}`, `0x${mine.stealthAddress.slice(2).padStart(64, '0')}`], fromBlock: 0n, toBlock: 10n })).rejects.toThrow(/scan filter/);
   });
 
+  it('discloses the capped request size actually sent to the RPC', async () => {
+    const settings = { ...DEFAULT_SCAN_PRIVACY, windowBlocks: 5000 };
+    const inner = fakeChain(5000, []);
+    await windowed(inner, settings).getLogs({
+      address: FAKE_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC, SCHEME_TOPIC as `0x${string}`], fromBlock: 1100n, toBlock: 1150n,
+    });
+    expect(logFilters(inner)).toMatchObject([{ fromBlock: 1000n, toBlock: 1999n }]);
+    expect(describeScanDisclosure(settings, { hasSecondary: false })[0]?.learns).toContain('fixed 1000-block windows');
+  });
+
   it('passes non-announcement queries through unchanged (payment verification keeps its existing disclosure)', async () => {
     const inner = fakeChain(3000, []);
     const token = '0x036cbd53842c5426634e7929541ec2318f3dcf7e' as Address;

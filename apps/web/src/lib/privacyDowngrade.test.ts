@@ -76,6 +76,16 @@ describe('scanPrivacyDowngrades', () => {
     expect(list[2]?.message).toEqual({ key: 'settings.scanPrivacy.downgrade.windows', values: { from: '1000', to: '100' } });
   });
 
+  it('asks if any chain loses protection and names the range across selected chains', () => {
+    const chains = [{ getLogsMaxRange: 500 }, { getLogsMaxRange: 1500 }];
+    const before = { ...PRIVATE, windowBlocks: 5000 };
+    expect(scanPrivacyDowngrades(before, { ...before, windowBlocks: 1500 }, COVER, COVER, chains)).toEqual([]);
+    const list = scanPrivacyDowngrades(before, { ...before, windowBlocks: 800 }, COVER, COVER, chains);
+    expect(list.map((d) => d.message)).toEqual([
+      { key: 'settings.scanPrivacy.downgrade.windows', values: { from: '500–1500', to: '500–800' } },
+    ]);
+  });
+
   it('names Tor Browser as the transport given up and says when windows are turned off', () => {
     const tor: ScanPrivacySettings = { ...PRIVATE, transport: 'tor-browser', requireProxy: false };
     const list = scanPrivacyDowngrades(tor, { ...tor, transport: 'direct', windowBlocks: 0 }, NO_COVER, NO_COVER);
