@@ -2,12 +2,25 @@ import net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
   NetTransportError,
+  createDirectProfile,
+  createFetchTransport,
   createI2pOutproxyProfile,
+  createNymMixFetchProfile,
+  createNymSocksProfile,
   createOhttpProfile,
+  createOnionProfile,
+  createTorBrowserProfile,
+  createTorSocksProfile,
+  createTorTransportFactory,
   encodeBhttpResponse,
   encodeKeyConfigs,
   gatewayDecapsulate,
+  httpConnect,
   isIdempotentJsonRpcBody,
+  parseTargetUrl,
+  parseTorConfig,
+  requestOverTunnel,
+  type FetchLike,
   type GatewayKey,
   type NetworkRef,
   type OhttpConfig,
@@ -16,6 +29,7 @@ import {
   type RelayPost,
   type RelayResponse,
 } from './index.js';
+import { MAX_CONNECT_HEAD } from './httpConnect.js';
 import { FAKE_PUBLIC_KEY, counterRandom, fakeHpke } from './fakeHpke.testutil.js';
 
 const NET: NetworkRef = { kind: 'evm', chainId: 11155111 };
@@ -365,5 +379,184 @@ describe('net-transport audit hardening (Lane B)', () => {
     expect(isIdempotentJsonRpcBody(null)).toBe(false);
     expect(isIdempotentJsonRpcBody(undefined)).toBe(false);
     expect(isIdempotentJsonRpcBody(new FormData())).toBe(false);
+  });
+
+  it('N1: httpConnect bounds oversized single-chunk responses, validates timeoutMs, and forbids local DNS via lookup', async () => {
+    for (const timeoutMs of [0, -1, 1.5, Number.NaN, 2_147_483_648]) {
+      await expect(
+        httpConnect({ proxy: { host: '127.0.0.1', port: 4444, remoteDns: true }, host: 'example.test', port: 443, timeoutMs }),
+      ).rejects.toMatchObject({ name: 'NetTransportError', code: 'INVALID_CONFIG' });
+    }
+
+    const serverSockets = new Set<net.Socket>();
+    const oversized = net.createServer((sock) => {
+      serverSockets.add(sock);
+      sock.on('close', () => {
+        serverSockets.delete(sock);
+      });
+      sock.on('error', () => undefined);
+      sock.resume();
+      sock.write(Buffer.alloc(MAX_CONNECT_HEAD + 1, 0x41));
+    });
+    await new Promise<void>((resolve) => {
+      oversized.listen(0, '127.0.0.1', () => {
+        resolve();
+      });
+    });
+    try {
+      const port = (oversized.address() as net.AddressInfo).port;
+      await expect(
+        httpConnect({ proxy: { host: '127.0.0.1', port, remoteDns: true }, host: 'example.test', port: 443, timeoutMs: 2_000 }),
+      ).rejects.toMatchObject({ name: 'NetTransportError', code: 'HTTP_PROXY' });
+    } finally {
+      for (const s of serverSockets) s.destroy();
+      await new Promise<void>((resolve) => {
+        oversized.close(() => {
+          resolve();
+        });
+      });
+    }
+
+    const fakeSock = new net.Socket();
+    let capturedOpts: net.NetConnectOpts | undefined;
+    const connectSpy = vi.spyOn(net, 'connect').mockImplementation(((opts: net.NetConnectOpts) => {
+      capturedOpts = opts;
+      queueMicrotask(() => {
+        fakeSock.destroy(new Error('stop'));
+      });
+      return fakeSock;
+    }) as typeof net.connect);
+    try {
+      await expect(
+        httpConnect({ proxy: { host: 'proxy.invalid', port: 4444, remoteDns: true }, host: 'example.test', port: 443, timeoutMs: 500 }),
+      ).rejects.toMatchObject({ name: 'NetTransportError', code: 'PROXY_CONNECT' });
+      let lookupErr: unknown;
+      if (capturedOpts !== undefined && 'lookup' in capturedOpts && typeof capturedOpts.lookup === 'function') {
+        capturedOpts.lookup('proxy.invalid', {}, (err) => {
+          lookupErr = err;
+        });
+      }
+      expect(lookupErr).toBeInstanceOf(NetTransportError);
+      expect(lookupErr).toMatchObject({ code: 'PROXY_LOCAL_DNS' });
+    } finally {
+      connectSpy.mockRestore();
+      fakeSock.destroy();
+    }
+  });
+
+  it('N2: non-I2P profiles and transports reject .i2p, .I2P, .i2p., and bare i2p hosts without network I/O', async () => {
+    const i2pUrls = [
+      'https://example.i2p/rpc',
+      'https://EXAMPLE.I2P/rpc',
+      'https://example.i2p./rpc',
+      'https://example.b32.i2p/rpc',
+      'https://i2p/rpc',
+      'https://i2p./rpc',
+    ];
+    const fetchImpl = vi.fn<FetchLike>(() => Promise.reject(new Error('fetch must not be called')));
+    const relayPost = vi.fn<RelayPost>(() => Promise.reject(new Error('relay must not be called')));
+    const connectSpy = vi.spyOn(net, 'connect').mockImplementation(() => {
+      throw new Error('proxy must not be contacted');
+    });
+    try {
+      const fetchTransports = [
+        createFetchTransport({ fetchImpl }),
+        createDirectProfile({ id: 'direct', network: NET, fetchImpl }).transport('quote'),
+        createTorBrowserProfile({ id: 'tor-browser', network: NET, fetchImpl }).transport('quote'),
+        createNymMixFetchProfile({ id: 'nym-mixfetch', network: NET, mixFetch: fetchImpl, experimentalAck: true }).transport('quote'),
+      ];
+      const proxyTransports = [
+        createTorSocksProfile({ id: 'tor-socks', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050' }).transport('quote'),
+        createTorSocksProfile({ id: 'tor-socks', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050', allowOnion: true }).transport('quote'),
+        createNymSocksProfile({ id: 'nym-socks5', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050', experimentalAck: true }).transport('quote'),
+      ];
+      const onionTransport = createOnionProfile({ id: 'onion', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050' }).transport('quote');
+      const ohttpTransport = createOhttpProfile(baseOhttpConfig({ relayPost })).transport('quote');
+      const torFactory = createTorTransportFactory(parseTorConfig({ enabled: true, proxyUrl: 'socks5h://127.0.0.1:9050' }));
+      const torRpc = torFactory.rpcTransport('quote');
+      const torFetch = torFactory.fetch('quote');
+
+      for (const badUrl of i2pUrls) {
+        for (const t of [...fetchTransports, ...proxyTransports, ohttpTransport, torRpc]) {
+          await expect(t.send(badUrl, RPC_BODY, { timeoutMs: 2_000, maxBytes: 4_096 }), badUrl).rejects.toMatchObject({
+            name: 'NetTransportError',
+            code: 'URL_REJECTED',
+          });
+        }
+        await expect(torFetch(badUrl), badUrl).rejects.toMatchObject({
+          name: 'NetTransportError',
+          code: 'URL_REJECTED',
+        });
+        await expect(onionTransport.send(badUrl, RPC_BODY, { timeoutMs: 2_000, maxBytes: 4_096 }), badUrl).rejects.toMatchObject({
+          name: 'NetTransportError',
+          code: 'ONION_URL',
+        });
+        expect(() => createOhttpProfile(baseOhttpConfig({ relayUrl: badUrl, relayPost })), badUrl).toThrow(
+          expect.objectContaining({ name: 'NetTransportError', code: 'URL_REJECTED' }),
+        );
+        expect(() => createOhttpProfile(baseOhttpConfig({ targetBase: badUrl, relayPost })), badUrl).toThrow(
+          expect.objectContaining({ name: 'NetTransportError', code: 'URL_REJECTED' }),
+        );
+      }
+
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(relayPost).not.toHaveBeenCalled();
+      expect(connectSpy).not.toHaveBeenCalled();
+
+      // Clearnet hosts containing "i2p" as a non-TLD label remain allowed.
+      const okFetch = vi.fn<FetchLike>(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          body: new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(new TextEncoder().encode('{}'));
+              c.close();
+            },
+          }),
+        }),
+      );
+      await expect(
+        createFetchTransport({ fetchImpl: okFetch }).send('https://i2p.example.test/rpc', RPC_BODY, { timeoutMs: 2_000, maxBytes: 4_096 }),
+      ).resolves.toBe('{}');
+      expect(okFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      connectSpy.mockRestore();
+    }
+  });
+
+  it('N4: rejects timeoutMs above 2_147_483_647 across profiles, torFactory.fetch, and requestOverTunnel', async () => {
+    const tooLarge = 2_147_483_648;
+    expect(() =>
+      createTorSocksProfile({ id: 'tor-socks', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050', connectTimeoutMs: tooLarge }),
+    ).toThrow(expect.objectContaining({ name: 'NetTransportError', code: 'INVALID_CONFIG' }));
+    expect(() =>
+      createOnionProfile({ id: 'onion', network: NET, proxyUrl: 'socks5h://127.0.0.1:9050', connectTimeoutMs: tooLarge }),
+    ).toThrow(expect.objectContaining({ name: 'NetTransportError', code: 'INVALID_CONFIG' }));
+    expect(() =>
+      createNymSocksProfile({
+        id: 'nym-socks5',
+        network: NET,
+        proxyUrl: 'socks5h://127.0.0.1:9050',
+        connectTimeoutMs: tooLarge,
+        experimentalAck: true,
+      }),
+    ).toThrow(expect.objectContaining({ name: 'NetTransportError', code: 'INVALID_CONFIG' }));
+    expect(() =>
+      createI2pOutproxyProfile({ id: 'i2p-outproxy', network: NET, proxyUrl: 'http://127.0.0.1:4444', connectTimeoutMs: tooLarge }),
+    ).toThrow(expect.objectContaining({ name: 'NetTransportError', code: 'INVALID_CONFIG' }));
+
+    const torFactory = createTorTransportFactory(parseTorConfig({ enabled: true, proxyUrl: 'socks5h://127.0.0.1:9050' }));
+    expect(() => torFactory.fetch('quote', { timeoutMs: tooLarge })).toThrow(
+      expect.objectContaining({ name: 'NetTransportError', code: 'INVALID_CONFIG' }),
+    );
+
+    await expect(
+      requestOverTunnel(
+        parseTargetUrl(TARGET_URL),
+        { method: 'GET', timeoutMs: tooLarge, maxBytes: 1_024 },
+        () => Promise.reject(new Error('must not dial')),
+      ),
+    ).rejects.toMatchObject({ name: 'NetTransportError', code: 'INVALID_CONFIG' });
   });
 });
