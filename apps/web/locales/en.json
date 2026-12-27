@@ -1196,7 +1196,7 @@
     "pay.waiting.notice": "Scheduled locally. Nothing has been signed or broadcast.",
     "pay.waiting.left": "Time left: {time}",
     "pay.sendNow": "Send now",
-    "pay.noWallet": "No browser wallet found. Install or unlock one, then reload this page.",
+    "pay.noWallet": "No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link.",
     "pay.connected": "Connected: {wallet}, {#account}{account}{/account}, chain {chain}",
     "pay.prepare": "Prepare payment",
     "pay.sent.approvalTitle": "Approval sent, verifying",

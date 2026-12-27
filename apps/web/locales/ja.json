@@ -1196,7 +1196,7 @@
     "pay.waiting.notice": "ローカルで予約されました。何も署名もブロードキャストもされていません。",
     "pay.waiting.left": "残り時間: {time}",
     "pay.sendNow": "今すぐ送信",
-    "pay.noWallet": "ブラウザーのウォレットが見つかりません。インストールまたはロック解除してから、このページを再読み込みしてください。",
+    "pay.noWallet": "ブラウザーのウォレットが見つかりません。信頼できるウォレットのロックを解除して、もう一度お試しください。お支払いの場合は、請求書の元の非公開リンクを開き直してください。",
     "pay.connected": "接続済み: {wallet}、{#account}{account}{/account}、チェーン {chain}",
     "pay.prepare": "支払いを準備",
     "pay.sent.approvalTitle": "承認を送信しました。確認中",

@@ -1196,7 +1196,7 @@
     "pay.waiting.notice": "Programado localmente. No se ha firmado ni difundido nada.",
     "pay.waiting.left": "Tiempo restante: {time}",
     "pay.sendNow": "Enviar ya",
-    "pay.noWallet": "No se encontró ninguna billetera del navegador. Instala o desbloquea una y recarga esta página.",
+    "pay.noWallet": "No se encontró ninguna billetera en el navegador. Desbloquea una billetera de confianza e inténtalo de nuevo. Para pagar, vuelve a abrir el enlace privado original de la factura.",
     "pay.connected": "Conectada: {wallet}, {#account}{account}{/account}, cadena {chain}",
     "pay.prepare": "Preparar el pago",
     "pay.sent.approvalTitle": "Aprobación enviada, verificando",

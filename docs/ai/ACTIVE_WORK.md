@@ -7534,3 +7534,11 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## GP-1227-NOWALLET — wallet lookup guidance (2026-12-27)
+
+Codex worker C holds this claim on `fix/wallet-lookup-guidance-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, registered at `5b69e79455343ea1b757c70a562804296d5ea081`.
+
+Scope covers only `pay.noWallet` in the four web catalogs, the existing missing-wallet case in `apps/web/src/views/Pay.test.tsx` and the new `apps/web/src/components/WalletAttempts.lookup.test.tsx`. Reconcile W4 and #1155 wording at this key. SWB-TOR-WEB retains notices and handoff, W3-PAY-REREAD retains pasted input and GP-1227-A2 retains diagnostics.
+
+Verify that both paths recommend a trusted wallet, that only checkout calls for the original private invoice link and that a journal lookup can retry without a payment or a journal change. Runtime logic stays unchanged. The coordinator retains integration.

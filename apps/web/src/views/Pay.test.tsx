@@ -722,11 +722,13 @@ describe('Pay: sending', () => {
     }
   });
 
-  it('shows a clear message when no wallet is installed', async () => {
+  it('directs checkout back to the original private invoice link when no wallet is found', async () => {
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const user = openWith(fragment, makeServices({ loadManifest: loaded(84532), createRpc: readBackRpc() }));
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText(/No browser wallet found/)).toBeTruthy();
+    const guidance = await screen.findByText(/No browser wallet found/);
+    expect(window.location.hash).toBe('');
+    expect(guidance.textContent).toBe('No browser wallet found. Unlock a wallet you trust and try again. For checkout, reopen the original private invoice link.');
   });
 
   it('keeps a rejected wallet handoff guarded even after dismissing the visible attempt', async () => {
