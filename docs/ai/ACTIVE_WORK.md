@@ -3,7 +3,7 @@
 Codex-20261227 A2 tests, GP-1227-SCAN-TEST on `test/strict-scan-rpc-1227`, based on `ff8813c24412c48113db4aad60f59d0cc6d77c77`.
 This test-only child is for the #1134 owner to review. The parent, production code and integration queue stay with their current owners.
 
-Owned changes are this entry, restoring the pre-#1134 `apps/web/src/test/mockRpc.ts`, two controls in `apps/web/src/lib/scanClient.criticalPath.test.ts`, and explicit identity replies only in the following `apps/web/src/lib/` fixtures.
+Owned changes are this entry, restoring the pre-#1134 `apps/web/src/test/mockRpc.ts`, identity controls in `apps/web/src/lib/scanClient.criticalPath.test.ts`, an explicit reply after overrides in `apps/web/src/test/mockChain.ts`, and explicit identity replies only in the following `apps/web/src/lib/` fixtures.
 
 - `scanClient.test.ts`
 - `scanClient.checkpoint.test.ts`
