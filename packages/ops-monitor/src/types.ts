@@ -6,6 +6,14 @@ export type ProbeId = 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'W6';
 /** Alert severity. `info` means healthy; only `warn` and `page` leave the process as webhooks. */
 export type Severity = 'info' | 'warn' | 'page';
 
+/** Local W4 identity. Symbols keep this metadata out of the webhook JSON. */
+export const W4_CONDITION = Symbol('W4 condition');
+export const W4_CONDITIONS = [
+  'balance', 'nonce-gap', 'gas-loss', 'metrics-unavailable', 'breaker', 'gas-budget',
+  'loss-denied', 'loss-overflow', 'quote-denied', 'mined-reverts', 'gas-unmeasured',
+] as const;
+export type W4Condition = (typeof W4_CONDITIONS)[number];
+
 /**
  * One observation.
  *
@@ -19,6 +27,7 @@ export interface Finding {
   readonly chainId?: number;
   readonly subject: string;
   readonly detail: string;
+  readonly [W4_CONDITION]?: W4Condition;
 }
 
 /** Minimal `Response` subset used by W1/W3. */
