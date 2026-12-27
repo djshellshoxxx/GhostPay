@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T15:01:25Z",
+  "updated_at": "2026-12-27T15:30:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1581,7 +1581,7 @@
       "shared_interfaces": "Use the existing reviewed translation boundary and structured activity fields. No mapper, format helper, journal, scope, routing, authority, network or existing donor changes.",
       "dependencies": "#1165 and its existing #1137 presentation. No work on mixed #1190.",
       "acceptance": "Translate neutral activity controls and retain English, labeled fallback for sensitive messages in draft locales. Preserve masking, exact amounts, bidirectional isolation and explicit status distinctions.",
-      "integration": "Separate child of #1165 for its owner. Review and integration stay with the existing coordinator."
+      "integration": "#1232 at 887adf96a5b4024ef52051c23854d110b539874d on #1165. Existing owners retain review and qualification. No integration lease."
     }
   ],
   "observed_external": [
