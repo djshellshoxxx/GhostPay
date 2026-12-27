@@ -78,11 +78,23 @@ export interface QueryOptions {
  * With `foldKeys` the returned keys are lowercased.
  */
 export function parseQuery(q: string, opts: QueryOptions): QueryParam[] {
-  if (typeof q !== 'string' || typeof opts !== 'object' || opts === null || typeof opts.foldKeys !== 'boolean') {
+  if (typeof q !== 'string' || typeof opts !== 'object' || opts === null) {
     return fail('INVALID_INPUT');
   }
+  const foldKeys = opts.foldKeys;
+  const repeatable = opts.repeatable;
+  const rawMax = opts.maxParams;
+  if (typeof foldKeys !== 'boolean') return fail('INVALID_INPUT');
+  let repeatableHas: ((key: string) => boolean) | undefined;
+  if (repeatable !== undefined) {
+    if (typeof repeatable !== 'object' || repeatable === null || typeof repeatable.has !== 'function') {
+      return fail('INVALID_INPUT');
+    }
+    const hasFn = repeatable.has;
+    repeatableHas = (key: string): boolean => Boolean(Reflect.apply(hasFn, repeatable, [key]));
+  }
   if (q.length > MAX_URI_LENGTH) return fail('TOO_LONG');
-  const max = opts.maxParams ?? 16;
+  const max = rawMax ?? 16;
   if (!Number.isSafeInteger(max) || max < 1 || max > 256) return fail('INVALID_INPUT');
   const parts = q.split('&');
   if (parts.length > max) return fail('INVALID_QUERY');
@@ -93,12 +105,12 @@ export function parseQuery(q: string, opts: QueryOptions): QueryParam[] {
     if (eq <= 0 || eq === part.length - 1) return fail('INVALID_QUERY');
     const rawKey = part.slice(0, eq);
     if (!KEY.test(rawKey)) return fail('INVALID_QUERY');
-    const key = opts.foldKeys ? rawKey.toLowerCase() : rawKey;
+    const key = foldKeys ? rawKey.toLowerCase() : rawKey;
     const rawVal = part.slice(eq + 1);
     if (rawVal.includes('=')) return fail('INVALID_QUERY');
     const value = pctDecode(rawVal);
     if (value === '') return fail('INVALID_QUERY');
-    if (seen.has(key) && !opts.repeatable?.has(key)) return fail('DUPLICATE_PARAM');
+    if (seen.has(key) && !(repeatableHas?.(key) === true)) return fail('DUPLICATE_PARAM');
     seen.add(key);
     out.push({ key, value });
   }
@@ -132,13 +144,17 @@ export function splitUri(uri: unknown): SplitUri {
 /** Builds `key=value` pairs, percent-encoded, joined by `&`. */
 export function buildQuery(pairs: readonly (readonly [string, string])[]): string {
   if (!Array.isArray(pairs)) return fail('INVALID_INPUT');
-  return (pairs as readonly unknown[]).map((entry) => {
-    if (!Array.isArray(entry) || entry.length < 2) return fail('INVALID_INPUT');
-    const tuple = entry as readonly unknown[];
-    const k = tuple[0];
-    const v = tuple[1];
+  const len = pairs.length;
+  const encoded: string[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(pairs, i)) return fail('INVALID_INPUT');
+    const entry: unknown = pairs[i];
+    if (!Array.isArray(entry) || entry.length !== 2) return fail('INVALID_INPUT');
+    const k: unknown = entry[0];
+    const v: unknown = entry[1];
     if (typeof k !== 'string' || !KEY.test(k)) return fail('INVALID_QUERY');
     if (typeof v !== 'string') return fail('INVALID_INPUT');
-    return `${k}=${pctEncode(v)}`;
-  }).join('&');
+    encoded.push(`${k}=${pctEncode(v)}`);
+  }
+  return encoded.join('&');
 }

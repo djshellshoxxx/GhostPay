@@ -45,11 +45,12 @@ export interface GhostPayClient {
  */
 export function createClient(options: ClientOptions = {}): GhostPayClient {
   if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SdkConfigError('options must be an object');
-  if (options.now !== undefined && typeof options.now !== 'function') throw new SdkConfigError('now must be a function');
-  if (options.onEvent !== undefined && typeof options.onEvent !== 'function') throw new SdkConfigError('onEvent must be a function');
+  const { now, onEvent } = options;
+  if (now !== undefined && typeof now !== 'function') throw new SdkConfigError('now must be a function');
+  if (onEvent !== undefined && typeof onEvent !== 'function') throw new SdkConfigError('onEvent must be a function');
   const emitter = new TypedEmitter();
-  const nowMs = options.now ?? ((): number => Date.now());
-  if (options.onEvent !== undefined) emitter.on(options.onEvent);
+  const nowMs = now ?? ((): number => Date.now());
+  if (onEvent !== undefined) emitter.on(onEvent);
 
   const guarded = async <T>(fn: () => Promise<T> | T): Promise<T> => {
     try {
