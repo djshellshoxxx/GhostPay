@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:22:59Z",
+  "updated_at": "2026-12-27T12:25:16Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1341,7 +1341,8 @@
       ],
       "scope": "Wave 4 hardening (R2-R4): exclude redacted addresses from corroboratedPayment, validate amountBase/assetSymbol format in checkChain, bound snapshot() key count/string length on object inputs.",
       "claimed_at": "2026-12-27T12:20:44Z",
-      "heartbeat_at": "2026-12-27T12:20:44Z"
+      "heartbeat_at": "2026-12-27T12:25:16Z",
+      "pr": 1221
     },
     {
       "id": "GP-1227-AG-RPC-I2P",
@@ -1357,7 +1358,8 @@
       ],
       "scope": "Wave 4 hardening (N2 companion): reject .i2p / .I2P / .i2p. hosts by default in validateRpcUrl to prevent hostname leaks outside I2P.",
       "claimed_at": "2026-12-27T12:20:44Z",
-      "heartbeat_at": "2026-12-27T12:20:44Z"
+      "heartbeat_at": "2026-12-27T12:25:16Z",
+      "pr": 1220
     },
     {
       "id": "GP-1227-AG-NET-RESILIENCE",
@@ -1373,7 +1375,8 @@
       ],
       "scope": "Wave 4 hardening (N6): enforce total elapsed deadline budget across retries in createResilientTorFetch (matching createResilientTorTransport).",
       "claimed_at": "2026-12-27T12:20:44Z",
-      "heartbeat_at": "2026-12-27T12:20:44Z"
+      "heartbeat_at": "2026-12-27T12:25:16Z",
+      "pr": 1222
     },
     {
       "id": "GP-1227-RECEIPT",
