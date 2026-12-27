@@ -1,3 +1,9 @@
+## W15: createResilientTorFetch total deadline budget (2026-12-27)
+
+Worker: Antigravity (W15, `GP-1227-AG-NET-RESILIENCE`). Branch: `fix/batch7-net-relay-resilience-1227`. Base: `origin/integration/antigravity-batch-7-20261226` `4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d`. PR target: `integration/antigravity-batch-7-20261226`.
+Owned paths: `packages/net-transport/src/resilience.ts`, `packages/net-transport/src/resilience.budget.test.ts`, this entry.
+Acceptance (W8 audit N6): (1) validate `timeoutMs` (`1..2_147_483_647` integer) via `requireConfig`; (2) enforce a single total elapsed deadline (`deadline = policy.now() + timeoutMs`, clamped `remaining = Math.floor(Math.min(timeoutMs, deadline - policy.now()))`) across attempts, breaking on `remaining <= 0` and preserving `lastErr` / `lastRes` or throwing `ChainAdapterError('RPC_FAILURE', 'transport timeout')`; (3) skip retry when backoff delay `>= remaining` and keep `sleep` outside attempt `try/catch`; (4) pass bounded `remaining` to `factory.fetch` on retries and race each attempt in `runFetchAttempt` against a per-attempt `AbortController`/timer + caller `AbortSignal` (registered before `fetchImpl`, silenced via `void guard.catch`, cleaned up in `finally`); (5) focused tests in `resilience.budget.test.ts` (zero conflict with W9 PR #1219). Verified locally via `node --experimental-transform-types` (7/7), `scan-secrets.sh`, and `git diff --check`; Vitest/tsc/eslint run on hosted CI (`node_modules` unavailable locally).
+
 ## Consolidation Batch 7 (2026-12-26)
 
 Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
