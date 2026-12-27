@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T10:49:54Z",
+  "updated_at": "2026-12-27T10:50:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -983,6 +983,25 @@
       "scope": "Include web test prerequisites in targeted builds",
       "paths": [
         "apps/web/package.json and package-lock.json (web devDependencies only)"
+      ],
+      "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
+      "acceptance": "Focused tests and build. Preserve all release gates.",
+      "integration": "Review by existing owners. No integration lease requested."
+    },
+    {
+      "id": "GP-1227-SELLER",
+      "coordinator": "Codex-20261227",
+      "worker": "B seller",
+      "status": "active",
+      "claimed_at": "2026-12-27T10:50:25Z",
+      "base_sha": "44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46",
+      "branch": "fix/portable-seller-1227",
+      "scope": "Qualify #1164 seller-key restore and inventory prerequisites independently on #1186. No automatic history activation.",
+      "paths": [
+        "apps/web/e2e/portable-seller.spec.ts",
+        "apps/web/src/components/{BackupInventory*,PortableSeller*}.tsx",
+        "apps/web/src/lib/{backupInventory*,portableSeller,downloadNames*}.ts",
+        "apps/web/src/views/SellerKeys.tsx (portable restore only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Focused tests and build. Preserve all release gates.",
