@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T13:15:22Z",
+  "updated_at": "2026-12-27T13:19:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1432,7 +1432,8 @@
       ],
       "shared_interfaces": "Current trimmed verifier only. #906 output policy and #1138 seller paths, oracle, model and historic records remain separate. Additive ACTIVE_WORK.",
       "acceptance": "Reject the original logged missing-event run. Exercise inclusion, reorg, drop, check and reload on the current test app. Preserve positive-control detection and report actual A1 status.",
-      "integration": "Independent review on main. Existing coordinator retains the queue. No lease or release."
+      "integration": "#1225 at 52f7e88144151463c11fedff61c27fca36325717 on main. Awaiting independent approval and hosted qualification. The existing integration owner retains the queue.",
+      "heartbeat_at": "2026-12-27T13:19:57Z"
     },
     {
       "id": "GP-1227-NOWALLET",
@@ -1452,8 +1453,8 @@
       ],
       "shared_interfaces": "Catalog-only wording. SWB-TOR-WEB owns notices and handoff. W3-PAY-REREAD holds pasted input, GP-1227-A2 holds diagnostics. Reconcile the existing single key with #1155. Additive ACTIVE_WORK.",
       "acceptance": "Use a trusted wallet, preserve original private link guidance only for invoice payments and allow existing history lookup to retry. Test both contexts and all four catalogs. No runtime logic changed. Distinguish reload from a closed private session. Preserve the page-only warning, encryption and independent recovery guidance. No changes to scan or persistence.",
-      "integration": "Independent review on main. Existing coordinator retains the queue. No lease or release.",
-      "heartbeat_at": "2026-12-27T13:15:22Z"
+      "integration": "#1226 at a81a17c72c2ec6670510198f0eb14ffeed503103 on main. Awaiting independent approval and hosted qualification. The existing integration owner retains the queue.",
+      "heartbeat_at": "2026-12-27T13:19:57Z"
     }
   ],
   "observed_external": [
