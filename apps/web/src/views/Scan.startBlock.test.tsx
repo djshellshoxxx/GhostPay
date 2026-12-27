@@ -143,7 +143,7 @@ describe('Scan start block while the manifest loads', () => {
       await user.clear(field());
       await user.type(field(), '321');
     }
-    await act(async () => { release(); await pending; });
+    await act(async () => { release(); await write.mock.results[0]?.value; });
     await screen.findByText(/Saved scan history cleared\./);
     expect(screen.queryByLabelText('Resume from checkpoint')).toBeNull();
     expect(field().value).toBe(expected);
