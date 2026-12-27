@@ -1,3 +1,9 @@
+## Portable recovery preservation and qualification · 2026-12-27
+
+Codex Swarm A on `fix/recovery-preservation-1227` from #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Owns `packages/ux-vault/src/{recovery-bundle,staged-restore}{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts` and this claim. Target the #1186 stack with the original branches preserved.
+
+Acceptance for the #1192 recovery reports covers creation/verification agreement for journal duplicates, preservation of both input bundles before staged publication, safe inspection of unavailable storage or unsupported deployments, and a definitive failure only on confirmed unchanged quota failures. Verify using synthetic fixtures and targeted library/web checks. Browser storage publication alone does not activate seller keys, ledgers or payment journals in the app. No stopped products or protocol changes.
+
 ## Portable recovery bundle & staged restore hardening (2026-12-26, #1172 follow-up)
 
 Worker: Antigravity (`fix/hardening-1172-staged-restore`). Base: `pr/1172` (`aeebb7315b0ec8164eecd7e1d7d76e8f84cfbb32`, reconciled from `#1136`). Zero new dependencies, zero stopped-product or paused/canceled/frozen crypto changes.
