@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T16:05:49Z",
+  "updated_at": "2026-12-27T16:31:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1011,8 +1011,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session. Never certify a clear journal when a payment was observed in either read. No new record details in the summary. Parse one file mark without modifying the ciphertext, export or digest. State that loading keys clears the file controls, explain separate import destinations and explicit rescanning from block 0 with Resume off. Protect the existing language policy, standalone files and private names.",
-      "integration": "#1205 at 2249fe8072d7841f46e200c5f61cee2ab838372a on #1204. Awaiting review and exact hosted checks. Existing coordinator retains integration ownership.",
-      "heartbeat_at": "2026-12-27T16:05:49Z"
+      "integration": "#1205 at 174fa660bcf92e8ff62dc98562567f24e34a9769 on #1204. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease.",
+      "heartbeat_at": "2026-12-27T16:31:48Z"
     },
     {
       "id": "GP-1227-SCAN",
@@ -1480,8 +1480,8 @@
       ],
       "shared_interfaces": "Additive ACTIVE_WORK claim only. Preserve #665 decisions and the existing seller oracle. #1138 holds a separate finality derivation. Keep the existing chain, depth, independent oracle, policy and product unchanged. Use an isolated local/verify-reservation-1227 worktree before submitting a tested update to #1227.",
       "acceptance": "A confirmed no-op, an omitted backup activation or failed persistence must not qualify M12. Exercise one observation, delete to zero, restore one and re-read without reviving credit. Preserve the positive control and classified findings. In M11 and M15 require the first link to be visibly unverified while the second payment is observed. Preserve SI11 and SA8 with explicit synthetic reachability controls.",
-      "integration": "#1227 at 6050a52e8bd60dfe0462fcc6dadf6a0bde3db397 on main. Awaiting review and qualification by the existing coordinator. No integration lease.",
-      "heartbeat_at": "2026-12-27T16:05:49Z"
+      "integration": "#1227 at 231f0d849d52b143229c3dc5e276fddbaf1eabbf on main. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease.",
+      "heartbeat_at": "2026-12-27T16:31:48Z"
     },
     {
       "id": "GP-1227-SCAN-TEST",
