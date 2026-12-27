@@ -1,3 +1,9 @@
+## Relayer durability, lock safety, budget clamp, SSRF, and pricing hardening (2026-12-27)
+
+Worker: Antigravity (`fix/relayer-durability-and-safety-1227`). Base: `origin/main` (`b07732f0455ed2d4960c511c3b62a9592fdfc2cd`).
+Owned paths: `apps/relayer/src/{stateStore,chain,budget,runtime,server,service,alerts}.ts`, `apps/relayer/src/api.test.ts` (line 2202 expectation only), new `apps/relayer/src/hardening-20261227.test.ts`, this entry. Does not touch `apps/relayer/src/sourceChecks.ts` (`SWB-TOR-TRANSPORT-20261225`).
+Acceptance: (1) `FileStateBackend.read` uses `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` + `fstatSync` + bounded `readSync` loop, `write` loops `writeSync` over UTF-8 buffer, `decodeState` rejects unsafe `chainId`, `acquireStateLock` calls `syncDir` after `linkSync` and re-verifies token after `heartbeat` write; (2) `chain.ts` classifies `replacement transaction underpriced` as `SendOutcomeUnknown` (`NODE_HOLDS_TX`); (3) `DailyBudget` preserves `clampedFromDay` so restored future-dated reservations release cleanly until rollover; (4) `runtime.ts` uses `mono()` for `LOCK_GIVE_UP_MS`; (5) `server.ts` answers malformed request targets with HTTP `400 invalid_url`; (6) `service.ts` refuses `price <= 0n` in `capGasPrice`; (7) `alerts.ts` blocks `::/96`, `::ffff:0:0:0/96`, and `64:ff9b:1::/48`. Verified on hosted GitHub Actions CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

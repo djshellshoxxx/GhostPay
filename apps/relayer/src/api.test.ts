@@ -2199,7 +2199,6 @@ describe('unknown broadcast outcome (EVM-3)', () => {
 
     it.each([
       'insufficient funds for gas * price + value',
-      'replacement transaction underpriced',
       'intrinsic gas too low',
     ])('a node refusal "%s" is SendRefused', async (message) => {
       const { c, raw } = withProvider(nodeError(-32000, message));
@@ -2209,6 +2208,7 @@ describe('unknown broadcast outcome (EVM-3)', () => {
 
     it.each([
       ['already known (viem maps it to NonceTooLowError)', nodeError(-32000, 'already known')],
+      ['replacement transaction underpriced (a tx already occupies the nonce)', nodeError(-32000, 'replacement transaction underpriced')],
       // This send may already have used the nonce (a gateway that forwarded it twice), so it is not a refusal.
       ['nonce too low', nodeError(-32000, 'nonce too low: address 0x0, tx: 9 state: 10')],
       ['transaction already imported', nodeError(-32000, 'transaction already imported')],

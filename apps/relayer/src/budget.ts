@@ -15,6 +15,7 @@ const SLEW_TOLERANCE_MS = 600_000;
 export class DailyBudget {
   private spent: bigint;
   private day: number;
+  private clampedFromDay: number | undefined;
   private anchorWall: number;
   private anchorMono: number;
 
@@ -34,9 +35,11 @@ export class DailyBudget {
     this.anchorMono = mono();
     const today = Math.floor(this.anchorWall / DAY_MS);
     if (restored !== undefined && restored.day >= today) {
-      this.day = restored.day > today + 1 ? today : restored.day;
+      this.clampedFromDay = restored.day > today + 1 ? restored.day : undefined;
+      this.day = this.clampedFromDay === undefined ? restored.day : today;
       this.spent = restored.spentWei;
     } else {
+      this.clampedFromDay = undefined;
       this.day = today;
       this.spent = 0n;
     }
@@ -54,6 +57,7 @@ export class DailyBudget {
     const d = Math.min(Math.floor(wall / DAY_MS), Math.floor((expectedWall + SLEW_TOLERANCE_MS) / DAY_MS));
     if (d > this.day) {
       this.day = d;
+      this.clampedFromDay = undefined;
       this.spent = 0n;
     }
   }
@@ -85,7 +89,7 @@ export class DailyBudget {
    */
   public release(wei: bigint, reservedDay?: number): void {
     this.roll();
-    if (reservedDay !== undefined && reservedDay !== this.day) return;
+    if (reservedDay !== undefined && reservedDay !== this.day && reservedDay !== this.clampedFromDay) return;
     this.spent = wei > this.spent ? 0n : this.spent - wei;
   }
 
