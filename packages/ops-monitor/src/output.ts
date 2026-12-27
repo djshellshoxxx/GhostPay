@@ -1,5 +1,5 @@
 import { requireConfig } from './errors.js';
-import type { Finding, ProbeId, Severity, WebhookPayload } from './types.js';
+import { W4_CONDITION, W4_CONDITIONS, type Finding, type ProbeId, type Severity, type WebhookPayload } from './types.js';
 
 const RANK: Readonly<Record<Severity, number>> = { info: 0, warn: 1, page: 2 };
 const VALID_PROBES = new Set<ProbeId>(['W1', 'W2', 'W3', 'W4', 'W5', 'W6']);
@@ -67,8 +67,9 @@ export function createDedupeState(): DedupeState {
 /**
  * Builds a webhook payload from `warn`/`page` findings not already sent within the window.
  *
- * @remarks Key is check, chain, subject and severity, so an escalation warn to page re-alerts while a
- * repeat does not. Sent keys are recorded in `state`; expired, invalid, and far-future skewed keys are pruned,
+ * @remarks Keys include check, chain, subject, severity and the built-in W4 condition when present.
+ * Escalation re-alerts. Changes to counters and details do not. Sent keys are recorded in `state`.
+ * Expired, invalid, and far-future skewed keys are pruned,
  * and `state` capacity is bounded at {@link MAX_DEDUPE_ENTRIES}. Mutates `state` only.
  * @security Alerts must not be the sole trigger of any user-facing kill switch (spec section 4).
  *
@@ -103,7 +104,10 @@ export function toWebhook(
   const batchSeen = new Set<string>();
   for (const f of findings) {
     if (f.severity !== 'warn' && f.severity !== 'page') continue;
-    const key = JSON.stringify([f.id, f.chainId ?? null, f.subject, f.severity]);
+    const parts = [f.id, f.chainId ?? null, f.subject, f.severity];
+    const condition = f.id === 'W4' ? f[W4_CONDITION] : undefined;
+    if (condition !== undefined && W4_CONDITIONS.includes(condition)) parts.push(condition);
+    const key = JSON.stringify(parts);
     if (batchSeen.has(key) || (dedupeWindowMs > 0 && state.has(key))) continue;
     batchSeen.add(key);
     if (dedupeWindowMs > 0) {

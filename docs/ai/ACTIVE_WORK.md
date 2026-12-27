@@ -1,3 +1,8 @@
+## GP-1227-ALERT · Distinct W4 alert conditions · 2026-12-27
+
+Codex-20261227 worker B owns `packages/ops-monitor/src/{w4.ts,types.ts,output.ts,output.test.ts}` and this entry on `fix/ops-finding-key-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+For #1192 `duet-95c37e9e3e`, keep distinct W4 conditions visible at the same severity for one configured subject. Verify repeat suppression across changing counters, escalation, expiry, bounded state, generic key compatibility and payload privacy with synthetic inputs. Scope ends at the existing local payload builder. No delivery or service changes.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
