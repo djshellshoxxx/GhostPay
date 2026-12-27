@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T13:33:12Z",
+  "updated_at": "2026-12-27T13:44:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1472,7 +1472,7 @@
       ],
       "shared_interfaces": "Additive ACTIVE_WORK claim only. Preserve #665 decisions and the existing seller oracle.",
       "acceptance": "A confirmed no-op, an omitted backup activation or failed persistence must not qualify M12. Exercise one observation, delete to zero, restore one and re-read without reviving credit. Preserve the positive control and classified findings.",
-      "integration": "Separate verifier-only PR on main for existing integration owner. No integration lease."
+      "integration": "#1227 at 6050a52e8bd60dfe0462fcc6dadf6a0bde3db397 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
     }
   ],
   "observed_external": [
