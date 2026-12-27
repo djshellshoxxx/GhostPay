@@ -630,11 +630,16 @@ describe('private seller checkpoint UI', () => {
     const second = await open(services);
     expect(await screen.findByText(/1 saved payment observation/)).toBeTruthy();
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    // Start scan stays focusable while replay runs. Wait for the history result before checking the provider.
+    expect(await screen.findByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
+    await waitFor(() => {
+      const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+      expect(start.disabled).toBe(false);
+      expect(start.getAttribute('aria-disabled')).toBeNull();
+    });
     expect(refusals).toBe(1);
     await screen.findByText(/Finished\./);
     expect(screen.getByText(later.stealthAddress)).toBeTruthy();
-    expect(screen.getByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
     // The unreplayed observation is still in saved history (not dropped), next to the new one.
     second.view.unmount();
     await open(services);
