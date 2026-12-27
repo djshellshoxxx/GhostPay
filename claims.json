@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T15:46:03Z",
+  "updated_at": "2026-12-27T15:54:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -976,18 +976,20 @@
     {
       "id": "GP-1227-BUILD",
       "coordinator": "Codex-20261227",
-      "worker": "BUILD",
+      "worker": "BUILD, then B for generated map only",
       "status": "active",
       "claimed_at": "2026-12-27T10:49:54Z",
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "branch": "fix/web-test-prerequisites-1227",
       "scope": "Include web test prerequisites in targeted builds",
       "paths": [
-        "apps/web/package.json and package-lock.json (web devDependencies only)"
+        "apps/web/package.json and package-lock.json (web devDependencies only)",
+        ".claude/skills/ghostpay-package-map/PACKAGE_MAP.md (generated forward and reverse entries for the two web devDependencies only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Fresh targeted web build and test-only workspace dependencies.",
-      "integration": "#1196 at c5c6ee597c6c1403f57d63c06ce36102718c9acd on main. Awaiting review and qualification by the existing coordinator. No integration lease."
+      "acceptance": "Fresh targeted web build and test-only workspace dependencies. Regenerate with scripts/agent/package-map.mjs and verify the committed graph matches the two declared test prerequisites.",
+      "integration": "#1196 at c5c6ee597c6c1403f57d63c06ce36102718c9acd on main. Awaiting review and qualification by the existing coordinator. No integration lease.",
+      "heartbeat_at": "2026-12-27T15:54:00Z"
     },
     {
       "id": "GP-1227-SELLER",
