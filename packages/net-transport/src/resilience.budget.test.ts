@@ -95,7 +95,7 @@ describe('createResilientTorFetch total deadline budget', () => {
     const assertion = expect(pending).rejects.toMatchObject({
       name: 'ChainAdapterError',
       code: 'RPC_FAILURE',
-      message: 'transport timeout',
+      message: 'RPC_FAILURE: transport timeout',
     });
 
     // Attempt 0 finishes at t=300 (503), sleeps 10ms until t=310, attempt 1 gets remaining=190ms and times out at t=500.
@@ -142,7 +142,7 @@ describe('createResilientTorFetch total deadline budget', () => {
       await expect(torFetch(TEST_URL, { method: 'GET' })).rejects.toMatchObject({
         name: 'ChainAdapterError',
         code: 'RPC_FAILURE',
-        message: 'transport timeout',
+        message: 'RPC_FAILURE: transport timeout',
       });
       const elapsed = Date.now() - started;
       expect(elapsed).toBeLessThan(650);
@@ -224,7 +224,7 @@ describe('createResilientTorFetch total deadline budget', () => {
     await expect(preExpiredFetch(TEST_URL, { method: 'GET' })).rejects.toMatchObject({
       name: 'ChainAdapterError',
       code: 'RPC_FAILURE',
-      message: 'transport timeout',
+      message: 'RPC_FAILURE: transport timeout',
     });
     expect(preExpired.innerCalls).toBe(0);
 
