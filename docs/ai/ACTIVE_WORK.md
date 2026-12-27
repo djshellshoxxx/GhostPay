@@ -187,6 +187,11 @@ Acceptance: `review()` and `assertReviewed()` accept only exhaustive `DecodeFail
 Worker: W10 (`GP-1227-AG-INVOICE-SCHEMA`). Branch: `fix/invoice-schema-surrogate-keysep-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `packages/invoice-schema/src/{json,merchantProfile,sign}.ts`, `packages/invoice-schema/src/{json,merchantProfile,sign,envelope}.test.ts` (excluding `receipts.ts` and `receipts.test.ts`, owned by PR #1096), this claim.
 Acceptance: (1) `parseStrictJson` rejects raw and `\uXXXX`-escaped lone UTF-16 surrogates with `JsonParseError` while keeping valid surrogate pairs accepted; `envelope.test.ts` updated accordingly; (2) `merchantProfile.ts` rejects lone UTF-16 surrogates in `name` while allowing valid surrogate pairs; (3) `verifyInvoiceSignature` rejects invoices where `signer` reuses `spendPub` or `viewPub` (ADR-0002) via shared `usesReceivingKey` helper with `signInvoice` (preserving `SigningError` in `signInvoice` required by `c05.validation.test.ts` and `packages/cli/src/cli.test.ts`).
+## Worker W14: chain-adapters validateRpcUrl .i2p isolation (2026-12-27)
+
+Worker: Antigravity (W14, `GP-1227-AG-RPC-I2P`). Branch: `fix/chain-adapters-i2p-isolation-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/chain-adapters/src/rpc.ts`, `packages/chain-adapters/src/rpc.i2p.test.ts`, this claim.
+Acceptance: Unconditionally reject bare `i2p` and `*.i2p` RPC destinations (any scheme, casing, trailing dots, or `UrlOptions`) in `validateRpcUrl` with fixed-form `RPC_URL_REJECTED` error (`i2p destinations are not supported`, never echoing the URL), matching W9's `isI2pHost` normalization and `rpcUrlTransportAgreement` (no RPC transport routes `.i2p` safely). Zero callers in `apps/` or `packages/` expect `.i2p` RPC URLs. Non-TLD hosts (e.g. `https://i2p.example.test/`) stay accepted. Regression tests in `packages/chain-adapters/src/rpc.i2p.test.ts`. `node_modules` unavailable locally; runtime assertions verified via `node --experimental-strip-types` with module hook stubs; full Vitest/`tsc`/ESLint run on hosted CI.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
