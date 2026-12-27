@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:10:37Z",
+  "updated_at": "2026-12-27T12:14:22Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1213,12 +1213,13 @@
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "paths": [
         "packages/payment-uri/src/text.ts",
-        "packages/payment-uri/src/vectors.test.ts",
+        "packages/payment-uri/src/input-qa.regressions.test.ts",
         "docs/ai/ACTIVE_WORK.md (additive entry)"
       ],
       "scope": "Reject U+2800 (BRAILLE PATTERN BLANK) and U+3000 (IDEOGRAPHIC SPACE) in checkText UNSAFE regex.",
       "claimed_at": "2026-12-27T12:09:31Z",
-      "heartbeat_at": "2026-12-27T12:09:31Z"
+      "heartbeat_at": "2026-12-27T12:14:22Z",
+      "pr": 1213
     },
     {
       "id": "GP-1227-AG-TX-REVIEW",
@@ -1235,7 +1236,8 @@
       ],
       "scope": "Validate UnknownIntent.reason against a closed exhaustive DecodeFailureCode set in review() so arbitrary strings cannot enter ReviewRefusedError.message.",
       "claimed_at": "2026-12-27T12:09:31Z",
-      "heartbeat_at": "2026-12-27T12:09:31Z"
+      "heartbeat_at": "2026-12-27T12:14:22Z",
+      "pr": 1215
     },
     {
       "id": "GP-1227-AG-SOLANA-ZEROIZE",
@@ -1251,7 +1253,74 @@
       ],
       "scope": "Guarantee zeroize(m.tweak) in scanAnnouncements if creditsFor throws on a malformed transaction record.",
       "claimed_at": "2026-12-27T12:09:31Z",
-      "heartbeat_at": "2026-12-27T12:09:31Z"
+      "heartbeat_at": "2026-12-27T12:14:22Z",
+      "pr": 1214
+    },
+    {
+      "id": "GP-1227-AG-NET-TRANSPORT",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W9",
+      "branch": "fix/batch7-net-transport-dns-i2p-1227",
+      "base_sha": "4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d",
+      "paths": [
+        "packages/net-transport/src/{httpConnect,fetchAdapter,fetchTransport,profiles,torFactory,request,bhttp}.ts",
+        "packages/net-transport/src/*.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 3 security hardening (N1-N4/N6): httpConnect fail-closed DNS lookup + SocketReader bound, .i2p isolation across non-I2P profiles/transports, fetchAdapter abort unhandled-rejection & bounds, timeoutMs <= 2_147_483_647 cap, bhttp header/1xx caps.",
+      "claimed_at": "2026-12-27T12:14:22Z",
+      "heartbeat_at": "2026-12-27T12:14:22Z"
+    },
+    {
+      "id": "GP-1227-AG-INVOICE-SCHEMA",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W10",
+      "branch": "fix/invoice-schema-surrogate-keysep-1227",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "paths": [
+        "packages/invoice-schema/src/{json,merchantProfile,schema,sign}.ts",
+        "packages/invoice-schema/src/*.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 3 hardening (I1-I2; skips receipts.ts to avoid #1096): reject lone UTF-16 surrogates in parseStrictJson and merchantProfile.name, enforce ADR-0002 receiving/signing key separation in validateInvoice/verifyInvoiceSignature.",
+      "claimed_at": "2026-12-27T12:14:22Z",
+      "heartbeat_at": "2026-12-27T12:14:22Z"
+    },
+    {
+      "id": "GP-1227-AG-QR-PNG",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W11",
+      "branch": "fix/batch10-qr-pngframe-bounds-1227",
+      "base_sha": "0a7afa8bf067cb3ee59c9bb3082723f8352e51eb",
+      "paths": [
+        "packages/qr-exchange/src/pngFrame.ts",
+        "packages/qr-exchange/src/pngFrame.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 3 hardening (Q1-Q2): positive lower/upper bounds on width/height/outWidth/outHeight, 64 MiB raw scanline expansion cap, and contiguous IDAT chunk enforcement.",
+      "claimed_at": "2026-12-27T12:14:22Z",
+      "heartbeat_at": "2026-12-27T12:14:22Z"
+    },
+    {
+      "id": "GP-1227-AG-CLI-BACKUP",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W12",
+      "branch": "fix/batch7-cli-backup-weakpass-1227",
+      "base_sha": "4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d",
+      "paths": [
+        "packages/cli/src/backup-data.ts",
+        "packages/cli/src/backup-data.test.ts",
+        "packages/cli/src/node-io.ts",
+        "packages/cli/src/node-io-regression.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Wave 3 hardening (B1-B2): map VaultError WEAK_PASSWORD to BAD_PASSPHRASE in withBackupErrors, cap inspectBackup GPVT/GPA1 size, and use injected platform parameter at node-io.ts:35.",
+      "claimed_at": "2026-12-27T12:14:22Z",
+      "heartbeat_at": "2026-12-27T12:14:22Z"
     }
   ],
   "observed_external": [
