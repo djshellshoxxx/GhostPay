@@ -1,3 +1,9 @@
+## Stop payer RPC reads when wallet authority ends (2026-12-25)
+
+Worker: Codex Session C, payment. Branch `feature/complete-payment-interruption`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/lib/useWalletPrivacy.ts`, `apps/web/src/lib/useWalletPrivacy.test.tsx`, this claim.
+Acceptance: a revoked Pay or wallet-attempt scope cancels active RPC reads and retry backoff. Per-request cancellation remains usable and a fresh scope can check again. Preserve signing and journal evidence. Verify focused tests, web typecheck, lint and build.
+
 ## Recover payment cancellation and proof retry on current main (2026-12-27)
 
 Worker: Codex B, branch `fix/payment-interruption-proof-1227`. Base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.

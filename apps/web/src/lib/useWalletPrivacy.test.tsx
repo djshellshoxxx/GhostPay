@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createClient, findChain, RpcHttpError } from '@ghostpay/chain-adapters';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,55 @@ beforeEach(clearSession);
 afterEach(() => { cleanup(); clearSession(); vi.restoreAllMocks(); });
 
 describe('view wallet privacy authority', () => {
+  it('stops transaction lookups during retry backoff on lock, then lets a new scope check the same hash', async () => {
+    const chain = findChain(84532)!;
+    const methods: string[] = [];
+    let retrying!: () => void;
+    const backoff = new Promise<void>((resolve) => { retrying = resolve; });
+    let wake!: () => void;
+    const delay = new Promise<void>((resolve) => { wake = resolve; });
+    const rpc = await createClient(chain, 'https://rpc.example.test', {
+      transport: { send(_url, body) {
+        const { id, method } = JSON.parse(body) as { id: number; method: string };
+        methods.push(method);
+        if (methods.length === 2) return Promise.reject(new RpcHttpError(503));
+        return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, result: method === 'eth_chainId' ? '0x14a34' : null }));
+      } },
+      sleep: () => { retrying(); return delay; },
+    });
+    const hook = renderHook(() => useWalletPrivacy(undefined, vi.fn()));
+    const check = () => scopeWalletRpc(rpc, hook.result.current.capture())
+      .request('eth_getTransactionByHash', [`0x${'a'.repeat(64)}`]);
+    const pending = check();
+    await backoff;
+    act(() => { notifyAppLock('manual'); });
+    wake();
+    await expect(pending).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(methods).toEqual(['eth_chainId', 'eth_getTransactionByHash']);
+    await expect(check()).resolves.toBeNull();
+    expect(methods.slice(2)).toEqual(['eth_chainId', 'eth_getTransactionByHash']);
+  });
+  it('forwards request cancellation and aborts the remaining in-flight reads on unmount', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const rpc = mockRpc(84532, () => undefined);
+    const hook = renderHook(() => useWalletPrivacy(undefined, vi.fn()));
+    const scoped = scopeWalletRpc({
+      ...rpc,
+      request: (_method, _params, signal) => {
+        signals.push(signal);
+        return new Promise(() => { /* A custom client may never respond. */ });
+      },
+    }, hook.result.current.capture());
+    const caller = new AbortController();
+    const first = scoped.request('eth_call', [], caller.signal);
+    const second = scoped.request('eth_blockNumber', []);
+    caller.abort();
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, false]);
+    await expect(first).rejects.toMatchObject({ code: 'ABORTED' });
+    hook.unmount();
+    expect(signals[1]?.aborted).toBe(true);
+    await expect(second).rejects.toMatchObject({ code: 'ABORTED' });
+  });
   it('permits current RPC reads and refuses every RPC method after the captured view is locked', async () => {
     const hash = `0x${'1'.repeat(64)}`;
     const rpc = mockRpc(84532, (method) => method === 'eth_getLogs' ? []
