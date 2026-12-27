@@ -110,7 +110,7 @@ export interface SchemePolicyInput {
 const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 const SYMBOL_RE = /^[A-Za-z0-9$.-]{1,12}$/;
 // eslint-disable-next-line no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 const MAX_LABEL = 40;
 
 /** @internal */

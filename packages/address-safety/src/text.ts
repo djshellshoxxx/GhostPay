@@ -100,6 +100,14 @@ export function sanitizeDisplayText(s: string, policy: SanitizePolicy = {}): San
   }
   const normalized = s.normalize('NFC');
   if (normalized.length > MAX_TEXT) return reject('too_long');
+  let normMarkRun = 0;
+  for (const ch of normalized) {
+    if (MARK.test(ch)) {
+      if (++normMarkRun > MAX_STACKED_MARKS) return reject('excessive_marks');
+    } else if (ch !== '\u200D') {
+      normMarkRun = 0;
+    }
+  }
   let replaced = 0;
   const text = normalized.replace(TOKEN, (tok) => {
     if (LATIN.test(tok) && LOOKALIKE_SCRIPT.test(tok)) {

@@ -171,8 +171,22 @@ export function parsePaymentUri(uri: unknown): PaymentUri {
 
 const SECRET_PARAM_NAME = /^(?:k|gpi)$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
 
+function decodeParamName(raw: string): string {
+  let cur = raw;
+  for (let i = 0; i < 4 && cur.includes('%'); i++) {
+    try {
+      const next = decodeURIComponent(cur);
+      if (next === cur) break;
+      cur = next;
+    } catch {
+      break;
+    }
+  }
+  return cur;
+}
+
 function redactQuerySecrets(s: string): string {
-  const re = /([?&]|%3[fF]|%26|%253[fF]|%2526)([A-Za-z0-9_.-]+)(=|%3[dD]|%253[dD])/g;
+  const re = /([?&;]|%(?:25){0,4}(?:3[fFbB]|26))((?:[A-Za-z0-9_.-]|%[0-9a-fA-F]{2})+)(=|%(?:25){0,4}3[dD])/g;
   let out = '';
   let pos = 0;
   for (;;) {
@@ -183,7 +197,7 @@ function redactQuerySecrets(s: string): string {
       break;
     }
     const name = m[2] as string;
-    if (!SECRET_PARAM_NAME.test(name)) {
+    if (!SECRET_PARAM_NAME.test(decodeParamName(name))) {
       const end = m.index + m[0].length;
       out += s.slice(pos, end);
       pos = end;
@@ -191,7 +205,7 @@ function redactQuerySecrets(s: string): string {
     }
     const valStart = m.index + m[0].length;
     const rem = s.slice(valStart);
-    const stopMatch = /(?:&|#|%26|%23|%2526|%2523|\s)/.exec(rem);
+    const stopMatch = /(?:[&#;\s]|%(?:25){0,4}(?:26|23|3[bB]))/i.exec(rem);
     const valEnd = stopMatch === null ? s.length : valStart + stopMatch.index;
     out += s.slice(pos, m.index + (m[1] as string).length + name.length) + '=[redacted]';
     pos = valEnd;
@@ -200,13 +214,13 @@ function redactQuerySecrets(s: string): string {
 }
 
 /**
- * Returns the URI with its fragment (including `%23`/`%2523`) and query secret parameters removed, safe for logs and
- * analytics-free diagnostics. Does not validate.
+ * Returns the URI with its fragment (including encoded `%23` / `%2523`...) and query secret parameters removed, safe
+ * for logs and analytics-free diagnostics. Does not validate.
  * @security Use before displaying or storing a link anywhere that is not the payer's own device.
  */
 export function redactUri(uri: string): string {
   if (typeof uri !== 'string') return '';
-  const fragIdx = uri.search(/#|%23|%2523/i);
+  const fragIdx = uri.search(/#|%(?:25){0,4}23/i);
   const stripped = fragIdx === -1 ? uri : `${uri.slice(0, fragIdx)}#[redacted]`;
   return redactQuerySecrets(stripped);
 }

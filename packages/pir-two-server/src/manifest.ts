@@ -114,7 +114,15 @@ export function parseManifest(raw: unknown): Manifest {
   if (!Number.isInteger(nPages) || (nPages as number) < 1 || (nPages as number) > MAX_PAGES) return bad();
   if (typeof root !== 'string' || !HEX32.test(root)) return bad();
   if (!Array.isArray(leafHashes) || leafHashes.length !== nPages) return bad();
-  if (!leafHashes.every((h) => typeof h === 'string' && HEX32.test(h))) return bad();
+  const leafHashesCopy: string[] = [];
+  const leaves: Uint8Array[] = [];
+  for (let i = 0; i < nPages; i++) {
+    if (!Object.hasOwn(leafHashes, i)) return bad();
+    const h: unknown = leafHashes[i];
+    if (typeof h !== 'string' || !HEX32.test(h)) return bad();
+    leafHashesCopy.push(h);
+    leaves.push(hexToBytes(h.slice(2)));
+  }
   if (headHash !== null && !(typeof headHash === 'string' && HEX32.test(headHash))) return bad();
   if (typeof fromBlock !== 'string' || !DEC.test(fromBlock) || typeof toBlock !== 'string' || !DEC.test(toBlock)) return bad();
   const from = BigInt(fromBlock);
@@ -122,18 +130,20 @@ export function parseManifest(raw: unknown): Manifest {
   if (from > to || to >= 1n << 64n) return bad();
   if (!Array.isArray(pageRanges) || pageRanges.length !== nPages) return bad();
   const ranges: (readonly [string, string] | null)[] = [];
-  for (const r of pageRanges as unknown[]) {
+  for (let i = 0; i < nPages; i++) {
+    if (!Object.hasOwn(pageRanges, i)) return bad();
+    const r: unknown = pageRanges[i];
     if (r === null) {
       ranges.push(null);
       continue;
     }
     if (!Array.isArray(r) || r.length !== 2) return bad();
-    const [a, b] = r as unknown[];
+    const a: unknown = r[0];
+    const b: unknown = r[1];
     if (typeof a !== 'string' || typeof b !== 'string' || !DEC.test(a) || !DEC.test(b)) return bad();
     if (BigInt(a) < from || BigInt(b) > to || BigInt(a) > BigInt(b)) return bad();
     ranges.push([a, b]);
   }
-  const leaves = (leafHashes as string[]).map((h) => hexToBytes(h.slice(2)));
   if (`0x${bytesToHex(merkleRoot(leaves))}` !== root) return bad();
   return {
     version: 1,
@@ -141,7 +151,7 @@ export function parseManifest(raw: unknown): Manifest {
     pageBytes: pageBytes as number,
     nPages: nPages,
     root,
-    leafHashes: leafHashes as string[],
+    leafHashes: Object.freeze(leafHashesCopy),
     headHash: headHash,
     fromBlock,
     toBlock,
