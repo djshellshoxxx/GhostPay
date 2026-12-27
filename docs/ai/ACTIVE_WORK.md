@@ -7866,3 +7866,7 @@ Worker: Claude Code lead. Branch: `claude/vibrant-bardeen-mn6l4l` (PR #957 was c
 Owned paths (NEW files only): `apps/web/src/lib/activity/**`, `docs/handoffs/ACTIVITY_HISTORY_*`, this entry. Nothing in an existing component, route, locale or package is edited; the layer is dormant (no import from any view).
 Scope: pure typed row model over existing `ReconciliationRecord` and `WalletAttempt`/`AttemptResolution`, bigint-only amounts, read-only status mapping (never invents finality), deterministic filter/sort/search, scope isolation. Dec 15 scope: protocol-independent P1/P2 work with synthetic fixtures, dormant. No export, network, storage, telemetry, dependency or contract change. Stopped products untouched.
 Acceptance: typecheck, lint, unit, nocov fuzz/stress and per-file coverage pass on the exact head; independent review findings resolved or recorded.
+
+## Wallet journal diagnostics · 2026-12-27
+
+Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb3082723f8352e51eb` owns `apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts`, `apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx` and the matching four catalog entries and security key. Preserve snapshot counts when the dismissed list fails, keep payments blocked and identify the damaged component without exposing data.

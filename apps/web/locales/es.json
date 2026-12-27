@@ -1348,6 +1348,7 @@
     "walletAttempts.unsaved": "A returned hash has not finished saving. It remains available only in this open tab until storage succeeds. Keep a copy before closing. It still blocks another attempt in this tab.",
     "walletAttempts.blocked": "Las transacciones nuevas están bloqueadas porque este navegador no puede leer todo el registro de intentos de la cartera. Una transacción anterior podría haberse realizado aunque no figure aquí. Revisa la actividad de la cartera y un explorador de bloques antes de volver a pagar. Mantén esta pestaña abierta y no borres los datos del sitio.",
     "walletAttempts.diagnose": "Comprobar las copias del registro sin modificarlas",
+    "walletAttempts.dismissedInvalid": "No se puede leer la lista de pagos borrados.",
     "walletAttempts.diagnostic": "La copia del navegador está {mirror}. La copia de la base de datos está {snapshot}. La copia anterior de esta pestaña está {legacy}. ¿Se pueden combinar las copias? {complete}. No se modificó ningún dato.",
     "walletAttempts.copy.absent": "ausente",
     "walletAttempts.copy.readable": "disponible y legible",

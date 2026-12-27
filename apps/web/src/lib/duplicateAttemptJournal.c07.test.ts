@@ -492,8 +492,13 @@ describe('C07 payment recovery after acknowledgement', () => {
   });
 
   it('reports corrupt dismissed-payments row as invalid rather than unavailable', async () => {
-    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]', dismissed: '{not json' }));
-    expect(await diagnoseAttemptJournal()).toMatchObject({ snapshot: 'invalid', complete: false });
+    await enablePaymentGuards();
+    const snapshot = JSON.stringify([sampleRecord(1)]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot, dismissed: '{not json' }));
+    expect(await diagnoseAttemptJournal()).toMatchObject({
+      snapshot: 'readable', snapshotRecords: 1, dismissedInvalid: true, complete: false,
+    });
+    expect(await readJournalSnapshot()).toBe(snapshot);
   });
 });
 
