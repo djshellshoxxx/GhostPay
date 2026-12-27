@@ -4,7 +4,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { canonicalManifestJson, loadDeployment, manifestDigest, manifestSigningBytes, verifyTextManifestSignature, type ReleaseKey, type RpcClient } from '@ghostpay/chain-adapters';
 import { keccak256, toBytes } from 'viem';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -401,8 +401,10 @@ describe('default dependencies (real file system and network)', () => {
     const f = join(dir, 'x.prom');
     const decoy = `${f}.${String(process.pid)}.tmp`;
     writeFileSync(decoy, 'decoy');
-    await defaultDeps.writeAtomic(f, 'one');
-    await defaultDeps.writeAtomic(f, 'two');
+    for (const text of ['one', 'two']) {
+      await defaultDeps.writeAtomic(f, text);
+      if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
+    }
     expect(await defaultDeps.readText(f)).toBe('two');
     expect(readFileSync(decoy, 'utf8')).toBe('decoy');
     expect(readdirSync(dir).sort()).toEqual(['x.prom', `x.prom.${String(process.pid)}.tmp`].sort());
