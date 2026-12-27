@@ -1,3 +1,9 @@
+## W13: ux-receipts snapshot bounds, corroboration, and ChainFacts validation (2026-12-27)
+
+Worker: W13 (`GP-1227-AG-RECEIPTS`). Branch: `fix/ux-receipts-bounds-and-corrob-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/ux-receipts/src/{verify,parse}.ts`, `packages/ux-receipts/src/{verify.corroboration,parse.bounds}.test.ts`, this claim.
+Acceptance: (R2) `corroboratedPayment` in `verify.ts` requires `amount` or a non-redacted (`!isRedactedAddress`) `sender`/`recipient` match for `chain_confirmed` while still running `matchesAddress` so truncated mismatches fail closed to `chain_problem`; (R3) `snapshot()` in `parse.ts` enforces `MAX_OBJECT_KEYS = 64`, `MAX_SNAPSHOT_NODES = 256`, and `MAX_RECEIPT_CHARS` UTF-16/UTF-8 string/key bounds (returning `TOO_LARGE` for oversized strings/keys/aggregates without echoing keys) while preserving existing `path: k` contract; (R4) `checkChain` validates `amountBase` via `isAmountBase` and `assetSymbol` via `isAssetSymbol` while preserving `RCPT-L2` single-read snapshotting. Compatibility audited read-only across `verify.c10-qualification.test.ts`, `boundary.c10.fuzz.test.ts`, `receipt.test.ts`, and all other `packages/ux-receipts` tests.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).

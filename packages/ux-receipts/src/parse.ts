@@ -24,6 +24,10 @@ import {
 
 /** Max accepted serialized receipt size (UTF-16 units). */
 export const MAX_RECEIPT_CHARS = 8192;
+const MAX_ARRAY_LENGTH = 64;
+const MAX_OBJECT_KEYS = 64;
+const MAX_SNAPSHOT_NODES = 256;
+const TEXT_ENCODER = new TextEncoder();
 
 export type ParseResult =
   | { readonly ok: true; readonly receipt: Receipt }
@@ -51,35 +55,54 @@ function isPlain(v: unknown): v is Record<string, unknown> {
 }
 
 function utf8Len(s: string): number {
-  return new TextEncoder().encode(s).length;
+  return TEXT_ENCODER.encode(s).length;
+}
+
+interface SnapshotBudget {
+  bytes: number;
+  nodes: number;
+}
+
+function chargeString(s: string, budget: SnapshotBudget): void {
+  if (s.length > MAX_RECEIPT_CHARS) throw new ReceiptError('TOO_LARGE', '', 'string too long');
+  budget.bytes += utf8Len(s);
+  if (budget.bytes > MAX_RECEIPT_CHARS) throw new ReceiptError('TOO_LARGE', '', 'receipt too large');
 }
 
 /** Detached deep copy of plain data only: own enumerable data props, no accessors/symbols/proxies traps. */
-function snapshot(v: unknown, depth: number): unknown {
+function snapshot(v: unknown, depth: number, budget: SnapshotBudget): unknown {
   if (depth > 16) throw new ReceiptError('MALFORMED', '', 'too deep');
+  if (++budget.nodes > MAX_SNAPSHOT_NODES) throw new ReceiptError('MALFORMED', '', 'too many values');
+  if (typeof v === 'string') {
+    chargeString(v, budget);
+    return v;
+  }
   if (typeof v !== 'object' || v === null) return v;
   if (Array.isArray(v)) {
     const n = v.length;
-    if (n > 64) throw new ReceiptError('MALFORMED', '', 'array too long');
+    if (n > MAX_ARRAY_LENGTH) throw new ReceiptError('MALFORMED', '', 'array too long');
     const out: unknown[] = [];
     for (let i = 0; i < n; i++) {
       const d = Object.getOwnPropertyDescriptor(v, String(i));
       if (!d || !('value' in d)) throw new ReceiptError('MALFORMED', '', 'non-dense array');
-      out.push(snapshot(d.value, depth + 1));
+      out.push(snapshot(d.value, depth + 1, budget));
     }
     if (Reflect.ownKeys(v).length !== n + 1) throw new ReceiptError('MALFORMED', '', 'extra array props');
     return out;
   }
   const p = Object.getPrototypeOf(v) as unknown;
   if (p !== Object.prototype && p !== null) return v; // rejected later by isPlain
+  const ownKeys = Reflect.ownKeys(v);
+  if (ownKeys.length > MAX_OBJECT_KEYS) throw new ReceiptError('MALFORMED', '', 'too many keys');
   const out = Object.create(null) as Record<string, unknown>;
-  for (const k of Reflect.ownKeys(v)) {
+  for (const k of ownKeys) {
     if (typeof k === 'symbol') throw new ReceiptError('MALFORMED', '', 'symbol key');
+    chargeString(k, budget);
     const d = Object.getOwnPropertyDescriptor(v, k);
     if (!d || !d.enumerable) throw new ReceiptError('MALFORMED', '', 'non-enumerable prop');
     if (!('value' in d)) throw new ReceiptError('MALFORMED', '', 'accessor prop');
     Object.defineProperty(out, k, {
-      value: snapshot(d.value, depth + 1),
+      value: snapshot(d.value, depth + 1, budget),
       enumerable: true,
       writable: true,
       configurable: true,
@@ -107,8 +130,11 @@ export function parseReceipt(input: unknown): ParseResult {
     }
   }
   try {
-    value = snapshot(value, 0);
-  } catch {
+    value = snapshot(value, 0, { bytes: 0, nodes: 0 });
+  } catch (err: unknown) {
+    if (err instanceof ReceiptError && err.code === 'TOO_LARGE') {
+      return { ok: false, issues: [{ code: 'TOO_LARGE', path: '', message: 'receipt too large' }] };
+    }
     return { ok: false, issues: [{ code: 'MALFORMED', path: '', message: 'receipt must be plain data' }] };
   }
   const issues: ReceiptIssue[] = [];
