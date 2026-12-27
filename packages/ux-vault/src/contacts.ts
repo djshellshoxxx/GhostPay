@@ -95,12 +95,17 @@ export function normalizeTag(raw: unknown): string {
 /** Normalise a tag list: validate, dedupe (order preserved), cap. */
 export function normalizeTags(raw: unknown): string[] {
   if (!Array.isArray(raw)) return fail('INVALID_INPUT', 'tags must be an array');
+  if (raw.length > MAX_TAGS * 4) return fail('INVALID_INPUT', 'too many tags');
   const out: string[] = [];
+  const seen = new Set<string>();
   for (const t of raw as unknown[]) {
     const n = normalizeTag(t);
-    if (!out.includes(n)) out.push(n);
+    if (!seen.has(n)) {
+      if (seen.size >= MAX_TAGS) return fail('INVALID_INPUT', 'too many tags');
+      seen.add(n);
+      out.push(n);
+    }
   }
-  if (out.length > MAX_TAGS) return fail('INVALID_INPUT', 'too many tags');
   return out;
 }
 

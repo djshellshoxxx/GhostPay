@@ -636,22 +636,37 @@ function buildVerifiedPayment(input: VerifiedPaymentInput): VerifiedStealthPayme
   const exportedAt = formatTime(input.exportedAt);
   const bad: MessageDescriptor = { key: 'error.stealthExport.invalidAnnouncement' };
   const fields = guarded(bad, () => {
-    if (typeof a.blockNumber !== 'bigint' || a.blockNumber < 0n || a.blockNumber > MAX_BLOCK_NUMBER) invalid(bad);
-    if (typeof a.metadata !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(a.metadata)) invalid(bad);
-    if (typeof a.stealthAddress !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(a.stealthAddress)) invalid(bad);
+    const blockNumber = a.blockNumber;
+    const metadata = a.metadata;
+    const stealthAddress = a.stealthAddress;
+    const rawEphemeral = a.ephemeralPublicKey;
     const tx = a.transactionHash;
+    const blockHash = a.blockHash;
+    const logIndex = a.logIndex;
+    if (typeof blockNumber !== 'bigint' || blockNumber < 0n || blockNumber > MAX_BLOCK_NUMBER) invalid(bad);
+    if (typeof metadata !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(metadata)) invalid(bad);
+    if (typeof stealthAddress !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(stealthAddress)) invalid(bad);
     if (tx !== undefined && (typeof tx !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(tx))) invalid(bad);
-    if (typeof a.blockHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(a.blockHash)) invalid(bad);
-    const base = { blockHash: a.blockHash.toLowerCase(), blockNumber: a.blockNumber.toString(), logIndex: integer(a.logIndex, 0, Number.MAX_SAFE_INTEGER, bad) };
+    if (typeof blockHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(blockHash)) invalid(bad);
+    const base = { blockHash: blockHash.toLowerCase(), blockNumber: blockNumber.toString(), logIndex: integer(logIndex, 0, Number.MAX_SAFE_INTEGER, bad) };
     return {
-      ephemeralPublicKey: point(typeof a.ephemeralPublicKey === 'string' ? a.ephemeralPublicKey.toLowerCase() : undefined, bad),
-      viewTag: `0x${a.metadata.slice(2, 4).toLowerCase()}`,
-      announcement: tx === undefined ? base : { ...base, transactionHash: tx.toLowerCase() },
+      rawStealthAddress: stealthAddress,
+      rawEphemeralPublicKey: rawEphemeral,
+      rawMetadata: metadata,
+      publicFields: {
+        ephemeralPublicKey: point(typeof rawEphemeral === 'string' ? rawEphemeral.toLowerCase() : undefined, bad),
+        viewTag: `0x${metadata.slice(2, 4).toLowerCase()}`,
+        announcement: tx === undefined ? base : { ...base, transactionHash: tx.toLowerCase() },
+      },
     };
   });
   let secret: SecretScalar;
   try {
-    secret = deriveStealthSecret({ schemeId: 1n, stealthAddress: a.stealthAddress, ephemeralPublicKey: a.ephemeralPublicKey, metadata: a.metadata }, keys, { ignoreViewTag: true });
+    secret = deriveStealthSecret(
+      { schemeId: 1n, stealthAddress: fields.rawStealthAddress, ephemeralPublicKey: fields.rawEphemeralPublicKey, metadata: fields.rawMetadata },
+      keys,
+      { ignoreViewTag: true },
+    );
   } catch (error) {
     if (error instanceof GhostPayCryptoError && error.code === 'INVALID_ANNOUNCEMENT') return invalid(bad);
     return refuse('error.stealthExport.keyDoesNotMatch');
@@ -659,11 +674,11 @@ function buildVerifiedPayment(input: VerifiedPaymentInput): VerifiedStealthPayme
   try {
     const record = guarded({ key: 'error.stealthExport.keyDoesNotMatch' }, () => {
       const stealthAddress = addressOfSecret(secret);
-      if (stealthAddress.toLowerCase() !== a.stealthAddress.toLowerCase()) refuse('error.stealthExport.keyDoesNotMatch');
+      if (stealthAddress.toLowerCase() !== fields.rawStealthAddress.toLowerCase()) refuse('error.stealthExport.keyDoesNotMatch');
       return validateRecord({
         format: PUBLIC_FORMAT, version: 1, schemeId: 1, chainId, stealthAddress,
         publicKey: { encoding: 'secp256k1-compressed', value: `0x${signerPublicKeyHex(secret)}` },
-        ...fields, exportedAt,
+        ...fields.publicFields, exportedAt,
       }, INVALID_RECORD);
     });
     return { record, secret };

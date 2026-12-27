@@ -1,4 +1,4 @@
-import { type AddressBook, type Contact, MAX_CONTACTS, addressKey } from './contacts.js';
+import { type AddressBook, type Contact, MAX_CONTACTS, MAX_TAGS, addressKey } from './contacts.js';
 import { type Finding, analyzeCandidate } from './confusables.js';
 import { fail } from './errors.js';
 
@@ -29,7 +29,7 @@ export interface MergeReport {
   readonly unchanged: readonly string[];
   readonly removed: readonly string[];
   readonly conflicts: readonly MergeConflict[];
-  /** Look-alike / confusable warnings for contacts that were added (review before use). */
+  /** Look-alike / confusable warnings for contacts that were added or updated (review before use). */
   readonly warnings: readonly (Finding & { newContactId: string })[];
 }
 
@@ -80,7 +80,8 @@ function orderAddressMoves(local: readonly Contact[], incoming: readonly Contact
  *    incoming id discarded, reported as `duplicate-address`.
  * 4. Otherwise added; look-alike/confusable findings versus the merged book are reported as warnings.
  * When the user explicitly chooses `incoming`, apply permitted address moves before adding new holders.
- * Fails with LIMIT (nothing applied) if the result would exceed {@link MAX_CONTACTS}.
+ * Fails with LIMIT (nothing applied) if the result would exceed {@link MAX_CONTACTS} or a merged contact
+ * would exceed {@link MAX_TAGS}.
  * @security Backups are untrusted input; the report must be shown to the user, and warnings reviewed.
  */
 export function mergeBooks(
@@ -133,7 +134,13 @@ export function mergeBooks(
         );
       if (takeIncoming && !collides) {
         const tags = unionTags(inc.tags, cur.tags);
-        work[byId] = { ...inc, tags: tags.slice(0, 16), createdAt: Math.min(cur.createdAt, inc.createdAt) };
+        if (tags.length > MAX_TAGS) return fail('LIMIT', 'merged contact would exceed tag limit');
+        if (addrChanged || inc.label !== cur.label || inc.network !== cur.network) {
+          for (const f of analyzeCandidate({ contacts: work }, inc, cur.id)) {
+            warnings.push({ ...f, newContactId: inc.id });
+          }
+        }
+        work[byId] = { ...inc, tags, createdAt: Math.min(cur.createdAt, inc.createdAt) };
         updated.push(cur.id);
         conflicts.push({
           kind: addrChanged ? 'address-changed' : 'field-differs',
@@ -142,7 +149,8 @@ export function mergeBooks(
           resolution: 'took-incoming',
         });
       } else {
-        const tags = unionTags(cur.tags, inc.tags).slice(0, 16);
+        const tags = unionTags(cur.tags, inc.tags);
+        if (tags.length > MAX_TAGS) return fail('LIMIT', 'merged contact would exceed tag limit');
         if (tags.length !== cur.tags.length) {
           work[byId] = { ...cur, tags };
           updated.push(cur.id);
@@ -160,7 +168,8 @@ export function mergeBooks(
     const dupIdx = work.findIndex((c) => addressKey(c.network, c.address) === key);
     const dup = dupIdx >= 0 ? work[dupIdx] : undefined;
     if (dup) {
-      const tags = unionTags(dup.tags, inc.tags).slice(0, 16);
+      const tags = unionTags(dup.tags, inc.tags);
+      if (tags.length > MAX_TAGS) return fail('LIMIT', 'merged contact would exceed tag limit');
       if (tags.length !== dup.tags.length) {
         work[dupIdx] = { ...dup, tags };
         updated.push(dup.id);
