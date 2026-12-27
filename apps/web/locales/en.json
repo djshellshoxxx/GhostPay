@@ -1000,7 +1000,7 @@
     "scan.checkpoint.saved": "{count} saved payment observations. They are rechecked before becoming current results.",
     "scan.checkpoint.last": "Last durably completed block: {block}",
     "scan.checkpoint.network": "Scanning network: {network}",
-    "scan.checkpoint.privacy": "Scan progress and public payment observations are encrypted in this browser. No private keys are saved with them. Closing the browser keeps only completed checkpoints; independent recovery without this history starts a fresh scan.",
+    "scan.checkpoint.privacy": "Scan progress and public payment observations are encrypted in this browser. No private keys are saved with them. You can resume only from a completed checkpoint. Closing all private windows or clearing site data can erase it. Without this history, start a fresh scan.",
     "scan.checkpoint.invalid": "Saved scan history could not be authenticated or has an incompatible format. Clear it and rescan.",
     "scan.checkpoint.conflict": "Scan history changed in another tab. Resume again to load its completed work.",
     "scan.checkpoint.limit": "Encrypted scan history reached its safety limit. Existing history and its checkpoint were preserved.",

@@ -7542,3 +7542,9 @@ Codex worker C holds this claim on `fix/wallet-lookup-guidance-1227` from `b0773
 Scope covers only `pay.noWallet` in the four web catalogs, the existing missing-wallet case in `apps/web/src/views/Pay.test.tsx` and the new `apps/web/src/components/WalletAttempts.lookup.test.tsx`. Reconcile W4 and #1155 wording at this key. SWB-TOR-WEB retains notices and handoff, W3-PAY-REREAD retains pasted input and GP-1227-A2 retains diagnostics.
 
 Verify that both paths recommend a trusted wallet, that only checkout calls for the original private invoice link and that a journal lookup can retry without a payment or a journal change. Runtime logic stays unchanged. The coordinator retains integration.
+
+### Browser lifetime follow-up for GP-1227-NOWALLET (2026-12-27)
+
+Codex coordinator continues the same branch at `55fb27ff6cfc4267bfbf75eb5692e9ce2fe9c1bc` under registry `2728dde79b03f046eb5aaa0cb77e4619d318d195`. This separate commit owns only `scan.checkpoint.privacy` in the four catalogs, one new case in `apps/web/src/i18n/privacyWording.test.ts` and this note.
+
+Real Firefox private storage retained an encrypted checkpoint through reload and lost it after full close. Describe this limit and fresh recovery. Preserve encryption, the separate refusal warning, translation review, scan behavior and storage logic.
