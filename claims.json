@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:09:31Z",
+  "updated_at": "2026-12-27T12:10:37Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -898,8 +898,8 @@
       "branch": "fix/recovery-preservation-1227",
       "scope": "Qualify #1186 and preserve both inputs in staged restore, validate journal inventory and handle storage errors",
       "paths": [
-        "packages/ux-vault/src/{recovery-bundle,staged-restore}*.ts",
-        "apps/web/src/lib/recoveryCoordinator*.ts",
+        "packages/ux-vault/src/{recovery-bundle,staged-restore}*.ts (staged restore and preservation, excluding the #1205 file adapter)",
+        "apps/web/src/lib/recoveryCoordinator*.ts (staged restore and preservation, excluding the #1205 file adapter)",
         "apps/web/scripts/test-recovery-tabs.mjs (synthetic two-tab verification)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
@@ -916,7 +916,7 @@
       "branch": "fix/journal-diagnostics-1227",
       "scope": "Fix #1189 version-2 fixture and distinguish damaged dismissal list from readable wallet snapshot",
       "paths": [
-        "apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts (diagnoseAttemptJournal only)",
+        "apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts (diagnoseAttemptJournal dismissed-copy validity only)",
         "apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx (JournalBlocked copy status only)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
@@ -997,16 +997,19 @@
       "claimed_at": "2026-12-27T10:50:25Z",
       "base_sha": "44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46",
       "branch": "fix/portable-seller-1227",
-      "scope": "Qualify #1164 seller-key restore and inventory prerequisites independently on #1186. No automatic history activation.",
+      "scope": "Qualify #1164 seller-key restore and inventory prerequisites independently on #1186. No automatic history activation. Preserve a payment observed during inventory inspection if a different same-size journal or cleared copy is read later. Align selected encrypted file handling with Spec 18b while retaining Spec 19 bytes.",
       "paths": [
         "apps/web/e2e/portable-seller.spec.ts",
         "apps/web/src/components/{BackupInventory*,PortableSeller*}.tsx",
         "apps/web/src/lib/{backupInventory*,portableSeller,downloadNames*}.ts",
-        "apps/web/src/views/SellerKeys.tsx (portable restore only)"
+        "apps/web/src/views/SellerKeys.tsx (portable restore only)",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (only report active payment presence from the bounded diagnostic union, coordinated with GP-1227-A2)",
+        "packages/ux-vault/src/recovery-bundle*.ts and apps/web/src/lib/recoveryCoordinator*.ts (bounded seller keystore file adapter only, coordinated with GP-1227-A1)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
-      "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session.",
-      "integration": "#1205 at 9d9cef3e539bc9fbc69028a015f0947924f91e8f on #1204. Awaiting review and qualification by the existing coordinator. No integration lease."
+      "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session. Never certify a clear journal when a payment was observed in either read. No new record details in the summary. Parse one file mark without modifying the ciphertext, export or digest.",
+      "integration": "#1205 at 9d9cef3e539bc9fbc69028a015f0947924f91e8f on #1204. Awaiting review and qualification by the existing coordinator. No integration lease.",
+      "heartbeat_at": "2026-12-27T12:10:37Z"
     },
     {
       "id": "GP-1227-SCAN",
@@ -1068,18 +1071,20 @@
       "claimed_at": "2026-12-27T11:11:18Z",
       "base_sha": "08c9e7c4fcdb230db659d69ce08415c179d5cd61",
       "branch": "fix/tor-rpc-timing-1227",
-      "scope": "Use #1184 client timing contract in Settings RPC checks and primary/secondary app cache, with explicit disclosure. No route or endpoint changes. Guard each transport retry against stale consent, preserving a pending broadcast response. Invalidate a prepared single-provider context when secondary verification becomes required again.",
+      "scope": "Use #1184 client timing contract in Settings RPC checks and primary/secondary app cache, with explicit disclosure. No route or endpoint changes. Guard each transport retry against stale consent, preserving a pending broadcast response. Invalidate a prepared single-provider context when secondary verification becomes required again. Guard pending wallet prompts against a queued storage change before provider dispatch.",
       "paths": [
         "apps/web/src/AppShell.tsx (rpcFor cache, consent revocation and retry timing only)",
         "apps/web/src/views/Settings.tsx (RPC test timeout, retry consent and related disclosure only)",
         "apps/web/src/AppShell.rpcTiming.test.tsx",
         "apps/web/src/lib/rpcTiming*.ts",
         "apps/web/e2e/tor-settings.spec.ts (non-scan tests and common fixture only)",
-        "apps/web/src/views/Pay.privacy.test.tsx (secondary eligibility transitions only)"
+        "apps/web/src/views/Pay.privacy.test.tsx (secondary eligibility transitions only)",
+        "apps/web/src/views/Pay.tsx (existing assertSameSettings wallet operation guard only, no changes to checkout network gate, consent UI, manifest or notices)"
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only. Read-only integration of the original SWB-TOR-WEB-20261225 direct route, click expiry, storage observer and associated held/allowDirect refresh blocks from #1133 at 1070d76a27057754ca6f46034de2f5df5e73b527 (also #1155) in Pay.tsx and matching permission tests. Original owner keeps implementation ownership. No secondary policy or other checkout-gate import.",
       "acceptance": "Recheck saved RPC consent and review when a secondary becomes eligible. Keep dispatched transaction replies.",
-      "integration": "#1206 at f810bba1f47052394c1a0f0c719c01156d5911b7 on #1199. Awaiting review and qualification by the existing coordinator. No integration lease."
+      "integration": "#1206 at f810bba1f47052394c1a0f0c719c01156d5911b7 on #1199. Awaiting review and qualification by the existing coordinator. No integration lease.",
+      "heartbeat_at": "2026-12-27T12:10:37Z"
     },
     {
       "id": "GP-1227-C-EXPORT",
