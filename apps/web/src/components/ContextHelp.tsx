@@ -131,16 +131,16 @@ export function ContextHelp(props: ContextHelpProps): ReactNode {
             scrollFrame.current = null;
             if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(pending);
           }
-          let frame: number | undefined;
+          const frameState: { id: number | undefined } = { id: undefined };
           let settled = false;
-          frame = requestAnimationFrame(() => {
+          frameState.id = requestAnimationFrame(() => {
             if (settled) return;
             settled = true;
-            if (frame !== undefined && scrollFrame.current !== frame) return;
+            if (frameState.id !== undefined && scrollFrame.current !== frameState.id) return;
             scrollFrame.current = null;
             if (next === document.activeElement) next.scrollIntoView?.({ block: 'nearest' });
           });
-          if (!settled) scrollFrame.current = frame;
+          if (!settled) scrollFrame.current = frameState.id;
         }
         setFocused(false);
         setPinned(false);
