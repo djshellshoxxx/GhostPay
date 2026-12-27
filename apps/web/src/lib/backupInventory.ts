@@ -49,13 +49,15 @@ export type PaymentJournalProbe = () => Promise<PaymentJournalState>;
  * Whether the committed database snapshot, the authoritative copy, holds an active payment attempt. The mirror can be
  * absent or empty while the snapshot is not. Throws when the snapshot is not a journal list, so the caller fails closed.
  */
-async function snapshotHoldsPayment(): Promise<boolean> {
+async function snapshotHoldsPayment(previousCount: number): Promise<boolean> {
   const { snapshot } = await readJournalCopies();
-  if (snapshot === undefined) return false;
-  if (typeof snapshot !== 'string') return invalid();
+  if (snapshot !== undefined && typeof snapshot !== 'string') return invalid();
   // This copy may have changed after the diagnostic. Reuse the bounded journal reader so
   // malformed entries cannot be mistaken for an empty list of pending payments.
-  return readAttempts({ getItem: () => snapshot, setItem: invalid }).some(attempt => attempt.kind === 'payment');
+  const attempts = readAttempts({ getItem: () => snapshot ?? null, setItem: invalid });
+  // A shorter or missing snapshot cannot account for payments seen during the diagnostic.
+  if (attempts.length < previousCount) return invalid();
+  return attempts.some(attempt => attempt.kind === 'payment');
 }
 
 /**
@@ -67,8 +69,10 @@ export async function readPaymentJournalState(): Promise<PaymentJournalState> {
   try {
     if (browserAttemptStorage() === undefined) return { readable: true, unresolved: false };
     // The mirror alone is no proof of completeness: every copy must be readable and fit together first.
-    if (!(await diagnoseAttemptJournal()).complete) return { readable: false, unresolved: false };
-    const unresolved = readAttempts().some((attempt) => attempt.kind === 'payment') || await snapshotHoldsPayment();
+    const diagnostic = await diagnoseAttemptJournal();
+    if (!diagnostic.complete) return { readable: false, unresolved: false };
+    const unresolved = readAttempts().some((attempt) => attempt.kind === 'payment') ||
+      await snapshotHoldsPayment(diagnostic.snapshotRecords ?? 0);
     return { readable: true, unresolved };
   } catch {
     return { readable: false, unresolved: false };
