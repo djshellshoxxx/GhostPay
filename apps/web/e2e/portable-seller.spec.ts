@@ -71,6 +71,25 @@ test('a fresh offline tab can check and load only the seller keys from a portabl
   } finally { await context.close(); }
 });
 
+test('loads a keystore with one leading byte-order mark while preserving the original inventory bytes', async ({ page }) => {
+  test.setTimeout(150_000);
+  const original = Buffer.concat([Buffer.from('\uFEFF'), keystore.buffer]);
+  const bytes = await pack(page, [{ ...keystore, buffer: original }]);
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Open bundle', exact: true }).click();
+  await preview(page, bytes);
+  const saved = await download(page, 'Save encrypted keystore', keystore.name);
+  expect(saved.equals(original)).toBe(true);
+  const inventory = await download(page, 'Download encrypted inventory', 'ghostpay-backup-inventory.json');
+  const opened = await decryptBackupInventory(inventory, secret);
+  expect(verifyBackupInventory(opened, [{ filename: keystore.name, bytes: saved }]).ok).toBe(true);
+  expect(verifyBackupInventory(opened, [{ filename: keystore.name, bytes: keystore.buffer }]).ok).toBe(false);
+  await page.getByLabel('Original keystore passphrase').fill(keys.passphrase);
+  await page.getByRole('button', { name: 'Load seller keys into this tab' }).click();
+  await expect(page.locator('code', { hasText: keys.seller.metaAddress })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('code', { hasText: keys.seller.signer })).toBeVisible();
+});
+
 async function encryptedHistory(): Promise<Buffer> {
   const { sellerKeyId } = deriveSellerIdentityFromKeystore(keys.files.valid.text);
   const { ReconciliationVault } = createReconciliationApi();

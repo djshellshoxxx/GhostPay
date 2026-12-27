@@ -4,6 +4,8 @@ Codex lead on `fix/portable-seller-1227`, from #1205 `9d9cef3e539bc9fbc69028a015
 
 Acceptance requires that a replaced database payment, a cleared mirror or legacy copy, and a payment appearing during the read cannot certify a clear journal or allow an incomplete temporary backup. Keep approval-only and dismissed-only cases clear. Expose no identifiers and make no writes during inspection.
 
+On the same branch from `931178456`, the lead owns the selected-file case in `apps/web/e2e/portable-seller.spec.ts` and adoption of the file adapter in `backupInventory.ts`. The one-mark file must still open and the independent inventory must match only the original bytes.
+
 ## Recover the portable seller entry point on the staged restore branch (2026-12-27)
 
 Worker Codex B, branch `fix/portable-seller-1227`. Base #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Integrate only #1164 `e77da10bf74729dd1871e06c13ea4b7c1ff20897` and its #1108 inventory prerequisite, preserving both donor branches. Reconcile with the recovery worker's staged-restore fixes before final verification.
