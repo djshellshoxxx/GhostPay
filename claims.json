@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:20:44Z",
+  "updated_at": "2026-12-27T12:22:59Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1374,6 +1374,24 @@
       "scope": "Wave 4 hardening (N6): enforce total elapsed deadline budget across retries in createResilientTorFetch (matching createResilientTorTransport).",
       "claimed_at": "2026-12-27T12:20:44Z",
       "heartbeat_at": "2026-12-27T12:20:44Z"
+    },
+    {
+      "id": "GP-1227-RECEIPT",
+      "coordinator": "Codex-20261227",
+      "worker": "C receipt",
+      "status": "active",
+      "claimed_at": "2026-12-27T12:22:59Z",
+      "base_sha": "73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c",
+      "branch": "fix/payer-receipt-download-1227",
+      "scope": "Handle an interrupted local receipt file after a completed payment. Preserve privacy confirmation and the exact receipt on retry. Keep #1155 payment-status rendering and #1170 seller panel separate.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (existing Download local receipt button only, not payment status, network approval or wallet operations)",
+        "apps/web/src/views/Pay.proofReceipt.test.tsx (the same completed checkout test)",
+        "apps/web/src/components/ProofDownload.tsx (additional confirmed local receipt variant only, coordinated with GP-1227-B)"
+      ],
+      "shared_interfaces": "GP-1227-B keeps the proof JSON variant and QR. The #1155 status revision only reindents this existing button. No checkout, receipt production or status changes.",
+      "acceptance": "Fixed localized notice on a blocked confirmed download, confirmation on each attempt, no replay, exact unchanged bytes on retry, QR and copy remain available.",
+      "integration": "Stack on #1195, preserving its verified head. Existing coordinator retains authority."
     }
   ],
   "observed_external": [
