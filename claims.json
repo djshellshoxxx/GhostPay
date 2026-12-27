@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T14:27:06Z",
+  "updated_at": "2026-12-27T14:41:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1522,6 +1522,44 @@
       "dependencies": "#1223 and #1195.",
       "acceptance": "Access to the exact selectable JSON is independent of QR capacity and clipboard access. Explicit reveal and hide only. Preserve proof retention and original QR behavior, no automatic exports, navigation or requests.",
       "integration": "#1228 at c4860f95f1767376022c365abb0ef1e8d65dff02 on #1223. Existing owners retain review and qualification. No integration lease."
+    },
+    {
+      "id": "GP-1227-PROBE",
+      "coordinator": "Codex-20261227",
+      "worker": "A",
+      "status": "active",
+      "claimed_at": "2026-12-27T14:41:18Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/ops-w5-scheme-1227",
+      "scope": "Use the actual ordinary router announcement scheme in the existing read-only W5 count. #1192 duet-feaa76fb44.",
+      "paths": [
+        "packages/ops-monitor/src/w5.ts",
+        "packages/ops-monitor/src/w456.test.ts"
+      ],
+      "shared_interfaces": "Additive ACTIVE_WORK claim. Local read-only probe or formatting logic only. No hosted service, request, CLI, private key, chain, relayer, contract, web or workflow changes.",
+      "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
+      "acceptance": "Count standard payments on existing configured networks. Preserve explicit custom lists, all other supported defaults, thresholds and handling of removed logs. Use local fixtures only.",
+      "integration": "Independent child of main for review. No integration lease."
+    },
+    {
+      "id": "GP-1227-ALERT",
+      "coordinator": "Codex-20261227",
+      "worker": "B",
+      "status": "active",
+      "claimed_at": "2026-12-27T14:41:18Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/ops-finding-key-1227",
+      "scope": "Keep separate W4 alert conditions visible under one configured subject. #1192 duet-95c37e9e3e.",
+      "paths": [
+        "packages/ops-monitor/src/w4.ts",
+        "packages/ops-monitor/src/types.ts",
+        "packages/ops-monitor/src/output.ts",
+        "packages/ops-monitor/src/output.test.ts"
+      ],
+      "shared_interfaces": "Additive ACTIVE_WORK claim. Local read-only probe or formatting logic only. No hosted service, request, CLI, private key, chain, relayer, contract, web or workflow changes.",
+      "dependencies": "Existing @ghostpay/ops-monitor only. No operator action or activation.",
+      "acceptance": "Two distinct conditions on the same subject at equal severity survive. Keep repeat suppression across changing counters, escalation, expiry, bounded state and subject privacy. No remote delivery. Preserve other probes and existing generic keys.",
+      "integration": "Independent child of main for review. No integration lease."
     }
   ],
   "observed_external": [
