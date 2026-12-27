@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-27T12:00:14Z",
+  "updated_at": "2026-12-27T12:04:14Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1129,6 +1129,71 @@
       "shared_interfaces": "Branch-local ACTIVE_WORK. No donor or workflow edits.",
       "acceptance": "No runtime checkout code change. Existing invoice-switch and account privacy assertions, catalog and security checks pass.",
       "integration": "#1208 at b9e787a5e9bdad39431b5cb6d285ec038069a695 on main. Awaiting review and qualification by the existing coordinator. No integration lease."
+    },
+    {
+      "id": "GP-1227-AG-SOLANA",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W1",
+      "branch": "fix/batch11-solana-memos-test-1227",
+      "base_sha": "a6276a5fb252657114f8e883d93246d5aaa07080",
+      "paths": [
+        "packages/solana-stealth/src/scan.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Fix Batch 11 (#1190) ts-test (rest-1) failure in memosOf test (match SCANNED_MEMO_PROGRAMS, remove fallback to tx.instructions[0]) and add exact length/count boundary checks.",
+      "claimed_at": "2026-12-27T12:04:14Z",
+      "heartbeat_at": "2026-12-27T12:04:14Z"
+    },
+    {
+      "id": "GP-1227-AG-LINKS-ZIP",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W2",
+      "branch": "fix/batch10-links-and-zip-1227",
+      "base_sha": "0a7afa8bf067cb3ee59c9bb3082723f8352e51eb",
+      "paths": [
+        "docs/tools/check-links.mjs",
+        "scripts/tests/check-links.test.mjs",
+        "tools/portable-hosting-kit/src/core/zip-writer.mjs",
+        "tools/portable-hosting-kit/test/core/zip.test.mjs",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Harden check-links.mjs outgoing targets against repo-root escape and symlink traversal; reject empty entries in createZip to match readZip invariant.",
+      "claimed_at": "2026-12-27T12:04:14Z",
+      "heartbeat_at": "2026-12-27T12:04:14Z"
+    },
+    {
+      "id": "GP-1227-AG-DISCLOSURE",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W3a",
+      "branch": "fix/rpc-disclosure-cursor-1227",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "paths": [
+        "apps/web/src/test/rpcDisclosure.ts",
+        "apps/web/src/test/rpcDisclosure.test.ts",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "W3-IDX review follow-up: accept optional canonical decimal cursor (from < cursor <= to) in instrumentHttpTransport /v1/logs validation with regression tests.",
+      "claimed_at": "2026-12-27T12:04:14Z",
+      "heartbeat_at": "2026-12-27T12:04:14Z"
+    },
+    {
+      "id": "GP-1227-AG-CONTEXTHELP",
+      "status": "active",
+      "coordinator": "Antigravity-20261227",
+      "worker": "W3b",
+      "branch": "fix/batch9-contexthelp-raf-1227",
+      "base_sha": "af7afdb70dcabcac5f2687df7baea0c24f35a2ed",
+      "paths": [
+        "apps/web/src/components/ContextHelp.tsx",
+        "apps/web/src/components/ContextHelp.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (additive entry)"
+      ],
+      "scope": "Batch 9 (#1188) review follow-up: cancel pending requestAnimationFrame scrollIntoView callback on unmount or subsequent blur.",
+      "claimed_at": "2026-12-27T12:04:14Z",
+      "heartbeat_at": "2026-12-27T12:04:14Z"
     }
   ],
   "observed_external": [
