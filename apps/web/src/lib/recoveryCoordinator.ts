@@ -3,6 +3,7 @@ import { zeroize } from '@ghostpay/core-crypto';
 import { parseStrictJson } from '@ghostpay/invoice-schema';
 import {
   DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS,
+  STAGED_RESTORE_RECEIPT_VERSION,
   computeReconstructionPlan,
   createKeystoreApi,
   createRecoveryBundle,
@@ -34,6 +35,7 @@ export const RECOVERY_SNAPSHOT_STORAGE_KEY = 'ghostpay.recovery.bundle.v1' as co
 export const RECOVERY_STAGING_STORAGE_KEY = 'ghostpay.recovery.staging.v1' as const;
 export const RECOVERY_RESTORE_LOCK_NAME = 'ghostpay:recovery-restore:v1' as const;
 
+/** Custom adapters are for isolated memory stores. Pass native localStorage directly for shared browser recovery. */
 export interface RecoveryWebStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -209,31 +211,52 @@ export function deploymentBindingFromManifest(
   });
 }
 
+class RecoveryLockUnavailableError extends Error {}
+
 function browserWebLocks(): RecoveryLockManager | undefined {
-  const nav = (globalThis as { navigator?: { readonly locks?: { readonly request?: unknown } } }).navigator;
-  const locks = nav?.locks;
-  if (locks === undefined || typeof locks.request !== 'function') return undefined;
-  return {
-    request<T>(name: string, callback: () => Promise<T>): Promise<T> {
-      return (locks.request as <R>(n: string, opts: { readonly mode: 'exclusive' }, cb: () => Promise<R>) => Promise<R>)(
-        name,
-        { mode: 'exclusive' },
-        callback,
-      );
-    },
-  };
+  try {
+    const locks = globalThis.navigator?.locks;
+    if (locks === undefined || typeof locks.request !== 'function') return undefined;
+    return {
+      request<T>(name: string, callback: () => Promise<T>): Promise<T> {
+        return locks.request(name, { mode: 'exclusive' }, callback);
+      },
+    };
+  } catch {
+    // Restricted contexts can throw even when reading navigator.locks.
+    return undefined;
+  }
 }
 
-function resolveLockManager(explicit: RecoveryLockManager | undefined): RecoveryLockManager | undefined {
-  return explicit ?? browserWebLocks();
+function isBrowserStorage(storage: RecoveryWebStorage): boolean {
+  if (typeof Storage !== 'undefined' && storage instanceof Storage) return true;
+  try {
+    return storage === globalThis.localStorage;
+  } catch {
+    return false;
+  }
 }
 
-function withOptionalLock<T>(
+async function withRecoveryLock<T>(
+  storage: RecoveryWebStorage,
   lockManager: RecoveryLockManager | undefined,
   action: () => Promise<T>,
 ): Promise<T> {
-  const effective = resolveLockManager(lockManager);
-  return effective === undefined ? action() : effective.request(RECOVERY_RESTORE_LOCK_NAME, action);
+  const effective = lockManager ?? browserWebLocks();
+  if (effective === undefined) {
+    if (isBrowserStorage(storage)) throw new RecoveryLockUnavailableError();
+    return action();
+  }
+  let entered = false;
+  try {
+    return await effective.request(RECOVERY_RESTORE_LOCK_NAME, () => {
+      entered = true;
+      return action();
+    });
+  } catch (error) {
+    if (entered) throw error;
+    throw new RecoveryLockUnavailableError();
+  }
 }
 
 function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage): AtomicRestoreStorage {
@@ -309,20 +332,19 @@ export function createStorageAtomicRestoreAdapter(
   lockManager?: RecoveryLockManager,
 ): AtomicRestoreStorage {
   const unlocked = createUnlockedStorageAtomicRestoreAdapter(storage);
-  const effectiveLock = resolveLockManager(lockManager);
-  if (effectiveLock === undefined) return unlocked;
+  const locked = <T>(action: () => Promise<T>) => withRecoveryLock(storage, lockManager, action);
   return {
-    readSnapshot: () => withOptionalLock(effectiveLock, () => unlocked.readSnapshot()),
+    readSnapshot: () => locked(() => unlocked.readSnapshot()),
     compareAndSwapEmpty: (payload: string) =>
-      withOptionalLock(effectiveLock, () => unlocked.compareAndSwapEmpty(payload)),
+      locked(() => unlocked.compareAndSwapEmpty(payload)),
     compareAndSwap: (expected: string, next: string) =>
-      withOptionalLock(effectiveLock, () => unlocked.compareAndSwap!(expected, next)),
-    readStaging: () => withOptionalLock(effectiveLock, () => unlocked.readStaging!()),
+      locked(() => unlocked.compareAndSwap!(expected, next)),
+    readStaging: () => locked(() => unlocked.readStaging!()),
     writeStaging: (stagingId: string, payload: string) =>
-      withOptionalLock(effectiveLock, () => unlocked.writeStaging(stagingId, payload)),
+      locked(() => unlocked.writeStaging(stagingId, payload)),
     clearStaging: (stagingId?: string) =>
-      withOptionalLock(effectiveLock, () => unlocked.clearStaging(stagingId)),
-    verifyEmpty: () => withOptionalLock(effectiveLock, () => unlocked.verifyEmpty()),
+      locked(() => unlocked.clearStaging(stagingId)),
+    verifyEmpty: () => locked(() => unlocked.verifyEmpty()),
   };
 }
 
@@ -467,7 +489,7 @@ export function discardInterruptedStaging(
   storage: RecoveryWebStorage,
   lockManager?: RecoveryLockManager,
 ): Promise<{ readonly cleared: boolean }> {
-  return withOptionalLock(lockManager, () => {
+  return withRecoveryLock(storage, lockManager, () => {
     try {
       storage.removeItem(RECOVERY_STAGING_STORAGE_KEY);
       return Promise.resolve(Object.freeze({ cleared: storage.getItem(RECOVERY_STAGING_STORAGE_KEY) === null }));
@@ -536,7 +558,8 @@ export async function restoreFromRecoveryBundle(
   const targetOrigin = resolveCurrentOrigin(options.targetOrigin);
   // Hold the restore lock across the full staged-restore critical section (not per-operation),
   // using an unlocked internal adapter so non-reentrant Web Locks cannot deadlock.
-  const adapter = createUnlockedStorageAtomicRestoreAdapter(options.storage);
+  const storage = options.storage;
+  const adapter = createUnlockedStorageAtomicRestoreAdapter(storage);
 
   const allowedChainIds = browserRecoveryChains(options.allowedChainIds);
   const verifyOptions: VerifyRecoveryBundleOptions = {
@@ -578,8 +601,9 @@ export async function restoreFromRecoveryBundle(
     return true;
   };
 
-  const receipt = await withOptionalLock(options.lockManager, () =>
-    stageAndPublishRestore(bundleJson, {
+  let receipt: StagedRestoreReceipt;
+  try {
+    receipt = await withRecoveryLock(storage, options.lockManager, () => stageAndPublishRestore(bundleJson, {
       storage: adapter,
       verifyOptions,
       validateRestored,
@@ -587,8 +611,21 @@ export async function restoreFromRecoveryBundle(
         mergeStrategy: wrappedMergeStrategy,
         allowStaleStagingCleanup: options.allowStaleStagingCleanup,
       }),
-    }),
-  );
+    }));
+  } catch (error) {
+    if (!(error instanceof RecoveryLockUnavailableError)) throw error;
+    receipt = Object.freeze({
+      version: STAGED_RESTORE_RECEIPT_VERSION,
+      status: 'refused-invalid',
+      reason: 'storage-lock-unavailable',
+      stagingCleaned: false,
+      requiresExplicitDiscard: false,
+      requiresChainReconciliation: true,
+      canSpendWithoutVerification: false,
+      publishedAtTarget: 'unchanged',
+      mergedWithExisting: false,
+    });
+  }
 
   const summarySource = receipt.verifiedBundle;
   return Object.freeze({

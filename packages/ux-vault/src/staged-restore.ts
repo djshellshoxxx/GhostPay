@@ -130,6 +130,7 @@ export type StagedRestoreReason =
   | 'interrupted-staging-cleanup-failed'
   | 'staging-write-failed'
   | 'storage-quota-exceeded'
+  | 'storage-lock-unavailable'
   | 'cas-conflict'
   | 'cas-error'
   | 'cas-invalid-return'
@@ -692,7 +693,19 @@ export async function stageAndPublishRestore(
 
   // Phase 3: Occupied-Target & Interrupted-Restore Protection
   const initialStaging = await checkStagingEmpty(storage);
-  if (initialStaging !== 'empty') {
+  if (initialStaging === 'error') {
+    // Unreadable staging is not evidence of an interrupted restore and cannot be safely discarded.
+    return makeReceipt({
+      status: 'ambiguous-outcome',
+      reason: 'target-read-failed',
+      bundleDigest: verified.bundleDigest,
+      completeness: verified.completeness,
+      stagingCleaned: false,
+      requiresExplicitDiscard: false,
+      publishedAtTarget: 'unknown',
+    });
+  }
+  if (initialStaging === 'dirty') {
     if (allowStaleStagingCleanup !== true) {
       return makeReceipt({
         status: 'ambiguous-outcome',
