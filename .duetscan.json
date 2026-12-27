@@ -5,7 +5,7 @@
   "scanned": {
     "main": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
     "prs": {
-      "1187": "1cbcb0896d1b34ed7013a945e6dc36f525ab3138",
+      "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
       "1186": "44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46",
       "1184": "c42e152df69b68c35837b3c830363451cd2a9360",
       "1183": "9b5247f7abae279705cbd6dbf0e81c5316a9a911",
@@ -24,7 +24,8 @@
       "1161": "44898d4b77d17b092305b78339b10c732c90baf4",
       "1135": "1393cfb0c8b2752f4a726a68039af6d62291c6e6",
       "1134": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
-      "1125": "59380fab44c9a419da85b998eb5416be7913c753"
+      "1125": "59380fab44c9a419da85b998eb5416be7913c753",
+      "1191": "f65e40c0b718b8c41d5d39305d008fba41029793"
     },
     "notes": "Static reading only; nothing built or run. Covered on main: apps/web Pay (most), Sweep, Settings and settings exchange, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame; ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt command and docs flags, CI workflows, deploy/selfhost and compose, i18n, script wiring. PRs: 1187 reviewed through its constituents; 1168, 1165 and 1164 own commits only; 1125 most of the diff. Not covered: Scan/scanClient/scanPrivacy in depth, ReconciliationLedger, SellerKeys, keyVault/session, duplicateAttemptJournal/payExec, chain-adapters, net-transport, ux-vault on main, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron views, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1185 as a whole, 1172 and 1136 (superseded by 1186), 1159/1156/1155/1152 stacks, 1130, 1121, 1082 and older. Owner-archived features skipped."
   },
