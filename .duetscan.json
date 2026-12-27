@@ -1,7 +1,7 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-26",
+  "updated": "2026-12-27",
   "scanned": {
     "main": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
     "prs": {
@@ -25,9 +25,11 @@
       "1135": "1393cfb0c8b2752f4a726a68039af6d62291c6e6",
       "1134": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
       "1125": "59380fab44c9a419da85b998eb5416be7913c753",
-      "1191": "f65e40c0b718b8c41d5d39305d008fba41029793"
+      "1191": "f65e40c0b718b8c41d5d39305d008fba41029793",
+      "1170": "1367d203f8365565e77b34511313bb12a9e65feb",
+      "1190": "a6276a5fb252657114f8e883d93246d5aaa07080"
     },
-    "notes": "Static reading only; nothing built or run. Covered on main: apps/web Pay (most), Sweep, Settings and settings exchange, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame; ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt command and docs flags, CI workflows, deploy/selfhost and compose, i18n, script wiring. PRs: 1187 reviewed through its constituents; 1168, 1165 and 1164 own commits only; 1125 most of the diff. Not covered: Scan/scanClient/scanPrivacy in depth, ReconciliationLedger, SellerKeys, keyVault/session, duplicateAttemptJournal/payExec, chain-adapters, net-transport, ux-vault on main, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron views, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1185 as a whole, 1172 and 1136 (superseded by 1186), 1159/1156/1155/1152 stacks, 1130, 1121, 1082 and older. Owner-archived features skipped."
+    "notes": "Static reading only; nothing built or run. Covered on main (all nights): apps/web Pay (most), Sweep, Settings and settings exchange, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame; ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt command and docs flags, CI workflows, deploy/selfhost and compose, i18n, script wiring. Added 2026-12-27: net-transport sources (all but claims.ts and errors.ts); chain-adapters rpc, logs, scanVerify, payments, verify, quote and most of adapter; apps/web scanClient (most) and scanPrivacy (most). PRs: 1187 reviewed through its constituents; 1168, 1165 and 1164 own commits only; 1125 most of the diff; 1170 app code read, QA script changes not; 1190 own commits only, with activity map/status/scope/shape and part of ActivityHistory and activityAdapter not read. Partly read, so not marked reviewed: 1185 (ux-links redaction, part of metadata-hardening, CLI and part of merchant-ledger export limits), 1188 (only its Batch 8 fix commit), 1189 (Batch 10 fix commit, static test server, qr-exchange, ux-core palette, part of hosting-kit). Not covered on main: chain-adapters sweep, permit, router, fees, registry*, deployments*, generated abi and config; Scan.tsx view; ReconciliationLedger, SellerKeys, keyVault/session, duplicateAttemptJournal/payExec, ux-vault, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron views, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: rest of 1185, 1188 and 1189; 1159/1156/1155/1152 stacks; 1172 and 1136 (superseded by 1186); 1130, 1121, 1082 and older. Owner-archived features skipped. Checked and dropped on 2026-12-27: transportToFetch cancel signal and Tor retry time limits, because open PR 1159 already reworks both."
   },
   "issues": [
     {
@@ -250,6 +252,45 @@
       "title": "New payment activity panel is English only",
       "description": "The panel's summary, headings and hints are hard-coded English strings, and the element is forced to lang=en. Its own comment says it currently has English labels only. The app ships Arabic, Spanish and Japanese catalogs, so those users get an untranslated panel inside a translated page.",
       "suggested_fix": "Move the strings in LocalActivity and ActivityHistory into apps/web/locales with t() keys, then remove the forced lang and dir attributes."
+    },
+    {
+      "id": "duet-9e6c56d1dc",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-27",
+      "file": "apps/web/src/lib/scanPrivacy.ts",
+      "line": 358,
+      "title": "Scan privacy disclosure shows a larger scan window than the app really uses",
+      "description": "Settings accepts a fixed scan window of 0 to 100,000 blocks, but planScan and createWindowedScanClient both clamp it to chain.getLogsMaxRange, which is 1,000 for every enabled chain in packages/chain-adapters/config/matrix.json. describeScanDisclosureMessages (lines 358 and 372) and describeScanDisclosure (lines 392 and 404) print the raw saved value instead. A user who saves 5,000 is told on the Scan and Settings pages that RPC providers see fixed 5,000-block windows, while requests really use 1,000-block windows, so the page overstates the privacy. Lowering 5,000 to 1,000 also triggers a privacy-downgrade warning although nothing changes. The field hint mentions the cap, but the disclosure does not.",
+      "suggested_fix": "Pass the chain (or its getLogsMaxRange) to the disclosure functions and print the clamped value planScan uses. On the Settings page, which covers several chains, show the effective value or state the cap in the disclosure. Add a test with windowBlocks above the cap."
+    },
+    {
+      "id": "duet-0081b0de0e",
+      "type": "bug",
+      "severity": "low",
+      "branch": "integration/antigravity-batch-10-20261226",
+      "pr": 1189,
+      "date_found": "2026-12-27",
+      "file": "apps/web/src/lib/duplicateAttemptJournal.ts",
+      "line": 994,
+      "title": "Journal diagnostic reports a healthy payment journal as invalid when only the dismissed list is damaged",
+      "description": "In diagnoseAttemptJournal this PR wraps parseDismissed in its own try/catch, and the catch replaces snapshot with { status: 'invalid' }. By then classifyCopy has already read the IndexedDB journal copy, which may be readable. If only the separate dismissed-payments list is corrupt, the diagnostic says the main journal copy is invalid and drops snapshotRecords. That points the user at the wrong damaged data and hides how many payment records are still readable.",
+      "suggested_fix": "Keep the classified snapshot result and record the dismissed-list failure separately, for example with a dismissed: 'invalid' field, and set complete to false. Add a test with a readable snapshot and a corrupt dismissed list."
+    },
+    {
+      "id": "duet-f497ccafa5",
+      "type": "incomplete_feature",
+      "severity": "low",
+      "branch": "integration/antigravity-batch-11-20261226",
+      "pr": 1190,
+      "date_found": "2026-12-27",
+      "file": "apps/web/src/components/ActivityHistory.tsx",
+      "line": 157,
+      "title": "New ActivityHistory component has hard-coded English text and no translations",
+      "description": "ActivityHistory.tsx does not use the app's translation hook. Its headings, filter labels, notices, empty states and QUERY_ISSUE_MESSAGES are English literals, and the helper labels in apps/web/src/lib/activity/format.ts (MASK_ARIA_LABEL, CLOCK_LABELS, describeAmount and describeFee text) are English too. The PR adds no keys to apps/web/locales. The component does accept a locale prop for dates, so a non-English user would see local dates inside English text. It is deliberately not mounted yet, so this needs doing before it is wired in. docs/handoffs/ACTIVITY_HISTORY_FINAL_20261224.md in the same PR also still says no ActivityHistory component exists.",
+      "suggested_fix": "Move the visible and aria text to locale keys in en, es, ja and ar, and have the format helpers return message keys instead of English strings. Update the handoff note. Keep the component unmounted until the owner decides to wire it."
     }
   ]
 }
