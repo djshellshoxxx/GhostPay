@@ -1348,6 +1348,7 @@
     "walletAttempts.unsaved": "A returned hash has not finished saving. It remains available only in this open tab until storage succeeds. Keep a copy before closing. It still blocks another attempt in this tab.",
     "walletAttempts.blocked": "تم إيقاف المعاملات الجديدة لأن هذا المتصفح لا يستطيع قراءة سجل محاولات المحفظة بالكامل. ربما نُفذت معاملة سابقة حتى لو لم تظهر هنا. راجع نشاط محفظتك ومستكشف الكتل قبل الدفع مرة أخرى. أبقِ علامة التبويب هذه مفتوحة ولا تمسح بيانات الموقع.",
     "walletAttempts.diagnose": "فحص نسخ السجل دون تغييرها",
+    "walletAttempts.dismissedInvalid": "تعذّرت قراءة قائمة المدفوعات التي تم مسحها.",
     "walletAttempts.diagnostic": "نسخة المتصفح {mirror}. نسخة قاعدة البيانات {snapshot}. النسخة القديمة في علامة التبويب هذه {legacy}. هل يمكن دمج النسخ؟ {complete}. لم تتغير أي بيانات.",
     "walletAttempts.copy.absent": "غير موجودة",
     "walletAttempts.copy.readable": "قابلة للقراءة",

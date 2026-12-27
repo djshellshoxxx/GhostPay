@@ -950,6 +950,7 @@ export interface AttemptJournalDiagnostic {
   readonly snapshot: JournalCopyStatus;
   readonly snapshotRecords?: number;
   readonly dismissedPayments?: number;
+  readonly dismissedInvalid?: true;
   readonly legacy: JournalCopyStatus;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
@@ -983,6 +984,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
+  let dismissedInvalid = false;
   let dismissed: readonly WalletAttempt[] = [];
   try {
     if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
@@ -993,14 +995,14 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       try {
         dismissed = parseDismissed(copies.dismissed);
       } catch {
-        snapshot = { status: 'invalid' };
+        dismissedInvalid = true;
       }
     }
   } catch {
     snapshot = { status: 'unavailable' };
   }
   const copies = [mirror, snapshot, legacy];
-  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  let complete = !dismissedInvalid && copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
     try {
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
@@ -1023,6 +1025,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
     mirror: mirror.status,
     ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
+    ...(dismissedInvalid ? { dismissedInvalid: true } : {}),
     ...(dismissed.length ? { dismissedPayments: dismissed.length } : {}),
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),

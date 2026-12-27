@@ -7847,3 +7847,7 @@ Acceptance: each fix has a test that fails first, each finding has a second revi
 Worker: Claude Code thread session (single worker). Branch `chore/protection-script-optional-codeql`, base `main` `51d46e50`.
 Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`; this additive claim.
 Acceptance: the owner script drops an `Analyze (...)` check that has not reported on `main`'s head with a warning and still stops on any other missing check. Docs only; no setting changed.
+
+## Wallet journal diagnostics · 2026-12-27
+
+Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb3082723f8352e51eb` owns `apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts`, `apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx` and the matching four catalog entries and security key. Preserve snapshot counts when the dismissed list fails, keep payments blocked and identify the damaged component without exposing data.
