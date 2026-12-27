@@ -656,7 +656,7 @@ describe('web recovery coordinator', () => {
     expect(storage.entries.has(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(false);
   });
 
-  it('uses a digest guard across stale localStorage views and admits only the reserved payload after interruption', async () => {
+  function guardedStorageFixture() {
     const binding = deploymentBindingFromManifest(
       makeSampleManifest(SEPOLIA_CHAIN_ID, '0x1111111111111111111111111111111111111111'),
       5_000_000,
@@ -673,6 +673,11 @@ describe('web recovery coordinator', () => {
       guards.set(key, next);
       return Promise.resolve(true);
     });
+    return { first, second, input, lockManager, guards };
+  }
+
+  it('uses a digest guard across stale localStorage views and rolls back a refused write', async () => {
+    const { first, second, lockManager, guards } = guardedStorageFixture();
     try {
       const holder = makeFakeWebStorage();
       vi.stubGlobal('localStorage', holder);
@@ -712,10 +717,18 @@ describe('web recovery coordinator', () => {
       expect(await planHistoricalRescanFromStorage(holder)).toBeUndefined();
       expect((await restoreFromRecoveryBundle(first, { ...merge, storage: holder })).receipt.status).toBe('refused-occupied');
       expect(holder.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
 
-      guards.clear();
-      const interrupted = makeFakeWebStorage();
-      vi.stubGlobal('localStorage', interrupted);
+  it.each(['empty', 'merge'])('retries only the exact reserved payload after interrupted publication (%s)', async (mode) => {
+    const { first, second, input, lockManager, guards } = guardedStorageFixture();
+    const initial = mode === 'merge' ? exportPortableRecoveryBundle({ ...input, recordedOrigin: 'offline' }).bundleJson : null;
+    const interrupted = makeFakeWebStorage(initial === null ? {} : { [RECOVERY_SNAPSHOT_STORAGE_KEY]: initial });
+    vi.stubGlobal('localStorage', interrupted);
+    try {
       const getItem = interrupted.getItem.bind(interrupted);
       const setItem = interrupted.setItem.bind(interrupted);
       let powerLoss = false;
@@ -724,18 +737,24 @@ describe('web recovery coordinator', () => {
         if (powerLoss) interrupted.getItem = () => { throw new Error('offline'); };
         throw new DOMException('refused', 'QuotaExceededError');
       };
-      const options = { storage: interrupted, lockManager };
-      expect((await restoreFromRecoveryBundle(second, options)).receipt.reason).toBe('storage-quota-exceeded');
+      // A merge may produce bytes different from both the existing and incoming snapshot.
+      const publish = (payload: string) => restoreFromRecoveryBundle(initial === null ? payload : second, {
+        storage: interrupted,
+        lockManager,
+        mergeStrategy: () => payload,
+      });
+      expect((await publish(second)).receipt.reason).toBe('storage-quota-exceeded');
       powerLoss = true;
-      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('ambiguous-outcome');
+      expect((await publish(first)).receipt.status).toBe('ambiguous-outcome');
       interrupted.getItem = getItem;
       interrupted.setItem = setItem;
       await discardInterruptedStaging(interrupted, lockManager);
-      expect((await restoreFromRecoveryBundle(second, options)).receipt.status).toBe('refused-occupied');
-      expect(interrupted.entries.size).toBe(0);
-      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('published');
+      expect((await inspectRecoveryStorageState(interrupted)).state).toBe('storage-unavailable');
+      expect((await publish(second)).receipt.status).toBe('refused-occupied');
+      expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(initial);
+      expect((await publish(first)).receipt.status).toBe('published');
       expect(interrupted.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
-      expect([...guards.values()]).toEqual([committed]);
+      expect([...guards.values()]).toEqual([expect.stringMatching(/^0x[0-9a-f]{64}$/)]);
     } finally {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();

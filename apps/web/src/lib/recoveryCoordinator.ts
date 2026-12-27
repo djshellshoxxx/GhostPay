@@ -265,7 +265,7 @@ async function withRecoveryLock<T>(
 // cache. This separate key in the existing vault store holds only digests, never bundle contents.
 const SNAPSHOT_GUARD_KEY = 'ghostpay.recovery.bundle.v1.digest';
 const guardStore = new IdbReconciliationVaultStore();
-const PENDING_GUARD = /^pending:(?:empty|0x[0-9a-f]{64}):(0x[0-9a-f]{64})$/;
+const PENDING_GUARD = /^pending:(empty|0x[0-9a-f]{64}):(0x[0-9a-f]{64})$/;
 
 function snapshotDigest(snapshot: string | null): string {
   return snapshot === null ? 'empty' : sha256Hex(utf8ToBytes(snapshot));
@@ -273,7 +273,7 @@ function snapshotDigest(snapshot: string | null): string {
 
 function guardMatches(guard: string | null, digest: string): boolean {
   // A missing row admits legacy copies. An interrupted finalization is safe only on exact new bytes.
-  return guard === null || guard === digest || PENDING_GUARD.exec(guard)?.[1] === digest;
+  return guard === null || guard === digest || PENDING_GUARD.exec(guard)?.[2] === digest;
 }
 
 async function readRecoverySnapshot(storage: RecoveryWebStorage, retryPayload?: string): Promise<string | null> {
@@ -282,7 +282,12 @@ async function readRecoverySnapshot(storage: RecoveryWebStorage, retryPayload?: 
   const guard = await guardStore.read(SNAPSHOT_GUARD_KEY);
   const digest = snapshotDigest(value);
   if (guardMatches(guard, digest)) return value;
-  if (retryPayload !== undefined && guard === `pending:${digest}:${snapshotDigest(retryPayload)}`) return value;
+  if (retryPayload !== undefined && guard !== null) {
+    const pending = PENDING_GUARD.exec(guard);
+    // A merge must read the exact old snapshot to reconstruct its candidate. The CAS below
+    // still requires the reserved output digest. For an empty target the output is already known.
+    if (pending?.[1] === digest && (value !== null || pending[2] === snapshotDigest(retryPayload))) return value;
+  }
   throw new RestoreSnapshotConflictError();
 }
 
