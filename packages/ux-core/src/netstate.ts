@@ -28,6 +28,8 @@ export interface EndpointState {
   /** Consecutive failures since the last success; reset when the browser comes back online. */
   readonly failures: number;
   readonly lastProbeAtMs: number | undefined;
+  /** Freshness follows the last successful probe even when a later failure is tolerated. */
+  readonly lastSuccessAtMs?: number | undefined;
   readonly lastReason: FailReason | undefined;
   readonly latencyMs: number | undefined;
   /** local clock minus block timestamp, seconds (RPC only). */
@@ -122,6 +124,7 @@ function applyProbe(
       reachability: down ? 'unreachable' : effective(prev, localNowMs, cfg),
       failures,
       lastProbeAtMs: atMs,
+      lastSuccessAtMs: prev.lastSuccessAtMs,
       lastReason: result.reason,
       latencyMs: undefined,
       clockSkewSec: undefined,
@@ -142,6 +145,7 @@ function applyProbe(
     reachability: result.latencyMs > cfg.slowMs ? 'degraded' : 'reachable',
     failures: 0,
     lastProbeAtMs: atMs,
+    lastSuccessAtMs: atMs,
     lastReason: undefined,
     latencyMs: result.latencyMs,
     clockSkewSec: skew,
@@ -159,7 +163,9 @@ export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetS
     case 'browser-offline':
       return { ...state, browserOnline: false };
     case 'browser-online': {
-      const reset = (e: EndpointState): EndpointState => ({ ...e, failures: 0, reachability: 'unknown', clockSkewSec: undefined });
+      const reset = (e: EndpointState): EndpointState => ({
+        ...e, failures: 0, reachability: 'unknown', lastSuccessAtMs: undefined, clockSkewSec: undefined,
+      });
       const rpc: Record<number, EndpointState> = {};
       for (const [k, v] of Object.entries(state.rpc)) rpc[Number(k)] = reset(v);
       return { ...state, browserOnline: true, rpc, relayer: reset(state.relayer) };
@@ -204,9 +210,10 @@ export function reduceNet(state: NetState, event: NetEvent, nowMs: number): NetS
 
 /** Reachability as seen at `nowMs`: old results read as `stale`. */
 export function effective(e: EndpointState, nowMs: number, cfg: NetConfig): Reachability {
-  if (e.lastProbeAtMs === undefined) return e.reachability;
+  const checkedAtMs = e.lastSuccessAtMs ?? e.lastProbeAtMs;
+  if (checkedAtMs === undefined) return e.reachability;
   if (e.reachability === 'unknown' || e.reachability === 'unreachable') return e.reachability;
-  return nowMs - e.lastProbeAtMs > cfg.staleAfterMs ? 'stale' : e.reachability;
+  return nowMs - checkedAtMs > cfg.staleAfterMs ? 'stale' : e.reachability;
 }
 
 export interface NetSummary {
