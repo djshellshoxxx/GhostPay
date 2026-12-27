@@ -38,6 +38,13 @@ const requirePrivatePath = (): void => { window.localStorage.setItem(SCAN_PRIVAC
 const settle = (): Promise<void> => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
 const continueButton = (): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' });
 
+/** What this tab sees when another one saves `key`. */
+const saveElsewhere = (key: string, value: object): void => {
+  window.localStorage.setItem(key, JSON.stringify(value));
+  window.dispatchEvent(new StorageEvent('storage', { key }));
+};
+const savePrivacy = (patch: Partial<ScanPrivacySettings>): void => { saveElsewhere(SCAN_PRIVACY_KEY, { ...DEFAULT_SCAN_PRIVACY, ...PRIVATE, ...patch }); };
+
 async function open(form: Partial<InvoiceForm> = NATIVE) {
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BASE));
   const { fragment } = await makeParsed(form);
@@ -155,6 +162,38 @@ describe('Pay behind a required private path', () => {
     expect(screen.getByRole('button', { name: ALLOW })).toBeTruthy();
     expect(m.requests).toHaveLength(sent);
     expect(m.wallet.sent).toBeUndefined();
+  });
+
+  it('runs the chain check by itself when another tab turns the requirement off', async () => {
+    requirePrivatePath();
+    await open();
+    await screen.findByRole('button', { name: ALLOW });
+    act(() => { savePrivacy({ requireProxy: false }); });
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
+  });
+
+  it('does not revive a click when another tab turns the requirement off and on again', async () => {
+    requirePrivatePath();
+    const m = await open();
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    act(() => { savePrivacy({ requireProxy: false }); savePrivacy({}); });
+    expect(await screen.findByRole('button', { name: ALLOW })).toBeTruthy();
+  });
+
+  it('keeps the click when another tab saves an RPC for a different chain', async () => {
+    requirePrivatePath();
+    const m = await open();
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    const next = JSON.stringify({ ...BASE, rpcUrls: { ...BASE.rpcUrls, '11155111': 'https://other.test' } });
+    act(() => {
+      window.localStorage.setItem(SETTINGS_KEY, next);
+      window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY, oldValue: JSON.stringify(BASE), newValue: next }));
+    });
+    await settle();
+    expect(screen.queryByRole('button', { name: ALLOW })).toBeNull();
   });
 
   it('keeps checking automatically when the private path is not required', async () => {

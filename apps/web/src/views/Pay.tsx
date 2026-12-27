@@ -36,7 +36,8 @@ import {
   type PayContext,
 } from '../lib/pay';
 import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { SCAN_PRIVACY_KEY, browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { SETTINGS_KEY, loadEffectiveSettings, settingsFromText } from '../lib/settings';
 import {
   approvalGenerationKey,
   clearAllApprovalGenerations,
@@ -617,18 +618,20 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // Behind a required private path, checkout contacts the Settings RPC only after an explicit click. The permission is
   // kept in memory only, for one opened invoice and the RPC and scan privacy settings it was given under.
   const directConsent = useRef<{ readonly invoice: ParsedInvoice['invoice']; readonly route: string } | undefined>(undefined);
-  const directRoute = (chain: number): string =>
-    JSON.stringify([latest.current.settings.rpcUrls[String(chain)], loadScanPrivacy(browserStorage())]);
+  /** Both RPC addresses of `chain`, as this tab holds them and as saved now, and the scan privacy settings. */
+  const directRoute = (chain: number): string => {
+    const id = String(chain);
+    const rpcs = [latest.current.settings, loadEffectiveSettings()].map((s) => [s.rpcUrls[id], s.rpcUrlsSecondary[id]]);
+    return JSON.stringify([rpcs, loadScanPrivacy(browserStorage())]);
+  };
   /** True while a request to the Settings RPC about `invoice` still needs that click. */
   const directNeedsClick = (invoice: ParsedInvoice['invoice']): boolean => {
+    // A changed route ends an earlier click, also while nothing is held, so changing it back does not revive the click.
+    const given = directConsent.current;
+    if (given !== undefined && given.route !== directRoute(given.invoice.chainId)) directConsent.current = undefined;
     // Without a saved RPC nothing can be contacted: the usual "configure an RPC" messages apply.
     if (!privatePathForbidsDirect(loadScanPrivacy(browserStorage())) || latest.current.settings.rpcUrls[String(invoice.chainId)] === undefined) return false;
-    const given = directConsent.current;
-    if (given?.invoice !== invoice) return true;
-    if (given.route === directRoute(invoice.chainId)) return false;
-    // Changed settings end an earlier click, also when they are later changed back.
-    directConsent.current = undefined;
-    return true;
+    return directConsent.current?.invoice !== invoice;
   };
   /** The only way checkout obtains the Settings RPC. */
   const settingsRpc = async (invoice: ParsedInvoice['invoice']): Promise<RpcClient | undefined> => {
@@ -638,6 +641,20 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     assert();
     return rpc === undefined ? undefined : guardRpc(rpc, assert);
   };
+  // Another tab can change the route, and change it back, between two reads here. So each such save is taken as it
+  // arrives: it ends an earlier click, and the view renders again to show or lift the hold.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== null && event.key !== SCAN_PRIVACY_KEY && event.key !== SETTINGS_KEY) return;
+      // Only the consented invoice's chain counts: saving another chain's RPC keeps the click.
+      const id = String(directConsent.current?.invoice.chainId);
+      const rpcs = (text: string | null): string => { const s = settingsFromText(text); return JSON.stringify([s.rpcUrls[id], s.rpcUrlsSecondary[id]]); };
+      if (event.key !== SETTINGS_KEY || rpcs(event.oldValue) !== rpcs(event.newValue)) directConsent.current = undefined;
+      setTick((n) => n + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => { window.removeEventListener('storage', onStorage); };
+  }, []);
   // The saved settings under which the current PayContext (`ctx`) was verified on-chain.
   const contextSettings = useRef(app.settings);
   // A newer check or a connection loss supersedes an in-flight chain verification.
@@ -867,6 +884,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       return undefined;
     }
   }, [chainId, app, services]);
+
+  // The hold ends with a click, and also when another tab turns the requirement off or removes the RPC. Nothing else
+  // runs the chain check again then, so this does.
+  const held = parsed !== undefined && directNeedsClick(parsed.invoice);
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    if (held) { wasHeld.current = true; return; }
+    if (!wasHeld.current) return;
+    wasHeld.current = false;
+    setError((shown) => (typeof shown === 'object' && shown.key === 'pay.direct.blocked' ? undefined : shown));
+    if (latest.current.ctx === undefined) void refreshRef.current();
+    if (useBuffer && bufferQuote === undefined) void refreshBuffer();
+  }, [held]);
 
   const onPasteSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -1674,10 +1704,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const allowDirect = (): void => {
     if (parsed === undefined) return;
     directConsent.current = { invoice: parsed.invoice, route: directRoute(parsed.invoice.chainId) };
-    setError((shown) => (typeof shown === 'object' && shown.key === 'pay.direct.blocked' ? undefined : shown));
+    // The hold ends with the next render; the effect on `held` then runs the chain check and any buffer quote.
     setTick((n) => n + 1);
-    if (latest.current.ctx === undefined) void refreshContext();
-    if (useBuffer && bufferQuote === undefined) void refreshBuffer();
   };
 
   const destinationReview = built === undefined ? undefined : destinationReviews.current.get(built);
@@ -1781,7 +1809,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
         : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
-      {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && directNeedsClick(inv) && (
+      {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && held && (
         <Notice kind="warn">
           {t('pay.direct.warning')}
           <br />
