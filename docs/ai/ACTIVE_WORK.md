@@ -1,3 +1,9 @@
+## W6: tx-review unknown reason allowlist (GP-1227-AG-TX-REVIEW, 2026-12-27)
+
+Worker: W6 (Antigravity). Branch: `fix/tx-review-unknown-reason-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/tx-review/src/types.ts`, `packages/tx-review/src/review.ts`, `packages/tx-review/src/hardening.regressions.test.ts`, this claim.
+Acceptance: `review()` and `assertReviewed()` accept only exhaustive `DecodeFailureCode` own keys for `kind: 'unknown'` (via `Object.hasOwn` against a module-private `Record<DecodeFailureCode, true>`), throwing `TxReviewError('INVALID_INPUT', 'reason')` without echoing caller text for any non-member, non-string, whitespace, or prototype key while preserving `ReviewRefusedError` for all 12 valid `DecodeFailureCode` values and reading `reason` once. Zero overlap with open PRs touching `packages/tx-review`.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
