@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:12:37Z",
+  "updated_at": "2026-12-28T15:14:35Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1974,15 +1974,15 @@
       "claimed_at": "2026-12-28T13:26:55Z",
       "base_sha": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
       "branch": "transfer/s2-checkout-refresh-1228",
-      "scope": "Session 1 explicit handoff #380 issuecomment-8151764745 on #1252 for matching tab-only clipboard delay disrupting prepared checkout.",
+      "scope": "Session 1 explicit handoff #380 issuecomment-8151764745 on #1252 for matching tab-only clipboard delay disrupting prepared checkout. Per S1 request #380 issuecomment-8154765367, S1 may also adapt only the refreshContext dependencies and the exact matching-delay test from d36bef2d8 on the independent integration copy at fa24805c6. Preserve all authorization, disclosure, workflow and evidence behavior. S1 verifies on that base.",
       "paths": [
         "apps/web/src/views/Pay.tsx (refreshContext dependencies only)",
         "apps/web/src/views/Pay.settingsSync.test.tsx (matching stored and tab-only delay and meaningful change controls)",
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-REFRESH entry only)"
       ],
       "acceptance": "Failing regression then preserve preview and one explicit send without extra reads when only the saved baseline changes. Keep RPC, provider, wallet, connection and consent invalidations and real route changes.",
-      "integration": "Ready for Session 1 on #1252 only. Additive transfer d36bef2d8b6b89aeac59c6f327e9cb3612e6e274 from 472cb18f7. Preserved ab2a24a4 and original source heads.",
-      "heartbeat_at": "2026-12-28T13:31:18Z"
+      "integration": "Ready for Session 1 on #1252 and the explicitly limited independent adaptation at fa24805c6. Additive transfer d36bef2d8b6b89aeac59c6f327e9cb3612e6e274 from 472cb18f7. Preserved ab2a24a4 and original source heads.",
+      "heartbeat_at": "2026-12-28T15:14:35Z"
     },
     {
       "id": "GP-1228-S3-FIELDS",
