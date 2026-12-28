@@ -929,6 +929,8 @@ export async function importAttemptJournal(file: string | Blob, passphrase: stri
       dismissedPayments.set(store, retainPayments(dismissedPayments.get(store) ?? fail(), dismissed));
       write(combined, store);
     }, { lockHeld: true }, undefined, { importing: true });
+    // New guards can leave the active mirror unchanged, even when the file repeats active records.
+    if (dismissed.length > 0) notifyAttempts();
   });
 }
 
