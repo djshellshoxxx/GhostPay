@@ -317,6 +317,46 @@ describe('FABLE-P1: ordering, release and memory', () => {
     expect(a.store.isBroken()).toBe(true);
   });
 
+  it.each([
+    ['stale status', { ...L_B, otherHashes: [HASH_ORIG] }],
+    ['missing replacement hash', { ...L_B, status: 'submitted' }],
+    ['stale status and missing replacement hash', L_B],
+    ['unconfirmed resolution', { ...L_B, status: 'included', otherHashes: [HASH_ORIG] }],
+  ] as const)('keeps submitted evidence through refresh and discard after snapshot eviction with %s', async (_reason, mirror) => {
+    const a = origin.openTab();
+    const initial = await a.store.begin(L_A);
+    const submitted = await a.store.begin({ ...L_B, status: 'submitted' }, initial);
+    expect(submitted.otherHashes).toEqual([HASH_ORIG]);
+
+    const fresh = createSweepOrigin();
+    vi.stubGlobal('indexedDB', fresh.indexedDB);
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([mirror]));
+    a.deliver(SWEEP_JOURNAL_KEY);
+    await a.store.waitForRefresh();
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(submitted);
+    expect(a.store.isBroken()).toBe(true);
+    expect(await fresh.readSnapshot()).toBeUndefined();
+
+    expect(await a.store.discard()).toEqual({ kept: 1 });
+    expect(journalRecords(await fresh.readSnapshot())).toEqual([submitted]);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([submitted]);
+    await expect(a.store.begin(L_A)).rejects.toMatchObject({ translation: { key: PENDING } });
+  });
+
+  it('rebuilds an evicted snapshot from a submitted successor retaining all known hashes', async () => {
+    const a = origin.openTab();
+    await a.store.begin(L_A);
+    const fresh = createSweepOrigin();
+    vi.stubGlobal('indexedDB', fresh.indexedDB);
+    const successor = { ...L_B, status: 'submitted', otherHashes: [HASH_ORIG] };
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([successor]));
+    a.deliver(SWEEP_JOURNAL_KEY);
+    await a.store.waitForRefresh();
+    expect(a.store.isBroken()).toBe(false);
+    expect(a.store.get(CHAIN, OWNER1)).toEqual(successor);
+    expect(journalRecords(await fresh.readSnapshot())).toEqual([successor]);
+  });
+
   it('a lock removed from the mirror while the snapshot is missing latches broken (vanished-lock rule against the authority)', async () => {
     const a = origin.openTab();
     origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([L_A]));

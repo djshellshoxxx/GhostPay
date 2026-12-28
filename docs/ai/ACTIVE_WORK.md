@@ -1,3 +1,31 @@
+## Scan RPC fixture replies on #1134 (2026-12-27)
+
+Codex-20261227 A2 tests, GP-1227-SCAN-TEST on `test/strict-scan-rpc-1227`, based on `ff8813c24412c48113db4aad60f59d0cc6d77c77`.
+This test-only child is for the #1134 owner to review. The parent, production code and integration queue stay with their current owners.
+
+Owned changes are this entry, restoring the pre-#1134 `apps/web/src/test/mockRpc.ts`, identity controls in `apps/web/src/lib/scanClient.criticalPath.test.ts`, an explicit reply after overrides in `apps/web/src/test/mockChain.ts`, and explicit identity replies only in the following `apps/web/src/lib/` fixtures.
+
+- `scanClient.test.ts`
+- `scanClient.checkpoint.test.ts`
+- `scanClient.c01Cancel.test.ts`
+- `scanClient.deepPage.test.ts`
+- `scanClient.fuzz.test.ts`
+- `scanClient.secondaryAbort.test.ts`
+- `scanClient.reorgClear.test.ts`
+- `scanPrivacy.indexer.omission.test.ts`
+- `scanPrivacy.indexer.posted.test.ts`
+- `c01StealthReceiving.acceptance.test.ts`
+- `scannerCore.spam.nocov.test.ts`
+- `privateScanPerformance.nocov.test.ts`
+
+Acceptance requires omitted and rejected chain identity replies to reach the scanner without any page publication or checkpoint mutation. Successful fixtures must opt into the expected chain, and all existing assertions stay in force.
+
+## Core sweep, tx-review permit, and reconciliation TOCTOU hardening (2026-12-27)
+
+Worker: Antigravity (`fix/core-sweep-store-and-review-1227`). Base: `origin/main` (`b07732f0455ed2d4960c511c3b62a9592fdfc2cd`).
+Owned paths: `apps/web/src/lib/sweepAttemptStore.ts`, new `apps/web/src/lib/sweepAttemptStore.hardening.test.ts`, `apps/web/src/lib/sweep.ts`, `apps/web/src/lib/sweep.test.ts`, `apps/web/src/lib/txGuard.ts`, `packages/tx-review/src/review.ts`, `packages/tx-review/src/hardening.regressions.test.ts`, `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-receipts.test.ts`, this entry.
+Acceptance: (1) `sweepAttemptStore.loadMirror()` compares unresolved in-memory locks with `sameLock` so stale `localStorage` mirrors cannot regress `submitted` or drop `otherHashes`, and `begin(..., replaces)` drops caller-supplied `proposed.otherHashes` when derived `otherHashes` is empty; (2) `sweep.ts` compares addresses/hashes case-insensitively in `checkDestination`, `getSweepQuote`, and `readReceipt`, guards `rpc.chainId !== lock.chainId` in `reconcileRelayedOrder`, and uses `BigInt(order.deadline) + BigInt(RELAYED_EXPIRY_MARGIN_SECONDS)`; (3) `tx-review/src/review.ts` emits `APPROVE_WITHOUT_PAYMENT` for router `permit_sig` without `paymentGross` (keeping relayed sweep permits allowed), and `txGuard.guardPermit` passes `{ paymentGross: expected.value }`; (4) `reconciliation-portable.ts` snapshots `scope`, `receipt`, and `match`/`announcement`/`metadata` once before validation. Note: `apps/web/src/lib/sweepJournalSalvage.ts` `splitArrayItems` intentionally untouched (existing tests require rejecting stray `}` and unclosed arrays). Verified via hosted GitHub Actions CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+
 ## Consolidation Batch 12 (2026-12-27, stacked on Batch 11 / #1190)
 
 Worker: Antigravity (`integration/consolidation-batch-12-20261227`). Base: `origin/integration/antigravity-batch-11-20261226` (`a6276a5fb252657114f8e883d93246d5aaa07080`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero `.github/workflows/` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
@@ -7967,6 +7995,12 @@ Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb30
 Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
 
 Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
+
+## Session 1 sweep integration (2026-12-28)
+
+Codex Session 1 on `integration/s1-sweep-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3` including #1190 `a6276a5fb252657114f8e883d93246d5aaa07080`. Local integration only.
+Scope covers #1235 `74ba00de5551a217df5b69935d0406d9d9d4fb04` in `apps/web/src/lib/{sweep,sweepAttemptStore,txGuard}.ts`, `packages/tx-review/src/review.ts`, `packages/ux-vault/src/reconciliation-portable.ts` and their tests. Include compatible #1229 `2535907a3e0f855fb59cfba0eb69fc4042de960c` scan, receiving and indexer tests in `apps/web/src/lib`, `apps/web/src/test/{mockChain,mockRpc}.ts` and additive claims here.
+Acceptance requires both original sweep store suites together on one commit, retaining submitted status, derived hash history, unresolved lock recovery, conflict and limit refusal, and resolved-lock removal. Check missing and rejected chain IDs before scan publication, run focused offline synthetic tests, typecheck and lint the combined work, and preserve donor refs and all claims. No release, deployment, real RPC or wallet.
 
 ## Session 1 portable seller recovery integration (2026-12-28)
 
