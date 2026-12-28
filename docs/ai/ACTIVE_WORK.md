@@ -8678,3 +8678,9 @@ Acceptance requires private temporary Foundry broadcast and cache paths for rehe
 ### Session 1 · HD-3 recheck at journal capacity · 2026-12-28
 Codex Session 1 on `integration/s1-recheck-cap-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, scoped to the Session 1 assignment in #380. Own this additive claim and only `apps/web/src/lib/sweepAttemptStore.ts` and `apps/web/src/lib/sweepAttemptStore.hd.test.ts`.
 Acceptance requires retaining the affected signing veto across capacity eviction, authoritative refresh and unrelated admission until a fresh committed check or explicit recovery. Respect newer authority, SI-P1, bounded storage and existing handoff safeguards. Verify with focused synthetic red and green regressions using one Vitest worker, scoped lint and types, and diff checks. No remote writes or activation changes.
+
+### Session 2 · confirmed grant retry · 2026-12-28
+
+Session 2 lead on `transfer/s2-approval-retry-1228` from #1252 `bd453a805021747fa913ef4baa325692dea91091` under GP-1228-S2-GRANT and [Session 1’s handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150243924). Own only the revoked confirmed grant retry in `apps/web/src/views/Pay.tsx` and its regression in `apps/web/src/views/Pay.allowance.test.tsx`. Keep all donor and integration heads unchanged.
+
+Reproduce cancellation of the payment disclosure after an exact approval and external revocation before retry. Preserve the hash and review warning. Prevent a second approval request for the recorded attempt. Keep M09 LOW-2, the ordinary external allowance case, journal rules, generations and disclosure behavior intact. Transfer the isolated revision to Session 1 for integration.
