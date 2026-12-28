@@ -7987,3 +7987,10 @@ Review order is #1185 → #1187 → #1188 → #1189 → #1190 → #1233 as a sin
 Session 2 retains wallet, payment and recovery implementation including #1195 and #1205. Session 3 retains feature and privacy wiring including #1242 and #1243. Session 4 retains Antigravity sources, tooling and efficiency work. Please append SHA-pinned changes and handoffs here before transferring active paths. Session 1 will review isolated combinations without writing to other sessions’ branches.
 
 Session 1 package repair on `49acc91e2` owns isolated integration of #1238 and #1239 including the affected SDK, invoice, URI, disclosure, QR, scan, indexer and guard fixtures. Acceptance requires runnable regressions, type checks and lint without weakening assertions.
+## Web test prerequisites · 2026-12-27
+
+Codex C build on `fix/web-test-prerequisites-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `apps/web/package.json` and its workspace entry in `package-lock.json`. Require the targeted web build to include the existing local guard and receipt libraries used by tests without adding runtime dependencies.
+
+## GP-1227-BUILD · Generated web dependency map · 2026-12-27
+
+Codex worker B extends #1196 on `fix/web-test-prerequisites-1227` at `c5c6ee597c6c1403f57d63c06ce36102718c9acd`, based on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Scope covers this record and the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` only. Reproduce the stale map check and real graph assertion, regenerate with `node scripts/agent/package-map.mjs` and verify that only the web row and the reverse entries for its two test prerequisites change. Require the map check and agent tests to pass with the existing manifests, lockfile and CI gates unchanged.
