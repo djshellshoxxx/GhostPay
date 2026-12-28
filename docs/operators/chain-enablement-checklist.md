@@ -2,7 +2,7 @@
 
 **Do not flip `enabled: true` for a chain** in `packages/chain-adapters/src/config/chains.ts`, add it to a relayer config, set `ALLOW_MAINNET=1`, or ship a manifest for it until every item below is done and recorded in the pull request. Seven testnets are configured for development. Payments stay disabled in an unconfigured Pages build. The [evidence matrix](chain-matrix.md) tracks qualification separately for each network. Mainnets remain disabled. Policy: [ADR-0011](../adr/ADR-LOG.md). Basis: MULTICHAIN_SPEC section 2, audit 01 G-24.
 
-The chain parameters in code (`finalityDepth`, `getLogsMaxRange` = 1000, `blockTimeMs`) are conservative engineering defaults, **not provider-verified** (`packages/chain-adapters/TODO-VERIFY.md`).
+The [testnet depth evidence](../chains/EVIDENCE-2026-12-24.md) records the nominal block times and observed finality lag. The 1,000-block log range remains an engineering default (`packages/chain-adapters/TODO-VERIFY.md`).
 
 ## A. Network facts (verify from primary sources, record links and dates)
 
@@ -59,12 +59,12 @@ The lean beta uses fixed token amounts. The existing four testnet [feed records]
 
 | Testnet | Chain ID | Gas | Depth in blocks | Tokens | Feed pairs |
 | --- | ---: | --- | ---: | --- | --- |
-| Ethereum Sepolia | 11155111 | ETH | 64 | USDC, EURC | ETH/USD, USDC/USD |
-| Base Sepolia | 84532 | ETH | 100 | USDC, EURC | ETH/USD, USDC/USD |
-| OP Sepolia | 11155420 | ETH | 100 | USDC | — |
-| Arbitrum Sepolia | 421614 | ETH | 250 | USDC | — |
+| Ethereum Sepolia | 11155111 | ETH | 128 | USDC, EURC | ETH/USD, USDC/USD |
+| Base Sepolia | 84532 | ETH | 10000 | USDC, EURC | ETH/USD, USDC/USD |
+| OP Sepolia | 11155420 | ETH | 1200 | USDC | — |
+| Arbitrum Sepolia | 421614 | ETH | 14400 | USDC | — |
 | Polygon Amoy | 80002 | POL | 128 | USDC | — |
-| BNB Smart Chain Testnet | 97 | tBNB | 40 | — | — |
+| BNB Smart Chain Testnet | 97 | tBNB | 240 | — | — |
 | Avalanche Fuji | 43113 | AVAX | 12 | USDC, EURC | — |
 
 Run `node scripts/check-chain-matrix.mjs --pending-json` after building the libraries for the exact outstanding cells. The strict `--release` command must pass before release. The configured depths and 1,000-block log ranges remain provisional until independently checked. A successful local simulation supplies no public-chain readback.

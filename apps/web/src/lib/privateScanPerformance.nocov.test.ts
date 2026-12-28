@@ -21,7 +21,7 @@ import { checkpointKeyId, runScan, type ScanMatch } from './scanClient';
  * journal saves run here. RPC responses and CAS storage are in memory. This does not measure browser IndexedDB latency,
  * worker transfer/rendering costs, real-network latency or mobile throughput. No wall-clock ratio is an acceptance gate.
  */
-const chain = CHAINS.find((candidate) => candidate.chainId === 84532)!;
+const chain = { ...CHAINS.find((candidate) => candidate.chainId === 84532)!, finalityDepth: 100 }; // the depth these heads are laid out for
 const manifest = fakeManifest(chain.chainId);
 const OLD_HEAD = 4095n;
 const NEW_HEAD = 4351n;

@@ -166,12 +166,33 @@ describe('scanClient privacySetTransfers filtering', () => {
     const unverifiedRouter = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: meta, block: 2300, index: 3, caller: FAKE_ROUTER, token: TOKEN_84532, amount: 9_000_000n });
     const omit = new Set<string>(unverifiedRouter.log.transactionHash === undefined ? [] : [unverifiedRouter.log.transactionHash.toLowerCase()]);
     const client = buildClient(2500, [verified.log, forgedDirect.log, unlistedRouter.log, unverifiedRouter.log], { omitTransferFor: omit });
-    const res = await runScan({ ...baseScanArgs(keys, client), privacySetTransfers: true });
+    // This count includes the payment itself. At head 2500, block 1900 must be final and inside the
+    // last 2000 blocks, which is impossible with Base Sepolia's 10,000-block depth.
+    const res = await runScan({ ...baseScanArgs(keys, client), chain: { ...chain, finalityDepth: 100 }, privacySetTransfers: true });
     expect(res.matches).toHaveLength(4);
     expect(tokenQueries(client, ATTACKER_TOKEN)).toHaveLength(0);
     expect(tokenQueries(client, TOKEN_84532).length).toBeGreaterThan(0);
     // Block 2300 has no transfer log; count === 1 confirms block 1900 (amount 1_000_000n) was selected.
     expect(res.telemetry?.anonymity?.transfers).toEqual({ status: 'estimate', token: TOKEN_84532, count: 1, windowBlocks: 2000 });
+  });
+
+  it('starts transfer estimation exactly at the configured Base Sepolia confirmation depth', async () => {
+    const keys = generateKeySet();
+    const block = 1900;
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: encodeMetaAddress(keys), block, index: 0, caller: FAKE_ROUTER, token: TOKEN_84532 });
+    const finalHead = block + chain.finalityDepth - 1;
+
+    const before = buildClient(finalHead - 1, [payment.log]);
+    const pending = await runScan({ ...baseScanArgs(keys, before), privacySetTransfers: true });
+    expect(pending.matches[0]?.receipt).toBe('pending');
+    expect(tokenQueries(before, TOKEN_84532)).toHaveLength(0);
+
+    const atDepth = buildClient(finalHead, [payment.log]);
+    const confirmed = await runScan({ ...baseScanArgs(keys, atDepth), privacySetTransfers: true });
+    expect(confirmed.matches[0]?.receipt).toBe('verified');
+    expect(tokenQueries(atDepth, TOKEN_84532).length).toBeGreaterThan(0);
+    // The verified payment selects the token but falls outside the recent transfer window.
+    expect(confirmed.telemetry?.anonymity?.transfers).toEqual({ status: 'estimate', token: TOKEN_84532, count: 0, windowBlocks: 2000 });
   });
 });
 

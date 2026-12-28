@@ -4,6 +4,7 @@ import { parseMetadata } from '@ghostpay/core-crypto';
 import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, keccak256, parseAbi, parseTransaction, recoverTransactionAddress, toBytes } from 'viem';
 import { makeLog } from '../src/test/announcements';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
+import { MOCK_HEAD } from './flowMocks';
 import { ORIGIN } from './helpers';
 
 export const SWEEP_RPC = 'https://rpc.sweep.e2e.test';
@@ -136,9 +137,9 @@ export async function installSweepNetwork(context: BrowserContext, page: Page, o
     const reply = (result: unknown) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: body.id, result }) });
     switch (body.method) {
       case 'eth_chainId': return reply('0x14a34');
-      case 'eth_blockNumber': return reply('0x1f4');
+      case 'eth_blockNumber': return reply(`0x${MOCK_HEAD.toString(16)}`);
       case 'eth_getBlockByNumber': {
-        const n = body.params[0] === 'finalized' ? 500 : Number.parseInt(String(body.params[0]), 16);
+        const n = body.params[0] === 'finalized' ? MOCK_HEAD : Number.parseInt(String(body.params[0]), 16);
         return reply({ number: `0x${n.toString(16)}`, hash: word(n.toString(16)), parentHash: word((n - 1).toString(16)), timestamp: '0x6b49d200' });
       }
       case 'eth_getLogs': {

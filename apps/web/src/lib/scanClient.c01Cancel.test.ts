@@ -40,7 +40,8 @@ vi.mock('@ghostpay/chain-adapters', async (importOriginal) => {
   };
 });
 
-const chain = CHAINS.find((c) => c.chainId === 84532) as ChainConfig;
+// Block numbers in this file are laid out for a depth of 100, whatever the network's configured depth is.
+const chain: ChainConfig = { ...(CHAINS.find((c) => c.chainId === 84532) as ChainConfig), finalityDepth: 100 };
 const manifest = fakeManifest(84532);
 const blockHash = (n: number): Hex => `0x${n.toString(16).padStart(64, '0')}`;
 const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');

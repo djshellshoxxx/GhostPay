@@ -46,9 +46,9 @@ replace the explicit `maxAgeSeconds` check applied by `readPrice` callers.
 
 ## Chain parameters (`src/config/chains.ts`)
 
-`finalityDepth`, `getLogsMaxRange` (1000 in every configured CHAINS entry) and `blockTimeMs` are conservative engineering defaults, not
-provider-verified numbers. Public RPC providers differ widely in `eth_getLogs` limits; measure against the chosen
-providers. BNB and Arbitrum block times have changed over time; re-check.
+Recheck testnet `finalityDepth` and nominal `blockTimeMs` together against the [dated evidence](../../docs/chains/EVIDENCE-2026-12-24.md)
+after timing changes. BNB and Arbitrum block times have changed over time. The `getLogsMaxRange` default of 1000
+remains unverified. Measure it against the chosen providers because their `eth_getLogs` limits vary.
 
 ## Not verified
 

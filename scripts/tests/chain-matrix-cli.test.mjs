@@ -46,6 +46,33 @@ test('qualification lists exactly the cells rejected by the release gate with re
   }
 });
 
+test('C3 pins nominal testnet block times and checks matrix depths against sampled lag', () => {
+  const matrix = JSON.parse(readFileSync(new URL('../../packages/chain-adapters/config/matrix.json', import.meta.url), 'utf8'));
+  const lag = JSON.parse(readFileSync(new URL('../../docs/chains/evidence/finality-lag-2026-12-24.json', import.meta.url), 'utf8'));
+  const testnets = CHAINS.filter(chain => chain.enabled && chain.testnet);
+  assert.deepEqual(testnets.map(c => [c.chainId, c.finalityDepth, c.blockTimeMs]), [
+    [11155111, 128, 12000],
+    [84532, 10000, 200],
+    [11155420, 1200, 2000],
+    [421614, 14400, 250],
+    [80002, 128, 1000],
+    [97, 240, 450],
+    [43113, 12, 1400],
+  ]);
+  assert.deepEqual(lag.chains.map(c => c.chainId), testnets.map(c => c.chainId));
+  for (const { chainId, finalityDepth } of testnets) {
+    const cell = matrix.chains.find(c => c.chainId === chainId).finalityDepth;
+    assert.equal(cell.status, 'verified');
+    assert.equal(cell.retrieved, '2026-12-24');
+    assert.equal(cell.value, finalityDepth);
+    const sample = lag.chains.find(c => c.chainId === chainId);
+    assert.ok(new Set(sample.providers.map(p => p.operator)).size >= 2);
+    assert.equal(sample.samples, sample.providers.reduce((sum, p) => sum + p.samples, 0));
+    assert.equal(sample.maxLag, Math.max(...sample.providers.map(p => p.maxLag)));
+    assert.ok(finalityDepth > sample.maxLag, String(chainId));
+  }
+});
+
 test('operator checklist lists exactly the enabled testnets, default depths, tokens and feeds', () => {
   const guide = readFileSync(new URL('../../docs/operators/chain-enablement-checklist.md', import.meta.url), 'utf8');
   const rows = guide.split('\n').filter(line => /^\| [^|]+ \| \d+ \|/.test(line));
