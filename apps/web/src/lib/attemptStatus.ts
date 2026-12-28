@@ -1,5 +1,5 @@
 import { isSupportedBlockHeight, parseQuantity, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
-import { addReplacement, attemptTxDigest, readAttempts, recordAttemptNonce, withAttemptJournal, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
+import { addReplacement, attemptTxDigest, readAttempts, recordAttemptNonce, sameReplacementTarget, withAttemptJournal, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
 import { UserFacingError } from './errors';
 import { parseSeenTx, type SeenTx } from './wallet';
 
@@ -40,12 +40,19 @@ interface Observed extends SeenTx {
   readonly nonceNumber: number;
   readonly inclusion?: { readonly blockNumber: bigint; readonly blockHash: Hex };
 }
+// Cached clients can outlive a network change. Require live chain evidence when
+// there is no transaction chain ID to compare with the attempt.
+async function requireLiveChain(rpc: RpcClient): Promise<void> {
+  if (parseQuantity(await rpc.request('eth_chainId', [])) !== BigInt(rpc.chainId)) return unusable();
+}
+
 async function fetchTx(rpc: RpcClient, hash: string): Promise<Observed | undefined> {
   const raw = await rpc.request('eth_getTransactionByHash', [hash]);
   let seen: SeenTx | undefined;
   try { seen = parseSeenTx(raw); } catch { return unusable(); }
   if (seen === undefined) return undefined;
   if (seen.hash !== hash) return { ...seen, nonceNumber: -1 };
+  if (seen.chainId === undefined) await requireLiveChain(rpc);
   const nonce = seen.nonce;
   if (!/^0x(?:[0-9a-f]{2})*$/.test(seen.input) || nonce === undefined || nonce > BigInt(Number.MAX_SAFE_INTEGER)) return unusable();
   const fields = raw as Record<string, unknown>;
@@ -187,6 +194,7 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
   // still visible and the node cannot answer eth_getTransactionCount.
   const replaced = await resolveReplacements(rpc, attempt, nonce);
   if (replaced !== undefined && (tx === undefined || replaced.state !== 'replaced' || replaced.outcome.state !== 'pending')) return replaced;
+  if (tx === undefined) await requireLiveChain(rpc);
   const latest = await accountNonce(rpc, attempt.account);
   // A stale backend can still report the original mined in a noncanonical block. A higher nonce alone
   // cannot tell whether the original was re-included or replaced. Do not declare another transaction.
@@ -217,12 +225,17 @@ const unverifiable = (): never => { throw new UserFacingError({ key: 'error.atte
  * Links a hash the user copied from their wallet (speed-up or cancel) to a submitted record, only after the RPC shows it
  * from the same account, with the same nonce, on the same chain. The original's nonce is read first when not recorded.
  */
-export async function linkReplacement(attemptId: string, replacementHash: string, rpc: RpcClient, access?: JournalAccess): Promise<WalletAttempt> {
+export async function linkReplacement(
+  attemptId: string, replacementHash: string, rpc: RpcClient,
+  access?: JournalAccess & { readonly assertCurrent?: () => void; readonly reviewed?: WalletAttempt },
+): Promise<WalletAttempt> {
   const hash = typeof replacementHash === 'string' ? replacementHash.trim().toLowerCase() : '';
   if (!HASH.test(hash)) throw new UserFacingError({ key: 'error.attemptStatus.replacementHashFormat' });
   const record = readAttempts(access?.storage).find((a) => a.id === attemptId);
   const original = record?.hash;
-  if (record === undefined || original === undefined) throw new UserFacingError({ key: 'error.attemptStatus.replacementRecordChanged' });
+  if (record === undefined || original === undefined || (access?.reviewed !== undefined && !sameReplacementTarget(record, access.reviewed))) {
+    throw new UserFacingError({ key: 'error.attemptStatus.replacementRecordChanged' });
+  }
   if (hash === original || rpc.chainId !== record.chainId) return invalid();
   let nonce = record.nonce;
   try {
@@ -240,7 +253,11 @@ export async function linkReplacement(attemptId: string, replacementHash: string
     return unverifiable();
   }
   const verifiedNonce = nonce;
-  return withAttemptJournal((store) => addReplacement(attemptId, original, verifiedNonce, hash, store), access);
+  return withAttemptJournal((store) => {
+    // The lock may have been held by another tab after the last RPC response.
+    access?.assertCurrent?.();
+    return addReplacement(attemptId, original, verifiedNonce, hash, store, record);
+  }, access);
 }
 
 // i18n-use: error.attemptStatus.replacementInvalid error.attemptStatus.replacementUnverifiable error.attemptStatus.replacementHashFormat error.attemptStatus.replacementRecordChanged

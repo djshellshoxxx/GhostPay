@@ -360,6 +360,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Nonce consumed without listed replacement -> nonce-consumed
     const consumedRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return null;
       if (method === 'eth_getTransactionCount') return '0x8';

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import type { RpcClient } from '@ghostpay/chain-adapters';
+import { withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { subscribeAppLock } from './appLock';
 import { UserFacingError } from './errors';
 import { revokePrivacyReveal } from './privacyMode';
@@ -15,6 +15,9 @@ export type WalletPrivacyInvalidation = 'wallet' | 'context';
 
 /** A captured presentation lease also bounds every follow-up read from its RPC client. */
 export function scopeWalletRpc(rpc: RpcClient, scope: WalletPrivacyScope): RpcClient {
+  // Stop in-flight reads and transport retries as soon as this view loses authority.
+  // Other views may still use the original cached client.
+  const bound = withSignal(rpc, scope.signal);
   const run = async <T,>(operation: () => Promise<T>): Promise<T> => {
     scope.assertCurrent();
     const result = await operation();
@@ -23,10 +26,10 @@ export function scopeWalletRpc(rpc: RpcClient, scope: WalletPrivacyScope): RpcCl
   };
   return {
     chainId: rpc.chainId,
-    request: (method, params) => run(() => rpc.request(method, params)),
-    blockNumber: () => run(() => rpc.blockNumber()),
-    getBlock: (number) => run(() => rpc.getBlock(number)),
-    getLogs: (filter) => run(() => rpc.getLogs(filter)),
+    request: (method, params, signal) => run(() => bound.request(method, params, signal)),
+    blockNumber: () => run(() => bound.blockNumber()),
+    getBlock: (number) => run(() => bound.getBlock(number)),
+    getLogs: (filter) => run(() => bound.getLogs(filter)),
   };
 }
 
