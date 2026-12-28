@@ -21,6 +21,20 @@ const disclosureCases = (['direct', 'tor-browser', 'local-proxy'] as const).flat
 );
 
 describe('scan privacy message data', () => {
+  it.each(['rpc', 'indexer'] as const)('shows the planned %s window on both providers without rewriting the saved preference', (source) => {
+    const settings = { ...DEFAULT_SCAN_PRIVACY, source, windowBlocks: 5000, indexerUrls: { '84532': 'https://indexer.test/' } };
+    const selected = { ...chain, getLogsMaxRange: 750 };
+    const plan = planScan(settings, selected);
+    expect(plan).toMatchObject({ kind: 'ready', window: { windowBlocks: 750 } });
+    const options = { hasSecondary: true, chains: [selected] };
+    const rows = describeScanDisclosure(settings, options);
+    const rendered = describeScanDisclosureMessages(settings, options).map((row) => ({ party: displayMessage(row.party), learns: displayMessage(row.learns) }));
+    expect(rendered).toEqual(rows);
+    expect(rows.filter((row) => row.learns.includes('fixed 750-block windows')).map((row) => row.party))
+      .toEqual([source === 'rpc' ? 'Scan RPC' : 'Indexer operator', 'Second RPC']);
+    expect(settings.windowBlocks).toBe(5000);
+  });
+
   it('preserves every source-English party and disclosure across transport, source, window and secondary-path choices', () => {
     expect(disclosureCases).toHaveLength(48);
     for (const { hasSecondary, ...settings } of disclosureCases) {
@@ -75,8 +89,8 @@ describe('scan privacy message data', () => {
 
   it('keeps all new security copy in source English for unreviewed catalogs, even if a supplied draft claims otherwise', () => {
     const keys = SECURITY_KEY_GROUPS.scanPrivacyDisclosure;
-    // 38 plus W3's settingsUnreadable, routeChanged, the two unreadable-settings and the two wallet-traffic disclosure keys.
-    expect(keys).toHaveLength(44);
+    expect(keys).toHaveLength(45);
+    expect(keys).toContain('scanPrivacy.disclosure.indexerGrid');
     for (const catalog of [es, ja, ar]) {
       expect(isReviewed(catalog._meta.locale)).toBe(false);
       const fakeDraft = { locale: catalog._meta.locale, messages: Object.fromEntries(keys.map((key) => [key, `unapproved:${key}`])) };

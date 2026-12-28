@@ -317,6 +317,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.scanPrivacy.downgrade.transport',
     'settings.scanPrivacy.downgrade.requireProxy',
     'settings.scanPrivacy.downgrade.windows',
+    'settings.scanPrivacy.downgrade.windowsIndexer',
     'settings.scanPrivacy.downgrade.windowsExact',
     'settings.scanPrivacy.downgrade.jitter',
     'settings.scanLanes.downgrade.matchCover',
@@ -335,6 +336,7 @@ export const SECURITY_KEY_GROUPS = {
     'scanPrivacy.blocked.endpointRejected',
     'scanPrivacy.blocked.indexerRejected',
     'scanPrivacy.disclosure.windowsFixed',
+    'scanPrivacy.disclosure.indexerGrid',
     'scanPrivacy.disclosure.windowsExact',
     'scanPrivacy.disclosure.ipDirect',
     'scanPrivacy.disclosure.ipTorBrowser',
@@ -1293,6 +1295,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.storageUnavailable',
     'settings.changedElsewhere',
     'settings.error.pins',
+    'settings.error.pinLimit',
     'settings.exchange.description',
     // My-devices transfer: what leaves the device, what is applied, and every trust-changing consent.
     'settings.exchange.includedHeading',

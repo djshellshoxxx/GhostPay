@@ -127,12 +127,14 @@ describe('supported scan privacy copy follows the current locale without replay'
     await user.type(within(section).getByLabelText('Fixed scan window (blocks, 0 = off)'), '1234');
     const values = formValues(section);
     const source = within(section).getByRole('list').textContent;
-    expect(source).toContain('the same fixed 1234-block windows');
+    expect(within(section).getByLabelText<HTMLInputElement>('Fixed scan window (blocks, 0 = off)').value).toBe('1234');
+    expect(source).toContain('the same fixed 1000-block windows');
+    expect(source).not.toContain('1234-block windows');
     expect(source).toContain('Your IP address (it is contacted directly, not through the proxy)');
     await user.click(screen.getByRole('button', { name: 'Test Spanish' }));
     expect(await within(section).findByText('RPC de escaneo:')).toBeTruthy();
-    expect(within(section).getByRole('list').textContent).toContain('Operador del índice: la IP de salida del proxy; ventanas de 1234 bloques.');
-    expect(within(section).getByRole('list').textContent).toContain('Segundo RPC: su IP mediante conexión directa; las mismas ventanas de 1234 bloques.');
+    expect(within(section).getByRole('list').textContent).toContain('Operador del índice: la IP de salida del proxy; ventanas de 1000 bloques.');
+    expect(within(section).getByRole('list').textContent).toContain('Segundo RPC: su IP mediante conexión directa; las mismas ventanas de 1000 bloques.');
     expect(within(section).getByRole('list').textContent).toContain('ES: Tor no oculta los datos enviados.');
     expect(formValues(section)).toEqual(values);
     expect(settingsBytes()).toEqual(saved);
@@ -148,7 +150,7 @@ describe('supported scan privacy copy follows the current locale without replay'
   it('updates an already blocked scan and its disclosures without another scan or settings changes', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://secondary.test' } }));
-    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'direct', requireProxy: true }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'direct', requireProxy: true, windowBlocks: 5000 }));
     const saved = settingsBytes();
     const services = makeServices({ loadManifest: loaded });
     const fetch = vi.spyOn(services, 'fetchFn');

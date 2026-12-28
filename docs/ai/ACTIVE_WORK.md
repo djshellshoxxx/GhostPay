@@ -8007,3 +8007,10 @@ The coordinator also owns the second-session setup in `apps/web/src/views/Scan.c
 Codex coordinator with C, GP-1227-A-TIMING and GP-1227-START. Branch fix/tor-rpc-timing-1227 at ab11f45d604ceaf0c4264fd2cfbe74328fda309d.
 Own only the wait for compare-and-swap in apps/web/src/views/Scan.startBlock.test.tsx. The one-off confirmation miss occurred on a local combined tree with the same test. In a controlled reproduction, releasing a paused writer let the confirmation wait expire before the commit.
 Require a delayed real write to complete before checking the same confirmation and start-block assertions. Keep pending edits, cancellation checks, action order, runtime, timeouts and gates unchanged. No injected delay in the submitted tests. Run the scan and C01 regressions and lint.
+
+## 2026-12-27 · Codex C · Settings trust and disclosure
+
+- Branch `fix/settings-pin-limit-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Target main. See #1192 at `c3ca07b14` for the two reports.
+- Own the pin validation/count and scan window display in `apps/web/src/views/Settings.tsx`, disclosure in `views/Scan.tsx`, the matching `lib/{settings,scanPrivacy,privacyDowngrade}.ts` code and focused tests under `apps/web/src`, and the localized pin error under `apps/web/locales` and its `apps/web/src/i18n/securityKeys.ts` classification. Leave RPC routing, Tor selection (#1184/#1188), and scan lifecycle (#1168) to their owners.
+- Follow-up on the same paths and scan disclosure locale keys. With fixed windows off, distinguish indexer padding from exact secondary RPC ranges and verify both requests using the local test doubles.
+- Reject excess distinct signer keys before any save, preserve trusted keys across reload, and match displayed windows and downgrade prompts to actual chain limits. Verify with synthetic browser fixtures and focused regressions.
