@@ -8644,3 +8644,8 @@ Session 1 on integration/s1-site-guards-1228 from be8be1f75, #380 issuecomment-8
 Codex Session 1 on `integration/s1-journal-export-1228`, base `efc13ba4f9547783d80949ce9c87c65ae51aeb10`, under #380 [S2 handoff](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149037269) and [S1 assignment](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149103197). Own this entry, `apps/web/src/lib/{portableSeller,backupInventory}.ts` and their directly related unit tests only.
 
 Acceptance requires distinct stable names for multiple same-named encrypted payer journals before inventory binding. Preserve exact encrypted bytes, bound filenames, ledger identities, strict duplicate and digest checks, staged preview and append safety. Verify with focused red then green synthetic tests using one worker, scoped lint and web typecheck. Local integration only, no remote writes or scope changes.
+## Session 1 · QR SVG download feedback · 2026-12-28
+
+Codex Session 1 on `integration/s1-qr-download-1228` from `be8be1f75abd9e41f79c392c48b04836855992a8`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149330850) after the #1251 handoff.
+Own this additive entry and only `apps/web/src/components/QrFrame.tsx` and `QrFrame*.test.tsx` for #1192 row `duet-76cfccffb9`.
+Acceptance requires distinct safe messages for QR generation and blocked SVG downloads, a usable retry, intact visible QR and keyboard access, and no payload or exception in warnings. Preserve export restrictions and prior assertions. Focused synthetic checks with one Vitest worker and scoped lint and types only. No remote writes.
