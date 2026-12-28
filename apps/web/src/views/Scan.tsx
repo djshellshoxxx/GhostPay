@@ -1053,7 +1053,8 @@ export function Scan(): ReactNode {
         <ul>
           {describeScanDisclosureMessages(scanPrivacy, {
             chains: configuredChain === undefined ? services.chains : [configuredChain],
-            hasSecondary: (app.settings.rpcUrlsSecondary[String(chainId)] ?? '') !== '',
+            hasSecondary: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.secondParty'),
+            hasIndexer: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.indexerParty'),
           }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}

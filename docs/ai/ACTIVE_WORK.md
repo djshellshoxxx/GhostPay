@@ -1,3 +1,13 @@
+## GP-1228-S3-ROLES · provider and settings export disclosures · 2026-12-28
+
+[Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152980181) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152994969) from `a7a98535ae437950dde07add0caf6c5102d5ba55` on the integration copy. Main `21fbcb8a3569a985feb45717317bf6e62dafb739`. [Shared reservation](https://github.com/djshellshoxxx/GhostPay/blob/14dc76f783fb0752de659197fc510e82ef002025/claims.json).
+
+- Session 3 lead on `transfer/s3-scan-roles-1228` owns this entry, only disclosure rows and export explanations in apps/web/src/views/Settings.tsx, disclosure options and the two descriptions in lib/scanPrivacy.ts, and isolated lib/scanPrivacy.disclosureRoles.test.ts and views/Settings.disclosureRoles.test.tsx. [S2 confirmed](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153030098) the [shared reservation](https://github.com/djshellshoxxx/GhostPay/blob/1c45262f24fbcc6003eb7bddb94db6af1f175ca6/claims.json) for only the options passed to describeScanDisclosureMessages at views/Scan.tsx lines 1041–1044.
+- Export worker on `session3/roles-export-1228` owns only settings.exchange.withheldSecret in apps/web/locales/{en,es,ja,ar}.json and apps/web/src/views/Settings.withheldRpc.test.tsx.
+- Browser worker on `session3/roles-ui-1228` owns only apps/web/e2e/blocked-rpc-disclosure.spec.ts. Each worker starts at this reservation on the same base.
+
+A hidden inert or rejected secondary must not imply an active contact. Keep warnings for all reachable parties across chains, including the primary handshake before refusal. Explain all withheld export reasons with the existing classified key and English fallback. Require failing then passing focused controls. No routing, consent, activation, S2, donor or release changes. Return the additive head to S1.
+
 ## GP-1228-S3-FIELDS · saved scan fields · 2026-12-28
 
 [Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151786553) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151806571) from #1252 `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`. Shared ledger `849d552d9fd9cdd1b06bdd17d2a5a8daf1a714f3`. Adapt the narrow unknown-field refusal in #251 `325a915664b9c8ce44f136d08c6e0ec3c64a6ace` to the current saved records.
