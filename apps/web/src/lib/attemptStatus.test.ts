@@ -167,7 +167,9 @@ describe('resolveAttempt', () => {
     c.txs.set(H, tx(H));
     mined(c, H, MAX_PLAUSIBLE_HEAD + 1n);
     await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
-    expect(c.rpc.calls.map((call) => call.method)).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
+    expect(c.rpc.calls.map((call) => call.method)).toEqual([
+      'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+    ]);
   });
 
   it.each([
@@ -406,7 +408,9 @@ describe('resolveAttempt', () => {
     c.txs.set(H, tx(H));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
     expect(c.rpc.calls.map((x) => x.method)).toEqual([
-      'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getTransactionCount',
+      'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+      'eth_chainId', 'eth_getTransactionCount',
+      'eth_chainId', 'eth_chainId', // before and after the asynchronous nonce save
     ]);
   });
 

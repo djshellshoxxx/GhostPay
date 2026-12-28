@@ -391,6 +391,7 @@ describe('C07 120,000-case seeded attempt-journal & status fuzz suite', () => {
       const mode = next() % 10;
       const rpc = mockRpc(mode === 9 ? CHAIN + 1 : CHAIN, (method, params) => {
         if (mode === 0) throw new Error('network error');
+        if (method === 'eth_chainId') return mode === 9 ? '0x14a35' : '0x14a34';
         if (method === 'eth_getTransactionByHash') {
           if (mode === 1) return weirdPayloads[next() % weirdPayloads.length];
           const hash = params[0] as string;
