@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LocalReceipt } from '../lib/payExec';
 import { parseEip681, parseSolanaPay, parseTronUri } from '@ghostpay/payment-uri';
+import * as Common from './Common';
 import { PaymentProofQr, PaymentRequestQr, PlainPaymentRequest, buildPaymentRequestUri, type PaymentRequestSpec } from './PaymentRequestQr';
 
 afterEach(cleanup);
@@ -80,6 +81,29 @@ const RECEIPT: LocalReceipt = {
 };
 
 describe('PaymentProofQr', () => {
+  it('keeps a blocked download private and retryable, and clears the warning on a changed proof', () => {
+    const blocked = (): never => { throw new Error(`blocked ${RECEIPT.txHash}`); };
+    const download = vi.spyOn(Common, 'downloadText').mockImplementation(blocked);
+    try {
+      const view = render(<PaymentProofQr receipt={RECEIPT} />);
+      const button = screen.getByRole('button', { name: 'Download proof JSON' });
+      fireEvent.click(button);
+      expect(screen.getByRole('alert').textContent).toContain('The browser did not start the download. Try again');
+      expect(document.body.textContent).not.toContain(RECEIPT.txHash);
+      expect(screen.getByRole('button', { name: 'Copy proof JSON' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Show proof QR' })).toBeTruthy();
+      download.mockImplementationOnce(() => undefined);
+      fireEvent.click(button);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(download).toHaveBeenLastCalledWith('ghostpay-proof-of-payment.json', JSON.stringify(RECEIPT, null, 2), 'application/json');
+      fireEvent.click(button);
+      expect(screen.getByRole('alert')).toBeTruthy();
+      view.rerender(<PaymentProofQr receipt={{ ...RECEIPT, status: 'unconfirmed' }} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      download.mockRestore();
+    }
+  });
   it('says it is not independent proof, hides the QR until asked, then shows it with text and copy', () => {
     const { container } = render(<PaymentProofQr receipt={RECEIPT} />);
     expect(screen.getByTestId('proof-disclaimer').textContent).toMatch(/not independent proof of payment/i);
