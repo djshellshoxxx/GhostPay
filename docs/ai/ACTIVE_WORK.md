@@ -8486,3 +8486,8 @@ Acceptance criteria:
 ### Session 1 · clipboard and supporting handoff · 2026-12-28
 - Base 53c657073 on integration/session1-core-1228. S4 release of #1248 and #1251 in #380. Take the accessibility changes, then the local-only seller history mount in ReconciliationLedger and the SellerPairing class. Compose #1248 docs, current docs/developer/ci.md and docs/INDEX.md against the actual workflow set.
 - S3 stale consent report. In AppShell state exposure, state.tsx, Common.tsx, SecretBackup.tsx, clipboardPrivacy.ts and targeted tests, keep the normal copy working if the saved cleanup choice changed before a copy. Never read or clear under stale consent. Preserve deliberate unsaved settings and independent backup hide/lock cleanup. The RPC worker retains updateSettings and save readback.
+## Session 1 · Public checkout after missed offline events · 2026-12-28
+
+Codex on `integration/s1-offline-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e` owns this additive entry, only the offline transition handler in `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/browserOnline.ts` if needed, and new `apps/web/src/views/Pay.offlineResume.test.tsx`.
+
+Acceptance requires reproducing a missed offline event during public checkout. When a returning tab observes loss of connectivity, withdraw unsubmitted work and require an explicit chain recheck. Preserve wallet handoffs, submitted outcomes, focus, and all existing assertions. Use bounded local synthetic checks with one worker. Review #1246 integration read-only. Session 2 retains WalletAttempts and duplicateAttemptJournal.

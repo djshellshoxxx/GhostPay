@@ -10,7 +10,7 @@ export function browserOnline(): boolean {
 const windowEvents = ['online', 'offline', 'pageshow', 'focus'];
 const documentEvents = ['visibilitychange', 'resume'];
 
-function subscribe(listener: () => void): () => void {
+export function subscribeBrowserOnline(listener: (event: Event) => void): () => void {
   for (const event of windowEvents) window.addEventListener(event, listener);
   for (const event of documentEvents) document.addEventListener(event, listener);
   return () => {
@@ -19,4 +19,4 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export const useBrowserOnline = (): boolean => useSyncExternalStore(subscribe, browserOnline);
+export const useBrowserOnline = (): boolean => useSyncExternalStore(subscribeBrowserOnline, browserOnline);
