@@ -990,7 +990,11 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const copies = await readJournalCopies();
       snapshot = copies.snapshot === undefined ? { status: 'absent' }
         : copies.snapshot === null ? { status: 'invalid' } : classifyCopy(copies.snapshot);
-      dismissed = parseDismissed(copies.dismissed);
+      try {
+        dismissed = parseDismissed(copies.dismissed);
+      } catch {
+        snapshot = { status: 'invalid' };
+      }
     }
   } catch {
     snapshot = { status: 'unavailable' };

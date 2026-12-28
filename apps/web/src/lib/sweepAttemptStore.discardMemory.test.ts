@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SweepLock } from './sweep';
 import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
+import { sameLock } from './sweepAttemptStore';
 import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
 
 const CHAIN = 84532;
@@ -128,5 +129,13 @@ describe('sweepAttemptStore.discard preserves unresolved in-memory locks', () =>
     expect(tab.store.isBroken()).toBe(true);
     expect(await origin.readSnapshot()).toBe(fullSnapshot);
     expect(origin.shared.get(SWEEP_JOURNAL_KEY)).toBe('{not json');
+  });
+
+  it('treats reordered mixed-case otherHashes as the same lock', () => {
+    const a: SweepLock = { ...L_A, otherHashes: [HASH_2, `0x${HASH_3.slice(2).toUpperCase()}`] };
+    const b: SweepLock = { ...L_A, otherHashes: [HASH_3, `0x${HASH_2.slice(2).toUpperCase()}`] };
+    const c: SweepLock = { ...L_A, otherHashes: [HASH_2, HASH_4] };
+    expect(sameLock(a, b)).toBe(true);
+    expect(sameLock(a, c)).toBe(false);
   });
 });

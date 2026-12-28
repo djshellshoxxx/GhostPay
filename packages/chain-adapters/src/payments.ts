@@ -308,26 +308,34 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
 }
 
 function transferMatches(l: RpcLog, token: Address, payer: Address, stealth: Address, a: ScannedAnnouncement, net: bigint): boolean {
-  return (
-    typeof l === 'object' &&
-    l !== null &&
-    l.removed !== true &&
-    typeof l.address === 'string' &&
-    l.address.toLowerCase() === token.toLowerCase() &&
-    typeof l.blockHash === 'string' &&
-    l.blockHash.toLowerCase() === a.blockHash.toLowerCase() &&
-    l.blockNumber !== undefined && parseQuantity(l.blockNumber) === a.blockNumber &&
-    Array.isArray(l.topics) && l.topics.length === 3 &&
-    typeof l.topics[0] === 'string' && l.topics[0].toLowerCase() === TRANSFER_TOPIC.toLowerCase() &&
-    typeof l.topics[1] === 'string' && l.topics[1].toLowerCase() === pad(payer).toLowerCase() &&
-    typeof l.topics[2] === 'string' && l.topics[2].toLowerCase() === pad(stealth).toLowerCase() &&
-    typeof l.transactionHash === 'string' && HASH32.test(l.transactionHash) &&
-    a.transactionHash !== undefined && l.transactionHash.toLowerCase() === a.transactionHash.toLowerCase() &&
-    l.logIndex !== undefined && parseQuantity(l.logIndex) < BigInt(a.logIndex) && parseQuantity(l.logIndex) <= 0xffffffn &&
-    typeof l.data === 'string' &&
-    /^0x[0-9a-fA-F]{64}$/.test(l.data) &&
-    BigInt(l.data) === net
-  );
+  try {
+    if (
+      typeof l !== 'object' ||
+      l === null ||
+      l.removed === true ||
+      typeof l.address !== 'string' ||
+      l.address.toLowerCase() !== token.toLowerCase() ||
+      typeof l.blockHash !== 'string' ||
+      l.blockHash.toLowerCase() !== a.blockHash.toLowerCase() ||
+      l.blockNumber === undefined || parseQuantity(l.blockNumber) !== a.blockNumber ||
+      !Array.isArray(l.topics) || l.topics.length !== 3 ||
+      typeof l.topics[0] !== 'string' || l.topics[0].toLowerCase() !== TRANSFER_TOPIC.toLowerCase() ||
+      typeof l.topics[1] !== 'string' || l.topics[1].toLowerCase() !== pad(payer).toLowerCase() ||
+      typeof l.topics[2] !== 'string' || l.topics[2].toLowerCase() !== pad(stealth).toLowerCase() ||
+      typeof l.transactionHash !== 'string' || !HASH32.test(l.transactionHash) ||
+      a.transactionHash === undefined || l.transactionHash.toLowerCase() !== a.transactionHash.toLowerCase() ||
+      l.logIndex === undefined ||
+      typeof l.data !== 'string' ||
+      !/^0x[0-9a-fA-F]{64}$/.test(l.data) ||
+      BigInt(l.data) !== net
+    ) {
+      return false;
+    }
+    const logIndex = parseQuantity(l.logIndex);
+    return logIndex < BigInt(a.logIndex) && logIndex <= 0xffffffn;
+  } catch {
+    return false;
+  }
 }
 
 function transferEvidenceId(token: Address, block: bigint, l: RpcLog): string | undefined {
@@ -449,7 +457,7 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
   if (!isSupportedBlockHeight(blockNumber)) return fail('RPC_FAILURE', 'implausible receipt block number');
   if (typeof r['blockHash'] !== 'string' || !HASH32.test(r['blockHash'])) return fail('RPC_FAILURE', 'malformed receipt block hash');
   const receiptBlock = await rpcRead(() => client.getBlock(blockNumber));
-  if (receiptBlock === null || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {
+  if (receiptBlock === null || receiptBlock.number !== blockNumber || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {
     return fail('PAYMENT_UNVERIFIED', 'receipt block is not canonical');
   }
   const logs = r['logs'];
