@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:33:13Z",
+  "updated_at": "2026-12-28T10:36:56Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1666,11 +1666,12 @@
         "apps/web/src/components/WalletAttempts.rowCancellation.test.tsx",
         "apps/web/src/lib/attemptStatus.ts (missing chain evidence and replacement link)",
         "apps/web/src/lib/attemptStatus.test.ts",
-        "apps/web/src/lib/duplicateAttemptJournal.ts (addReplacement identity check only)"
+        "apps/web/src/lib/duplicateAttemptJournal.ts (addReplacement identity check only)",
+        "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts (consumed nonce RPC fixture only)"
       ],
-      "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change.",
+      "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change. Require a live chain before consuming nonce evidence in absence of the transaction.",
       "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics.",
-      "heartbeat_at": "2026-12-28T10:33:13Z"
+      "heartbeat_at": "2026-12-28T10:36:56Z"
     },
     {
       "id": "GP-1228-S2-GUARDS",
@@ -1684,10 +1685,12 @@
       "paths": [
         "apps/web/src/components/WalletAttempts.tsx (history visibility and empty state only)",
         "apps/web/src/components/WalletAttempts.dismissed.test.tsx",
-        "apps/web/src/lib/duplicateAttemptJournal.ts (dismissed-only import notification only)"
+        "apps/web/src/lib/duplicateAttemptJournal.ts (dismissed-only import notification only)",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (optional owner-filtered dismissed evidence diagnostic only)"
       ],
-      "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests.",
-      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration."
+      "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence.",
+      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration.",
+      "heartbeat_at": "2026-12-28T10:36:56Z"
     },
     {
       "id": "GP-1228-S2-WALLET",
