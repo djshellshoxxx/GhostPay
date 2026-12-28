@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "9ce55594ff02c96ee3c8d0ed54141845ca1d4f6c",
+  "sourceCommit": "81ff821dad8dc14b1d0ab5c676034d2a6df369c1",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 71,
@@ -139,10 +139,12 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": [
@@ -217,11 +219,13 @@
         "packages/core-crypto",
         "packages/net-transport",
         "packages/policy-scheme",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": [
@@ -324,11 +328,13 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/sandbox",
         "packages/scan-source",
         "packages/solana-stealth",
         "packages/tron-adapter",
-        "packages/tx-review"
+        "packages/tx-review",
+        "packages/ux-receipts"
       ],
       "reverseDependents": [
         "packages/chain-adapters",
@@ -403,6 +409,7 @@
         "packages/pir-two-server",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
@@ -482,6 +489,7 @@
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": [
@@ -566,11 +574,13 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": [
@@ -643,11 +653,13 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": [
@@ -808,11 +820,13 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ],
       "reverseDependents": []
@@ -905,11 +919,13 @@
         "packages/payment-uri",
         "packages/policy-scheme",
         "packages/qr-exchange",
+        "packages/relayer-guard",
         "packages/scan-source",
         "packages/secret-box",
         "packages/solana-stealth",
         "packages/tron-adapter",
         "packages/tx-review",
+        "packages/ux-receipts",
         "packages/ux-vault"
       ]
     },
@@ -1296,6 +1312,7 @@
       "lifecycle": "full-profile-experimental",
       "usedBy": [
         "apps/relayer",
+        "apps/web",
         "packages/payer-sponsor",
         "packages/pool-relayer"
       ]
@@ -1430,7 +1447,10 @@
     },
     {
       "location": "packages/ux-receipts",
-      "lifecycle": "core-supporting"
+      "lifecycle": "core-supporting",
+      "usedBy": [
+        "apps/web"
+      ]
     },
     {
       "location": "packages/ux-sandbox",
