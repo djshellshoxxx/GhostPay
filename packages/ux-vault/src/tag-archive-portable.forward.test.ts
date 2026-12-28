@@ -1,5 +1,6 @@
 import { createCipheriv, scryptSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { decryptTagArchive } from '../../../tools/offline-recovery/crypto-core.js';
 import { PortableVaultError } from './portable-errors.js';
 import { createTagArchiveApi, inspectTagArchiveHeader } from './tag-archive-portable.js';
 
@@ -45,6 +46,35 @@ async function refusal(bytes: Uint8Array, pass = PASS): Promise<string | undefin
   }
   return undefined;
 }
+
+describe('GPA1 archive timestamps', () => {
+  it('re-exports authenticated legacy clock rollback records with readable dates, duplicates and history intact', async () => {
+    const reversed = { ...record, createdAt: 20, updatedAt: 10 };
+    const history = { '84532': 'opaque-encrypted-history' };
+    const original = sealed(document({ createdAt: 10, records: [reversed, record], history }));
+    const legacy = await decryptTagArchive(original, PASS);
+    expect(legacy.records).toEqual([reversed, record]);
+    const next = await api.encodeArchive(legacy, PASS, { N: 1 << 14 });
+    const expected = { createdAt: 10, keyVersion: 1, records: [{ ...reversed, updatedAt: 20 }, record], history };
+    expect(await decryptTagArchive(next, PASS)).toMatchObject(expected);
+    expect(await api.decodeArchive(next, PASS)).toEqual(expected);
+    expect(legacy.records).toEqual([reversed, record]);
+  });
+
+  it('refuses invalid dates before normalizing or sealing and on authenticated read', async () => {
+    const good = { createdAt: 1, keyVersion: 1, records: [record], history: {} };
+    for (const invalid of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, '0', null]) {
+      for (const bad of [
+        { ...good, createdAt: invalid },
+        { ...good, records: [{ ...record, createdAt: invalid }] },
+        { ...good, records: [{ ...record, updatedAt: invalid }] },
+      ]) {
+        await expect(api.encodeArchive(bad as typeof good, PASS, { N: 1 << 14 })).rejects.toMatchObject({ code: KEYS.invalid });
+        expect(await refusal(sealed({ version: 1, ...bad }))).toBe(KEYS.invalid);
+      }
+    }
+  });
+});
 
 describe('an authenticated archive is judged by its version before its field set', () => {
   it('opens a version 1 archive with exactly the five fields', async () => {
