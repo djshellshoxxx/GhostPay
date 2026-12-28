@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:54:21Z",
+  "updated_at": "2026-12-28T13:55:42Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1983,6 +1983,26 @@
       "acceptance": "Reject unknown top-level fields before a scan request. Preserve current nine privacy and four lane fields, legacy omissions, matchCover, storage review and editing, separate permissive sanitizers, disclosure and routing. Check one-sided jitter against current rules.",
       "integration": "Transferred to Session 1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152002396 at fea1ecc588847f6ea50f42ac4dd705f8c30f47b7, tree 0d05621f0d4d290ea11a170b0c7bd52e9fe528dd from 472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a. Hold through integration. No outstanding S3 edits or merge lease.",
       "heartbeat_at": "2026-12-28T13:35:15Z"
+    },
+    {
+      "id": "GP-1228-S2-SCAN",
+      "coordinator": "Session 2",
+      "worker": "S2 lead and scan page worker (session2/scan-page)",
+      "status": "active",
+      "claimed_at": "2026-12-28T13:55:42Z",
+      "base_sha": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
+      "branch": "transfer/s2-scan-identity-1228",
+      "scope": "Explicit S1 handoff #380 issuecomment-8152517995, integration copy only for #1252. S3 confirmed no overlap. No changes to #1127, #1134, #1229 or earlier donors.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (late-payment verifier only)",
+        "apps/web/src/views/Scan.caughtUp.test.tsx (seller decision and identity regression)",
+        "apps/web/src/lib/scanClient.ts (normal page identity only, no rollback ownership)",
+        "apps/web/src/lib/scanClient.paymentIdentity.test.ts (new focused cases)",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-SCAN entry only)"
+      ],
+      "acceptance": "Refuse changed provider identities during page and seller review. Keep guards, cancellation, escrow-free local operation, checked evidence, consented routes, clean retry, no advance after failure.",
+      "integration": "Additive transfer for S1 on #1252 only. No PR.",
+      "heartbeat_at": "2026-12-28T13:55:42Z"
     }
   ],
   "observed_external": [
