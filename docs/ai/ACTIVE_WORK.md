@@ -1,3 +1,9 @@
+## Session 3 · P14 scan contacts · 2026-12-28
+
+[Session 1 follow-up](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150795210) from `bb59272a1be7108f933e80b018c86f83e12d554c`, ledger GP-1228-S3-SCAN at `b6fcbcf8df153685d2f5e5bdc5beab6fcabb166c`. Adapt `465fd55430c5b1c10df055ff18ab2a8424221fa4` and `e25976ac1a3c365387304e560081a4f8e355efff`.
+
+Session 3 lead on `transfer/s3-privacy-settings-1228` owns this entry, `apps/web/src/views/Scan.tsx` contacts display only, `lib/scanContacts{,.test}.ts` and focused `Scan.privacy`, `Scan.indexerCompletion` and `ScanPrivacy.i18n` cases. Runtime worker on `session3/contact-browser-1228` owns only `apps/web/e2e/rpc-provider-disclosure.spec.ts`. Show selected origins and translated roles before Start. Blocked and no-contact routes must list no destinations. No extra requests, links, routing or consent changes.
+
 ## Session 3 · scan settings and clipboard follow-up · 2026-12-28
 
 [Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150387268) from #1252 `bd453a805021747fa913ef4baa325692dea91091`. Main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Shared ledger `d6d891ccfe15f7886c54b25347cfde0e750508d2`. One additive transfer to Session 1, no original PR edits.
