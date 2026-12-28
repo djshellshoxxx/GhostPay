@@ -1348,6 +1348,7 @@
     "walletAttempts.unsaved": "A returned hash has not finished saving. It remains available only in this open tab until storage succeeds. Keep a copy before closing. It still blocks another attempt in this tab.",
     "walletAttempts.blocked": "New transactions are blocked because this browser cannot read the full wallet attempt journal. An earlier transaction may have gone through even if it is missing here. Check your wallet activity and a block explorer before paying again. Keep this tab open and do not clear site data.",
     "walletAttempts.diagnose": "Check journal copies without changing them",
+    "walletAttempts.dismissedInvalid": "The dismissed payments list is unreadable.",
     "walletAttempts.diagnostic": "Browser copy is {mirror}. Database copy is {snapshot}. Older tab copy is {legacy}. Can the copies be combined? {complete}. No data changed.",
     "walletAttempts.copy.absent": "absent",
     "walletAttempts.copy.readable": "readable",
