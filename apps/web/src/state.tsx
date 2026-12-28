@@ -4,7 +4,7 @@ import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
 import { browserSweepStorage, legacySweepStorage } from './lib/sweepAttemptJournal';
 import { browserAttemptLocks } from './lib/duplicateAttemptJournal';
-import { createSweepAttemptStore, type SweepResolveOutcome } from './lib/sweepAttemptStore';
+import { createSweepAttemptStore, type SweepAttemptView, type SweepResolveOutcome } from './lib/sweepAttemptStore';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -119,11 +119,16 @@ export function recordSweepAttempt(attempt: SweepLock): Promise<void> {
   return sweepStore.record(attempt);
 }
 
+/** Keep the included attempt visible during this status check without holding the journal lock. */
+export function holdSweepStatusCheck(target: SweepAttemptView): () => void {
+  return sweepStore.holdStatusCheck(target);
+}
+
 /**
- * Compare-and-swap for status-check results: records `next` only while the stored lock for the same (chain, owner) is
- * still the one the check started from. A check that resolves after a newer lock was taken must not overwrite it.
- * `'changed'`: the lock changed meanwhile, nothing recorded. `'unavailable'`: the journal could not be reached or is
- * invalid; the durable lock is unchanged (still unresolved). Never rejects.
+ * A status check cannot overwrite a newer lock for the same (chain, owner). If capacity eviction removed an
+ * inclusion, only a live check of that exact in-memory attempt and hash set can restore its rollback or recheck.
+ * A changed lock returns 'changed'. If the journal is unavailable, invalid or full of pending entries, the check
+ * returns 'unavailable' and a known rollback still blocks signing in this tab. Never rejects.
  */
 export function resolveSweepAttempt(from: SweepLock, next: SweepLock, stillCurrent?: () => boolean): Promise<SweepResolveOutcome> {
   return sweepStore.resolve(from, next, stillCurrent);
@@ -138,7 +143,7 @@ export function abandonSweepAttempt(lock: SweepLock, previous?: SweepLock): Prom
   return sweepStore.abandon(lock, previous);
 }
 
-export function getSweepAttempt(chainId: number, owner: string): SweepLock | undefined {
+export function getSweepAttempt(chainId: number, owner: string): SweepAttemptView | undefined {
   return sweepStore.get(chainId, owner);
 }
 
@@ -150,7 +155,7 @@ export function isSweepJournalBroken(): boolean {
 const subscribeSweepAttempts = (listener: () => void): (() => void) => sweepStore.subscribe(listener);
 
 /** The latest sweep attempt from this stealth address, if any. */
-export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepLock | undefined {
+export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepAttemptView | undefined {
   return useSyncExternalStore(
     subscribeSweepAttempts,
     () => (chainId === undefined || owner === undefined ? undefined : getSweepAttempt(chainId, owner)),

@@ -11,7 +11,7 @@ import { keysView, nav, scanMatches, sweepJournal, sweepView } from '../devnet/u
 import { VAULT_PASS, openDetails, saveVault, useVault } from '../stealthExportFixtures';
 import { readSweepSnapshot } from '../sweep-network';
 import { reviewSweep } from '../sweep-review';
-import { ACCOUNTS, FINALITY, NET, PRICE, expect, openDefect, savedDownload, test, type Chain, type FaultRule, type Matrix, type Profile } from './fixtures';
+import { ACCOUNTS, FINALITY, NET, PRICE, expect, savedDownload, test, type Chain, type FaultRule, type Matrix, type Profile } from './fixtures';
 
 /*
  * S: the seller's own sweep (a transfer signed in the browser by the one-time key) interrupted at each boundary. Each
@@ -431,7 +431,7 @@ test('[S4] when the RPC runs the sweep but its reply is lost, an error or never 
 
     await checkStatus(sweep).click();
     await expectOutcome(sweep, 'Included on chain', sent.hash);
-    openDefect('HD-7', 'the alert about an unknown outcome stays next to "Included on chain"', await sweep.getByRole('alert').filter({ hasText: LOST_REPLY }).count() > 0);
+    await expect(sweep.getByRole('alert').filter({ hasText: LOST_REPLY })).toHaveCount(0);
     await expect.poll(async () => (await sweepJournal(page)).at(-1)).toEqual({ ...lock, status: 'included' });
     await expectSwept(chain, owner, sent);
     expected += sent.value;
@@ -511,8 +511,7 @@ test('[S5a] a pending sweep that drops out of the network is replaced at the sam
   expect(sent.nonce).toBe(0);
   await expectOutcome(sweep, 'Submitted', sent.hash);
   expect((await chain.tx(sent.hash))?.blockNumber).toBeNull();
-  openDefect('HD-8', 'after a replacement is accepted the card still says that the RPC reports no recorded transaction',
-    (await attemptCard(sweep).innerText()).includes(FORGOTTEN_NOTE));
+  await expect(attemptCard(sweep)).not.toContainText(FORGOTTEN_NOTE);
   await chain.mine(1);
   await chain.automine(true);
   await checkStatus(sweep).click();
@@ -690,8 +689,7 @@ test('[S6b] a sweep reorged out after it was seen on chain is still on record af
   const page = await reopen(seller.profile, 1);
   sweep = await selectSweep(page, owner);
   await expect(attemptCard(sweep)).toContainText(orphan.hash);
-  openDefect('HD-3', 'a sweep that was reorged out is still shown as "Included on chain", without a status check',
-    (await attemptCard(sweep).innerText()).includes('Included on chain') && await checkStatus(sweep).count() === 0);
+  await expect(checkStatus(sweep)).toBeEnabled();
   await expect(attemptCard(sweep)).toContainText('Check it on your RPC or a block explorer you trust before relying on it.');
   await expect.poll(() => readSweepSnapshot(page)).toMatchObject([{ owner, nonce: 0, expectedHash: orphan.hash }]);
 
@@ -702,8 +700,7 @@ test('[S6b] a sweep reorged out after it was seen on chain is still on record af
   await waitMined(chain, sent.hash);
   await checkStatus(sweep).click();
   await expectOutcome(sweep, 'Included on chain', sent.hash);
-  openDefect('HD-4', 'the new sweep replaces the saved record of the reorged one at the same nonce and drops its hash',
-    !JSON.stringify(await readSweepSnapshot(page)).includes(orphan.hash));
+  await expectLocks(page, [{ chainId: 84532, owner, nonce: orphan.nonce, expectedHash: sent.hash, otherHashes: [orphan.hash], status: 'included' }]);
   await expect(chain.call(SEND, [orphan.raw])).rejects.toThrow(/nonce too low/i);
   await expectSwept(chain, owner, sent);
   expect(await chain.balance(ACCOUNTS.destination)).toBe(first);

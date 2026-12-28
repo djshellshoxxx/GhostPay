@@ -8190,3 +8190,11 @@ Own only this entry and the sweep quote scenario in `apps/web/src/components/Nee
 ## Session 1 • browser follow-up (28 Dec 2026)
 
 Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
+
+## Session 1 independent sweep recovery · 28 December 2026
+
+Codex S1 sweep worker on `integration/s1-independent-sweep-1228` at `0e24dc6a68e01460b23867bb2b72b08e1b8b1082`, under [#380 handoff 8153912074](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153912074). Carry only reviewed sweep changes from `4ec3e7a0a52b621ecea47882c82e940ad56a5a85` into this local integration copy.
+
+Own this entry, `apps/web/src/lib/{sweep,sweepAttemptJournal,sweepAttemptStore,sweepJournalSalvage}.ts`, `formatIsoMillis` in `lib/format.ts`, their focused tests, sweep exports in `src/state.tsx`, the independent cases in `src/state.sweep.multitab.test.ts`, `src/views/Sweep.tsx` and relevant tests, only the sweep announcements, review and gas disclosure keys in `src/i18n/securityKeys.ts` and `apps/web/locales/{en,es,ja,ar}.json`, `apps/web/e2e/sweep.spec.ts` and sweep assertions in `apps/web/e2e/recovery-matrix/sweep.matrix.ts`.
+
+Acceptance requires same-nonce history, explicit included status checks, withdrawal of stale success, failed rollback and concurrent admission guards through eviction and cancellation, fresh-tab recovery, accessible review controls and the existing 30-second boundary at quote receipt. Keep #1108 and #1235, confirmation, routing, private-path rules, vault hint, buyer and owner-held work untouched. Check selected synthetic cases on Node 22 with one worker, affected lint and diffs. Coordinator owns NeedsRpcNotice, combined types and build. Local commits only.
