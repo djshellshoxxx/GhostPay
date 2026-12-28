@@ -8920,3 +8920,9 @@ Worker S1 coordinator on `integration/session1-core-1228` from `aa56543cb2073b87
 ## Session 1 • browser follow-up (28 Dec 2026)
 
 Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
+
+## Archive restore test fixture reuse · 2026-12-28
+
+Worker GP-1228-S1 (Session 1, #380 comment 8154199515) on `integration/s1-archive-performance-1228` from `9a6933305f98d5b32e4a328b7d92e6315e0a3748`, isolated in `/tmp/gp/recover`. Scope covers this append and fixture setup only in `apps/web/src/components/TagArchive.atomicity.test.tsx`.
+
+Acceptance requires real source generation and archive operations with unchanged work factors, assertions, timeouts, cleanup and failure paths. Each case must use a fresh session, destination vaults, stores and UI. Measure identical representative cases before and after on Node 22 with one worker and coverage disabled. Verify the final file and scoped lint. No production, workflow or release changes.
