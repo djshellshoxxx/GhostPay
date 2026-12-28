@@ -178,6 +178,26 @@ describe('lane options (spec 05 D4)', () => {
     expect(saveScanLanes({ getItem: () => null, setItem: () => { throw new Error('quota'); } }, DEFAULT_SCAN_LANES)).toBe(false);
   });
 
+  it.each(['privacySetTransferss', 'matchCoverr', 'requireProxy', 'unreadable', 'valueOf'])(
+    'locks an unknown saved lane field %s while keeping cover available for review', (field) => {
+      const known = { ...DEFAULT_SCAN_LANES, matchCover: true };
+      const raw = { ...known, [field]: false };
+      let text = JSON.stringify(raw);
+      const storage = { getItem: () => text, setItem: (_key: string, value: string) => { text = value; } };
+      expect(sanitizeScanLanes(raw)).toEqual(known);
+      const locked = loadScanLanes(storage);
+      expect(locked).toEqual({ ...known, unreadable: true });
+      expect(text).toBe(JSON.stringify(raw));
+      expect(saveScanLanes(storage, locked)).toBe(true);
+      expect(loadScanLanes(storage)).toEqual(known);
+    },
+  );
+
+  it('keeps the strict JSON refusal for a record the parser cannot safely read for review', () => {
+    const storage = { getItem: () => '{"constructor":false,"matchCover":true}', setItem: () => undefined };
+    expect(loadScanLanes(storage)).toEqual({ ...DEFAULT_SCAN_LANES, unreadable: true });
+  });
+
   it('marks saved lane settings it cannot read exactly, so a cover opt-in is never silently turned off', () => {
     const m = new Map<string, string>();
     const storage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
