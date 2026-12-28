@@ -171,7 +171,7 @@ const NODE_REFUSAL =
  * Answers that mean the node already holds the same transaction. Never a refusal, although viem maps some of them to
  * `NonceTooLowError`.
  */
-const NODE_HOLDS_TX = /already known|already imported|known transaction|already exists|already in (?:the )?(?:mem)?pool/;
+const NODE_HOLDS_TX = /already known|already imported|known transaction|already exists|already in (?:the )?(?:mem)?pool|replacement transaction underpriced/;
 
 /**
  * True only for a JSON-RPC error answer (not a transport, HTTP or timeout failure) whose message is a refusal of the

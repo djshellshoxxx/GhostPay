@@ -1,4 +1,4 @@
-import { closeSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync, constants as fsc } from 'node:fs';
+import { closeSync, fstatSync, fsyncSync, linkSync, openSync, readSync, renameSync, unlinkSync, writeSync, constants as fsc } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Hex } from 'viem';
@@ -88,19 +88,38 @@ export class FileStateBackend implements StateBackend {
   public constructor(private readonly path: string) {}
 
   public read(): string | null {
-    let st;
+    let fd: number;
     try {
-      st = statSync(this.path);
+      fd = openSync(this.path, fsc.O_RDONLY | (fsc.O_NOFOLLOW ?? 0) | (fsc.O_NONBLOCK ?? 0));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw new StateError('state file cannot be read');
     }
-    if (!st.isFile()) throw new StateError('state file is not a regular file');
-    if (st.size > MAX_STATE_BYTES) throw new StateError('state file is too large');
     try {
-      return readFileSync(this.path, 'utf8');
-    } catch {
+      const st = fstatSync(fd);
+      if (!st.isFile()) throw new StateError('state file is not a regular file');
+      if (st.size > MAX_STATE_BYTES) throw new StateError('state file is too large');
+      const chunks: Buffer[] = [];
+      let total = 0;
+      const buf = Buffer.allocUnsafe(Math.min(64 * 1024, MAX_STATE_BYTES + 1));
+      for (;;) {
+        const remaining = MAX_STATE_BYTES + 1 - total;
+        const n = readSync(fd, buf, 0, Math.min(buf.length, remaining), null);
+        if (n === 0) break;
+        total += n;
+        if (total > MAX_STATE_BYTES) throw new StateError('state file is too large');
+        chunks.push(Buffer.from(buf.subarray(0, n)));
+      }
+      return Buffer.concat(chunks, total).toString('utf8');
+    } catch (e) {
+      if (e instanceof StateError) throw e;
       throw new StateError('state file cannot be read');
+    } finally {
+      try {
+        closeSync(fd);
+      } catch {
+        // closing read-only descriptor
+      }
     }
   }
 
@@ -109,7 +128,13 @@ export class FileStateBackend implements StateBackend {
     let fd: number | undefined;
     try {
       fd = openSync(tmp, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL, 0o600);
-      writeSync(fd, text);
+      const buf = Buffer.from(text, 'utf8');
+      let offset = 0;
+      while (offset < buf.length) {
+        const written = writeSync(fd, buf, offset, buf.length - offset);
+        if (written <= 0) throw new StateError('state file write made no progress');
+        offset += written;
+      }
       fsyncSync(fd);
       closeSync(fd);
       fd = undefined;
@@ -195,6 +220,7 @@ export function decodeState(text: string): Map<number, ChainState> {
   for (const [key, value] of Object.entries(chainsRaw)) {
     if (!/^[1-9][0-9]{0,15}$/.test(key)) fail('chain id');
     const chainId = Number(key);
+    if (!Number.isSafeInteger(chainId)) fail('chain id');
     const c = obj(value, `chains.${key}`);
     keysExactly(c, ['budget', 'sends'], [], `chains.${key}`);
     const b = obj(c['budget'], `chains.${key}.budget`);
@@ -460,6 +486,7 @@ export function acquireStateLock(stateFile: string, o: LockOptions): StateLock {
     new FileStateBackend(tmp).write(body());
     try {
       linkSync(tmp, path);
+      syncDir(dirname(path));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EEXIST') busy();
       throw new StateError('state lock cannot be created (the state directory must support hard links)');
@@ -497,6 +524,7 @@ export function acquireStateLock(stateFile: string, o: LockOptions): StateLock {
       // A read or write failure propagates as a plain StateError (transient); only another token means lost.
       if (!mine()) throw new StateLockLost('state lock was taken over by another process');
       backend.write(body());
+      if (!mine()) throw new StateLockLost('state lock was taken over by another process');
     },
     release: () => {
       if (!safeMine()) return;
