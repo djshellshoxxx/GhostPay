@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:31:23Z",
+  "updated_at": "2026-12-28T10:32:06Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1788,6 +1788,22 @@
         "apps/web/src/lib/browserOnline.test.tsx"
       ],
       "acceptance": "Render safely on denied onLine access. Recheck on tab return without sending probes.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S3-CHECKS",
+      "coordinator": "Session 3",
+      "worker": "Session 3 session3/tor-1228",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:32:06Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "session3/tor-1228",
+      "scope": "Restricted browser readiness and late temporary probe cleanup. Earlier digest work merged via #767.",
+      "paths": [
+        "apps/web/src/lib/browserChecks.ts",
+        "apps/web/src/lib/browserChecks.test.ts"
+      ],
+      "acceptance": "Report denied secure-context getter unavailable, retain independent checks and clean up late probes without changing refusal semantics.",
       "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
     }
   ],
