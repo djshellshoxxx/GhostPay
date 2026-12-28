@@ -44,7 +44,7 @@ interface Chain {
 }
 function chain(chainId = CHAIN): Chain {
   const c: Chain = {
-    txs: new Map(), receipts: new Map(), canonical: new Map(), head: 100n, latestNonce: 7n,
+    reportedChain: '0x14a34', txs: new Map(), receipts: new Map(), canonical: new Map(), head: 100n, latestNonce: 7n,
     rpc: mockRpc(chainId, (method, params) => {
       if (c.fail === method) throw new Error('rpc down');
       switch (method) {
@@ -237,6 +237,14 @@ describe('resolveAttempt', () => {
     const c = chain(1);
     c.txs.set(H, tx(H));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('does not query the account or report a consumed nonce on a stale network', async () => {
+    const c = chain();
+    c.reportedChain = '0x1';
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.some(({ method }) => method === 'eth_getTransactionCount')).toBe(false);
   });
 
   it('says the nonce was consumed when the transaction is gone and the account moved past it', async () => {

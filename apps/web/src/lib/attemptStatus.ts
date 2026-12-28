@@ -40,15 +40,19 @@ interface Observed extends SeenTx {
   readonly nonceNumber: number;
   readonly inclusion?: { readonly blockNumber: bigint; readonly blockHash: Hex };
 }
+// Cached clients can outlive a network change. Require live chain evidence when
+// there is no transaction chain ID to compare with the attempt.
+async function requireLiveChain(rpc: RpcClient): Promise<void> {
+  if (parseQuantity(await rpc.request('eth_chainId', [])) !== BigInt(rpc.chainId)) return unusable();
+}
+
 async function fetchTx(rpc: RpcClient, hash: string): Promise<Observed | undefined> {
   const raw = await rpc.request('eth_getTransactionByHash', [hash]);
   let seen: SeenTx | undefined;
   try { seen = parseSeenTx(raw); } catch { return unusable(); }
   if (seen === undefined) return undefined;
   if (seen.hash !== hash) return { ...seen, nonceNumber: -1 };
-  // A cached client identifies the configured network. Legacy transaction replies can
-  // omit the chain ID, so check the live endpoint before trusting even their nonce.
-  if (seen.chainId === undefined && parseQuantity(await rpc.request('eth_chainId', [])) !== BigInt(rpc.chainId)) return unusable();
+  if (seen.chainId === undefined) await requireLiveChain(rpc);
   const nonce = seen.nonce;
   if (!/^0x(?:[0-9a-f]{2})*$/.test(seen.input) || nonce === undefined || nonce > BigInt(Number.MAX_SAFE_INTEGER)) return unusable();
   const fields = raw as Record<string, unknown>;
@@ -190,6 +194,7 @@ async function resolveSubmitted(rpc: RpcClient, attempt: WalletAttempt, hash: st
   // still visible and the node cannot answer eth_getTransactionCount.
   const replaced = await resolveReplacements(rpc, attempt, nonce);
   if (replaced !== undefined && (tx === undefined || replaced.state !== 'replaced' || replaced.outcome.state !== 'pending')) return replaced;
+  if (tx === undefined) await requireLiveChain(rpc);
   const latest = await accountNonce(rpc, attempt.account);
   // A stale backend can still report the original mined in a noncanonical block. A higher nonce alone
   // cannot tell whether the original was re-included or replaced. Do not declare another transaction.
