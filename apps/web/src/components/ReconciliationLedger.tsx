@@ -810,58 +810,60 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       <div className="panel">
         <h4>{t('ledger.legacy.title')}</h4>
         <p className="hint">{t('ledger.ui.legacyDataIsUntrustedAndMayHaveBeenEditedIt')}</p>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            try {
-              setLegacy(readReconciliationRecords());
-              setError(undefined);
-            } catch (cause) {
-              setError(publicLedgerError(cause));
-            }
-          }}
-        >{t('ledger.ui.readUntrustedLegacyRecords')}</button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            if (
-              !window.confirm(
-                t('ledger.ui.exportUntrustedLegacyRecordsAsPlaintextThisRevealsTheStored'),
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              try {
+                setLegacy(readReconciliationRecords());
+                setError(undefined);
+              } catch (cause) {
+                setError(publicLedgerError(cause));
+              }
+            }}
+          >{t('ledger.ui.readUntrustedLegacyRecords')}</button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (
+                !window.confirm(
+                  t('ledger.ui.exportUntrustedLegacyRecordsAsPlaintextThisRevealsTheStored'),
+                )
               )
-            )
-              return;
-            try {
-              downloadText(
-                'ghostpay-untrusted-legacy-ledger.txt',
-                exportUntrustedLegacyReconciliation(),
-                'text/plain',
-              );
-            } catch (cause) {
-              setError(publicLedgerError(cause));
-            }
-          }}
-        >{t('ledger.ui.exportUntrustedLegacyPlaintext')}</button>
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            if (
-              !window.confirm(
-                t('ledger.ui.deleteAllLegacyPlaintextReconciliationDataIncludingUnreadableRecords'),
+                return;
+              try {
+                downloadText(
+                  'ghostpay-untrusted-legacy-ledger.txt',
+                  exportUntrustedLegacyReconciliation(),
+                  'text/plain',
+                );
+              } catch (cause) {
+                setError(publicLedgerError(cause));
+              }
+            }}
+          >{t('ledger.ui.exportUntrustedLegacyPlaintext')}</button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              if (
+                !window.confirm(
+                  t('ledger.ui.deleteAllLegacyPlaintextReconciliationDataIncludingUnreadableRecords'),
+                )
               )
-            )
-              return;
-            try {
-              clearReconciliationRecords();
-              setLegacy(undefined);
-              setError(undefined);
-            } catch {
-              setError(new UserFacingError({ key: 'ledger.ui.legacyPlaintextDataCouldNotBeDeleted' }));
-            }
-          }}
-        >{t('ledger.ui.deleteLegacyPlaintextRecords')}</button>
+                return;
+              try {
+                clearReconciliationRecords();
+                setLegacy(undefined);
+                setError(undefined);
+              } catch {
+                setError(new UserFacingError({ key: 'ledger.ui.legacyPlaintextDataCouldNotBeDeleted' }));
+              }
+            }}
+          >{t('ledger.ui.deleteLegacyPlaintextRecords')}</button>
+        </div>
         {legacy !== undefined && (
           <ul>
             {legacy.map((record) => (
