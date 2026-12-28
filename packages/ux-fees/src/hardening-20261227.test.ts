@@ -118,6 +118,7 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
       },
     );
     expect(rateReads).toBe(1);
+    expect(result.status).toBe('ok');
     expect(result.mode).toBe('fiat');
     expect(result.ranked.map((chain) => chain.networkFiatMicro)).toEqual([42_000n, 42_000n]);
   });
