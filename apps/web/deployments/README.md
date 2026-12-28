@@ -30,8 +30,8 @@ in the root README.
 ## Procedure
 
 1. Deploy and verify sources. `scripts/testnet/deploy.sh` writes an unsigned manifest to `deployments/<chainId>.json`.
-2. Sign that exact manifest offline with the approved release key and add the compact signature. The `announcer` MUST be
-   the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`.
+2. Follow the [offline testnet signing procedure](../../../docs/DEPLOYMENT_MANIFEST.md#offline-testnet-signing) with the approved release key.
+   The `announcer` MUST be the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`.
 3. Explicitly copy the signed file to `apps/web/deployments/<chainId>.json`. The deployment script does not stage it,
    and the removed `--copy-web` option refuses with this guidance rather than placing an unsigned file in the app.
 4. Run `GHOSTPAY_RELEASE_PUBKEYS=<pinned-key> npm run validate:deployments -w @ghostpay/web`, then commit both reviewed

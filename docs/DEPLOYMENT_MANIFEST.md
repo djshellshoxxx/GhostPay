@@ -82,30 +82,31 @@ Step by step in the [deployment runbook](operators/deployment-runbook.md). Summa
 
 1. Deploy with `forge script script/Deploy.s.sol --broadcast` (hardware wallet or keystore, never a raw key on a shared machine).
 2. Read back `FEE_RECIPIENT`, `FEE_BPS`, `ANNOUNCER` and the runtime code hash (`cast codehash`) from the chain; verify sources on the explorer.
-3. Write `deployments/<chainId>.json` by hand from the script output (no script writes the manifest yet, audit C-29).
-4. Sign the validated manifest offline. The following Node function recipe expects the private key in a mode-0600 hex file and prints only the signed manifest. Do not pass the key in arguments or copy it to a connected build machine:
+3. `scripts/testnet/make-manifest.mjs` writes the unsigned `deployments/<chainId>.json`. Review every address, amount, deployment transaction and runtime hash against independent evidence.
+4. Use the [offline signing procedure](#offline-testnet-signing) on a private copy of the reviewed manifest. Keep the approved public key pinned separately. The legacy `manifestSigningBytes` scheme produces a different signature.
+5. Validate with `GHOSTPAY_RELEASE_PUBKEYS=<compressed-hex-key> npm run validate:deployments -w @ghostpay/web`. Review the signed copies, the build inputs and the signer identity with someone other than the deployer.
 
-   ```js
-   import { readFileSync, writeFileSync, statSync } from 'node:fs';
-   import { loadDeployment, manifestDigest } from '@ghostpay/chain-adapters';
-   import { secp256k1 } from '@noble/curves/secp256k1.js';
+### Offline testnet signing
 
-   const [inputPath, keyPath, outputPath] = process.argv.slice(2);
-   if (!inputPath || !keyPath || !outputPath) throw new Error('usage: node sign.mjs manifest.json key.hex signed.json');
-   if ((statSync(keyPath).mode & 0o077) !== 0) throw new Error('private key file must have mode 0600');
-   const raw = readFileSync(inputPath, 'utf8');
-   const wire = JSON.parse(raw);
-   const manifest = loadDeployment(raw, wire.chainId);
-   const keyHex = readFileSync(keyPath, 'utf8').trim().replace(/^0x/, '');
-   if (!/^[0-9a-fA-F]{64}$/.test(keyHex)) throw new Error('private key file must contain 32-byte hex');
-   const privateKey = Uint8Array.from(keyHex.match(/../g), (byte) => Number.parseInt(byte, 16));
-   const digest = Uint8Array.from(manifestDigest(manifest).slice(2).match(/../g), (byte) => Number.parseInt(byte, 16));
-   const signature = `0x${Array.from(secp256k1.sign(digest, privateKey, { prehash: false, lowS: true }), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
-   writeFileSync(outputPath, `${JSON.stringify({ ...wire, signature }, null, 2)}\n`, { mode: 0o600 });
-   ```
+This helper is for a human operator on a trusted offline machine. It requires an enabled testnet in the client chain table, the canonical announcer and a valid unsigned manifest whose filename matches its chain ID. It never deploys, selects a trusted key or adds a manifest to the web build. The release decision remains separate.
 
-   Keep the signer offline, verify its public key against the separately approved release key, and transfer only the signed manifest.
-5. Validate with `GHOSTPAY_RELEASE_PUBKEYS=<compressed-hex-key> npm run validate:deployments -w @ghostpay/web`; configure the same comma-separated compressed secp256k1 public-key allowlist for relayer and ops monitor. Vite build and postbuild repeat validation and fail closed. Review in a pull request by someone other than the deployer; compare every address with the explorer.
+Build `@ghostpay/chain-adapters` from the reviewed checkout with the pinned dependencies. Keep the unsigned original and work on a separate copy in a private directory. For example, with a reviewed Base Sepolia manifest and an approved offline signer, run these commands from the repository root.
+
+```sh
+npm run build -w packages/chain-adapters
+node scripts/testnet/sign-manifest.mjs /private/review/84532.json --digest
+```
+
+Compare the displayed digest against an independent calculation. Have the signer sign those 32 bytes directly, without a wallet message prefix or additional hashing. Supply the public signature and approved public key. The helper accepts compact low-s signatures with an optional recovery byte and compressed or uncompressed public keys.
+
+```sh
+node scripts/testnet/sign-manifest.mjs /private/review/84532.json \
+  --signature "$PUBLIC_SIGNATURE" --public-key "$APPROVED_PUBLIC_KEY"
+```
+
+Where the operator has approved local file signing, supply only `--key-file /private/keys/release.hex` on a POSIX system. The file must contain a 32-byte hexadecimal key with owner-only access (mode 0600). The helper also accepts a single key through `GHOSTPAY_MANIFEST_SIGNING_KEY` from an isolated process. Prefer an external signer. Keep secrets out of command arguments, history, repositories, logs and connected build machines. Clear that environment variable before using another mode. Published test keys are refused.
+
+The helper verifies the exact output using the application's structured verifier before replacing the working copy. It prints the digest and compressed public key. Verify that key against the approved out-of-band fingerprint before transferring the signed manifest. Only the reviewed signed file belongs in both deployment directories. A valid signature alone cannot establish chain state or authorize release.
 
 ## 5. Migrating to a new router
 
@@ -118,6 +119,6 @@ Routers are immutable; a defect, a blacklisted recipient or a recipient that can
 ## 6. Open items
 
 - Generate and publish the release key fingerprint out of band; keep its private key offline.
-- Add a reviewed, maintained manifest signer tool/ceremony; the documentation recipe is not a managed signing tool.
+- Obtain independent operator approval of the offline signing procedure and the release key ceremony.
 - Immutable-aware bytecode comparison tool.
-- A manifest-writing script and a CI job that validates `deployments/*.json` on every pull request.
+- A CI job that validates the root `deployments/*.json` files on every pull request.

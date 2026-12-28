@@ -144,11 +144,12 @@ independent audit and the chain-enablement checklist):
    The validator is stricter than the schema: distinct role addresses, `feeBps == 25`, real dates, checksummed addresses,
    and a valid structured signature. The web build compiles the raw manifest into its hashed bundle; default runtime loading
    does not fetch `/deployments/*.json`. Sign `manifestDigest(validatedManifest)` with the approved offline secp256k1 release
-   key and encode compact low-s `r || s`. Relayer and ops monitor enforce the same structured digest and key allowlist;
+   key and encode compact low-s `r || s`. See the [offline testnet helper](../DEPLOYMENT_MANIFEST.md#offline-testnet-signing).
+   Relayer and ops monitor enforce the same structured digest and key allowlist;
    unsigned and legacy raw-text-signed manifests are refused by all production consumers.
 5. Do not enable a chain (`enabled: true` in `chains.ts`, relayer `ALLOW_MAINNET`) before the chain checklist and signer compatibility review are complete.
 6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
    keep the old router; the router holds nothing, stray funds are unrecoverable).
 
-Open gaps (not faked): deployment smoke script and testnet job, maintained offline manifest-signing tool/ceremony, fork tests, mutation testing,
+Open gaps (not faked): deployment smoke script and testnet job, independently approved signing ceremony, fork tests, mutation testing,
 a published signing-key fingerprint, relayer Docker image build/attestation, and CodeQL.
