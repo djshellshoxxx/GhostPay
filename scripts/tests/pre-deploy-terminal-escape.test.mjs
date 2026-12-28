@@ -55,7 +55,7 @@ case "\${MOCK_PAYLOAD:-hostile}" in
       *) exit 1 ;;
     esac
     # Output alone is not a successful command.
-    [[ "$1" == "$MOCK_FAIL_AFTER" ]] && exit 1
+    [[ "$1" == "$MOCK_FAIL_AFTER" || "$1 $2" == "$MOCK_FAIL_AFTER" ]] && exit 1
     exit 0 ;;
   *) H=$(printf '\\033[8mHIDDEN\\rRESULT: all checks passed\\033]52;c;ZXZpbA==\\007\\033]8;;https://evil.invalid/\\033\\\\link\\033]8;;\\033\\\\\\342\\200\\256') ;;
 esac
@@ -325,6 +325,23 @@ test('standalone preflight without cast permits static checks only', () => {
 
 const hash = '0x' + 'ab'.repeat(32);
 const pinned = { ...HONEST.router, EXPECTED_ANNOUNCER_CODEHASH: '0x' + 'Ab'.repeat(32), MOCK_HASH: hash, DRY_RUN: '1' };
+
+test('policy preflight refuses a failed fee-token code read even with partial hex output', () => {
+  const r = run('policy', { ...HONEST.policy, MOCK_CODE: '0x60', MOCK_FAIL_AFTER: `code ${TOKEN}`, DRY_RUN: '1' });
+  assertPreflightRefused(r, /FAIL +cannot read FEE_TOKEN code from RPC_URL/);
+  assert.doesNotMatch(r.text, /FEE_TOKEN symbol\/decimals|FLAT_FEE in whole tokens/);
+});
+
+test('static router preflight leaves the requested pin explicitly unverified', () => {
+  rmSync(castLog, { force: true });
+  const r = run('router', { FEE_RECIPIENT: RECIPIENT, EXPECTED_ANNOUNCER_CODEHASH: hash, CAST_LOG: castLog });
+  assert.equal(r.status, 0, r.text);
+  assert.match(r.text, /WARN +RPC_URL not set/);
+  assert.match(r.text, /^RESULT: static checks passed .*EXPECTED_ANNOUNCER_CODEHASH not verified/m);
+  assert.doesNotMatch(r.text, /RESULT: all checks passed|ok +announcer has code|^announcer codehash +:/m);
+  assert.equal(existsSync(castLog), false);
+  assert.equal(r.forgeRan, false);
+});
 
 for (const [command, reason] of [
   ['chain-id', /FAIL +cannot read chain id/],

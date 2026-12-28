@@ -8,7 +8,8 @@
 #   policy: FEE_RECIPIENT FEE_TOKEN FLAT_FEE MAX_FLAT_FEE
 #   both:   [ALLOWED_CHAIN_IDS=1,8453] [ALLOW_LOCAL=1] [RPC_URL] [SENDER=<broadcaster address>]
 #   DRY_RUN=1 additionally runs `forge script` WITHOUT --broadcast (needs RPC_URL).
-# Exit status 0 = all checks passed, 1 = at least one check failed.
+# Exit status 0 = all requested checks passed, 1 = at least one check failed.
+# Without RPC_URL only static checks run, even when EXPECTED_ANNOUNCER_CODEHASH is set.
 set -uo pipefail
 shopt -u xpg_echo # echo never interprets backslash escapes in values
 # lower() needs tr; without it the zero-address and codehash comparisons would silently fail open.
@@ -140,8 +141,8 @@ if [[ -n "${RPC_URL:-}" ]]; then
       fi
     else
       if [[ -n "${FEE_TOKEN:-}" ]] && is_addr "$FEE_TOKEN"; then
-        code=$(cast code "$FEE_TOKEN" --rpc-url "$RPC_URL" 2>/dev/null || true)
-        if ! [[ $code =~ $RE_CODE ]]; then bad "FEE_TOKEN has no code on this chain"
+        if ! code=$(cast code "$FEE_TOKEN" --rpc-url "$RPC_URL" 2>/dev/null); then bad "cannot read FEE_TOKEN code from RPC_URL"
+        elif ! [[ $code =~ $RE_CODE ]]; then bad "FEE_TOKEN has no code on this chain"
         else
           dec=$(cast call "$FEE_TOKEN" "decimals()(uint8)" --rpc-url "$RPC_URL" 2>/dev/null || true)
           sym=$(cast call "$FEE_TOKEN" "symbol()(string)" --rpc-url "$RPC_URL" 2>/dev/null || true)
@@ -170,4 +171,8 @@ fi
 
 echo
 if (( fail )); then echo "RESULT: FAILED (nothing was broadcast)"; exit 1; fi
-echo "RESULT: all checks passed (nothing was broadcast)"
+if [[ "$mode" == router && -z "${RPC_URL:-}" && -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" ]]; then
+  echo "RESULT: static checks passed (EXPECTED_ANNOUNCER_CODEHASH not verified, nothing was broadcast)"
+else
+  echo "RESULT: all checks passed (nothing was broadcast)"
+fi
