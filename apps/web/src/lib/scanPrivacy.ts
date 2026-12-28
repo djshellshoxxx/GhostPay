@@ -130,6 +130,9 @@ export function checkIndexerUrl(raw: string, transport: ScanTransportKind, opts?
   }
   if (transport === 'local-proxy' && !loop) throw new UserFacingError({ key: 'error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached' });
   const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+  if (bareHost === 'i2p' || bareHost.endsWith('.i2p')) {
+    throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+  }
   if (bareHost.endsWith('.onion')) {
     const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
     try {
@@ -209,6 +212,8 @@ const sameKeys = (raw: unknown, kept: Readonly<Record<string, string>>): boolean
 function intactScanPrivacy(raw: unknown, s: ScanPrivacySettings): boolean {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
   const o = raw as Record<string, unknown>;
+  // An unknown field may be a misspelled privacy requirement. Missing legacy fields still take their defaults.
+  if (Object.keys(o).some((key) => !Object.hasOwn(s, key))) return false;
   const has = (k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
   if (has('transport') && o['transport'] !== s.transport) return false;
   if (has('requireProxy') && o['requireProxy'] !== s.requireProxy) return false;
@@ -246,12 +251,13 @@ export function loadScanPrivacy(storage: StorageLike | undefined): ScanPrivacySe
   return intactScanPrivacy(raw, s) ? s : { ...s, requireProxy: true, unreadable: true };
 }
 
-/** Returns false when the browser refused to store the settings. */
+/** A browser can silently ignore a write. Only report success for the exact record we can read back. */
 export function saveScanPrivacy(storage: StorageLike | undefined, s: ScanPrivacySettings): boolean {
   try {
     if (storage === undefined) return false;
-    storage.setItem(SCAN_PRIVACY_KEY, JSON.stringify(sanitizeScanPrivacy(s)));
-    return true;
+    const text = JSON.stringify(sanitizeScanPrivacy(s));
+    storage.setItem(SCAN_PRIVACY_KEY, text);
+    return storage.getItem(SCAN_PRIVACY_KEY) === text;
   } catch {
     return false;
   }
@@ -371,6 +377,8 @@ export interface DisclosureMessageRow {
 
 interface DisclosureOptions {
   readonly hasSecondary: boolean;
+  /** A configured indexer may be unreachable after primary contact. Keep the general warning in previews by default. */
+  readonly hasIndexer?: boolean;
   readonly chains?: readonly ScanWindowChain[];
 }
 
@@ -388,7 +396,7 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: Disclo
     ? { key: 'scanPrivacy.disclosure.logsIndexer' }
     : { key: 'scanPrivacy.disclosure.logsRpc', values: { windows } };
   rows.push({ party: { key: 'scanPrivacy.disclosure.rpcParty' }, learns: { key: 'scanPrivacy.disclosure.rpc', values: { ip, logs } } });
-  if (s.source === 'indexer') {
+  if (s.source === 'indexer' && o.hasIndexer !== false) {
     rows.push({ party: { key: 'scanPrivacy.disclosure.indexerParty' }, learns: { key: 'scanPrivacy.disclosure.indexer', values: { ip, windows } } });
   }
   if (s.transport === 'local-proxy') rows.push({ party: { key: 'scanPrivacy.disclosure.proxyParty' }, learns: { key: 'scanPrivacy.disclosure.proxy' } });
@@ -424,7 +432,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: DisclosureOpti
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
   rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.` });
-  if (s.source === 'indexer') {
+  if (s.source === 'indexer' && o.hasIndexer !== false) {
     rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });

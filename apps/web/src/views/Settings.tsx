@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { findChain } from '@ghostpay/chain-adapters';
 import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
@@ -15,7 +16,7 @@ import { MetadataRetentionControls } from '../components/MetadataRetentionContro
 import { DowngradeConfirm } from '../components/DowngradeConfirm';
 import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
-import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
+import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, storedRpcBlocker, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
@@ -173,12 +174,16 @@ export function Settings(): ReactNode {
     validation.clear();
     setMessage(undefined);
     try {
-      const readUrls = (values: Record<string, string>, kind: string): Record<string, string> => {
+      const readUrls = (values: Record<string, string>, kind: RpcSlot): Record<string, string> => {
+        const saved = kind === 'primary' ? s.rpcUrls : s.rpcUrlsSecondary;
         const urls: Record<string, string> = {};
         for (const [chainId, url] of Object.entries(values)) {
           if (url.trim() === '') continue;
           field = `${kind}-${chainId}`;
-          urls[chainId] = checkRpcUrl(url);
+          // An inactive chain without a row cannot be repaired here. Preserve only its unchanged migration blocker.
+          const keep = saved[chainId] === url && !services.chains.some((c) => String(c.chainId) === chainId) &&
+            findChain(Number(chainId))?.enabled !== true && storedRpcBlocker(url, kind === 'secondary') === url;
+          urls[chainId] = keep ? url : checkRpcUrl(url);
         }
         return urls;
       };
@@ -636,6 +641,10 @@ function scanOptionsText(): string {
   return JSON.stringify([read(SCAN_PRIVACY_KEY), read(SCAN_LANES_KEY)]);
 }
 
+function directScanBlocked(s: ScanPrivacySettings): boolean {
+  return s.unreadable !== true && s.transport === 'direct' && s.requireProxy;
+}
+
 /** Spec 10 / 05 options. Own storage key and own save, so the main settings form and its exchange format are unchanged. */
 // i18n-use: settings.scanLanes.errFlood
 function ScanPrivacySection(): ReactNode {
@@ -650,6 +659,13 @@ function ScanPrivacySection(): ReactNode {
     filledFrom.current = scanOptionsText();
     return loadScanPrivacy(browserStorage());
   });
+  // The form previews edits. A refused or unsubmitted private-path choice cannot block an actual scan.
+  const [savedDirectBlock, setSavedDirectBlock] = useState(directScanBlocked(cfg));
+  const followStoredPrivacy = (): void => {
+    const stored = loadScanPrivacy(browserStorage());
+    setCfg(stored);
+    setSavedDirectBlock(directScanBlocked(stored));
+  };
   // Spec 05 lane and privacy-set options: own key, saved by the same button.
   const [lanes, setLanes] = useState<ScanLaneSettings>(() => loadScanLanes(browserStorage()));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
@@ -672,7 +688,7 @@ function ScanPrivacySection(): ReactNode {
     validation.clear();
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
-      setCfg(loadScanPrivacy(browserStorage()));
+      followStoredPrivacy();
       setLanes(loadScanLanes(browserStorage()));
       setMessage({ kind: 'warn', text: { key: 'settings.changedElsewhere' } });
       return;
@@ -713,7 +729,8 @@ function ScanPrivacySection(): ReactNode {
       }
       const savedPrivacy = saveScanPrivacy(browserStorage(), next);
       // A successful save replaces settings that could not be read: show what is saved now, without the lock.
-      setCfg(savedPrivacy ? loadScanPrivacy(browserStorage()) : next);
+      if (savedPrivacy) followStoredPrivacy();
+      else setCfg(next);
       const saved = savedPrivacy && saveScanLanes(browserStorage(), lanes);
       if (saved) setLanes(loadScanLanes(browserStorage()));
       filledFrom.current = scanOptionsText();
@@ -748,6 +765,25 @@ function ScanPrivacySection(): ReactNode {
     }
     setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
+
+  // Settings previews all visible chains, including session-only choices. A saved blocker stops
+  // its own chain before the indexer, unless the private path skips the secondary altogether.
+  const providers = services.chains.map(({ chainId }) => {
+    const id = String(chainId);
+    const secondary = app.settings.rpcUrlsSecondary[id];
+    return {
+      secondary,
+      blocked: secondary !== undefined && storedRpcBlocker(secondary, true) !== undefined,
+      indexer: cfg.indexerUrls[id]?.trim(),
+    };
+  });
+  const indexers = providers.filter((p) => p.indexer);
+  const disclosure = describeScanDisclosureMessages(cfg, {
+    chains: services.chains,
+    hasSecondary: providers.some((p) => p.secondary && !p.blocked),
+    // Keep the warning while the user is choosing the first indexer.
+    hasIndexer: indexers.length === 0 || (cfg.requireProxy && cfg.transport === 'local-proxy') || indexers.some((p) => !p.blocked),
+  });
 
   return (
     <form onSubmit={onSave} onChange={validation.clear} className="stack" noValidate>
@@ -814,8 +850,10 @@ function ScanPrivacySection(): ReactNode {
         </div>
         <p className="hint">{t('settings.scanLanes.matchCoverHint')}</p>
         <h3>{t('settings.scanPrivacy.learnsHeading')}</h3>
+        {savedDirectBlock && directScanBlocked(cfg) &&
+          <Notice kind="warn">{t('scanPrivacy.blocked.requirePrivatePath')}</Notice>}
         <ul>
-          {describeScanDisclosureMessages(cfg, { chains: services.chains, hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
+          {disclosure.map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {lanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}

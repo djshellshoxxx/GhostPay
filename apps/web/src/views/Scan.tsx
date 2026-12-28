@@ -15,6 +15,7 @@ import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { scanContacts } from '../lib/scanContacts';
 import { scanOutcome } from '../lib/scanOutcome';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
@@ -941,6 +942,17 @@ export function Scan(): ReactNode {
   // Session-only: the last block this page scanned, from live progress; nothing durable exists.
   const sessionBlock = progress !== undefined && progress.nextBlock > 0n ? progress.nextBlock - 1n : undefined;
 
+  // A blocked or incomplete form cannot reach a provider. A resumed scan ignores the typed block.
+  const validStart = (resume && checkpoint !== undefined) || /^\d{1,15}$/.test(start.trim());
+  const contacts = configuredChain !== undefined && manifest?.status === 'loaded' && privateReady && !clearing &&
+    scanLanes.unreadable !== true && validStart
+    ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId, {
+        baseline: app.unsavedRpcBaseline ?? selectedSettings, current: loadEffectiveSettings(),
+      }) : [];
+
+  // Reference the label and items separately so Start announces each role and origin exactly once.
+  const contactIds = contacts.map((_, index) => `scan-contact-${String(index)}`);
+
   return (
     <section aria-labelledby="scan-h">
       <h2 id="scan-h">{t('scan.title')}</h2>
@@ -949,6 +961,16 @@ export function Scan(): ReactNode {
       </p>
       <Notice kind="warn" title={t('scan.rpcPrivacy.title')}>
         {t('scan.rpcPrivacy.body')}
+        {contacts.length > 0 && (
+          <>
+            <span id="scan-contacts-label" hidden>{t('scan.rpcPrivacy.title')}</span>
+            <ul id="scan-contacts" data-scan-contacts="list" aria-labelledby="scan-contacts-label">
+              {contacts.map(({ party, origin }, index) => (
+                <li key={party.key} id={contactIds[index]}><strong>{displayMessage(party, t)}:</strong> <bdi dir="ltr">{origin}</bdi></li>
+              ))}
+            </ul>
+          </>
+        )}
       </Notice>
       {privateMode && <div className="panel" aria-live="polite" aria-atomic="true" data-testid="private-scan-state">
         <p>{t('scan.checkpoint.network', { network: configuredChain?.name ?? String(chainId) })}</p>
@@ -968,7 +990,8 @@ export function Scan(): ReactNode {
         <ul>
           {describeScanDisclosureMessages(scanPrivacy, {
             chains: configuredChain === undefined ? services.chains : [configuredChain],
-            hasSecondary: (app.settings.rpcUrlsSecondary[String(chainId)] ?? '') !== '',
+            hasSecondary: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.secondParty'),
+            hasIndexer: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.indexerParty'),
           }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
@@ -1028,7 +1051,7 @@ export function Scan(): ReactNode {
           </>
         )}
         <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady}>{t('scan.start')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady} aria-describedby={contacts.length > 0 ? `scan-contacts-label ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
           <button type="button" className="btn" onClick={() => { setAutoRescan(false); abort.current?.abort(); }} disabled={!running}>{t('scan.cancel')}</button>
           {(checkpoint !== undefined || privateFailure !== undefined) && (
             <button type="button" className="btn" onClick={clearCheckpoint} disabled={running || clearing || privateLoading}>
