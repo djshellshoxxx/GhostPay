@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:30:21Z",
+  "updated_at": "2026-12-28T12:35:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1877,14 +1877,17 @@
       "claimed_at": "2026-12-28T12:30:21Z",
       "base_sha": "bd453a805021747fa913ef4baa325692dea91091",
       "branch": "transfer/s2-approval-retry-1228",
-      "scope": "Session 1 explicit handoff #380 issuecomment-8150243924. #1252-only additive transfer for revoked confirmed grant on payment retry. #1246 source stays pinned.",
+      "scope": "Session 1 explicit handoff #380 issuecomment-8150243924. #1252-only additive transfer for revoked confirmed grant on payment retry. #1246 source stays pinned. Extended via #380 issuecomment-8150391853 for the synchronous account-event public payment handoff.",
       "paths": [
         "apps/web/src/views/Pay.tsx (confirmed grant lost before retry, display and disable repeat approval in FinalPreview only)",
         "apps/web/src/views/Pay.allowance.test.tsx (confirmed grant cancellation and external revocation retry)",
-        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-GRANT entry only)"
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-GRANT entry only)",
+        "apps/web/src/views/Pay.tsx (onWalletRequest public terminal invoice accounting only)",
+        "apps/web/src/views/Pay.offlineRevocation.test.tsx (synchronous wallet event during send)"
       ],
-      "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes.",
-      "integration": "Additive branch for Session 1. No changes on #1252 or donor branches."
+      "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement.",
+      "integration": "Additive branch for Session 1. No changes on #1252 or donor branches.",
+      "heartbeat_at": "2026-12-28T12:35:15Z"
     }
   ],
   "observed_external": [
