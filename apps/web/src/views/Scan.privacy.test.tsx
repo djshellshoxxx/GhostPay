@@ -352,6 +352,28 @@ describe('Scan privacy (spec 10)', () => {
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });
 
+  it('describes both roles on distinct paths of the same origin and leaves both client opens to Start', async () => {
+    generateSession();
+    const url = 'https://rpc.test:8443/private-path?token=fixture';
+    const second = 'https://rpc.test:8443/other-private-path?token=fixture';
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      rpcUrls: { '84532': url }, rpcUrlsSecondary: { '84532': second },
+    }));
+    const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    const start = screen.getByRole('button', { name: 'Start scan' });
+    const named = ['Scan RPC: https://rpc.test:8443', 'Second RPC: https://rpc.test:8443'];
+    expect(contacts().getAllByRole('listitem').map((item) => item.textContent)).toEqual(named);
+    expect(screen.getByRole('button', { name: 'Start scan', description: 'RPC privacy ' + named.join(' ') })).toBe(start);
+    expect(disclosure().getByText('Second RPC:')).toBeTruthy();
+    expect(document.body.innerHTML).not.toMatch(/private-path|token=fixture/);
+    expect(createRpc).not.toHaveBeenCalled();
+    await user.click(start);
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, endpoint]) => endpoint)).toEqual([url, second]);
+  });
+
   it.each(['tor-browser', 'local-proxy'] as const)('ignores duplicate URLs outside the selected %s path', async (transport) => {
     generateSession();
     // Tor uses an independent scan endpoint. A required proxy uses neither Settings RPC.

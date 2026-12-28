@@ -109,7 +109,7 @@ test(`P14: Scan names each RPC provider origin and what it learns before any req
   await expect(contacts).toBeVisible();
   await expect(contacts).toHaveAccessibleName('RPC privacy');
   await expect(contacts).toHaveId('scan-contacts');
-  await expect(start).toHaveAttribute('aria-describedby', /\bscan-contacts\b/);
+  await expect(start).toHaveAttribute('aria-describedby', 'scan-contacts-label scan-contact-0 scan-contact-1');
   await expect(start).toHaveAccessibleDescription(`RPC privacy Scan RPC: ${RPC} Second RPC: ${RPC2}`);
   await expect(contacts.getByRole('listitem')).toHaveText([`Scan RPC: ${RPC}`, `Second RPC: ${RPC2}`]);
   await expect(contacts.getByRole('link')).toHaveCount(0);
