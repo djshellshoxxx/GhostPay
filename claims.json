@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:50:26Z",
+  "updated_at": "2026-12-28T14:53:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2088,8 +2088,8 @@
         "apps/web/src/views/WalletPrivacy.lifecycle.test.tsx (static RPC fixture only if needed)"
       ],
       "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
-      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
-      "heartbeat_at": "2026-12-28T14:34:32Z"
+      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. Awaiting integration.",
+      "heartbeat_at": "2026-12-28T14:53:18Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
