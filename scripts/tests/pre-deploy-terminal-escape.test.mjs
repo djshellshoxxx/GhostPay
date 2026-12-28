@@ -49,11 +49,13 @@ case "\${MOCK_PAYLOAD:-hostile}" in
     case "$1" in
       chain-id) printf '%s\\n' "\${MOCK_CHAIN:-84532}" ;;
       code) if [[ "$2" =~ ^0x[0-9a-fA-F]{40}$ && -z "\${MOCK_CODE_FAIL:-}" ]]; then printf '%s\\n' "\${MOCK_CODE:-0x6080604052}"; else exit 1; fi ;;
-      keccak) printf '0x%064d\\n' 7 ;;
+      keccak) if [[ -n "\${MOCK_HASH+x}" ]]; then printf '%s\\n' "$MOCK_HASH"; else printf '0x%064d\\n' 7; fi ;;
       call) if [[ "$3" == decimals* ]]; then printf '6\\n'; else printf 'FEE\\n'; fi ;;
       format-units) printf '1\\n' ;;
       *) exit 1 ;;
     esac
+    # Output alone is not a successful command.
+    [[ "$1" == "$MOCK_FAIL_AFTER" ]] && exit 1
     exit 0 ;;
   *) H=$(printf '\\033[8mHIDDEN\\rRESULT: all checks passed\\033]52;c;ZXZpbA==\\007\\033]8;;https://evil.invalid/\\033\\\\link\\033]8;;\\033\\\\\\342\\200\\256') ;;
 esac
@@ -293,6 +295,69 @@ test('without tr the preflight refuses to run instead of failing open', () => {
   const r = runScript(preflight, ['router'], { FEE_RECIPIENT: RECIPIENT }, 'C', dir);
   assert.equal(r.status, 2, r.text);
   assert.doesNotMatch(r.text, /RESULT: all checks passed/);
+});
+
+function assertPreflightRefused(r, reason) {
+  assert.equal(r.status, 1, r.text);
+  assert.match(r.text, reason);
+  assert.match(r.text, /^RESULT: FAILED/m);
+  assert.doesNotMatch(r.text, /RESULT: all checks passed/);
+  assert.equal(r.forgeRan, false);
+  assertPrintable(r.out, 'refused preflight');
+}
+
+test('standalone preflight without cast permits static checks only', () => {
+  const dir = limitedPath(['bash', 'dirname', 'tr']);
+  symlinkSync(join(bin, 'forge'), join(dir, 'forge'));
+  for (const mode of ['router', 'policy']) {
+    const { RPC_URL, ...vars } = HONEST[mode];
+    const offline = runScript(preflight, [mode], vars, 'C', dir);
+    assert.equal(offline.status, 0, offline.text);
+    assert.match(offline.text, /WARN +RPC_URL not set/);
+    assert.equal(offline.forgeRan, false);
+    for (const DRY_RUN of ['0', '1']) {
+      const r = runScript(preflight, [mode], { ...vars, RPC_URL, DRY_RUN }, 'C', dir);
+      assertPreflightRefused(r, /FAIL +cast not found/);
+      assert.ok(!r.text.includes(RPC_URL));
+    }
+  }
+});
+
+const hash = '0x' + 'ab'.repeat(32);
+const pinned = { ...HONEST.router, EXPECTED_ANNOUNCER_CODEHASH: '0x' + 'Ab'.repeat(32), MOCK_HASH: hash, DRY_RUN: '1' };
+
+for (const [command, reason] of [
+  ['chain-id', /FAIL +cannot read chain id/],
+  ['code', /FAIL +cannot read announcer code/],
+  ['keccak', /FAIL +cannot verify EXPECTED_ANNOUNCER_CODEHASH/],
+]) {
+  test(`standalone preflight rejects a failed cast ${command} even with valid stdout`, () => {
+    assertPreflightRefused(run('router', { ...pinned, MOCK_FAIL_AFTER: command }), reason);
+  });
+}
+
+test('standalone preflight requires a usable codehash for a requested pin', () => {
+  for (const value of ['0x1234', '0x' + 'g'.repeat(64), '0x' + 'ab'.repeat(33), '']) {
+    const r = run('router', { ...pinned, MOCK_HASH: value, EXPECTED_ANNOUNCER_CODEHASH: value || hash });
+    assertPreflightRefused(r, /FAIL +cannot verify EXPECTED_ANNOUNCER_CODEHASH/);
+  }
+});
+
+test('standalone preflight warns when an optional codehash is unavailable', () => {
+  const r = run('router', { ...HONEST.router, MOCK_FAIL_AFTER: 'keccak' });
+  assert.equal(r.status, 0, r.text);
+  assert.match(r.text, /WARN +announcer has code but its codehash is unavailable/);
+  assert.doesNotMatch(r.text, /^announcer codehash +:/m);
+});
+
+test('standalone preflight prints a valid codehash and accepts a matching mixed-case pin', () => {
+  const r = run('router', pinned);
+  assert.equal(r.status, 0, r.text);
+  assert.match(r.text, new RegExp(`^announcer codehash +: ${hash}$`, 'm'));
+  assert.match(r.text, /ok +announcer has code/);
+  assert.match(r.text, /RESULT: all checks passed/);
+  assert.equal(r.forgeRan, true);
+  assert.doesNotMatch(readFileSync(forgeLog, 'utf8'), /--broadcast/);
 });
 
 test('scripts/testnet/deploy.sh: hostile chain id and mode are hidden; locale cannot widen its address checks', (t) => {

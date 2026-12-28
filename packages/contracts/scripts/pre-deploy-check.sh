@@ -27,6 +27,7 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 RE_DEC='^[0123456789]+$'
 RE_ADDR='^0x[0123456789abcdefABCDEF]{40}$'
 RE_CODE='^0x([0123456789abcdefABCDEF][0123456789abcdefABCDEF])+$'
+RE_CODEHASH='^0x[0123456789abcdefABCDEF]{64}$'
 RE_EMPTY_ENTRY=$'(^|,)[ \t]*(,|$)'
 is_addr() { [[ "${1:-}" =~ $RE_ADDR ]]; }
 is_dec() { [[ "${1:-}" =~ $RE_DEC ]]; }
@@ -103,12 +104,11 @@ else
 fi
 
 if [[ -n "${RPC_URL:-}" ]]; then
-  if ! command -v cast >/dev/null; then warn "cast not found: skipping chain queries"
+  if ! command -v cast >/dev/null; then bad "cast not found: cannot perform requested RPC_URL checks"
   else
     echo
     echo "== chain queries (read-only) =="
-    chain=$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)
-    if [[ -z "$chain" ]]; then bad "cannot read chain id from RPC_URL"
+    if ! chain=$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null) || [[ -z "$chain" ]]; then bad "cannot read chain id from RPC_URL"
     else
       echo "chainId                    : $(show "$chain")"
       allowed=0
@@ -124,15 +124,19 @@ if [[ -n "${RPC_URL:-}" ]]; then
     fi
     if [[ "$mode" == router ]]; then
       eff="${ANNOUNCER:-$CANONICAL_ANNOUNCER}"
-      code=''
       # A non-address announcer already FAILed the static check; never pass it to cast or print it raw.
-      is_addr "$eff" && code=$(cast code "$eff" --rpc-url "$RPC_URL" 2>/dev/null || true)
       if ! is_addr "$eff"; then warn "announcer chain queries skipped: $(show "$eff") is not an address"
+      elif ! code=$(cast code "$eff" --rpc-url "$RPC_URL" 2>/dev/null); then bad "cannot read announcer code from RPC_URL"
       elif ! [[ $code =~ $RE_CODE ]]; then bad "announcer $(show "$eff") has no code on this chain"
-      else
-        h=$(cast keccak "$code" 2>/dev/null || true)
+      elif h=$(cast keccak "$code" 2>/dev/null) && [[ $h =~ $RE_CODEHASH ]]; then
         echo "announcer codehash         : $(show "$h")"
-        if [[ -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" && "$(lower "$h")" != "$(lower "$EXPECTED_ANNOUNCER_CODEHASH")" ]]; then bad "announcer codehash differs from EXPECTED_ANNOUNCER_CODEHASH"; else ok "announcer has code"; fi
+        if [[ -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" && "$(lower "$h")" != "$(lower "$EXPECTED_ANNOUNCER_CODEHASH")" ]]; then
+          bad "announcer codehash differs from EXPECTED_ANNOUNCER_CODEHASH"
+        else ok "announcer has code"; fi
+      elif [[ -n "${EXPECTED_ANNOUNCER_CODEHASH:-}" ]]; then
+        bad "cannot verify EXPECTED_ANNOUNCER_CODEHASH: cast failed or returned an invalid codehash"
+      else
+        warn "announcer has code but its codehash is unavailable"
       fi
     else
       if [[ -n "${FEE_TOKEN:-}" ]] && is_addr "$FEE_TOKEN"; then
