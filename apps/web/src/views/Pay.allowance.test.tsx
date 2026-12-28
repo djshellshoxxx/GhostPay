@@ -15,7 +15,7 @@ import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
-import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+import { approveWalletDisclosure, useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 
 beforeEach(() => {
   clearAllApprovalGenerations();
@@ -24,8 +24,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   setHash('');
 });
-
-const disclosures = useAutoApprovedWalletDisclosures();
 
 const APPROVE = 'Approve exactly, then send payment in my wallet';
 const SEND = 'Send payment in my wallet';
@@ -41,10 +39,11 @@ function word(v: bigint): string {
 async function openPreparedErc20(opts: {
   wallet: MockWallet;
   rpcHandler: Parameters<typeof mockRpc>[1];
+  manualDisclosure?: boolean;
 }) {
   const { parsed, fragment } = await makeParsed();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-  const rpc = mockRpc(84532, opts.rpcHandler);
+  const rpc = mockRpc(84532, (method, params) => method === 'eth_chainId' ? '0x14a34' : opts.rpcHandler(method, params));
   setHash(fragment);
   renderApp(makeServices({
     loadManifest: loaded(84532),
@@ -54,11 +53,79 @@ async function openPreparedErc20(opts: {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+  if (opts.manualDisclosure) await approveWalletDisclosure(user, 'eth_requestAccounts');
   await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
   return { user, parsed };
 }
 
+it.each(['cancelled disclosure', 'lost payment response'] as const)('keeps the confirmed hash and blocks repeat approval after %s and external revocation', async (interruption) => {
+  const wallet = new MockWallet();
+  const lost = interruption === 'lost payment response';
+  const request = wallet.request.bind(wallet);
+  const sends = () => wallet.calls.filter(call => call.method === 'eth_sendTransaction').length;
+  wallet.request = async args => {
+    const result = await request(args);
+    if (lost && args.method === 'eth_sendTransaction' && sends() === 2) throw new Error('Lost payment response');
+    return result;
+  };
+  let allowance = 0n;
+  const { user } = await openPreparedErc20({
+    wallet,
+    manualDisclosure: true,
+    rpcHandler: (method, params) => {
+      const sent = wallet.sent;
+      if (method === 'eth_call') return word(allowance);
+      if (method === 'eth_getTransactionByHash' && sent !== undefined) {
+        if (String(sent['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(sent['data']).slice(-64)}`);
+        return { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
+      }
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], sent);
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: APPROVE }));
+  await approveWalletDisclosure(user, 'eth_sendTransaction');
+  if (lost) {
+    await approveWalletDisclosure(user, 'eth_sendTransaction');
+    await screen.findByText(/unknown outcome and may already have been submitted/i);
+  } else {
+    await user.click(await screen.findByRole('button', { name: 'Cancel wallet request' }));
+  }
+  const send = await screen.findByRole<HTMLButtonElement>('button', { name: SEND });
+  await waitFor(() => expect(send.disabled).toBe(false));
+  expect(allowance).toBe(GROSS_AMOUNT);
+  const hash = `0x${'9'.repeat(64)}`;
+  const recorded = readAttempts();
+  expect(recorded).toMatchObject([
+    { kind: 'approval', status: 'submitted', hash },
+    ...(lost ? [{ kind: 'payment', status: 'unknown' }] : []),
+  ]);
+
+  allowance = 0n;
+  await user.click(send);
+  const retry = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+  if (lost) {
+    await screen.findByText(/unknown outcome and may already have been submitted/i);
+    expect(document.body.textContent).not.toMatch(/no payment was sent|ask the seller for a new invoice/i);
+  } else {
+    await screen.findByText(/can no longer be paid as reviewed/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+  }
+  expect(retry.disabled).toBe(true);
+  expect(retry.closest('.panel')?.textContent).toContain(hash);
+  expect(retry.closest('.panel')?.textContent).toMatch(/already broadcast this approval.*do not repeat it/i);
+  expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
+  await user.click(retry);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sends()).toBe(lost ? 2 : 1);
+  expect(readAttempts()).toEqual(recorded);
+}, 30_000);
+
 describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
+  const disclosures = useAutoApprovedWalletDisclosures();
   it.each(['unchanged', 'reduced', 'revoked'] as const)('1. Zero allowance -> exact approval (never unlimited), then payment with %s allowance at disclosure', async (scenario) => {
     const wallet = new MockWallet();
     let allowance = 0n;
@@ -322,7 +389,7 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     await user.click(screen.getByRole('button', { name: SEND }));
     await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: APPROVE })).toBeTruthy();
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE })).disabled).toBe(false);
   }, 30_000);
 
   it('7d. Externally reduced allowance (exact -> partial) refuses Send and requires Revoke', async () => {

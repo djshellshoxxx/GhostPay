@@ -504,12 +504,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     if (window.location.hash === checkout.fragment) clearFragment(window.location, window.history);
     app.setFragment(undefined);
   }, [app.setFragment]);
+  const closeRequestedInvoice = (invoice: ParsedInvoice['invoice']): void => {
+    terminalFor.current = invoice;
+    setRequestedInvoice(invoice);
+  };
   const walletPrivacy = useWalletPrivacy(wallet, (cause) => {
     // Only the payment counts. An unverified approval alone leaves the invoice payable (the journal refuses its repeat).
     if (parsed !== undefined && !privateCheckout(parsed) && (phase === 'done' || (phase === 'submitted' && broadcastKind === 'payment') ||
         paymentMayHaveBeenSent || walletRequestedFor.current === parsed.invoice)) {
-      terminalFor.current = parsed.invoice;
-      setRequestedInvoice(parsed.invoice);
+      closeRequestedInvoice(parsed.invoice);
     }
     flowRevision.current++;
     continuingRevision.current += 1;
@@ -1305,14 +1308,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           );
           generation = readApprovalGeneration(genKey);
         }
+        // A fresh quote does not reset the previous grant. Positive remainders stay revocable,
+        // while zero must retain the confirmed hash and prevent another approval.
+        const remaining = hasConfirmedApproval ? plan?.have : undefined;
         setApproval(plan === undefined ? undefined : {
           ...plan,
           wallet,
           invoice,
           ...(generation === undefined ? {} : { generation }),
         });
-        // The current allowance can be smaller than the original grant; any positive remainder stays revocable.
-        const remaining = hasConfirmedApproval && plan !== undefined && plan.have > 0n ? plan.have : undefined;
         setGranted(remaining);
         if (remaining === undefined) {
           setApprovalHash(undefined);
@@ -1333,6 +1337,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setStatus(alreadyAllowedFallback ? { key: 'pay.permit.alreadyAllowed' } : '');
         setPhase('prepared');
         announce({ key: 'pay.announce.prepared' });
+        if (remaining === 0n) {
+          // Show the non-actionable preview before the journal read. A connection loss
+          // during that read must not bring back a stale positive allowance or Revoke.
+          // Another tab may have used the grant since the old quote expired.
+          let uncertain = paymentMayHaveBeenSent;
+          try {
+            uncertain ||= await withAttemptJournal(store => paymentAttemptRecorded(invoice, store));
+          } catch { uncertain = true; }
+          if (!isCurrent()) return;
+          if (uncertain) {
+            if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+            setPaymentMayHaveBeenSent(true);
+            setError(refusedAfterEarlierRequest(undefined));
+          } else {
+            setError({ key: 'pay.error.reviewChanged' });
+          }
+        }
       } catch (e) {
         if (!isCurrent()) return;
         setStatus('');
@@ -1353,7 +1374,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       (granted === undefined && approval.have > 0n && approval.have < approval.need));
 
   const onSend = (): void => {
-    if (mustRevoke) return;
+    if (mustRevoke || granted === 0n) return;
     if (wallet === undefined || ctx === undefined || built === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice || builtFor !== parsed.invoice || builtForContext !== ctx) return;
     if (revoking.current || preparing.current || sending.current) return;
     const tokenAddress = ctx.review.token?.address;
@@ -1486,17 +1507,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             });
           }
           if (live.state === 'zero') {
-            // A confirmed grant that disappeared during payment disclosure is still on record.
-            // Only a verified revoke can start a new approval generation for this invoice.
-            if (disclosure === 'after' && actualAllowance !== undefined && approvalBroadcastHash !== undefined) {
+            // Only a verified revoke can start a new approval generation. A retry can discover
+            // the lost grant before disclosure, while the original approval is still recorded.
+            const recordedGrant = actualAllowance !== undefined && approvalBroadcastHash !== undefined;
+            if (disclosure === 'after' && recordedGrant) {
               actualAllowance = 0n;
             } else {
+              // Keep the review-changed error for this retry and the prior hash for recovery.
               actualAllowance = undefined;
-              approvalBroadcastHash = undefined;
+              if (!recordedGrant) approvalBroadcastHash = undefined;
               if (isCurrent()) {
                 setApproval({ ...approval, have: 0n, required: true });
-                setGranted(undefined);
-                setApprovalHash(undefined);
+                setGranted(recordedGrant ? 0n : undefined);
+                setApprovalHash(approvalBroadcastHash);
               }
             }
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
@@ -1507,9 +1530,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
           paymentWalletRequested = true;
           requestedThisAttempt = true;
+          if (!mounted.current || latest.current.parsed?.invoice !== invoice || latest.current.fragment !== fragment) return;
           walletAsked.current = true;
-          // Synchronous: a wallet event in the same tick must still see that this public invoice reached the wallet.
-          if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+          if (!privateCheckout(parsed)) {
+            walletRequestedFor.current = invoice;
+            // The provider may have revoked the view synchronously inside eth_sendTransaction,
+            // before notifying us that the request started. Keep only the public invoice closed.
+            if (privacyScope.signal.aborted) {
+              closeRequestedInvoice(invoice);
+              setCtxError(undefined);
+              setPhase('ready');
+            }
+          }
           if (isCurrent()) setPaymentMayHaveBeenSent(true);
         }, recheckAllowance === undefined ? undefined : () => recheckAllowance('after'));
         if (!isCurrent()) return;
@@ -1804,6 +1836,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const warnings = walletWarnings(wallets ?? [], t);
   const ready = phase === 'ready' || phase === 'prepared' || phase === 'busy' || phase === 'submitted' || phase === 'done';
   const alreadyRequested = requestedInvoice === parsed.invoice;
+  // Wait for the journal read in onSend before suggesting another invoice.
+  const grantLostBeforeRetry = phase === 'prepared' && granted === 0n && !paymentMayHaveBeenSent;
   const decimals = token?.decimals ?? 18;
   const symbol = token?.symbol ?? '';
   // L2-F4: a fixed token amount is what the payer pays; the fiat total is then only the seller's unchecked statement.
@@ -2099,7 +2133,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
         : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
           ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
-          : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+          : <Notice kind="error">
+              {displayMessage(error, t)}
+              {grantLostBeforeRetry && <> <span lang="en">If payment is still due, ask the seller for a new invoice.</span></>}
+            </Notice>)}
 
       {phase === 'submitted' && broadcast !== undefined && (
         <div className="panel">
@@ -2219,7 +2256,9 @@ function FinalPreview(props: {
             <dt>{props.approval.required ? t('pay.approval.exact') : t('pay.approval.needed')}</dt>
             <dd>{formatUnits(props.approval.need, dec)} {sym}</dd>
           </dl>
-          {props.granted !== undefined ? (
+          {props.granted === 0n && props.approvalHash !== undefined ? (
+            <p>{renderParts(trParts('pay.sent.body', { kind: 'approval', hash: props.approvalHash }), monoTag('hash'))}</p>
+          ) : props.granted !== undefined ? (
             <p>{props.approvalHash === undefined ? t('pay.approval.confirmed') : renderParts(trParts('pay.approval.confirmedHash', { hash: props.approvalHash }), monoTag('hash'))}</p>
           ) : props.approval.required ? (
             <p>{t('pay.approval.explain')}</p>
@@ -2232,14 +2271,14 @@ function FinalPreview(props: {
               <p>{renderParts(trParts('pay.approval.excess', { granted: formatUnits(props.granted, dec), symbol: sym, need: formatUnits(props.approval.need, dec) }), { b: (c) => <strong>{c}</strong> })}</p>
             </div>
           )}
-          {revokePromptAmount !== undefined && (
+          {revokePromptAmount !== undefined && revokePromptAmount > 0n && (
             <p>{t(props.mustRevoke ? 'pay.approval.partial' : 'pay.approval.now', { granted: formatUnits(revokePromptAmount, dec), symbol: sym })} <button type="button" className="btn" onClick={props.onRevoke} disabled={props.busy}>{t('pay.approval.revoke')}</button></p>
           )}
         </div>
       )}
       {!props.mustRevoke && (
-        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy}>
-          {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
+        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy || props.granted === 0n}>
+          {props.approval?.required === true && (props.granted === undefined || props.granted === 0n) ? t('pay.final.sendApprove') : t('pay.final.send')}
         </button>
       )}
     </div>
