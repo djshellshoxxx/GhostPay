@@ -239,28 +239,25 @@ describe('HD-3 Sweep receipt interleavings', () => {
     await m.reply(receipt(HASH_2));
     await waitFor(() => expect(check().disabled).toBe(false));
     expect(m.calls).toEqual([lookup(HASH_2), canonical]);
-    const success = screen.queryByText('Included on chain');
-    if (success !== null) {
-      expect(success.closest('[role="note"]')?.textContent).toContain(HASH_2);
-    } else {
-      expect(screen.getByText('Outcome unknown')).toBeTruthy();
-      expect(screen.getByText(/Check again\.|Try again\./)).toBeTruthy();
-      await act(async () => { await refreshSweepAttemptsForTests(); });
-      await expectJournal(restored, neighbors);
-      fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
-      await screen.findByText('0.5 ETH');
-      expect(review().disabled).toBe(true);
-      await expect(beginSweepAttempt(next)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
+    expect(screen.queryByText('Included on chain')).toBeNull();
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual({ ...restored, awaitingRecheck: 'unknown-after-handoff' });
+    expect(screen.getByText('Outcome unknown')).toBeTruthy();
+    expect(screen.getByText(/Check again\.|Try again\./)).toBeTruthy();
+    await act(async () => { await refreshSweepAttemptsForTests(); });
+    await expectJournal(restored, neighbors);
+    fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('0.5 ETH');
+    expect(review().disabled).toBe(true);
+    await expect(beginSweepAttempt(next)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
 
-      // Only a new lookup of the restored primary and its mined sibling may clear the veto.
-      m.behavior.receiptFor = (hash) => hash === HASH_2 ? receipt(HASH_2) : null;
-      const beforeRetry = m.calls.length;
-      fireEvent.click(check());
-      await waitFor(() => expect(check().disabled).toBe(false));
-      expect(m.calls.slice(beforeRetry)).toEqual([lookup(HASH_1), lookup(HASH_2), canonical]);
-      expect(screen.getByText('Included on chain').closest('[role="note"]')?.textContent).toContain(HASH_2);
-      expect(review().disabled).toBe(false);
-    }
+    // Only a new lookup of the restored primary and its mined sibling may clear the veto.
+    m.behavior.receiptFor = (hash) => hash === HASH_2 ? receipt(HASH_2) : null;
+    const beforeRetry = m.calls.length;
+    fireEvent.click(check());
+    await waitFor(() => expect(check().disabled).toBe(false));
+    expect(m.calls.slice(beforeRetry)).toEqual([lookup(HASH_1), lookup(HASH_2), canonical]);
+    expect(screen.getByText('Included on chain').closest('[role="note"]')?.textContent).toContain(HASH_2);
+    expect(review().disabled).toBe(false);
     expect(getSweepAttempt(CHAIN, OWNER)).toEqual(successor);
     await expectJournal(successor, neighbors);
     await act(async () => { await expect(beginSweepAttempt(next)).resolves.toEqual(next); });

@@ -8764,3 +8764,7 @@ Session 1 on `integration/s1-sweep-recheck-1228`, base `472cb18f7a8bd2661bd04c2c
 Codex Session 1 on `integration/s1-sweep-ui-regressions-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151764745) and [the two reported cases](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151739994).
 Own only `apps/web/src/views/Sweep.recoveryUx.test.tsx` and this additive entry. The coordinator owns the production fixes separately.
 Acceptance requires focused red reproductions with real Sweep state and synthetic RPCs. Lapsed same-nonce targets must preserve both hashes and unrelated pending rows without marking an unqueried hash freshly included. A cancelled check must release admission after a fresh canonical check and its late reply must leave the next attempt unchanged. No external RPC, runtime edits, publication or qualification.
+
+### 2026-12-28 · GP-1228-S1 · bind the interleaving regression to a fresh check
+
+Session 1 on `integration/s1-sweep-recheck-1228`, base `7b66f4615576f68b0d1aeda8208b05d01df22f01`, after internal handoff of 8bf7cf622. Own only `apps/web/src/views/Sweep.recoveryUx.test.tsx`'s H2-to-H1 scenario. Require the selected conservative outcome, an explicit warning with both hashes retained, blocked admission, a fresh check of both receipts and the exact H2 result before admission.
