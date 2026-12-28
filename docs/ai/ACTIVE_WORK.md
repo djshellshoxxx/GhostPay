@@ -8755,3 +8755,9 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+
+### Session 2 · stable checkout during a clipboard preference save · 2026-12-28
+
+Session 2 lead, GP-1228-S2-REFRESH, on `transfer/s2-checkout-refresh-1228` from #1252 `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`. [Session 1’s handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151764745) covers `apps/web/src/views/Pay.tsx` refreshContext dependencies, `apps/web/src/views/Pay.settingsSync.test.tsx` regression and this entry.
+
+Reproduce a lost checkout when a peer saves a delay already active in this tab. Preserve the prepared review, avoid extra RPC reads and keep payment possible only after an explicit click. Preserve actual RPC and consent invalidations, chain checks, offline behavior and wallet changes. Send the additive tip to Session 1.
