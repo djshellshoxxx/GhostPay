@@ -296,3 +296,11 @@ test('CLI --check, --freshness, --query, and --checks-for execute cleanly', () =
   assert.ok(typeof fresh.head === 'string' && fresh.head.length === 40);
   assert.ok(typeof fresh.sourceCommit === 'string' && fresh.sourceCommit.length === 40);
 });
+
+test('targeted web tests select the correct Vitest pass for mixed input', () => {
+  const plan = checksForFiles(['apps/web/src/views/Scan.flood.nocov.test.tsx', 'apps/web/src/components/NeedsRpcNotice.test.tsx'], { root: ROOT });
+  assert.deepEqual(plan.recommendedCommands.filter((cmd) => cmd.includes('vitest run')), [
+    'npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false',
+    'npm exec -w apps/web -- vitest run --config vitest.nocov.config.ts src/views/Scan.flood.nocov.test.tsx --coverage=false',
+  ]);
+});
