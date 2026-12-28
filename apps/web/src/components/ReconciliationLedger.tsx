@@ -726,6 +726,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                 aria-describedby={describedBy}
                 rows={3}
                 dir="ltr"
+                spellCheck={false}
                 maxLength={MAX_VAULT_BYTES}
                 value={backup}
                 onChange={(event) => {
