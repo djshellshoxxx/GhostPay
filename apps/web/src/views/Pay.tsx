@@ -1427,7 +1427,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             }
             return;
           }
-        } else if (approval !== undefined) {
+        }
+        // Check existing allowances before disclosure. After disclosure check again, including a grant just
+        // confirmed above, before reserving the payment or handing its calldata to the wallet.
+        const recheckAllowance = approval === undefined ? undefined : async (): Promise<void> => {
           const live = await revalidateAllowance(ctx, wallet, approval, rt);
           preSignGuard();
           if (live.state === 'excessive' && live.have > (actualAllowance ?? approval.have)) {
@@ -1453,7 +1456,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             }
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
-        }
+        };
+        if (stage === 'payment' && recheckAllowance !== undefined) await recheckAllowance();
         stage = 'payment';
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
           paymentWalletRequested = true;
@@ -1462,7 +1466,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           // Synchronous: a wallet event in the same tick must still see that this public invoice reached the wallet.
           if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
           if (isCurrent()) setPaymentMayHaveBeenSent(true);
-        });
+        }, recheckAllowance);
         if (!isCurrent()) return;
         setResult(res);
         setResultForContext(ctx);

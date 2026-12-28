@@ -549,7 +549,10 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
 }
 
 /** Final gate and send. The assertion runs on exactly the object that is passed to the wallet. */
-export async function sendPayment(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onWalletRequest?: () => void): Promise<SubmitResult> {
+export async function sendPayment(
+  session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn,
+  assertCurrent?: () => void, onWalletRequest?: () => void, recheckAllowance?: () => Promise<void>,
+): Promise<SubmitResult> {
   // One clock reading per check, so the validity checks in it cannot disagree with each other.
   const guard = (now = rt.nowSeconds()): void => {
     assertCurrent?.();
@@ -616,6 +619,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
   return submitTx(session, { to: built.tx.to, data: built.tx.data, value: built.tx.value }, rt, report, guard, undefined, {
     kind: 'payment',
     scope: bytesToHex(invoiceDigest(ctx.review.invoice)),
+    ...(recheckAllowance === undefined ? {} : { beforeAttemptReservation: recheckAllowance }),
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
   }, {
     expectedAnnouncer: ctx.manifest.announcer,

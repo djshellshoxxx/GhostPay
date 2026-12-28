@@ -59,14 +59,17 @@ async function openPreparedErc20(opts: {
 }
 
 describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
-  it('1. Zero allowance -> prompts exact approval (never unlimited) then sends payment', async () => {
+  it.each(['unchanged', 'reduced'] as const)('1. Zero allowance -> exact approval (never unlimited), then payment with %s allowance at disclosure', async (scenario) => {
     const wallet = new MockWallet();
     let allowance = 0n;
     const { user } = await openPreparedErc20({
       wallet,
       rpcHandler: (method, params) => {
         const s = wallet.sent;
-        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_call') {
+          const paymentReview = disclosures.methods.filter((m) => m === 'eth_sendTransaction').length === 2;
+          return word(scenario === 'reduced' && paymentReview ? 1n : allowance);
+        }
         if (method === 'eth_getTransactionByHash') {
           if (s === undefined) return null;
           if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
@@ -81,6 +84,15 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     });
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
     await user.click(screen.getByRole('button', { name: APPROVE }));
+    if (scenario === 'reduced') {
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+      const revoke = screen.getByRole('button', { name: 'Revoke approval' });
+      expect(revoke.closest('p')?.textContent).toMatch(/remaining allowance is 0\.000001 USDC/i);
+      expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+      expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+      expect(readAttempts().map(({ kind, status }) => [kind, status])).toEqual([['approval', 'submitted']]);
+      return;
+    }
     await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
     const txs = wallet.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string; data: string }])[0]);
     expect(txs).toHaveLength(2);
@@ -316,6 +328,30 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+  }, 30_000);
+
+  it.each([
+    [word(0n), /can no longer be paid as reviewed/i, APPROVE],
+    [word(2n), /remaining allowance is 0\.000002 USDC/i, 'Revoke approval'],
+    [word(GROSS_AMOUNT * 5n), /Allowance now: 500 USDC/i, 'Revoke approval'],
+    ['0x01', /unexpected allowance/i, SEND],
+  ] as const)('refuses a changed allowance during payment disclosure (%s) before reserving or sending', async (changed, warning, action) => {
+    const wallet = new MockWallet();
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
+        if ((params[0] as { to: string }).to.toLowerCase() === FAKE_ROUTER.toLowerCase()) return '0x';
+        return disclosures.methods.includes('eth_sendTransaction') ? changed : word(GROSS_AMOUNT);
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: SEND }));
+    await screen.findAllByText(warning);
+    expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction']);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(readAttempts()).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: action }).hasAttribute('disabled')).toBe(false));
+    if (changed === word(2n) || changed === word(0n)) expect(screen.queryByRole('button', { name: SEND })).toBeNull();
   }, 30_000);
 
   it('8a. Reverted approval tx moves to fail-closed recovery and never blindly retries', async () => {
