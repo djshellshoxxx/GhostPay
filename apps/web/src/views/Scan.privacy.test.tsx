@@ -286,6 +286,55 @@ describe('Scan privacy (spec 10)', () => {
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
   });
 
+  it.each(['Settings RPC', 'custom endpoint'])('blocks a secondary matching the effective %s before opening either client', async (source) => {
+    generateSession();
+    const custom = source === 'custom endpoint';
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      rpcUrls: { '84532': 'https://rpc.test/' },
+      rpcUrlsSecondary: { '84532': custom ? 'https://SCAN.test:443' : 'https://RPC.test:443' },
+    }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({
+      transport: 'tor-browser', endpoints: custom ? { '84532': 'https://scan.test/' } : {},
+    }));
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/)).toBeTruthy();
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+  });
+
+  it.each(['tor-browser', 'local-proxy'] as const)('ignores duplicate URLs outside the selected %s path', async (transport) => {
+    generateSession();
+    // Tor uses an independent scan endpoint. A required proxy uses neither Settings RPC.
+    const requireProxy = transport === 'local-proxy';
+    const url = 'https://localhost/';
+    const scanUrl = requireProxy ? url : 'https://scan.test/';
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': url }, rpcUrlsSecondary: { '84532': url } }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport, requireProxy, endpoints: { '84532': scanUrl } }));
+    const primary = withManifestChain(chainWithLogs(84532, 500, []));
+    const secondary = chainWithLogs(84532, 500, []);
+    const createRpc = vi.fn<Services['createRpc']>().mockResolvedValue(withManifestChain(secondary));
+    const user = await openScan(makeServices({
+      loadManifest: loaded, createRpc,
+      fetchFn: async (endpoint, init) => {
+        expect(endpoint).toBe(scanUrl);
+        if (typeof init.body !== 'string') throw new Error('Expected an RPC request');
+        const { id, method, params } = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
+        const result = await primary.request(method, params);
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      },
+    }));
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, endpoint]) => endpoint)).toEqual(requireProxy ? [] : [url]);
+    expect(secondary.calls.some((call) => call.method === 'eth_getLogs')).toBe(!requireProxy);
+  });
+
   it('queries the second RPC in the same aligned windows, never from the exact checkpoint (L3-F5)', async () => {
     generateSession();
     bothRpcs();

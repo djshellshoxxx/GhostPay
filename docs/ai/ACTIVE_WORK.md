@@ -8563,3 +8563,8 @@ Acceptance criteria:
 
 ### Session 1 · #1120 inspection and scheduled checks · 2026-12-28
 - Base 1a0c211d3, integration/session1-core-1228. Compose the existing CLI JSON, batch validation and refund status diagnostics from #1120 in packages/cli and the zero-amount refusal in packages/merchant-billing. No activation, new workflow, signature authority or refund execution. Keep the existing 1 MiB limit and unchanged valid preview hashes. Verify with the adjacent CLI, invoice and network repairs.
+## Session 1 · Distinct secondary RPC and settings readback · 2026-12-28
+
+Codex Session 1 on `integration/s1-rpc-1228`, base `1ad6444ae8ce3de637d98e9d774b2a82080b311e`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Session 3 handoff on #380, assigned by the coordinator.
+Own only secondary admission and save readback in `apps/web/src/AppShell.tsx`, secondary selection in `apps/web/src/views/Scan.tsx`, exact stripped settings persistence in `apps/web/src/lib/settings.ts`, necessary related RPC helpers and focused tests alongside them. Clipboard delay handling, Common.tsx, catalogs and other owners' changes stay separate.
+Acceptance requires rejecting a duplicate effective primary or custom scan RPC without losing a configured check, accepting distinct providers, and confirming a save only after exact readback of the stripped record. Preserve navigation, #1197, #1200, #1206, #1224, session-only choices and all prior assertions. Use bounded local synthetic tests with one worker, lint and typecheck. No remote writes, live traffic, browser server, deployment or release changes.

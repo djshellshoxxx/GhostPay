@@ -373,22 +373,30 @@ export function mergeSettings(current: Settings, next: Settings): Settings {
   return changed ? (out as unknown as Settings) : current;
 }
 
-/** Saves only validated non-secret preferences. Returns false when storage is unavailable. */
-export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | undefined = safeLocalStorage()): boolean {
+type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** Return the exact persisted version for this tab's change checks, or undefined if the write could not be verified. */
+export function saveSettingsAndReadBack(s: Settings, storage: SettingsStorage | undefined = safeLocalStorage()): string | undefined {
   try {
     // Read old snapshots defensively, but never report a truncated signer list as a successful save.
-    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return false;
+    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return undefined;
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
     const clean = sanitizeSettings(s);
     // TM4: a session-only endpoint never reaches storage; every other endpoint is saved as before.
     const strip = (slot: RpcSlot, map: Readonly<Record<string, string>>): Record<string, string> =>
       Object.fromEntries(Object.entries(map).filter(([k, v]) => !isRpcSessionOnly(slot, k, v)));
-    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) }));
-    return true;
+    const text = JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) });
+    storage.setItem(SETTINGS_KEY, text);
+    return storage.getItem(SETTINGS_KEY) === text ? text : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** A silent refusal, a competing write or an unreadable result is not a confirmed save. */
+export function saveSettings(s: Settings, storage?: SettingsStorage): boolean {
+  return saveSettingsAndReadBack(s, storage) !== undefined;
 }
 
 function safeLocalStorage(): Storage | undefined {

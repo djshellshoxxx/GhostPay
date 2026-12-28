@@ -7,7 +7,7 @@ import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice'
 import { StealthExportArchive } from '../components/StealthExportArchive';
 import { StealthExportPayment } from '../components/StealthExportPayment';
 import type { ExportRpc } from '../lib/paymentKeyExport';
-import { loadEffectiveSettings, SETTINGS_KEY } from '../lib/settings';
+import { loadEffectiveSettings, sameRpcUrl, SETTINGS_KEY } from '../lib/settings';
 import { ReceiptPanel } from '../components/ReceiptPanel';
 import { ReconciliationLedger } from '../components/ReconciliationLedger';
 import { useManifest } from '../components/Disclosure';
@@ -555,6 +555,12 @@ export function Scan(): ReactNode {
           }
           cursor = { nextBlock: BigInt(start.trim()) };
         }
+        const secondaryUrl = plan.useSecondary ? selected.rpcUrlsSecondary[key] : undefined;
+        // A custom scan endpoint replaces the Settings primary. Refuse a duplicate before either handshake.
+        if (sameRpcUrl(plan.endpoint ?? selected.rpcUrls[key], secondaryUrl)) {
+          assertScanPath();
+          throw new UserFacingError({ key: 'scan.error.secondRpc' });
+        }
         const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal, plan.torResilient);
         const clients = await awaitCurrent(() => openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal }));
         assertScopeCurrent();
@@ -570,7 +576,7 @@ export function Scan(): ReactNode {
         assertScanPath();
         let rpc2: RpcClient | undefined;
         try {
-          rpc2 = plan.useSecondary ? await awaitCurrent(() => openSettingsRpc(selected.rpcUrlsSecondary[key])) : undefined;
+          rpc2 = secondaryUrl === undefined ? undefined : await awaitCurrent(() => openSettingsRpc(secondaryUrl));
         } catch {
           assertScopeCurrent();
           assertScanPath();
@@ -579,7 +585,7 @@ export function Scan(): ReactNode {
           return;
         }
         assertScanPath();
-        if (plan.useSecondary && selected.rpcUrlsSecondary[key] !== undefined && rpc2 === undefined) {
+        if (secondaryUrl !== undefined && rpc2 === undefined) {
           throw new UserFacingError({ key: 'scan.error.secondRpc' });
         }
         if (rpc2 !== undefined) rpc2 = guardScanClient(rpc2, assertScanPath);
