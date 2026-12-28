@@ -274,7 +274,7 @@ describe('rekey decrypts the new output with the new passphrase and compares its
 });
 
 describe('GPA1 clock-rollback recovery input reads', () => {
-  const buildRawGpa = (body: unknown, options: { readonly magic?: string; readonly pass?: string } = {}): Uint8Array => {
+  const buildRawGpa = (body: unknown, options: { readonly magic?: string; readonly pass?: string } = {}): Uint8Array<ArrayBuffer> => {
     const salt = Buffer.alloc(16, 5);
     const iv = Buffer.alloc(12, 6);
     const head = Buffer.concat([Buffer.from(options.magic ?? 'GPA1'), Buffer.from([1, 14, 8, 1]), salt]);
@@ -282,7 +282,10 @@ describe('GPA1 clock-rollback recovery input reads', () => {
     const cipher = createCipheriv('aes-256-gcm', key, iv);
     cipher.setAAD(head);
     const sealed = Buffer.concat([cipher.update(JSON.stringify(body), 'utf8'), cipher.final(), cipher.getAuthTag()]);
-    return new Uint8Array(Buffer.concat([head, iv, sealed]));
+    const joined = Buffer.concat([head, iv, sealed]);
+    const out = new Uint8Array(new ArrayBuffer(joined.byteLength));
+    out.set(joined);
+    return out;
   };
 
   const reversedEntry = {
