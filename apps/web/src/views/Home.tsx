@@ -27,7 +27,10 @@ export function Home(): ReactNode {
       setHash('unavailable');
       return;
     }
-    computeReleaseHash(src, services.fetchFn, document.baseURI).then(
+    // Ask the host whether the script changed instead of downloading all of it again on each visit to Home. The bytes still
+    // come from an answer to this check, so the hash never describes an older cached file (force-cache did, in Firefox).
+    const revalidated: typeof services.fetchFn = (url, init) => services.fetchFn(url, { ...init, cache: 'no-cache' });
+    computeReleaseHash(src, revalidated, document.baseURI).then(
       (h) => {
         if (live) setHash(h);
       },

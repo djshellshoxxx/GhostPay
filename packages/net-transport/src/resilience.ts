@@ -39,15 +39,268 @@ export interface TorResilienceOptions extends TorFetchDefaults {
   readonly jitter?: () => number;
 }
 
-function isSingleIdempotentCall(entry: unknown): boolean {
-  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return false;
-  const method = (entry as { method?: unknown }).method;
-  return typeof method === 'string' && IDEMPOTENT_RPC_METHODS.has(method);
+const MAX_JSON_DEPTH = 64;
+
+function isHexDigit(code: number): boolean {
+  return (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66);
 }
 
 /**
- * True ONLY when `body` parses as a JSON-RPC request (or non-empty batch) whose every method is on
- * {@link IDEMPOTENT_RPC_METHODS}. Mutating/broadcast methods (`eth_sendRawTransaction`, `eth_sendTransaction`),
+ * Parses `text` strictly per RFC 8259, rejecting duplicate object keys at any nesting depth without
+ * constructing JS objects for parsed keys (preventing prototype pollution). Returns the `method`
+ * strings for a single top-level JSON-RPC object or non-empty batch array of objects, or `null` if
+ * invalid, deeply nested, containing duplicate keys, or missing a string `method` on any entry.
+ */
+function parseJsonRpcMethodsStrict(text: string): string[] | null {
+  const len = text.length;
+  let pos = 0;
+
+  const skipWs = (): void => {
+    while (pos < len) {
+      const c = text.charCodeAt(pos);
+      if (c === 0x20 || c === 0x09 || c === 0x0a || c === 0x0d) pos++;
+      else break;
+    }
+  };
+
+  const parseString = (): string | null => {
+    if (text.charCodeAt(pos) !== 0x22) return null; // '"'
+    pos++;
+    let segStart = pos;
+    let parts: string[] | undefined;
+    while (pos < len) {
+      const c = text.charCodeAt(pos);
+      if (c === 0x22) {
+        const tail = text.slice(segStart, pos);
+        pos++;
+        return parts === undefined ? tail : `${parts.join('')}${tail}`;
+      }
+      if (c < 0x20) return null;
+      if (c === 0x5c) {
+        // '\\'
+        if (parts === undefined) parts = [];
+        parts.push(text.slice(segStart, pos));
+        pos++;
+        if (pos >= len) return null;
+        const esc = text.charCodeAt(pos);
+        pos++;
+        switch (esc) {
+          case 0x22:
+          case 0x5c:
+          case 0x2f:
+            parts.push(String.fromCharCode(esc));
+            break;
+          case 0x62:
+            parts.push('\b');
+            break;
+          case 0x66:
+            parts.push('\f');
+            break;
+          case 0x6e:
+            parts.push('\n');
+            break;
+          case 0x72:
+            parts.push('\r');
+            break;
+          case 0x74:
+            parts.push('\t');
+            break;
+          case 0x75: {
+            if (pos + 4 > len) return null;
+            if (
+              !isHexDigit(text.charCodeAt(pos)) ||
+              !isHexDigit(text.charCodeAt(pos + 1)) ||
+              !isHexDigit(text.charCodeAt(pos + 2)) ||
+              !isHexDigit(text.charCodeAt(pos + 3))
+            ) {
+              return null;
+            }
+            parts.push(String.fromCharCode(Number.parseInt(text.slice(pos, pos + 4), 16)));
+            pos += 4;
+            break;
+          }
+          default:
+            return null;
+        }
+        segStart = pos;
+        continue;
+      }
+      pos++;
+    }
+    return null;
+  };
+
+  const skipNumber = (): boolean => {
+    if (text.charCodeAt(pos) === 0x2d) pos++; // '-'
+    if (pos >= len) return false;
+    const first = text.charCodeAt(pos);
+    if (first === 0x30) {
+      pos++;
+    } else if (first >= 0x31 && first <= 0x39) {
+      pos++;
+      while (pos < len) {
+        const d = text.charCodeAt(pos);
+        if (d >= 0x30 && d <= 0x39) pos++;
+        else break;
+      }
+    } else {
+      return false;
+    }
+    if (pos < len && text.charCodeAt(pos) === 0x2e) {
+      // '.'
+      pos++;
+      const fracStart = pos;
+      while (pos < len) {
+        const d = text.charCodeAt(pos);
+        if (d >= 0x30 && d <= 0x39) pos++;
+        else break;
+      }
+      if (pos === fracStart) return false;
+    }
+    if (pos < len) {
+      const e = text.charCodeAt(pos);
+      if (e === 0x65 || e === 0x45) {
+        // 'e' | 'E'
+        pos++;
+        if (pos < len) {
+          const s = text.charCodeAt(pos);
+          if (s === 0x2b || s === 0x2d) pos++; // '+' | '-'
+        }
+        const expStart = pos;
+        while (pos < len) {
+          const d = text.charCodeAt(pos);
+          if (d >= 0x30 && d <= 0x39) pos++;
+          else break;
+        }
+        if (pos === expStart) return false;
+      }
+    }
+    return true;
+  };
+
+  const skipLiteral = (lit: string): boolean => {
+    if (!text.startsWith(lit, pos)) return false;
+    pos += lit.length;
+    return true;
+  };
+
+  const parseValue = (depth: number): boolean => {
+    if (pos >= len) return false;
+    const c = text.charCodeAt(pos);
+    if (c === 0x7b) return parseObject(depth + 1, false) !== null; // '{'
+    if (c === 0x5b) return parseArray(depth + 1); // '['
+    if (c === 0x22) return parseString() !== null; // '"'
+    if (c === 0x74) return skipLiteral('true'); // 't'
+    if (c === 0x66) return skipLiteral('false'); // 'f'
+    if (c === 0x6e) return skipLiteral('null'); // 'n'
+    if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return skipNumber();
+    return false;
+  };
+
+  const parseArray = (depth: number): boolean => {
+    if (depth > MAX_JSON_DEPTH) return false;
+    pos++; // '['
+    skipWs();
+    if (pos < len && text.charCodeAt(pos) === 0x5d) {
+      pos++;
+      return true;
+    }
+    for (;;) {
+      skipWs();
+      if (!parseValue(depth)) return false;
+      skipWs();
+      if (pos >= len) return false;
+      const sep = text.charCodeAt(pos);
+      if (sep === 0x5d) {
+        pos++;
+        return true;
+      }
+      if (sep !== 0x2c) return false; // ','
+      pos++;
+    }
+  };
+
+  const parseObject = (depth: number, captureMethod: boolean): { method: string | undefined } | null => {
+    if (depth > MAX_JSON_DEPTH || text.charCodeAt(pos) !== 0x7b) return null; // '{'
+    pos++;
+    skipWs();
+    const seen = new Set<string>();
+    let method: string | undefined;
+    if (pos < len && text.charCodeAt(pos) === 0x7d) {
+      pos++;
+      return { method };
+    }
+    for (;;) {
+      skipWs();
+      const key = parseString();
+      if (key === null || seen.has(key)) return null;
+      seen.add(key);
+      skipWs();
+      if (pos >= len || text.charCodeAt(pos) !== 0x3a) return null; // ':'
+      pos++;
+      skipWs();
+      if (captureMethod && key === 'method') {
+        if (pos < len && text.charCodeAt(pos) === 0x22) {
+          const val = parseString();
+          if (val === null) return null;
+          method = val;
+        } else if (!parseValue(depth)) {
+          return null;
+        }
+      } else if (!parseValue(depth)) {
+        return null;
+      }
+      skipWs();
+      if (pos >= len) return null;
+      const sep = text.charCodeAt(pos);
+      if (sep === 0x7d) {
+        pos++;
+        return { method };
+      }
+      if (sep !== 0x2c) return null; // ','
+      pos++;
+    }
+  };
+
+  skipWs();
+  if (pos >= len) return null;
+  let methods: string[];
+  const first = text.charCodeAt(pos);
+  if (first === 0x7b) {
+    const obj = parseObject(1, true);
+    if (obj === null || obj.method === undefined) return null;
+    methods = [obj.method];
+  } else if (first === 0x5b) {
+    pos++;
+    skipWs();
+    if (pos >= len || text.charCodeAt(pos) === 0x5d) return null;
+    methods = [];
+    for (;;) {
+      skipWs();
+      const obj = parseObject(2, true);
+      if (obj === null || obj.method === undefined) return null;
+      methods.push(obj.method);
+      skipWs();
+      if (pos >= len) return null;
+      const sep = text.charCodeAt(pos);
+      if (sep === 0x5d) {
+        pos++;
+        break;
+      }
+      if (sep !== 0x2c) return null;
+      pos++;
+    }
+  } else {
+    return null;
+  }
+  skipWs();
+  return pos === len ? methods : null;
+}
+
+/**
+ * True ONLY when `body` parses strictly as a JSON-RPC request (or non-empty batch) without duplicate
+ * object keys at any nesting level, and whose every method is on {@link IDEMPOTENT_RPC_METHODS}.
+ * Mutating/broadcast methods (`eth_sendRawTransaction`, `eth_sendTransaction`), duplicate keys,
  * unknown methods, non-JSON-RPC payloads, and malformed JSON ALWAYS return `false`.
  */
 export function isIdempotentJsonRpcBody(body: BodyInit | null | undefined): boolean {
@@ -64,16 +317,8 @@ export function isIdempotentJsonRpcBody(body: BodyInit | null | undefined): bool
   } else {
     return false;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    return false;
-  }
-  if (Array.isArray(parsed)) {
-    return parsed.length > 0 && parsed.every(isSingleIdempotentCall);
-  }
-  return isSingleIdempotentCall(parsed);
+  const methods = parseJsonRpcMethodsStrict(text);
+  return methods !== null && methods.every((method) => IDEMPOTENT_RPC_METHODS.has(method));
 }
 
 /**
@@ -190,8 +435,53 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+function remainingBudgetMs(timeoutMs: number, deadline: number, now: () => number): number {
+  return Math.floor(Math.min(timeoutMs, deadline - now()));
+}
+
+async function runFetchAttempt(
+  fetchImpl: typeof fetch,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  callerSignal: AbortSignal | undefined,
+  remainingMs: number,
+): Promise<{ res: Response } | { err: unknown; timedOut: boolean }> {
+  const attemptCtl = new AbortController();
+  const attemptInit: RequestInit =
+    init === undefined ? { signal: attemptCtl.signal } : { ...init, signal: attemptCtl.signal };
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  try {
+    const guard = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        attemptCtl.abort();
+        reject(new ChainAdapterError('RPC_FAILURE', 'transport timeout'));
+      }, remainingMs);
+      if (callerSignal !== undefined) {
+        onAbort = (): void => {
+          attemptCtl.abort();
+          reject(new DOMException('request aborted', 'AbortError'));
+        };
+        callerSignal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+    void guard.catch(() => undefined);
+    const pending = fetchImpl(input, attemptInit);
+    void pending.catch(() => undefined);
+    return { res: await Promise.race([pending, guard]) };
+  } catch (err) {
+    return { err, timedOut };
+  } finally {
+    clearTimeout(timer);
+    if (onAbort !== undefined) callerSignal?.removeEventListener('abort', onAbort);
+  }
+}
+
 /**
- * Wraps `factory.fetch(purpose)` with Tor-aware backoff and automatic circuit rotation on retry.
+ * Wraps `factory.fetch(purpose)` with Tor-aware backoff, automatic circuit rotation on retry,
+ * and a single total elapsed deadline budget across all attempts and retry sleeps.
  *
  * @security ONLY retries `GET` requests or `POST` requests whose body passes {@link isIdempotentJsonRpcBody}.
  * Non-idempotent POSTs (e.g. `eth_sendRawTransaction`, sweep submissions, webhooks) execute strictly ONCE.
@@ -204,10 +494,16 @@ export function createResilientTorFetch(
 ): typeof fetch {
   const policy = parsePolicy(opts);
   const timeoutMs = opts.timeoutMs ?? factory.config.requestTimeoutMs;
-  const inner = factory.fetch(purpose, {
-    timeoutMs,
-    ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
-  });
+  requireConfig(
+    Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 2_147_483_647,
+    'timeoutMs must be an integer between 1 and 2147483647',
+  );
+  const makeInner = (budgetMs: number): typeof fetch =>
+    factory.fetch(purpose, {
+      timeoutMs: budgetMs,
+      ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
+    });
+  const initialInner = makeInner(timeoutMs);
   return async (input, init) => {
     const request = typeof input === 'string' || input instanceof URL ? undefined : input;
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
@@ -216,25 +512,38 @@ export function createResilientTorFetch(
       method === 'GET' ||
       (method === 'POST' && init?.body !== undefined && isIdempotentJsonRpcBody(init.body));
     const maxAttempts = idempotent ? 1 + policy.maxRetries : 1;
-    const started = policy.now();
+    const deadline = policy.now() + timeoutMs;
     let lastErr: unknown;
+    let lastRes: Response | undefined;
+    const isAborted = (): boolean => signal?.aborted === true;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      if (signal?.aborted === true) throw new DOMException('request aborted', 'AbortError');
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
+      const remaining = remainingBudgetMs(timeoutMs, deadline, policy.now);
+      if (remaining <= 0) break;
       if (attempt > 0) factory.rotateCircuit(purpose);
-      try {
-        const res = await inner(input, init);
+      const inner = remaining === timeoutMs ? initialInner : makeInner(remaining);
+      const outcome = await runFetchAttempt(inner, input, init, signal, remaining);
+      if ('res' in outcome) {
+        const res = outcome.res;
+        lastErr = undefined;
+        lastRes = res;
         if (!isRetryableStatus(res.status) || attempt + 1 >= maxAttempts) return res;
         const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
-        if (timeoutMs - Math.max(0, policy.now() - started) <= delay) return res;
+        if (remainingBudgetMs(timeoutMs, deadline, policy.now) <= delay) return res;
         await policy.sleep(delay, signal);
-      } catch (err) {
-        lastErr = err;
-        if (attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
-        const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
-        if (timeoutMs - Math.max(0, policy.now() - started) <= delay) throw err;
-        await policy.sleep(delay, signal);
+        continue;
       }
+      const err = outcome.err;
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
+      lastErr = err;
+      lastRes = undefined;
+      if (outcome.timedOut || attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
+      const delay = backoffMs(attempt, policy.baseDelayMs, policy.maxDelayMs, policy.jitter);
+      if (remainingBudgetMs(timeoutMs, deadline, policy.now) <= delay) throw err;
+      await policy.sleep(delay, signal);
     }
-    throw lastErr instanceof Error ? lastErr : new ChainAdapterError('RPC_FAILURE', 'transport timeout');
+    if (lastErr instanceof Error) throw lastErr;
+    if (lastRes !== undefined) return lastRes;
+    throw new ChainAdapterError('RPC_FAILURE', 'transport timeout');
   };
 }

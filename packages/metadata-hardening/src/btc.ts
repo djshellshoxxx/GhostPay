@@ -16,6 +16,10 @@ export interface ChangePlan {
   readonly dustToFeeSats: bigint;
 }
 
+function normalizeBtcAddress(addr: string): string {
+  return /^(?:tb1|bcrt1|bc1)/i.test(addr) ? addr.toLowerCase() : addr;
+}
+
 /**
  * MH-BTC-1: decides the change output. Funds above amount + fee + dust REQUIRE a change address;
  * a sub-dust remainder is folded into the fee; the change address may not equal an input address.
@@ -41,7 +45,11 @@ export function planChange(opts: {
   requireInput(left >= 0n, 'inputs do not cover amount and fee');
   if (left <= dust) return { changeSats: 0n, hasChange: false, dustToFeeSats: left };
   requireInput(opts.changeAddress !== undefined && opts.changeAddress !== '', 'change address required');
-  requireInput(!(opts.inputAddresses ?? []).includes(opts.changeAddress), 'change address must not reuse an input address');
+  const changeNorm = normalizeBtcAddress(opts.changeAddress);
+  requireInput(
+    !(opts.inputAddresses ?? []).some((a) => normalizeBtcAddress(a) === changeNorm),
+    'change address must not reuse an input address',
+  );
   return { changeSats: left, hasChange: true, dustToFeeSats: 0n };
 }
 
@@ -148,6 +156,7 @@ function cmpStr(a: string, b: string): number {
 }
 
 function apply<T>(items: readonly T[], strategy: OrderStrategy, cmp: (a: T, b: T) => number, rng?: RandomSource): Ordered<T> {
+  requireInput(strategy === 'bip69' || strategy === 'shuffle' || strategy === 'none', 'unknown order strategy');
   const idx = items.map((_, i) => i);
   let order: number[];
   if (strategy === 'none') order = idx;

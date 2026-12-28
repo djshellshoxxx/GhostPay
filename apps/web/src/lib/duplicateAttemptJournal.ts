@@ -122,10 +122,18 @@ export function browserAttemptLocks(bounded = true): AttemptLockManager {
       // sent yet, but never indefinitely: refuse with the typed journal error instead (JRNL-L1).
       let signal: AbortSignal | undefined;
       if (bounded) { try { signal = AbortSignal.timeout(LOCK_WAIT_MS); } catch { signal = undefined; } }
+      let acquired = false;
       try {
-        return await manager.request(name, signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal }, callback);
+        return await manager.request(
+          name,
+          signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal },
+          () => {
+            acquired = true;
+            return callback();
+          },
+        );
       } catch (e) {
-        if (signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
+        if (!acquired && signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
         throw e;
       }
     },
@@ -942,6 +950,7 @@ export interface AttemptJournalDiagnostic {
   readonly snapshot: JournalCopyStatus;
   readonly snapshotRecords?: number;
   readonly dismissedPayments?: number;
+  readonly dismissedInvalid?: true;
   readonly legacy: JournalCopyStatus;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
@@ -975,6 +984,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
+  let dismissedInvalid = false;
   let dismissed: readonly WalletAttempt[] = [];
   try {
     if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
@@ -982,13 +992,17 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const copies = await readJournalCopies();
       snapshot = copies.snapshot === undefined ? { status: 'absent' }
         : copies.snapshot === null ? { status: 'invalid' } : classifyCopy(copies.snapshot);
-      dismissed = parseDismissed(copies.dismissed);
+      try {
+        dismissed = parseDismissed(copies.dismissed);
+      } catch {
+        dismissedInvalid = true;
+      }
     }
   } catch {
     snapshot = { status: 'unavailable' };
   }
   const copies = [mirror, snapshot, legacy];
-  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  let complete = !dismissedInvalid && copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
     try {
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
@@ -1011,6 +1025,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
     mirror: mirror.status,
     ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
+    ...(dismissedInvalid ? { dismissedInvalid: true } : {}),
     ...(dismissed.length ? { dismissedPayments: dismissed.length } : {}),
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),

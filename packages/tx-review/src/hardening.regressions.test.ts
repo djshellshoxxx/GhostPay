@@ -18,9 +18,9 @@ import {
   relayedSweep,
 } from './build.testutil.js';
 import { decodeTx, decodeTypedData } from './decode.js';
-import { TxReviewError } from './errors.js';
+import { ReviewRefusedError, TxReviewError } from './errors.js';
 import { assertReviewed, review } from './review.js';
-import type { Intent, ReviewContext, ReviewPolicy, TxInput, TypedDataInput } from './types.js';
+import type { DecodeFailureCode, Intent, ReviewContext, ReviewPolicy, TxInput, TypedDataInput, UnknownIntent } from './types.js';
 
 const SALT = `0x${'11'.repeat(32)}` as const;
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -538,6 +538,94 @@ describe('tx-review hardening regressions', () => {
 
       const overflowAmount = relayedSweep({ fee: 1n, amount: MAX_UINT256 + 1n });
       expect(() => review(overflowAmount, overflowAmount, policy(), NOW)).toThrow(TxReviewError);
+    });
+
+    it('accepts only exhaustive DecodeFailureCode values for kind unknown and rejects arbitrary reasons without echoing them', () => {
+      const base = policy();
+      const validMap: Readonly<Record<DecodeFailureCode, true>> = {
+        UNKNOWN_SELECTOR: true,
+        MALFORMED_CALLDATA: true,
+        TRAILING_BYTES: true,
+        NON_CANONICAL_CALLDATA: true,
+        VALUE_UNEXPECTED: true,
+        BUFFER_PAYMENT_UNSUPPORTED: true,
+        INVALID_PAYMENT: true,
+        INVALID_TX_FIELD: true,
+        UNSUPPORTED_TX_FEATURE: true,
+        MISSING_TX_FIELD: true,
+        UNKNOWN_TYPED_DATA: true,
+        INVALID_TYPED_DATA: true,
+      };
+      for (const code of Object.keys(validMap) as DecodeFailureCode[]) {
+        const unknownIntent: UnknownIntent = { kind: 'unknown', reason: code };
+        expect(review(unknownIntent, approve(), base, NOW)).toEqual({ ok: false, reasons: [code] });
+        try {
+          assertReviewed(unknownIntent, approve(), base, NOW);
+          expect.unreachable();
+        } catch (e) {
+          expect(e).toBeInstanceOf(ReviewRefusedError);
+          const err = e as ReviewRefusedError;
+          expect(err.code).toBe('REVIEW_REFUSED');
+          expect(err.reasons).toEqual([code]);
+          expect(err.message).toBe(`transaction refused: ${code}`);
+        }
+      }
+
+      const invalidReasons: readonly unknown[] = [
+        '0xdeadbeef',
+        '0x1234567890abcdef1234567890abcdef12345678',
+        'UNKNOWN_SELECTOR\nINJECTED',
+        'UNKNOWN_SELECTOR\u0000',
+        'A'.repeat(10_000),
+        '__proto__',
+        'constructor',
+        'toString',
+        'hasOwnProperty',
+        'valueOf',
+        'prototype',
+        'DEADLINE_EXPIRED',
+        'MISMATCH_KIND',
+        'TOKEN_NOT_ALLOWLISTED',
+        '',
+        '   ',
+        ' UNKNOWN_SELECTOR',
+        'UNKNOWN_SELECTOR ',
+        'unknown_selector',
+        undefined,
+        null,
+        42,
+        true,
+        {},
+        [],
+        Symbol('UNKNOWN_SELECTOR'),
+        new String('UNKNOWN_SELECTOR'),
+      ];
+      for (const badReason of invalidReasons) {
+        const tampered = { kind: 'unknown', reason: badReason } as unknown as Intent;
+        for (const fn of [review, assertReviewed]) {
+          try {
+            fn(tampered, approve(), base, NOW);
+            expect.unreachable();
+          } catch (e) {
+            expect(e).toBeInstanceOf(TxReviewError);
+            expect(e).not.toBeInstanceOf(ReviewRefusedError);
+            const err = e as TxReviewError;
+            expect(err.code).toBe('INVALID_INPUT');
+            expect(err.message).toBe('reason');
+          }
+        }
+      }
+
+      let reasonReads = 0;
+      const toctouUnknown = {
+        kind: 'unknown',
+        get reason() {
+          reasonReads++;
+          return reasonReads === 1 ? 'UNKNOWN_SELECTOR' : '0xdeadbeef';
+        },
+      } as unknown as Intent;
+      expect(review(toctouUnknown, approve(), base, NOW)).toEqual({ ok: false, reasons: ['UNKNOWN_SELECTOR'] });
+      expect(reasonReads).toBe(1);
     });
   });
 

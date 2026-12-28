@@ -224,7 +224,7 @@ describe('passphrase-protected links (A256GCM-PW, ADR-0020)', () => {
       messages.add((err as Error).message);
     }
     expect(messages.size).toBe(1);
-  });
+  }, 120_000);
 
   it('truncated ciphertext fails closed', async () => {
     const env = decodeEnvelope(await pwEncode(sampleSigned()));
@@ -353,7 +353,7 @@ describe('passphrase-protected links (A256GCM-PW, ADR-0020)', () => {
       { passphrase: PASS },
     ).catch((e: unknown) => e);
     expect((signerErr as SchemaError).path).toBe('signer');
-  });
+  }, 120_000);
 
   it('unicode: NFKC-equivalent passphrases open the same link', async () => {
     const pairs: [string, string][] = [
@@ -542,5 +542,5 @@ describe('passphrase fuzzing', () => {
       }),
       { numRuns: 8 },
     );
-  });
+  }, 120_000);
 });

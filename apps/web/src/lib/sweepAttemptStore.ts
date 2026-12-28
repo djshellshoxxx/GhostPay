@@ -151,7 +151,7 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
   return a.status === b.status
     && a.nonce === b.nonce
     && a.expectedHash?.toLowerCase() === b.expectedHash?.toLowerCase()
-    && (a.otherHashes ?? []).join().toLowerCase() === (b.otherHashes ?? []).join().toLowerCase()
+    && [...(a.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join() === [...(b.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join()
     && a.order?.relayer.toLowerCase() === b.order?.relayer.toLowerCase()
     && a.order?.nonce === b.order?.nonce
     && a.order?.deadline === b.order?.deadline;
@@ -515,7 +515,9 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // Re-read inside the lock. Preserve any readable pending address, including those written by another
           // tab since the user opened recovery. An over-cap pending set aborts before any copy is changed.
           const { result: records, snapshot } = await updateSweepSnapshot((saved) => {
-            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous);
+            const pendingInMemory = gen === generation ? [...memory.values()].filter(isUnresolvedSweepLock) : [];
+            const memoryCopy = pendingInMemory.length === 0 ? null : encodeSweepJournal(pendingInMemory);
+            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy);
             const snapshot = encodeSweepJournal(retained);
             return { result: parseSweepJournal(snapshot), snapshot };
           });

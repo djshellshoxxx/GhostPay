@@ -12,8 +12,15 @@ export function mockRpc(chainId: number, handler: RpcHandler): MockRpc {
   const request = (method: string, params: readonly unknown[]): Promise<unknown> => {
     calls.push({ method, params });
     try {
-      return Promise.resolve(handler(method, params));
+      const result = handler(method, params);
+      if (method === 'eth_chainId' && result === undefined) {
+        return Promise.resolve(`0x${chainId.toString(16)}`);
+      }
+      return Promise.resolve(result);
     } catch (e) {
+      if (method === 'eth_chainId' && e instanceof Error && /^unexpected\b/i.test(e.message)) {
+        return Promise.resolve(`0x${chainId.toString(16)}`);
+      }
       return Promise.reject(e instanceof Error ? e : new Error('mock failure'));
     }
   };

@@ -1,0 +1,98 @@
+/**
+ * Public barrel for the pure activity-history presentation layer.
+ * Preserves all individual `#1131` module boundaries without adding state, I/O, or network side effects.
+ */
+export { registryAssetResolver, type AssetInfo, type AssetResolver } from './assets';
+export {
+  CLOCK_LABELS,
+  MASK_ARIA_LABEL,
+  MASK_TEXT,
+  MAX_SYMBOL_INPUT,
+  buildExactAmount,
+  describeAmount,
+  describeFee,
+  formatActivityTime,
+  formatCompactUnits,
+  formatExactUnits,
+  sanitizeSymbol,
+  unknownAssetAmount,
+  type AmountDisplay,
+  type CompactAmount,
+  type DisplayOptions,
+  type SafeSymbol,
+  type TimeDisplay,
+  type TimeOptions,
+} from './format';
+export {
+  createMapContext,
+  finalityKey,
+  partitionMapResults,
+  rowFromReconciliationRecord,
+  rowFromWalletAttempt,
+  type MapContext,
+  type MapContextOptions,
+  type MapFailureReason,
+  type MapRejection,
+  type MapResult,
+} from './map';
+export {
+  MAX_FILTER_VALUES,
+  MAX_INPUT_ROWS,
+  MAX_QUERY_TEXT,
+  applyActivityQuery,
+  compareActivityRows,
+  type ActivityQuery,
+  type QueryIssue,
+  type QueryOptions,
+  type QueryResult,
+} from './query';
+export {
+  MAX_SCOPE_CHAINS,
+  ScopeMismatchError,
+  acceptSnapshot,
+  assertSameScope,
+  emptySnapshot,
+  parseScope,
+  scopeKey,
+  switchScope,
+  type HistorySnapshot,
+  type NormalizedScope,
+  type ScopeFailure,
+  type ScopeResult,
+  type SnapshotRejection,
+  type SnapshotResult,
+} from './scope';
+export { isActivityRow } from './shape';
+export {
+  ATTEMPT_STATUS_TO_ACTIVITY,
+  EVIDENCE_STATUS_TO_ACTIVITY,
+  PHASE_TO_ACTIVITY,
+  RESOLUTION_STATE_TO_ACTIVITY,
+  STATUS_MAPPING_ROWS,
+  promoteFinalized,
+  statusFromAttempt,
+  statusFromEvidence,
+  statusFromPhase,
+  type AttemptStatusResult,
+  type StatusMappingRow,
+} from './status';
+export {
+  ACTIVITY_DIRECTIONS,
+  ACTIVITY_PRIVACY_MODES,
+  ACTIVITY_STATUSES,
+  MAX_ACTIVITY_ROWS,
+  type ActivityAmount,
+  type ActivityDirection,
+  type ActivityFee,
+  type ActivityKind,
+  type ActivityPrivacyMode,
+  type ActivityRow,
+  type ActivityScope,
+  type ActivityStatus,
+  type ActivityStatusSource,
+  type ActivityTime,
+  type ActivityVerification,
+  type AttemptResolutionTag,
+  type EvidenceStatus,
+  type ExactAmountFields,
+} from './types';

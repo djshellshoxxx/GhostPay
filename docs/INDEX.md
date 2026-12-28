@@ -254,6 +254,7 @@ Research and handoff prompts dated 2026-10-30 to 2026-11-04, brought into the co
 | [handoffs/CONSOLIDATE_AND_BUILD_PARALLEL_PROMPT_2026-11-04](handoffs/CONSOLIDATE_AND_BUILD_PARALLEL_PROMPT_2026-11-04.md) | Prompt for consolidating branches while building in parallel | handoff | n/a |
 | [handoffs/HAIKU-WAVE-2026-10-30](handoffs/HAIKU-WAVE-2026-10-30.md) | Haiku wave prompts and Opus milestone prompt, dated 2026-10-30 | handoff | n/a |
 | [handoffs/HAIKU-WAVE-2-2026-10-30](handoffs/HAIKU-WAVE-2-2026-10-30.md) | Self-driving Haiku wave 2 prompt, dated 2026-10-30 | handoff | n/a |
+| [handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224](handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md) | Seller and payer journey, accessibility and speed in Chromium, Firefox and WebKit, with open defects and a manual device checklist | handoff | n/a |
 
 ## Not indexed
 

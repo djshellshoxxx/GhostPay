@@ -1,9 +1,26 @@
 import { decodeAbiParameters, decodeFunctionResult, encodeFunctionData, toHex } from 'viem/utils';
-import { namehash, normalize, packetToBytes } from 'viem/ens';
 import { fail } from './errors.js';
 import { buildLookupCall } from './registry.js';
 import type { RpcClient } from './rpc.js';
 import type { Address, Hex } from './types.js';
+
+/**
+ * Dynamically loaded only on the ENS lookup path so `@adraffy/ens-normalize` (~27 KB gzip)
+ * is split out of the initial browser entry bundle unless the user resolves an ENS name.
+ */
+type ViemEnsModule = Pick<typeof import('viem/ens'), 'namehash' | 'normalize' | 'packetToBytes'>;
+let viemEnsPromise: Promise<ViemEnsModule> | undefined;
+
+async function loadViemEns(): Promise<ViemEnsModule> {
+  viemEnsPromise ??= import('viem/ens').then(
+    ({ namehash, normalize, packetToBytes }) => ({ namehash, normalize, packetToBytes }),
+    (error: unknown) => {
+      viemEnsPromise = undefined;
+      throw error;
+    },
+  );
+  return viemEnsPromise;
+}
 
 /** Canonical ENS Universal Resolver proxy on Ethereum and Sepolia (ENSIP-23; official deployment documentation). */
 const UNIVERSAL_RESOLVER: Address = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee';
@@ -43,9 +60,15 @@ export async function resolveRegistryRegistrant(client: Pick<RpcClient, 'chainId
   if (input.length === 0 || input.length > 1024 || !input.includes('.') || input.split('.').some((label) => ADDRESS_LABEL.test(label))) {
     return fail('INVALID_INPUT', 'enter a wallet address or ENS name');
   }
+  let ens: ViemEnsModule;
+  try {
+    ens = await loadViemEns();
+  } catch {
+    return fail('RPC_FAILURE', 'ENS lookup module could not be loaded');
+  }
   let name: string;
   try {
-    name = normalize(input);
+    name = ens.normalize(input);
   } catch {
     return fail('INVALID_INPUT', 'invalid ENS name');
   }
@@ -62,7 +85,7 @@ export async function resolveRegistryRegistrant(client: Pick<RpcClient, 'chainId
     const data = encodeFunctionData({
       abi: resolveAbi,
       functionName: 'resolveWithGateways',
-      args: [toHex(packetToBytes(name)), encodeFunctionData({ abi: addressAbi, functionName: 'addr', args: [namehash(name)] }), []],
+      args: [toHex(ens.packetToBytes(name)), encodeFunctionData({ abi: addressAbi, functionName: 'addr', args: [ens.namehash(name)] }), []],
     });
     const result = await client.request('eth_call', [{ to: UNIVERSAL_RESOLVER, data }, 'latest']);
     if (typeof result !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(result) || result.length > 2 + 2 * 4096) {

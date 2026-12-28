@@ -35,4 +35,19 @@ describe('OS adapter regression boundaries', () => {
     await expect(io().writeFile(link, 'new', { overwrite: true })).rejects.toThrow();
     expect(await readFile(target, 'utf8')).toBe('old');
   });
+  it('applies injected platform consistently in readSecretFile', async () => {
+    const d = await directory(); const secret = join(d, 'secret.key');
+    await writeFile(secret, 'synthetic-secret'); await chmod(secret, 0o644);
+    const emptyStdin = () => (async function* () { yield ''; await Promise.resolve(); })();
+    const readWin = createNodeIo({ env: {}, version: '22.0.0', platform: 'win32', write: () => {}, stdin: emptyStdin() }).readSecretFile;
+    if (readWin === undefined) throw new Error('readSecretFile unavailable');
+    await expect(readWin(secret)).rejects.toThrow(/Windows ACL inspection is unavailable/);
+    const readLinux = createNodeIo({ env: {}, version: '22.0.0', platform: 'linux', write: () => {}, stdin: emptyStdin() }).readSecretFile;
+    if (readLinux === undefined) throw new Error('readSecretFile unavailable');
+    await expect(readLinux(secret)).rejects.toThrow('private file required');
+    if (process.platform !== 'win32') {
+      await chmod(secret, 0o600);
+      expect(await readLinux(secret)).toBe('synthetic-secret');
+    }
+  });
 });

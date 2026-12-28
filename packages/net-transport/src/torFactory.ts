@@ -1,6 +1,7 @@
 import type { RpcTransport } from '@ghostpay/chain-adapters';
 import { CredentialSource, PURPOSES, type Purpose, type RandomBytes } from './credentials.js';
 import { NetTransportError, requireConfig } from './errors.js';
+import { isI2pHost } from './fetchTransport.js';
 import { validateOnionUrl } from './onion.js';
 import type { SelfTestCheck, SelfTestOptions, SelfTestResult } from './profile.js';
 import { parseProxyUrl, type ProxyEndpoint } from './proxyUrl.js';
@@ -90,6 +91,9 @@ function resolveTarget(url: string, allowOnion: boolean, allowPlainHttp: boolean
   const parsed = parseTargetUrl(url, allowPlainHttp ? { allowPlainHttp: true } : {});
   if (parsed.host.replace(/\.+$/, '').endsWith('.onion')) {
     throw new NetTransportError('ONION_URL', 'onion destinations require valid v3 onion URLs');
+  }
+  if (isI2pHost(parsed.host)) {
+    throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
   }
   return parsed;
 }
@@ -225,7 +229,7 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
       checkPurpose(purpose);
       const timeoutMs = defaults.timeoutMs ?? config.requestTimeoutMs;
       const maxBytes = defaults.maxBytes ?? DEFAULT_MAX_BYTES;
-      requireConfig(Number.isInteger(timeoutMs) && timeoutMs > 0, 'timeoutMs must be a positive integer');
+      requireConfig(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 2_147_483_647, 'timeoutMs must be a positive integer up to 2147483647');
       requireConfig(Number.isSafeInteger(maxBytes) && maxBytes > 0, 'maxBytes must be a positive integer');
       return async (input, init) => {
         if (blocked) {

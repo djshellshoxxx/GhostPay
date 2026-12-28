@@ -96,12 +96,21 @@ function isValidV3OnionHost(host: string): boolean {
   return sum[0] === out[32] && sum[1] === out[33];
 }
 
+/** Returns true for bare `i2p` or `*.i2p` hostnames, ignoring ASCII case and trailing dots. */
+function isI2pHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/\.+$/, '');
+  return normalized === 'i2p' || normalized.endsWith('.i2p');
+}
+
 /**
  * Validates an RPC endpoint URL.
  *
  * @remarks Accepts `https:`; `http:` only for loopback hosts with `allowInsecureLocalhost` or canonical Tor v3
  * `.onion` hosts with `allowOnionHttp`. Any `.onion` host (https included) is validated strictly against the
- * canonical lowercase v3 format and SHA3-256 checksum before acceptance. No `RpcTransport` speaks WebSocket,
+ * canonical lowercase v3 format and SHA3-256 checksum before acceptance. Bare `i2p` and `*.i2p` hosts (any scheme,
+ * including `https:`, mixed case, and trailing dots) are refused unconditionally until an approved I2P transport
+ * profile exists for RPC endpoints, matching `packages/net-transport` isolation and ensuring `validateRpcUrl` does not
+ * accept URLs no `RpcTransport` can route safely without leaking DNS. No `RpcTransport` speaks WebSocket,
  * so `wss:`/`ws:` are refused here rather than saved and then rejected by every request (bug hunt 2026-12-03 #3).
  * Rejects credentials in the userinfo (they leak into logs and referrers), fragments, empty hosts and
  * other schemes.
@@ -132,6 +141,7 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
     }
     if (!isValidV3OnionHost(u.hostname)) return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
   }
+  if (isI2pHost(u.hostname)) return fail('RPC_URL_REJECTED', 'i2p destinations are not supported');
   if (u.protocol === 'https:') return u.toString();
   if (u.protocol === 'http:' && opts.allowOnionHttp === true && isOnion) return u.toString();
   if (u.protocol === 'http:' && opts.allowInsecureLocalhost === true && LOCAL_HOSTS.has(u.hostname)) {
