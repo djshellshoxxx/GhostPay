@@ -8825,3 +8825,10 @@ S2 lead and account-status worker (session2/buyer-status-1228) owns the followin
 * `apps/web/src/lib/attemptStatus.network.test.ts`
 
 Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
+
+S2 | GP-1228-S2-BUYER-RPC [fixture grant](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153600472) at a7a98535a, registry `99b3edab`. Integration copy only. Work limited to fixed valid-network replies and exact request expectations including new probes for proven fixture failures under apps/web/src.
+
+* Status worker on session2/buyer-status-1228 owns lib/attemptStatus.test.ts, lib/duplicateAttemptJournal.c07.test.ts, lib/c07.attemptJournal.fuzz.nocov.test.ts and components/WalletAttempts{,.privacy,.reorg}.test.tsx for this purpose.
+* S2 lead on transfer/s2-buyer-network-1228 owns lib/payExec{,.acceptance,.permitJournal}.test.ts, lib/txGuard.test.ts, views/Pay{,.allowance,.c06Acceptance,.journalUnreadable,.offline,.offlineHandoff,.offlineResume,.offlineRevocation,.privacy,.proofReceipt,.settingsSync}.test.tsx and views/WalletPrivacy.lifecycle.test.tsx for this purpose.
+
+No shared mock changes, no implicit fallback, no pre-consent traffic, no fuzz campaign. Preserve all refusal cases, assertions, diagnostics and secondary eligibility. S1 retains Pay.masking.test.tsx.
