@@ -5,6 +5,7 @@ These are the tools the 2026-10-28/29 Claude Code sessions built to check, integ
 | Tool | What it does |
 |---|---|
 | [`scripts/dev/local-ci.sh`](local-ci.sh) | Runs the CI gates locally, one step at a time, and writes a log per step. Prints `PASS`/`FAIL` with each step's duration. |
+| [`scripts/agent/occupied.mjs`](../agent/occupied.mjs) | Lists which remote branches hold given paths, from local Git objects only. |
 | [`scripts/dev/nonroot-run.sh`](nonroot-run.sh) | Runs a command as an unprivileged user on a clean `git archive HEAD` copy, as GitHub's runners do. |
 | [`scripts/audit/gen-audit24-report.py`](../audit/gen-audit24-report.py) | Regenerates [audit 24](../../docs/audits/24-ai-assisted-security-audit-2026-10-28.md) from [`docs/audits/data/24/`](../../docs/audits/data/24/). |
 | [`scripts/audit/record-cluster.py`](../audit/record-cluster.py) | Records a fix round's result (items, commits, review issues) into `docs/audits/data/24/status.json`. |
@@ -28,7 +29,7 @@ The steps are the same as in `.github/workflows/ci.yml`:
 
 1. Build and static checks: `build:libs`, then typecheck and lint for every workspace.
 2. Every package's tests.
-3. Script and recipe checks: the secret scan, the header check, `deploy/selftest.sh`, the script tests and the PHP plugin tests.
+3. Script and recipe checks: the secret scan, the header check, `deploy/selftest.sh`, the script tests and the PHP plugin tests. The `scripts/recovery` tests need `anvil`, `cast` and `forge` on `PATH`; without all three the step prints a skip line and can still pass, so a skip is not a pass. Without `cast`, the `scripts/testnet` tests are skipped too.
 4. The hosting kit.
 5. The web build, then the web suite with coverage and the no-coverage config.
 
@@ -54,6 +55,16 @@ These tests pass in GitHub CI. Locally they fail only under load, and their code
 - **`packages/invoice-schema` passphrase tests:** they can time out when another heavy job runs at the same time. They pass alone.
 
 Vitest prints no coverage summary when any test fails. `web-coverage` therefore passes `--coverage.reportOnFailure`, so that you can still read the thresholds (90/85/90/90).
+
+## occupied.mjs
+
+Run it before you edit a file, to see whether a branch not yet in the base already changes it:
+
+```bash
+node scripts/agent/occupied.mjs scripts/dev packages/sdk/src
+```
+
+It exits 0 when no scanned branch holds the paths, 3 when at least one does, and 2 on an error. It reads the remote-tracking refs as last fetched and does not fetch. By default it scans branches whose tip is at most 14 days old. "Not held" covers only the scanned refs and says nothing about unpushed work. A shallow clone can over-report, and it can also make refs not comparable with the base; those refs are not checked, so it can under-report too. `--help` lists the options.
 
 ## nonroot-run.sh
 
