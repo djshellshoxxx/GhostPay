@@ -119,6 +119,16 @@ describe('receipt archive: one authoritative receipt per payment', () => {
 });
 
 describe('receipt archive: cross-tab and session isolation', () => {
+  it('checks the original scope shape and reads its fields once', async () => {
+    let reads = 0;
+    const vaultScope = { ...scope, get chainId() { reads++; return scope.chainId; } };
+    await openVault(new MemoryCasStore(), { vaultScope });
+    expect(reads).toBe(1);
+    Object.setPrototypeOf(vaultScope, {});
+    await expect(openVault(new MemoryCasStore(), { vaultScope })).rejects.toThrow(/invalidReconciliationScope/);
+    expect(reads).toBe(1);
+  });
+
   it('concurrent tabs archiving different receipts both commit; the same receipt commits once', async () => {
     const store = new MemoryCasStore();
     const [a, b] = await Promise.all([openVault(store), openVault(store)]);
@@ -321,5 +331,22 @@ describe('receipt archive: backup, import and recovery', () => {
     const exported = JSON.parse(await vault.exportReceipts()) as unknown[];
     expect(exported).toEqual([receiptFor(1), receiptFor(2)]);
     expect(exported.every((r) => verifyReceipt(r))).toBe(true);
+  });
+
+  it('snapshots receipt once so a flipping getter cannot archive unverified fields', async () => {
+    const vault = await openVault(new MemoryCasStore());
+    const valid = receiptFor(1);
+    let reads = 0;
+    const tricky = { ...valid };
+    Object.defineProperty(tricky, 'amountMinorUnits', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return ++reads === 1 ? valid.amountMinorUnits : '999999';
+      },
+    });
+    await vault.archiveReceipt(tricky, 1);
+    expect(reads).toBe(1);
+    expect((await vault.readState()).receipts).toEqual([{ receipt: valid, archivedAt: 1 }]);
   });
 });
