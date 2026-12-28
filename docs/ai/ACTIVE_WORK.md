@@ -504,6 +504,12 @@ Session 3 continues this assignment under GP-1228-S3-PREVIEW at `f2fa3e66e996773
 Worker: Antigravity. Branch `test/antigravity-light-indexer-gc-flake`. Base: `origin/main` `35071c230`.
 Owned paths: `packages/light-indexer/src/hardening.regressions.test.ts`, this claim.
 Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration loop so V8 `FinalizationRegistry` callbacks execute deterministically under coverage instrumentation, while keeping `longLivedStop` live and keeping `expect(collected).toBeGreaterThanOrEqual(190)` unchanged. Zero production code changes, zero overlap with open PRs.
+## CLI README: Tor retries, time limits, private input from a terminal (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-readme-tor-limits`. Base: `origin/main` `7c72d5dab`. Merge after #1108.
+Scope: Documentation only. The CLI README states what #1108 changes for users: Tor retries follow `GHOSTPAY_TOR_RETRIES`, each attempt has its own time limit, private input is refused from an interactive terminal, and `i18n check` refuses a locale named twice.
+Owned paths: `packages/cli/README.md`, this claim.
+Acceptance: every added sentence is checked against the code of #1108, with real runs of the built CLI where that is possible without a Tor daemon.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
