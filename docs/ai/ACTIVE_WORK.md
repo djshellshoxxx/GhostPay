@@ -8261,3 +8261,7 @@ Session 1 on `integration/session1-independent-1228`, base `db2be60e3e454fd78134
 ### 2026-12-28 · GP-1228-S1 · #1253 offline reader assertions
 
 Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb083fe0c14789e7ccfee3a1`, #380 8156098273. Reconcile only `tools/offline-recovery/test.mjs` and `tools/offline-recovery/browser-test.mjs` with b3b71df86 and a3ea1bff0, which already covered the same production tree on the combined integration. Preserve the oversized unsupported file refusal, wrong reader guidance, failed file additions, flag-like destination refusal and all original inputs. No change to runtime, size limit, workflow or source branches.
+
+### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
+
+Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
