@@ -8889,3 +8889,13 @@ S2 payer journal worker owns the following paths and this entry.
 * `apps/web/src/lib/duplicateAttemptJournal.lateOverlap.test.ts`
 
 Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
+### Session 2 · Private scan retention at the finality boundary · 28 December 2026
+
+GP-1228-S2-SCAN-TAIL · [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153403821) · [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153451868) · registry `0005e2d0`. Integration copy for #1252 on `transfer/s2-scan-tail-1228` from `3f2d5dc27bbd7c23989fe3e90ee95a390c53b995`.
+
+S2 private scan worker owns the following paths and this entry.
+
+* `apps/web/src/lib/scanClient.ts` (finality-tail observation retention and replayExpected only)
+* `apps/web/src/lib/scanClient.savedTail.test.ts`
+
+Omitted or inaccessible unchanged payments remain historical until reverified. Healthy resume rediscovers them. Keep confirmed orphan pruning, bounds, cover and replay consent. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.

@@ -166,8 +166,8 @@ export interface ScanParams {
   readonly checkpointSeen?: ScanCursor | null;
   /**
    * Atomically commits a safe cursor with all discovered observations, including replayed history.
-   * `unreplayedBlocks`: saved-history blocks this run could not re-check (replay budget, provider failure or
-   * disagreement). The caller keeps their saved observations unchanged; they are neither dropped nor freshly verified.
+   * `unreplayedBlocks`: saved-history blocks not fully re-checked, including the part of the finality tail this
+   * run has not yet reached. The caller keeps their missing observations unchanged and never treats them as fresh.
    */
   readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[], unreplayedBlocks: readonly bigint[]) => Promise<void>;
   /** Previously discovered blocks to re-fetch under the current RPC policy; stored receipt flags are never trusted. */
@@ -407,7 +407,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     }
     // The ordinary incremental pass revalidates the saved finality tail. Replaying it first could retain an orphan
     // if that tail reorganizes between the replay and the ordinary fetch while the older saved anchor stays valid.
-    const replayPlan = planReplay([...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock), p.cryptoApi ?? crypto);
+    const savedBlocks = new Set(p.replayBlocks);
+    // Every intermediate checkpoint must carry even the tail blocks a later page will scan.
+    for (const block of savedBlocks) if (block >= p.cursor.nextBlock && expectedByBlock.has(block)) unreplayed.add(block);
+    const replayPlan = planReplay([...savedBlocks].filter((block) => block < p.cursor.nextBlock), p.cryptoApi ?? crypto);
     // Created inside the try so a throwing factory still reaches the key wipe below (S3-15).
     const w = p.createWorker();
     worker = w;
@@ -889,6 +892,22 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // Revalidation has no independent checkpoint: cancellation/failure retains the complete previous journal.
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, revalidating: true, ...narrowed() });
         continue;
+      }
+      if (unreplayed.size > 0 && !Array.isArray(saved)) {
+        // Only use hashes already confirmed by the normal page or its checkpoint. A targeted read
+        // for a missing payment would reveal its block. Without a hash, keep it for the next resume.
+        const hashes = new Map<bigint, Hex>();
+        for (const a of res.announcements) if (unreplayed.has(a.blockNumber)) hashes.set(a.blockNumber, a.blockHash);
+        if (res.cursor.last !== undefined) hashes.set(res.cursor.last.number, res.cursor.last.hash);
+        if (saved !== undefined && 'last' in saved && saved.last !== undefined) hashes.set(saved.last.number, saved.last.hash);
+        const found = new Set(pageMatches.map((m) => m.announcement.id.toLowerCase()));
+        for (const [block, hash] of hashes) {
+          if (block < p.cursor.nextBlock || !unreplayed.has(block)) continue;
+          const canonical = `${hash.toLowerCase()}:`;
+          // A replacement hash retires the old observation. For the same hash, every saved
+          // payment must have been rediscovered, even when another one in its block was found.
+          if (expectedByBlock.get(block)?.every((id) => !id.startsWith(canonical) || found.has(id))) unreplayed.delete(block);
+        }
       }
       cursor = res.cursor;
       retainCoverage(pageRouterOnly);
