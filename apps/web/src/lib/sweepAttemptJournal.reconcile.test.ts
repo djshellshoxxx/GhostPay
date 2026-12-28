@@ -100,9 +100,26 @@ describe('reconcileSweepJournals', () => {
     const extraLocal: SweepLock = { ...direct(3, 1), otherHashes: [h(6)] };
     expect(() => reconcileSweepJournals([fullHeld], [extraLocal], [])).toThrow(expect.objectContaining(INVALID) as Error);
 
-    // Resolved snapshot keeps authority record untouched even if mirror carries extra otherHashes.
+    // A fully covered predecessor leaves the resolved snapshot alone.
     const resolvedHeld: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
-    expect(reconcileSweepJournals([resolvedHeld], [local], [])).toEqual([resolvedHeld]);
+    expect(reconcileSweepJournals([resolvedHeld], [direct(3, 1)], [])).toEqual([resolvedHeld]);
+    expect(reconcileSweepJournals([resolvedHeld], [local], [])).toEqual([{ ...resolvedHeld, otherHashes: [h(1), h(4)] }]);
+  });
+
+  it('retains same-nonce history when a different pending primary re-blocks a resolved snapshot', () => {
+    const settled: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
+    const pending: SweepLock = { ...direct(3, 4, 'submitted'), otherHashes: [h(1)] };
+    expect(reconcileSweepJournals([settled], [pending], [])).toEqual([{ ...pending, otherHashes: [h(1), h(2)] }]);
+  });
+
+  it('keeps same-nonce evidence from resolved mirrors and legacy rows without crossing chain or owner', () => {
+    const settled: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
+    const earlier = direct(3, 3, 'replaced');
+    const otherChain = { ...earlier, chainId: 11155111 };
+    const otherOwner = { ...earlier, owner: OWNER2 };
+    expect(reconcileSweepJournals([settled], [earlier, otherChain, otherOwner], [direct(3, 4, 'included')])).toEqual([
+      { ...settled, otherHashes: [h(1), h(3), h(4)] }, otherChain, otherOwner,
+    ]);
   });
 });
 
