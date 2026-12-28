@@ -711,7 +711,8 @@ describe('HD-3: a verified rollback could not be recorded', () => {
         await tab.store.refresh();
         expect(tab.store.isBroken()).toBe(false);
         if (mode === 'cancelled') {
-          expect(tab.store.get(CHAIN, OWNER)?.awaitingRecheck).toBeUndefined();
+          expect(tab.store.get(CHAIN, OWNER)).toEqual(included);
+          expect(journalRecords(await origin.readSnapshot())).toContainEqual(included);
           return;
         }
         const retry = tab.store.get(CHAIN, OWNER)!;
