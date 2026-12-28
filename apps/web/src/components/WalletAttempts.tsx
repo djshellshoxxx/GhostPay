@@ -269,15 +269,15 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
         const active = readAttempts();
         setHasEntries(active.length > 0);
         if (source === 'journal') setJournalError(undefined);
-        // The mirror may lack active records and omits dismissed guards. Probe only when Pay would otherwise hide
-        // wallet recovery or claim the connected wallet has no recorded attempts.
+        // Even a visible attempt may have gained a hash in another tab. Otherwise only
+        // probe when dismissed guards might change the recovery controls or empty state.
         const visible = wallet === undefined ? active.length > 0 :
           active.some((a) => a.account === wallet.account.toLowerCase() && a.chainId === wallet.chainId);
-        if (allowBackup && !visible) {
+        if (allowBackup && (source === 'resume' || !visible)) {
           // Keep an existing recovery connection available while rechecking. Never reuse a negative result.
           void diagnoseAttemptJournal(wallet).then(async (copies) => {
             if (current !== revision) return;
-            if (source === 'resume' && copies.complete && (copies.snapshotRecords ?? 0) > (copies.mirrorRecords ?? 0)) {
+            if (source === 'resume' && copies.complete && copies.activeMirrorBehind === true) {
               // Another tab committed active evidence but failed to update the mirror. Reconcile under
               // the journal lock without the mount migration that reopens dismissed payments.
               await withAttemptJournal(() => {
