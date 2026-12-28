@@ -491,6 +491,44 @@ describe('C07 payment recovery after acknowledgement', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined as unknown as string);
     expect(await diagnoseAttemptJournal()).toMatchObject({ mirror: 'invalid', legacy: 'invalid', complete: false });
   });
+
+  it('reports corrupt dismissed-payments row as invalid rather than unavailable', async () => {
+    await enablePaymentGuards();
+    const snapshot = JSON.stringify([sampleRecord(1)]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot, dismissed: '{not json' }));
+    expect(await diagnoseAttemptJournal()).toMatchObject({
+      snapshot: 'readable', snapshotRecords: 1, dismissedInvalid: true, complete: false,
+    });
+    // Even a matching active record cannot establish owner, payment or mirror status for an incomplete union.
+    expect(await diagnoseAttemptJournal({ account: ACCOUNT, chainId: CHAIN })).toEqual({
+      mirror: 'absent', snapshot: 'readable', snapshotRecords: 1, legacy: 'absent', dismissedInvalid: true, complete: false,
+    });
+    expect(await readJournalSnapshot()).toBe(snapshot);
+  });
+
+  it('keeps snapshot status truthful when dismissed-payments is corrupt', async () => {
+    await enablePaymentGuards();
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('ghostpay-wallet-attempt-journal', 2);
+      req.onerror = () => reject(req.error ?? new Error('open failed'));
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('journal', 'readwrite');
+        tx.objectStore('journal').put('{corrupt', 'dismissed-payments');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error ?? new Error('put failed')); };
+      };
+    });
+    expect(await diagnoseAttemptJournal()).toEqual({
+      mirror: 'absent',
+      snapshot: 'readable',
+      snapshotRecords: 0,
+      legacy: 'absent',
+      dismissedInvalid: true,
+      complete: false,
+    });
+  });
 });
 
 describe('portable C07 payment evidence', () => {
