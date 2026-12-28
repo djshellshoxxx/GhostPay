@@ -195,6 +195,7 @@ describe('Settings direct downgrade confirmation (main form)', () => {
 });
 
 describe('Settings direct downgrade confirmation (scan privacy)', () => {
+  const unverifiedSave = 'GhostPay could not confirm that all scan privacy settings were saved. Check them before scanning.';
   const PRIVATE = { transport: 'local-proxy', requireProxy: true, windowBlocks: 1000, endpoints: { '84532': 'http://127.0.0.1:8545' } };
 
   it.each([
@@ -218,13 +219,41 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
 
     expect(storedText(key)).toBe(prior);
     expect(screen.queryByText(/Scan privacy settings saved/)).toBeNull();
-    expect(screen.getByText(/refused to store the scan privacy settings/)).toBeTruthy();
+    expect(screen.getByText(unverifiedSave)).toBeTruthy();
     expect(input.checked).toBe(!before);
     if (field === 'requireProxy') expect(screen.queryByText(/^Scan blocked: "Require the private path"/)).toBeNull();
     await user.click(save);
     expect(screen.getByText(/Scan privacy settings saved/)).toBeTruthy();
     expect(JSON.parse(storedText(key) ?? '{}')).toMatchObject({ [field]: !before });
     if (field === 'requireProxy') expect(screen.getByText(/^Scan blocked: "Require the private path"/)).toBeTruthy();
+  });
+
+  it('reports an unverified save when the write succeeds but the first readback is denied', async () => {
+    const user = await open();
+    await user.click(screen.getByLabelText(/Require the private path/));
+    const save = screen.getByRole('button', { name: 'Save scan privacy' });
+    const read = localStorage.getItem.bind(localStorage);
+    const session = sessionStorage.getItem.bind(sessionStorage);
+    let denied = false;
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (this === sessionStorage) return session(key);
+      const value = read(key);
+      if (!denied && key === SCAN_PRIVACY_KEY && value !== null) {
+        denied = true;
+        throw new DOMException('Readback denied', 'SecurityError');
+      }
+      return value;
+    });
+    try { await user.click(save); } finally { blocked.mockRestore(); }
+
+    expect(denied).toBe(true);
+    expect(JSON.parse(storedText(SCAN_PRIVACY_KEY) ?? '{}')).toMatchObject({ requireProxy: true });
+    expect(screen.queryByText(/Scan privacy settings saved/)).toBeNull();
+    expect(screen.queryByText(/This browser refused to store/)).toBeNull();
+    expect(screen.getByText(unverifiedSave)).toBeTruthy();
+    await user.click(save);
+    expect(screen.getByText(/Scan privacy settings saved/)).toBeTruthy();
+    expect(screen.getByText(/^Scan blocked: "Require the private path"/)).toBeTruthy();
   });
 
   it('refuses to confirm over a newer choice in another tab', async () => {
