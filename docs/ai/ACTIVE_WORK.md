@@ -7967,3 +7967,9 @@ Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb30
 Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
 
 Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
+
+## Session 1 links and fee integration (2026-12-28)
+
+Codex, Session 1 links worker on `integration/s1-links-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3`. Main reviewed at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Scope covers #1240 `55a1c2ba7f45b873d8cce7dbe72e3b88b49b453c` and #1241 `c9ea1fd780a681e138a0a0c75ed4d3e6f8b450f3` in `packages/{ux-links,ux-fees,ux-privacy,address-safety,pir-two-server}/src`, their focused tests and additive claims here.
+Acceptance requires retaining Batch 12 credential, key and semicolon handling with #1240 multi-encoded fragment masking, preserving all fee snapshot and validation assertions, and resolving focused type, lint and synthetic test failures. Keep source heads and existing claims intact. Local integration only, with no change to fee policy, product scope, deployment or release gates.
