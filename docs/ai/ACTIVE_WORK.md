@@ -8724,3 +8724,7 @@ Check both ignored writes and a real write with a denied first read. Warn withou
 Codex Session 1 on `integration/s1-vault-length-1228` from #1252 `bd453a805021747fa913ef4baa325692dea91091`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8150809153). Reviewed main `21fbcb8a3569a985feb45717317bf6e62dafb739`. Own this additive claim and only `packages/ux-vault/src/{envelope.ts,keystore-portable.ts,passphrase-typed-length.test.ts}` for the input validation and strength changes from `57b46b77ee78eb488182137962f0d1cc1e57584a`.
 
 Acceptance requires both entered and NFKC code point minimums on creation, matching strength and error feedback without credit for expansion, and unchanged unlock, import, limits, diagnostics, formats and derivation parameters. Verify with focused synthetic red and green tests, typecheck, lint and build locally. Report external caller gaps separately.
+
+### Session 1 · Accessible copy feedback on manual proof recovery · 28 December 2026
+Codex S1 on `integration/s1-followup-1252-1228` from `e5222e08302b6f4bfb9da49d8e27f4a53835c92c`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151175211). Own only the copy feedback assertion in `apps/web/src/components/PaymentRequestQr.test.tsx` on the combined branch.
+Reconcile #1228 manual selection with the separate live region at 85dab0269. Require exact feedback on the original button and in the atomic polite announcement, keeping every existing privacy, download, manual selection and retention check.
