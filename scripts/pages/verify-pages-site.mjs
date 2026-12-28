@@ -15,7 +15,7 @@
 // Usage: node scripts/pages/verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** EVM testnets the app knows (packages/chain-adapters/src/config/chains.ts, `testnet: true`). 84532 also backs devnet. */
@@ -49,7 +49,28 @@ const SECRET_PATTERNS = [
 
 /** Module paths that must never be rendered into the Pages bundle. */
 // GPL-3.0 prover dependencies stay out of every published build until the owner's GPL distribution decision (THIRD_PARTY.md section 7).
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts)\/|node_modules\/(?:@zama-fhe|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|@iden3\/(?:binfileutils|bigarray))\/)|^(?:virtual:)?node:/;
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-evm-extra|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|payer-hiding-contracts|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts|confidential-contracts)\/|node_modules\/(?:\.pnpm\/)?(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|tfhe|node-tfhe|tkms|fhevm(?:js)?|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|poseidon-lite|circomlib|@iden3\/(?:binfileutils|bigarray))(?:\/|[@+])|node_modules\/\.pnpm\/(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|@iden3)\+(?:[^/]*)\/)|^(?:browser-external:)?node:/i;
+
+/** Canonicalizes a bundler module id before matching exclusions (mirrors verify-paused-exclusions.mjs). */
+function normalizeModuleId(id) {
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+  if (/^file:/i.test(clean)) {
+    try {
+      clean = fileURLToPath(clean);
+    } catch {
+      clean = clean.replace(/^file:\/{0,2}/i, '');
+      try {
+        clean = decodeURIComponent(clean);
+      } catch {
+        // Keep raw if percent-encoding is malformed; segment checks still run on normalized slashes.
+      }
+    }
+  }
+  clean = clean.replaceAll('\\', '/');
+  if (/^(?:browser-external:)?node:/i.test(clean)) return clean;
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
 
 function walk(dir, root, out, problems) {
   for (const name of readdirSync(dir).sort()) {
@@ -152,15 +173,41 @@ function decodeHtmlRefs(raw) {
     .replace(/&amp;/gi, '&');
 }
 
-function parseTagAttrs(attrText) {
+/** HTML whitespace. JavaScript `\s` also matches characters such as U+00A0, which a browser reads as part of a name or value. */
+const HTML_SPACE = /[\t\n\f\r ]/;
+
+/**
+ * Reads the attributes of the start tag whose name ends at `i`, following the HTML tokenizer: lowercase names, the
+ * first of a repeated name wins, values are not trimmed. Returns null when the document ends inside the tag, which a
+ * browser drops. Every pass of the outer loop consumes input, so malformed markup cannot stall it.
+ */
+function readTagAttrs(html, i) {
   const attrs = new Map();
-  const re = /([^\s=/>"'`]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  for (const m of attrText.matchAll(re)) {
-    const name = (m[1] ?? '').toLowerCase();
-    const val = m[2] ?? m[3] ?? m[4] ?? '';
-    if (name !== '' && !attrs.has(name)) attrs.set(name, val);
+  const n = html.length;
+  const until = (stop) => { const from = i; while (i < n && !stop(html[i])) i++; return html.slice(from, i); };
+  const skipSpace = () => until((ch) => !HTML_SPACE.test(ch));
+  while (i < n) {
+    until((ch) => !HTML_SPACE.test(ch) && ch !== '/');
+    if (i >= n) return null;
+    if (html[i] === '>') return { attrs, end: i + 1 };
+    // A leading `=` belongs to the name.
+    const first = html[i++];
+    const name = (first + until((ch) => HTML_SPACE.test(ch) || ch === '/' || ch === '>' || ch === '=')).toLowerCase();
+    let value = '';
+    skipSpace();
+    if (html[i] === '=') {
+      i++;
+      skipSpace();
+      const quote = html[i];
+      if (quote === '"' || quote === "'") {
+        i++;
+        value = until((ch) => ch === quote);
+        i++;
+      } else value = until((ch) => HTML_SPACE.test(ch) || ch === '>');
+    }
+    if (!attrs.has(name)) attrs.set(name, value);
   }
-  return attrs;
+  return null;
 }
 
 function parseCspDirectives(policy) {
@@ -195,16 +242,22 @@ export function checkHtml(rel, html) {
   for (const msg of scan.problems) problems.push(`${rel}: ${msg}`);
 
   const cspPolicies = [];
-  const tagRe = /<([a-z][a-z0-9:-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
-  for (const tm of liveHtml.matchAll(tagRe)) {
-    const tag = (tm[1] ?? '').toLowerCase();
-    const attrs = parseTagAttrs(tm[2] ?? '');
+  const tagRe = /<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />])/gi;
+  for (let tm = tagRe.exec(liveHtml); tm !== null; tm = tagRe.exec(liveHtml)) {
+    const tag = tm[1].toLowerCase();
+    const parsed = readTagAttrs(liveHtml, tagRe.lastIndex);
+    if (parsed === null) {
+      problems.push(`${rel}: unterminated <${tag}> tag`);
+      break;
+    }
+    tagRe.lastIndex = parsed.end;
+    const attrs = parsed.attrs;
     if (tag === 'meta') {
-      const equiv = (attrs.get('http-equiv') ?? '').trim().toLowerCase();
+      const equiv = (attrs.get('http-equiv') ?? '').toLowerCase();
       if (equiv === 'content-security-policy') {
         const content = attrs.get('content');
         if (content !== undefined) cspPolicies.push(decodeHtmlRefs(content));
-      } else if (equiv === 'refresh') {
+      } else if (equiv.trim() === 'refresh') {
         const content = decodeHtmlRefs(attrs.get('content') ?? '');
         const urlMatch = /;\s*url\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*))/i.exec(content);
         if (urlMatch !== null) checkRef(rel, urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '', false, problems);
@@ -247,7 +300,7 @@ export function checkHtml(rel, html) {
     }
   }
   for (const sc of scan.scripts) {
-    if (!parseTagAttrs(sc.attrs).has('src')) problems.push(`${rel}: inline <script> without src`);
+    if (!readTagAttrs(`${sc.attrs}>`, 0)?.attrs.has('src')) problems.push(`${rel}: inline <script> without src`);
     else if (sc.body.trim() !== '') problems.push(`${rel}: <script src> with an inline body`);
   }
   if (/\son[a-z]+\s*=/i.test(liveHtml)) problems.push(`${rel}: inline event handler attribute`);
@@ -296,7 +349,10 @@ export function checkLeanReport(report) {
         problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
         continue;
       }
-      if (m.renderedLength > 0 && EXCLUDED_MODULE.test(id)) problems.push(`excluded module rendered into the site: ${id}`);
+      // Keep both interpretations because a path component can itself contain a raw # or ?.
+      if (m.renderedLength > 0 && (EXCLUDED_MODULE.test(id) || EXCLUDED_MODULE.test(normalizeModuleId(id)))) {
+        problems.push(`excluded module rendered into the site: ${id}`);
+      }
     }
   }
   return problems;
