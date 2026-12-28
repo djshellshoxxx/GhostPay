@@ -1,5 +1,6 @@
 import type { Address } from '@ghostpay/chain-adapters';
 import { getAddress, isAddress } from 'viem/utils';
+import { boundedRequest, BoundedRequestError, type BoundedResponse } from './boundedRequest';
 import { UserFacingError, type MessageDescriptor } from './errors';
 
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
@@ -77,79 +78,38 @@ function errorClass(text: string): string | undefined {
 const MAX_RESPONSE = 16 * 1024;
 const TIMEOUT_MS = 15_000;
 
-/** Enforce the response budget while receiving bytes, before a remote body can be fully buffered. */
-async function readBoundedResponse(res: Response): Promise<string> {
-  if (!res.body) {
-    // Empty-body Responses and minimal test transports may not expose a stream.
-    const text = await res.text();
-    if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE) {
+async function post(base: string, path: string, body: unknown, fetchFn: FetchFn): Promise<unknown> {
+  let res: BoundedResponse;
+  try {
+    res = await boundedRequest(
+      fetchFn,
+      `${base}${path}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
+      },
+      { timeoutMs: TIMEOUT_MS, maxBytes: MAX_RESPONSE },
+    );
+  } catch (e) {
+    if (e instanceof BoundedRequestError && e.code === 'TOO_LARGE') {
       throw new UserFacingError({ key: 'error.relayerClient.theRelayerResponseWasTooLargeAndWasIgnored' });
     }
-    return text;
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let bytesRead = 0;
-  let completed = false;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        completed = true;
-        return text + decoder.decode();
-      }
-      bytesRead += value.byteLength;
-      if (bytesRead > MAX_RESPONSE) {
-        throw new UserFacingError({ key: 'error.relayerClient.theRelayerResponseWasTooLargeAndWasIgnored' });
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    if (!completed) {
-      // Cancellation is best-effort; never let an unresponsive remote stream hold up rejection.
-      void reader.cancel().catch(() => undefined);
-    }
-    reader.releaseLock();
-  }
-}
-
-async function post(base: string, path: string, body: unknown, fetchFn: FetchFn): Promise<unknown> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => {
-    ctl.abort();
-  }, TIMEOUT_MS);
-  try {
-    const res = await fetchFn(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      cache: 'no-store',
-      signal: ctl.signal,
-    });
-    const text = await readBoundedResponse(res);
-    if (!res.ok) {
-      // Class only; never echo the body.
-      const code = errorClass(text);
-      const status = String(res.status);
-      throw new RelayerRefusedError(code === undefined
-        ? { key: 'error.relayerClient.theRelayerRefusedTheRequest', values: { status } }
-        : { key: 'error.relayerClient.theRelayerRefusedTheRequestWithCode', values: { status, code } }, res.status, code);
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new UserFacingError({ key: 'error.relayerClient.theRelayerReturnedAnInvalidResponse' });
-    }
-  } catch (e) {
-    if (e instanceof UserFacingError) throw e;
     throw new UserFacingError({ key: 'error.relayerClient.couldNotReachTheRelayer' });
-  } finally {
-    clearTimeout(timer);
+  }
+  const text = new TextDecoder().decode(res.body);
+  if (!res.ok) {
+    // Class only; never echo the body.
+    const code = errorClass(text);
+    const status = String(res.status);
+    throw new RelayerRefusedError(code === undefined
+      ? { key: 'error.relayerClient.theRelayerRefusedTheRequest', values: { status } }
+      : { key: 'error.relayerClient.theRelayerRefusedTheRequestWithCode', values: { status, code } }, res.status, code);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new UserFacingError({ key: 'error.relayerClient.theRelayerReturnedAnInvalidResponse' });
   }
 }
 

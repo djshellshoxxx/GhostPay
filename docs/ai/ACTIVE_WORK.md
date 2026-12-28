@@ -1,3 +1,9 @@
+## Relayer client bounded request deadline and transport-forgery isolation (2026-12-28)
+
+Worker: Antigravity (`fix/relayer-bounded-request-1228`). Base: `origin/main` `e5f57190127eba5ea1072848a964340fa0269272`.
+Owned paths: `apps/web/src/lib/relayerClient.ts`, `apps/web/src/lib/relayerClient.test.ts`, and this additive claim. Zero overlap with `#1247`, `#1253`, `#1254`, `#1252`, or active `claims.json` entries.
+Acceptance: route `post()` in `relayerClient.ts` through existing `boundedRequest` (same 15 s timeout and 16 KiB body cap) so non-cooperative `fetch` or body readers cannot hang indefinitely, redirected/mismatched responses are rejected, and transport-forged `RelayerRefusedError` / `UserFacingError` instances cannot escape `post()` or claim a refusal. Preserve existing `RelayerRefusedError` classification, pre-broadcast code checks, `invalid_field` sanitization, and `i18n-use` markers. Add regression tests recovered from residual donor `7d270be91`. Local checks only where `node_modules` is absent; hosted GitHub Actions CI is the gate.
+
 ## Supporting UX, accessibility, keyboard, and mobile fixes (2026-12-28)
 
 Worker: Antigravity Session 4 (`fix/supporting-ux-a11y-mobile-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
