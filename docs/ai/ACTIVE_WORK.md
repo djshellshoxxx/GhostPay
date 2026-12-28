@@ -8073,3 +8073,9 @@ Acceptance requires guidance that applies when creating or opening a bundle, exp
 Codex C on `local/precise-seller-1227` from #1205 `be995564c72b116e32d02b7fb6bf085f6d1374d2` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and its guidance assertions in `apps/web/src/components/PortableSeller.test.tsx`.
 
 Acceptance requires all six control names to match each catalog. Explain that labels can differ by language. For each network, uncheck Resume from checkpoint if shown, set Start block to 0 and rescan. Retain the save-first, separate import and wallet guidance, existing IN-3 gates and current key-loading behavior.
+
+## Session 1 recovery integration refresh (2026-12-28)
+
+Session 1 on `integration/s1-recover-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3`, continuing at `f5f21060b`. Integrate Session 2's updated #1205 `cefdb8ce28ed213498980cb5de68a173a0330476` by local merge. Scope is isolated conflict resolution and additive claims only. Session 2 retains seller implementation ownership under GP-1227-SELLER and #380.
+
+Acceptance requires unchanged seller sources from the updated donor except the existing SellerKeys integration with #1233, preservation of the previous stack and claims, and focused local synthetic verification of inventory labels and temporary export checks. No remote writes or activation.
