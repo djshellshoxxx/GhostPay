@@ -7831,3 +7831,26 @@ Owned paths: `packages/address-safety/src/text.ts`, `src/index.ts`, `src/text.te
 Acceptance: Latin mixed with Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters is marked in `sanitizeDisplayText` and on a refused web line; no mark for pure scripts, CJK beside Latin, accents; noncharacters and U+2800 show as `U+XXXX` markers in `safeText`; one script list shared by both; tests red before and green after; address-safety coverage thresholds hold.
 
 Handoff (lane lookalike-scripts, 2026-12-22): Done: #1061 merged (strict CSP origin parser); #1074 draft (this lane). Checked and already on main, no work left: #940 CLI resume checks (843fec66), #947 sweep store legacy merge, #847 RPC map and wss handling, #941 INV-C07. In progress: none. Next unblocked, unclaimed: `ux-guide`, `hops` (#932 holds its anvil tests), `metadata-timing-policy` (dormant) probes; `apps/web` payExec/Pay residuals from #885 are small and mostly rewritten. Open owner questions: fullwidth Latin mixed with ASCII (same script, would need an NFKC skeleton check, UTS #39); hosted Actions blocked by the account billing cap, so none of these PRs has had real CI.
+## CLI Tor retry, accounting export bounds, invoice output escaping, and payer-sponsor ABI hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`cli-tor-export-sponsor-hardening` lane). Branch: `fix/cli-tor-retry-export-and-sponsor-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1098` and stopped/paused/canceled/frozen scope):
+- `packages/cli/src/payment-context.ts`
+- `packages/cli/src/payment-commands.test.ts`
+- `packages/cli/src/commands/export.ts`
+- `packages/cli/src/commands/invoice.ts`
+- `packages/cli/src/cli2.test.ts`
+- `packages/cli/src/node-io.ts`
+- `packages/merchant-ledger/src/export.ts`
+- `packages/merchant-ledger/src/ledger.test.ts`
+- `packages/payer-sponsor/src/sponsor/service.ts`
+- `packages/payer-sponsor/src/sponsor/service.test.ts`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- `wrapTransport` preserves `ABORTED`, `RESPONSE_TOO_LARGE`, `RpcHttpError`, transport `ChainAdapterError`, and retryable `NetTransportError` semantics, stops retrying permanent `NetTransportError` config errors (`RPC_URL_REJECTED`), and reconciles recovered per-call transient failures so retried successes do not leave `networkFailure: true`.
+- `export --format xero|iif` enforces total line-item cap (`5000`), raw text field length bounds, `16 MiB` export output cap (in both CLI and `@ghostpay/merchant-ledger`), and `MAX_BINARY_BYTES` cap on string writes in `node-io.ts`.
+- `invoice create`, `invoice sign`, and `invoice link` escape `--out` paths with `escapeDisplay()` in human output.
+- `@ghostpay/payer-sponsor` strictly validates `ADDRESS_WORD` and `WORD` in `checkUserOp()` and `paidFee()` so malformed logs return `false` instead of throwing and releasing `LossBudget`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 strip-types runtime check on `merchant-ledger/src/export.ts` and syntax check on edited `.ts` files); full Vitest/typecheck/lint verified via hosted GitHub Actions.
