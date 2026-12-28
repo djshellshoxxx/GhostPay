@@ -8218,3 +8218,9 @@ Scope covers this append and only clipboard hunks in `apps/web/src/{AppShell.tsx
 ## 2026-12-28 · GP-1228-S1 · denied storage and private inputs
 
 Session 1 coordinator, `integration/session1-independent-1228`, base `841284dba036d649e777b0a3d2bb9a3d485daf69`, #380 8154637803. Own only the IndexedDB getter guard and its regression in `apps/web/src/lib/defaultServices{,.storage.test}.ts` from 2a4881e2a plus the six spellcheck opt-outs and `apps/web/src/privateTextareas.test.tsx` from 02632249e (CreateInvoice, PaymentRequestQr, ReceiptPanel, ReconciliationLedger). Require successful app setup under denied storage, no false empty archive, no change to manual selection, editability, payment proof, dispatch or transport. Check rendered controls and lint.
+
+## Session 1 private checkpoint contact disclosure · 28 December 2026
+
+S1 Ramanujan on `integration/s1-independent-contact-1228` from `fa24805c635cfc812b6e4671e27382f5035e259f` under [#380 handoff 8154840823](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154840823). Own this additive entry, only the provider disclosure check after the private checkpoint load in `apps/web/src/views/Scan.tsx`, and new `apps/web/src/views/Scan.contactResume.test.tsx`.
+
+Acceptance requires reproducing a first checkpoint arriving after a blank or invalid start showed no contacts. No provider opens until the checkpoint and providers have been shown and the user explicitly starts again. Preserve cancellation and automatic rescan controls, valid starts, existing checkpoint behavior, input and storage policy, routes and all other owner work. Use synthetic offline cases, focused single-worker Node 22 tests, scoped lint and diff checks. Local commits only.
