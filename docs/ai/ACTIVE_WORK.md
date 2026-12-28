@@ -8944,3 +8944,7 @@ S2 | GP-1228-S2-BUYER-RPC [fixture grant](https://github.com/djshellshoxxx/Ghost
 * S2 lead on transfer/s2-buyer-network-1228 owns lib/payExec{,.acceptance,.permitJournal}.test.ts, lib/txGuard.test.ts, views/Pay{,.allowance,.c06Acceptance,.journalUnreadable,.offline,.offlineHandoff,.offlineResume,.offlineRevocation,.privacy,.proofReceipt,.settingsSync}.test.tsx and views/WalletPrivacy.lifecycle.test.tsx for this purpose.
 
 No shared mock changes, no implicit fallback, no pre-consent traffic, no fuzz campaign. Preserve all refusal cases, assertions, diagnostics and secondary eligibility. S1 retains Pay.masking.test.tsx.
+
+### 2026-12-28 · GP-1228-S1 · fixed Base Sepolia buyer test responders
+
+Session 1 on `integration/session1-core-1228`, base `ad2a38904d91b6aca0821938228cd64d82f37198`. S2 buyer handoff via #380 comments 8154200498 and 8154236306. Own only the fixed-chain responders in `apps/web/src/components/NeedsRpcNotice.test.tsx`, `apps/web/src/views/Pay.i18n.test.tsx`, `apps/web/src/views/Pay.masking.test.tsx` plus this entry. Answer the explicit network read for Base Sepolia. Preserve approval, locale, privacy, provider sequence and wallet call assertions. Verify targeted tests and scoped lint.
