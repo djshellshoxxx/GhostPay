@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:27:57Z",
+  "updated_at": "2026-12-28T10:30:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1667,6 +1667,42 @@
       ],
       "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests.",
       "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics."
+    },
+    {
+      "id": "GP-1228-S2-GUARDS",
+      "coordinator": "Session 2",
+      "worker": "GUARDS",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:01Z",
+      "base_sha": "a881d12dc53307558cb264004d39792ab329aec7",
+      "branch": "fix/payment-interruption-proof-1227",
+      "scope": "Restore owner export for dismissed-only journal evidence",
+      "paths": [
+        "apps/web/src/components/WalletAttempts.tsx (history visibility and empty state only)",
+        "apps/web/src/components/WalletAttempts.dismissed.test.tsx",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (dismissed-only import notification only)"
+      ],
+      "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests.",
+      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration."
+    },
+    {
+      "id": "GP-1228-S2-WALLET",
+      "coordinator": "Session 2",
+      "worker": "WALLET",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:01Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "fix/checkout-allowance-disclosure-1228",
+      "scope": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff",
+      "paths": [
+        "apps/web/src/lib/wallet.ts (connectWallet only)",
+        "apps/web/src/lib/wallet.disclosure.test.ts",
+        "apps/web/src/lib/payExec.ts (sendPayment allowance only, outside #1133 permit eligibility)",
+        "apps/web/src/views/Pay.tsx (onSend allowance only)",
+        "apps/web/src/views/Pay.allowance.test.tsx"
+      ],
+      "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests.",
+      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration."
     }
   ],
   "observed_external": [
