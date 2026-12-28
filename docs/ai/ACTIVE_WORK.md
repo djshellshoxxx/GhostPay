@@ -1,3 +1,9 @@
+## Upfront STDIN_TWICE guard for CLI qr invoice commands (2026-12-28)
+
+Worker: Antigravity (`fix/cli-qr-stdin-twice-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `qr.ts` and `invoice.ts`).
+Owned paths: `packages/cli/src/commands/invoice.ts` (export `passphraseOnStdin`), `packages/cli/src/commands/qr.ts`, `packages/cli/src/qr-tty.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1263`.
+Acceptance: `qr encode` and `qr decode` with `--kind invoice` reject `--in -` (or `--frame-file -`) combined with `--passphrase-stdin` or `--passphrase-file -` upfront with `STDIN_TWICE` (exit 2, 0 stdin reads) on both terminals and pipes, matching `invoice.ts`.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
