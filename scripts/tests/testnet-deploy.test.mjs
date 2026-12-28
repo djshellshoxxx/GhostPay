@@ -87,6 +87,7 @@ if (input === -1 || readFileSync(args[input + 1], 'utf8') !== '{"transactions":[
 const exitCode = ${opts.manifestExit ?? 0};
 if (exitCode) process.exit(exitCode);
 writeFileSync(args[outIdx + 1], JSON.stringify({
+  announcer: process.env.ANNOUNCER || '0x55649E01B5Df198D18D95b5cc5051630cfD45564',
   router: '0x3333333333333333333333333333333333333333',
   sweepRelayer: '0x4444444444444444444444444444444444444444',
 }));
@@ -251,6 +252,27 @@ test('broadcast forwards valid GAS_MULTIPLIER and preserves EXPECTED_ANNOUNCER_C
   assert.match(r.forgeCalls[0], /script\/Deploy\.s\.sol .*--broadcast --slow --account testnet-deployer --gas-estimate-multiplier 800/);
   assert.match(r.forgeCalls[0], new RegExp(`EXPECTED_ANNOUNCER_CODEHASH=${PINNED_HASH}$`));
   assert.match(r.forgeCalls[1], /script\/SmokeSepolia\.s\.sol/);
+  assert.match(r.stdout, /unsigned deployments\/11155111\.json/i);
+  assert.match(r.stdout, /independent review.*offline signing/i);
+  assert.match(r.stdout, /identical signed copies.*independently pinned/i);
+  assert.equal(existsSync(join(r.root, 'apps/web/deployments/11155111.json')), false);
+});
+
+test('driver-only chains and custom announcers receive no instruction to sign or stage a manifest', () => {
+  for (const [network, chainId, extra] of [
+    ['hoodi', 560048, {}],
+    ['sepolia', 11155111, { ANNOUNCER: DEPLOYER, ALLOW_CUSTOM_ANNOUNCER: '1' }],
+  ]) {
+    const r = runDeploy([network, 'broadcast'], {
+      FEE_RECIPIENT, RPC_URL: 'https://rpc.example', CONFIRM_BROADCAST: '1', KEYSTORE_ACCOUNT: 'testnet-deployer',
+      ...extra,
+    }, { chainId });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.forgeCalls.length, 2);
+    assert.match(r.stdout, /keep this manifest unsigned and outside the web app/i);
+    assert.doesNotMatch(r.stdout, /offline signing|sign deployments|apps\/web\/deployments/i);
+    assert.equal(existsSync(join(r.root, 'apps/web/deployments', String(chainId) + '.json')), false);
+  }
 });
 
 test('simulate never bypasses EXPECTED_ANNOUNCER_CODEHASH', () => {

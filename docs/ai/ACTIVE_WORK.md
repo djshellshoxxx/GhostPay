@@ -8755,3 +8755,24 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+## Testnet preflight validation and terminal output (2026-12-28)
+
+Codex Session 1 on `integration/s1-preflight-1228` from `bd453a805021747fa913ef4baa325692dea91091`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8150809153).
+Own only preflight validation and bounded printable diagnostics in `packages/contracts/scripts/pre-deploy-check.sh` and `scripts/testnet/deploy.sh`, plus `scripts/tests/pre-deploy-terminal-escape.test.mjs` from `171eb2ae5`.
+Acceptance requires hermetic local stub assertions, Bash syntax and diff checks. Preserve #1138 guards and `56eb56a41` isolation. No real credentials, network, signing, rehearsal, deployment, archived paths, Solidity, workflow or release changes.
+### Session 1 · Isolate the #1082 offline helper · 28 December 2026
+Codex Session 1 on `integration/s1-manifest-1082-1228` from `3a7b9daf31be750bb048a0035b167ef9081707e5`, main `21fbcb8a3569a985feb45717317bf6e62dafb739`. [Coordination](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149818919). Source is d56936448 from the mixed #1082 draft. No change to the donor or its claims.
+Own this entry, the integration copies of `scripts/testnet/sign-manifest.mjs` and its Node test, and signer paragraphs in `deployments/README.md`, `apps/web/deployments/README.md`, `docs/DEPLOYMENT_MANIFEST.md` and `docs/developer/release-and-repro.md`. Keep the library and signature format, require enabled testnets and the canonical announcer, verify external and local signatures, refuse exposed fixture keys and ambiguous options, and preserve the input on failure. Only synthetic offline fixtures. No workflow, trust-root, deployment, operator approval or release change.
+
+### Session 1 · #1082 independent review · 28 December 2026
+Codex Session 1 on `integration/s1-manifest-1082-1228` from `3d3776f3d9cc98f7aa5fa694a6e79d5a4f8389b6`. Continue the [isolated helper](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149818919). Include only the manifest signing instruction in step 10 of `docs/pages/README.md`, alongside the existing helper, tests and manifest guide. Preserve review and staging requirements, reject duplicate fields and serialize cooperating signers. No operator action or workflow edits.
+
+S1 follow-up on `b76292a08` in the same #1082 worktree. Restrict edits to the staging location sentence in `docs/DEPLOYMENT_MANIFEST.md`, `scripts/testnet/sign-manifest.test.mjs` and this entry. Check the committed result and diagnostic when receipt output fails after atomic replacement using only a generated synthetic test key.
+
+### 2026-12-28 · GP-1228-S1 · offline review before staging
+
+Session 1 on `integration/s1-testnet-tools-1228`, base `f7d53d8e454c11fa77c5401a9e7358bf6cdc1305`, #380 8151451530. Own only post-run guidance in `scripts/testnet/deploy.sh`, its recording shims in `scripts/tests/testnet-deploy.test.mjs` and the matching sequence in `docs/developer/release-and-repro.md`. Keep unsigned output out of the app, require independent review and pinning before staging identical signed copies, and withhold signing advice on driver-only and custom-announcer paths. No changes to broadcast, cryptography, credentials, enabled networks, checkout or gates. Verify with offline shims.
+
+### 2026-12-28 · GP-1228-S1 · require the guarded testnet sequence
+
+Session 1 on `integration/s1-testnet-tools-1228`, base `328592bda99c50cb35e02a5617834565254a867a`, #380 8151451530. Follow-up after independent review of `docs/developer/release-and-repro.md` only. Replace stale direct instructions with the guarded runbooks, separate simulation, manual operator authorization, automatic unsigned output and readback. Keep the experimental policy path out of the operator procedure. Verify references and example syntax offline.

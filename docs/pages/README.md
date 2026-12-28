@@ -196,7 +196,7 @@ Only the repository owner can do these. Each step names where it is done and wha
    - verify the sources on the explorer and read back the immutables.
 10. Make the manifest:
     - `node scripts/testnet/make-manifest.mjs --rpc <rpc> --broadcast packages/contracts/broadcast/Deploy.s.sol/<chainId>/run-latest.json` writes an unsigned `deployments/<chainId>.json`.
-    - Sign its `manifestDigest` with the approved **offline** release key (no in-repository signing command exists) and add the compact signature.
+    - Follow the [offline signing procedure](../DEPLOYMENT_MANIFEST.md#offline-testnet-signing) to sign its `manifestDigest` with the approved **offline** release key and add the compact signature.
     - Copy the signed file to `apps/web/deployments/<chainId>.json` and commit both in a reviewed pull request.
 11. Variables: set `GHOSTPAY_RELEASE_PUBKEYS` to the release public key(s): 33-byte compressed secp256k1 keys (66 hex digits starting with `02` or `03`), comma separated, at most 8, public keys only. A manifest without a matching key fails the build.
 12. Merge, then dispatch **Pages** with **deploy** again. `pages-evidence.json` must now list your chain id under `paymentsEnabledChainIds`, and the banner must say "Testnet beta".
