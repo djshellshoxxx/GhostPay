@@ -83,6 +83,28 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
         { fiatCurrency: 'bad', native: {}, token: { answer: 100_000_000n, decimals: 8, asOf: NOW } },
       ),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+
+    let ethRateReads = 0;
+    const ethRate = { answer: 200_000_000_000n, decimals: 8, asOf: NOW };
+    const q3: ChainFeeQuote = { ...baseQuote, chainId: 10, name: 'Chain C', maxFeePerGas: 2_000_000_000n };
+    const priced = suggestCheapestChain(
+      [q2, q3],
+      { gross: 1_000_000n, tokenDecimals: 6 },
+      { now: NOW },
+      {
+        fiatCurrency: 'USD',
+        native: {
+          get ETH() {
+            ethRateReads++;
+            return ethRateReads === 1 ? ethRate : { answer: 1n, decimals: 8, asOf: NOW };
+          },
+        },
+        token: { answer: 100_000_000n, decimals: 8, asOf: NOW },
+      },
+    );
+    expect(ethRateReads).toBe(1);
+    expect(priced.status).toBe('ok');
+    expect(priced.mode).toBe('fiat');
   });
 
   it('adviseSweepTiming snapshots history and valueNative once', () => {
