@@ -536,6 +536,13 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
+        // Another tab can save the first checkpoint after this form rendered without any destinations.
+        // Show the checkpoint and its providers first. Only a fresh Start can authorize that resume.
+        if (!append && savedState !== undefined && !validStart) {
+          setPrivateStatus('interrupted');
+          setAutoRescan(false);
+          return;
+        }
         let cursor = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
         if (cursor === undefined) {
           if (!/^\d{1,15}$/.test(start.trim())) {
