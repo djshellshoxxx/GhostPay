@@ -40,6 +40,8 @@ export interface AppState {
   readonly view: ViewId;
   readonly setView: (v: ViewId) => void;
   readonly settings: Settings;
+  /** Stored cleanup setting when this tab chose its current delay, including an unsaved override. */
+  readonly savedClipboardDelaySec?: Settings['invoiceLinkClipboardDelaySec'];
   /** Effective stored route when this tab last applied settings that the browser refused to save. */
   readonly unsavedRpcBaseline?: Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>;
   /**
@@ -70,9 +72,12 @@ export interface AppState {
 export const AppContext = createContext<AppState | undefined>(undefined);
 
 // The stored field name also supports preferences saved by the first invoice-link implementation.
-export function useClipboardDelayMs(): number {
+export function useClipboardPreference() {
   const app = useContext(AppContext);
-  return (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000;
+  return {
+    delayMs: (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000,
+    expectedSavedDelay: app?.savedClipboardDelaySec,
+  };
 }
 
 export function useApp(): AppState {

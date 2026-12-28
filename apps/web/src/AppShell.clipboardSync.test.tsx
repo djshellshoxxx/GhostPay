@@ -142,3 +142,14 @@ it('keeps a deliberate tab-only delay when the browser refuses to save it', asyn
   await advance(30_000);
   expect(writeText.mock.calls).toEqual([[text], ['']]);
 });
+
+it.each([0, 60] as const)('copies without using a stale delay after another tab saved %i seconds without notifying this tab', async (seconds) => {
+  const { copy, readText, writeText } = shell();
+  otherTabSaves(seconds, false);
+  await copy();
+  await advance(60_000);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  await advance(0);
+  expect(writeText.mock.calls).toEqual([[text]]);
+  expect(readText).not.toHaveBeenCalled();
+});

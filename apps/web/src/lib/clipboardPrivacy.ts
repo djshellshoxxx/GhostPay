@@ -262,11 +262,18 @@ export async function emptyClipboardOnRequest(): Promise<boolean> {
 
 export async function copyClipboardText(
   value: string, clipboard: ClipboardPort, clearAfterMs = 0, current: () => boolean = () => true,
-  options: { readonly recovery?: boolean } = {},
+  options: { readonly recovery?: boolean; readonly expectedSavedDelay?: number | undefined } = {},
 ): Promise<void> {
   const generation = ++nextCopy;
-  const preference = value !== '' && Number.isSafeInteger(clearAfterMs) && clearAfterMs >= 1_000 && clearAfterMs <= MAX_CLIPBOARD_CLEAR_MS
-    ? { revision, savedDelay: loadSettings().invoiceLinkClipboardDelaySec } : undefined;
+  let preference: CleanupPreference | undefined;
+  if (value !== '' && Number.isSafeInteger(clearAfterMs) && clearAfterMs >= 1_000 && clearAfterMs <= MAX_CLIPBOARD_CLEAR_MS) {
+    // A missed storage event can leave a stale delay on the button before this click. Compare the two
+    // saved choices, so a deliberate tab-only override still works. Copy and backup hiding are independent.
+    const savedDelay = loadSettings().invoiceLinkClipboardDelaySec;
+    if (options.expectedSavedDelay === undefined || options.expectedSavedDelay === savedDelay) {
+      preference = { revision, savedDelay };
+    }
+  }
   pendingWrites.add(generation);
   try {
     // A native copy or clear cannot be withdrawn. Only dispatch the latest still-mounted queued request.

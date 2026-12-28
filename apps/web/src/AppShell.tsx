@@ -499,6 +499,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
+      savedClipboardDelaySec: (unsavedRpcBaseline ?? settings).invoiceLinkClipboardDelaySec,
       ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
       updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
