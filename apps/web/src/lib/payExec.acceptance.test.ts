@@ -46,6 +46,7 @@ async function erc20Setup(
 
 function allowanceRpc(wallet: MockWallet): MockRpc {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_call') return ALLOWANCE_WORD;
     if (method === 'eth_getTransactionByHash') {
       const s = wallet.sent;

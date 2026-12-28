@@ -43,7 +43,7 @@ async function openPreparedErc20(opts: {
 }) {
   const { parsed, fragment } = await makeParsed();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-  const rpc = mockRpc(84532, opts.rpcHandler);
+  const rpc = mockRpc(84532, (method, params) => method === 'eth_chainId' ? '0x14a34' : opts.rpcHandler(method, params));
   setHash(fragment);
   renderApp(makeServices({
     loadManifest: loaded(84532),

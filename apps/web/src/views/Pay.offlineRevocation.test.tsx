@@ -63,7 +63,7 @@ const settle = (): Promise<void> => act(async () => { await new Promise((resolve
 async function toConnected(wallet: EventWallet, encrypt = false) {
   const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5', encrypt });
   let calls = 0;
-  const inner = withManifestChain(mockRpc(84532, () => '0x'));
+  const inner = withManifestChain(mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x'));
   const rpc: RpcClient = {
     chainId: inner.chainId,
     request: (method, params) => { calls++; return inner.request(method, params); },
