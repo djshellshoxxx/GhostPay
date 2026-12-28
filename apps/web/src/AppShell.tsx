@@ -11,6 +11,7 @@ import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { sameRpcEndpoints, sameRpcSelection, savedRpcSelection, settingsRpcOptions } from './lib/rpcTiming';
 import { SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
+import { useViewHistory } from './lib/useViewHistory';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
 import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
@@ -127,10 +128,7 @@ export function AppShell(props: AppShellProps): ReactNode {
   const services = useServices();
   const testnetOnly = isTestnetOnly(services.chains);
   const [fragment, setFragment] = useState<string | undefined>(() => readInvoiceFragment(window.location));
-  const [selectedView, setViewState] = useState<ViewId>(() => (readInvoiceFragment(window.location) === undefined ? 'home' : 'pay'));
-  const setView = useCallback((next: ViewId): void => {
-    setViewState(profile === 'lean' && !CORE_ORDER.includes(next) ? 'home' : next);
-  }, [profile]);
+  const { view: selectedView, setView, replaceView } = useViewHistory(order);
   // The stored text this tab last read or wrote: a different one means another tab has saved since.
   const settingsText = useRef<string | null | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsData>(() => {
@@ -228,14 +226,14 @@ export function AppShell(props: AppShellProps): ReactNode {
       const f = readInvoiceFragment(window.location);
       if (f === undefined) return;
       setFragment(f);
-      setViewState('pay');
+      replaceView('pay');
       if (settings.autoClearFragment) clearFragment(window.location, window.history);
     };
     window.addEventListener('hashchange', onHash);
     return () => {
       window.removeEventListener('hashchange', onHash);
     };
-  }, [settings.autoClearFragment]);
+  }, [replaceView, settings.autoClearFragment]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -440,7 +438,23 @@ export function AppShell(props: AppShellProps): ReactNode {
     }
     // A new invoice deep link must move focus even when Pay is already selected.
     // Benign anchor changes do not update fragment and must not steal focus.
-    main.current?.focus();
+    const el = main.current;
+    if (el === null) return;
+    el.focus({ preventScroll: true });
+    // At 320px the banner and header can fill the first screen. Bring short views (heading + notice)
+    // or an off-screen heading into view with block: 'nearest' without scrolling away the header when visible.
+    const mainRect = el.getBoundingClientRect();
+    if (mainRect.height <= window.innerHeight) {
+      el.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      const heading = el.querySelector<HTMLElement>('h2');
+      if (heading !== null) {
+        const rect = heading.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          heading.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
+    }
   }, [view, fragment]);
 
   const rpcFor = useCallback(
@@ -534,7 +548,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       <SessionPresentationBoundary>
       <PrivacyProvider enabled={privacyEnabled} scope={privacyScope}>
       <WalletDisclosureProvider scope={walletDisclosureScope} revokeOn={walletDisclosureRevision}>
-      <a className="skip" href="#main" onClick={() => { main.current?.focus(); }}>{t('app.shell.skip')}</a>
+      <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>{t('app.shell.skip')}</a>
       <header className="site-header">
         <div className="brand-row">
           <h1>GhostPay</h1>
@@ -567,14 +581,14 @@ export function AppShell(props: AppShellProps): ReactNode {
         {session !== undefined && backup?.backedUp === true && backup.verified === false && (
           <Notice kind="warn" title={t('app.backup.unverified.title')}>
             {t('app.backup.unverified.body')}
-            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.unverified.action')}</button></>}
+            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setView('seller'); }}>{t('app.backup.unverified.action')}</button></>}
           </Notice>
         )}
         {session !== undefined && backup?.backedUp === false && (
           // Payments stay sweepable from typed hex when only the signing key generated for it is unsaved (C-R10).
           <Notice kind="warn" title={backup.signerOnly ? t('app.backup.signerOnly.title') : t('app.backup.title')}>
             {backup.signerOnly ? t('app.backup.signerOnly.body') : t('app.backup.body')}
-            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setViewState('seller'); }}>{t('app.backup.action')}</button></>}
+            {view !== 'seller' && <> <button type="button" className="btn" onClick={() => { setView('seller'); }}>{t('app.backup.action')}</button></>}
           </Notice>
         )}
         {session === undefined && idleWipedAfterMinutes !== undefined && (
@@ -591,7 +605,7 @@ export function AppShell(props: AppShellProps): ReactNode {
         )}
         <CopiedBackupNotice />
         {/* A render error in a view shows an error panel instead of unmounting the app (G1-01). */}
-        <ErrorBoundary resetKey={view} onBack={() => { setFragment(undefined); setViewState('home'); }}>
+        <ErrorBoundary resetKey={view} onBack={() => { setFragment(undefined); setView('home'); }}>
           <ShellProfileContext.Provider value={profile}>
             {/* Home and About show only the public deployment: fee schedule, contracts and project text. */}
             <SensitiveContent active={view !== 'home' && view !== 'about'}>
