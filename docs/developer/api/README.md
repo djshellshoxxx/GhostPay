@@ -41,6 +41,5 @@ The samples are plain ESM. From the repository root, after `npm ci --ignore-scri
 node /tmp/sample.mjs
 ```
 
-Inside a workspace package you can write `import ... from '@ghostpay/core-crypto'` directly. `policy-scheme` and
-`btc-silent-payments` are not covered by `build:libs`; build them with `npm run build -w @ghostpay/policy-scheme`
-(which also builds core-crypto) or `npm run build -w @ghostpay/btc-silent-payments`.
+Inside a workspace package you can write `import ... from '@ghostpay/core-crypto'` directly.
+See [build scopes](../local-setup.md#2-install-and-build-typescript) for which libraries are already built.
