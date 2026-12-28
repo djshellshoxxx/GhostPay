@@ -33,9 +33,9 @@ source (see `docs/FEE_SCHEDULE.md`).
 2. The scripts already read back every immutable; additionally verify the sources on the block explorer and read back `FEE_RECIPIENT`, `FEE_BPS`, `ANNOUNCER` and the
    runtime code hashes from the chain.
 3. `scripts/testnet/make-manifest.mjs` writes an unsigned `deployments/<chainId>.json`. Sign the exact `manifestDigest`
-   bytes with the approved offline release key and put the compact signature in `signature`. No in-repository signing
-   command exists; do not substitute the legacy `manifestSigningBytes` raw-text scheme used by the relayer compatibility
-   verifier. Only after signing, explicitly copy the file to `apps/web/deployments/<chainId>.json`; validate the schema
+   bytes using the [offline testnet helper](../docs/DEPLOYMENT_MANIFEST.md#offline-testnet-signing).
+   The approved release key stays offline. Keep the legacy `manifestSigningBytes` raw-text scheme separate.
+   Only after signing, explicitly copy the file to `apps/web/deployments/<chainId>.json`; validate the schema
    and web bundle with the matching pinned public key before committing both copies in a reviewed pull request.
 
 Structured signatures over the old unprefixed canonical JSON must be signed again
