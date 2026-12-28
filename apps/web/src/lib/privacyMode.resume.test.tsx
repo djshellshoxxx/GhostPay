@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PRIVACY_MODE_KEY, resetPrivacyModeForTests, savePrivacyMode, usePrivacyModePreference } from './privacyMode';
+import { PRIVACY_MODE_KEY, resetPrivacyModeForTests, savePrivacyMode, usePrivacyModePreference, useTemporaryPrivacyReveal, PRIVACY_REVEAL_MS } from './privacyMode';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   resetPrivacyModeForTests();
   localStorage.clear();
@@ -34,4 +35,20 @@ it('keeps a tab-local masking choice when the previous write failed', () => {
   localStorage.setItem(PRIVACY_MODE_KEY, '0');
   act(() => { window.dispatchEvent(new Event('pageshow')); });
   expect(result.current).toBe(true);
+});
+
+it.each(['resume', 'visibilitychange'])('rechecks an expired reveal on %s before suspended timers run', (event) => {
+  vi.useFakeTimers();
+  const { result } = renderHook(() => useTemporaryPrivacyReveal('invoice', true));
+  act(result.current.reveal);
+  expect(result.current.revealed).toBe(true);
+  const started = Date.now();
+  const resume = (): void => { document.dispatchEvent(new Event(event)); };
+  // Changing wall time alone does not run the suspended interval or timeout.
+  vi.setSystemTime(started + PRIVACY_REVEAL_MS - 1);
+  act(resume);
+  expect(result.current.revealed).toBe(true);
+  vi.setSystemTime(started + PRIVACY_REVEAL_MS);
+  act(resume);
+  expect(result.current.revealed).toBe(false);
 });

@@ -142,6 +142,9 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
     const timer = window.setInterval(check, CLOCK_CHECK_MS);
     window.addEventListener('focus', check);
     window.addEventListener('pageshow', check);
+    // Resume can precede focus and the first timer tick even when the saved mask did not change.
+    document.addEventListener('resume', check);
+    document.addEventListener('visibilitychange', check);
     document.addEventListener('pointerdown', check, true);
     document.addEventListener('keydown', check, true);
     return () => {
@@ -149,6 +152,8 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
       window.removeEventListener('pageshow', check);
+      document.removeEventListener('resume', check);
+      document.removeEventListener('visibilitychange', check);
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', check, true);
     };
