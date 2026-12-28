@@ -671,6 +671,7 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
 export async function signTypedDataViaWallet(
   s: WalletSession, typedDataJson: string, assertCurrent?: () => void, beforeSignatureRequest?: () => void,
   checkJournal?: (storage: AttemptStorage) => void,
+  recheckTerms?: (check: () => void) => Promise<void>,
 ): Promise<Hex> {
   assertPagesWalletOrigin();
   const disclose = s.disclosure;
@@ -683,6 +684,14 @@ export async function signTypedDataViaWallet(
     check();
     await recheckWallet(s, check);
     check();
+    if (recheckTerms !== undefined) {
+      // Token reads can outlive the reviewed account or network. Keep all RPC work outside the journal lock.
+      beforeSignatureRequest?.();
+      await recheckTerms(check);
+      check();
+      await recheckWallet(s, check);
+      check();
+    }
     const params = (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson];
     let pending: Promise<unknown> | undefined;
     const start = (): void => {
