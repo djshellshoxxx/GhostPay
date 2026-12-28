@@ -8257,3 +8257,7 @@ Session 1, `integration/session1-independent-1228`, base `d7158360e2548b7da4036d
 ### 2026-12-28 · GP-1228-S1 · retained receipt correction from #1189
 
 Session 1 on `integration/session1-independent-1228`, base `db2be60e3e454fd781344c2a7b4304be4a9fe5d2`, #380 8155886518. Select only the approved #1189 44ea688bd fix on identical preimages in `packages/chain-adapters/src/payments.ts` and `payments.c01.test.ts`. Add a direct `payments.test.ts` regression for a client returning the expected block hash against the wrong height. A malformed sibling cannot count as evidence or mask a separate valid log. Verify account, amount, ordering, canonical block and depth refusal cases, types and lint. No signing, workflow, activation or donor changes.
+
+### 2026-12-28 · GP-1228-S1 · #1253 offline reader assertions
+
+Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb083fe0c14789e7ccfee3a1`, #380 8156098273. Reconcile only `tools/offline-recovery/test.mjs` and `tools/offline-recovery/browser-test.mjs` with b3b71df86 and a3ea1bff0, which already covered the same production tree on the combined integration. Preserve the oversized unsupported file refusal, wrong reader guidance, failed file additions, flag-like destination refusal and all original inputs. No change to runtime, size limit, workflow or source branches.
