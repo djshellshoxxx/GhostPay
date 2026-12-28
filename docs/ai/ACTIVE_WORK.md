@@ -7912,3 +7912,9 @@ Acceptance criteria:
 Worker: Claude Code thread session (single worker). Branch `chore/protection-script-optional-codeql`, base `main` `51d46e50`.
 Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`; this additive claim.
 Acceptance: the owner script drops an `Analyze (...)` check that has not reported on `main`'s head with a warning and still stops on any other missing check. Docs only; no setting changed.
+## Offline journal access in restricted browsers (Session C, 2026-12-25)
+
+Worker Codex C, branch `feature/complete-offline-journal`, main base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths are `tools/payment-journal-reader/reader.ts`, new `tools/payment-journal-reader/restricted.test.mjs` and this entry. #1004 is superseded on main. #1101, #1108 and #1152 keep their packaging, template and test changes.
+Acceptance requires offline journal access without a functioning file picker, exact bounded v1 inspection before credentials, one opaque authentication error, clear instructions when decryption APIs are unavailable, and clearing stale evidence on input changes. Use synthetic browser tests with no networking, persistence or wallet calls. No change to cryptography or recovery formats.
+Scope clarification after inspecting the active SWB-TOR-RECOVERY v2 claim on #1133: the new `tools/payment-journal-reader/journalInput.ts` owns browser access and paste handling. The `reader.ts` boundary connects the input only. Leave version handling, parsing, decryption, existing tests and packaging to their owners.
