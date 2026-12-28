@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:52:43Z",
+  "updated_at": "2026-12-28T13:06:39Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1924,8 +1924,8 @@
         "apps/web/e2e/rpc-provider-disclosure.spec.ts (existing P14 donor test)"
       ],
       "acceptance": "Both ignored writes are reported, opt-in and opt-out retry work, no second scan disclosure for blocked Direct, unchanged Tor and proxy semantics. Verify lean app and focused tests. List actual planned contacts as origins before Start, omit disallowed and no-contact destinations, no links, extra requests, provider routing or consent changes. Preserve translated roles and first transfer.",
-      "integration": "One additive branch for Session 1, no PR, merge or changes to the source heads. Transferred to Session 1 via #380 issuecomment-8150739066. Additive transfer/s3-privacy-settings-1228 bb59272a1be7108f933e80b018c86f83e12d554c based on #1252 bd453a805021747fa913ef4baa325692dea91091. Hold through integration. No merge lease.",
-      "heartbeat_at": "2026-12-28T12:52:43Z"
+      "integration": "One additive branch for Session 1, no PR, merge or changes to the source heads. Transferred to Session 1 via #380 issuecomment-8150739066. Additive transfer/s3-privacy-settings-1228 bb59272a1be7108f933e80b018c86f83e12d554c based on #1252 bd453a805021747fa913ef4baa325692dea91091. Hold through integration. No merge lease. Additive P14 transfer 1ae076d8b3748d3328166ad5b519e47cc528552a, tree b4adc864747e27b681f59fba94bc2cea20394d0a, https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151208383. Session 3 edits complete. Session 1 owns integration and may adjust the separate #1127 fixture in Scan.privacy.test.tsx.",
+      "heartbeat_at": "2026-12-28T13:06:39Z"
     }
   ],
   "observed_external": [
