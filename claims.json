@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:46:30Z",
+  "updated_at": "2026-12-28T10:49:42Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1011,8 +1011,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session. Never certify a clear journal when a payment was observed in either read. No new record details in the summary. Parse one file mark without modifying the ciphertext, export or digest. State that loading keys clears the file controls, explain separate import destinations and explicit rescanning from block 0 with Resume off. Protect the existing language policy, standalone files and private names.",
-      "integration": "#1205 at 174fa660bcf92e8ff62dc98562567f24e34a9769 on #1204. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease.",
-      "heartbeat_at": "2026-12-27T16:31:48Z"
+      "integration": "#1205 at 174fa660bcf92e8ff62dc98562567f24e34a9769 on #1204. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Session 2 #380 handoff, #1205 cefdb8ce28ed213498980cb5de68a173a0330476 follow-up, apps/web/src/lib/backupInventory{,.test}.ts only. Verify matched journal structure and key/public chain labels. Session 1 retains integration.",
+      "heartbeat_at": "2026-12-28T10:49:42Z"
     },
     {
       "id": "GP-1227-SCAN",
