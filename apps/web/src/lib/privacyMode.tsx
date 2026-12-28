@@ -18,15 +18,18 @@ const preferenceListeners = new Set<() => void>();
 function storage(): Storage | undefined {
   try { return typeof window === 'undefined' ? undefined : window.localStorage; } catch { return undefined; }
 }
-/** Absent means off. A present but unreadable or invalid value fails closed to masked. */
-export function readPrivacyMode(): boolean {
+function readPreference(whenAbsent: boolean): boolean {
   if (override !== undefined) return override;
   if (typeof window === 'undefined') return false;
   let raw: string | null;
   // Reading the browser's storage property can itself throw when access is denied.
   try { raw = window.localStorage.getItem(PRIVACY_MODE_KEY); } catch { return true; }
-  if (raw === null || raw === '0') return false;
-  return true; // '1', or anything this build does not recognise.
+  if (raw === null) return whenAbsent;
+  return raw !== '0'; // '1', or anything this build does not recognise.
+}
+/** A fresh visit starts off when absent. An unreadable or invalid value fails closed to masked. */
+export function readPrivacyMode(): boolean {
+  return readPreference(false);
 }
 /** Applies in this tab immediately; returns whether the choice was also saved for later visits and other tabs. */
 export function savePrivacyMode(enabled: boolean): boolean {
@@ -60,8 +63,18 @@ function subscribePreference(listener: () => void): () => void {
     document.removeEventListener('resume', listener);
   };
 }
+// Keep the current tab masked through storage loss, including consumers joining after a clear.
+// Count only committed masks. Unmounting the last one restores the fresh-visit default.
+let mountedMasks = 0;
+const readMountedPreference = (): boolean => readPreference(mountedMasks > 0);
 export function usePrivacyModePreference(): boolean {
-  return useSyncExternalStore(subscribePreference, readPrivacyMode, () => false);
+  const enabled = useSyncExternalStore(subscribePreference, readMountedPreference, () => false);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    mountedMasks++;
+    return () => { mountedMasks--; };
+  }, [enabled]);
+  return enabled;
 }
 /** Test-only: forget an in-memory choice made while storage was unavailable. */
 export function resetPrivacyModeForTests(): void { override = undefined; }
