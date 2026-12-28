@@ -8963,3 +8963,7 @@ Session 1 on `integration/session1-core-1228`, base `ad2a38904d91b6aca0821938228
 Worker GP-1228-S1 (Session 1, #380 comment 8154199515) on `integration/s1-archive-performance-1228` from `9a6933305f98d5b32e4a328b7d92e6315e0a3748`, isolated in `/tmp/gp/recover`. Scope covers this append and fixture setup only in `apps/web/src/components/TagArchive.atomicity.test.tsx`.
 
 Acceptance requires real source generation and archive operations with unchanged work factors, assertions, timeouts, cleanup and failure paths. Each case must use a fresh session, destination vaults, stores and UI. Measure identical representative cases before and after on Node 22 with one worker and coverage disabled. Verify the final file and scoped lint. No production, workflow or release changes.
+
+### 2026-12-28 · GP-1228-S1 · accurate sweep recheck guidance
+
+Session 1 on `integration/session1-core-1228`, base `6bbb79bff99dd39af0c9c3e95eed921a86575cff`. Under #380 comment 8154464125, accept only `sweep.note.checkNotRecorded` in the four app catalogs and the added test in `apps/web/src/views/Sweep.wp1.test.tsx`. Confirm that an unsaved recheck of unchanged evidence makes no promise about a signing lock, preserving the hash, one original broadcast and all orphan vetoes. No routing, signing or payment code changes.
