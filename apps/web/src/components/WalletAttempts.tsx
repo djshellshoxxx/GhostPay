@@ -194,14 +194,14 @@ const COPY_STATUS = {
 
 /** Available without a wallet. Only display copy health, never record details or counts. */
 function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
-  const [diagnostic, setDiagnostic] = useState<Pick<AttemptJournalDiagnostic, 'mirror' | 'snapshot' | 'legacy' | 'complete'> | null>();
+  const [diagnostic, setDiagnostic] = useState<Pick<AttemptJournalDiagnostic, 'mirror' | 'snapshot' | 'legacy' | 'complete' | 'dismissedInvalid'> | null>();
   const [checking, setChecking] = useState(false);
   const check = async (): Promise<void> => {
     setChecking(true);
     setDiagnostic(undefined);
     try {
-      const { mirror, snapshot, legacy, complete } = await diagnoseAttemptJournal();
-      setDiagnostic({ mirror, snapshot, legacy, complete });
+      const { mirror, snapshot, legacy, complete, dismissedInvalid } = await diagnoseAttemptJournal();
+      setDiagnostic({ mirror, snapshot, legacy, complete, ...(dismissedInvalid && { dismissedInvalid }) });
     } catch {
       setDiagnostic(null);
     } finally {
@@ -218,7 +218,7 @@ function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
       snapshot: t(COPY_STATUS[diagnostic.snapshot]),
       legacy: t(COPY_STATUS[diagnostic.legacy]),
       complete: t(diagnostic.complete ? 'walletAttempts.copy.yes' : 'walletAttempts.copy.no'),
-    })}</p>}
+    })}{diagnostic?.dismissedInvalid && <> {t('walletAttempts.dismissedInvalid')}</>}</p>}
   </>;
 }
 
