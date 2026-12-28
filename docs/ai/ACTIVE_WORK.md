@@ -8746,3 +8746,7 @@ Session 1 on `integration/s1-followup-1252-1228`, base `8759e39becd88674ca8d3402
 ### 2026-12-28 · GP-1228-S1 · wait for the actual encrypted preview
 
 Session 1 on `integration/s1-web-ci-1228`, base `6a7cc24458f31a82a2a7e4641a2f407cca881e3f`, #380 8151376740. Own only `apps/web/src/components/TagArchive.atomicity.test.tsx`'s successful setup path. Start the existing UI wait after observing the real archive preview. Preserve the injected oversize, stale and failed-history cases, UI deadline, storage and lock assertions.
+
+### 2026-12-28 · GP-1228-S1 · portable seller UI completion
+
+Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fbba0171c17`, S2 handoff #380 8151486113. Own only the two integration waits in `apps/web/src/components/PortableSeller.test.tsx`. Observe both real operations and the reason for the refused save. Preserve the UI deadlines, production parameters, session isolation, byte checks and no-download assertion. Match the existing BackupInventory case budget for real operations under V8.
