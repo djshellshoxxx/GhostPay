@@ -7994,3 +7994,5 @@ Codex C build on `fix/web-test-prerequisites-1227` from main `b07732f0455ed2d496
 ## GP-1227-BUILD · Generated web dependency map · 2026-12-27
 
 Codex worker B extends #1196 on `fix/web-test-prerequisites-1227` at `c5c6ee597c6c1403f57d63c06ce36102718c9acd`, based on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Scope covers this record and the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` only. Reproduce the stale map check and real graph assertion, regenerate with `node scripts/agent/package-map.mjs` and verify that only the web row and the reverse entries for its two test prerequisites change. Require the map check and agent tests to pass with the existing manifests, lockfile and CI gates unchanged.
+
+Session 1 CI repair above ce989c998bac367b9cc6302a903e7a9b6c7977e6 owns only the nondeterministic UUID in apps/web/src/lib/duplicateAttemptJournal.durable.test.ts (#1241 CI job 161324308972). Preserve the full storage disclosure assertion and verify the focused suite.
