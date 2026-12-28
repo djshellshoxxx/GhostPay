@@ -10,6 +10,8 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { DIST, PRODUCTION_PATHS, REPO, distFingerprint, sourceIdentity } from './build.mjs';
 import { SyntheticChain } from './chain.mjs';
+import { checkoutInclusion, reorgCoverageError, ReorgRpc } from './inclusion.mjs';
+import { routerExecutor } from './router-model.mjs';
 import { Rng } from './prng.mjs';
 import { MockRpc } from './rpc.mjs';
 import { ACCOUNT_A, BROWSER_SHIM, WalletController } from './wallet.mjs';
@@ -56,8 +58,10 @@ function parseArgs(argv) {
  */
 async function runScenario(launcher, origin, scenario, { withSuffix = true } = {}) {
   const chain = new SyntheticChain();
+  // N8 needs the seller harness's Announcement logs for a verifiable receipt.
+  if (scenario.requireCheckoutReorg) chain.executor = routerExecutor;
   const rng = new Rng(scenario.seed ?? hashName(scenario.name));
-  const rpc = new MockRpc(chain);
+  const rpc = scenario.requireCheckoutReorg ? new ReorgRpc(chain) : new MockRpc(chain);
   const pageIds = new WeakMap();
   const docs = new WeakMap(); // page -> number of documents loaded (DOMContentLoaded; hash changes do not count)
   const tabOfPage = new WeakMap();
@@ -164,8 +168,11 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
     for (let i = 0; i < steps.length; i += 1) {
       const step = steps[i];
       const rec = { i, step, t: Date.now() - started };
+      const recheck = scenario.requireCheckoutReorg && step.op === 'check' && !step.suffix;
+      if (recheck) rpc.lookups.clear();
       try {
         rec.result = await execStep(world, wallet, oracle, newTab, step, i);
+        if (recheck) rec.checkedTransaction = rpc.lookups.has(rec.result.hash);
       } catch (e) {
         rec.error = String(e?.message ?? e).split('\n')[0];
       }
@@ -183,6 +190,10 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
       for (const [label, p] of Object.entries(world.tabs)) obs[label] = await observe(p).catch(() => ({ closed: true }));
       oracle.checkHandoffs(i);
       oracle.checkObservations(i, step, obs);
+      if (scenario.requireCheckoutReorg && step.op === 'send' && !step.suffix) {
+        const [hash] = world.hashes.X;
+        rec.inclusion = checkoutInclusion(obs[step.tab]?.mainText, hash, hash && chain.truth(hash));
+      }
       rec.obs = Object.fromEntries(
         Object.entries(obs).map(([k, o]) => [k, o.closed ? 'closed' : { headings: o.headings.slice(0, 4), statuses: o.statuses, alerts: o.alerts, journal: o.journal, journalNotice: o.journalNotice, sendButton: o.sendButton, disclosures: (o.disclosures ?? []).length, cancelledDisclosures: (o.disclosures ?? []).filter((d) => d.action === 'cancel').length }]),
       );
@@ -192,6 +203,7 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
     // Vacuity guard: every scenario starts with a payment of X, and its suffix pays C, so a run in which nothing ever
     // reached the wallet means the harness failed to drive the app, not that the app is safe.
     if (wallet.handoffs.length === 0) harnessError = 'harness: vacuous run (no wallet handoff at all)';
+    if (harnessError === null && scenario.requireCheckoutReorg) harnessError = reorgCoverageError(trace);
     if (harnessError === null && rpc.unknownMethods.size > 0) harnessError = `harness: mock RPC cannot answer ${[...rpc.unknownMethods].join(', ')} (audit finding 13)`;
     if (harnessError === null && rpc.blockedOrigins.length > 0) harnessError = `harness: off-origin request(s) to ${[...new Set(rpc.blockedOrigins)].join(', ')} (audit finding 4)`;
   } catch (e) {
@@ -214,6 +226,7 @@ async function runScenario(launcher, origin, scenario, { withSuffix = true } = {
   return {
     name: scenario.name,
     why: scenario.why,
+    requireCheckoutReorg: scenario.requireCheckoutReorg,
     expectViolations: expect,
     seed: scenario.seed ?? null,
     steps: scenario.steps,
