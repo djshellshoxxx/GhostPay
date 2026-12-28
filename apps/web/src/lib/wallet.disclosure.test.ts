@@ -209,6 +209,28 @@ describe('wallet privacy disclosure before authority leaves the application', ()
     expect(provider.countListeners()).toBe(0);
   });
 
+  it('refuses a changed account during the first chain read before offering or invoking a network switch', async () => {
+    const provider = new EventWallet({ chainId: 1 });
+    const original = provider.request.bind(provider);
+    let changed = false;
+    provider.request = async (args) => {
+      const result = await original(args);
+      if (!changed && args.method === 'eth_chainId') {
+        changed = true;
+        provider.emit('accountsChanged');
+      }
+      if (changed && args.method === 'eth_accounts') return ['0x6666666666666666666666666666666666666666'];
+      return result;
+    };
+    const disclosure = vi.fn(() => Promise.resolve({ assertCurrent: () => undefined }));
+    await expect(connectWallet({ ...info(provider), requireLifecycleEvents: true }, 84532, undefined, undefined, { disclosure }))
+      .rejects.toThrow(/account changed/i);
+    expect(provider.chainId).toBe(1);
+    expect(disclosure).toHaveBeenCalledOnce();
+    expect(provider.calls.some(({ method }) => method === 'wallet_switchEthereumChain')).toBe(false);
+    expect(provider.countListeners()).toBe(0);
+  });
+
   it.each(['accountsChanged', 'chainChanged', 'silent'] as const)('refuses a stale wallet during connection readback on the requested chain (%s)', async (change) => {
     const provider = new EventWallet();
     const original = provider.request.bind(provider);
