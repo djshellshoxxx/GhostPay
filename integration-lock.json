@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "held",
+  "status": "released",
   "owner": "Session-1-PR-1225",
   "token": "558bfa20-9f33-496f-bbc3-a5b7ff97f48a",
   "generation": 100,
@@ -9,5 +9,6 @@
   "merge_tree_sha": "ea46bd40a3d65ea2fc1133d0afc9b8bdffe1b703",
   "acquired_at": "2026-12-28T10:33:46.510Z",
   "heartbeat_at": "2026-12-28T10:33:46.510Z",
-  "expires_at": "2026-12-28T11:03:46.510Z"
+  "expires_at": "2026-12-28T11:03:46.510Z",
+  "released_at": "2026-12-28T10:33:56.050Z"
 }
