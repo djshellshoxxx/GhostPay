@@ -1315,6 +1315,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.outside.title',
     'settings.outside.body',
     'settings.scanPrivacy.hint',
+    'settings.scanPrivacy.rpcTiming',
     'settings.scanPrivacy.requireProxy',
     'settings.scanPrivacy.sourceIndexer',
     'settings.scanPrivacy.windowHint',

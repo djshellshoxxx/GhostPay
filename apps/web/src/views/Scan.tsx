@@ -19,7 +19,7 @@ import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, SCAN_LANES_KEY, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
-import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
+import { captureSessionGuard, revealViewingKey, subscribeSession, type SessionPublic } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { subscribeAppLock } from '../lib/appLock';
@@ -121,6 +121,10 @@ function describePrivacySet(a: AnonymitySet, t: T): string {
 export const AUTO_RESCAN_MIN_MS = 60_000;
 export const AUTO_RESCAN_MAX_MS = 90_000;
 
+// Keep a user's choice through a late manifest, checkpoint refresh or Settings visit.
+// A newly installed session gets a fresh identity even when the seller imports the same keys.
+const typedStarts = new WeakMap<SessionPublic, Readonly<Record<number, string>>>();
+
 export function Scan(): ReactNode {
   const t = useScanT();
   const latestT = useLatestScanT(t);
@@ -131,7 +135,15 @@ export function Scan(): ReactNode {
   const snapshot = app.scanSnapshot?.session === app.session ? app.scanSnapshot : undefined;
   const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
   const startInput = useRef<HTMLInputElement>(null);
-  const [start, setStart] = useState(services.privateScanStore === undefined ? '' : '0');
+  const [, setStartRevision] = useState(0);
+  const defaultStart = services.privateScanStore === undefined ? '' : '0';
+  const starts = app.session === undefined ? undefined : typedStarts.get(app.session);
+  const start = starts?.[chainId] ?? defaultStart;
+  const setStart = (value: string): void => {
+    if (app.session === undefined) return;
+    typedStarts.set(app.session, { ...typedStarts.get(app.session), [chainId]: value });
+    setStartRevision((revision) => revision + 1);
+  };
   const [resume, setResume] = useState(true);
   const [deepScan, setDeepScan] = useState(false);
   const [running, setRunning] = useState(false);
@@ -262,7 +274,6 @@ export function Scan(): ReactNode {
     setClearing(false);
     setPrivateData(undefined);
     setSessionOnly(false);
-    setStart('0');
     const context = privateContext;
     const scope = privateScope;
     if (context === undefined || scope === undefined || app.session === undefined) {
@@ -909,7 +920,8 @@ export function Scan(): ReactNode {
         setLagNote(undefined);
         setPrivacyNote(undefined);
         setPrivateStatus('notStarted');
-        setStart('0');
+        // Forget the old start with its history, keeping edits made while the clear was pending.
+        if (app.session !== undefined && typedStarts.get(app.session) === starts) setStart('0');
         setResume(false);
         app.announce(latestT.current('scan.checkpoint.cleared'));
       } catch (cause) {
