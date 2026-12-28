@@ -8,6 +8,15 @@
 
 A hidden inert or rejected secondary must not imply an active contact. Keep warnings for all reachable parties across chains, including the primary handshake before refusal. Explain all withheld export reasons with the existing classified key and English fallback. Require failing then passing focused controls. No routing, consent, activation, S2, donor or release changes. Return the additive head to S1.
 
+## GP-1228-S3-TEXTAREA · private text areas · 2026-12-28
+
+[Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154085882), [Session 2 split](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154076467), [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154101492) and [shared reservation](https://github.com/djshellshoxxx/GhostPay/blob/3a97e048954fef7156c0c6cb5b6bd518e627c1e3/claims.json). Both workers start on the integration copy at `687835ba236df01593fd5a8e461070113e69e923`, main `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+
+- Session 3 lead on `transfer/s3-private-textareas-1228` owns this entry and only apps/web/src/privateTextareas.test.tsx.
+- Attribute worker on `session3/textarea-attrs-1228` owns only six spellCheck attributes in apps/web/src/views/CreateInvoice.tsx (415, 478), apps/web/src/components/ReceiptPanel.tsx (401, 448), PaymentRequestQr.tsx (147) and ReconciliationLedger.tsx (724).
+
+Port the scoped part of BSB-03 `ac44c7595`. Confirm the DOM with local synthetic data. Preserve labels, roles, editing, read-only and disabled states, manual selection, proof and privacy choices. The non-lean field and the W1 worker refusal stay with their respective owners. No donor, payment, transport or release changes. Return the additive pin to Session 1.
+
 ## GP-1228-S3-FIELDS · saved scan fields · 2026-12-28
 
 [Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151786553) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151806571) from #1252 `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`. Shared ledger `849d552d9fd9cdd1b06bdd17d2a5a8daf1a714f3`. Adapt the narrow unknown-field refusal in #251 `325a915664b9c8ce44f136d08c6e0ec3c64a6ace` to the current saved records.
