@@ -8601,3 +8601,7 @@ Session 1 on integration/session1-core-1228 from 99975ac01. Reconcile #1155 and 
 
 ### Session 1 · custody wording · 2026-12-28
 Session 1 on integration/session1-core-1228 at c76261ff6. Follow up #1248 and #1086 on docs/user/{set-up-stealth-meta-address,troubleshooting}.md and a stale comment only in apps/web/src/lib/session.ts. Match the tested in-memory lock, verified external recovery and newly generated signer behavior. Check user-guide links and current idle assertions. No custody changes.
+## Session 1 sweep provider comparison and deadline display (2026-12-28)
+
+Codex Session 1 on `integration/s1-sweepcompare-1228` from `99975ac01f6520a7518065e9e4a5a9fcc40b62f7`, assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148692893). Own this additive entry, `apps/web/src/views/Sweep.tsx` and directly related `apps/web/src/views/Sweep*.test.tsx` cases only.
+Acceptance requires #1090 secondary comparison on required Direct while retaining direct-consent gates, required local proxy isolation, duplicate-provider refusal and disclosure. Both relayed deadline notices must preserve valid ISO values and display invalid bounds safely without losing evidence. Run focused single-worker synthetic tests and scoped static checks. No browser build, live calls, deployment or remote writes.
