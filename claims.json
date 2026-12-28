@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:40:19Z",
+  "updated_at": "2026-12-28T12:42:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1888,8 +1888,8 @@
         "apps/web/src/views/Pay.offlineRevocation.test.tsx (synchronous wallet event during send)"
       ],
       "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement.",
-      "integration": "Additive branch for Session 1. No changes on #1252 or donor branches.",
-      "heartbeat_at": "2026-12-28T12:35:15Z"
+      "integration": "Ready for Session 1 on #1252 only. Additive transfer ec702671a7d0590f63003738daa521423c57ff52, fixes 3a6a5ac9 and ec702671. Donor branches unchanged.",
+      "heartbeat_at": "2026-12-28T12:42:45Z"
     },
     {
       "id": "GP-1228-S3-SCAN",
