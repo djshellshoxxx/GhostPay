@@ -537,6 +537,40 @@ describe('HD-3: a verified rollback could not be recorded', () => {
       await expect(lagging.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
     });
 
+    it('keeps a rollback through a failed lagging mirror write, retry and settlement at capacity', async () => {
+      await seedFullJournal('submitted');
+      const peer = origin.openTab();
+      const lagging = origin.openTab({ lagging: true });
+      const held = lagging.store.get(CHAIN, OWNER)!;
+      await lagging.store.waitForRefresh();
+      expect(held).toEqual(included);
+      await peer.store.begin(unrelated);
+      const full = await origin.readSnapshot();
+      expect(journalRecords(full)).not.toContainEqual(included);
+      expect(journalRecords(full)).toHaveLength(MAX_SWEEP_ATTEMPTS);
+      const blocked = vi.spyOn(lagging.storage, 'setItem').mockImplementation(() => { throw new Error('mirror unavailable'); });
+      expect(await lagging.store.resolve(held, unknown, () => true)).toBe('unavailable');
+      expect(blocked).toHaveBeenCalled();
+      expect(lagging.store.problem()).toBe('write-failed');
+      expect(await origin.readSnapshot()).toBe(full);
+      expect.soft(lagging.store.get(CHAIN, OWNER)).toEqual(veto);
+
+      blocked.mockRestore();
+      expect(await lagging.store.retryRead()).toBe(true);
+      expect(lagging.store.isBroken()).toBe(false);
+      expect.soft(lagging.store.get(CHAIN, OWNER)).toEqual(veto);
+      const settled = { ...unrelated, status: 'included' as const };
+      expect(await peer.store.resolve(unrelated, settled)).toBe('recorded');
+      await expect(lagging.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+
+      // Freeing a slot or repairing the mirror supplies no chain proof for the original owner.
+      const pendingCheck = lagging.store.get(CHAIN, OWNER)!;
+      expect(pendingCheck).toEqual(veto);
+      expect(await lagging.store.resolve(pendingCheck, included, () => true)).toBe('recorded');
+      expect(lagging.store.get(CHAIN, OWNER)).toEqual(included);
+      await expect(lagging.store.begin(fresh)).resolves.toEqual(fresh);
+    });
+
     it('salvages an evicted rollback as pending on explicit discard of a damaged mirror', async () => {
       const tab = await fullJournal();
       await origin.openTab().store.begin(unrelated);

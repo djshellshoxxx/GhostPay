@@ -571,8 +571,10 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         apply(committed.records, gen, committed.result === 'recorded' ? key : undefined);
         return committed.result;
       } catch (error) {
-        failed(error, gen);
+        // A failed mirror publish can still apply a committed snapshot which evicted this
+        // inclusion. Mark the observed rollback before that snapshot replaces the tab's view.
         retainRollback();
+        failed(error, gen);
         return 'unavailable';
       }
     },
