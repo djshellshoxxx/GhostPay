@@ -1,3 +1,9 @@
+## Seller inventory consistency and late payment checks (2026-12-28)
+
+Session 2 recovery worker on `session2/recovery` for #1205 `fix/portable-seller-1227`, starting at `174fa660bcf92e8ff62dc98562567f24e34a9769`. [GP-1227-SELLER continuation](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147259553). Own only this entry, `apps/web/src/lib/{backupInventory,backupInventory.test,portableSeller}.ts` and `apps/web/src/components/PortableSeller.test.tsx`.
+
+Reject mismatched public seller identifiers in matching saved histories and keystores, preserving file mismatch reports and separate keystore verification. Recheck for active or unreadable payments after sealing and after portable bundle verification before releasing temporary exports without a journal. Use focused synthetic regressions. Preserve storage, session keys and the #1204 staged restore boundary.
+
 ## Preserve active payment evidence during backup inspection (2026-12-27)
 
 Codex lead on `fix/portable-seller-1227`, from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. Under GP-1227-SELLER, own only the read-only active-payment flag in `apps/web/src/lib/duplicateAttemptJournal.ts` and `apps/web/src/lib/backupInventory{,.journalRace.test}.ts`. The separate #1194 dismissal diagnosis stays with GP-1227-A2.
