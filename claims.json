@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T16:10:46Z",
+  "updated_at": "2026-12-28T16:35:55Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1914,11 +1914,13 @@
         "S1 #1252 review pin 7b727c63b. Accepted bfaaf7ec0 and 126585d5f. P14 late private checkpoint, roles and precise descriptions in apps/web/src/views/Scan* and e2e/rpc-provider-disclosure.spec.ts. #1248 API/manifest developer guidance. Poincare Settings readback eb50a74f4 under independent review, #380 8155036145.",
         "S1 integration/session1-buyer-1228 #1169/#1199/#1195/#1228/#1206/#1246 on 915f566cf. #380 8155219694 and 8155332821. Buyer app conflicts, status, consent and S2 transferred corrections only. Include standalone configured-token checks in apps/web/src/lib/payExec.ts and related tests. No mixed #1098 nor original #1135 bridge. Keep original donors and claims.",
         "S1 integration/session1-independent-1228 #1253 e4e330197. 70 extra PR heads beyond #1247. Includes additive Settings readback, #1189 receipt client and offline rejection, archived receipt, cursor and real portable recovery tests. No held source, workflows, manifests or lockfile.",
-        "S1 buyer 782bcd27f integration/session1-buyer-1228, #380 8156302853. scripts/agent/nav-index{,.test}.mjs, apps/web/locales/*.json warning strings, i18n/securityKeys.ts, HD-12/13 and Pay.i18n tests, neutral request wording and new-invoice guidance. S2 ab2a24a4a, c8aa6d143, af1320c34. Poincare offline resume only 3b5c26a79 (Pay.tsx and Pay.offlineResume.test.tsx, lib/browserOnline.ts), Fermat #1248 package docs rows and sole signer guidance only (docs/INDEX.md, packages/relayer-guard/DEVIATIONS.md, set-up-stealth-meta-address.md and session.ts guidance). No original donor edits."
+        "S1 buyer 782bcd27f integration/session1-buyer-1228, #380 8156302853. scripts/agent/nav-index{,.test}.mjs, apps/web/locales/*.json warning strings, i18n/securityKeys.ts, HD-12/13 and Pay.i18n tests, neutral request wording and new-invoice guidance. S2 ab2a24a4a, c8aa6d143, af1320c34. Poincare offline resume only 3b5c26a79 (Pay.tsx and Pay.offlineResume.test.tsx, lib/browserOnline.ts), Fermat #1248 package docs rows and sole signer guidance only (docs/INDEX.md, packages/relayer-guard/DEVIATIONS.md, set-up-stealth-meta-address.md and session.ts guidance). No original donor edits.",
+        "S1 buyer #1254 e5a162f4c local handoffs #380 8156463669, 8156633110, 8156681102, 8156864953, 8157068813. Payment-only duplicate guidance in Pay.tsx with tests including approval, dismissed guard, payer.matrix.ts and existing dynamic fixture in e2e/recovery-matrix, English fallback markup in Arabic, private checkpoint and existing package cleanup from b89c82e1f. Separate copy, preserve all donors.",
+        "S1 local combined reconciliation #380 8157068813 from b89c82e1f plus #1254. Poincare owns HD11 in apps/web/src/views/Pay.tsx, Pay.test.tsx, Pay.allowance.test.tsx, Pay.i18n.test.tsx and e2e/recovery-matrix/payer.matrix.ts. Ramanujan owns AppShell.settingsSync and Scan/Settings privacy test conflicts. Fermat owns only packages/chain-adapters/src/payments.c01.test.ts and payments.test.ts. S1 owns remaining prior claim conflict resolutions, WalletAttempts, navigation index and additive logs in the local #1252 copy. Four source holds and remaining CI gates intact."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main e5f571901 after #1196 under generation 102 released. #1247 ad522d96a and #1253 e4e330197 running hosted checks in that order. Buyer 782bcd27f in progress. Combined b89c82e1f and isolated C3 7137eda34 local, #1252 held on source approval and CI. No release change.",
-      "heartbeat_at": "2026-12-28T16:10:46Z"
+      "integration": "Main e5f571901 after #1196. Queue #1247 ad522d96a then #1253 e4e330197 then #1254 e5a162f4c. 40/43 positive checks for #1247/#1253 at 16:34 with only macOS CLI pending. Local combined b89c82e1f and testnet 7137eda34. #1252 472cb18f7 held pending source approvals and CI. NO-GO.",
+      "heartbeat_at": "2026-12-28T16:35:55Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
