@@ -8755,3 +8755,9 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+
+### 2026-12-28 · GP-1228-S1 · sweep quote admission
+
+Codex Session 1 on `integration/s1-quote-expiry-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, #380 issuecomment-8151896735, narrow residual from `461a669d6`.
+Own only `getSweepQuote` and the shared expiration rule in `apps/web/src/lib/sweep.ts`, new `apps/web/src/lib/sweep.quoteExpiry.test.ts` and this additive entry. The coordinator owns `views/Sweep.tsx` and UI coverage.
+Acceptance requires a numeric or post-reply callback clock in the existing argument, distinct invalid-clock, expired and expiring errors, refusal through 30 seconds inclusive and success at 31 seconds with one quote request. Preserve signing, fees, direct sweep and transport behavior. Verify with focused offline one-worker red/green tests, relevant existing quote cases and scoped lint.

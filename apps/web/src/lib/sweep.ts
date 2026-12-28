@@ -123,16 +123,21 @@ export interface SweepQuoteView {
 /** Keep a quote from expiring while the local signatures are assembled or the relay request is posted. */
 export const SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS = 30;
 
+function assertQuoteExpiry(expiresAt: number, nowSeconds: number, phase: 'admission' | 'signing'): void {
+  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
+  if (phase === 'admission' && expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
+  if (expiresAt <= nowSeconds + SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS) {
+    throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
+  }
+}
+
 function assertRelayerQuote(
   quote: RelayerQuote,
   manifest: DeploymentManifest,
   amount: bigint,
   nowSeconds: number,
 ): void {
-  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
-  if (quote.expiresAt <= nowSeconds + SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS) {
-    throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
-  }
+  assertQuoteExpiry(quote.expiresAt, nowSeconds, 'signing');
   if (getAddress(quote.feeTo) !== getAddress(manifest.feeRecipient)) {
     throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
   }
@@ -149,7 +154,7 @@ export async function getSweepQuote(
   target: SweepTarget & { token: Address },
   destination: Address,
   amount: bigint,
-  nowSeconds: number,
+  nowSeconds: number | (() => number),
   feeRecipient: Address,
   fetchFn?: FetchFn,
 ): Promise<SweepQuoteView> {
@@ -160,7 +165,8 @@ export async function getSweepQuote(
   } catch {
     throw new UserFacingError({ key: 'error.sweep.theRelayerAskedForAFeeAboveThePublishedCap' });
   }
-  if (quote.expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
+  const now = typeof nowSeconds === 'function' ? nowSeconds() : nowSeconds;
+  assertQuoteExpiry(quote.expiresAt, now, 'admission');
   const feeToLower = quote.feeTo.toLowerCase();
   if (feeToLower === target.owner.toLowerCase() || feeToLower === destination.toLowerCase()) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
   if (quote.feeTo !== getAddress(feeRecipient)) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
