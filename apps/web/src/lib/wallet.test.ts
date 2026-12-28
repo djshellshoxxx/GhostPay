@@ -436,6 +436,30 @@ describe('pollReceipt', () => {
       translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
     });
   });
+  it('asks again while the RPC reports a receipt but not yet its block, and refuses when the block never appears', async () => {
+    const BLOCK_HASH = `0x${'12'.repeat(32)}`;
+    // A load-balanced RPC: one backend has the receipt, the next one is still behind.
+    const lagging = (missing: number) => {
+      let blockReads = 0;
+      return {
+        request: vi.fn((method: string) => {
+          if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ from: MOCK_ACCOUNT, blockHash: BLOCK_HASH }));
+          if (method === 'eth_getBlockByNumber') return Promise.resolve(++blockReads <= missing ? null : { number: '0x10', hash: BLOCK_HASH });
+          throw new Error(`unexpected ${method}`);
+        }),
+      };
+    };
+    const opts = { expectedFrom: MOCK_ACCOUNT, standardApproval: true } as const;
+    const sleep = vi.fn(noSleep);
+    const late = lagging(2);
+    await expect(pollReceipt(late, HASH as `0x${string}`, ROUTER, sleep, 3, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    // The receipt is read again each time: it may have moved to another block.
+    expect(late.request.mock.calls.filter(([method]) => method === 'eth_getTransactionReceipt')).toHaveLength(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    await expect(pollReceipt(lagging(3), HASH as `0x${string}`, ROUTER, noSleep, 3, opts)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+  });
   it('requires canonical sender, block and matching ERC-5564 evidence for router payments', async () => {
     const ANNOUNCER = '0xcccccccccccccccccccccccccccccccccccccccc' as const;
     const STEALTH = '0xdddddddddddddddddddddddddddddddddddddddd' as const;

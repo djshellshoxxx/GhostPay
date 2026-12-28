@@ -24,6 +24,28 @@ afterEach(() => {
 });
 
 describe('CameraImporter', () => {
+  it('brings the answer to a refused import into view every time, and leaves accepted text alone', async () => {
+    const scrolled = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    try {
+      const user = userEvent.setup();
+      render(<CameraImporter label="Import a QR" onText={(text) => text === 'valid payload'} />);
+      await user.type(screen.getByLabelText('Or paste QR text'), 'something else');
+      expect(scrolled).not.toHaveBeenCalled();
+      const use = screen.getByRole('button', { name: 'Use pasted text' });
+      await user.click(use);
+      await waitFor(() => { expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' }); });
+      expect(scrolled.mock.contexts[0]).toBe(screen.getByRole('status'));
+      await user.click(use);
+      await waitFor(() => { expect(scrolled).toHaveBeenCalledTimes(2); });
+      await user.clear(screen.getByLabelText('Or paste QR text'));
+      await user.type(screen.getByLabelText('Or paste QR text'), 'valid payload');
+      await user.click(use);
+      await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('QR text accepted.'); });
+      expect(scrolled).toHaveBeenCalledTimes(2);
+    } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
+  });
+
   it('does not request a camera on render and supports pasted text', async () => {
     const getUserMedia = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
