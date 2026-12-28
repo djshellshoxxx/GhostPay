@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:22:01Z",
+  "updated_at": "2026-12-28T15:28:08Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2115,8 +2115,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.dismissedNonce.test.ts"
       ],
       "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Preserve nonce for an unambiguous exact match on a dismissed submitted payment. No promotion or lost completion room. Link the matching same-nonce replacement after normal recovery when the original is unavailable.",
-      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Ancestor of S1 review copy 211043c93. Dismissed nonce review open.",
-      "heartbeat_at": "2026-12-28T15:22:01Z"
+      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Ancestor of S1 review copy 211043c93. For S1 review, transfer/s2-dismissed-nonce-1228 126585d5f663804ae098b123aeb324b5b93405d1 tree 16c0299be25ef1e22795b3ced1852a89cc606ab8, including two-tab Chromium plus local Anvil red to green. Preserves guarded nonce zero and links the genuine cancellation after original disappears. S1 owns final join.",
+      "heartbeat_at": "2026-12-28T15:28:08Z"
     },
     {
       "id": "GP-1228-S2-SCAN-TAIL",
