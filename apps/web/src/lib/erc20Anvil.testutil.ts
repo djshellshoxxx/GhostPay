@@ -10,7 +10,7 @@ import {
   CHAINS, createClient, loadDeployment, tokensForChain,
   type Address, type ChainConfig, type DeploymentManifest, type Hex, type RpcClient,
 } from '@ghostpay/chain-adapters';
-import { createPublicClient, createWalletClient, defineChain, getAddress, http, parseAbi, type Abi } from 'viem';
+import { createPublicClient, createWalletClient, defineChain, getAddress, http, parseAbi, toHex, type Abi } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Eip1193Provider } from './wallet';
 
@@ -44,6 +44,7 @@ export const FEE_RECIPIENT: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C
 const PLACEHOLDER_RELAYER: Address = '0x0000000000000000000000000000000000000c33';
 /** OP Stack GasPriceOracle predeploy (Base Sepolia is an OP chain). */
 const OP_ORACLE: Address = '0x420000000000000000000000000000000000000F';
+const OP_L1_BLOCK: Address = '0x4200000000000000000000000000000000000015';
 /** Runtime code that answers every call with 32 zero bytes: an oracle that reports no L1 data or operator fee. */
 const ZERO_ORACLE_CODE: Hex = '0x600060005260206000f3';
 
@@ -170,6 +171,11 @@ async function startLocalChainOnce(options: LocalChainOptions, holder: { proc?: 
       if (body.error !== undefined) throw new Error(`anvil ${method}: ${body.error.message ?? 'rejected'}`);
       return body.result;
     };
+    if (chain.opStack === true) {
+      // Anvil 1.8.5 seeds the L1 base fee in L1Block slot 1 with 1 gwei. Match the zero oracle
+      // while keeping OP accounting active so a test can set a nonzero base fee later.
+      await rawRequest('anvil_setStorageAt', [OP_L1_BLOCK, toHex(1n, { size: 32 }), toHex(0n, { size: 32 })]);
+    }
     const rpc = await createClient(chain, url, { allowInsecureLocalhost: true, retries: 0, chainRecheckMs: 0 });
     const fund = [KEYS.deployer, ...(options.fund ?? [KEYS.payer, KEYS.payer2, KEYS.payer3, KEYS.attacker])];
     for (const key of fund) await rawRequest('anvil_setBalance', [privateKeyToAccount(key).address, '0x21e19e0c9bab2400000']);
