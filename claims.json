@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:11:25Z",
+  "updated_at": "2026-12-28T15:12:37Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2095,8 +2095,8 @@
         "apps/web/src/lib/payExec.nonceWait.test.ts (isolated delayed nonce storage tests)"
       ],
       "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
-      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. S1 reports local integration in ad2a38904, retains the fixed-network fixture corrections and source pins. Additive review holds open.",
-      "heartbeat_at": "2026-12-28T15:06:41Z"
+      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. S1 reports local integration in ad2a38904, retains the fixed-network fixture corrections and source pins. Follow-up transfer/s2-late-proof-1228 bfaaf7ec0b4ab671ecc0025aee0378428dbcaea9 tree f626a64df7b3dc67caa9c23e1b685a3b2b834c97 resolves both 8154517637 reproductions, including a mined-then-removed payment in local Chromium. S1 review and combined checks pending.",
+      "heartbeat_at": "2026-12-28T15:12:37Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
