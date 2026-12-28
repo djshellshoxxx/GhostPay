@@ -1804,6 +1804,7 @@ export const SECURITY_KEY_GROUPS = {
   payReviewAndOutcomes: [
     'pay.alreadyRequested.title',
     'pay.alreadyRequested.body',
+    'pay.duplicate.newInvoice',
     'pay.rejected.title',
     'pay.rejected.controlsUnavailable',
     'pay.rejected.nothingSent',

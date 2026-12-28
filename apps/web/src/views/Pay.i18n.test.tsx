@@ -7,6 +7,7 @@ import { App } from '../App';
 import { AppLean } from '../AppLean';
 import { I18nProvider, useI18n } from '../i18n/context';
 import * as languages from '../i18n/languages';
+import { createTranslator } from '../i18n/translator';
 import { makeServices, renderWith, setHash } from '../test/render';
 import { makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
@@ -98,7 +99,9 @@ describe('Pay localization', () => {
     const wallet = new WaitingWallet();
     const services = makeServices({
       loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
-      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) =>
+        method === 'eth_chainId' ? '0x14a34' :
+        method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
       discoverWallets: () => Promise.resolve([{ id: 'test', name: 'Locale Wallet', kind: 'injected', provider: wallet }]),
     });
     vi.spyOn(languages, 'isReviewed').mockImplementation((locale) => locale === 'es');
@@ -121,6 +124,23 @@ describe('Pay localization', () => {
     expect(wallet.calls.filter((entry) => entry.method === 'eth_sendTransaction')).toHaveLength(1);
     await act(async () => { release?.(); await Promise.resolve(); });
     expect(wallet.calls.filter((entry) => entry.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it.each([
+    ['es', es.messages, '«', '»'],
+    ['ja', ja.messages, '「', '」'],
+    ['ar', ar.messages, '«', '»'],
+  ] as const)('localizes neutral request file labels and quotes the exact Pay control in the multipart note in %s', (locale, messages, left, right) => {
+    const { t } = createTranslator(locale, [{ locale, messages }, { locale: 'en', messages: en.messages }]);
+    for (const key of [
+      'requestFile.download', 'requestFile.summary', 'requestFile.label', 'requestFile.reading',
+      'requestFile.reviewAria', 'requestFile.reviewHeading', 'requestFile.open', 'requestFile.clear',
+    ] as const) {
+      expect(t(key), key).toBe(messages[key]);
+      expect(t(key), key).not.toBe(en.messages[key]);
+    }
+    expect(t('requestFile.open')).not.toBe(t('requestFile.clear'));
+    expect(t('create.qr.multipartNote', { total: 2 })).toContain(left + t('requestFile.summary') + right);
   });
 
   // The scanner disclosure and its Clear button are both neutral keys, so draft locales render them. Two different
