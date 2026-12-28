@@ -105,6 +105,7 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
 
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId': return '0x1';
         case 'eth_getTransactionByHash':
           return {
             hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234',
@@ -168,6 +169,7 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const rpc = mockRpc(1, (method, params) => {
       const arg0 = typeof params[0] === 'string' ? params[0].toLowerCase() : '';
       switch (method) {
+        case 'eth_chainId': return '0x1';
         case 'eth_getTransactionByHash':
           if (arg0 === HASH_ORIG) {
             return phase === 'confirmed'
@@ -314,6 +316,7 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
 
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId': return '0x1';
         case 'eth_getTransactionByHash':
           return { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
         case 'eth_getTransactionReceipt':
@@ -364,6 +367,7 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const owner = makeSession(ACCOUNT_A, 1);
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId': return '0x1';
         case 'eth_getTransactionByHash':
           return { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
         case 'eth_getTransactionReceipt':

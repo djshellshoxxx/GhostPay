@@ -85,6 +85,7 @@ it('stops before rechecking the receipt block when the wallet disconnects during
   const block = { blockNumber: '0x1', blockHash: hashB };
   const rpc = mockRpc(84532, (method) => {
     switch (method) {
+      case 'eth_chainId': return '0x14a34';
       case 'eth_getTransactionByHash':
         return { hash: hashA, from: accountA, to: accountB, nonce: '0x1', input: '0x', value: '0x0', chainId: '0x14a34', ...block };
       case 'eth_getTransactionReceipt': return { transactionHash: hashA, to: accountB, status: '0x1', ...block };
@@ -99,7 +100,8 @@ it('stops before rechecking the receipt block when the wallet disconnects during
   act(() => { owner.wallet.provider.emit('disconnect'); });
   await act(async () => { release('0x80'); await held; });
   expect(rpc.calls.map(({ method }) => method)).toEqual([
-    'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBlockByNumber', 'eth_blockNumber',
+    'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+    'eth_getBlockByNumber', 'eth_blockNumber',
   ]);
   expect(screen.queryByRole('status')).toBeNull();
   expect(readAttempts()).toMatchObject([{ hash: hashA, status: 'submitted' }]);
