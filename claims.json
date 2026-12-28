@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:14:35Z",
+  "updated_at": "2026-12-28T15:22:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2101,20 +2101,22 @@
     {
       "id": "GP-1228-S2-LATE-HASH",
       "coordinator": "Session 2",
-      "worker": "S2 payer journal worker",
+      "worker": "Session 2 lead on transfer/s2-dismissed-nonce-1228. Separate local browser worker is read-only.",
       "status": "active",
       "claimed_at": "2026-12-28T14:25:49Z",
       "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
       "branch": "transfer/s2-late-hash-1228",
-      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Late guarded payment hash at active capacity. No modification of mergeRecords, caps, headroom, diagnostics, migration, clear, W2, inventory or escrow checks.",
+      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Late guarded payment hash at active capacity. No modification of mergeRecords, caps, headroom, diagnostics, migration, clear, W2, inventory or escrow checks. S1 #380 issuecomment-8154978300 accepted in issuecomment-8154998176 for #1252. Additive transfer/s2-dismissed-nonce-1228 over db584d29df2ec67815aadfe5649d3cabaf5ca659, recordNonce only. S1 owns final join. Preserve admission, formats, link verification, consent and RPC sequence.",
       "paths": [
         "apps/web/src/lib/duplicateAttemptJournal.ts (compatible stale mirror / dismissed identity in transaction assembly only)",
         "apps/web/src/lib/duplicateAttemptJournal.lateOverlap.test.ts",
-        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-LATE-HASH entry only)"
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-LATE-HASH entry only)",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (recordNonce only for exact active or dismissed evidence)",
+        "apps/web/src/lib/duplicateAttemptJournal.dismissedNonce.test.ts"
       ],
-      "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission.",
-      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Awaiting integration.",
-      "heartbeat_at": "2026-12-28T14:36:07Z"
+      "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Preserve nonce for an unambiguous exact match on a dismissed submitted payment. No promotion or lost completion room. Link the matching same-nonce replacement after normal recovery when the original is unavailable.",
+      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Ancestor of S1 review copy 211043c93. Dismissed nonce review open.",
+      "heartbeat_at": "2026-12-28T15:22:01Z"
     },
     {
       "id": "GP-1228-S2-SCAN-TAIL",
