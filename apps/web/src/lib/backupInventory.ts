@@ -19,6 +19,7 @@ import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXP
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
 const SELLER_KEYSTORE = 'ghostpay-keystore.json';
+const WALLET_JOURNAL = 'ghostpay-wallet-attempts.txt';
 
 // Preserve a BOM for the strict parsers. Hash the exact bytes, never a re-encoding of the decoded string.
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -139,7 +140,23 @@ export async function createSavedInventory(
   files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
   journal: PaymentJournalProbe = readPaymentJournalState,
 ): Promise<string> {
+  return (await sealSelection(files, sessionProfile, passphrase, signal, 'standalone', journal)).backupInventoryText;
+}
+
+/** A new bundle must use the same journal names as its inventory, in journal selection order. */
+export function createPortableInventory(
+  files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
+) {
+  return sealSelection(files, sessionProfile, passphrase, signal, 'portable', readPaymentJournalState);
+}
+
+async function sealSelection(
+  files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
+  target: 'standalone' | 'portable', journal: PaymentJournalProbe,
+) {
   if (!files.length || files.length > limits.maxEntries) invalid();
+  const numberJournals = target === 'portable' && files.filter(file => file.name === WALLET_JOURNAL).length > 1;
+  const journalFilenames: string[] = [];
   const scope = sellerFileScope();
   scope.includeSession(getSessionPublic());
   const entries: BackupInventoryEntry[] = [];
@@ -160,8 +177,15 @@ export async function createSavedInventory(
           return buildInventoryEntry({ ...base, ...scope.inspect('stealth-public-v1', bytes) });
         case 'ghostpay-reconciliation-encrypted.json':
           return buildInventoryEntry({ ...base, ...scope.inspect('reconciliation-vault-v1', bytes) });
-        case 'ghostpay-wallet-attempts.txt':
-          return buildInventoryEntry({ ...base, ...scope.inspect('payment-journal-v1', bytes) });
+        case WALLET_JOURNAL: {
+          // Only original downloads reach this branch. Match the bundle codec's default names before binding.
+          const name = numberJournals ? `ghostpay-wallet-attempts-${journalFilenames.length + 1}.txt` : filename;
+          const bound = buildInventoryEntry({ ...base, filename: name, ...scope.inspect('payment-journal-v1', bytes) });
+          // Numbering must not hide a duplicate from the inventory's (filename, digest) check.
+          if (numberJournals && entries.some(other => other.kind === bound.kind && other.sha256 === bound.sha256)) invalid();
+          journalFilenames.push(bound.filename);
+          return bound;
+        }
         case 'ghostpay-tags.gpa':
           inspectTagArchiveHeader(bytes);
           return buildInventoryEntry({ ...base, kind: 'tag-archive-v1' });
@@ -181,7 +205,7 @@ export async function createSavedInventory(
   const sealed = await sealBackupInventory(doc, { passphrase });
   signal.throwIfAborted();
   if (checkPayments) await requireClearPaymentJournal(signal, journal);
-  return sealed;
+  return { backupInventoryText: sealed, journalFilenames };
 }
 
 /* Only a bounded inventory envelope can request a passphrase. The authenticated open rechecks the whole file. */
