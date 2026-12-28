@@ -1,3 +1,9 @@
+## Prevent sweepAttemptStore retainRollback from downgrading submitted veto (2026-12-28)
+
+Worker: Antigravity (`fix/sweep-retain-rollback-no-downgrade-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254` on `sweepAttemptStore.ts`).
+Owned paths: `apps/web/src/lib/sweepAttemptStore.ts`, `apps/web/src/lib/sweepAttemptStore.hardening.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1262`.
+Acceptance: `retainRollback` never overwrites `held.awaitingRecheck === 'submitted'` with `'unknown-after-handoff'`, preserving the stronger submitted mempool lock across concurrent conflicts and `discard()`.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
