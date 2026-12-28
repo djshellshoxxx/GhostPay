@@ -74,6 +74,8 @@ export interface SweepAttemptStore {
    * that a mirror failure after the commit keeps the durable lock and latches the journal broken.
    */
   begin(attempt: SweepLock, replaces?: SweepLock): Promise<SweepLock>;
+  /** Keep this exact inclusion visible through eviction while its RPC check is running. Always release in finally. */
+  holdStatusCheck(target: SweepAttemptView): () => void;
   /** CAS against `from`, or a fresh rollback check on this tab's exact evicted inclusion. Never throws. */
   resolve(from: SweepLock, next: SweepLock, stillCurrent?: () => boolean): Promise<SweepResolveOutcome>;
   /**
@@ -237,6 +239,8 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
 
 export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemptStore {
   const memory = new Map<string, SweepAttemptView>();
+  // These holds are local only. No Web Lock, database transaction or timer spans an RPC request.
+  const checks = new Map<SweepAttemptView, { count: number; omitted: boolean }>();
   const listeners = new Set<() => void>();
   let hydrated = false;
   let problem: JournalProblem | undefined;
@@ -280,9 +284,12 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       }
     }
     // The on-disk inclusion is eligible for eviction. Its absence is not a new chain observation.
-    // Retain only the local veto here. Never copy a missing row back to disk during refresh or admission.
+    // A live check also needs its exact target until it can commit or be cancelled.
+    // Neither kind of hold puts a missing row back on disk during refresh or admission.
     for (const [key, held] of memory) {
-      if (held.awaitingRecheck !== undefined && !next.has(key)) next.set(key, held);
+      const check = checks.get(held);
+      if (check !== undefined) check.omitted = !next.has(key);
+      if ((held.awaitingRecheck !== undefined || check !== undefined) && !next.has(key)) next.set(key, held);
     }
     // Only inclusions can become warnings. Bound this cache to the current journal plus one
     // journal of displaced inclusions, trimming oldest ordinary inclusions first, never vetoes.
@@ -292,7 +299,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       let excess = inclusions.length - inclusionLimit;
       for (const [key, view] of inclusions) {
         if (excess <= 0) break;
-        if (view.awaitingRecheck !== undefined) continue;
+        if (view.awaitingRecheck !== undefined || checks.has(view)) continue;
         next.delete(key);
         excess--;
       }
@@ -473,6 +480,25 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   }
 
   const store: SweepAttemptStore = {
+    holdStatusCheck(target) {
+      const key = keyOf(target);
+      if (target.status !== 'included' || memory.get(key) !== target) return () => {};
+      const check = checks.get(target) ?? { count: 0, omitted: false };
+      check.count++;
+      checks.set(target, check);
+      let released = false;
+      return () => {
+        if (released || checks.get(target) !== check) return;
+        released = true;
+        if (--check.count !== 0) return;
+        checks.delete(target);
+        if (check.omitted && memory.get(key) === target && target.awaitingRecheck === undefined) {
+          memory.delete(key);
+          notify();
+        }
+      };
+    },
+
     async begin(attempt, replaces) {
       hydrate();
       if (problem !== undefined) throw new SweepJournalUnavailableError();
@@ -487,7 +513,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           if (gen !== generation) throw new SweepJournalStoreUnreachableError();
           if (problem !== undefined) return { refused: new SweepJournalUnavailableError() };
           // A rollback this tab observed but could not save can only refuse, never grant, admission.
-          if (memory.get(key)?.awaitingRecheck !== undefined) {
+          const held = memory.get(key);
+          if (held !== undefined && (held.awaitingRecheck !== undefined || checks.has(held))) {
             return { refused: new UserFacingError({ key: 'error.sweepState.pending' }) };
           }
           // Admission requires the authoritative snapshot, never the mirror or memory (SI-P1-a).
@@ -538,11 +565,14 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       }
       const key = keyOf(start);
       if (keyOf(outcome) !== key) return 'changed';
-      const rollback = start.status === 'included' && (outcome.status === 'submitted' || outcome.status === 'unknown-after-handoff')
-        ? outcome.status : undefined;
+      // A changed mined hash or terminal result also contradicts the displayed success.
+      // Do not present an uncommitted outcome as final, or release signing based on it.
+      const rollback = start.status === 'included' && (outcome.status !== 'included' || outcome.expectedHash !== start.expectedHash)
+        ? (outcome.status === 'submitted' ? 'submitted' : 'unknown-after-handoff') : undefined;
       const retainRollback = (): void => {
         const held = memory.get(key);
-        if (gen === generation && rollback !== undefined && held !== undefined && sameLock(held, start) && held.awaitingRecheck !== rollback) {
+        if (gen === generation && rollback !== undefined && held !== undefined && sameLock(held, start) &&
+            held.awaitingRecheck !== rollback && stillCurrent?.() !== false) {
           // Leave the durable CAS target unchanged. Only a fresh, committed check can confirm it.
           memory.set(key, { ...held, awaitingRecheck: rollback });
           notify();
@@ -702,6 +732,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
 
     reset(opts = {}) {
       generation += 1;
+      checks.clear();
       memory.clear();
       hydrated = false;
       problem = undefined;

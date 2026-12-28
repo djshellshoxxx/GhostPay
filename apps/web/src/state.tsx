@@ -124,6 +124,11 @@ export function recordSweepAttempt(attempt: SweepLock): Promise<void> {
   return sweepStore.record(attempt);
 }
 
+/** Keep the included attempt visible during this status check without holding the journal lock. */
+export function holdSweepStatusCheck(target: SweepAttemptView): () => void {
+  return sweepStore.holdStatusCheck(target);
+}
+
 /**
  * A status check cannot overwrite a newer lock for the same (chain, owner). If capacity eviction removed an
  * inclusion, only a live check of that exact in-memory attempt and hash set can restore its rollback or recheck.

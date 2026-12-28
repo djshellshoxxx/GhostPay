@@ -51,7 +51,7 @@ afterEach(() => {
   installTestLocks();
 });
 
-function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fetchFn?: Services['fetchFn'] } = {}) {
+function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly receiptReverted?: () => boolean; readonly fetchFn?: Services['fetchFn'] } = {}) {
   const pub = generateSession();
   const derived = deriveStealthPayment(pub.metaAddress);
   const owner = derived.stealthAddress;
@@ -78,7 +78,7 @@ function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fet
         case 'eth_getTransactionReceipt': {
           const last = raws.at(-1);
           if (opts.receiptOk?.() === true && last !== undefined && keccak256(last) === params[0]) {
-            return Promise.resolve({ transactionHash: params[0], status: '0x1', blockNumber: block.number, blockHash: block.hash });
+            return Promise.resolve({ transactionHash: params[0], status: opts.receiptReverted?.() === true ? '0x0' : '0x1', blockNumber: block.number, blockHash: block.hash });
           }
           return Promise.resolve(null);
         }
@@ -254,13 +254,15 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
 
   it.each([
     ['direct', 'Sign and broadcast directly', 'missing'],
+    ['direct', 'Sign and broadcast directly', 'reverted'],
     ['relay', 'Sign and submit to relayer', 'included'],
   ] as const)('HD-3: blocks %s signing after an orphaned inclusion cannot be recorded, then retries with fresh evidence (%s, %s)', async (mode, sign, retry) => {
     const user = userEvent.setup();
     let mined = false;
+    let reverted = false;
     const receiptOk = vi.fn(() => mined);
     const posted: string[] = [];
-    const { owner, raws, transactionLookups } = mountRealSweep({ receiptOk, fetchFn: (url) => {
+    const { owner, raws, transactionLookups } = mountRealSweep({ receiptOk, receiptReverted: () => reverted, fetchFn: (url) => {
       posted.push(url);
       return Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_120, quoteToken: 'tok' })));
     } });
@@ -292,12 +294,13 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
       await screen.findByText(/Relayer fee:/);
     }
     expect(button(sign).disabled).toBe(false);
-    mined = false;
+    reverted = retry === 'reverted';
+    mined = reverted;
     removeTestLocks();
     await user.click(button('Check status'));
     const note = await screen.findByText(warning);
     expect(note.textContent).not.toMatch(/nothing was sent/i);
-    expect(transactionLookups).toEqual([hash]);
+    expect(transactionLookups).toEqual(reverted ? [] : [hash]);
     expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([included]);
     expect(isSweepJournalBroken()).toBe(false);
     expect(screen.getByText(hash)).toBeTruthy();
@@ -307,7 +310,8 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
     expect(screen.queryByRole('button', { name: /Review replacement|Sign a replacement/ })).toBeNull();
 
     installTestLocks();
-    mined = retry === 'included';
+    reverted = false;
+    mined = retry !== 'missing';
     receiptOk.mockClear();
     await user.click(button('Check status'));
     await waitFor(() => {

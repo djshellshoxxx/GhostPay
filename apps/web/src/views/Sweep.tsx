@@ -19,7 +19,7 @@ import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subs
 import { browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
 import { loadEffectiveSettings, loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
-import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
+import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, holdSweepStatusCheck, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
 import { MAX_OTHER_HASHES, sameSweepAttempt, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
@@ -129,8 +129,8 @@ function SweepPanel(): ReactNode {
   const [discardStep, setDiscardStep] = useState<'idle' | 'confirm' | 'failed'>('idle');
   const discarding = useRef(false);
   const awaitingRecheck = attempt?.awaitingRecheck !== undefined;
-  const signingLocked = journalBroken || awaitingRecheck || (attempt !== undefined && isUnresolvedAttempt(attempt));
   const [checking, setChecking] = useState(false);
+  const signingLocked = checking || journalBroken || awaitingRecheck || (attempt !== undefined && isUnresolvedAttempt(attempt));
   const [checkNote, setCheckNote] = useState<BoundCheckNote | undefined>(undefined);
   const directBalanceReasonId = useId();
   const resignBalanceReasonId = useId();
@@ -143,7 +143,7 @@ function SweepPanel(): ReactNode {
   // L2-F2: a direct lock whose handoff outcome is unknown may be replaced by a transaction with exactly its nonce (only
   // one can be mined). Not a submitted one (B-R5): the node accepted it and would refuse a replacement at the same fee.
   const replacementLimitReached = (attempt?.otherHashes?.length ?? 0) >= MAX_OTHER_HASHES;
-  const resignNonce = !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
+  const resignNonce = !checking && !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
 
   useEffect(() => {
     let live = true;
@@ -192,6 +192,7 @@ function SweepPanel(): ReactNode {
   currentQuoteScope.current = quoteScope;
 
   useEffect(() => {
+    setChecking(false);
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
@@ -607,6 +608,7 @@ function SweepPanel(): ReactNode {
       if (checkOperation.current !== checkId) return false;
       try { unchangedSession(); return true; } catch { return false; }
     };
+    const release = holdSweepStatusCheck(targetAttempt);
     setChecking(true);
     setCheckNote(undefined);
     void (async () => {
@@ -665,6 +667,7 @@ function SweepPanel(): ReactNode {
             e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' }));
         }
       } finally {
+        release();
         if (checkOperation.current === checkId) setChecking(false);
       }
     })();
