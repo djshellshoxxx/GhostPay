@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:30:18Z",
+  "updated_at": "2026-12-28T14:34:32Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2049,7 +2049,7 @@
       "claimed_at": "2026-12-28T14:25:49Z",
       "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
       "branch": "transfer/s2-buyer-network-1228",
-      "scope": "S1 handoffs #380 issuecomment-8153403821 and issuecomment-8153416063 for #1252, integration copy only. Buyer dispatch and transaction evidence, and matching standard receipt evidence at explicit proof upgrade. No change to routing, gates, disclosures, W2, generic history semantics or durable formats.",
+      "scope": "S1 handoffs #380 issuecomment-8153403821 and issuecomment-8153416063 for #1252, integration copy only. Buyer dispatch and transaction evidence, and matching standard receipt evidence at explicit proof upgrade. No change to routing, gates, disclosures, W2, generic history semantics or durable formats. S1 fixture extension #380 issuecomment-8153600472. Explicit fixed-network replies and exact call expectations only for proven failures.",
       "paths": [
         "apps/web/src/lib/payExec.ts (buyer dispatch, verification and standard receipt expectation)",
         "apps/web/src/lib/wallet.ts (buyer RPC evidence and shared standard receipt validation)",
@@ -2060,11 +2060,33 @@
         "apps/web/src/views/Pay.networkIdentity.test.tsx",
         "apps/web/src/lib/payExec.networkIdentity.test.ts (if needed)",
         "apps/web/src/lib/attemptStatus.network.test.ts",
-        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-BUYER-RPC entry only)"
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-BUYER-RPC entry only)",
+        "apps/web/src/lib/attemptStatus.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/c07.attemptJournal.fuzz.nocov.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/components/WalletAttempts.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/components/WalletAttempts.privacy.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/components/WalletAttempts.reorg.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/lib/payExec.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/payExec.acceptance.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/payExec.permitJournal.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/txGuard.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.allowance.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.c06Acceptance.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.journalUnreadable.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.offline.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.offlineHandoff.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.offlineResume.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.offlineRevocation.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.privacy.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.proofReceipt.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/Pay.settingsSync.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/views/WalletPrivacy.lifecycle.test.tsx (static RPC fixture only if needed)"
       ],
       "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
       "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
-      "heartbeat_at": "2026-12-28T14:26:08Z"
+      "heartbeat_at": "2026-12-28T14:34:32Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
