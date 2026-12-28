@@ -8678,3 +8678,9 @@ Acceptance requires private temporary Foundry broadcast and cache paths for rehe
 ### Session 1 · HD-3 recheck at journal capacity · 2026-12-28
 Codex Session 1 on `integration/s1-recheck-cap-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, scoped to the Session 1 assignment in #380. Own this additive claim and only `apps/web/src/lib/sweepAttemptStore.ts` and `apps/web/src/lib/sweepAttemptStore.hd.test.ts`.
 Acceptance requires retaining the affected signing veto across capacity eviction, authoritative refresh and unrelated admission until a fresh committed check or explicit recovery. Respect newer authority, SI-P1, bounded storage and existing handoff safeguards. Verify with focused synthetic red and green regressions using one Vitest worker, scoped lint and types, and diff checks. No remote writes or activation changes.
+
+## Testnet preflight validation and terminal output (2026-12-28)
+
+Codex Session 1 on `integration/s1-preflight-1228` from `bd453a805021747fa913ef4baa325692dea91091`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8150809153).
+Own only preflight validation and bounded printable diagnostics in `packages/contracts/scripts/pre-deploy-check.sh` and `scripts/testnet/deploy.sh`, plus `scripts/tests/pre-deploy-terminal-escape.test.mjs` from `171eb2ae5`.
+Acceptance requires hermetic local stub assertions, Bash syntax and diff checks. Preserve #1138 guards and `56eb56a41` isolation. No real credentials, network, signing, rehearsal, deployment, archived paths, Solidity, workflow or release changes.
