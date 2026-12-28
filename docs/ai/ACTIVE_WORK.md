@@ -283,6 +283,12 @@ Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration 
 Worker: Antigravity. Branch `fix/antigravity-qr-exchange-url-and-png-hardening`. Base: `origin/main` `35071c230`.
 Owned paths: `packages/qr-exchange/src/{settings-exchange.ts,pngFrame.ts,readers.ts,input-qa.regressions.test.ts,pngFrame.test.ts}`, this claim.
 Acceptance: `floorUrl` refuses triple-slash (`https:///@...`) and in-path `://` (`https:@a/x://y`) authority/userinfo bypasses; `screenshotPngFrame` bounds `height <= 65_536`, checks `signal?.aborted` inside the row loop, and catches `DecompressionStream` errors so `decodeQrImage` falls back cleanly to `createImageBitmap`/canvas instead of throwing `SCAN_FAILED`; regression tests, typecheck, lint, and CI pass.
+## CLI README: Tor retries, time limits, private input from a terminal (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-readme-tor-limits`. Base: `origin/main` `7c72d5dab`. Merge after #1108.
+Scope: Documentation only. The CLI README states what #1108 changes for users: Tor retries follow `GHOSTPAY_TOR_RETRIES`, each attempt has its own time limit, private input is refused from an interactive terminal, and `i18n check` refuses a locale named twice.
+Owned paths: `packages/cli/README.md`, this claim.
+Acceptance: every added sentence is checked against the code of #1108, with real runs of the built CLI where that is possible without a Tor daemon.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
