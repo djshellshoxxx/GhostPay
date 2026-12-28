@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:36:07Z",
+  "updated_at": "2026-12-28T14:39:50Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1900,11 +1900,14 @@
         "S3 687835ba2 transfer #380 8153241328 in integration copy only. Scan.tsx role arguments, Settings and scanPrivacy.ts descriptions, withheldSecret key across 4 catalogs and four scoped tests. Keep S2 dispatch.",
         "apps/web/src/lib/scanClient.ts and scanClient.quarantine.test.ts, integration copy rollback-only boundary after onPageMatches and final identity or anchor failure from d6b251c5d. S2 retains independent review, original donors intact.",
         "apps/web/src/lib/erc20FeeAccounting.anvil.test.ts (new isolated synthetic L1 charge control for af949058e only). Preserve P-M1, no production logic, no external networks.",
-        "integration/session1-independent-1228 from df9e1aa2f, only cross-stack conflicts outside #1134/35/37/39, #1070, #1103 and pending decisions. S2 retains the buyer evidence, guarded dismissed identity and private tail from #380 8153403821 / 8153416063. No changes to shared donor PR branches."
+        "integration/session1-independent-1228 from df9e1aa2f, only cross-stack conflicts outside #1134/35/37/39, #1070, #1103 and pending decisions. S2 retains the buyer evidence, guarded dismissed identity and private tail from #380 8153403821 / 8153416063. No changes to shared donor PR branches.",
+        "S2 db584d29d and 429e9a6bc transferred, #380 8153721745 and 8153799140. Integration copy only apps/web/src/lib/{duplicateAttemptJournal{,.lateOverlap.test},scanClient{,.savedTail.test}}.ts. S1 owns apps/web/src/views/Scan.tsx setNotRechecked count with the existing onCheckpoint missing ID predicate and a new Scan.savedTailCount.test.tsx. No other Scan hunks.",
+        "S3 owns privacyMode.tsx, privacyMode.resume.test.tsx and dedicated mask loss control on an isolated transfer from df9e1aa2f. S1 only reconciles after explicit transfer per #380 8153530197.",
+        "Independent candidate #380 8153416063, approved donor copies only. Carry reviewed integration repairs to identical paths in packages, cli, existing relayer reservation and restart, browser receipt and tag backup, verification of static builds, local synthetic tests, script and tooling. No workflow, protected paths, approval or donor changes."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main 21fbcb8a3, #1247 df9e1aa2f first. #1252 472cb18f7 held, a9eed422c local review. Independent candidate on integration/session1-independent-1228 from df9e1aa2f. Source decisions, exact CI, review and lease. NO-GO.",
-      "heartbeat_at": "2026-12-28T14:25:27Z"
+      "integration": "Main 21fbcb8a3. #1196 b9b92b7e8 first, #1247 df9e1aa2f held for S3. Trial 72 independent heads in 786abb5b0, #1252 472cb18f7 held. Local S2/S3 1808e6605, C3 0d4ea18b2. Source decisions, exact checks, review and lease. NO-GO.",
+      "heartbeat_at": "2026-12-28T14:39:50Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
