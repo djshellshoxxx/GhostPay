@@ -930,6 +930,9 @@ function init(): void {
           'err',
           detected.format === 'unsupported'
             ? 'unsupportedVersion: this format version is not supported by this reader'
+            : detected.format === 'paymentJournal'
+              ? 'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '
+                + 'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.'
             : detected.format === 'tooLarge'
               ? 'tooLarge: file exceeds the 1 MiB limit for non-archive backup files'
               : 'invalidFile: unrecognized or invalid GhostPay backup file',
