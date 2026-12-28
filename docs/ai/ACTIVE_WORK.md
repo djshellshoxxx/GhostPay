@@ -8491,3 +8491,30 @@ Acceptance criteria:
 Codex on `integration/s1-offline-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e` owns this additive entry, only the offline transition handler in `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/browserOnline.ts` if needed, and new `apps/web/src/views/Pay.offlineResume.test.tsx`.
 
 Acceptance requires reproducing a missed offline event during public checkout. When a returning tab observes loss of connectivity, withdraw unsubmitted work and require an explicit chain recheck. Preserve wallet handoffs, submitted outcomes, focus, and all existing assertions. Use bounded local synthetic checks with one worker. Review #1246 integration read-only. Session 2 retains WalletAttempts and duplicateAttemptJournal.
+## Session 1 offline reader integration (2026-12-28)
+
+Session 1 owns `integration/s1-tools-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e` in the isolated recovery worktree. Scope is `tools/offline-recovery/`, `tools/payment-journal-reader/` and additive claims here. Reconcile the standalone #1101 `3811766db98db198e9754213aa96fb9ea0bd4a89` with already integrated #1144 `96e1c29a38ab516d837cdb4a3d0daa52fffb9ea2`. Select only applicable reader changes from #1156 `f3c8d0b8c40cd71536bd8686be2a7632baf6b4da` and #1159 `d7fab826c3be6258829d236b8e5d2506a18fae43`. Compare #1164 with #1205 `5e9db173775722601037c88a64c69bbee0daf4d7` read-only.
+
+Acceptance requires retaining #1233 restricted file access, both JSON limits, safe oversized-file and wrong-reader guidance, selection preservation, offline build checks and focused synthetic verification. No #1152 parent, #1103 workflows, publishing, release, deployment, shared port or remote writes.
+
+## Offline recovery utilities hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`offline-recovery-hardening` lane). Branch: `fix/offline-recovery-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1100` — note `#1087` touches `tools/offline-recovery/README.md` only, not source/build/tests):
+- `tools/offline-recovery/crypto-core.ts`
+- `tools/offline-recovery/app.ts`
+- `tools/offline-recovery/test.mjs`
+- `tools/payment-journal-reader/build.mjs`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- `parseStrictJson` enforces optional `maxArrayItems` and `maxNodes` budgets; `decryptTagArchive` passes `{ maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 }`.
+- `detectRecoveryFormat` reports `'tooLarge'` for non-GPA files exceeding `LIMITS.keypairFileBytes` (1 MiB), surfaced clearly in `app.ts` and tested in `test.mjs`.
+- `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
+- `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+### Session 1 offline reader scope extension (2026-12-28)
+
+Session 1 on `integration/s1-tools-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e`, continuing at `aa2d18d9c`. Include only the tools changes from #1108 `b74c9345d3ff3adc7441396b59f04941fc8ac0a3`, including `tools/offline-bundle-guard.mjs` alongside the two reader directories. Keep #1101's destination guard and selection behavior, #1144's two JSON budgets, #1233's restricted reader and the shared offline checks. Port reader tests without publishing, workflow or qualification changes. Session 1 coordinator retains the later #1108 merge.
