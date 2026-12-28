@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:00:27Z",
+  "updated_at": "2026-12-28T14:03:10Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1890,11 +1890,12 @@
         "C3-only synthetic finality numbers in packages/ux-vault/src/recovery-bundle.test.ts and apps/web/src/lib/recoveryCoordinator.test.ts from b9adfa1ce. #380 8152367999. Excludes GP-1227-A1 preservation and GP-1227-SELLER file adapter hunks. No production change.",
         "C3 #1127 integration notes only for docs/chains/{README,ethereum,base,optimism,arbitrum,polygon,bnb,avalanche}.md, docs/user/receive-and-scan.md confirmation table and secondary lag, docs/developer/api/chain-adapters.md depths and packages/chain-adapters/src/logs.test.ts cursor lead only (no HTTP 400 hunks). #380 8152471608.",
         "packages/secret-box/src/secretBox.ts (wipe, rejectIfThenable, missing random source only), src/cleanup.test.ts, DEVIATIONS.md (historical 89fa82faf, #380 8152580745). Excludes #1098 traversal and all qualification.",
-        "apps/web/src/views/Settings.partialImportDrafts.test.tsx only (restore donor 82ab06f1b RPC-only import regression, #380 8152689084)."
+        "apps/web/src/views/Settings.partialImportDrafts.test.tsx only (restore donor 82ab06f1b RPC-only import regression, #380 8152689084).",
+        "Separate C3/tooling copy of packages/contracts/scripts/pre-deploy-check.sh and scripts/tests/pre-deploy-terminal-escape.test.mjs only, 171eb2ae5 preflight refusal when chain checks are requested but unavailable. No Solidity or activation changes."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
       "integration": "Main 21fbcb8a3. #1247 df9e1aa2f first. #1252 472cb18f7 held, payment identity and stale action handoff #380 8152517995, 8152682774. No S1 edits on transferred paths during handoff. Local a7a98535a and C3 4806c1425 are independent. Prior dependency updates held for workflow path conflict. Release NO-GO.",
-      "heartbeat_at": "2026-12-28T13:59:53Z"
+      "heartbeat_at": "2026-12-28T14:03:10Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
