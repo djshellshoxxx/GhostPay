@@ -129,6 +129,9 @@ export function checkIndexerUrl(raw: string, transport: ScanTransportKind, opts?
   }
   if (transport === 'local-proxy' && !loop) throw new UserFacingError({ key: 'error.scanPrivacy.withALocalProxyTheIndexerMustAlsoBeReached' });
   const bareHost = u.hostname.toLowerCase().replace(/\.+$/, '');
+  if (bareHost === 'i2p' || bareHost.endsWith('.i2p')) {
+    throw new UserFacingError({ key: 'error.scanPrivacy.indexerURLMustBeHttpsOrHttpOn1270' });
+  }
   if (bareHost.endsWith('.onion')) {
     const allowOnionHttp = opts?.allowOnionHttp ?? isOnionPageOrigin();
     try {
