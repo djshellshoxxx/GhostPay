@@ -31,6 +31,7 @@ Both regressions failed before the fix. All 52 targeted checks across three Vite
 lean build, 20-file bundle scan and secret scan passed. With the getter denied at startup and on focus,
 local Chromium reported one unavailable capability and four passes. All five passed after a normal resume.
 No page errors, external requests or leftover probe databases were observed. Native Tor remains unqualified.
+
 ## GP-1228-S3-PRIV — Cross-tab clipboard cleanup (2026-12-28)
 
 Session 3 privacy worker on `session3/privacy-1228`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
