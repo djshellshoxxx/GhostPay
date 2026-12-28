@@ -559,12 +559,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     if (window.location.hash === checkout.fragment) clearFragment(window.location, window.history);
     app.setFragment(undefined);
   }, [app.setFragment]);
+  const closeRequestedInvoice = (invoice: ParsedInvoice['invoice']): void => {
+    terminalFor.current = invoice;
+    setRequestedInvoice(invoice);
+  };
   const walletPrivacy = useWalletPrivacy(wallet, (cause) => {
     // Only the payment counts. An unverified approval alone leaves the invoice payable (the journal refuses its repeat).
     if (parsed !== undefined && !privateCheckout(parsed) && (phase === 'done' || (phase === 'submitted' && broadcastKind === 'payment') ||
         paymentMayHaveBeenSent || walletRequestedFor.current === parsed.invoice)) {
-      terminalFor.current = parsed.invoice;
-      setRequestedInvoice(parsed.invoice);
+      closeRequestedInvoice(parsed.invoice);
     }
     flowRevision.current++;
     continuingRevision.current += 1;
@@ -1596,9 +1599,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
           paymentWalletRequested = true;
           requestedThisAttempt = true;
+          if (!mounted.current || latest.current.parsed?.invoice !== invoice || latest.current.fragment !== fragment) return;
           walletAsked.current = true;
-          // Synchronous: a wallet event in the same tick must still see that this public invoice reached the wallet.
-          if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+          if (!privateCheckout(parsed)) {
+            walletRequestedFor.current = invoice;
+            // The provider may have revoked the view synchronously inside eth_sendTransaction,
+            // before notifying us that the request started. Keep only the public invoice closed.
+            if (privacyScope.signal.aborted) {
+              closeRequestedInvoice(invoice);
+              setCtxError(undefined);
+              setPhase('ready');
+            }
+          }
           if (isCurrent()) setPaymentMayHaveBeenSent(true);
         }, recheckAllowance === undefined ? undefined : () => recheckAllowance('after'));
         if (!isCurrent()) return;
