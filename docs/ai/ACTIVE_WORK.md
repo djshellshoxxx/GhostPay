@@ -8763,3 +8763,14 @@ GP-1228-S2-SCAN, [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/p
 Reproduce a changed secondary after log fetch and either provider changing during late-payment review. Confirm network identity on the selected providers through evidence reads, fail closed before acceptance or advancing the affected page, retain cancellation and allow an explicit clean retry. Preserve the existing route and consent checks, rollback behavior, P14 display and #1134/#1229 assertions. Focused synthetic tests, web build and local review only. Return to Session 1 without changing #1127, other source branches, deployment or release status.
 
 [Extended handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152682774) and [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152709910) for GP-1228-S2-SCAN on the same base and transfer, registry `8078a745`. Session 2 lead additionally owns the late refusal notification in `apps/web/src/components/ReconciliationLedger.tsx` and withdrawal of affected live actions in `apps/web/src/views/Scan.tsx`, tested in `Scan.caughtUp.test.tsx`. Keep the current-scan guard and quarantine write ahead of replacing their inputs. On a refused decision, withhold fresh receipt signing and verified ledger actions even if storage fails. Preserve history, unrelated evidence, prior receipt policy and a clean retry.
+
+### Session 2 · Private scan retention at the finality boundary · 28 December 2026
+
+GP-1228-S2-SCAN-TAIL · [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153403821) · [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153451868) · registry `0005e2d0`. Integration copy for #1252 on `transfer/s2-scan-tail-1228` from `3f2d5dc27bbd7c23989fe3e90ee95a390c53b995`.
+
+S2 private scan worker owns the following paths and this entry.
+
+* `apps/web/src/lib/scanClient.ts` (finality-tail observation retention and replayExpected only)
+* `apps/web/src/lib/scanClient.savedTail.test.ts`
+
+Omitted or inaccessible unchanged payments remain historical until reverified. Healthy resume rediscovers them. Keep confirmed orphan pruning, bounds, cover and replay consent. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
