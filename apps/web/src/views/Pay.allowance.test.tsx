@@ -59,7 +59,7 @@ async function openPreparedErc20(opts: {
 }
 
 describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
-  it.each(['unchanged', 'reduced'] as const)('1. Zero allowance -> exact approval (never unlimited), then payment with %s allowance at disclosure', async (scenario) => {
+  it.each(['unchanged', 'reduced', 'revoked'] as const)('1. Zero allowance -> exact approval (never unlimited), then payment with %s allowance at disclosure', async (scenario) => {
     const wallet = new MockWallet();
     let allowance = 0n;
     const { user } = await openPreparedErc20({
@@ -68,6 +68,7 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
         const s = wallet.sent;
         if (method === 'eth_call') {
           const paymentReview = disclosures.methods.filter((m) => m === 'eth_sendTransaction').length === 2;
+          if (scenario === 'revoked' && paymentReview) return word(0n);
           return word(scenario === 'reduced' && paymentReview ? 1n : allowance);
         }
         if (method === 'eth_getTransactionByHash') {
@@ -84,6 +85,21 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     });
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
     await user.click(screen.getByRole('button', { name: APPROVE }));
+    if (scenario === 'revoked') {
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i, undefined, { timeout: 5000 });
+      const panel = screen.getByRole('heading', { name: 'Token approval confirmed' }).closest('.panel');
+      const hash = `0x${'9'.repeat(64)}`;
+      expect(panel?.textContent).toContain(hash);
+      expect(panel?.textContent).toMatch(/Allowance before this payment\s*0 USDC/i);
+      expect(screen.getByRole('button', { name: 'Copy hash' })).toBeTruthy();
+      for (const name of [APPROVE, SEND, 'Revoke approval', 'Prepare payment']) {
+        expect(screen.queryByRole('button', { name })).toBeNull();
+      }
+      expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction', 'eth_sendTransaction']);
+      expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+      expect(readAttempts()).toMatchObject([{ kind: 'approval', status: 'submitted', hash }]);
+      return;
+    }
     if (scenario === 'reduced') {
       await screen.findByText(/approval was confirmed.*but no payment was sent/i);
       const revoke = screen.getByRole('button', { name: 'Revoke approval' });
