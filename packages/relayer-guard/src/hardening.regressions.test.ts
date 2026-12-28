@@ -1034,6 +1034,8 @@ describe('limiter.ts hardening regressions', () => {
     ).toThrow(GuardError);
     // k7 must NOT have been leaked into overflowKeys/overflowGroups, so an 8th kind still fits.
     expect(b1.reserveAll([{ key: 'valid8', kind: 'k_valid_8th' }], 1n)).not.toBeNull();
+    // With 8 overflow kinds live, read-only allowsAll still enforces MAX_LOSS_KINDS on a 9th kind.
+    expect(() => b1.allowsAll([{ key: 'ov9', kind: 'k_9th' }])).toThrow(GuardError);
 
     // Non-overflowing reserveAll with 2 slots left must not consume overflow slots either.
     const b2 = new LossBudget(

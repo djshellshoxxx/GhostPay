@@ -546,11 +546,13 @@ export class LossBudget {
   private resolve(sources: readonly ValidatedLossSource[], create: boolean, w: number): Resolved {
     const entries = new Set<Spend>();
     const inserted: (() => void)[] = [];
+    const probeKeySpills = create ? undefined : new Map<string, Spend>();
+    const probeGroupSpills = create ? undefined : new Map<string, Spend>();
     let overflow = false;
     const undo = (): void => {
       for (const remove of inserted) remove();
     };
-    const spillOf = (spills: Map<string, Spend>, kind: string): Spend => {
+    const spillOf = (spills: Map<string, Spend>, probeSpills: Map<string, Spend> | undefined, kind: string): Spend => {
       const existing = spills.get(kind);
       if (existing !== undefined) return existing;
       if (create) {
@@ -563,13 +565,21 @@ export class LossBudget {
         inserted.push(() => spills.delete(kind));
         return fresh;
       }
-      return { window: -1, spent: 0n, lost: 0n };
+      const probed = probeSpills!.get(kind);
+      if (probed !== undefined) return probed;
+      if (spills.size + probeSpills!.size >= MAX_LOSS_KINDS) {
+        requireConfig(false, 'at most 8 loss source kinds');
+      }
+      const fresh = { window: -1, spent: 0n, lost: 0n };
+      probeSpills!.set(kind, fresh);
+      return fresh;
     };
     const pick = (
       table: BoundedTable<Spend, number>,
       key: string,
       group: string,
       spills: Map<string, Spend>,
+      probeSpills: Map<string, Spend> | undefined,
       kind: string,
       partition: boolean,
     ): Spend => {
@@ -584,12 +594,12 @@ export class LossBudget {
         return fresh;
       }
       overflow = true;
-      return spillOf(spills, kind);
+      return spillOf(spills, probeSpills, kind);
     };
     try {
       for (const src of sources) {
-        entries.add(pick(this.keys, src.key, src.group, this.overflowKeys, src.kind, true));
-        entries.add(pick(this.groups, src.group, '', this.overflowGroups, src.kind, false));
+        entries.add(pick(this.keys, src.key, src.group, this.overflowKeys, probeKeySpills, src.kind, true));
+        entries.add(pick(this.groups, src.group, '', this.overflowGroups, probeGroupSpills, src.kind, false));
       }
     } catch (e) {
       undo();
