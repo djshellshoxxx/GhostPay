@@ -122,6 +122,7 @@
     "settings.saved": "Ajustes guardados.",
     "settings.unsaved": "Hay cambios sin guardar.",
     "settings.storageUnavailable": "El almacenamiento del navegador no está disponible, por lo que estos ajustes solo se aplican a esta pestaña.",
+    "settings.saveUnconfirmed": "GhostPay no pudo confirmar si se guardaron estos ajustes. Es posible que estén en el almacenamiento del navegador. Revísalos y vuelve a guardarlos antes de usar los RPC configurados o el borrado automático del portapapeles.",
     "settings.changedElsewhere": "Los ajustes cambiaron en otra pestaña. Aquí se muestran ahora los valores modificados. Compruébelos antes de guardar.",
     "settings.announce": "Ajustes actualizados.",
     "settings.error.pins": "Las claves de firma fijadas deben tener 66 caracteres hexadecimales que empiecen por 02 o 03, una por línea.",

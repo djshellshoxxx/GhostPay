@@ -238,7 +238,7 @@ export function Settings(): ReactNode {
       setRpc2(rpcUrlsSecondary);
       setRelayer(relayerUrl);
       setPins(pinnedSigners.join('\n'));
-      setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
+      setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: app.isSettingsSaveUnconfirmed?.() ? 'settings.saveUnconfirmed' : 'settings.storageUnavailable' } });
       if (saved) app.announce(t('settings.announce'));
     } catch (err) {
       const text = captureUserMessage(err);
@@ -500,7 +500,7 @@ function SettingsExchangeSection({ onApplied }: { readonly onApplied: (next: Set
     }
     onApplied(next, selection);
     setPreview(undefined); setConfirming(false);
-    setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: 'settings.storageUnavailable' } });
+    setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: app.isSettingsSaveUnconfirmed?.() ? 'settings.saveUnconfirmed' : 'settings.storageUnavailable' } });
   };
   const onApply = (): void => {
     if (preview !== undefined && needsTrustConfirmation(preview, selection) && !confirming) { setConfirming(true); return; }
