@@ -14,7 +14,7 @@ import { SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { useViewHistory } from './lib/useViewHistory';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
-import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { hasDuplicateSecondaryRpc, settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettingsAndReadBack, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
@@ -466,6 +466,10 @@ export function AppShell(props: AppShellProps): ReactNode {
       }
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
+      // A configured duplicate must fail the cross-check before a cache hit can reuse the primary.
+      if (slot === 'rpcUrlsSecondary' && hasDuplicateSecondaryRpc(rpcSettings.current, String(chainId))) {
+        return Promise.reject(new UserFacingError({ key: 'manifest.readback.secondRpc' }));
+      }
       // Same-tab saves of scan preferences do not send a storage event.
       if (!rpcCache.current || !sameRpcSelection(rpcCache.current.selection, selection)) {
         revokeRpcClients();
@@ -515,11 +519,16 @@ export function AppShell(props: AppShellProps): ReactNode {
         rpcSettings.current = s;
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
-        const saved = saveSettings(s);
+        const savedText = saveSettingsAndReadBack(s);
         // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
-        setUnsavedRpcBaseline(saved ? undefined : withSessionOnlyRpc(settingsFromText(settingsText.current)));
-        if (saved) settingsText.current = storedSettingsText();
-        return saved;
+        if (savedText === undefined) {
+          setUnsavedRpcBaseline(withSessionOnlyRpc(settingsFromText(settingsText.current)));
+          return false;
+        }
+        // Another tab can replace the record immediately after verification. Never adopt a second read as ours.
+        settingsText.current = savedText;
+        setUnsavedRpcBaseline(undefined);
+        return true;
       },
       session,
       fragment,
