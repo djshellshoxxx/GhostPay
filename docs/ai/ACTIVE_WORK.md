@@ -8678,3 +8678,9 @@ Acceptance requires private temporary Foundry broadcast and cache paths for rehe
 ### Session 1 · HD-3 recheck at journal capacity · 2026-12-28
 Codex Session 1 on `integration/s1-recheck-cap-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, scoped to the Session 1 assignment in #380. Own this additive claim and only `apps/web/src/lib/sweepAttemptStore.ts` and `apps/web/src/lib/sweepAttemptStore.hd.test.ts`.
 Acceptance requires retaining the affected signing veto across capacity eviction, authoritative refresh and unrelated admission until a fresh committed check or explicit recovery. Respect newer authority, SI-P1, bounded storage and existing handoff safeguards. Verify with focused synthetic red and green regressions using one Vitest worker, scoped lint and types, and diff checks. No remote writes or activation changes.
+
+## Session 1 · vault and backup passphrase length · 2026-12-28
+
+Codex Session 1 on `integration/s1-vault-length-1228` from #1252 `bd453a805021747fa913ef4baa325692dea91091`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8150809153). Reviewed main `21fbcb8a3569a985feb45717317bf6e62dafb739`. Own this additive claim and only `packages/ux-vault/src/{envelope.ts,keystore-portable.ts,passphrase-typed-length.test.ts}` for the input validation and strength changes from `57b46b77ee78eb488182137962f0d1cc1e57584a`.
+
+Acceptance requires both entered and NFKC code point minimums on creation, matching strength and error feedback without credit for expansion, and unchanged unlock, import, limits, diagnostics, formats and derivation parameters. Verify with focused synthetic red and green tests, typecheck, lint and build locally. Report external caller gaps separately.
