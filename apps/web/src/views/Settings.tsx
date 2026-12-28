@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { findChain } from '@ghostpay/chain-adapters';
 import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
@@ -15,7 +16,7 @@ import { MetadataRetentionControls } from '../components/MetadataRetentionContro
 import { DowngradeConfirm } from '../components/DowngradeConfirm';
 import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPrivacyDowngrades, sessionOnlyDowngrades, type Downgrade } from '../lib/privacyDowngrade';
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
-import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
+import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, storedRpcBlocker, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
 import { sameRpcSelection, savedRpcSelection, settingsRpcOptions } from '../lib/rpcTiming';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
@@ -174,12 +175,16 @@ export function Settings(): ReactNode {
     validation.clear();
     setMessage(undefined);
     try {
-      const readUrls = (values: Record<string, string>, kind: string): Record<string, string> => {
+      const readUrls = (values: Record<string, string>, kind: RpcSlot): Record<string, string> => {
+        const saved = kind === 'primary' ? s.rpcUrls : s.rpcUrlsSecondary;
         const urls: Record<string, string> = {};
         for (const [chainId, url] of Object.entries(values)) {
           if (url.trim() === '') continue;
           field = `${kind}-${chainId}`;
-          urls[chainId] = checkRpcUrl(url);
+          // An inactive chain without a row cannot be repaired here. Preserve only its unchanged migration blocker.
+          const keep = saved[chainId] === url && !services.chains.some((c) => String(c.chainId) === chainId) &&
+            findChain(Number(chainId))?.enabled !== true && storedRpcBlocker(url, kind === 'secondary') === url;
+          urls[chainId] = keep ? url : checkRpcUrl(url);
         }
         return urls;
       };

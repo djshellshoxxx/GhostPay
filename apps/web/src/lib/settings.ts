@@ -292,6 +292,12 @@ function keepBlockedI2pRpc(v: string): boolean {
   }
 }
 
+/** The inert value retained on load for a rejected endpoint, if any. */
+export function storedRpcBlocker(value: string, secondary: boolean): string | undefined {
+  const socket = secondary ? storedSocketSecondary(value) : undefined;
+  return socket ?? (keepBlockedI2pRpc(value) ? value.trim() : undefined);
+}
+
 function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
@@ -300,9 +306,8 @@ function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidat
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        const socket = secondary ? storedSocketSecondary(v) : undefined;
-        if (socket !== undefined) out[k] = socket;
-        else if (keepBlockedI2pRpc(v)) out[k] = v.trim();
+        const blocker = storedRpcBlocker(v, secondary);
+        if (blocker !== undefined) out[k] = blocker;
       }
     }
   }
