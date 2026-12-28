@@ -967,6 +967,8 @@ export interface AttemptJournalDiagnostic {
   readonly legacy: JournalCopyStatus;
   /** Only for a requested account and chain, and only when every copy could be combined. */
   readonly ownerHasAttempts?: boolean;
+  /** An active payment was present in the complete union. Dismissed payments do not count. */
+  readonly activePayment?: true;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
 }
@@ -1001,6 +1003,7 @@ export async function diagnoseAttemptJournal(
   const account = owner?.account.toLowerCase();
   const chainId = owner?.chainId;
   let ownerHasAttempts: boolean | undefined;
+  let activePayment = false;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
@@ -1030,6 +1033,7 @@ export async function diagnoseAttemptJournal(
       const finalUnion = mergeRecords(stored, partition.retained);
       const evidence = mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
       if (owner !== undefined) ownerHasAttempts = evidence.some((a) => a.account === account && a.chainId === chainId);
+      activePayment = finalUnion.some((attempt) => attempt.kind === 'payment');
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||
@@ -1052,6 +1056,7 @@ export async function diagnoseAttemptJournal(
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),
     legacy: legacy.status,
+    ...(complete && activePayment ? { activePayment: true } : {}),
     complete,
   };
 }
