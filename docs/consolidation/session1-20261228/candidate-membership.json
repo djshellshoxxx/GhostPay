@@ -1,6 +1,6 @@
 {
-  "capture": "2026-12-28T15:42:27+00:00",
-  "basis": "Exact open PR heads in Git ancestry. Counts overlap across candidates. The independent and buyer checkpoints are local at this capture. A commit here carries no merge or release authority.",
+  "capture": "2026-12-28T16:25:31+00:00",
+  "basis": "Exact open PR heads in Git ancestry. Counts overlap across candidates. The buyer checkpoint is local at this capture. Membership alone grants no merge or release authority.",
   "base": {
     "head": "e5f57190127eba5ea1072848a964340fa0269272",
     "tree": "ecd1ba1a17af585eb89aaf6ab0f97a052ff2c38c",
@@ -247,8 +247,8 @@
     ]
   },
   "independent": {
-    "head": "db2be60e3e454fd781344c2a7b4304be4a9fe5d2",
-    "tree": "5556cf985b1df91d31d7ad49c54cb471c77fb87e",
+    "head": "e4e330197053dd0d5cf31a5776c6a0c9fc5785f2",
+    "tree": "7ec66d65d0adde384a3fa445dd683c5bd2559a9f",
     "includes": [
       1074,
       1078,
@@ -330,7 +330,8 @@
       1243,
       1245,
       1247,
-      1248
+      1248,
+      1253
     ],
     "ancestors": [
       "base",
@@ -338,8 +339,8 @@
     ]
   },
   "buyerStaging": {
-    "head": "8cd412a91336d25c9e46280b806a28e690b2eb30",
-    "tree": "84511a35225254f0c6d776c3d58af63d874ea440",
+    "head": "28a574515c026a426ea89b65ae27c2215349319f",
+    "tree": "9565319858fff7f251d09cb46aa6dca6b9c44265",
     "includes": [
       1074,
       1078,
@@ -431,8 +432,14 @@
       1243,
       1245,
       1246,
-      1248
+      1247,
+      1248,
+      1253
     ],
-    "ancestors": []
+    "ancestors": [
+      "base",
+      "browser",
+      "independent"
+    ]
   }
 }

@@ -165,11 +165,12 @@
 {"pr":1243,"head":"f2fa3e66e9967733ef41d2370bfe44e7ce06e135","base":"main","branch":"fix/committed-preview-retention-dec27","updated":"2026-12-28T02:23:24Z","source":"initial PR","fetched":"2026-12-28T10:24:32Z"}
 {"pr":1243,"head":"6cf43223ed4723d1d31ddf8781f84d5e2651be4b","base":"main","branch":"fix/committed-preview-retention-dec27","updated":"2026-12-28T10:36:29Z","source":"GitHub PR","fetched":"2026-12-28T10:40:48Z"}
 {"pr":1244,"head":"f90f418c8bac82a4acdba5313eecb0014001366c","base":"main","branch":"dependabot/npm_and_yarn/npm-minor-patch-b913b52a45","updated":"2026-12-28T15:40:14Z","source":"GitHub PR","fetched":"2026-12-28T10:24:32Z"}
+{"pr":1244,"head":"9d4f88acb3f6e81dabeaef40be5f9380f0822fa3","base":"main","branch":"dependabot/npm_and_yarn/npm-minor-patch-b913b52a45","updated":"2026-12-28T15:50:04Z","source":"GitHub PR"}
 {"pr":1245,"head":"87a333b5eb300d7a2fe1fe889a904e31b2be6f0d","base":"main","branch":"session3/features-20261228","updated":"2026-12-28T10:42:59Z","source":"GitHub PR","fetched":"2026-12-28T10:43:49Z"}
 {"pr":1246,"head":"f2894c7fd8a7a4441307b16a23c72c359f19f5cc","branch":"fix/checkout-allowance-disclosure-1228","source":"branch fetch","fetched":"2026-12-28T10:43:49Z"}
 {"pr":1246,"head":"99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7","base":"main","branch":"fix/checkout-allowance-disclosure-1228","updated":"2026-12-28T15:39:39Z","source":"GitHub PR","fetched":"2026-12-28T10:55:28Z"}
 {"pr":1247,"head":"df9e1aa2f0907a52f663f15dde9f19568eb6926b","base":"main","branch":"integration/session1-browser-1228","updated":"2026-12-28T10:47:46Z","source":"GitHub PR","fetched":"2026-12-28T10:51:37Z"}
-{"pr":1247,"head":"ad522d96ae1127287e9d5458508ce077c57cf9f8","base":"main","branch":"integration/session1-browser-1228","updated":"2026-12-28T15:41:13Z","source":"GitHub PR","fetched":"2026-12-28T15:41:16Z"}
+{"pr":1247,"head":"ad522d96ae1127287e9d5458508ce077c57cf9f8","base":"main","branch":"integration/session1-browser-1228","updated":"2026-12-28T15:43:05Z","source":"GitHub PR","fetched":"2026-12-28T15:41:16Z"}
 {"pr":1248,"head":"3ad8b278bee148736040ebae386e4ac2523457d2","base":"main","branch":"docs/sync-developer-security-index-1228","updated":"2026-12-28T10:57:07Z","source":"GitHub PR","fetched":"2026-12-28T10:55:51Z"}
 {"pr":1249,"head":"28549b9bb068b14c2445214bc86618814598d79c","base":"main","branch":"chore/agent-long-term-context-stack","updated":"2026-12-28T11:05:14Z","source":"GitHub PR","fetched":"2026-12-28T11:02:20Z"}
 {"pr":1251,"head":"85dab0269b60da0a55dea6b89782f1a32d4e9d59","base":"main","branch":"fix/supporting-ux-a11y-mobile-1228","updated":"2026-12-28T11:04:06Z","source":"GitHub PR"}
@@ -178,3 +179,4 @@
 {"pr":1252,"head":"47b403379a5c927d03a9289ccfba5674034bd28e","branch":"integration/session1-core-1228","source":"branch fetch","fetched":"2026-12-28T12:00:45Z"}
 {"pr":1252,"head":"bd453a805021747fa913ef4baa325692dea91091","base":"main","branch":"integration/session1-core-1228","updated":"2026-12-28T12:27:30Z","source":"GitHub PR","fetched":"2026-12-28T12:22:13Z"}
 {"pr":1252,"head":"472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a","base":"main","branch":"integration/session1-core-1228","updated":"2026-12-28T13:24:12Z","source":"GitHub PR","fetched":"2026-12-28T13:21:31Z"}
+{"pr":1253,"head":"e4e330197053dd0d5cf31a5776c6a0c9fc5785f2","base":"main","branch":"integration/session1-independent-1228","updated":"2026-12-28T16:12:02Z","source":"GitHub PR","fetched":"2026-12-28T16:10:24Z"}
