@@ -4,6 +4,8 @@ Session 2 recovery worker on `session2/recovery` for #1205 `fix/portable-seller-
 
 Reject mismatched public seller identifiers in matching saved histories and keystores, preserving file mismatch reports and separate keystore verification. Recheck for active or unreadable payments after sealing and after portable bundle verification before releasing temporary exports without a journal. Use focused synthetic regressions. Preserve storage, session keys and the #1204 staged restore boundary.
 
+Independent review follow-up from `ce96c69c22ad22fc5b73665b1a4ab757f63b26c6` on the same #1205 branch. Session 2 recovery owns only this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. Check optional inventory seller and history chain labels against matching public file headers even without a session. Preserve unlabeled files, exact digest checks, and status precedence.
+
 ## Preserve active payment evidence during backup inspection (2026-12-27)
 
 Codex lead on `fix/portable-seller-1227`, from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. Under GP-1227-SELLER, own only the read-only active-payment flag in `apps/web/src/lib/duplicateAttemptJournal.ts` and `apps/web/src/lib/backupInventory{,.journalRace.test}.ts`. The separate #1194 dismissal diagnosis stays with GP-1227-A2.
