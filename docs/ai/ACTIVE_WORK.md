@@ -8807,3 +8807,9 @@ Acceptance requires exact donor labels, distinct Arabic actions, matching multip
 Codex Session 1 on `integration/s1-disabled-chain-settings-1228` from `5416689a9d4b1c08c89670caf2d316717c675c9d`, per #380 8152343588 and claim `e65dfc866`.
 Own only the main form's `save/readUrls` in `apps/web/src/views/Settings.tsx`, blocker recognition in `apps/web/src/lib/settings.ts` if needed, `apps/web/src/views/Settings.blockedSocket.test.tsx` and this entry.
 Acceptance requires preserving only identical previously sanitized blockers with no Settings row or enabled route. Validate visible, changed and invalid endpoints as usual. Cover unrelated saves, repair, session-only retention and I2P with focused red/green tests and lint. Preserve all existing claims, transport, disclosures and chain scope.
+
+### 2026-12-28 · GP-1228-S1 · SecretBox resource cleanup
+
+Codex Session 1 on `integration/s1-cleanup-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, #380 issuecomment-8152580745 and claim `f78bb230c`. Source `89fa82faf`.
+Own only `wipe`, `rejectIfThenable` and missing randomness handling in `packages/secret-box/src/secretBox.ts`, new `packages/secret-box/src/cleanup.test.ts`, the relevant limitation in `packages/secret-box/DEVIATIONS.md` if needed and this additive entry.
+Acceptance requires fill-first cleanup across all siblings with the first error preserved, truthful best-effort handling of detached buffers, and accurate detection for attached empty buffers and out-of-bounds views without user getters. Preserve #914 single-read and typed errors, handle already-running cross-realm promise rejections without starting lazy thenables, and report a missing random source as INVALID_INPUT. Use controlled synthetic red/green tests, package typecheck, lint and build. No #1098 traversal, algorithm, API, unrelated package, qualification or remote changes.
