@@ -1,3 +1,9 @@
+## GP-1228-S3-ONLINE — browser connectivity on startup and resume (2026-12-28)
+
+Session 3 runtime worker on `session3/runtime-1228`, based on `origin/main` at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Shared claim `GP-1228-S3-ONLINE`.
+
+Owned files are `apps/web/src/lib/browserOnline.ts`, `apps/web/src/lib/browserOnline.test.tsx` and this entry. The app must still render if reading the browser's online status throws. In that case connectivity must be treated as unavailable. Refresh the local indicator after a suspended tab resumes without relying on a missed network event. Preserve normal online and offline behavior, remove listeners on unmount, and make no requests or automatic retries.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
