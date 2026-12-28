@@ -222,7 +222,7 @@ function splitInvoice(invoice: Invoice): { pub: Record<string, unknown>; priv: R
 export async function encodeFragment(signed: SignedInvoice, options: EncodeOptions = {}): Promise<string> {
   if (typeof signed !== 'object' || signed === null || Array.isArray(signed)) throw new SchemaError('$');
   if (typeof options !== 'object' || options === null || Array.isArray(options)) throw new SchemaError('options');
-  const { encrypt, passphrase } = options;
+  const { encrypt, passphrase, scryptN, rng } = options;
   // A misconfigured switch from JavaScript must never silently select the plaintext format.
   if (encrypt !== undefined && typeof encrypt !== 'boolean') throw new SchemaError('encrypt');
   const invoice = validateInvoice(signed.invoice);
@@ -231,15 +231,15 @@ export async function encodeFragment(signed: SignedInvoice, options: EncodeOptio
   let envelope: Record<string, unknown>;
   if (passphrase !== undefined) {
     if (encrypt === false) throw new UnsupportedError();
-    envelope = await encodePassphraseEnvelope(invoice, signature, passphrase, options);
-  } else if (options.scryptN !== undefined) {
+    envelope = await encodePassphraseEnvelope(invoice, signature, passphrase, scryptN, rng);
+  } else if (scryptN !== undefined) {
     throw new UnsupportedError();
   } else if (encrypt === true) {
     const { pub, priv } = splitInvoice(invoice);
-    const key = randomBytes(32, options.rng);
+    const key = randomBytes(32, rng);
     let plain: Uint8Array<ArrayBuffer> | undefined;
     try {
-      const nonce = randomBytes(12, options.rng);
+      const nonce = randomBytes(12, rng);
       plain = utf8ToBytes(canonicalize(priv));
       const ct = await aesGcm('encrypt', key, nonce, buildAad(invoice.chainId, invoice.signer), plain);
       envelope = {
@@ -264,16 +264,17 @@ async function encodePassphraseEnvelope(
   invoice: Invoice,
   signature: string,
   passphrase: string,
-  options: EncodeOptions,
+  scryptN: number | undefined,
+  rng: EncodeOptions['rng'],
 ): Promise<Record<string, unknown>> {
-  const params: ScryptParams = { N: options.scryptN ?? SCRYPT_DEFAULT_N, r: SCRYPT_R, p: SCRYPT_P };
+  const params: ScryptParams = { N: scryptN ?? SCRYPT_DEFAULT_N, r: SCRYPT_R, p: SCRYPT_P };
   if (!isAllowedScrypt(params)) throw new UnsupportedError();
   const passBytes = passphraseToBytes(passphrase);
   let key: Uint8Array<ArrayBuffer> | undefined;
   const plain = utf8ToBytes(canonicalize({ inv: invoice, sig: signature }));
   try {
-    const salt = randomBytes(SALT_BYTES, options.rng);
-    const nonce = randomBytes(12, options.rng);
+    const salt = randomBytes(SALT_BYTES, rng);
+    const nonce = randomBytes(12, rng);
     key = await derivePassphraseKey(passBytes, salt, params);
     const ct = await aesGcm(
       'encrypt',
@@ -300,7 +301,7 @@ function obj(v: unknown, keys: readonly string[]): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new SchemaError('$envelope');
   const rec = v as Record<string, unknown>;
   const present = Object.keys(rec);
-  if (present.length !== keys.length || !keys.every((k) => k in rec)) throw new SchemaError('$envelope');
+  if (present.length !== keys.length || !keys.every((k) => Object.hasOwn(rec, k))) throw new SchemaError('$envelope');
   return rec;
 }
 
@@ -585,7 +586,7 @@ async function parseV1(root: Record<string, unknown>, policy: SignerPolicy): Pro
     const privParsed = parseStrictJson(plainText);
     if (canonicalize(privParsed) !== plainText) throw new NonCanonicalError();
     const priv = validatePrivatePart(privParsed);
-    for (const k of PRIVATE_KEYS) if (k in p) throw new SchemaError('pub');
+    for (const k of PRIVATE_KEYS) if (Object.hasOwn(p, k)) throw new SchemaError('pub');
     invoice = validateInvoice({ ...p, ...priv });
     encrypted = true;
   } else {

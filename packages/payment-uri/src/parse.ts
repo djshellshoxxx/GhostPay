@@ -50,7 +50,7 @@ export function parsePaymentUri(text: string, opts: ParseOptions = {}): ParsedPa
     default:
       return {
         kind: 'eip3770',
-        value: parseChainAddress(text, opts.chainShortNames ?? DEFAULT_CHAIN_SHORT_NAMES),
+        value: parseChainAddress(text, opts.chainShortNames === undefined ? DEFAULT_CHAIN_SHORT_NAMES : opts.chainShortNames),
       };
   }
 }
