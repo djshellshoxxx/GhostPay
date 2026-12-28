@@ -8768,3 +8768,8 @@ Acceptance requires focused red reproductions with real Sweep state and syntheti
 ### 2026-12-28 · GP-1228-S1 · bind the interleaving regression to a fresh check
 
 Session 1 on `integration/s1-sweep-recheck-1228`, base `7b66f4615576f68b0d1aeda8208b05d01df22f01`, after internal handoff of 8bf7cf622. Own only `apps/web/src/views/Sweep.recoveryUx.test.tsx`'s H2-to-H1 scenario. Require the selected conservative outcome, an explicit warning with both hashes retained, blocked admission, a fresh check of both receipts and the exact H2 result before admission.
+### 2026-12-28 · GP-1228-S1 · sweep quote admission
+
+Codex Session 1 on `integration/s1-quote-expiry-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, #380 issuecomment-8151896735, narrow residual from `461a669d6`.
+Own only `getSweepQuote` and the shared expiration rule in `apps/web/src/lib/sweep.ts`, new `apps/web/src/lib/sweep.quoteExpiry.test.ts` and this additive entry. The coordinator owns `views/Sweep.tsx` and UI coverage.
+Acceptance requires a numeric or post-reply callback clock in the existing argument, distinct invalid-clock, expired and expiring errors, refusal through 30 seconds inclusive and success at 31 seconds with one quote request. Preserve signing, fees, direct sweep and transport behavior. Verify with focused offline one-worker red/green tests, relevant existing quote cases and scoped lint.
