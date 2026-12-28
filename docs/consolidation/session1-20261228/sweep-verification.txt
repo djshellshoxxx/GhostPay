@@ -1,0 +1,42 @@
+GhostPay Session 1 | Offline synthetic verification for #1190 | 2026-12-28 UTC
+Branch integration/s1-sweep-1228
+Commit 4e35be3992631919cb0eaccf99d8a205bf559a1c
+Tree dd367524f61359e2f43637b9b8ad5b9e2a8cb36b
+
+Pinned inputs
+#1190 a6276a5fb252657114f8e883d93246d5aaa07080 integration/antigravity-batch-11-20261226
+#1233 0b9c94501c52c0584e7078325987a958f312b8a3 integration/consolidation-batch-12-20261227
+#1235 74ba00de5551a217df5b69935d0406d9d9d4fb04 fix/core-sweep-store-and-review-1227
+#1134 ff8813c24412c48113db4aad60f59d0cc6d77c77 feat/antigravity-scan-chain-and-lag-integrity
+#1229 2535907a3e0f855fb59cfba0eb69fc4042de960c test/strict-scan-rpc-1227
+
+Local first-parent commits
+c7e850f62c95dfa57c0a71711262eb76394f6a48 docs(ai): claim Session 1 sweep and scan integration on #1233
+b39b8a6293ebbcf8ce9959e032b45c03dd83298f Merge #1235 into #1233 preserving sweep discard and replacement guards
+ac0cfec99d4c525ef132417cd0ec30f96b29c157 Merge #1229 strict scan RPC fixtures onto the #1134 runtime in #1233
+9431f3ab25512bbe911aa10be86332cf7ed49b63 test(web): identify both privacy and reorg RPC fixtures after #1229
+b7f5e294b80f509582a84bb4599eeb00bbdd2b03 fix(ux-vault): preserve input shape checks while snapshotting scan evidence once
+4e35be3992631919cb0eaccf99d8a205bf559a1c fix(web): retain sweep evidence when a stale mirror outlives IndexedDB
+
+Only docs/ai/ACTIVE_WORK.md conflicted. Both donor entries and the claimed base ledger are intact.
+The store compares status and hash history on mirror refresh, derives replacement history from stored locks, and salvages in-memory pending evidence on reviewed discard.
+After IndexedDB eviction, signing remains blocked if a surviving mirror loses pending evidence. A successor retaining that evidence can restore the snapshot.
+The later reorg fixtures explicitly answer eth_chainId. Missing and rejected replies remain observable.
+The reconciliation snapshot keeps plain-object checks and reads the original scan fields once. No fee package was included.
+
+Original tests and results
+apps/web/src/lib/sweepAttemptStore.hardening.test.ts | 2 passed, 0 failed, 0 skipped | identical to #1235 blob 6cd310afa9216f75d157346619c9b71bcaeef462
+  PASS does not regress submitted status or drop otherHashes in memory on a stale mirror event
+  PASS ignores caller-supplied proposed.otherHashes during same-nonce replacement when derived otherHashes is empty
+apps/web/src/lib/sweepAttemptStore.discardMemory.test.ts | 7 passed, 0 failed, 0 skipped | identical to #1190 blob a6284136afbfc50a457424667eb3b4b107f3b198
+  PASS keeps an unresolved in-memory lock when both IndexedDB and mirror are wiped or corrupted
+  PASS preserves a mixed-case unresolved lock held in memory after the mirror and snapshot are corrupted
+  PASS fails closed when an unresolved in-memory lock conflicts on nonce with a surviving copy
+  PASS does not resurrect a resolved in-memory lock when both durable copies are wiped
+  PASS combines same-nonce hashes from memory with a surviving copy within MAX_OTHER_HASHES
+  PASS fails closed when combining same-nonce hashes from memory and a surviving copy exceeds MAX_OTHER_HASHES
+  PASS treats reordered mixed-case otherHashes as the same lock
+
+Node v24.22.3, offline, one worker
+cd apps/web && ../../node_modules/.bin/vitest run --coverage=false --maxWorkers=1 --reporter=verbose src/lib/sweepAttemptStore.hardening.test.ts src/lib/sweepAttemptStore.discardMemory.test.ts
+Raw local log session1-sweep-4e35be399.log
