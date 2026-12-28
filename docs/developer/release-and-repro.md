@@ -131,25 +131,40 @@ independent audit and the chain-enablement checklist):
 3. Verify sources on the explorer; read back with a *different* RPC:
    `cast call <router> "FEE_RECIPIENT()(address)"`, `"FEE_BPS()(uint256)"`, `"ANNOUNCER()(address)"`, and
    `cast codehash <addr>` for every contract.
-4. Write `apps/web/deployments/<chainId>.json` (`bytecodeHashes` = `cast codehash` of the **runtime** code on chain, which embeds the
-   immutables, so the same source gives different hashes per deployment; `deployTx` hashes; `solcVersion` with commit;
-   40-hex git `commit`; RFC 3339 `date`; optional flat `policy*` fields). Validate twice: the JSON schema
-   (`npx ajv-cli validate -s deployments/schema.json -d deployments/<chainId>.json`) **and** the project validator:
+4. From the repository root, use `scripts/testnet/make-manifest.mjs` to generate the **unsigned**
+   `deployments/<chainId>.json`. It checks the schema and the chain adapter rules. Independently verify the
+   exact deployment transactions, recipient, `feeBps == 25`, checksummed and distinct role addresses and runtime bytecode hashes including
+   immutables. Check the compiler version with commit, 40-hex source revision, date and any policy fields.
+   Keep this unsigned file out of the web app.
+5. Only for an owner-approved testnet enabled in the client with the canonical announcer, follow the
+   [offline signing procedure](../DEPLOYMENT_MANIFEST.md#offline-testnet-signing) on a private copy.
+   Verify the compact low-s `r || s` signature of `manifestDigest(validatedManifest)` against the independently
+   pinned secp256k1 release key. Refuse legacy raw-text signatures. After verification, stage the
+   same signed bytes at both paths. From the repository root, set `chain_id` to the reviewed ID and
+   `GHOSTPAY_RELEASE_PUBKEYS` to the approved compressed public key, then run the checks together.
 
    ```bash
-   npm run build:libs
-   GHOSTPAY_RELEASE_PUBKEYS=<compressed-public-key-hex> npm run validate:deployments -w @ghostpay/web
+   (
+     set -eu
+     : "${chain_id:?reviewed chain ID required}" "${GHOSTPAY_RELEASE_PUBKEYS:?approved release key required}"
+     export GHOSTPAY_RELEASE_PUBKEYS
+     test -s "deployments/$chain_id.json"
+     test -s "apps/web/deployments/$chain_id.json"
+     cmp "deployments/$chain_id.json" "apps/web/deployments/$chain_id.json"
+     npm run build:libs
+     npm run validate:deployments -w @ghostpay/web
+   )
    ```
 
-   The validator is stricter than the schema: distinct role addresses, `feeBps == 25`, real dates, checksummed addresses,
-   and a valid structured signature. The web build compiles the raw manifest into its hashed bundle; default runtime loading
-   does not fetch `/deployments/*.json`. Sign `manifestDigest(validatedManifest)` with the approved offline secp256k1 release
-   key and encode compact low-s `r || s`. See the [offline testnet helper](../DEPLOYMENT_MANIFEST.md#offline-testnet-signing).
-   Relayer and ops monitor enforce the same structured digest and key allowlist;
-   unsigned and legacy raw-text-signed manifests are refused by all production consumers.
-5. Do not enable a chain (`enabled: true` in `chains.ts`, relayer `ALLOW_MAINNET`) before the chain checklist and signer compatibility review are complete.
+   An empty web directory can pass validation. Review both files and the build inputs independently.
+   The web build bundles these manifests. It fetches no deployment files at startup. The relayer and ops
+   monitor use the same structured digest and key allowlist. Keep mainnet disabled. Require the chain checklist
+   and signer compatibility review before changing any enablement flags.
 6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
    keep the old router; the router holds nothing, stray funds are unrecoverable).
 
-Open gaps (not faked): deployment smoke script and testnet job, independently approved signing ceremony, fork tests, mutation testing,
-a published signing-key fingerprint, relayer Docker image build/attestation, and CodeQL.
+The testnet driver runs `packages/contracts/script/SmokeSepolia.s.sol`. A local rehearsal supplies no
+public-chain deployment evidence. Owner approval, public readback and a verified signing-key fingerprint
+remain separate requirements. Record the status of the testnet job, fork and mutation tests, relayer image
+build and attestation, and CodeQL separately. Track release qualification in the
+[operator runbook](../operators/release-candidate-qualification.md).

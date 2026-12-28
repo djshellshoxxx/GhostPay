@@ -153,4 +153,14 @@ node "$ROOT/scripts/testnet/make-manifest.mjs" "${manifest_args[@]}"
 ROUTER="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).router)' "$ROOT/deployments/$chain_id.json")"
 RELAYER="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).sweepRelayer)' "$ROOT/deployments/$chain_id.json")"
 (cd "$CONTRACTS" && ROUTER="$ROUTER" SWEEP_RELAYER="$RELAYER" forge script script/SmokeSepolia.s.sol --rpc-url "$RPC_URL")
-echo "DEPLOYED $network ($chain_id). Next: scripts/testnet/verify-sources.sh $network; sign deployments/$chain_id.json offline, then explicitly copy the signed file to apps/web/deployments/$chain_id.json, validate with pinned release keys, and review the PR."
+echo "DEPLOYED $network ($chain_id). Verify sources with scripts/testnet/verify-sources.sh $network and independently check unsigned deployments/$chain_id.json."
+# Use the actual on-chain readback, including when the configured announcer differs.
+if [[ "$network" == hoodi ]] || ! node -e '
+  const manifest = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  process.exitCode = manifest.announcer?.toLowerCase() === process.argv[2].toLowerCase() ? 0 : 1;
+' "$ROOT/deployments/$chain_id.json" "$CANONICAL_ANNOUNCER"; then
+  echo "Keep this manifest unsigned and outside the web app. The helper requires a client-enabled testnet and the canonical announcer."
+else
+  echo "After independent review, follow the offline signing procedure in docs/DEPLOYMENT_MANIFEST.md for an approved, client-enabled testnet only."
+  echo "Stage identical signed copies in deployments/ and apps/web/deployments/ and validate with independently pinned release keys before PR review."
+fi
