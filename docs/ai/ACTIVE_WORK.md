@@ -7967,3 +7967,9 @@ Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb30
 Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
 
 Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
+
+## Session 1 sweep integration (2026-12-28)
+
+Codex Session 1 on `integration/s1-sweep-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3` including #1190 `a6276a5fb252657114f8e883d93246d5aaa07080`. Local integration only.
+Scope covers #1235 `74ba00de5551a217df5b69935d0406d9d9d4fb04` in `apps/web/src/lib/{sweep,sweepAttemptStore,txGuard}.ts`, `packages/tx-review/src/review.ts`, `packages/ux-vault/src/reconciliation-portable.ts` and their tests. Include compatible #1229 `2535907a3e0f855fb59cfba0eb69fc4042de960c` scan, receiving and indexer tests in `apps/web/src/lib`, `apps/web/src/test/{mockChain,mockRpc}.ts` and additive claims here.
+Acceptance requires both original sweep store suites together on one commit, retaining submitted status, derived hash history, unresolved lock recovery, conflict and limit refusal, and resolved-lock removal. Check missing and rejected chain IDs before scan publication, run focused offline synthetic tests, typecheck and lint the combined work, and preserve donor refs and all claims. No release, deployment, real RPC or wallet.
