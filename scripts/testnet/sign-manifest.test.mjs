@@ -157,3 +157,25 @@ test('refuses unsafe files and leaves the original unsigned copy intact', { skip
   writeFileSync(key, ' '.repeat(300) + hex(secp256k1.utils.randomSecretKey()));
   assertRefused(second.file, ['--key-file', key], /too large/);
 });
+
+test('rejects ambiguous JSON before producing a digest or signing', (t) => {
+  const { file, unsigned } = fixture(t);
+  for (const text of [
+    unsigned.replace('{', '{"feeBps":500,'),
+    unsigned.replace('"deployTx":{', '"deployTx":{"router":"0x00",'),
+    unsigned.replace('{', '{"\\u0066eeBps":25,'),
+  ]) {
+    writeFileSync(file, text);
+    assertRefused(file, ['--digest'], /ambiguous|invalid JSON/);
+    assertRefused(file, [], /ambiguous|invalid JSON/, hex(secp256k1.utils.randomSecretKey()));
+  }
+});
+
+test('a competing signer cannot overwrite a pending output or the unsigned input', (t) => {
+  const { file, dir } = fixture(t);
+  const pending = join(dir, '.84532.json.signing');
+  writeFileSync(pending, 'reserved by another signing process');
+  assertRefused(file, [], /signing output|already in progress/, hex(secp256k1.utils.randomSecretKey()));
+  assert.equal(readFileSync(pending, 'utf8'), 'reserved by another signing process');
+  assert.deepEqual(readdirSync(dir).sort(), ['.84532.json.signing', '84532.json']);
+});

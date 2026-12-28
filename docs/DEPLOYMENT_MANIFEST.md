@@ -63,7 +63,7 @@ Before enabling payment on a chain, using the user's RPC (ideally two independen
 ### 3.3 Detached signature over the manifest
 
 - The web release key signs the exact 32-byte `manifestDigest(validatedManifest)` output: `keccak256(utf8(STRUCTURED_MANIFEST_SIGNING_DOMAIN + canonicalManifestJson(manifest)))`. The exact exported domain is `GhostPay/structured-deployment-manifest/v1\n` with one U+000A newline byte. `canonicalManifestJson` still sorts object keys, uses compact JSON, and omits `signature`. The signature is 64-byte compact low-s secp256k1 `r || s` encoded as `0x` + 128 hex digits.
-- `verifyTextManifestSignature` remains an explicitly named legacy raw-text API for compatibility tests and downstream callers. Production web, relayer, and ops monitor paths do not accept that format; existing manifests signed with it must be re-signed using `manifestDigest` before deployment. There is no maintained signer command yet; an offline signing recipe follows below. Do not dual-accept formats.
+- `verifyTextManifestSignature` remains an explicitly named legacy raw-text API for compatibility tests and downstream callers. Production web, relayer, and ops monitor paths do not accept that format; existing manifests signed with it must be re-signed using `manifestDigest` before deployment. Use the [offline testnet helper](#offline-testnet-signing) for the structured format only.
 - The verifying public key is obtained **out of band** (published fingerprint, signed tag) and compiled into the bundle, so a host cannot substitute both manifest and key.
 - No key is currently configured. Builds with no manifest remain valid, but any deployment JSON requires a configured public key and valid signature.
 
@@ -84,7 +84,8 @@ Step by step in the [deployment runbook](operators/deployment-runbook.md). Summa
 2. Read back `FEE_RECIPIENT`, `FEE_BPS`, `ANNOUNCER` and the runtime code hash (`cast codehash`) from the chain; verify sources on the explorer.
 3. `scripts/testnet/make-manifest.mjs` writes the unsigned `deployments/<chainId>.json`. Review every address, amount, deployment transaction and runtime hash against independent evidence.
 4. Use the [offline signing procedure](#offline-testnet-signing) on a private copy of the reviewed manifest. Keep the approved public key pinned separately. The legacy `manifestSigningBytes` scheme produces a different signature.
-5. Validate with `GHOSTPAY_RELEASE_PUBKEYS=<compressed-hex-key> npm run validate:deployments -w @ghostpay/web`. Review the signed copies, the build inputs and the signer identity with someone other than the deployer.
+5. After independent verification, explicitly stage the same signed file in both `deployments/<chainId>.json` and `apps/web/deployments/<chainId>.json`. Check that both files exist, are nonempty and match byte for byte. An empty web deployment directory passes validation without testing a manifest.
+6. Run `GHOSTPAY_RELEASE_PUBKEYS=<compressed-hex-key> npm run validate:deployments -w @ghostpay/web` with the independently approved key. Configure the same comma-separated public-key allowlist for the relayer and ops monitor. Vite build and postbuild repeat validation. Review both copies, the build inputs and the signer identity with someone other than the deployer.
 
 ### Offline testnet signing
 
@@ -105,6 +106,8 @@ node scripts/testnet/sign-manifest.mjs /private/review/84532.json \
 ```
 
 Where the operator has approved local file signing, supply only `--key-file /private/keys/release.hex` on a POSIX system. The file must contain a 32-byte hexadecimal key with owner-only access (mode 0600). The helper also accepts a single key through `GHOSTPAY_MANIFEST_SIGNING_KEY` from an isolated process. Prefer an external signer. Keep secrets out of command arguments, history, repositories, logs and connected build machines. Clear that environment variable before using another mode. Published test keys are refused.
+
+A file named `.<chainId>.json.signing` in the working directory blocks another signer using this tool. If a previous process was interrupted, preserve the pending file and the unsigned original for review. Avoid any other concurrent edits. After an interrupted command or a lost receipt, verify the current file against the approved public key before deciding whether any further action is needed.
 
 The helper verifies the exact output using the application's structured verifier before replacing the working copy. It prints the digest and compressed public key. Verify that key against the approved out-of-band fingerprint before transferring the signed manifest. Only the reviewed signed file belongs in both deployment directories. A valid signature alone cannot establish chain state or authorize release.
 

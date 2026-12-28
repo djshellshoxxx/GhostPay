@@ -9,14 +9,14 @@
 //   node scripts/testnet/sign-manifest.mjs <chainId>.json        (key in GHOSTPAY_MANIFEST_SIGNING_KEY)
 // The signing key is never taken from argv and never printed. Exit codes: 0 ok, 1 refused.
 import {
-  closeSync, constants, fstatSync, openSync, readSync, renameSync, unlinkSync, writeFileSync,
+  closeSync, constants, fstatSync, fsyncSync, openSync, readSync, renameSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { canonicalAnnouncer, findChain, loadDeployment, manifestDigest, MAX_MANIFEST_BYTES, verifyObjectManifestSignature } from '@ghostpay/chain-adapters';
+import { parseStrictJson } from '../release/verify-release-core.mjs';
 import { PUBLIC_TEST_RELEASE_KEYS } from '../../apps/web/scripts/validate-deployments.mjs';
 
 const USAGE = 'usage: sign-manifest.mjs <chainId>.json [--digest | --key-file <path> | --signature <0x..> --public-key <hex>]';
@@ -52,7 +52,7 @@ function readText(path, secret = false) {
     }
     if (size > limit) refuse(what + ' too large');
     if (size !== stat.size) refuse(what + ' changed during read');
-    return buf.toString('utf8', 0, size);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf.subarray(0, size));
   } catch (e) {
     if (e instanceof Refusal) throw e;
     return refuse('cannot read the ' + what);
@@ -62,14 +62,22 @@ function readText(path, secret = false) {
   }
 }
 
-// Publish only a complete verified file. A short write must leave the unsigned copy intact.
+// A single exclusive staging file serializes cooperating signers until the atomic rename.
+// Never clear another signer's staging file or assume that it is stale.
 function publish(path, raw, output) {
-  const tmp = join(dirname(path), '.sign-manifest-' + randomUUID());
-  const fd = openSync(tmp, 'wx', 0o600);
+  const tmp = join(dirname(path), '.' + basename(path) + '.signing');
+  let fd;
+  try {
+    fd = openSync(tmp, 'wx', 0o600);
+  } catch (e) {
+    if (e?.code === 'EEXIST') refuse('signing output already exists. Review the pending file before retrying');
+    throw e;
+  }
   let committed = false;
   try {
     try {
-      writeFileSync(fd, output, { flush: true });
+      writeFileSync(fd, output);
+      fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
@@ -134,6 +142,12 @@ function main(argv, env) {
   const chain = findChain(chainId);
   if (!chain?.enabled || !chain.testnet) refuse('expected an enabled testnet chain');
   const raw = readText(path);
+  let wire;
+  try {
+    wire = parseStrictJson(raw, { maxBytes: MAX_MANIFEST_BYTES });
+  } catch {
+    refuse('ambiguous or invalid JSON in the manifest');
+  }
   const manifest = loadDeployment(raw, chainId);
   if (manifest.signature !== undefined) refuse('the manifest is already signed; remove its "signature" field to sign it again');
   const announcer = canonicalAnnouncer(chainId);
@@ -156,13 +170,18 @@ function main(argv, env) {
   const { publicKey, signature } = signed;
   if (PUBLIC_TEST_RELEASE_KEYS.includes(publicKey)) refuse('this is a published test key: anyone can sign with it');
 
-  const output = `${JSON.stringify({ ...JSON.parse(raw), signature }, null, 2)}\n`;
+  const output = `${JSON.stringify({ ...wire, signature }, null, 2)}\n`;
   // The same load and verify calls as apps/web/src/lib/manifest.ts, on the exact text about to be written.
   if (verifyObjectManifestSignature(loadDeployment(output, chainId), [publicKey]).status !== 'valid') {
     refuse('the signature does not verify for this manifest and public key (it must be low-s, over the digest itself, with no message prefix)');
   }
   publish(path, raw, output);
-  console.log(`signed ${name[0]}\nmanifestDigest: ${digest}\nrelease public key (compressed): ${publicKey}`);
+  // A broken output pipe cannot turn a completed replacement into a failed signing attempt.
+  const receipt = `signed ${name[0]}\nmanifestDigest: ${digest}\nrelease public key (compressed): ${publicKey}\n`;
+  try {
+    if (writeSync(1, receipt) === receipt.length) return;
+  } catch { /* report the committed outcome below */ }
+  console.error('sign-manifest: signed successfully, receipt unavailable. Verify the file with the approved public key');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
