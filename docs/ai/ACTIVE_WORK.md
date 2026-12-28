@@ -8151,3 +8151,9 @@ Acceptance requires guidance that applies when creating or opening a bundle, exp
 Codex C on `local/precise-seller-1227` from #1205 `be995564c72b116e32d02b7fb6bf085f6d1374d2` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and its guidance assertions in `apps/web/src/components/PortableSeller.test.tsx`.
 
 Acceptance requires all six control names to match each catalog. Explain that labels can differ by language. For each network, uncheck Resume from checkpoint if shown, set Start block to 0 and rescan. Retain the save-first, separate import and wallet guidance, existing IN-3 gates and current key-loading behavior.
+
+## Session 1 independent library integration (2026-12-28)
+
+Codex S1 library worker, GP-1228-S1 [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153416063), branch `integration/s1-independent-libs-1228` from `786abb5b09b852602689716c9e63eefec9314ef6`. Own only this additive entry and the reviewed TypeScript delta to `4ec3e7a0a52b621ecea47882c82e940ad56a5a85` in `packages/{payment-uri,qr-exchange,relayer-guard,scan-source,sdk,selective-disclosure,ux-fees}/` and `packages/invoice-schema/src/hardening-20261227.test.ts`.
+
+Acceptance requires preserving #1238, #1239 and #1241 tests and fixes (`2121250ce`, `2b266be14`, `6746263f3`), the QR package parts of `7f6069803` and `6ccb07b6b`, and the indexer refusal from `2a4881e2a`. Verify reviewed blobs and focused integration gaps on offline Node 22.24.0 with one worker. Leave the original donors, held work, other packages, UI, versions and qualification untouched.
