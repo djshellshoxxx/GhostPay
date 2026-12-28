@@ -1,15 +1,15 @@
 {
-  "capture": "2026-12-28T12:00:46+00:00",
-  "generated": "2026-12-28T12:02:21+00:00",
+  "capture": "2026-12-28T12:22:14+00:00",
+  "generated": "2026-12-28T12:23:31+00:00",
   "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
   "main": "21fbcb8a3569a985feb45717317bf6e62dafb739",
   "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
-  "core": "47b403379a5c927d03a9289ccfba5674034bd28e",
-  "coreTree": "aa15f5816096c82c319c884e24574ca1f74377fd",
+  "core": "bd453a805021747fa913ef4baa325692dea91091",
+  "coreTree": "6aa93dc3538f97d043a75007e2657dbafcca61e8",
   "originalOpen": 155,
   "originalDraft": 64,
   "originalBranches": 1358,
-  "currentOpen": 160,
+  "currentOpen": 161,
   "currentDraft": 64,
   "currentBranches": 1366,
   "branchHeadsOutsideMain": 774,
@@ -20,7 +20,7 @@
     ],
     "automation/ghostpay-work-claims": [
       "a371763682755f96c05572a3ed2d90acdf4f60df",
-      "5b86bb715fedc6a8acd6684d3a49dd60b6633ed0"
+      "5271a3592bd588f27e33539050a61d3498348105"
     ],
     "chore/session-context-efficiency": [
       "336b16731e5b8db73be59b98991519dbf5eef05f",
@@ -69,8 +69,8 @@
     "fix/supporting-ux-a11y-mobile-1228": "85dab0269b60da0a55dea6b89782f1a32d4e9d59",
     "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
     "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
-    "integration/session1-core-1228": "47b403379a5c927d03a9289ccfba5674034bd28e",
-    "ledger/session1-20261228": "0cd3757cc72f3c256c7a5471ec289accc5dc9acd",
+    "integration/session1-core-1228": "bd453a805021747fa913ef4baa325692dea91091",
+    "ledger/session1-20261228": "aabc62162659c9bbaebb0f7bf8a682ffe8b80daa",
     "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d"
   },
   "candidatesByExactAncestry": {
@@ -89,6 +89,7 @@
       1196
     ],
     "core": [
+      1252,
       1251,
       1248,
       1246,

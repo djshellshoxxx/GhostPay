@@ -172,3 +172,7 @@
 {"pr":1248,"head":"3ad8b278bee148736040ebae386e4ac2523457d2","base":"main","branch":"docs/sync-developer-security-index-1228","updated":"2026-12-28T10:57:07Z","source":"GitHub PR","fetched":"2026-12-28T10:55:51Z"}
 {"pr":1249,"head":"28549b9bb068b14c2445214bc86618814598d79c","base":"main","branch":"chore/agent-long-term-context-stack","updated":"2026-12-28T11:05:14Z","source":"GitHub PR","fetched":"2026-12-28T11:02:20Z"}
 {"pr":1251,"head":"85dab0269b60da0a55dea6b89782f1a32d4e9d59","base":"main","branch":"fix/supporting-ux-a11y-mobile-1228","updated":"2026-12-28T11:04:06Z","source":"GitHub PR","fetched":"2026-12-28T11:04:27Z"}
+{"pr":1252,"head":"e54d2be8cd470405522492975ccbe61a55290d43","branch":"integration/session1-core-1228","source":"branch fetch","fetched":"2026-12-28T11:31:27Z"}
+{"pr":1252,"head":"efc13ba4f9547783d80949ce9c87c65ae51aeb10","branch":"integration/session1-core-1228","source":"branch fetch","fetched":"2026-12-28T11:44:47Z"}
+{"pr":1252,"head":"47b403379a5c927d03a9289ccfba5674034bd28e","branch":"integration/session1-core-1228","source":"branch fetch","fetched":"2026-12-28T12:00:45Z"}
+{"pr":1252,"head":"bd453a805021747fa913ef4baa325692dea91091","base":"main","branch":"integration/session1-core-1228","updated":"2026-12-28T12:21:23Z","source":"GitHub PR","fetched":"2026-12-28T12:22:13Z"}
