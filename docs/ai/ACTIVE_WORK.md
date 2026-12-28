@@ -202,6 +202,11 @@ Acceptance: the new test fails on the old code; the output directory itself stay
 Worker: Antigravity. Branch `fix/antigravity-poc-static-server-traversal`. Base: `origin/main` `35071c230`. Donor: conflicting PR #935 (`226`/SonarCloud S2083 & S6549).
 Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this claim.
 Acceptance: `node --test docs/audits/poc/static-server.test.mjs` fails on unfixed `origin/main` (escaping symlinks return 200, malformed URLs/percent-encoding/fs errors crash) and passes 10/10 after fix; zero new deps; zero overlap with open PRs.
+## Light-indexer GC regression test: yield after gc() for FinalizationRegistry callbacks (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-light-indexer-gc-flake`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/light-indexer/src/hardening.regressions.test.ts`, this claim.
+Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration loop so V8 `FinalizationRegistry` callbacks execute deterministically under coverage instrumentation, while keeping `longLivedStop` live and keeping `expect(collected).toBeGreaterThanOrEqual(190)` unchanged. Zero production code changes, zero overlap with open PRs.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
