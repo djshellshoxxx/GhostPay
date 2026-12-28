@@ -62,7 +62,7 @@ it.each([PRIVACY_MODE_KEY, null])('keeps mounted consumers masked after storage 
 
 it('starts a fresh visit Off when absent and On when saved', () => {
   localStorage.setItem(PRIVACY_MODE_KEY, '1');
-  const previous = renderHook(usePrivacyModePreference);
+  const previous = renderHook(usePrivacyModePreference, { reactStrictMode: true });
   localStorage.clear();
   notifyStorage(null);
   expect(previous.result.current).toBe(true);
