@@ -18,6 +18,11 @@ Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-revie
 ## Batch 10 link containment and empty ZIP writer fix (2026-12-27)
 
 Worker: W2 (`GP-1227-AG-LINKS-ZIP`). Branch: `fix/batch10-links-and-zip-1227`. Base: `origin/integration/antigravity-batch-10-20261226` (`0a7afa8bf067cb3ee59c9bb3082723f8352e51eb`). Owned paths: `docs/tools/check-links.mjs`, `scripts/tests/check-links.test.mjs`, `tools/portable-hosting-kit/src/core/zip-writer.mjs`, `tools/portable-hosting-kit/test/core/zip.test.mjs`, and this entry. Acceptance: `check-links.mjs` resolves `ROOT_REAL` once, checks `selectFiles` against `ROOT_REAL + sep`, rejects outgoing targets containing NUL bytes, escaping `ROOT_REAL` (relative or root-relative), or resolving through symlinks outside `ROOT_REAL` (with regression tests); `createZip([], opts)` throws `KitError` (`E_ARCHIVE`, `archive: cannot create an empty archive`) for both `store` and `deflate` (with regression test); full `portable-hosting-kit` Node tests, repo-wide `check-links.mjs` baseline comparison, secret scan, and `git diff --check` pass.
+## QR PNG frame bounds, scanline cap, and IDAT contiguity (2026-12-27, GP-1227-AG-QR-PNG)
+
+Worker: W11 (`fix/batch10-qr-pngframe-bounds-1227`). Base: `origin/integration/antigravity-batch-10-20261226` (`0a7afa8bf067cb3ee59c9bb3082723f8352e51eb`).
+Owned paths: `packages/qr-exchange/src/pngFrame.ts`, `packages/qr-exchange/src/pngFrame.test.ts`, this claim.
+Acceptance: (1) reject non-integer, `<= 0`, and `> 65_536` values for `width`, `height`, `outWidth`, and `outHeight`; (2) cap `height * (stride + 1)` at 64 MiB (`64 * 1024 * 1024`) before opening `DecompressionStream`; (3) reject non-contiguous `IDAT` chunks via `sawIdat`/`idatEnded`; (4) regression tests in `pngFrame.test.ts`; verified locally on Node 22 (`node --experimental-strip-types`) plus `scripts/scan-secrets.sh` and `git diff --check`; Vitest/`tsc`/ESLint run on hosted CI (`node_modules` unavailable locally).
 
 ## Consolidation Batch 10 (2026-12-26, stacked on Batch 9 / #1188)
 
