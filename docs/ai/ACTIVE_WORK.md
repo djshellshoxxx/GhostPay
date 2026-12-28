@@ -7701,6 +7701,10 @@ Own `apps/web/src/lib/attemptStatus{,.test}.ts`, the consumed-nonce mock in
 `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts` and this entry. Require a live chain match
 before querying the account nonce when the original transaction is missing.
 
+### Session 2 · active journal readback · 2026-12-28
+
+On #1195 `fix/payment-interruption-proof-1227` at `bbea181f5dcc471e7663ff3c4e55839e74ef3a2b`, the [Session 2 coordinator](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147930447) owns only the read-only diagnostic in `apps/web/src/lib/duplicateAttemptJournal.ts` on `session2/mirror` and this entry. The journal worker retains `WalletAttempts.tsx` and `WalletAttempts.dismissed.test.tsx` in `session2/payment`. On resume, detect snapshot evidence missing from the active mirror even when a transaction hash arrived without a change in record count. Preserve privacy, reject conflicts and avoid a write from diagnostics.
+
 ## Session 2 · dismissed payment visibility on tab resume · 2026-12-28
 
 Session 2 journal worker on `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `fcfaacc7e6be297f0410b6b3f47a8e62a859e59a`.
@@ -7709,6 +7713,15 @@ Own `apps/web/src/components/WalletAttempts.tsx` (backup visibility and empty st
 `apps/web/src/lib/duplicateAttemptJournal.ts` (optional owner presence in read-only diagnostics) and this entry.
 Pay must detect dismissed-only restores from another tab on focus or pageshow, disregard outdated reads, and report an empty wallet only after a complete owner-scoped check.
 Preserve the unscoped diagnostics and independent #1194 and #1205 changes. No new storage keys, wallet or RPC requests.
+
+### Session 2 · recover active attempts on tab resume · 2026-12-28
+
+Session 2 journal worker on `session2/payment` for #1195 `fix/payment-interruption-proof-1227`, base `d9955b67860085f96ae835eebf1c3e26c5a21767`.
+[GP-1228-S2-GUARDS follow-up](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147852384), claim `aa329696`.
+Own `apps/web/src/components/WalletAttempts.tsx` (resuming backup visibility and account history),
+`apps/web/src/components/WalletAttempts.dismissed.test.tsx` and this entry.
+Recover committed active attempts when another tab loses its mirror. Keep dismissed guards hidden on resume,
+diagnostics read-only and status rows restricted to the connected owner. No automatic wallet or RPC requests.
 
 ## 2026-12-20 • C07 durable attempts and wallet evidence
 

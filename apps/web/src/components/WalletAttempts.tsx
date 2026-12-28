@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
 import {
   clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts,
-  subscribeAttempts, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
+  subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
 } from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
@@ -278,37 +278,50 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false, 
   useLayoutEffect(() => { setRecovered(undefined); setWallets(undefined); setError(undefined); }, [supplied]);
   useEffect(() => {
     let revision = 0;
-    const refresh = (changed: boolean): void => {
+    const refresh = (source: 'mount' | 'journal' | 'resume'): void => {
       const current = ++revision;
       setEmptyWalletGeneration(undefined);
       try {
         const active = readAttempts();
         setHasEntries(active.length > 0);
-        if (changed) setJournalError(undefined);
-        // The mirror omits dismissed guards. Probe only when Pay would otherwise hide
-        // wallet recovery or claim the connected wallet has no recorded attempts.
+        if (source === 'journal') setJournalError(undefined);
+        // Even a visible attempt may have gained a hash in another tab. Otherwise only
+        // probe when dismissed guards might change the recovery controls or empty state.
         const visible = wallet === undefined ? active.length > 0 :
           active.some((a) => a.account === wallet.account.toLowerCase() && a.chainId === wallet.chainId);
-        if (allowBackup && !visible) {
+        if (allowBackup && (source === 'resume' || !visible)) {
           // Keep an existing recovery connection available while rechecking. Never reuse a negative result.
-          void diagnoseAttemptJournal(wallet).then((copies) => {
+          void diagnoseAttemptJournal(wallet).then(async (copies) => {
             if (current !== revision) return;
+            if (source === 'resume' && copies.complete && copies.activeMirrorBehind === true) {
+              // Another tab committed active evidence but failed to update the mirror. Reconcile under
+              // the journal lock without the mount migration that reopens dismissed payments.
+              await withAttemptJournal(() => {
+                if (current !== revision) throw new Error('Wallet history check superseded');
+              });
+              // The mirror write notifies this view and the connected owner's rows.
+              if (current !== revision) return;
+            }
             setHasDismissed(copies.complete && (copies.dismissedPayments ?? 0) > 0);
             if (copies.complete && copies.ownerHasAttempts === false) setEmptyWalletGeneration(owner.generation);
-          }).catch(() => { if (current === revision) setHasDismissed(false); });
+          }).catch((e: unknown) => {
+            if (current !== revision) return;
+            setHasDismissed(false);
+            setJournalError(captureUserMessage(e));
+          });
         } else setHasDismissed(false);
       } catch (e) { setHasEntries(true); setHasDismissed(false); setJournalError(captureUserMessage(e)); }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
-    const unsubscribe = subscribeAttempts(() => { refresh(true); });
-    // A guard-only restore in another tab does not change localStorage or emit a storage event.
-    const resume = (): void => { refresh(false); };
+    const unsubscribe = subscribeAttempts(() => { refresh('journal'); });
+    // IndexedDB commits alone do not emit a cross-tab storage event.
+    const resume = (): void => { refresh('resume'); };
     if (allowBackup) {
       window.addEventListener('focus', resume);
       window.addEventListener('pageshow', resume);
     }
-    resume();
+    refresh('mount');
     return () => {
       revision++;
       unsubscribe();

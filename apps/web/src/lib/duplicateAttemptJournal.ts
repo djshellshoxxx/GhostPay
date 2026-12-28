@@ -979,6 +979,8 @@ export interface AttemptJournalDiagnostic {
   readonly ownerHasAttempts?: boolean;
   /** An active payment was present in the complete union. Dismissed payments do not count. */
   readonly activePayment?: true;
+  /** A complete snapshot adds active evidence to the mirror, including a late hash for an existing row. */
+  readonly activeMirrorBehind?: true;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
 }
@@ -1014,6 +1016,7 @@ export async function diagnoseAttemptJournal(
   const chainId = owner?.chainId;
   let ownerHasAttempts: boolean | undefined;
   let activePayment = false;
+  let activeMirrorBehind = false;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
@@ -1038,7 +1041,11 @@ export async function diagnoseAttemptJournal(
   let complete = !dismissedInvalid && copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
     try {
-      const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
+      const local = mirror.records ?? [];
+      const combined = mergeRecords(local, snapshot.records ?? []);
+      // Compare the merged evidence, so a different record order alone never requests a repair.
+      activeMirrorBehind = JSON.stringify(combined) !== JSON.stringify(local);
+      const stored = mergeRecords(combined, legacy.records ?? []);
       const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
       const finalUnion = mergeRecords(stored, partition.retained);
       const evidence = mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
@@ -1058,6 +1065,7 @@ export async function diagnoseAttemptJournal(
   }
   return {
     ...(complete && ownerHasAttempts !== undefined ? { ownerHasAttempts } : {}),
+    ...(complete && activeMirrorBehind ? { activeMirrorBehind: true } : {}),
     mirror: mirror.status,
     ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
