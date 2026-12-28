@@ -1,6 +1,6 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
 import { isValidV3OnionHost } from '@ghostpay/net-transport/browser';
-import { validateSettingsDelayRange } from '@ghostpay/qr-exchange';
+import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS, validateSettingsDelayRange } from '@ghostpay/qr-exchange';
 import { UserFacingError } from './errors';
 
 export const INVOICE_LINK_CLIPBOARD_DELAYS_SEC = [30, 60] as const;
@@ -279,7 +279,7 @@ export function sanitizeSettings(raw: unknown, opts?: OnionUrlValidationOptions)
   const t = o['theme'];
   const theme = t === 'light' || t === 'dark' || t === 'system' ? t : DEFAULT_SETTINGS.theme;
   const pins = Array.isArray(o['pinnedSigners'])
-    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, 50)
+    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, MAX_DEVICE_SETTINGS_PINNED_SIGNERS)
     : [];
   return {
     rpcUrls,
@@ -335,7 +335,8 @@ export function mergeSettings(current: Settings, next: Settings): Settings {
 /** Saves only validated non-secret preferences. Returns false when storage is unavailable. */
 export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | undefined = safeLocalStorage()): boolean {
   try {
-    if (storage === undefined) return false;
+    // Read old snapshots defensively, but never report a truncated signer list as a successful save.
+    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return false;
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
     const clean = sanitizeSettings(s);

@@ -176,6 +176,12 @@ Deliberately untouched to avoid overlap with open PRs `#1161`, `#1163`, `#1171`,
 Acceptance: `node scripts/agent/nav-index.mjs --check`, `node --test scripts/agent/*.test.mjs`, `node scripts/release/verify-core-privacy-retention.mjs`, `bash scripts/scan-secrets.sh`, relative markdown link validation, and reproducible before/after discovery proxy measurements on payment, recovery, and UI/RPC check-selection tasks.
 Session 4 repair (2026-12-28): switched generated/documented workspace Vitest/Playwright commands from `npx --prefix` to `npm exec -w <ws> --`, removed silent `--max-count=30` on `--claims`, enabled `--hidden` (excluding `.git/**`) on `--all`, added pure-Node fallback when `rg` is absent on `PATH`, and added regression tests for both engines.
 Session 4 follow-up (2026-12-28, S1 handoff `#380` comment `8148140653`, base `5b8a2a78`): route Playwright browser specs (`apps/web/e2e/*.spec.*`, devnet/pages-devnet runners, `apps/web/e2e/recovery-matrix/*.matrix.*`) to Playwright commands instead of Vitest in `scripts/agent/nav-index.mjs` + regression tests in `scripts/agent/nav-index.test.mjs`, keeping unit tests on Vitest and leaving `docs/ai/NAV_INDEX.json` regeneration to Session 1 on the combined tree.
+## 2026-12-27 · Codex C · Settings trust and disclosure
+
+- Branch `fix/settings-pin-limit-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Target main. See #1192 at `c3ca07b14` for the two reports.
+- Own the pin validation/count and scan window display in `apps/web/src/views/Settings.tsx`, disclosure in `views/Scan.tsx`, the matching `lib/{settings,scanPrivacy,privacyDowngrade}.ts` code and focused tests under `apps/web/src`, and the localized pin error under `apps/web/locales` and its `apps/web/src/i18n/securityKeys.ts` classification. Leave RPC routing, Tor selection (#1184/#1188), and scan lifecycle (#1168) to their owners.
+- Follow-up on the same paths and scan disclosure locale keys. With fixed windows off, distinguish indexer padding from exact secondary RPC ranges and verify both requests using the local test doubles.
+- Reject excess distinct signer keys before any save, preserve trusted keys across reload, and match displayed windows and downgrade prompts to actual chain limits. Verify with synthetic browser fixtures and focused regressions.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 

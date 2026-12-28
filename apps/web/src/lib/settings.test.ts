@@ -95,6 +95,12 @@ describe('persistence', () => {
     expect(loadSettings({ getItem: () => null })).toEqual(DEFAULT_SETTINGS);
     expect(saveSettings(s, { setItem: () => { throw new Error('full'); } })).toBe(false);
   });
+  it('refuses to persist a signer list that would be truncated on reload', () => {
+    const pinnedSigners = Array.from({ length: 51 }, (_, i) => `02${i.toString(16).padStart(64, '0')}`);
+    const store = new Map([[SETTINGS_KEY, 'previous']]);
+    expect(saveSettings({ ...DEFAULT_SETTINGS, pinnedSigners }, { setItem: (key, value) => { store.set(key, value); } })).toBe(false);
+    expect(store.get(SETTINGS_KEY)).toBe('previous');
+  });
   it('never stores key material fields', () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['autoClearFragment', 'delayMaxSec', 'delayMinSec', 'invoiceLinkClipboardDelaySec', 'lockTimeoutMin', 'pinnedSigners', 'relayerUrl', 'rpcUrls', 'rpcUrlsSecondary', 'theme']);
     const store = new Map<string, string>();

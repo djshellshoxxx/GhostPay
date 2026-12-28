@@ -587,7 +587,7 @@ export function Scan(): ReactNode {
           if (privateMode) setPrivateStatus('failed');
           return;
         }
-        // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
+        // The second RPC uses the fixed scan windows when enabled, and gets exact ranges when they are off.
         const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
         // A stopped scan can still export its matches. Reuse only its verified client.
@@ -953,7 +953,10 @@ export function Scan(): ReactNode {
       <details className="panel">
         <summary>{t('scan.disclosure.summary')}</summary>
         <ul>
-          {describeScanDisclosureMessages(scanPrivacy, { hasSecondary: (app.settings.rpcUrlsSecondary[String(chainId)] ?? '') !== '' }).map((row) => (
+          {describeScanDisclosureMessages(scanPrivacy, {
+            chains: configuredChain === undefined ? services.chains : [configuredChain],
+            hasSecondary: (app.settings.rpcUrlsSecondary[String(chainId)] ?? '') !== '',
+          }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {scanLanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}
