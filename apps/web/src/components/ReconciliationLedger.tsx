@@ -27,7 +27,7 @@ import {
 import { getSessionPublic, subscribeSession } from '../lib/session';
 import { subscribeAppLock } from '../lib/appLock';
 import type { ScanMatch } from '../lib/scanClient';
-import { formatUnits } from '../lib/format';
+import { formatIsoMillis, formatUnits } from '../lib/format';
 import { UserFacingError, userMessage } from '../lib/errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
@@ -70,6 +70,7 @@ function ProposalView(props: {
   readonly busy: boolean;
   readonly onConfirm: (invoiceDigest: string) => void;
   readonly onAcceptLate?: ((invoiceDigest: string) => void) | undefined;
+  readonly lateDecisionOffered?: boolean | undefined;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const proposal = props.proposal;
@@ -81,10 +82,12 @@ function ProposalView(props: {
       <Notice kind="warn" title={t('ledger.late.verified')}>
         <p>{t('ledger.ambiguity.late')} <Mono>{invoice.invoiceDigest}</Mono></p>
         <p>{t('ledger.late.decision')}</p>
-        {props.onAcceptLate === undefined
-          ? <p>{t('ledger.late.rescan')}</p>
-          : <button type="button" className="btn" disabled={props.busy}
-              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>}
+        {props.onAcceptLate !== undefined
+          ? <button type="button" className="btn" disabled={props.busy}
+              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>
+          : props.lateDecisionOffered
+            ? null
+            : <p>{t('ledger.late.rescan')}</p>}
       </Notice>
     );
   }
@@ -255,6 +258,25 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     }
     return out;
   }, [props.matches, props.scanMatchesCurrentScope, props.sellerKeyId, props.chainId]);
+  const freshLateRecordIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (
+      !props.scanMatchesCurrentScope ||
+      props.sellerKeyId === undefined ||
+      props.verifyLateEvidence === undefined ||
+      props.freshLateMatches === undefined
+    ) return ids;
+    for (const [match, record] of currentRecords) {
+      if (
+        match.receipt === 'verified' &&
+        match.viaRouter &&
+        match.metadata !== undefined &&
+        match.announcement.transactionHash !== undefined &&
+        props.freshLateMatches.includes(match)
+      ) ids.add(record.id);
+    }
+    return ids;
+  }, [currentRecords, props.scanMatchesCurrentScope, props.sellerKeyId, props.verifyLateEvidence, props.freshLateMatches]);
   const context = useMemo(() => {
     const stored = new Set(records.map((record) => record.id));
     return [...records, ...[...currentRecords.values()].filter((record) => !stored.has(record.id))];
@@ -647,19 +669,20 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                     </p>
                   )}
                   {record.lateAcceptedAt !== undefined && (
-                    <p>{t('ledger.late.decisionHistory', { time: new Date(record.lateAcceptedAt).toISOString() })}</p>
+                    <p>{t('ledger.late.decisionHistory', { time: formatIsoMillis(record.lateAcceptedAt) })}</p>
                   )}
                   <ProposalView
                     proposal={proposalFor(record)}
                     busy={busy || readOnly}
                     onConfirm={(digest) => confirmMatch(record, digest)}
+                    lateDecisionOffered={freshLateRecordIds.has(record.id)}
                   />
                   <p>{t('ledger.ui.transaction')}<Mono>{record.transactionHash}</Mono>
                   </p>
                   <p>{t('ledger.ui.recipient')}<Mono>{record.stealthAddress}</Mono>
                   </p>
                   <p className="hint">{t('ledger.ui.block')}{record.blockNumber}{t('ledger.ui.log')}{record.logIndex}{t('ledger.ui.recorded')}{' '}
-                    {new Date(record.recordedAt).toISOString()}.
+                    {formatIsoMillis(record.recordedAt)}.
                   </p>
                 </li>
               ))}
@@ -1040,7 +1063,7 @@ function InvoiceRegistry(props: {
                 </p>
                 <p className="hint">
                   <bdi dir="ltr">{invoice.expectedNetMinorUnits}</bdi>{t('ledger.ui.baseUnitsOf')}<bdi dir="ltr">{invoice.asset}</bdi>{t('ledger.ui.validUntil')}{' '}
-                  {new Date(invoice.expiresAt * 1000).toISOString()}.{' '}
+                  {formatIsoMillis(invoice.expiresAt * 1000)}.{' '}
                   {states.length === 0 && t(expired ? 'ledger.late.expired' : 'ledger.ui.noLinkedObservation')}
                 </p>
                 {states.map((state) => <p key={state}>{t(state)}</p>)}
@@ -1100,7 +1123,7 @@ function ReceiptArchive(props: {
                 </p>
                 <p className="hint">
                   <bdi dir="ltr">{receipt.amountMinorUnits}</bdi>{t('ledger.ui.baseUnitsOf')}<bdi dir="ltr">{receipt.asset}</bdi>{t('ledger.ui.issued')}{' '}
-                  {new Date(receipt.issuedAt * 1000).toISOString()}{t('ledger.ui.archived')}{new Date(archivedAt).toISOString()}.
+                  {formatIsoMillis(receipt.issuedAt * 1000)}{t('ledger.ui.archived')}{formatIsoMillis(archivedAt)}.
                 </p>
                 <button
                   type="button"
