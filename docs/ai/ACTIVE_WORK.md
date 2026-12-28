@@ -7967,3 +7967,12 @@ Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb30
 Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
 
 Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
+
+## Session 1 sweep recovery and rollback quarantine · 2026-12-28
+
+Codex on `integration/s1-review-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3` owns this additive claim and the following files under `apps/web/src/lib/`.
+
+- #1185 · `sweepJournalSalvage.ts` and new `sweepJournalSalvage.freshTab.test.ts`. Preserve a complete pending sweep lock before a damaged sibling through explicit recovery. A fresh tab must refuse another attempt for that owner. Keep nested values isolated.
+- #1187 · `scanClient.ts` and new `scanClient.quarantine.test.ts`. Quarantine uncertain invoice evidence when chain verification fails during scanning or rollback. Propagate the chain error without committing the page, invalidating history or advancing a checkpoint. Preserve cancellation and historical replay behavior.
+
+Run focused synthetic regressions before and after each repair. Leave the store and existing tests unchanged for the separate #1235 and #1229 integrations. No network, release or workflow changes.
