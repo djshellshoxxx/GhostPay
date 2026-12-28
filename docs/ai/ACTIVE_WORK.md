@@ -6,6 +6,8 @@ Owned under `apps/web/src/` are `lib/payExec.ts` (payment handoff), `views/Pay.t
 
 Acceptance requires a fresh allowance check after the payment disclosure and before journal reservation. Refuse a shortfall or unreviewed increase without handing a payment to the wallet. Refuse a stale account during connection verification. Exercise these boundaries with synthetic providers, retaining the existing approval, permit, native payment and wallet disclosure safeguards.
 
+The [permit handoff extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147332110) covers `lib/wallet.ts` (typed-data signature start), `lib/payExec.ts` (permit preparation) and `lib/payExec.permitJournal.test.ts`. Recheck the invoice journal before requesting a signature. Refuse a duplicate or unreadable journal and release the lock before waiting for the wallet. Leave #1098's token eligibility guard with its existing owner.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
