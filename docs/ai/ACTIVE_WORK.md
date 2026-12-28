@@ -8481,3 +8481,8 @@ Acceptance requires reproducing a missed offline sample, withdrawing unsubmitted
 Fermat, Session 1, on `integration/s1-buyer-guides-1228` from `782bcd27f018d9996ef599a3e00dbab89512083c` in `/tmp/gp/review`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156302853). Own this append, only the address-safety, relayer-guard and tx-review spec and package rows of `docs/INDEX.md` and `packages/relayer-guard/DEVIATIONS.md` from `c09895e9c`, plus `docs/user/set-up-stealth-meta-address.md` and only the ImportedHex comment in `apps/web/src/lib/session.ts` from `95d928bc7`.
 
 Verify local links, actual package use, relayer limits and sole-signer recovery against the buyer source. Preserve #1248, C6 and S-DOCS-ACCURACY rows, troubleshooting guidance and all executable behavior. No runtime, UI, API, test, separate owner, donor or remote changes.
+## GP-1228-S1 · Independent SecretBox integration · 2026-12-28
+
+Ramanujan, Session 1, on `integration/s1-independent-secretbox-1228` from `782bcd27f018d9996ef599a3e00dbab89512083c`, [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156463669). Own this append and only `packages/secret-box/DEVIATIONS.md` and `packages/secret-box/src/{secretBox.ts,cleanup.test.ts,secretBox.test.ts}` in the isolated integration copy.
+
+Acceptance requires the package preimage to match `624c050fb^` and the final package to match `b89c82e1fb0ec56938a48b2d18ffa15a772403b5` byte for byte. Preserve the #1098 traversal and reconciled 89fa82faf cleanup with its existing regression checks. Verify provenance, Node 22 package build, typecheck, lint and scoped evidence. No new implementation, donor merges or held changes.
