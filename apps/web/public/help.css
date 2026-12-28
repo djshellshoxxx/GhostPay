@@ -55,7 +55,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 
 details { margin-block: 1rem; border: 1px solid var(--border); border-radius: 6px; padding: 0 1rem; background: var(--surface); }
 details[open] { padding-block-end: .75rem; }
-summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--text); }
+summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: .5rem; font-weight: 700; color: var(--text); }
+/* display:flex removes the native list-item marker; this border chevron restores the open/closed cue without altering the accessible name. */
+summary::before { content: ''; flex: none; inline-size: .5em; block-size: .5em; margin-inline: .15em .1em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; }
+[dir='rtl'] summary::before { transform: rotate(135deg); }
+details[open] > summary::before { transform: rotate(45deg); }
 summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .technical { font-size: .9rem; line-height: 1.55; color: var(--muted); }
 .technical p, .technical li { margin-block: .4rem; }

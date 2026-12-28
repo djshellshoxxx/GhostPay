@@ -1,3 +1,9 @@
+## Supporting UX, accessibility, keyboard, and mobile fixes (2026-12-28)
+
+Worker: Antigravity Session 4 (`fix/supporting-ux-a11y-mobile-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+Owned paths: `apps/web/public/help.css`, `apps/web/src/components/{WalletAttemptsBackup,Common,QrFrame,StealthExportPayment,StealthExportRecovery,ReconciliationLedger}.tsx`, `apps/web/src/features/registry/RegistryView.tsx`, `apps/web/src/views/Sweep.tsx`, new `apps/web/src/components/supportingA11yMobile.test.tsx`, and this additive claim. Zero `locales/*.json` edits; zero overlap with Batch 7–12 (`#1233`), `#1203`, Session 2, or Session 3.
+Acceptance: restore summary chevrons in `help.css`; wrap `WalletAttemptsBackup` inputs in `Field`; add polite live region to `CopyButton` without hijacking `role="status"`; apply `.check` and modal `role="status"` in `QrFrame`; restore focus and handle `Escape` in `StealthExportPayment`/`StealthExportRecovery` confirmation groups; replace nonexistent `.kv` with `.details`, add `.check`, and wrap wallet buttons in `.actions` in `RegistryView`; add `aria-busy`, live status region, and `.actions` spacing in `Sweep`; wrap legacy plaintext buttons in `.actions` in `ReconciliationLedger`.
+
 ## Require verified inclusion before a checkout reorg test (2026-12-27)
 
 Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
