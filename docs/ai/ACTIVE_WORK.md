@@ -1,3 +1,9 @@
+## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
+
+Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
+Owned paths (tests only, zero production edits): `apps/web/src/views/Pay.revokeReapprove.test.ts`, `apps/web/src/views/Pay.sendExpiryRecovery.test.ts`, `apps/web/src/views/Pay.offline.fuzz.test.tsx`, `apps/web/src/test/system-invariants/attemptStatus.differential.test.ts`, and this additive claim.
+Acceptance: `eth_chainId` mock responses return `'0x14a34'` (chain 84532) instead of throwing `unexpected eth_chainId` or returning malformed `'0x'`, and `attemptStatus.differential.test.ts:214` matches the two `requireLiveChain` `eth_chainId` checks introduced in `#1254` (`attemptStatus.ts:220,222`). Verify `CI / ts-test (web)` passes on GitHub Actions.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
 
