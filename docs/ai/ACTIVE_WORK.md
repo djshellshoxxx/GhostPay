@@ -8598,3 +8598,6 @@ Acceptance requires #842 disclosure before RPC contact, rechecking included swee
 
 ### Session 1 · focus and replay · 2026-12-28
 Session 1 on integration/session1-core-1228 from 99975ac01. Reconcile #1155 and #1207 df02da69c in apps/web/src/styles/app.css, views/Scan.tsx and views/Scan{.c01Race,.privateCheckpoint,.flood.nocov,.i18n,}.test.tsx. Require true readiness after replay, a stable keyboard focus target and no duplicate start while running. Keep all cancellation, storage failure and evidence checks.
+
+### Session 1 · #1244 isolated dependency repair · 2026-12-28
+Session 1 on integration/s1-webdeps-1228 from c76261ff6 owns only apps/web/package.json and the matching package-lock.json entries in this worktree. Compare standalone web development dependency bumps from f90f418c8 without viem, frozen workspace changes or test-runner changes. Require unchanged runtime dependency resolution and web build, typing, lint and relevant behavior checks. No bot branch edits.
