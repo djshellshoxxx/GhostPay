@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:30:35Z",
+  "updated_at": "2026-12-28T10:31:16Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1768,6 +1768,22 @@
         "apps/web/src/lib/useInvoicePreviewRetention.test.tsx"
       ],
       "acceptance": "Verify committed previews are cleared through retention controls.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S3-ONLINE",
+      "coordinator": "Session 3",
+      "worker": "Session 3 session3/runtime-1228",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:31:16Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "session3/runtime-1228",
+      "scope": "Browser connectivity snapshot on startup and tab resume. No payment code.",
+      "paths": [
+        "apps/web/src/lib/browserOnline.ts",
+        "apps/web/src/lib/browserOnline.test.tsx"
+      ],
+      "acceptance": "Render safely on denied onLine access. Recheck on tab return without sending probes.",
       "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
     }
   ],
