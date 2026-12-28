@@ -8957,3 +8957,9 @@ No shared mock changes, no implicit fallback, no pre-consent traffic, no fuzz ca
 ### 2026-12-28 · GP-1228-S1 · fixed Base Sepolia buyer test responders
 
 Session 1 on `integration/session1-core-1228`, base `ad2a38904d91b6aca0821938228cd64d82f37198`. S2 buyer handoff via #380 comments 8154200498 and 8154236306. Own only the fixed-chain responders in `apps/web/src/components/NeedsRpcNotice.test.tsx`, `apps/web/src/views/Pay.i18n.test.tsx`, `apps/web/src/views/Pay.masking.test.tsx` plus this entry. Answer the explicit network read for Base Sepolia. Preserve approval, locale, privacy, provider sequence and wallet call assertions. Verify targeted tests and scoped lint.
+
+## Archive restore test fixture reuse · 2026-12-28
+
+Worker GP-1228-S1 (Session 1, #380 comment 8154199515) on `integration/s1-archive-performance-1228` from `9a6933305f98d5b32e4a328b7d92e6315e0a3748`, isolated in `/tmp/gp/recover`. Scope covers this append and fixture setup only in `apps/web/src/components/TagArchive.atomicity.test.tsx`.
+
+Acceptance requires real source generation and archive operations with unchanged work factors, assertions, timeouts, cleanup and failure paths. Each case must use a fresh session, destination vaults, stores and UI. Measure identical representative cases before and after on Node 22 with one worker and coverage disabled. Verify the final file and scoped lint. No production, workflow or release changes.

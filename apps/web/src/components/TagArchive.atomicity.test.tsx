@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as reconciliation from '../lib/reconciliationVault';
 import type { ReconciliationVaultStore } from '../lib/reconciliationVault';
 import { checkpointKeyId } from '../lib/scanClient';
-import { clearSession, generateSession, getSessionPublic, revealViewingKey } from '../lib/session';
+import { clearSession, importSessionBytes, revealViewingKey } from '../lib/session';
 import { encodeArchive } from '../lib/tagArchive';
 import * as archive from '../lib/tagArchive';
 import { makeServices, renderApp } from '../test/render';
@@ -37,28 +37,43 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 beforeEach(() => { clearSession(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { vi.restoreAllMocks(); });
 
-async function setup() {
-  generateSession();
-  const services = makeServices();
-  const session = getSessionPublic()!;
-  const sellerKeyId = checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey);
+// Only the immutable ciphertext is shared. Each upload, session and destination is new.
+let sourceArchive: Blob | undefined;
+
+async function buildSourceArchive(sellerKeyId: string, chains: ReturnType<typeof makeServices>['chains']): Promise<Blob> {
   const history: Record<string, string> = {};
+  for (const chain of chains) {
+    const source = new reconciliation.ReconciliationVault(new Store(), { sellerKeyId, chainId: chain.chainId }, () => undefined);
+    try {
+      await source.unlock(revealViewingKey());
+      const transactionHash = `0x${'b'.repeat(64)}`;
+      const blockHash = `0x${'c'.repeat(64)}`;
+      await source.save({ version: 1, sellerKeyId, chainId: chain.chainId, transactionHash, blockHash,
+        blockNumber: '123', stealthAddress: ADDR, logIndex: 1, asset: 'native', amountMinorUnits: '42',
+        viewTagMatched: true, recordedAt: 1, evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
+        id: `${sellerKeyId}:${String(chain.chainId)}:${transactionHash}:${ADDR}:${blockHash}:1` });
+      history[String(chain.chainId)] = await source.exportEncrypted();
+    } finally {
+      source.lock();
+    }
+  }
+  const bytes = await encodeArchive({ createdAt: 1, keyVersion: 1, records: [{ chainId: chains[0]!.chainId, createdAt: 1, updatedAt: 1, payload: PAYLOAD }], history }, PASS, { N: 1 << 14 });
+  return new Blob([bytes]);
+}
+
+async function setup() {
+  // History is seller-bound. Install the same synthetic payment identity with a fresh signer.
+  const session = importSessionBytes({ spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(2) });
+  const services = makeServices();
+  const sellerKeyId = checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey);
+  const chains = services.chains.slice(0, 2);
+  sourceArchive ??= await buildSourceArchive(sellerKeyId, chains);
   const stores: Store[] = [];
   const vaults: reconciliation.ReconciliationVault[] = [];
-  for (const chain of services.chains.slice(0, 2)) {
+  for (const chain of chains) {
     const store = new Store();
     const vault = new reconciliation.ReconciliationVault(store, { sellerKeyId, chainId: chain.chainId }, () => undefined);
     await vault.unlock(revealViewingKey());
-    const source = new reconciliation.ReconciliationVault(new Store(), { sellerKeyId, chainId: chain.chainId }, () => undefined);
-    await source.unlock(revealViewingKey());
-    const transactionHash = `0x${'b'.repeat(64)}`;
-    const blockHash = `0x${'c'.repeat(64)}`;
-    await source.save({ version: 1, sellerKeyId, chainId: chain.chainId, transactionHash, blockHash,
-      blockNumber: '123', stealthAddress: ADDR, logIndex: 1, asset: 'native', amountMinorUnits: '42',
-      viewTagMatched: true, recordedAt: 1, evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
-      id: `${sellerKeyId}:${String(chain.chainId)}:${transactionHash}:${ADDR}:${blockHash}:1` });
-    history[String(chain.chainId)] = await source.exportEncrypted();
-    source.lock();
     stores.push(store); vaults.push(vault);
   }
   expect(vaults).toHaveLength(2);
@@ -66,12 +81,11 @@ async function setup() {
     const i = services.chains.findIndex((chain) => chain.chainId === chainId);
     return i < vaults.length ? Promise.resolve(vaults[i]!) : Promise.reject(new Error('unused chain'));
   });
-  const bytes = await encodeArchive({ createdAt: 1, keyVersion: 1, records: [{ chainId: services.chains[0]!.chainId, createdAt: 1, updatedAt: 1, payload: PAYLOAD }], history }, PASS, { N: 1 << 14 });
   const user = userEvent.setup();
   const rendered = renderApp(services);
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
   await services.vault.unlock(revealViewingKey());
-  await user.upload(screen.getByLabelText('Archive file'), new File([bytes], 'ghostpay-tags-20260101.gpa'));
+  await user.upload(screen.getByLabelText('Archive file'), new File([sourceArchive], 'ghostpay-tags-20260101.gpa'));
   await user.type(screen.getByLabelText('Archive passphrase'), PASS);
   const preview = async (): Promise<void> => {
     // The UI deadline measures the staged result after the real archive decryption.
