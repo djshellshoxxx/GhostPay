@@ -7644,3 +7644,7 @@ Real Firefox private storage retained an encrypted checkpoint through reload and
 ### Session 1 · RPC disappearance during quote review · 28 December 2026
 Codex S1 integration-only branch `integration/s1-quote-sync-1228` from #1247 `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151046303) and [hosted failure](https://github.com/djshellshoxxx/GhostPay/actions/runs/52278730084/job/161689231172).
 Own only this entry and the sweep quote scenario in `apps/web/src/components/NeedsRpcNotice.test.tsx`. The isolated file passed 25 tests. The hosted cause is unconfirmed. Wait for the rendered manifest-dependent UI, balance and actual RPC calls. Keep real storage, existing deadlines, the enabled button, exact warning and Settings navigation checks. No production or workflow change.
+
+## Session 1 • browser follow-up (28 Dec 2026)
+
+Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
