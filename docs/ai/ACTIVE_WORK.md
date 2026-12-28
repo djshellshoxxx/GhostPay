@@ -8608,3 +8608,5 @@ Acceptance requires #1090 secondary comparison on required Direct while retainin
 
 ### Session 1 · late superseded payment status · 2026-12-28
 Session 1 on integration/session1-core-1228 after c76261ff6 and 9a2e55d3a. S2 reproduction and handoff on #380 issuecomment-8148833589. Own apps/web/src/components/WalletAttempts.tsx and apps/web/src/views/Pay.uxReorg.test.tsx for the status callback race only. The current row must still match the record that the RPC resolved before publishing its outcome or updating the downloadable receipt. Keep valid re-inclusion, self-link, row removal, privacy and one-send behavior.
+### Session 1 · #1244 isolated dependency repair · 2026-12-28
+Session 1 on integration/s1-webdeps-1228 from c76261ff6 owns only apps/web/package.json and the matching package-lock.json entries in this worktree. Compare standalone web development dependency bumps from f90f418c8 without viem, frozen workspace changes or test-runner changes. Require unchanged runtime dependency resolution and web build, typing, lint and relevant behavior checks. No bot branch edits.
