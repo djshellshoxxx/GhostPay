@@ -8613,3 +8613,6 @@ Session 1 on integration/s1-webdeps-1228 from c76261ff6 owns only apps/web/packa
 
 ### Session 1 · recovery-file classification vectors · 2026-12-28
 Session 1 on integration/session1-core-1228 after 64de78621, follow-up from #380 issuecomment-8148910198. Recover the unmodified #773 classification cases from 638e19870 in apps/web/src/lib/recoveryFile.fuzz.test.ts. Compare classification source and run deterministic edge cases. Leave the property checks to required CI. No new fuzz campaigns.
+
+### Session 1 · legacy relayed sweep rollback · 2026-12-28
+Session 1 on integration/session1-core-1228 from efc13ba4f, assigned on #380 issuecomment-8148954388. Own apps/web/src/lib/sweep.ts, views/Sweep.tsx and their reorg, recovery UX and quote lifecycle cases. A previously included hash-only relayed attempt without a canonical successful receipt must re-lock signing on an explicit missing or reverted result. Never offer direct replacement without the original nonce. Do not retain stale submission success over a checked outcome or another attempt. Preserve hash evidence. Journal merging is independently assigned.

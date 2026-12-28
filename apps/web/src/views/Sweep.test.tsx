@@ -358,9 +358,9 @@ describe('Sweep', () => {
     expect(await screen.findByText(/Relayer fee: 0\.025 USDC/)).toBeTruthy();
     expect(screen.getByText(/You receive: 4\.975 USDC/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Sign and submit to relayer' }));
-    // The submitted hash is shown in the result and in the pending-attempt panel that keeps signing disarmed.
+    // The journal panel keeps signing disarmed and displays the relayed hash once.
     expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(`0x${'34'.repeat(32)}`).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`0x${'34'.repeat(32)}`)).toHaveLength(1);
     expect(posted).toEqual(['https://relay.test/v1/quote', 'https://relay.test/v1/sweep']);
   });
 

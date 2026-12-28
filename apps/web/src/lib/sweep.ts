@@ -534,7 +534,8 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
 /**
  * Resolves any sweep lock: relayed orders by nonce/deadline (errors propagate), direct sweeps by the exact expected
  * hash's receipt. A legacy hash-only lock without an owner nonce is a relayed sweep recorded before order tracking: a
- * reverted relayer transaction does not consume its order, so `reverted` does not release it.
+ * reverted relayer transaction does not consume its order, so `reverted` does not release it. If a previously
+ * successful receipt disappears or reverts, restore the lock without offering direct replacement.
  *
  * A direct lock re-signed with the same nonce is looked up by every hash it records: only one transaction per nonce can
  * be mined, so the first one with a receipt settles the lock and becomes its `expectedHash`.
@@ -555,8 +556,12 @@ export async function reconcileSweepLock<T extends SweepLock>(rpc: Rpc, lock: T)
   if (expectedHash === undefined) return lock;
   const hashes = [expectedHash, ...(lock.otherHashes ?? [])];
   const first = await readReceipts(rpc, hashes);
+  if (lock.nonce === undefined && first.mined?.status !== 'included') {
+    if (first.mined === undefined && !first.allAbsent) throw uncertainReceipt();
+    // A legacy relay has no order details to prove expiry, and no owner nonce to safely replace.
+    return lock.status === 'included' ? { ...lock, status: 'unknown-after-handoff' } : lock;
+  }
   if (first.mined !== undefined) {
-    if (first.mined.status === 'reverted' && lock.nonce === undefined) return lock;
     return first.mined.status === lock.status && first.mined.hash === expectedHash ? lock : settled(lock, first.mined);
   }
   if (lock.nonce === undefined || !(isUnresolvedAttempt(lock) || lock.status === 'included') || !(await nonceFinal(rpc, lock.owner, lock.nonce))) {

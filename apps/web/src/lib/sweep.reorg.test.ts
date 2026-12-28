@@ -17,6 +17,27 @@ const receipt = (transactionHash: Hex, status: '0x0' | '0x1') =>
 describe('HD-3: reconcileSweepLock re-checks previously included locks against reorgs', () => {
   const includedDirect: SweepLock = { chainId: 84532, owner: OWNER, nonce: 0, expectedHash: HASH_A, status: 'included' };
 
+  const legacy: SweepLock = { chainId: 84532, owner: OWNER, expectedHash: HASH_A, status: 'included' };
+  it.each(['missing', 'reverted'] as const)('re-locks a hash-only legacy order when its previously successful receipt is %s', async (outcome) => {
+    const methods: string[] = [];
+    const rpc = mockRpc(84532, (method) => {
+      methods.push(method);
+      if (method === 'eth_getTransactionReceipt') return outcome === 'missing' ? null : receipt(HASH_A, '0x0');
+      if (method === 'eth_getBlockByNumber') return BLOCK;
+      throw new Error(`unexpected ${method}`);
+    });
+    const next = await reconcileSweepLock(rpc, legacy);
+    expect(next).toEqual({ ...legacy, status: 'unknown-after-handoff' });
+    expect(methods).toEqual(outcome === 'missing' ? ['eth_getTransactionReceipt'] : ['eth_getTransactionReceipt', 'eth_getBlockByNumber']);
+    const restored = mockRpc(84532, (method) => method === 'eth_getTransactionReceipt' ? receipt(HASH_A, '0x1') : BLOCK);
+    expect(await reconcileSweepLock(restored, next)).toEqual(legacy);
+  });
+
+  it('reports an unverifiable hash-only legacy receipt as uncertain', async () => {
+    const rpc = mockRpc(84532, () => receipt(HASH_B, '0x1'));
+    await expect(reconcileSweepLock(rpc, legacy)).rejects.toThrow(/outcome is still unknown/);
+  });
+
   it('keeps an included direct lock unchanged when its receipt still matches the canonical block', async () => {
     const rpc = mockRpc(84532, (method) => {
       if (method === 'eth_getTransactionReceipt') return receipt(HASH_A, '0x1');

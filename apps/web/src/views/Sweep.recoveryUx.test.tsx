@@ -153,6 +153,26 @@ describe.each(['unknown-after-handoff', 'refused'] as const)('Sweep relayed dead
 });
 
 describe('Sweep recovery & UX fixes (HD-3, HD-7, HD-8, S1, S2, S3)', () => {
+  it('re-locks a legacy order after an orphaned receipt without suggesting same-nonce recovery', async () => {
+    const legacy = { chainId: CHAIN, owner: OWNER, expectedHash: HASH_1, status: 'included' } as const;
+    await beginSweepAttempt(legacy);
+    const behavior: RpcBehavior = { receipt: null };
+    mountSweep(behavior);
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual({ ...legacy, status: 'unknown-after-handoff' });
+    expect(screen.getByText(HASH_1)).toBeTruthy();
+    expect(screen.queryByText(/replacement|same nonce/i)).toBeNull();
+    expect(screen.queryByText('Included on chain')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('0.5 ETH');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' }).disabled).toBe(true);
+    behavior.receipt = { transactionHash: HASH_1, status: '0x1', blockNumber: BLOCK.number, blockHash: BLOCK.hash };
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Included on chain')).toBeTruthy();
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(legacy);
+  });
+
   it('HD-3: keeps Check status and explorer caveat on an included attempt without auto-reading RPC, and updates on reorg', async () => {
     await beginSweepAttempt({ chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: HASH_1, status: 'included' });
     const behavior: RpcBehavior = {
