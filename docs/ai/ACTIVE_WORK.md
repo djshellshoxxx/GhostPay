@@ -8879,3 +8879,13 @@ Acceptance requires a successful transfer with a measured nonzero L1 charge, ide
 ## Session 1 integration • late hash and saved tail (28 Dec 2026)
 
 Worker S1 coordinator in `integration/session1-core-1228` from `4ec3e7a0a52b621ecea47882c82e940ad56a5a85`. #380 transfer 8153721745. Merge only `db584d29d` in web lib/duplicateAttemptJournal and its lateOverlap test and `429e9a6bc` in lib/scanClient and its savedTail test. Verify absence from authoritative and legacy records before reconciling a dismissed identity. Preserve conflict rejection, capacity, historical-only observations, replay consent, rollback withdrawal and fresh identity. Check warning accuracy separately.
+### Session 2 · Guarded late payment hash with a stale active mirror · 28 December 2026
+
+GP-1228-S2-LATE-HASH · [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153403821) · [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153451868) · registry `0005e2d0`. Integration copy for #1252 on `transfer/s2-late-hash-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`.
+
+S2 payer journal worker owns the following paths and this entry.
+
+* `apps/web/src/lib/duplicateAttemptJournal.ts` (compatible stale mirror / dismissed identity in transaction assembly only)
+* `apps/web/src/lib/duplicateAttemptJournal.lateOverlap.test.ts`
+
+Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
