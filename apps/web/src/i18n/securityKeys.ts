@@ -1330,6 +1330,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.lock.keysHint',
     'settings.pins.hint',
     'settings.storageUnavailable',
+    'settings.saveUnconfirmed',
     'settings.changedElsewhere',
     'settings.error.pins',
     'settings.error.pinLimit',

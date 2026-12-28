@@ -42,10 +42,12 @@ export interface AppState {
   readonly settings: Settings;
   /** Stored cleanup setting when this tab chose its current delay, including an unsaved override. */
   readonly savedClipboardDelaySec?: Settings['invoiceLinkClipboardDelaySec'];
-  /** Effective stored route when this tab last applied settings that the browser refused to save. */
+  /** The save handler also needs the result synchronously, before the next render. */
+  readonly isSettingsSaveUnconfirmed?: () => boolean;
+  /** Last known stored route when a save could not be confirmed. */
   readonly unsavedRpcBaseline?: Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>;
   /**
-   * Persists settings; returns false if browser storage refused (settings still apply for this tab).
+   * Returns false for a refused or unconfirmed save. Only a refusal permits a tab-only override.
    * `commit` runs only once the staleness check passed, just before the write: in-memory choices the save depends on
    * (TM4 session-only RPC endpoints) are applied there, so a refused save never changes them. Callers with none pass a
    * no-op. After `commit`, session-only entries whose endpoint `s` no longer uses are dropped.
@@ -74,9 +76,12 @@ export const AppContext = createContext<AppState | undefined>(undefined);
 // The stored field name also supports preferences saved by the first invoice-link implementation.
 export function useClipboardPreference() {
   const app = useContext(AppContext);
+  const unconfirmed = app?.isSettingsSaveUnconfirmed?.() === true;
   return {
-    delayMs: (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000,
-    expectedSavedDelay: app?.savedClipboardDelaySec,
+    delayMs: unconfirmed ? 0 : (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000,
+    // Invoice links can supply an explicit timer. No stored delay may match while the write is
+    // unresolved, including Off (0) or no record (undefined).
+    expectedSavedDelay: unconfirmed ? Number.NaN : app?.savedClipboardDelaySec,
   };
 }
 

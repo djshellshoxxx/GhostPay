@@ -11,9 +11,9 @@ import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
 import { cancelClipboardCleanup, resetsClipboardPreference } from './lib/clipboardPrivacy';
-import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettingsAndReadBack, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
+import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, writeSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
-import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
+import { AppContext, useApp, VIEW_LABELS, type AppState, type ViewId } from './state';
 import { RegistryView } from './features/registry/RegistryView';
 import { About } from './views/About';
 import { CreateInvoice } from './views/CreateInvoice';
@@ -90,6 +90,7 @@ function FrameRefusal(): ReactNode {
 
 function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraViews; readonly profile: 'full' | 'lean'; readonly sellerArchive?: ReactNode; readonly framedRefusal: boolean }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
+  const app = useApp();
   if (props.framedRefusal) return <FrameRefusal />;
   switch (props.view) {
     case 'home':
@@ -102,8 +103,15 @@ function ViewSwitch(props: { readonly view: ViewId; readonly extraViews: ExtraVi
       return <BackupGate heading={t(VIEW_LABELS.create)}><CreateInvoice supportedOnly={props.profile === 'lean'} /></BackupGate>;
     case 'pay':
       return <Pay supportedOnly={props.profile === 'lean'} />;
-    case 'scan':
+    case 'scan': {
+      // Scan opens its own clients. A prior record returning cannot authorize a different route.
+      const baseline = app.unsavedRpcBaseline;
+      if (app.isSettingsSaveUnconfirmed?.() && (
+        JSON.stringify(app.settings.rpcUrls) !== JSON.stringify(baseline?.rpcUrls) ||
+        JSON.stringify(app.settings.rpcUrlsSecondary) !== JSON.stringify(baseline?.rpcUrlsSecondary)
+      )) return <Notice kind="warn">{t('settings.saveUnconfirmed')}</Notice>;
       return <Scan />;
+    }
     case 'sweep':
       return <Sweep />;
     case 'registry':
@@ -164,6 +172,17 @@ export function AppShell(props: AppShellProps): ReactNode {
   const [framed] = useState(() => isFramed(window));
   const embedMode = embedModeEnabled(import.meta.env.VITE_EMBED_IFRAME, profile);
   const rpcCache = useRef(new Map<string, Promise<RpcClient>>());
+  // A write can land even when its readback fails. Invalidate retained callbacks immediately,
+  // including across a return to the previous record before React renders or a notice arrives.
+  const [saveState, setSaveState] = useState({ indeterminate: false });
+  const latestSave = useRef(saveState);
+  const setIndeterminate = useCallback((indeterminate: boolean) => {
+    if (latestSave.current.indeterminate === indeterminate) return;
+    latestSave.current = { indeterminate };
+    setSaveState(latestSave.current);
+    rpcCache.current.clear();
+    cancelClipboardCleanup();
+  }, []);
   // Configuration/service rerenders do not count as activity. Only actual key installation starts a new session lease.
   const idleLease = useRef<IdleLease | undefined>(undefined);
 
@@ -171,7 +190,11 @@ export function AppShell(props: AppShellProps): ReactNode {
   // is not used from this tab's older copy. Wallet attempts and sweep locks are separate records and stay as they are.
   const adoptStoredSettings = useCallback((event?: StorageEvent): void => {
     const previous = settingsText.current;
-    settingsText.current = storedSettingsText();
+    const next = storedSettingsText();
+    const reconciling = latestSave.current.indeterminate;
+    if (reconciling && next === undefined) return;
+    settingsText.current = next;
+    setIndeterminate(false);
     rpcCache.current.clear();
     // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
     const raw = settingsFromText(settingsText.current);
@@ -179,14 +202,14 @@ export function AppShell(props: AppShellProps): ReactNode {
     const stored = withSessionOnlyRpc(raw);
     setUnsavedRpcBaseline(undefined);
     const eventReset = event !== undefined && resetsClipboardPreference(event);
-    const resetClipboard = eventReset || (previous != null && settingsText.current == null) ||
+    const resetClipboard = reconciling || eventReset || (previous != null && settingsText.current == null) ||
       settingsFromText(previous).invoiceLinkClipboardDelaySec !== stored.invoiceLinkClipboardDelaySec;
-    if (resetClipboard && !eventReset) cancelClipboardCleanup();
+    if (resetClipboard && !eventReset && !reconciling) cancelClipboardCleanup();
     setSavedClipboardDelaySec(settingsText.current == null ? undefined : stored.invoiceLinkClipboardDelaySec);
     setSettings((current) => mergeSettings(current, resetClipboard ? stored : {
       ...stored, invoiceLinkClipboardDelaySec: current.invoiceLinkClipboardDelaySec,
     }));
-  }, []);
+  }, [setIndeterminate]);
   useEffect(() => {
     const onStorage = (event: StorageEvent): void => {
       if (event.key === null || event.key === SETTINGS_KEY) adoptStoredSettings(event);
@@ -428,9 +451,10 @@ export function AppShell(props: AppShellProps): ReactNode {
   const rpcFor = useCallback(
     (urls: Readonly<Record<string, string>>, chainId: number): Promise<RpcClient | undefined> => {
       // A storage event may still be queued. Do not open even a cached client under stale consent.
-      if (storedSettingsText() !== settingsText.current) {
+      if (saveState !== latestSave.current || storedSettingsText() !== settingsText.current) {
         return Promise.reject(new UserFacingError({ key: 'settings.changedElsewhere' }));
       }
+      if (saveState.indeterminate) return Promise.reject(new UserFacingError({ key: 'settings.saveUnconfirmed' }));
       const url = urls[String(chainId)];
       const chain = services.chains.find((c) => c.chainId === chainId);
       if (url === undefined || chain === undefined) return Promise.resolve(undefined);
@@ -440,12 +464,15 @@ export function AppShell(props: AppShellProps): ReactNode {
         p = services.createRpc(chain, url);
         rpcCache.current.set(key, p);
         p.catch(() => {
-          rpcCache.current.delete(key);
+          if (rpcCache.current.get(key) === p) rpcCache.current.delete(key);
         });
       }
-      return p;
+      return p.then((rpc) => {
+        if (saveState !== latestSave.current) throw new UserFacingError({ key: 'settings.changedElsewhere' });
+        return rpc;
+      });
     },
-    [services],
+    [services, saveState],
   );
   const getRpc = useCallback((chainId: number) => rpcFor(settings.rpcUrls, chainId), [rpcFor, settings.rpcUrls]);
   const getSecondaryRpc = useCallback((chainId: number) => rpcFor(settings.rpcUrlsSecondary, chainId), [rpcFor, settings.rpcUrlsSecondary]);
@@ -457,9 +484,13 @@ export function AppShell(props: AppShellProps): ReactNode {
       settings,
       ...(savedClipboardDelaySec === undefined ? {} : { savedClipboardDelaySec }),
       ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
+      isSettingsSaveUnconfirmed: () => latestSave.current.indeterminate,
       updateSettings: (s, commit) => {
+        if (saveState !== latestSave.current) throw new UserFacingError({ key: 'settings.changedElsewhere' });
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
-        if (storedSettingsText() !== settingsText.current) {
+        const current = storedSettingsText();
+        if (saveState.indeterminate && current === undefined) throw new UserFacingError({ key: 'settings.saveUnconfirmed' });
+        if (current !== settingsText.current) {
           adoptStoredSettings();
           throw new UserFacingError({ key: 'settings.changedElsewhere' });
         }
@@ -470,14 +501,14 @@ export function AppShell(props: AppShellProps): ReactNode {
         retainSessionOnlyFor(s);
         if (s.invoiceLinkClipboardDelaySec !== settings.invoiceLinkClipboardDelaySec) cancelClipboardCleanup();
         setSettings(s);
-        const savedText = saveSettingsAndReadBack(s);
-        // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
-        if (savedText === undefined) {
+        const result = writeSettings(s, settingsText.current);
+        setIndeterminate(result.status === 'indeterminate');
+        if (result.status !== 'saved') {
           setUnsavedRpcBaseline(withSessionOnlyRpc(settingsFromText(settingsText.current)));
           return false;
         }
         // Another tab can replace the record immediately after verification. Never adopt a second read as ours.
-        settingsText.current = savedText;
+        settingsText.current = result.text;
         setSavedClipboardDelaySec(s.invoiceLinkClipboardDelaySec);
         setUnsavedRpcBaseline(undefined);
         return true;
@@ -493,7 +524,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, savedClipboardDelaySec, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, savedClipboardDelaySec, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings, saveState, setIndeterminate],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.

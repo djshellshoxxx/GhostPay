@@ -5,6 +5,7 @@ import { AppShell, CORE_ORDER } from './AppShell';
 import { CopyButton } from './components/Common';
 import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, type Settings } from './lib/settings';
+import { useApp } from './state';
 import { renderWith } from './test/render';
 
 const text = 'synthetic private link';
@@ -21,11 +22,17 @@ function otherTabSaves(seconds: Settings['invoiceLinkClipboardDelaySec'], notify
   return event;
 }
 
-function shell() {
+// Invoice links also pass the current delay explicitly.
+function InvoiceCopy() {
+  const { settings } = useApp();
+  return <CopyButton label="Copy sample" text={text} autoClearAfterMs={settings.invoiceLinkClipboardDelaySec * 1_000} />;
+}
+
+function shell(explicitDelay = false) {
   const readText = vi.fn(() => Promise.resolve(text));
   const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText, writeText } });
-  renderWith(<AppShell profile="lean" order={CORE_ORDER} mainPrelude={<CopyButton label="Copy sample" text={text} />} />);
+  renderWith(<AppShell profile="lean" order={CORE_ORDER} mainPrelude={explicitDelay ? <InvoiceCopy /> : <CopyButton label="Copy sample" text={text} />} />);
   const button = screen.getByRole('button', { name: 'Copy sample' });
   const copy = async (): Promise<void> => { await act(async () => { fireEvent.click(button); await Promise.resolve(); }); };
   return { readText, writeText, copy };
@@ -249,4 +256,57 @@ it.each([0, 60] as const)('copies without using a stale delay after another tab 
   await advance(0);
   expect(writeText.mock.calls).toEqual([[text]]);
   expect(readText).not.toHaveBeenCalled();
+});
+
+function saveWithoutReadback(before: string): void {
+  const read = localStorage.getItem.bind(localStorage);
+  const session = sessionStorage.getItem.bind(sessionStorage);
+  const denied = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+    if (this === sessionStorage) return session(key);
+    const value = read(key);
+    if (key === SETTINGS_KEY && value !== before) throw new DOMException('Denied', 'SecurityError');
+    return value;
+  });
+  try { fireEvent.click(screen.getByRole('button', { name: 'Save settings' })); }
+  finally { denied.mockRestore(); }
+}
+
+it('retires a pending cleanup on an indeterminate save even when the selected delay did not change', async () => {
+  const { copy, readText, writeText } = shell();
+  await copy();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
+  saveWithoutReadback(JSON.stringify(initial));
+  expect(screen.getByText(/could not confirm whether these settings were saved/i)).toBeTruthy();
+  await advance(30_000);
+  expect(readText).not.toHaveBeenCalled();
+  expect(writeText.mock.calls).toEqual([[text]]);
+});
+
+it.each([false, true])('blocks an indeterminate timer after silent Off restoration and an unrelated notice (explicit delay %s)', async (explicit) => {
+  const before = JSON.stringify(DEFAULT_SETTINGS);
+  localStorage.setItem(SETTINGS_KEY, before);
+  const { copy, readText, writeText } = shell(explicit);
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  const delay = screen.getByLabelText<HTMLSelectElement>('Clear copied invoice links and other sensitive data');
+  fireEvent.change(delay, { target: { value: '30' } });
+  saveWithoutReadback(before);
+  expect(JSON.parse(localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ invoiceLinkClipboardDelaySec: 30 });
+  localStorage.setItem(SETTINGS_KEY, before);
+  await copy();
+  await advance(30_000);
+  fireEvent.keyDown(document, { key: 'Tab' });
+  await advance(0);
+  expect(readText).not.toHaveBeenCalled();
+  expect(writeText.mock.calls).toEqual([[text]]);
+
+  otherTabSaves(0);
+  expect(delay.value).toBe('0');
+  await copy();
+  await advance(30_000);
+  expect(readText).not.toHaveBeenCalled();
+  otherTabSaves(30);
+  await copy();
+  await advance(30_000);
+  expect(writeText.mock.calls).toEqual([[text], [text], [text], ['']]);
 });
