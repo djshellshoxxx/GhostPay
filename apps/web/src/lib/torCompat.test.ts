@@ -13,6 +13,7 @@ import {
   TOR_RPC_TIMEOUT_MS,
   checkIndexerUrl,
   checkScanEndpoint,
+  fetchHttpTransport,
   openScanClients,
   planScan,
   torAwareRpcOptions,
@@ -120,5 +121,82 @@ describe('browser Tor & v3 .onion compatibility (M2c)', () => {
     });
     expect(clients).toBeDefined();
     expect(calls).toEqual([`http://${DDG}/rpc`]);
+  });
+
+  it('allows canonical v3 .onion HTTP indexers only when allowOnionHttp is opted in', async () => {
+    const okFetch: OpenScanOptions['fetchImpl'] = () =>
+      Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    await expect(
+      fetchHttpTransport(okFetch).request({ url: `http://${DDG}/idx/v1/logs`, method: 'GET', timeoutMs: 5000, maxBytes: 1024 }),
+    ).rejects.toThrow();
+    await expect(
+      fetchHttpTransport(okFetch, { allowOnionHttp: true }).request({ url: `http://${DDG}/idx/v1/logs`, method: 'GET', timeoutMs: 5000, maxBytes: 1024 }),
+    ).resolves.toMatchObject({ status: 200 });
+    for (const bad of [`http://${V2_ONION}/idx/v1/logs`, `http://${BAD_CHECKSUM}/idx/v1/logs`, 'http://clearnet.example/idx/v1/logs']) {
+      await expect(
+        fetchHttpTransport(okFetch, { allowOnionHttp: true }).request({ url: bad, method: 'GET', timeoutMs: 5000, maxBytes: 1024 }),
+      ).rejects.toThrow();
+    }
+
+    const plan = planScan(
+      {
+        ...DEFAULT_SCAN_PRIVACY,
+        transport: 'tor-browser',
+        source: 'indexer',
+        endpoints: { '84532': `http://${DDG}/rpc` },
+        indexerUrls: { '84532': `http://${DDG}/idx` },
+      },
+      CHAIN,
+      { allowOnionHttp: true },
+    );
+    expect(plan.kind).toBe('ready');
+    if (plan.kind !== 'ready') throw new Error('expected ready plan');
+    expect(plan.allowOnionHttp).toBe(true);
+    expect(plan.indexerUrl).toBe(`http://${DDG}/idx`);
+
+    const calls: string[] = [];
+    const blockHashFor = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
+    const fetchImpl: OpenScanOptions['fetchImpl'] = (url, init) => {
+      calls.push(url);
+      if (url === `http://${DDG}/rpc`) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { id?: number; method?: string; params?: unknown[] };
+        if (body.method === 'eth_chainId') {
+          return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x14a34' }), { status: 200 }));
+        }
+        if (body.method === 'eth_blockNumber') {
+          return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x1' }), { status: 200 }));
+        }
+        if (body.method === 'eth_getBlockByNumber') {
+          const n = Number(BigInt(String(body.params?.[0] ?? '0x0')));
+          return Promise.resolve(new Response(JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id ?? 1,
+            result: { number: `0x${n.toString(16)}`, hash: blockHashFor(n), parentHash: blockHashFor(n === 0 ? 0 : n - 1), timestamp: '0x1' },
+          }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: null }), { status: 200 }));
+      }
+      const u = new URL(url);
+      const from = Number(u.searchParams.get('from'));
+      const to = Math.min(Number(u.searchParams.get('to')), 1);
+      const headers = [];
+      for (let n = from; n <= to; n++) {
+        headers.push({ number: String(n), hash: blockHashFor(n), parentHash: blockHashFor(n === 0 ? 0 : n - 1) });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ announcements: [], headers }), { status: 200 }));
+    };
+    const clients = await openScanClients({
+      plan,
+      chain: CHAIN,
+      announcer: ANNOUNCER,
+      appRpc: () => Promise.resolve(undefined),
+      fetchImpl,
+      sleep: () => Promise.resolve(),
+    });
+    expect(clients).toBeDefined();
+    if (clients === undefined) throw new Error('expected clients');
+    const logs = await clients.scan.getLogs({ address: ANNOUNCER, fromBlock: 0n, toBlock: 1n });
+    expect(logs).toEqual([]);
+    expect(calls.some((u) => u.startsWith(`http://${DDG}/idx/v1/logs?chainId=84532`))).toBe(true);
   });
 });

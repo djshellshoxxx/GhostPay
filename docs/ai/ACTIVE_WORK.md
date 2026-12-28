@@ -1,3 +1,9 @@
+## Allow opt-in canonical v3 .onion HTTP indexers in boundedRequest and scanPrivacy (2026-12-28)
+
+Worker: Antigravity (`fix/tor-onion-http-indexer-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` and zero overlap with `#1255`–`#1265`).
+Owned paths: `apps/web/src/lib/boundedRequest.ts`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/lib/torCompat.test.ts`, and this additive claim.
+Acceptance: `boundedRequest` accepts `http://` for canonical lowercase v3 `.onion` hosts only when `options.allowOnionHttp === true` (default `false`, clearnet HTTP still rejected outside loopback, invalid/v2 `.onion` rejected); `fetchHttpTransport`, `createIndexerScanClient`, and `openScanClients` thread `plan.allowOnionHttp === true` so Tor Browser / `.onion`-mirror HTTP indexers accepted by `planScan` can actually be queried.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
