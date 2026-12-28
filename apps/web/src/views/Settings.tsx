@@ -639,6 +639,10 @@ function scanOptionsText(): string {
   return JSON.stringify([read(SCAN_PRIVACY_KEY), read(SCAN_LANES_KEY)]);
 }
 
+function directScanBlocked(s: ScanPrivacySettings): boolean {
+  return s.unreadable !== true && s.transport === 'direct' && s.requireProxy;
+}
+
 /** Spec 10 / 05 options. Own storage key and own save, so the main settings form and its exchange format are unchanged. */
 // i18n-use: settings.scanLanes.errFlood
 function ScanPrivacySection(): ReactNode {
@@ -653,6 +657,13 @@ function ScanPrivacySection(): ReactNode {
     filledFrom.current = scanOptionsText();
     return loadScanPrivacy(browserStorage());
   });
+  // The form previews edits. A refused or unsubmitted private-path choice cannot block an actual scan.
+  const [savedDirectBlock, setSavedDirectBlock] = useState(directScanBlocked(cfg));
+  const followStoredPrivacy = (): void => {
+    const stored = loadScanPrivacy(browserStorage());
+    setCfg(stored);
+    setSavedDirectBlock(directScanBlocked(stored));
+  };
   // Spec 05 lane and privacy-set options: own key, saved by the same button.
   const [lanes, setLanes] = useState<ScanLaneSettings>(() => loadScanLanes(browserStorage()));
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
@@ -675,7 +686,7 @@ function ScanPrivacySection(): ReactNode {
     validation.clear();
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
-      setCfg(loadScanPrivacy(browserStorage()));
+      followStoredPrivacy();
       setLanes(loadScanLanes(browserStorage()));
       setMessage({ kind: 'warn', text: { key: 'settings.changedElsewhere' } });
       return;
@@ -716,7 +727,8 @@ function ScanPrivacySection(): ReactNode {
       }
       const savedPrivacy = saveScanPrivacy(browserStorage(), next);
       // A successful save replaces settings that could not be read: show what is saved now, without the lock.
-      setCfg(savedPrivacy ? loadScanPrivacy(browserStorage()) : next);
+      if (savedPrivacy) followStoredPrivacy();
+      else setCfg(next);
       const saved = savedPrivacy && saveScanLanes(browserStorage(), lanes);
       if (saved) setLanes(loadScanLanes(browserStorage()));
       filledFrom.current = scanOptionsText();
@@ -818,6 +830,8 @@ function ScanPrivacySection(): ReactNode {
         </div>
         <p className="hint">{t('settings.scanLanes.matchCoverHint')}</p>
         <h3>{t('settings.scanPrivacy.learnsHeading')}</h3>
+        {savedDirectBlock && directScanBlocked(cfg) &&
+          <Notice kind="warn">{t('scanPrivacy.blocked.requirePrivatePath')}</Notice>}
         <ul>
           {describeScanDisclosureMessages(cfg, { chains: services.chains, hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>

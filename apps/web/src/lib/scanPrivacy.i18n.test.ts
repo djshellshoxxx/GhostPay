@@ -21,6 +21,20 @@ const disclosureCases = (['direct', 'tor-browser', 'local-proxy'] as const).flat
 );
 
 describe('scan privacy message data', () => {
+  it('discloses the second scan provider only when the selected path can use it', () => {
+    for (const transport of ['direct', 'local-proxy', 'tor-browser'] as const) {
+      for (const requireProxy of [false, true]) {
+        const settings = { ...DEFAULT_SCAN_PRIVACY, transport, requireProxy,
+          endpoints: transport === 'local-proxy' ? { '84532': 'http://127.0.0.1:8545' } : {} };
+        const plan = planScan(settings, chain);
+        const usesSecond = plan.kind === 'ready' && plan.useSecondary;
+        expect(describeScanDisclosure(settings, { hasSecondary: true }).some((row) => row.party === 'Second RPC')).toBe(usesSecond);
+        expect(describeScanDisclosureMessages(settings, { hasSecondary: true })
+          .some((row) => row.party.key === 'scanPrivacy.disclosure.secondParty')).toBe(usesSecond);
+      }
+    }
+  });
+
   it.each(['rpc', 'indexer'] as const)('shows the planned %s window on both providers without rewriting the saved preference', (source) => {
     const settings = { ...DEFAULT_SCAN_PRIVACY, source, windowBlocks: 5000, indexerUrls: { '84532': 'https://indexer.test/' } };
     const selected = { ...chain, getLogsMaxRange: 750 };

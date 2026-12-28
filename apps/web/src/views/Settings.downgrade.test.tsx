@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly } from '../lib/settings';
 import { SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
@@ -196,6 +196,36 @@ describe('Settings direct downgrade confirmation (main form)', () => {
 
 describe('Settings direct downgrade confirmation (scan privacy)', () => {
   const PRIVATE = { transport: 'local-proxy', requireProxy: true, windowBlocks: 1000, endpoints: { '84532': 'http://127.0.0.1:8545' } };
+
+  it.each([
+    { key: SCAN_PRIVACY_KEY, field: 'requireProxy', label: /Require the private path/, before: false },
+    { key: SCAN_LANES_KEY, field: 'matchCover', label: /Blur which payments matched/, before: false },
+    { key: SCAN_LANES_KEY, field: 'privacySetTransfers', label: /Estimate same-token transfers/, before: true },
+  ])('warns and keeps the requested $field for retry when storage silently ignores the write', async ({ key, field, label, before }) => {
+    const prior = JSON.stringify({ [field]: before });
+    localStorage.setItem(key, prior);
+    const user = await open();
+    const input = screen.getByLabelText<HTMLInputElement>(label);
+    const save = screen.getByRole('button', { name: 'Save scan privacy' });
+    await user.click(input);
+    const local = localStorage.setItem.bind(localStorage);
+    const session = sessionStorage.setItem.bind(sessionStorage);
+    const ignored = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, value) {
+      if (this === sessionStorage) session(k, value);
+      else if (k !== key) local(k, value);
+    });
+    try { await user.click(save); } finally { ignored.mockRestore(); }
+
+    expect(storedText(key)).toBe(prior);
+    expect(screen.queryByText(/Scan privacy settings saved/)).toBeNull();
+    expect(screen.getByText(/refused to store the scan privacy settings/)).toBeTruthy();
+    expect(input.checked).toBe(!before);
+    if (field === 'requireProxy') expect(screen.queryByText(/^Scan blocked: "Require the private path"/)).toBeNull();
+    await user.click(save);
+    expect(screen.getByText(/Scan privacy settings saved/)).toBeTruthy();
+    expect(JSON.parse(storedText(key) ?? '{}')).toMatchObject({ [field]: !before });
+    if (field === 'requireProxy') expect(screen.getByText(/^Scan blocked: "Require the private path"/)).toBeTruthy();
+  });
 
   it('refuses to confirm over a newer choice in another tab', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'tor-browser' }));

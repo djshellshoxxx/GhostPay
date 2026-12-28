@@ -31,6 +31,18 @@ function shell() {
   return { readText, writeText, copy };
 }
 
+function useTabOnlyDelay(seconds: 0 | 30): HTMLSelectElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  const select = screen.getByLabelText<HTMLSelectElement>('Clear copied invoice links and other sensitive data');
+  fireEvent.change(select, { target: { value: String(seconds) } });
+  const denied = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  if (seconds === 0) fireEvent.click(screen.getByRole('button', { name: 'Save the weaker settings' }));
+  denied.mockRestore();
+  expect(screen.getByText(/these settings apply to this tab only/)).toBeTruthy();
+  return select;
+}
+
 const advance = async (ms: number): Promise<void> => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 
 beforeEach(() => {
@@ -133,14 +145,99 @@ it('does not rearm a pending copy when the old delay is saved again before the w
 it('keeps a deliberate tab-only delay when the browser refuses to save it', async () => {
   localStorage.removeItem(SETTINGS_KEY);
   const { copy, writeText } = shell();
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-  fireEvent.change(screen.getByLabelText('Clear copied invoice links and other sensitive data'), { target: { value: '30' } });
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError'); });
-  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-  expect(screen.getByText(/these settings apply to this tab only/)).toBeTruthy();
+  useTabOnlyDelay(30);
   await copy();
   await advance(30_000);
   expect(writeText.mock.calls).toEqual([[text], ['']]);
+});
+
+it('keeps tab-only Off across a theme save, then adopts an actual delay change', async () => {
+  const { copy, readText, writeText } = shell();
+  const delay = useTabOnlyDelay(0);
+  otherTabSaves(30);
+  expect(screen.getByLabelText<HTMLSelectElement>('Theme').value).toBe('light');
+  expect(delay.value).toBe('0');
+  await copy();
+  await advance(60_000);
+  expect(readText).not.toHaveBeenCalled();
+  otherTabSaves(60);
+  expect(delay.value).toBe('60');
+  await copy();
+  await advance(60_000);
+  expect(writeText.mock.calls).toEqual([[text], [text], ['']]);
+});
+
+it('keeps tab-only cleanup for pending and later copies while other tabs save unrelated changes', async () => {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
+  const { copy, writeText } = shell();
+  const delay = useTabOnlyDelay(30);
+  await copy();
+  otherTabSaves(0);
+  expect(delay.value).toBe('30');
+  await advance(30_000);
+  otherTabSaves(0);
+  await copy();
+  await advance(30_000);
+  expect(writeText.mock.calls).toEqual([[text], [''], [text], ['']]);
+});
+
+it.each(['before', 'after'] as const)('blocks tab-only cleanup if the saved Off record disappears %s copying without notification', async (when) => {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
+  const { copy, readText } = shell();
+  useTabOnlyDelay(30);
+  if (when === 'before') localStorage.removeItem(SETTINGS_KEY);
+  await copy();
+  if (when === 'after') localStorage.removeItem(SETTINGS_KEY);
+  await advance(30_000);
+  expect(readText).not.toHaveBeenCalled();
+});
+
+it('blocks a stale tab-only delay when a peer first stores another delay without notification', async () => {
+  localStorage.removeItem(SETTINGS_KEY);
+  const { copy, readText } = shell();
+  useTabOnlyDelay(30);
+  otherTabSaves(60, false);
+  await copy();
+  await advance(60_000);
+  expect(readText).not.toHaveBeenCalled();
+});
+
+it('keeps cleanup on the first theme save with Off and detects subsequent record removal before a click', async () => {
+  localStorage.removeItem(SETTINGS_KEY);
+  const { copy, writeText } = shell();
+  const delay = useTabOnlyDelay(30);
+  otherTabSaves(0);
+  expect(delay.value).toBe('30');
+  await copy();
+  await advance(30_000);
+  localStorage.removeItem(SETTINGS_KEY);
+  await copy();
+  await advance(30_000);
+  expect(writeText.mock.calls).toEqual([[text], [''], [text]]);
+});
+
+it.each(['remove', 'clear', 'change and restore'] as const)('retires tab-only cleanup and its timer on %s', async (action) => {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
+  const { copy, readText, writeText } = shell();
+  const delay = useTabOnlyDelay(30);
+  await copy();
+  if (action === 'change and restore') {
+    const change = otherTabSaves(60, false);
+    const restore = otherTabSaves(0, false);
+    act(() => { window.dispatchEvent(change); window.dispatchEvent(restore); });
+  } else {
+    const key = action === 'remove' ? SETTINGS_KEY : null;
+    const oldValue = key === null ? null : localStorage.getItem(key);
+    if (key === null) localStorage.clear();
+    else localStorage.removeItem(key);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: null })); });
+  }
+  expect(delay.value).toBe('0');
+  await advance(30_000);
+  await copy();
+  await advance(30_000);
+  expect(readText).not.toHaveBeenCalled();
+  expect(writeText.mock.calls).toEqual([[text], [text]]);
 });
 
 it.each([0, 60] as const)('copies without using a stale delay after another tab saved %i seconds without notifying this tab', async (seconds) => {
