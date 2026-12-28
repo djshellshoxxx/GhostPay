@@ -322,4 +322,21 @@ describe('receipt archive: backup, import and recovery', () => {
     expect(exported).toEqual([receiptFor(1), receiptFor(2)]);
     expect(exported.every((r) => verifyReceipt(r))).toBe(true);
   });
+
+  it('snapshots receipt once so a flipping getter cannot archive unverified fields', async () => {
+    const vault = await openVault(new MemoryCasStore());
+    const valid = receiptFor(1);
+    let reads = 0;
+    const tricky = { ...valid };
+    Object.defineProperty(tricky, 'amountMinorUnits', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        return ++reads === 1 ? valid.amountMinorUnits : '999999';
+      },
+    });
+    await vault.archiveReceipt(tricky, 1);
+    expect(reads).toBe(1);
+    expect((await vault.readState()).receipts).toEqual([{ receipt: valid, archivedAt: 1 }]);
+  });
 });

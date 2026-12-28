@@ -82,11 +82,17 @@ export function checkDestination(destination: string, owner: Address, manifest: 
   const parsed = parseStrictAddress(destination.trim());
   if (isReason(parsed)) throw new UserFacingError({ key: 'error.sweep.enterAValidDestinationAddress0xMixedCaseAddressesMust' });
   const d = parsed;
-  if (d === owner) throw new UserFacingError({ key: 'error.sweep.theDestinationMustDifferFromTheStealthAddress' });
-  if (d === manifest.router || d === manifest.sweepRelayer || d === manifest.announcer || d === manifest.feeRecipient) {
+  const dLower = d.toLowerCase();
+  if (dLower === owner.toLowerCase()) throw new UserFacingError({ key: 'error.sweep.theDestinationMustDifferFromTheStealthAddress' });
+  if (
+    dLower === manifest.router.toLowerCase() ||
+    dLower === manifest.sweepRelayer.toLowerCase() ||
+    dLower === manifest.announcer.toLowerCase() ||
+    dLower === manifest.feeRecipient.toLowerCase()
+  ) {
     throw new UserFacingError({ key: 'error.sweep.theDestinationMustNotBeAGhostPayContractOrThe' });
   }
-  if (tokensForChain(manifest.chainId).some((token) => token.address.toLowerCase() === d.toLowerCase())) {
+  if (tokensForChain(manifest.chainId).some((token) => token.address.toLowerCase() === dLower)) {
     throw new UserFacingError({ key: 'error.sweep.theDestinationMustNotBeATokenContract' });
   }
   const trusted = [owner, manifest.router, manifest.sweepRelayer, manifest.announcer, manifest.feeRecipient, ...known];
@@ -155,7 +161,8 @@ export async function getSweepQuote(
     throw new UserFacingError({ key: 'error.sweep.theRelayerAskedForAFeeAboveThePublishedCap' });
   }
   if (quote.expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
-  if (quote.feeTo === target.owner || quote.feeTo === destination) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
+  const feeToLower = quote.feeTo.toLowerCase();
+  if (feeToLower === target.owner.toLowerCase() || feeToLower === destination.toLowerCase()) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
   if (quote.feeTo !== getAddress(feeRecipient)) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
   return { quote, net: amount - quote.fee };
 }
@@ -458,7 +465,7 @@ async function readReceipt(rpc: Rpc, hash: Hex): Promise<'included' | 'reverted'
   if (receipt === null) return 'absent';
   if (typeof receipt !== 'object' || Array.isArray(receipt)) return 'unverified';
   const r = receipt as { transactionHash?: unknown; status?: unknown; blockNumber?: unknown; blockHash?: unknown };
-  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash ||
+  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash.toLowerCase() ||
     (r.status !== '0x1' && r.status !== '0x0') ||
     typeof r.blockHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(r.blockHash)) return 'unverified';
   try {
@@ -502,7 +509,8 @@ async function nonceUsedAt(rpc: Rpc, owner: Address, order: RelayedOrderRef, blo
  * @throws {UserFacingError} when the RPC fails or answers malformed data (including no `finalized` support): the
  *   outcome is then unknown and must not be reported as "not executed".
  */
-export async function reconcileRelayedOrder<T extends { readonly owner: Address; readonly order?: RelayedOrderRef; readonly status: SweepLockStatus }>(rpc: Rpc, lock: T): Promise<T> {
+export async function reconcileRelayedOrder<T extends { readonly owner: Address; readonly order?: RelayedOrderRef; readonly status: SweepLockStatus; readonly chainId?: number }>(rpc: Rpc, lock: T): Promise<T> {
+  if (rpc.chainId !== undefined && lock.chainId !== undefined && rpc.chainId !== lock.chainId) return lock;
   const order = lock.order;
   if (order === undefined) return lock;
   try {
@@ -511,7 +519,7 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
     if (block === null || typeof block.hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(block.hash) || typeof block.timestamp !== 'string') {
       throw new Error('no finalized block');
     }
-    if (parseQuantity(block.timestamp) <= BigInt(order.deadline + RELAYED_EXPIRY_MARGIN_SECONDS)) return lock;
+    if (parseQuantity(block.timestamp) <= BigInt(order.deadline) + BigInt(RELAYED_EXPIRY_MARGIN_SECONDS)) return lock;
     const used = await nonceUsedAt(rpc, lock.owner, order, { blockHash: block.hash as Hex, requireCanonical: true });
     return { ...lock, status: used ? 'included' : 'expired' };
   } catch {
