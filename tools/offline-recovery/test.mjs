@@ -647,6 +647,7 @@ test('detectRecoveryFormat: accurately detects every GhostPay recovery format an
   assert.equal(detectRecoveryFormat(utf8ToBytes(editJson(S.files.master.text, (o) => { o.format = 'ghostpay-stealth-master-v2'; }))).format, 'unsupported');
   assert.equal(detectRecoveryFormat(hexToBytes(T.invalid.find((x) => x.id === 'tags-bad-008').archiveHex)).format, 'unsupported');
   assert.equal(detectRecoveryFormat(utf8ToBytes('not a ghostpay file')).format, 'unknown');
+  assert.equal(detectRecoveryFormat(new Uint8Array(1_048_577)).format, 'tooLarge');
 });
 
 // --- 8. Deterministic reproducible single-file HTML build ----------------------------------------------------------
