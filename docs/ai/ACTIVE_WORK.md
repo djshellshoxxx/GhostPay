@@ -8598,3 +8598,6 @@ Acceptance requires #842 disclosure before RPC contact, rechecking included swee
 
 ### Session 1 · focus and replay · 2026-12-28
 Session 1 on integration/session1-core-1228 from 99975ac01. Reconcile #1155 and #1207 df02da69c in apps/web/src/styles/app.css, views/Scan.tsx and views/Scan{.c01Race,.privateCheckpoint,.flood.nocov,.i18n,}.test.tsx. Require true readiness after replay, a stable keyboard focus target and no duplicate start while running. Keep all cancellation, storage failure and evidence checks.
+
+### Session 1 · custody wording · 2026-12-28
+Session 1 on integration/session1-core-1228 at c76261ff6. Follow up #1248 and #1086 on docs/user/{set-up-stealth-meta-address,troubleshooting}.md and a stale comment only in apps/web/src/lib/session.ts. Match the tested in-memory lock, verified external recovery and newly generated signer behavior. Check user-guide links and current idle assertions. No custody changes.
