@@ -204,7 +204,7 @@ describe('Scan privacy (spec 10)', () => {
     const parsed = parseMetadata(metadata);
     if (parsed.kind !== 'erc20') throw new Error('expected ERC-20 fixture');
     const transfer: RpcLog = {
-      address: parsed.token.toLowerCase() as Address,
+      address: parsed.token.toLowerCase(),
       blockNumber: payment.log.blockNumber,
       blockHash: payment.log.blockHash,
       ...(payment.log.transactionHash === undefined ? {} : { transactionHash: payment.log.transactionHash }),
