@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:35:15Z",
+  "updated_at": "2026-12-28T12:38:11Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1730,14 +1730,16 @@
       "claimed_at": "2026-12-28T10:30:35Z",
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "branch": "session3/privacy-1228",
-      "scope": "Cancel obsolete optional clipboard cleanup after a different tab changes the saved delay. No wallet or recovery edits.",
+      "scope": "Cancel obsolete optional clipboard cleanup after a different tab changes the saved delay. No wallet or recovery edits. Session 1 explicit integration-only handoff #380 issuecomment-8150387268. From #1252 bd453a805021747fa913ef4baa325692dea91091. Preserve explicit tab-only clipboard delay across unrelated peer saves and disarm on real change or clear.",
       "paths": [
         "apps/web/src/lib/clipboardPrivacy.ts",
-        "apps/web/src/AppShell.clipboardSync.test.tsx"
+        "apps/web/src/AppShell.clipboardSync.test.tsx",
+        "apps/web/src/AppShell.tsx (integration copy, clipboard override and saved-delay adoption only)",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S3-PRIV extension only)"
       ],
       "acceptance": "Off or changed delays revoke timed cleanup and activation retry. Unchanged choices and mandatory cleanup remain intact.",
-      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
-      "heartbeat_at": "2026-12-28T10:42:20Z"
+      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease. Shared correction in transfer/s3-privacy-settings-1228 (isolated worker session3/clipboard-override-1228). #1245 and #1252 remain untouched.",
+      "heartbeat_at": "2026-12-28T12:38:11Z"
     },
     {
       "id": "GP-1228-S3-LANG",
@@ -1888,6 +1890,27 @@
       "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement.",
       "integration": "Additive branch for Session 1. No changes on #1252 or donor branches.",
       "heartbeat_at": "2026-12-28T12:35:15Z"
+    },
+    {
+      "id": "GP-1228-S3-SCAN",
+      "coordinator": "Session 3",
+      "worker": "Session 3 lead",
+      "status": "active",
+      "claimed_at": "2026-12-28T12:38:11Z",
+      "base_sha": "bd453a805021747fa913ef4baa325692dea91091",
+      "branch": "transfer/s3-privacy-settings-1228",
+      "scope": "Session 1 explicit integration-only handoff #380 issuecomment-8150387268. From #1252 bd453a805021747fa913ef4baa325692dea91091. Verify storage readbacks for both scan records and correct the Direct plus private path disclosure. No transport, checkout or provider changes.",
+      "paths": [
+        "apps/web/src/lib/scanPrivacy.ts (integration-only saveScanPrivacy and blocked scan disclosures)",
+        "apps/web/src/lib/scanSpam.ts (saveScanLanes readback only)",
+        "apps/web/src/views/Settings.tsx (scan privacy save/display only)",
+        "apps/web/src/views/Settings.downgrade.test.tsx (refused persistence and retry)",
+        "apps/web/src/lib/scanPrivacy.i18n.test.ts (blocked scan disclosure)",
+        "apps/web/src/views/ScanPrivacy.i18n.test.tsx (blocked secondary and localized notice)",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S3-SCAN only)"
+      ],
+      "acceptance": "Both ignored writes are reported, opt-in and opt-out retry work, no second scan disclosure for blocked Direct, unchanged Tor and proxy semantics. Verify lean app and focused tests.",
+      "integration": "One additive branch for Session 1, no PR, merge or changes to the source heads."
     }
   ],
   "observed_external": [
