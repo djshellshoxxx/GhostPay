@@ -7544,3 +7544,10 @@ Acceptance: one command reruns the matrix on local chains and the built Pages si
 ## Session 1 · payment, privacy and recovery checks · 2026-12-28
 
 Worker Session 1, `integration/session1-payments-1228` on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. Ownership is limited to integrating #1195 → #1223 → #1228 and the #1195 row cancellation handoff, #1226 wallet and scan copy, #1198 home and backup references, #1208 obsolete messages, #1203 seller download, #1242/#1243 masking and retention, #1201 device tests, #1227 verifier and #1196 web build prerequisites. Preserve the original claims and functional assertions. Acceptance requires focused synthetic regressions, local build, review and hosted checks on the resulting tree. No release authorization.
+## Web test prerequisites · 2026-12-27
+
+Codex C build on `fix/web-test-prerequisites-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `apps/web/package.json` and its workspace entry in `package-lock.json`. Require the targeted web build to include the existing local guard and receipt libraries used by tests without adding runtime dependencies.
+
+## GP-1227-BUILD · Generated web dependency map · 2026-12-27
+
+Codex worker B extends #1196 on `fix/web-test-prerequisites-1227` at `c5c6ee597c6c1403f57d63c06ce36102718c9acd`, based on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Scope covers this record and the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` only. Reproduce the stale map check and real graph assertion, regenerate with `node scripts/agent/package-map.mjs` and verify that only the web row and the reverse entries for its two test prerequisites change. Require the map check and agent tests to pass with the existing manifests, lockfile and CI gates unchanged.
