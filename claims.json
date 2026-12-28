@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:10:36Z",
+  "updated_at": "2026-12-28T14:11:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2018,11 +2018,11 @@
       "claimed_at": "2026-12-28T14:10:36Z",
       "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
       "branch": "transfer/s3-scan-roles-1228",
-      "scope": "Session 1 explicit #380 issuecomment-8152980181, accepted 8152994969. Integration copy only. Accuracy of What each party learns and Settings export explanations. Scan.tsx call options conditional on S2 explicit split. No consent, routes, provider list, activation or S2 changes.",
+      "scope": "Session 1 explicit #380 issuecomment-8152980181, accepted 8152994969. Integration copy only. Accuracy of What each party learns and Settings export explanations. Scan.tsx call options limited as confirmed by S2 #380 issuecomment-8153030098. No consent, routes, provider list, activation or S2 changes.",
       "paths": [
         "apps/web/src/views/Settings.tsx (scan disclosure rows and export explanation only)",
         "apps/web/src/lib/scanPrivacy.ts (DisclosureOptions and both disclosure descriptions only)",
-        "apps/web/src/views/Scan.tsx (only options to describeScanDisclosureMessages lines 1041-1044, pending S2 confirmation before editing)",
+        "apps/web/src/views/Scan.tsx (only options to describeScanDisclosureMessages lines 1041-1044, split confirmed by S2 issuecomment-8153030098)",
         "apps/web/src/lib/scanPrivacy.disclosureRoles.test.ts",
         "apps/web/src/views/Settings.disclosureRoles.test.tsx",
         "apps/web/locales/{en,es,ja,ar}.json (settings.exchange.withheldSecret only, session3/roles-export-1228)",
@@ -2032,7 +2032,7 @@
       ],
       "acceptance": "Report inactive or blocked secondary and unreachable indexer accurately. Preserve general and reachable warnings, primary handshake disclosure, multi-chain context, language gates, role and export reasons. No changes to route, dispatch, consent, payments, donors or CI. Red and green focused tests with synthetic providers.",
       "integration": "Return additive source to S1 on #380. No new PR or merge lease.",
-      "heartbeat_at": "2026-12-28T14:10:36Z"
+      "heartbeat_at": "2026-12-28T14:11:58Z"
     }
   ],
   "observed_external": [
