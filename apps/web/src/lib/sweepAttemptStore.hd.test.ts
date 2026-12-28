@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SweepLock } from './sweep';
+import { reconcileSweepLock, type SweepLock } from './sweep';
 import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
+import { mockRpc } from '../test/mockRpc';
 import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
 
 const CHAIN = 84532;
@@ -149,6 +150,91 @@ describe('HD-4: same-nonce hash preservation when a new direct sweep replaces a 
     if (scenario !== 'complete history') {
       await expect(tab.store.begin(orphan)).rejects.toMatchObject({ translation: { key: PENDING } });
     }
+  });
+});
+
+describe('same-nonce history split between a resolved and a pending copy', () => {
+  const included: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H2, otherHashes: [H1], status: 'included' };
+  const pending: SweepLock = { ...included, expectedHash: H1, otherHashes: [H3], status: 'submitted' };
+  const recovered = { ...pending, otherHashes: [H3, H2] };
+
+  it.each([
+    ['included snapshot', included, pending, { ...included, otherHashes: [H1, H3] }, H3],
+    ['pending snapshot', pending, included, recovered, H2],
+  ] as const)('refresh preserves all hashes and finds the mined sibling after a reorg (%s)', async (_label, snapshot, mirror, expected, mined) => {
+    await origin.writeSnapshot(JSON.stringify([snapshot]));
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([mirror]));
+    const { store } = origin.openTab();
+    store.get(CHAIN, OWNER);
+    await store.waitForRefresh();
+    expect(store.isBroken()).toBe(false);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([expected]);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([expected]);
+    const current = store.get(CHAIN, OWNER)!;
+    expect(current).toEqual(expected);
+    // A check begun before refresh did not inspect the full history and cannot settle it.
+    expect(await store.resolve(snapshot, { ...snapshot, status: 'replaced' })).toBe('changed');
+    const rpc = mockRpc(CHAIN, (method, params) => {
+      if (method === 'eth_getTransactionReceipt') return params[0] === mined
+        ? { transactionHash: mined, blockNumber: '0x10', blockHash: H5, status: '0x1' } : null;
+      if (method === 'eth_getBlockByNumber') return { number: '0x10', hash: H5 };
+      if (method === 'eth_getTransactionCount') return '0x1';
+      throw new Error(`unexpected ${method}`);
+    });
+    const next = await reconcileSweepLock(rpc, current);
+    expect(next).toMatchObject({ status: 'included', expectedHash: mined });
+    expect(await store.resolve(current, next)).toBe('recorded');
+    const siblings = mined === H3 ? [H2, H1] : [H1, H3];
+    expect(journalRecords(await origin.readSnapshot())).toEqual([{ ...expected, status: 'included', expectedHash: mined, otherHashes: siblings }]);
+  });
+
+  it.each([
+    ['included in memory', included, pending],
+    ['pending in memory', pending, included],
+  ] as const)('a corrupt mirror cannot cost a surviving same-nonce hash (%s)', async (_label, held, snapshot) => {
+    const { store } = origin.openTab();
+    await store.record(held);
+    await origin.writeSnapshot(JSON.stringify([snapshot]));
+    origin.shared.set(SWEEP_JOURNAL_KEY, '{broken');
+    await store.refresh();
+    expect(store.isBroken()).toBe(true);
+    expect(await store.discard()).toEqual({ kept: 1 });
+    expect(store.get(CHAIN, OWNER)).toEqual(recovered);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([recovered]);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([recovered]);
+  });
+
+  it.each([
+    ['included snapshot', included, pending],
+    ['pending snapshot', pending, included],
+  ] as const)('discard after a malformed legacy copy preserves the pending lock and all hashes (%s)', async (_label, snapshot, mirror) => {
+    await origin.writeSnapshot(JSON.stringify([snapshot]));
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([mirror]));
+    const tab = origin.openTab();
+    tab.legacy.setItem(SWEEP_JOURNAL_KEY, '{broken');
+    expect(tab.store.isBroken()).toBe(true);
+    await tab.store.waitForRefresh();
+    expect(await tab.store.discard()).toEqual({ kept: 1 });
+    expect(journalRecords(await origin.readSnapshot())).toEqual([recovered]);
+    expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual([recovered]);
+    expect(tab.legacy.getItem(SWEEP_JOURNAL_KEY)).toBeNull();
+    const fresh = origin.openTab();
+    await expect(fresh.store.begin({ ...pending, nonce: 1 })).rejects.toMatchObject({ translation: { key: PENDING } });
+    expect(fresh.store.get(CHAIN, OWNER)).toEqual(recovered);
+  });
+
+  it('refuses refresh and discard without rewriting either copy if all same-nonce hashes cannot fit', async () => {
+    const snapshot = JSON.stringify([included]);
+    const mirror = JSON.stringify([{ ...pending, otherHashes: [H3, H4, H5] }]);
+    await origin.writeSnapshot(snapshot);
+    origin.shared.set(SWEEP_JOURNAL_KEY, mirror);
+    const { store } = origin.openTab();
+    await store.refresh();
+    expect(store.isBroken()).toBe(true);
+    expect(await store.discard()).toBeUndefined();
+    expect(store.isBroken()).toBe(true);
+    expect(await origin.readSnapshot()).toBe(snapshot);
+    expect(origin.shared.get(SWEEP_JOURNAL_KEY)).toBe(mirror);
   });
 });
 
