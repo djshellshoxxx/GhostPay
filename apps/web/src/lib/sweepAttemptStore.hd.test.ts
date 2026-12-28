@@ -698,6 +698,31 @@ describe('HD-3: a verified rollback could not be recorded', () => {
       },
     );
 
+    it.each(['active', 'cancelled'])(
+      'remembers a conflicting mirror through a sustained lock outage for a %s check', async (mode) => {
+        const { tab, lagging, target, release, locks } = await evictSuccessor({ checking: true });
+        locks.blocked = true;
+        await lagging.store.refresh();
+        await tab.store.waitForRefresh();
+        expect(tab.store.get(CHAIN, OWNER)).toBe(target);
+        expect(await tab.store.resolve(target, target, () => mode === 'active')).toBe('unavailable');
+        release!();
+        locks.blocked = false;
+        await tab.store.refresh();
+        expect(tab.store.isBroken()).toBe(false);
+        if (mode === 'cancelled') {
+          expect(tab.store.get(CHAIN, OWNER)?.awaitingRecheck).toBeUndefined();
+          return;
+        }
+        const retry = tab.store.get(CHAIN, OWNER)!;
+        expect(retry).toEqual({ ...restored, awaitingRecheck: unknown.status });
+        expect(journalRecords(await origin.readSnapshot()).find((item) => item.owner === OWNER)).toEqual(restored);
+        await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+        expect(await tab.store.resolve(retry, successor, () => true)).toBe('recorded');
+        await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
+      },
+    );
+
     it('retains the recheck when the new primary arrives in a failed mirror write', async () => {
       const { tab, lagging, target, release, locks } = await evictSuccessor({ checking: true });
       locks.blocked = true;

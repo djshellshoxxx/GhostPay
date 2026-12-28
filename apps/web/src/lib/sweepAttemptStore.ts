@@ -245,7 +245,7 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
 export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemptStore {
   const memory = new Map<string, SweepAttemptView>();
   // These holds are local only. No Web Lock, database transaction or timer spans an RPC request.
-  const checks = new Map<string, { targets: Map<SweepAttemptView, number>; omitted: boolean }>();
+  const checks = new Map<string, { targets: Map<SweepAttemptView, number>; omitted: boolean; sawConflict: boolean }>();
   const listeners = new Set<() => void>();
   let hydrated = false;
   let problem: JournalProblem | undefined;
@@ -474,7 +474,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       const now = seen.get(key);
       // A stale mirror cannot swap the hash being checked. Let the locked refresh merge
       // its history first. An omitted row is handled by apply, including on cancellation.
-      if (checks.has(key) && now !== undefined && sameInclusion(held, now) && !sameLock(held, now)) {
+      const check = checks.get(key);
+      if (check !== undefined && now !== undefined && sameInclusion(held, now) && !sameLock(held, now)) {
+        // If the lock is unavailable through the end of the lookup, the discrepancy
+        // still matters even though memory keeps showing the original primary.
+        if (sameDirectNonce(held, now) && held.expectedHash !== now.expectedHash) check.sawConflict = true;
         discrepancy = true;
         seen.set(key, held);
         continue;
@@ -509,7 +513,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     holdStatusCheck(target) {
       const key = keyOf(target);
       if (target.status !== 'included' || memory.get(key) !== target) return () => {};
-      const check = checks.get(key) ?? { targets: new Map<SweepAttemptView, number>(), omitted: false };
+      const check = checks.get(key) ?? { targets: new Map<SweepAttemptView, number>(), omitted: false, sawConflict: false };
       check.targets.set(target, (check.targets.get(target) ?? 0) + 1);
       checks.set(key, check);
       let released = false;
@@ -600,11 +604,12 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       const retainRollback = (): void => {
         const held = memory.get(key);
         if (gen !== generation || held === undefined) return;
-        const active = checks.get(key)?.targets.has(from) === true && sameInclusion(start, held);
+        const check = checks.get(key);
+        const active = check?.targets.has(from) === true && sameInclusion(start, held);
         if (!sameLock(held, start) && !active) return;
         // A receipt can confirm the original primary while the authority has restored
         // a sibling. Preserve that authority, but never present the sibling as verified.
-        const conflict = active && sameDirectNonce(start, held) && held.expectedHash !== outcome.expectedHash;
+        const conflict = active && sameDirectNonce(start, held) && (check.sawConflict || held.expectedHash !== outcome.expectedHash);
         const reason = rollback ?? (conflict ? 'unknown-after-handoff' : undefined);
         if (reason === undefined || held.awaitingRecheck === reason || stillCurrent?.() === false) return;
         memory.set(key, { ...held, awaitingRecheck: reason });
