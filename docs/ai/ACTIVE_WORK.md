@@ -7534,3 +7534,8 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## Session 3 · restricted browser language settings and implementation audit · 2026-12-28
+
+Worker Session 3 on `session3/features-20261228`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim GP-1228-S3-LANG in the shared registry at `69ae527c` and [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147320612).
+Own `apps/web/src/i18n/{storage.ts,storage.test.ts,LanguagePicker.test.tsx}`, `docs/handoffs/SESSION3_FEATURES_20261228.md` and this entry. Settings must warn when a write or Automatic reset silently fails, keep the selected language for this page, and remove the warning after a verified save. Preserve English security fallbacks. No edits to other sessions' work. Session 1 holds integration.
