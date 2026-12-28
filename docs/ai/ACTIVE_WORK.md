@@ -8494,3 +8494,9 @@ Session 1 coordinator at `41cae372e9d30441e352d7f4fc40bf7dbb8bc21c` on `integrat
 ## GP-1228-S1 · Duplicate payment refusal and local recovery fixtures · 2026-12-28
 
 S1 coordinator on `integration/session1-buyer-1228` from `80987ebc09b923fdc1e9be8cb4415828123ee74c` in /tmp/gp/buyer. [HD-11 scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156681102). Own the isolated payer wording in `apps/web/src/views/Pay.tsx`, added expectations within the existing duplicate payment and approval tests in `Pay.test.tsx` and `Pay.allowance.test.tsx`, and `apps/web/e2e/recovery-matrix/{fixtures,payer.matrix}.ts` from e54d2be8c. Preserve the unknown payment and check-wallet warning, the dismissal guard, exact send counts and the absence of instructions to pay again on an uncertain allowance or approval-only refusal. Check payment and approval behavior separately and run the affected cases on private disposable local Anvil data only. Do not change policy, callback scope, signing or public network configuration.
+
+## GP-1228-S1 · Buyer duplicate warning in Arabic · 2026-12-28
+
+S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
+
+Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
