@@ -297,6 +297,73 @@ export function querySubsystems(index, term) {
   });
 }
 
+const PLAYWRIGHT_SPEC_RE = /^e2e\/.+\.spec\.[cm]?[jt]sx?$/;
+const RECOVERY_MATRIX_SPEC_RE = /^e2e\/recovery-matrix\/[^/]+\.matrix\.[cm]?[jt]sx?$/;
+const PAGES_DEVNET_SPEC_RE = /^e2e\/.*pages-devnet\.spec\.[cm]?[jt]sx?$/;
+
+/**
+ * Classify a repo-relative path as a Playwright browser spec if it lives under a Playwright-enabled workspace's e2e/
+ * tree. Returns null for unit tests, Node script tests, and non-test source files.
+ */
+export function classifyBrowserSpec(relPath, repo) {
+  const normalized = String(relPath ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!normalized) return null;
+  const ws = repo.workspaces.find((w) => normalized.startsWith(`${w.location}/`));
+  if (!ws || !ws.deps.includes('@playwright/test') || !ws.scripts.includes('test:e2e')) return null;
+  const rel = normalized.slice(ws.location.length + 1);
+
+  if (ws.location === 'apps/web' && RECOVERY_MATRIX_SPEC_RE.test(rel)) {
+    return {
+      kind: 'recovery-matrix',
+      workspace: ws.location,
+      path: normalized,
+      rel,
+      target: basename(rel),
+    };
+  }
+  if (!PLAYWRIGHT_SPEC_RE.test(rel)) return null;
+
+  if (ws.location === 'apps/web') {
+    if (rel === 'e2e/devnet-journey.spec.ts') {
+      return {
+        kind: 'devnet',
+        workspace: ws.location,
+        path: normalized,
+        rel,
+        commands: ['bash scripts/beta/browser-devnet.sh'],
+      };
+    }
+    if (rel === 'e2e/erc20-pages-devnet.spec.ts') {
+      return {
+        kind: 'pages-devnet-erc20',
+        workspace: ws.location,
+        path: normalized,
+        rel,
+        commands: [
+          'BROWSER_DEVNET_MODE=pages GHOSTPAY_PAGES_ERC20=plain bash scripts/beta/browser-devnet.sh',
+          'BROWSER_DEVNET_MODE=pages GHOSTPAY_PAGES_ERC20=permit bash scripts/beta/browser-devnet.sh',
+        ],
+      };
+    }
+    if (PAGES_DEVNET_SPEC_RE.test(rel)) {
+      return {
+        kind: 'pages-devnet',
+        workspace: ws.location,
+        path: normalized,
+        rel,
+        commands: ['BROWSER_DEVNET_MODE=pages bash scripts/beta/browser-devnet.sh'],
+      };
+    }
+  }
+
+  return {
+    kind: 'playwright',
+    workspace: ws.location,
+    path: normalized,
+    rel,
+  };
+}
+
 function findSiblingTests(relPath, root = ROOT) {
   const dir = dirname(relPath);
   const ext = extname(relPath);
@@ -316,19 +383,25 @@ function findSiblingTests(relPath, root = ROOT) {
 /** Recommend minimal checks for a given list of repository-relative file paths. */
 export function checksForFiles(files, { root = ROOT, index = null } = {}) {
   const repo = loadRepo(root);
-  const normalized = files.map((f) => f.replace(/^\.\//, '')).filter(Boolean);
+  const normalized = files.map((f) => f.replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean);
   const c = classifyChanges(normalized, repo);
   const affected = c.global ? repo.workspaces.map((w) => w.location) : affectedSet(repo.workspaces, c.direct);
   const builds = buildsNeeded(repo.workspaces, affected);
   const forge = c.global ? repo.forge : [...c.forge].sort();
 
   const directTests = [];
+  const browserSpecs = [];
   const extraChecks = [];
   const notes = [];
   const matchedSubsystems = new Set();
 
   for (const f of normalized) {
-    for (const t of findSiblingTests(f, root)) directTests.push(t);
+    const browserSpec = classifyBrowserSpec(f, repo);
+    if (browserSpec) {
+      if (existsSync(join(root, f))) browserSpecs.push(browserSpec);
+    } else {
+      for (const t of findSiblingTests(f, root)) directTests.push(t);
+    }
     if (index) {
       const exactSubs = index.subsystems.filter(
         (s) => s.entryPoints.includes(f) || s.tests.includes(f) || s.docs.includes(f),
@@ -340,7 +413,13 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     }
   }
 
-  const hasWeb = normalized.some((f) => f.startsWith('apps/web/'));
+  const uniqueBrowserSpecMap = new Map();
+  for (const spec of browserSpecs) uniqueBrowserSpecMap.set(spec.path, spec);
+  const uniqueBrowserSpecEntries = [...uniqueBrowserSpecMap.values()].sort((a, b) => a.path.localeCompare(b.path));
+  const uniqueBrowserSpecs = uniqueBrowserSpecEntries.map((s) => s.path);
+  const browserSpecSet = new Set(uniqueBrowserSpecs);
+
+  const hasWebNonBrowser = normalized.some((f) => f.startsWith('apps/web/') && !browserSpecSet.has(f));
   const hasLocaleOrI18n = normalized.some(
     (f) => f.startsWith('apps/web/locales/') || f.startsWith('apps/web/src/i18n/'),
   );
@@ -400,9 +479,46 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     }
   }
 
+  const playwrightByWs = new Map();
+  const matrixTargets = [];
+  const customBrowserCommands = [];
+  let hasRealChainBrowserSpec = false;
+
+  for (const spec of uniqueBrowserSpecEntries) {
+    if (spec.kind === 'playwright') {
+      if (!playwrightByWs.has(spec.workspace)) playwrightByWs.set(spec.workspace, []);
+      playwrightByWs.get(spec.workspace).push(spec.rel);
+    } else if (spec.kind === 'recovery-matrix') {
+      hasRealChainBrowserSpec = true;
+      matrixTargets.push(spec.target);
+    } else if (spec.commands?.length) {
+      hasRealChainBrowserSpec = true;
+      for (const cmd of spec.commands) customBrowserCommands.push(cmd);
+    }
+  }
+  for (const [wsLoc, rels] of playwrightByWs) {
+    recommendedCommands.push(`npm exec -w ${wsLoc} -- playwright test ${rels.join(' ')}`);
+  }
+  if (matrixTargets.length) {
+    recommendedCommands.push(`bash apps/web/e2e/recovery-matrix/run.sh ${matrixTargets.join(' ')}`);
+  }
+  for (const cmd of customBrowserCommands) {
+    recommendedCommands.push(cmd);
+  }
+
+  const hasNonBrowserWorkspaceChange =
+    c.global ||
+    c.forge.size > 0 ||
+    normalized.some(
+      (f) =>
+        !browserSpecSet.has(f) &&
+        repo.workspaces.some((w) => f === w.location || f.startsWith(`${w.location}/`)) &&
+        !/(^docs\/)|(\.md$)/.test(f),
+    );
   if (c.direct.size > 0 || c.forge.size > 0 || c.global) {
     const fileArg = normalized.join(',');
-    recommendedCommands.push(`node scripts/agent/affected.mjs --files ${fileArg} --run --checks typecheck,lint,test`);
+    const checksArg = hasNonBrowserWorkspaceChange ? 'typecheck,lint,test' : 'typecheck,lint';
+    recommendedCommands.push(`node scripts/agent/affected.mjs --files ${fileArg} --run --checks ${checksArg}`);
   }
   if (c.nodeScripts) {
     recommendedCommands.push('node --test scripts/agent/*.test.mjs scripts/tests/*.test.mjs');
@@ -423,8 +539,14 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
       `Fresh container only: ${builds.length} prerequisite library dist/ build(s) are needed once (npm run build:libs or affected.mjs --run).`,
     );
   }
-  if (hasWeb) {
+  if (hasWebNonBrowser) {
     notes.push('UI/web changes: run single-file Vitest first, then affected typecheck/lint/test; add Playwright e2e only for route/flow changes.');
+  }
+  if (playwrightByWs.size > 0) {
+    notes.push('Browser spec(s) routed to Playwright (never Vitest): uses pre-installed Chromium via playwright.config.ts (never run playwright install).');
+  }
+  if (hasRealChainBrowserSpec) {
+    notes.push('Devnet/recovery-matrix browser spec(s) are ignored by default playwright.config.ts and require local Foundry (anvil/forge v1.8.5) plus pre-installed Chromium (never run playwright install).');
   }
   if (hasChainAdapters || hasPolicyScheme) {
     notes.push('Anvil-backed tests skip when ANVIL_BIN/solc 0.8.28 is absent (CI sets REQUIRE_ANVIL=1); report any skipped tests explicitly.');
@@ -446,6 +568,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     unmapped: c.unmapped,
     matchedSubsystems: [...matchedSubsystems].sort(),
     siblingTests: uniqueDirectTests,
+    browserSpecs: uniqueBrowserSpecs,
     recommendedCommands: [...new Set(recommendedCommands)],
     extraChecks: [...new Set(extraChecks)],
     notes,
@@ -593,6 +716,7 @@ function main(argv) {
       console.log(`Subsystems: ${plan.matchedSubsystems.join(', ') || '-'}`);
       console.log(`Direct workspaces: ${plan.directWorkspaces.join(', ') || '-'} | Affected (${plan.affectedWorkspaces.length}): ${plan.affectedWorkspaces.join(', ') || '-'}`);
       if (plan.directBuilds.length) console.log(`Rebuild edited lib(s): ${plan.directBuilds.join(', ')}`);
+      if (plan.browserSpecs.length) console.log(`Browser specs: ${plan.browserSpecs.join(', ')}`);
       console.log('Recommended commands:');
       for (const cmd of plan.recommendedCommands) console.log(`  $ ${cmd}`);
       if (plan.extraChecks.length) {
