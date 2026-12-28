@@ -8218,3 +8218,7 @@ Scope covers this append and only clipboard hunks in `apps/web/src/{AppShell.tsx
 ## 2026-12-28 · GP-1228-S1 · denied storage and private inputs
 
 Session 1 coordinator, `integration/session1-independent-1228`, base `841284dba036d649e777b0a3d2bb9a3d485daf69`, #380 8154637803. Own only the IndexedDB getter guard and its regression in `apps/web/src/lib/defaultServices{,.storage.test}.ts` from 2a4881e2a plus the six spellcheck opt-outs and `apps/web/src/privateTextareas.test.tsx` from 02632249e (CreateInvoice, PaymentRequestQr, ReceiptPanel, ReconciliationLedger). Require successful app setup under denied storage, no false empty archive, no change to manual selection, editability, payment proof, dispatch or transport. Check rendered controls and lint.
+
+## 2026-12-28 · GP-1228-S1 · independent checkout stability
+
+Session 1 coordinator on `integration/session1-independent-1228`, base `fa24805c635cfc812b6e4671e27382f5035e259f`. S2 explicitly transferred this scope in #380 comment 8154800573. Own only `refreshContext` dependencies in `apps/web/src/views/Pay.tsx` and the exact matching-delay regression in `Pay.settingsSync.test.tsx` from d36bef2d8. A peer saving the already-effective delay must not invalidate a prepared checkout or trigger extra reads. Keep one explicit Send and all effective settings, session, RPC and services invalidations. No dispatch or authorization changes.
