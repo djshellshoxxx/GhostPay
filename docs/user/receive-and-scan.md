@@ -32,6 +32,20 @@ This is the most important rule for sellers.
 - A dishonest payer can also pay the right address but publish a wrong view tag, so your tag-filtered scan never finds the payment. If a customer says they paid and you see nothing, ask for the transaction hash and look at the transaction; the address that received the tokens is the one-time address, and you can test it with your keys. To find such a payment yourself, turn on **Deep scan (also check wrong view tags)** in Scan and receive: it checks every router announcement without the view tag (at a higher CPU cost), still verifies the full one-time address, marks a match whose announced tag was wrong, and that payment can be swept like any other. Announcements that did not come through the router stay tag-filtered.
 - The configured confirmation-depth check is distinct from independent finality verification; an RPC disagreement or reorganisation can change the result.
 
+## How long until a payment counts as confirmed
+
+The payment's block counts as the first confirmation. The estimates below use the [testnet confirmation depths](../chains/EVIDENCE-2026-12-24.md) and nominal block times. Actual waits vary. If a payment says **waiting for enough confirmations**, scan again later to update its status.
+
+| Testnet | Confirmations | Nominal block time | Approximate wait | Second RPC lag threshold (blocks) |
+| --- | ---: | ---: | ---: | ---: |
+| Ethereum Sepolia | 128 | 12 s | 26 min | 15 |
+| Base Sepolia | 10,000 | 0.2 s | 33 min | 900 |
+| OP Sepolia | 1,200 | 2 s | 40 min | 90 |
+| Arbitrum Sepolia | 14,400 | 0.25 s | 1 hour | 720 |
+| Polygon Amoy | 128 | 1 s | 2 min | 128 |
+| BNB Smart Chain Testnet | 240 | 0.45 s | 2 min | 240 |
+| Avalanche Fuji | 12 | 1.4 s | 17 s | 12 |
+
 ## Local client tags
 
 You can attach a private label (for example "order 1042") to a match. Tags are encrypted in this browser with keys derived from your viewing key: only ciphertext is stored in IndexedDB. The tag vault locks after the idle time you set in Settings and whenever the seller keys are wiped or changed, and it can be wiped. Limits: tags move between devices only in an encrypted tag archive you download and import under Seller keys, do not survive clearing site data, and are readable while unlocked by anything running in your browser session.
@@ -42,7 +56,7 @@ The scanner handles chain reorganisations by rolling back to a checkpoint and ig
 
 - If your RPC cannot return the block saved in the checkpoint (it is lagging or returned nothing), the scan stops with an RPC error and nothing is rolled back or invalidated; scan again later.
 - After a confirmed reorg, a saved reconciliation record is marked invalid only when its block was actually replaced (checked against your RPC, and against the second RPC when you set one). Unchanged records stay valid. With a second RPC, a reorg that only one provider reports keeps your checkpoint and stops the scan.
-- With a second RPC, each scan ends at the last block both providers have. If the second RPC falls more than the chain's confirmation depth behind, the scan says so: later payments appear only once it catches up (or after you remove it in Settings).
+- With two RPCs, the scan stops at the lower reported block height even if there is no warning. The app warns about lag only when it finishes the requested range and the second RPC trails the scan RPC by more than the threshold in the table. The threshold is the smallest of the confirmation depth, 1,000 blocks and the number of whole blocks expected in 180 seconds. Scan again once the slower provider catches up.
 - Restoring an encrypted reconciliation backup into a vault that has seen a reorg marks restored records at or above the reorg block that were recorded before it (by the recording device's clock) as invalid, because they could not be checked; adding the same payment again from a new scan makes it valid again. The preview shows how many records would be marked invalid.
 
 ## Announcement spam

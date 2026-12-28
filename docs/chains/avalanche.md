@@ -24,4 +24,4 @@ None. Chainlink feed addresses/heartbeats unverified (docs.chain.link unreachabl
 
 ## Parameters
 
-`finalityDepth`, `getLogsMaxRange`, `blockTimeMs` are conservative defaults, not provider-verified.
+On Avalanche Fuji, GhostPay uses a `finalityDepth` of 12 blocks and a nominal `blockTimeMs` of 1,400 ms. See the [2026-12-24 testnet depth evidence](EVIDENCE-2026-12-24.md). The `getLogsMaxRange` default of 1,000 blocks remains unverified. Mainnet parameters remain unverified defaults.

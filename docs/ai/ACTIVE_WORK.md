@@ -8808,3 +8808,8 @@ Preserve deployment clamps, checkpoint authority and file bounds. Reproduce the 
 
 Codex Session 1 on `integration/session1-testnet-1228`, base `0875c8c87dc9fe11620daf560976c01ad7ef9763`. #380 8152471608 and claim 869d81e0c.
 Own the cursor timing case only in `packages/chain-adapters/src/logs.test.ts` and this entry. Verify the configured Base Sepolia five-minute lead limit at 1,500 and 1,501 blocks, keeping the synthetic two-second control and fallback. No HTTP range, runtime or network changes.
+## C3 testnet confirmation documentation (2026-12-28)
+
+Codex Session 1 on `integration/s1-c3-docs-1228` from `0875c8c87dc9fe11620daf560976c01ad7ef9763`, per #380 8152471608 and registry `869d81e0c`.
+Own only the evidence link and seven testnet Parameters paragraphs in `docs/chains/{README,ethereum,base,optimism,arbitrum,polygon,bnb,avalanche}.md`, confirmation table and lag sentence in `docs/user/receive-and-scan.md`, defaults and depth note in `docs/developer/api/chain-adapters.md`, and this entry.
+Acceptance requires checking #1127 `05ea6e58d` against configured block times, depths, scan warning and lower-head behavior, verifying nominal durations and local links, and preserving dates, defaults, mainnet gates and all prior claims. No code, provider calls, qualification or deployment changes.
