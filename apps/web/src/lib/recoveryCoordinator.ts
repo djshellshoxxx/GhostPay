@@ -278,17 +278,33 @@ function guardMatches(guard: string | null, digest: string): boolean {
   return guard === null || guard === digest || PENDING_GUARD.exec(guard)?.[2] === digest;
 }
 
-async function readRecoverySnapshot(storage: RecoveryWebStorage, retryPayload?: string): Promise<string | null> {
+interface SnapshotRetry {
+  readonly payload: string;
+  replayDigest?: string;
+}
+
+async function readRecoverySnapshot(storage: RecoveryWebStorage, retry?: SnapshotRetry): Promise<string | null> {
   const value = storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY);
   if (!isBrowserStorage(storage)) return value;
   const guard = await guardStore.read(SNAPSHOT_GUARD_KEY);
   const digest = snapshotDigest(value);
+  if (retry?.replayDigest !== undefined) {
+    // Readback (including after a quota error) must confirm both copies. A stale empty
+    // renderer cannot establish that a failed replay left the target unchanged.
+    if (guard !== retry.replayDigest || digest !== guard) throw new RestoreSnapshotConflictError();
+    return value;
+  }
   if (guardMatches(guard, digest)) return value;
-  if (retryPayload !== undefined && guard !== null) {
+  if (retry !== undefined && guard !== null) {
     const pending = PENDING_GUARD.exec(guard);
+    // Only a validated restore can supply these exact bytes. Pin the commitment across staging.
+    if (value === null && pending === null && guard === snapshotDigest(retry.payload) && storage === globalThis.localStorage) {
+      retry.replayDigest = guard;
+      return null;
+    }
     // A merge must read the exact old snapshot to reconstruct its candidate. The CAS below
     // still requires the reserved output digest. For an empty target the output is already known.
-    if (pending?.[1] === digest && (value !== null || pending[2] === snapshotDigest(retryPayload))) return value;
+    if (pending?.[1] === digest && (value !== null || pending[2] === snapshotDigest(retry.payload))) return value;
   }
   throw new RestoreSnapshotConflictError();
 }
@@ -385,11 +401,20 @@ async function updateStaging(storage: RecoveryWebStorage, next: string | null, s
 }
 
 function createUnlockedStorageAtomicRestoreAdapter(storage: RecoveryWebStorage, retryPayload?: string): AtomicRestoreStorage {
+  const retry: SnapshotRetry | undefined = retryPayload === undefined ? undefined : { payload: retryPayload };
   return {
     async readSnapshot() {
-      return (await readRecoverySnapshot(storage, retryPayload)) ?? undefined;
+      return (await readRecoverySnapshot(storage, retry)) ?? undefined;
     },
-    compareAndSwapEmpty: (payload) => publishSnapshot(storage, null, payload),
+    async compareAndSwapEmpty(payload) {
+      if (retry?.replayDigest === undefined) return publishSnapshot(storage, null, payload);
+      // Under the restore lock, the existing commitment already protects this write.
+      // Never replace it with a reservation or roll it back to empty on failure.
+      if (payload !== retry.payload || await guardStore.read(SNAPSHOT_GUARD_KEY) !== retry.replayDigest) return false;
+      if (storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY) !== null) return false;
+      storage.setItem(RECOVERY_SNAPSHOT_STORAGE_KEY, payload);
+      return true;
+    },
     compareAndSwap: (expected, next) => publishSnapshot(storage, expected, next),
     async readStaging() {
       return (await readStagingState(storage)).marker ?? undefined;
