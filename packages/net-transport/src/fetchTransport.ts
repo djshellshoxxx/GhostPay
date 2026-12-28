@@ -53,12 +53,20 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
           !Number.isSafeInteger(init.maxBytes) || init.maxBytes < 1) {
         throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
       }
+      let rawHost: string | undefined;
+      try {
+        rawHost = new URL(url).hostname;
+      } catch {
+        rawHost = undefined;
+      }
+      if (rawHost !== undefined && isI2pHost(rawHost)) {
+        throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
+      }
       const checked = validateRpcUrl(url, {
         ...(o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {}),
         ...(o.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
       });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
-      if (isI2pHost(new URL(checked).hostname)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();
