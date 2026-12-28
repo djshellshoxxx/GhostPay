@@ -712,6 +712,7 @@ export class RelayerService {
 
   /** The configured gas price cap; refusing above it is neutral for the breaker (a spike, not an outage). */
   private capGasPrice(rt: ChainRuntime, price: bigint): bigint {
+    if (price <= 0n) throw new RelayerError(503, 'rpc_unavailable');
     if (price > rt.cfg.maxGasPriceWei) throw new RelayerError(503, 'gas_price_too_high', 30);
     return price;
   }
