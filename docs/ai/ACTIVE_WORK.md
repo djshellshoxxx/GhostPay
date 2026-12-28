@@ -8447,3 +8447,27 @@ Owned paths: `packages/address-safety/src/text.ts`, `src/index.ts`, `src/text.te
 Acceptance: Latin mixed with Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters is marked in `sanitizeDisplayText` and on a refused web line; no mark for pure scripts, CJK beside Latin, accents; noncharacters and U+2800 show as `U+XXXX` markers in `safeText`; one script list shared by both; tests red before and green after; address-safety coverage thresholds hold.
 
 Handoff (lane lookalike-scripts, 2026-12-22): Done: #1061 merged (strict CSP origin parser); #1074 draft (this lane). Checked and already on main, no work left: #940 CLI resume checks (843fec66), #947 sweep store legacy merge, #847 RPC map and wss handling, #941 INV-C07. In progress: none. Next unblocked, unclaimed: `ux-guide`, `hops` (#932 holds its anvil tests), `metadata-timing-policy` (dormant) probes; `apps/web` payExec/Pay residuals from #885 are small and mostly rewritten. Open owner questions: fullwidth Latin mixed with ASCII (same script, would need an NFKC skeleton check, UTS #39); hosted Actions blocked by the account billing cap, so none of these PRs has had real CI.
+## Core sweep lock, permit pre-flight, journal diagnostic, secret-box, and deployment-verify hardening — 2026-12-24 UTC
+
+Worker: Antigravity (`core-sweep-pay-journal-hardening` lane). Branch: `fix/core-sweep-pay-journal-hardening`. Base SHA: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
+
+Owned paths (verified zero overlap with open PRs `#1076–#1097` and stopped/paused/canceled/frozen scope):
+- `apps/web/src/lib/sweepAttemptStore.ts`
+- `apps/web/src/state.sweep.multitab.test.ts`
+- `apps/web/src/lib/payExec.ts`
+- `apps/web/src/lib/payExec.test.ts`
+- `apps/web/src/lib/duplicateAttemptJournal.ts`
+- `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts`
+- `packages/secret-box/src/secretBox.ts`
+- `packages/secret-box/src/secretBox.test.ts`
+- `packages/chain-adapters/src/verify.ts`
+- `packages/chain-adapters/src/verify.test.ts`
+- This additive claim in `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance criteria:
+- Evicted-IDB recovery and `loadMirror()` never downgrade a held `submitted` sweep lock, drop `expectedHash`, or release an unresolved lock to a resolved mirror entry.
+- `classifyPayerPermit()` and `preparePayment()` refuse tokens where `config.permit !== true` before permit RPC reads or wallet signing prompts.
+- `diagnoseAttemptJournal()` isolates `parseDismissed` errors so a corrupt `dismissed-payments` row keeps `snapshot` truthful and sets `complete: false`.
+- `assertNoSecretBox()` uses captured `Map`/`Set.prototype.forEach` intrinsics (immune to own `[Symbol.iterator]` overrides) and bounds total container entries.
+- `verifyDeployment()` verifies `m.policy.implementation` bytecode hash against `m.policy.bytecodeHashes.implementation`, matching `deploymentsVerify.ts` and `ops-monitor`.
+- Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`); Vitest/typecheck/lint verified via hosted GitHub Actions (outbound `registry.npmjs.org` unavailable in this VM).

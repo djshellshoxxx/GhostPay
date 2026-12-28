@@ -501,6 +501,30 @@ describe('C07 payment recovery after acknowledgement', () => {
     });
     expect(await readJournalSnapshot()).toBe(snapshot);
   });
+
+  it('keeps snapshot status truthful when dismissed-payments is corrupt', async () => {
+    await enablePaymentGuards();
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('ghostpay-wallet-attempt-journal', 2);
+      req.onerror = () => reject(req.error ?? new Error('open failed'));
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('journal', 'readwrite');
+        tx.objectStore('journal').put('{corrupt', 'dismissed-payments');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error ?? new Error('put failed')); };
+      };
+    });
+    expect(await diagnoseAttemptJournal()).toEqual({
+      mirror: 'absent',
+      snapshot: 'readable',
+      snapshotRecords: 0,
+      legacy: 'absent',
+      dismissedInvalid: true,
+      complete: false,
+    });
+  });
 });
 
 describe('portable C07 payment evidence', () => {
