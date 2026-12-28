@@ -74,7 +74,11 @@ async function setup() {
   await user.upload(screen.getByLabelText('Archive file'), new File([bytes], 'ghostpay-tags-20260101.gpa'));
   await user.type(screen.getByLabelText('Archive passphrase'), PASS);
   const preview = async (): Promise<void> => {
+    // The UI deadline measures the staged result after the real archive decryption.
+    const decrypt = vi.spyOn(archive, 'previewArchiveImport');
     await user.click(screen.getByRole('button', { name: 'Decrypt and preview' }));
+    await waitFor(() => { expect(decrypt).toHaveBeenCalledOnce(); });
+    await act(async () => { await decrypt.mock.results[0]!.value; });
     await screen.findByRole('button', { name: 'Apply import' }, { timeout: 15_000 });
   };
   return { services, user, stores, vaults, preview, rendered };

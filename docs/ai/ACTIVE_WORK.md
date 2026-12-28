@@ -8742,3 +8742,7 @@ Own only this entry and the sweep quote scenario in `apps/web/src/components/Nee
 ### 2026-12-28 · GP-1228-S1 · production-cost backup regression timing
 
 Session 1 on `integration/s1-followup-1252-1228`, base `8759e39becd88674ca8d34020714d9facce76217`, #380 8151376740. Own only three integration tests in `apps/web/src/lib/portableSeller.test.ts` from 6af738bc7. Complete all production-cost archive, journal and inventory steps under V8 coverage without a timing-only abort. Keep every assertion, cost, global limit and coverage requirement. The focused run cannot establish project-wide coverage.
+
+### 2026-12-28 · GP-1228-S1 · wait for the actual encrypted preview
+
+Session 1 on `integration/s1-web-ci-1228`, base `6a7cc24458f31a82a2a7e4641a2f407cca881e3f`, #380 8151376740. Own only `apps/web/src/components/TagArchive.atomicity.test.tsx`'s successful setup path. Start the existing UI wait after observing the real archive preview. Preserve the injected oversize, stale and failed-history cases, UI deadline, storage and lock assertions.
