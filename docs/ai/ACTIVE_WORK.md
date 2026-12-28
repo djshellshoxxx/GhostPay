@@ -7617,3 +7617,6 @@ Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb4
 ## Codex C · source references · 2026-12-27
 
 Branch `docs/settings-source-references-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, targeting main. Own `docs/ux/DESIGN_SYSTEM.md`, the source note in `apps/web/locales/en.json` and references only in `apps/web/{src/views/Home.tsx,src/components/BackupChecklist.tsx,src/lib/embedHost.ts,e2e/ux-home-layout.spec.ts}`. Resolve #1192 `duet-044662263d` against current files and preserve #1014's design and qualification history on its original branch. No message, runtime, layout, test logic or deployment changes.
+## Public seller file download recovery (2026-12-27)
+
+Codex C, `fix/public-config-download-1227` on `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Only the existing public file download and focused regression in `apps/web/src/views/SellerPairing{,.test}.tsx`. A blocked local download must give a retryable, fixed error while preserving the displayed public text, QR and copy controls. Keep import, sessions, key storage and QR generation unchanged. Retain #906's separate tip wrapper if composed. No device synchronization.
