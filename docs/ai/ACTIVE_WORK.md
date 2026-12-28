@@ -8875,3 +8875,7 @@ Acceptance requires red then green synthetic runScan cases for a confirmed rollb
 Codex Session 1 on `integration/s1-anvil-accounting-1228` from `0e02e863b033fdc582e4970e52c4df9414ad6b2f`, per #380 issuecomment-8153320674 and registry `c78d16294`.
 Own only this additive entry and new `apps/web/src/lib/erc20FeeAccounting.anvil.test.ts`. Adapt Claude's local fee controls from `ec9b0f9c2` and `af949058e`.
 Acceptance requires a successful transfer with a measured nonzero L1 charge, identical gas-only funding at zero and 100 gwei L1 base fee, inclusion at zero and refusal without nonce or balance changes at 100 gwei. Use pinned disposable loopback Anvil with synthetic accounts, REQUIRE_ANVIL=1, one focused Vitest worker, scoped ESLint and diff checks. Preserve P-M1, product, contracts and all other paths.
+
+## Session 1 integration • late hash and saved tail (28 Dec 2026)
+
+Worker S1 coordinator in `integration/session1-core-1228` from `4ec3e7a0a52b621ecea47882c82e940ad56a5a85`. #380 transfer 8153721745. Merge only `db584d29d` in web lib/duplicateAttemptJournal and its lateOverlap test and `429e9a6bc` in lib/scanClient and its savedTail test. Verify absence from authoritative and legacy records before reconciling a dismissed identity. Preserve conflict rejection, capacity, historical-only observations, replay consent, rollback withdrawal and fresh identity. Check warning accuracy separately.
