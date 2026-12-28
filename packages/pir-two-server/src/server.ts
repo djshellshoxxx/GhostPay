@@ -24,15 +24,21 @@ export class PirServer {
     assertTestnetChainId(manifest.chainId);
     requireArg(pages.length === manifest.nPages && pages.length >= 1, 'page count mismatch');
     const leaves = manifestLeaves(manifest);
-    pages.forEach((p, i) => {
-      if (p.length !== manifest.pageBytes) throw new PirError('INVALID_ARGUMENT', 'page size mismatch');
+    const copied: Uint8Array[] = [];
+    for (let i = 0; i < manifest.nPages; i++) {
+      if (!Object.hasOwn(pages, i)) throw new PirError('INVALID_ARGUMENT', 'sparse page array');
+      const p: unknown = pages[i];
+      if (!(p instanceof Uint8Array) || p.length !== manifest.pageBytes) {
+        throw new PirError('INVALID_ARGUMENT', 'page size mismatch');
+      }
       const want = leaves[i] as Uint8Array;
       const got = leafHash(p);
       if (want.length !== got.length || !want.every((b, k) => b === got[k])) {
         throw new PirError('MANIFEST_MISMATCH', 'page does not match manifest');
       }
-    });
-    this.pages = pages.map((p) => new Uint8Array(p));
+      copied.push(new Uint8Array(p));
+    }
+    this.pages = copied;
     this.manifest = manifest;
   }
 

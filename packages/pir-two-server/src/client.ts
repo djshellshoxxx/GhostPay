@@ -39,6 +39,9 @@ export const MIN_PAGES_PER_EPOCH = 4;
 const MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
 
 function parseUrl(url: string): { readonly url: URL; readonly host: string } {
+  if (typeof url !== 'string' || !/^[\x21-\x7e]+$/.test(url) || url.includes('\\')) {
+    throw new PirError('INVALID_ARGUMENT', 'malformed server url');
+  }
   let u: URL;
   try {
     u = new URL(url);
@@ -58,8 +61,14 @@ function parseHost(url: string): string {
   return parseUrl(url).host;
 }
 
-/** Heuristic "registrable" key: IPs and single labels as-is, else the last two labels (no public-suffix list). */
+/** Heuristic "registrable" key: IPs (with IPv4-mapped IPv6 unwrapped) and single labels as-is, else last two labels. */
 function operatorKey(host: string): string {
+  const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
+  if (mapped !== null) {
+    const hi = parseInt(mapped[1] as string, 16);
+    const lo = parseInt(mapped[2] as string, 16);
+    return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  }
   if (/^[0-9.]+$/.test(host) || host.includes(':')) return host;
   const labels = host.split('.');
   return labels.slice(-2).join('.');
@@ -109,10 +118,12 @@ export function createHttpLink(
     throw new PirError('INVALID_ARGUMENT', 'server url must not include credentials, query or fragment');
   }
   // Walk only the terminal run: an unanchored /\/+$/ expression backtracks quadratically when
-  // a long interior run is followed by a non-slash. Keep the configured origin/path bytes unchanged.
-  let end = baseUrl.length;
-  while (end > 0 && baseUrl[end - 1] === '/') end--;
-  const base = baseUrl.slice(0, end);
+  // a long interior run is followed by a non-slash.
+  let pathname = parsed.pathname;
+  let end = pathname.length;
+  while (end > 0 && pathname[end - 1] === '/') end--;
+  pathname = pathname.slice(0, end);
+  const base = parsed.origin + pathname;
   const timeoutMs = o.timeoutMs ?? 30_000;
   const wrap = async <T>(f: () => Promise<T>): Promise<T> => {
     try {
