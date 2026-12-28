@@ -8813,3 +8813,9 @@ Own the cursor timing case only in `packages/chain-adapters/src/logs.test.ts` an
 Codex Session 1 on `integration/s1-c3-docs-1228` from `0875c8c87dc9fe11620daf560976c01ad7ef9763`, per #380 8152471608 and registry `869d81e0c`.
 Own only the evidence link and seven testnet Parameters paragraphs in `docs/chains/{README,ethereum,base,optimism,arbitrum,polygon,bnb,avalanche}.md`, confirmation table and lag sentence in `docs/user/receive-and-scan.md`, defaults and depth note in `docs/developer/api/chain-adapters.md`, and this entry.
 Acceptance requires checking #1127 `05ea6e58d` against configured block times, depths, scan warning and lower-head behavior, verifying nominal durations and local links, and preserving dates, defaults, mainnet gates and all prior claims. No code, provider calls, qualification or deployment changes.
+
+## Standalone testnet preflight availability (2026-12-28)
+
+Codex Session 1 on `integration/s1-testnet-availability-1228` from `4806c14257d1bb05b2e207e50795c077ef2fbd0a`, under #380 S1 preflight ownership and registry `776447124`.
+Own only `packages/contracts/scripts/pre-deploy-check.sh`, `scripts/tests/pre-deploy-terminal-escape.test.mjs` and this entry.
+Acceptance requires truthful failure for unavailable requested chain checks and failed or invalid requested announcer codehash reads. Preserve static-only invocation, existing wrapper and exit conventions, valid results and prior assertions. Use isolated offline PATH shims, focused red/green Node tests, Bash syntax and diff checks. No real operator tools, RPCs, funding, contract or workflow changes.
