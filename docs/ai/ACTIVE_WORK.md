@@ -8465,3 +8465,9 @@ Acceptance requires safe rendering of out-of-range dates with the existing forma
 Fermat, Session 1, on `integration/s1-buyer-navigation-1228` from `74e71d89db2b50485b23c493bb33f3a66062c6fa` in `/tmp/gp/review`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156170283). Own only this append and the navigation transfer from `1ad6444ae` in `apps/web/src/lib/useViewHistory.ts`, navigation hunks of `apps/web/src/AppShell.tsx` and `apps/web/src/{AppShell.navScroll,AppShell.viewHistory,AppLean.fragment}.test.tsx`. Separately carry only the exact #1209 result from `f76e7b993` in `apps/web/src/components/ContextHelp{,.test}.tsx` after matching both preimages against `3562b475b^`.
 
 Preserve history fallback, invoice fragment privacy, focus and scroll behavior, #1247, revocation of both RPC roles, unconfirmed Settings save refusal and clipboard preferences. Verify focused navigation and Settings cases, all three help frame cases and scoped lint with Node 22 and one Vitest worker. No donor or W3b source edits, new scope or remote changes.
+
+## GP-1228-S1 · Buyer package wiring and recovery guidance · 2026-12-28
+
+Fermat, Session 1, on `integration/s1-buyer-guides-1228` from `782bcd27f018d9996ef599a3e00dbab89512083c` in `/tmp/gp/review`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156302853). Own this append, only the address-safety, relayer-guard and tx-review spec and package rows of `docs/INDEX.md` and `packages/relayer-guard/DEVIATIONS.md` from `c09895e9c`, plus `docs/user/set-up-stealth-meta-address.md` and only the ImportedHex comment in `apps/web/src/lib/session.ts` from `95d928bc7`.
+
+Verify local links, actual package use, relayer limits and sole-signer recovery against the buyer source. Preserve #1248, C6 and S-DOCS-ACCURACY rows, troubleshooting guidance and all executable behavior. No runtime, UI, API, test, separate owner, donor or remote changes.
