@@ -271,7 +271,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
         {reduced ? (
           <p className="qr-note">{t('qrFrame.reduced')}</p>
         ) : (
-          <label className="qr-auto">
+          <label className="check qr-auto">
             <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); }} /> {t('qrFrame.auto', { seconds: PART_INTERVAL_MS / 1000 })}
           </label>
         )}
@@ -333,7 +333,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
           {rules.warning !== null && <p className="qr-warning">{t('qrFrame.warning', { warning: rules.warning })}</p>}
           {image}
           {parts !== null && (
-            <p className="qr-part-status">
+            <p className="qr-part-status" role="status">
               {t('qrFrame.part', { part: safeIndex + 1, total })}
             </p>
           )}

@@ -478,32 +478,38 @@ function SweepPanel(): ReactNode {
       (!resign || directReview.replaces?.expectedHash === attempt?.expectedHash) ? directReview.terms : undefined;
     const blocked = busy || (resign ? resignNonce === undefined : signingLocked) || balance === undefined || balance === 0n;
     const feeSymbol = findChain(chainId)?.nativeSymbol ?? '';
-    return <>
-      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked}>
-        {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
-      </button>
-      {terms !== undefined && <div className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
-        <dl className="details">
-          <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
-          <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
-          <dt>{t('sweep.asset')}</dt><dd>{symbol} {tokenAddr !== 'native' && <Mono>{tokenAddr}</Mono>}</dd>
-          <dt>{t('sweep.balanceOnChain')}</dt><dd>{formatUnits(terms.sent + (tokenAddr === 'native' ? terms.feeBudget : 0n), decimals)} {symbol}</dd>
-          <dt>{t('sweep.maximumGasFee')}</dt><dd>{formatUnits(terms.maxGasCost, 18)} {feeSymbol}</dd>
-          {terms.feeBudget > terms.maxGasCost && <>
-            <dt>{t('sweep.opReserve')}</dt><dd>{formatUnits(terms.feeBudget - terms.maxGasCost, 18)} {feeSymbol}</dd>
-          </>}
-          <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
-        </dl>
-        <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
-        {terms.simulation === 'unavailable'
-          ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
-          : <p>{t('sweep.simulationOk')}</p>}
-        <p>{t('sweep.directReviewWindow', { minutes: String(DIRECT_SWEEP_REVIEW_TTL_SECONDS / 60) })}</p>
-      </div>}
-      <button type="button" className="btn btn-primary" onClick={() => { sweepDirectly(resign); }} disabled={blocked || terms === undefined}>
-        {t(resign ? 'sweep.resign.button' : 'sweep.signDirect')}
-      </button>
-    </>;
+    return (
+      <div className="stack">
+        <div className="actions">
+          <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked}>
+            {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
+          </button>
+        </div>
+        {terms !== undefined && <div className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
+          <dl className="details">
+            <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
+            <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
+            <dt>{t('sweep.asset')}</dt><dd>{symbol} {tokenAddr !== 'native' && <Mono>{tokenAddr}</Mono>}</dd>
+            <dt>{t('sweep.balanceOnChain')}</dt><dd>{formatUnits(terms.sent + (tokenAddr === 'native' ? terms.feeBudget : 0n), decimals)} {symbol}</dd>
+            <dt>{t('sweep.maximumGasFee')}</dt><dd>{formatUnits(terms.maxGasCost, 18)} {feeSymbol}</dd>
+            {terms.feeBudget > terms.maxGasCost && <>
+              <dt>{t('sweep.opReserve')}</dt><dd>{formatUnits(terms.feeBudget - terms.maxGasCost, 18)} {feeSymbol}</dd>
+            </>}
+            <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
+          </dl>
+          <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
+          {terms.simulation === 'unavailable'
+            ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
+            : <p>{t('sweep.simulationOk')}</p>}
+          <p>{t('sweep.directReviewWindow', { minutes: String(DIRECT_SWEEP_REVIEW_TTL_SECONDS / 60) })}</p>
+        </div>}
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={() => { sweepDirectly(resign); }} disabled={blocked || terms === undefined}>
+            {t(resign ? 'sweep.resign.button' : 'sweep.signDirect')}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const onCheckStatus = (): void => {
@@ -711,7 +717,7 @@ function SweepPanel(): ReactNode {
           {isUnresolvedAttempt(attempt) && (
             <>
               <br />
-              <button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
+              <button type="button" className="btn" aria-busy={checking} onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
             </>
           )}
           {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
@@ -723,7 +729,7 @@ function SweepPanel(): ReactNode {
               {directControls(true)}
             </>
           )}
-          {checkNote !== undefined && <><br />{displayMessage(checkNote, t)}</>}
+          <p className="hint" role="status" aria-live="polite">{checkNote === undefined ? '' : displayMessage(checkNote, t)}</p>
         </Notice>
       )}
       {hash !== undefined && (
