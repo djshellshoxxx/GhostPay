@@ -25,12 +25,12 @@ Avoid listing all of `src/lib/` (300+ files) or `src/components/` (120+ files) b
 1. Rebuild imported `@ghostpay/*` libs only if you edited a package (`apps/web` imports workspace `dist/`).
 2. Single-file unit/component test (no coverage overhead):
    ```bash
-   npx --prefix apps/web vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false
+   npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false
    ```
 3. Locale/i18n edits (all 4 catalogs `en/es/ja/ar` + `src/i18n/securityKeys.ts` must stay in sync):
    ```bash
    node scripts/i18n/check.mjs
-   npx --prefix apps/web vitest run src/i18n/securityKeys.test.ts src/i18n/claimsWording.test.ts --coverage=false
+   npm exec -w apps/web -- vitest run src/i18n/securityKeys.test.ts src/i18n/claimsWording.test.ts --coverage=false
    ```
 4. Pre-sign payment/tx-guard edits: `node scripts/check-tx-review-guard.mjs`.
 5. Workspace gates before PR:
@@ -38,4 +38,4 @@ Avoid listing all of `src/lib/` (300+ files) or `src/components/` (120+ files) b
    npm run typecheck -w apps/web && npm run lint -w apps/web
    npm test -w apps/web          # full coverage + vitest.nocov.config.ts
    ```
-6. Route/flow/Pages changes: `npm run build -w apps/web` (runs `scan-bundle.mjs`) and targeted Playwright spec (`npx --prefix apps/web playwright test e2e/<spec>.spec.ts`).
+6. Route/flow/Pages changes: `npm run build -w apps/web` (runs `scan-bundle.mjs`) and targeted Playwright spec (`npm exec -w apps/web -- playwright test e2e/<spec>.spec.ts`).

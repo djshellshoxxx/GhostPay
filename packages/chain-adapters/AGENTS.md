@@ -27,7 +27,7 @@ Core EVM adapter for GhostPay (`@ghostpay/chain-adapters`, lean Pages beta core)
 
 ```bash
 # Single test file (fast iteration, no coverage)
-npx --prefix packages/chain-adapters vitest run src/logs.test.ts --coverage=false
+npm exec -w packages/chain-adapters -- vitest run src/logs.test.ts --coverage=false
 
 # Workspace checks (note: Anvil-backed tests skip without ANVIL_BIN + solc 0.8.28; CI sets REQUIRE_ANVIL=1)
 npm run build -w packages/chain-adapters

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "d930767d2f766d4ee181a7690214ecbaa6cc5449",
+  "sourceCommit": "336b16731e5b8db73be59b98991519dbf5eef05f",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 71,
@@ -128,7 +128,7 @@
         "docs/specs/13-gas-buffer-v2.md"
       ],
       "quickChecks": [
-        "npx --prefix apps/web vitest run src/lib/payExec.acceptance.test.ts src/lib/txGuard.test.ts --coverage=false",
+        "npm exec -w apps/web -- vitest run src/lib/payExec.acceptance.test.ts src/lib/txGuard.test.ts --coverage=false",
         "node scripts/check-tx-review-guard.mjs",
         "node scripts/agent/affected.mjs --run --checks typecheck,lint,test"
       ],
@@ -207,8 +207,8 @@
         "docs/adr/ADR-LOG.md"
       ],
       "quickChecks": [
-        "npx --prefix packages/invoice-schema vitest run src/schema.test.ts --coverage=false",
-        "npx --prefix apps/web vitest run src/lib/invoiceCreate.test.ts --coverage=false"
+        "npm exec -w packages/invoice-schema -- vitest run src/schema.test.ts --coverage=false",
+        "npm exec -w apps/web -- vitest run src/lib/invoiceCreate.test.ts --coverage=false"
       ],
       "externalWorkspaceDeps": [
         "packages/address-safety",
@@ -303,8 +303,8 @@
         "test-vectors/README.md"
       ],
       "quickChecks": [
-        "npx --prefix apps/web vitest run src/lib/keyVault.idb.test.ts src/lib/backupInventory.test.ts --coverage=false",
-        "npx --prefix packages/ux-vault vitest run src/keystore-portable.vectors.test.ts src/backup-inventory.vectors.test.ts --coverage=false",
+        "npm exec -w apps/web -- vitest run src/lib/keyVault.idb.test.ts src/lib/backupInventory.test.ts --coverage=false",
+        "npm exec -w packages/ux-vault -- vitest run src/keystore-portable.vectors.test.ts src/backup-inventory.vectors.test.ts --coverage=false",
         "node tools/offline-recovery/test.mjs && node tools/payment-journal-reader/test.mjs"
       ],
       "externalWorkspaceDeps": [
@@ -390,8 +390,8 @@
         "docs/specs/indexer-logs-api-v1.md"
       ],
       "quickChecks": [
-        "npx --prefix apps/web vitest run src/lib/scannerCore.test.ts src/views/Scan.test.tsx --coverage=false",
-        "npx --prefix packages/ux-receipts vitest run src/verify.rcpt-i1.test.ts --coverage=false"
+        "npm exec -w apps/web -- vitest run src/lib/scannerCore.test.ts src/views/Scan.test.tsx --coverage=false",
+        "npm exec -w packages/ux-receipts -- vitest run src/verify.rcpt-i1.test.ts --coverage=false"
       ],
       "externalWorkspaceDeps": [
         "packages/address-safety",
@@ -465,8 +465,8 @@
         "docs/operators/relayer-runbook.md"
       ],
       "quickChecks": [
-        "npx --prefix apps/web vitest run src/lib/sweep.test.ts src/lib/sweepAttemptJournal.test.ts --coverage=false",
-        "npx --prefix packages/chain-adapters vitest run src/sweep.test.ts --coverage=false"
+        "npm exec -w apps/web -- vitest run src/lib/sweep.test.ts src/lib/sweepAttemptJournal.test.ts --coverage=false",
+        "npm exec -w packages/chain-adapters -- vitest run src/sweep.test.ts --coverage=false"
       ],
       "externalWorkspaceDeps": [
         "packages/address-safety",
@@ -553,8 +553,8 @@
         "docs/privacy/browser-network-isolation.md"
       ],
       "quickChecks": [
-        "npx --prefix packages/chain-adapters vitest run src/rpc.test.ts src/logs.test.ts --coverage=false",
-        "npx --prefix apps/web vitest run src/components/NeedsRpcNotice.test.tsx src/lib/manifest.test.ts --coverage=false",
+        "npm exec -w packages/chain-adapters -- vitest run src/rpc.test.ts src/logs.test.ts --coverage=false",
+        "npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx src/lib/manifest.test.ts --coverage=false",
         "npm run build -w packages/chain-adapters && node scripts/agent/affected.mjs --run --checks typecheck,lint,test"
       ],
       "externalWorkspaceDeps": [
@@ -630,7 +630,7 @@
         "docs/user/privacy-limits.md"
       ],
       "quickChecks": [
-        "npx --prefix apps/web vitest run src/AppLean.test.tsx --coverage=false",
+        "npm exec -w apps/web -- vitest run src/AppLean.test.tsx --coverage=false",
         "node scripts/i18n/check.mjs",
         "npm run typecheck -w apps/web && npm run lint -w apps/web"
       ],

@@ -393,7 +393,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
       }
     }
     for (const [wsLoc, rels] of byWs) {
-      recommendedCommands.push(`npx --prefix ${wsLoc} vitest run ${rels.join(' ')} --coverage=false`);
+      recommendedCommands.push(`npm exec -w ${wsLoc} -- vitest run ${rels.join(' ')} --coverage=false`);
     }
     if (nodeTests.length) {
       recommendedCommands.push(`node --test ${nodeTests.join(' ')}`);

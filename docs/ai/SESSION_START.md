@@ -36,7 +36,7 @@ node scripts/agent/nav-index.mjs --list
 node scripts/agent/nav-index.mjs --query <subsystem>   # e.g. payment, recovery, rpc, ui, scanning, sweep
 ```
 
-- Open the subsystem's scoped `AGENTS.md` (if listed: `apps/web/AGENTS.md`, `packages/chain-adapters/AGENTS.md`, or `packages/ux-vault/AGENTS.md`) and jump directly to the listed entry points and tests.
+- Open the subsystem's scoped `AGENTS.md` (if listed: `apps/web/AGENTS.md`, `packages/chain-adapters/AGENTS.md`, or `packages/ux-vault/AGENTS.md`) and jump directly to the listed entry points and tests. When `scripts/agent/find.mjs` (from `#1163`) is present, it complements `nav-index.mjs --query` using the same `scripts/agent/workspaces.mjs` manifest graph.
 - For cross-workspace dependencies, read [PACKAGE_MAP.md](../../.claude/skills/ghostpay-package-map/PACKAGE_MAP.md) (generated from `package.json` manifests).
 
 ## 4. Search safely (avoid 45+ MB of noise)
@@ -48,7 +48,7 @@ node scripts/agent/search.mjs <pattern>                        # active code onl
 node scripts/agent/search.mjs --scope core <pattern>           # active lean-beta core packages + apps/web/src/
 node scripts/agent/search.mjs --scope web <pattern>            # apps/web/src/ only
 node scripts/agent/search.mjs --scope docs <pattern>           # authoritative docs (respects .rgignore)
-node scripts/agent/search.mjs --all <pattern>                  # explicit opt-in: ENTIRE repo including .rgignore paths
+node scripts/agent/search.mjs --all <pattern>                  # explicit opt-in: ENTIRE repo including .rgignore and hidden dirs (except .git)
 rg --no-ignore <pattern> apps/web/locales/                     # explicit opt-in for locale catalogs
 ```
 
@@ -59,7 +59,7 @@ node scripts/agent/nav-index.mjs --checks-for <path1,path2>
 ```
 
 - Docs-only changes: run `node docs/tools/check-links.mjs` (or check touched links) and `bash scripts/scan-secrets.sh`; do **not** run full 71-workspace builds or Vitest suites.
-- Code changes: rebuild only required library dependencies (consumers import `dist/`), run targeted single-file Vitest (`npx --prefix <ws> vitest run <file> --coverage=false`), then finish with `node scripts/agent/affected.mjs --run --checks typecheck,lint,test`.
+- Code changes: rebuild only required library dependencies (consumers import `dist/`), run targeted single-file Vitest (`npm exec -w <ws> -- vitest run <file> --coverage=false`), then finish with `node scripts/agent/affected.mjs --run --checks typecheck,lint,test`.
 - Never report skipped Anvil/Foundry/E2E checks as passed.
 
 ## 6. Updating navigation artifacts when structure changes

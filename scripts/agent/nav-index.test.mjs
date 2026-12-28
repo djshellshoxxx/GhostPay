@@ -127,13 +127,23 @@ test('checksForFiles returns targeted checks for UI, RPC, and docs-only changes'
   assert.equal(uiPlan.docsOnly, false);
   assert.deepEqual(uiPlan.directWorkspaces, ['apps/web']);
   assert.ok(uiPlan.siblingTests.includes('apps/web/src/components/NeedsRpcNotice.test.tsx'));
-  assert.ok(uiPlan.recommendedCommands.some((c) => c.includes('vitest run src/components/NeedsRpcNotice.test.tsx')));
+  assert.ok(
+    uiPlan.recommendedCommands.includes('npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false'),
+  );
+  assert.ok(!uiPlan.recommendedCommands.some((c) => c.includes('npx --prefix')));
 
   const rpcPlan = checksForFiles(['packages/chain-adapters/src/logs.ts'], { root: ROOT, index });
   assert.deepEqual(rpcPlan.directWorkspaces, ['packages/chain-adapters']);
   assert.ok(rpcPlan.prerequisiteBuilds.includes('packages/chain-adapters'));
   assert.ok(rpcPlan.siblingTests.includes('packages/chain-adapters/src/logs.test.ts'));
+  assert.ok(
+    rpcPlan.recommendedCommands.includes('npm exec -w packages/chain-adapters -- vitest run src/logs.test.ts --coverage=false'),
+  );
   assert.ok(rpcPlan.notes.some((n) => /Anvil/i.test(n)));
+  assert.ok(
+    index.subsystems.every((s) => s.quickChecks.every((cmd) => !cmd.includes('npx --prefix'))),
+    'NAV_INDEX subsystem quickChecks must not use npx --prefix',
+  );
 
   const docsPlan = checksForFiles(['docs/ai/SESSION_START.md'], { root: ROOT, index });
   assert.equal(docsPlan.docsOnly, true);

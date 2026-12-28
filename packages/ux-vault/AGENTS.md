@@ -24,7 +24,7 @@ Pure TypeScript encrypted vault and portable recovery format library (`@ghostpay
 
 ```bash
 # Single test file (fast iteration)
-npx --prefix packages/ux-vault vitest run src/backup-inventory.vectors.test.ts --coverage=false
+npm exec -w packages/ux-vault -- vitest run src/backup-inventory.vectors.test.ts --coverage=false
 
 # Verify frozen independent vector generators (when vectors are touched)
 node test-vectors/generate-backup-inventory.mjs --check
