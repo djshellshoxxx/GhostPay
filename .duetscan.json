@@ -1,7 +1,7 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "scanned": {
     "main": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
     "prs": {
@@ -27,9 +27,19 @@
       "1125": "59380fab44c9a419da85b998eb5416be7913c753",
       "1191": "f65e40c0b718b8c41d5d39305d008fba41029793",
       "1170": "1367d203f8365565e77b34511313bb12a9e65feb",
-      "1190": "a6276a5fb252657114f8e883d93246d5aaa07080"
+      "1190": "a6276a5fb252657114f8e883d93246d5aaa07080",
+      "1235": "74ba00de5551a217df5b69935d0406d9d9d4fb04",
+      "1236": "85d221f5a19c85c308d7b806a6f92bba5b859906",
+      "1237": "be798fa205b76dbaf51d3df8a1d4ec49c4fa4773",
+      "1238": "eabc23665d740c2ea2648a53bcd41e837a72681a",
+      "1239": "83fb1e878b10fa43a2193fbb41bc932cddaed566",
+      "1240": "55a1c2ba7f45b873d8cce7dbe72e3b88b49b453c",
+      "1241": "c9ea1fd780a681e138a0a0c75ed4d3e6f8b450f3",
+      "1205": "174fa660bcf92e8ff62dc98562567f24e34a9769",
+      "1242": "d83067e44b1a018dcdee9fb48ff9d67154142cb8",
+      "1243": "f2fa3e66e9967733ef41d2370bfe44e7ce06e135"
     },
-    "notes": "Static reading only; nothing built or run. Covered on main (all nights): apps/web Pay (most), Sweep, Settings and settings exchange, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame; ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt command and docs flags, CI workflows, deploy/selfhost and compose, i18n, script wiring. Added 2026-12-27: net-transport sources (all but claims.ts and errors.ts); chain-adapters rpc, logs, scanVerify, payments, verify, quote and most of adapter; apps/web scanClient (most) and scanPrivacy (most). PRs: 1187 reviewed through its constituents; 1168, 1165 and 1164 own commits only; 1125 most of the diff; 1170 app code read, QA script changes not; 1190 own commits only, with activity map/status/scope/shape and part of ActivityHistory and activityAdapter not read. Partly read, so not marked reviewed: 1185 (ux-links redaction, part of metadata-hardening, CLI and part of merchant-ledger export limits), 1188 (only its Batch 8 fix commit), 1189 (Batch 10 fix commit, static test server, qr-exchange, ux-core palette, part of hosting-kit). Not covered on main: chain-adapters sweep, permit, router, fees, registry*, deployments*, generated abi and config; Scan.tsx view; ReconciliationLedger, SellerKeys, keyVault/session, duplicateAttemptJournal/payExec, ux-vault, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron views, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: rest of 1185, 1188 and 1189; 1159/1156/1155/1152 stacks; 1172 and 1136 (superseded by 1186); 1130, 1121, 1082 and older. Owner-archived features skipped. Checked and dropped on 2026-12-27: transportToFetch cancel signal and Tor retry time limits, because open PR 1159 already reworks both."
+    "notes": "Static reading only; nothing built. Main covered so far: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient and scanPrivacy (most); ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt, CI workflows, deploy/selfhost, i18n, script wiring; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, most of adapter. 2026-12-28: main unchanged, not rescanned. Read non-test diffs of 1235-1243 (all but docs) and 1205 (app code plus its changes since 1186; locale text only in English). Test files not reviewed. Earlier PR limits: 1187 via constituents; 1168, 1165, 1164, 1190 own commits only (1190 activity map/status/scope/shape not read); 1125 most; 1170 without QA scripts. Partly read, not marked: 1185, 1188, 1189. Not covered on main: chain-adapters sweep, permit, router, fees, registry, deployments; Scan view; ReconciliationLedger, SellerKeys, keyVault/session, attempt journal/payExec, ux-vault, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1159/1156/1155/1152 stacks, 1130, 1121, 1082 and older, dependency bumps. 1172 and 1136 superseded by 1186. Owner-archived features skipped."
   },
   "issues": [
     {
@@ -291,6 +301,45 @@
       "title": "New ActivityHistory component has hard-coded English text and no translations",
       "description": "ActivityHistory.tsx does not use the app's translation hook. Its headings, filter labels, notices, empty states and QUERY_ISSUE_MESSAGES are English literals, and the helper labels in apps/web/src/lib/activity/format.ts (MASK_ARIA_LABEL, CLOCK_LABELS, describeAmount and describeFee text) are English too. The PR adds no keys to apps/web/locales. The component does accept a locale prop for dates, so a non-English user would see local dates inside English text. It is deliberately not mounted yet, so this needs doing before it is wired in. docs/handoffs/ACTIVITY_HISTORY_FINAL_20261224.md in the same PR also still says no ActivityHistory component exists.",
       "suggested_fix": "Move the visible and aria text to locale keys in en, es, ja and ar, and have the format helpers return message keys instead of English strings. Update the handoff note. Keep the component unmounted until the owner decides to wire it."
+    },
+    {
+      "id": "duet-0f59b6bde8",
+      "type": "bug",
+      "severity": "medium",
+      "branch": "fix/ux-vault-portable-hardening-1227",
+      "pr": 1237,
+      "date_found": "2026-12-28",
+      "file": "packages/ux-vault/src/tag-archive-portable.ts",
+      "line": 282,
+      "title": "A tag archive can be exported successfully but then never be opened again",
+      "description": "This PR makes decodeArchive reject the whole archive when any record has updatedAt earlier than createdAt. encodeArchive does not make the same check, so it still writes such a file without an error. The app can produce these records: TagVault.save in apps/web/src/lib/tags.ts keeps the first createdAt and sets updatedAt from the current clock, so editing a tag after the device clock was moved back is enough. exportTagArchive then reports a finished backup, but importing it, or re-keying it in the CLI, fails as an invalid file and no tag can be recovered. Archives saved earlier that contain such a record also stop opening.",
+      "suggested_fix": "Accept these records on import and set updatedAt to the larger of the two times. Also keep updatedAt from going below createdAt in TagVault.save, and make encodeArchive apply the same rules as decodeArchive. Add an export and import test with a clock that moves back."
+    },
+    {
+      "id": "duet-97602645f3",
+      "type": "bug",
+      "severity": "medium",
+      "branch": "fix/portable-seller-1227",
+      "pr": 1205,
+      "date_found": "2026-12-28",
+      "file": "apps/web/src/lib/recoveryCoordinator.ts",
+      "line": 293,
+      "title": "Recovery stays blocked when localStorage is cleared but IndexedDB is kept",
+      "description": "After a restore, publishSnapshot saves the bundle in localStorage and its digest in IndexedDB. If localStorage is later lost and IndexedDB is not, readRecoverySnapshot sees an empty value with a saved digest and throws RestoreSnapshotConflictError every time. inspectRecoveryStorageState then reports storage-unavailable instead of empty-needs-recovery, and restoreFromRecoveryBundle ends as refused-occupied even with the correct bundle. Nothing can reset the snapshot digest: discardInterruptedStaging changes only the staging one. The restore functions are not connected to a screen yet, so this needs fixing before they are. The same code is in the stacked PR #1204.",
+      "suggested_fix": "Report a separate state when the digest exists but the snapshot is missing. Allow an explicit, confirmed reset of the snapshot digest under the restore lock, or allow a restore whose bundle matches the saved digest. Add a test that clears localStorage only."
+    },
+    {
+      "id": "duet-cc9e86999d",
+      "type": "bug",
+      "severity": "low",
+      "branch": "fix/relayer-durability-and-safety-1227",
+      "pr": 1236,
+      "date_found": "2026-12-28",
+      "file": "apps/relayer/src/budget.ts",
+      "line": 92,
+      "title": "Budget release fix for a wrong saved day is lost after a second restart",
+      "description": "DailyBudget now remembers clampedFromDay, so sends reserved under a wrong future day can still release their budget after a restart. The value lives only in memory. Once the relayer saves its state, the stored budget day is today, while the pending send records keep the old future reservedDay. After a second restart on the same day, restored.day equals today, clampedFromDay is undefined and release() ignores those sends again. Their reserved gas then counts as spent until the next UTC day, so the relayer can refuse sweeps although budget should be free.",
+      "suggested_fix": "When the day is clamped, also rewrite reservedDay on the restored send records and save them, or save clampedFromDay with the budget. Add a test with two restarts before the send settles."
     }
   ]
 }
