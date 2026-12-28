@@ -8613,3 +8613,9 @@ Session 1 on integration/s1-webdeps-1228 from c76261ff6 owns only apps/web/packa
 
 ### Session 1 · recovery-file classification vectors · 2026-12-28
 Session 1 on integration/session1-core-1228 after 64de78621, follow-up from #380 issuecomment-8148910198. Recover the unmodified #773 classification cases from 638e19870 in apps/web/src/lib/recoveryFile.fuzz.test.ts. Compare classification source and run deterministic edge cases. Leave the property checks to required CI. No new fuzz campaigns.
+
+## Session 1 portable payer journal export (2026-12-28)
+
+Codex Session 1 on `integration/s1-journal-export-1228`, base `efc13ba4f9547783d80949ce9c87c65ae51aeb10`, under #380 [S2 handoff](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149037269) and [S1 assignment](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149103197). Own this entry, `apps/web/src/lib/{portableSeller,backupInventory}.ts` and their directly related unit tests only.
+
+Acceptance requires distinct stable names for multiple same-named encrypted payer journals before inventory binding. Preserve exact encrypted bytes, bound filenames, ledger identities, strict duplicate and digest checks, staged preview and append safety. Verify with focused red then green synthetic tests using one worker, scoped lint and web typecheck. Local integration only, no remote writes or scope changes.
