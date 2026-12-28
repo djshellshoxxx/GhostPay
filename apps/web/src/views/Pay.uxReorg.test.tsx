@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { decodeBase64Url, encodeBase64Url, openFragment } from '@ghostpay/invoice-schema';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as common from '../components/Common';
+import { linkReplacement } from '../lib/attemptStatus';
+import { readAttempts } from '../lib/duplicateAttemptJournal';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
 import type { Services } from '../lib/services';
 import { clearSession, generateSession } from '../lib/session';
@@ -47,7 +49,10 @@ function installScrollSpy(): ReturnType<typeof vi.fn<(options?: boolean | Scroll
 }
 
 describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and FinalPreview landmark', () => {
-  it('HD-6: withdraws stale included status and updates receipt when WalletAttempts resolves a reorg, nonce-consumed, or re-inclusion', async () => {
+  it.each([false, true])('HD-6: withdraws stale inclusion and only issues a new receipt for the current record (superseded %s)', async (superseded) => {
+    let blockReads = 0;
+    let releaseBlock!: () => void;
+    const held = new Promise<void>((resolve) => { releaseBlock = resolve; });
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const wallet = new MockWallet();
     let mode: 'included-100' | 'reorged-pending' | 'reorged-not-found' | 'nonce-consumed' | 're-included-102' = 'included-100';
@@ -79,7 +84,10 @@ describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and Fina
           if (mode === 'reorged-pending' && height === 100n) {
             return { number: '0x64', hash: OTHER_BLOCK_HASH, parentHash: PARENT_HASH };
           }
-          return { ...checkoutBlock(height), parentHash: PARENT_HASH };
+          const block = { ...checkoutBlock(height), parentHash: PARENT_HASH };
+          // Hold the final canonicality read while a different tab links a cancellation.
+          if (superseded && height === 102n && ++blockReads === 2) return held.then(() => block);
+          return block;
         }
         case 'eth_blockNumber':
           return mode === 're-included-102' ? '0x66' : '0x64';
@@ -146,9 +154,39 @@ describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and Fina
     // Re-included in a new canonical block -> updates to the new block number.
     mode = 're-included-102';
     await user.click(checkBtn);
-    await waitFor(() => {
-      expect(within(submitted).getByText('Status: included in block 102 (not necessarily final yet).')).toBeTruthy();
-    });
+    if (superseded) {
+      await waitFor(() => expect(blockReads).toBe(2));
+      const row = readAttempts().find((entry) => entry.hash === TX_HASH)!;
+      expect(row.nonce).toBe(1);
+      const cancel = `0x${'8'.repeat(64)}`;
+      const other = mockRpc(84532, (method) => {
+        if (method === 'eth_chainId') return '0x14a34';
+        if (method === 'eth_getTransactionByHash') return {
+          hash: cancel, from: row.account, to: row.account, input: '0x', value: '0x0',
+          nonce: '0x1', chainId: '0x14a34', blockNumber: null, blockHash: null,
+        };
+        throw new Error(`unexpected ${method}`);
+      });
+      const before = rpc.calls.length;
+      try {
+        await act(async () => { await linkReplacement(row.id, cancel, other); });
+        expect(readAttempts().find((entry) => entry.id === row.id)?.replacements).toEqual([cancel]);
+      } finally {
+        await act(async () => { releaseBlock(); await held; });
+      }
+      await waitFor(() => expect((checkBtn as HTMLButtonElement).disabled).toBe(false));
+      expect(rpc.calls).toHaveLength(before);
+      await user.click(within(submitted).getByRole('button', { name: 'Download local receipt' }));
+      expect(download).toHaveBeenCalledTimes(2);
+      const after = JSON.parse(download.mock.calls[1]?.[1] ?? '{}') as { status?: string };
+      expect(after.status).toBe('unconfirmed');
+      expect(within(submitted).queryByText(/^Status: included in block/)).toBeNull();
+      expect(within(submitted).queryByText(/Independently verified on your RPC/)).toBeNull();
+    } else {
+      await waitFor(() => {
+        expect(within(submitted).getByText('Status: included in block 102 (not necessarily final yet).')).toBeTruthy();
+      });
+    }
 
     // Safety guard: never auto-resubmit.
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);

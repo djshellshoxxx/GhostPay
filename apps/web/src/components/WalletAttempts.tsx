@@ -4,7 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
 import {
   clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts,
-  subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
+  sameReplacementTarget, subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
 } from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
@@ -104,7 +104,13 @@ function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
       if (replacementHash !== undefined) setReplacement('');
       const next = await resolveAttempt(rpc, record);
       scope.assertCurrent();
-      setOutcomeState({ key: attemptOutcomeKey(record), resolution: next });
+      // A different tab can link a cancellation while the last RPC read is pending. Check the
+      // journal directly, since its storage event can lag this result. Use the resolved record
+      // so a replacement linked by this very check remains current.
+      const latest = readAttempts().find((entry) => entry.id === record.id);
+      const key = attemptOutcomeKey(record);
+      if (latest === undefined || !sameReplacementTarget(latest, record) || attemptOutcomeKey(latest) !== key) return;
+      setOutcomeState({ key, resolution: next });
       const resolvedHash = record.hash ?? attempt.hash;
       if (resolvedHash !== undefined) onResolved?.(resolvedHash, next);
     } catch (e) {
