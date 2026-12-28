@@ -8,6 +8,76 @@ A mined transaction without an announcement left checkout unverified. Require th
 Codex A1 verifier on `test/verify-m12-recovery-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, work claim `GP-1227-M12`. Own only the M12 seller backup exercise in `verification/independent-beta/harness/{seller,seller-run,seller-scenarios}.mjs` and focused `restore*.mjs` checks.
 
 A confirmation and a button click do not prove any records changed. Verify one historical observation, deletion to zero, reimport of one observation and fresh reads. Reject missing transitions and keep the existing seller oracle, #665 policy, controls, product and private trace handling intact. Review through the existing integration owner.
+## Consolidation Batch 7 (2026-12-26)
+
+Worker: Antigravity (`integration/antigravity-batch-7-20261226`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
+Incorporated via `git merge --no-ff` (16/16 PRs, zero code conflicts; `docs/ai/ACTIVE_WORK.md` resolved additively):
+- 2026-12-26 hardening wave (8 PRs): `#1184` (`c42e152df69b`), `#1183` (`9b5247f7abae`), `#1182` (`01c226d503c8`), `#1181` (`aa82fce66b93` — prior `ts-test (rest-2)` failure was `packages/invoice-schema/src/passphrase.test.ts:330` 60 s timeout, fixed here by `#1146`), `#1180` (`9f11ec2b1044` — prior `ts-test (web)` failure was `apps/web/src/views/Scan.privacy.test.tsx:221`, fixed here in `f35522d7`), `#1179` (`3d6d9686d4aa`), `#1178` (`7233dda39758`), `#1177` (`2198ce3ba013` — prior `ts-test (web)` was 30 m runner timeout, zero web files touched).
+- Ready/donor wave (8 PRs): `#1176` (`7fea70d51fbe`), `#1170` (`1367d203f836`), `#1160` (`d1e8a18ce2f0`), `#1146` (`b85bcb082a46`), `#1145` (`b0fd1d17c75e`), `#1144` (`96e1c29a38ab`), `#1141` (`746ab4934dff`), `#1142` (`24969d1bab3c` — disjoint hunks with `#1178` in `packages/merchant-ledger/src/export.ts`).
+Follow-up commit `f35522d7`:
+- `apps/web/src/views/Scan.privacy.test.tsx`: added matching `Transfer` log, `eth_getTransactionReceipt`, and `payERC20` `eth_getTransactionByHash` responses in the `privacySetTransfers` test so `#1180`'s verified-allowlisted-router requirement is exercised end to end (`keep` queries token logs, `revoke` sends 0).
+- `packages/ux-links/src/uri.ts` & `hardening.regressions.test.ts`: run `redactAuthorityUserinfo` before fragment stripping (prevents `%23` password prefix leak), preserve `;`/`&` inside top-level authority while keeping query-embedded URLs bounded, match encoded `%3A%2F%2F`/`%253A%252F%252F` and `%40`/`%2540`, match bracketed `k[...]`/`gpi[...]`, and loop `decodeKeyName` up to 8 passes.
+- `packages/metadata-hardening/src/web.ts` & `security.regressions.test.ts`: require `Array.isArray(origins)` in `buildConnectSources`.
+- `apps/web/src/lib/paymentKeyExport.ts`: call `still()` in `catch` inside `exportMasterBackup`, matching `#1182`'s `exportOnePayment` and `exportPaymentArchive`.
+Explicitly held / deferred from Batch 7:
+- `#1172` (`aeebb7315b0e`): held pending fixes for review findings (unlocked `createStorageAtomicRestoreAdapter` reads, optional `lockManager`, unconditional dirty-staging wipe in `staged-restore.ts:506-520`, deterministic `stagingId`, merge guard missing `signerPublicKeyFingerprint`/artifact/completeness preservation and swallowing future-version nested artifacts, incomplete `verifyOptions` snapshotting, read/version misclassification as `corrupt-snapshot`, and disabled mainnets in `DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS`). Addressed on follow-up branch `fix/hardening-1172-staged-restore`.
+- `#1169` (`b7a511112c6c`): clean merge-tree with `#1170`, held due to 30 m `ts-test (web)` runner timeout.
+- `#1134`/`#1135`/`#1138`/`#1139`/`#1103`: queued after Batch 7 (`#1138` requires scope split check for `external-pools`).
+Local verification (Node `v22.23.5`, Python `3.12.16`; `registry.npmjs.org` unreachable `EAI_AGAIN` so Vitest/tsc/eslint/build/Playwright run on hosted CI):
+- `node --test` (16 release + pages suites incl. `#1183`, `#1181`, `#1177` hardening suites): **283/283 passed** (0 failed, 0 skipped).
+- `node --test scripts/tests/tor-*.test.mjs scripts/agent/*.test.mjs`: **12/12 passed**.
+- `python3 scripts/tests/audit-cli.test.py`: **13/13 OK**; `python3 scripts/tests/audit-permissions.test.py`: **16/16 OK**.
+- `node --experimental-strip-types` runtime check on `redactUri`: **15/15 assertions passed**.
+- `bash scripts/scan-secrets.sh`, `bash scripts/check-actions-pinned.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), `git diff --check origin/main`: **PASS**.
+- Not run locally: Vitest, `tsc`, ESLint, `npm run build`, Foundry (`forge`/`anvil` absent), Playwright E2E, `smoke-walk.test.mjs` (needs `@ghostpay/invoice-schema`). Hosted GitHub Actions CI on this PR is the gate.
+
+## Tor Browser mode Settings RPC timeouts (2026-12-26)
+
+Worker: Antigravity (Lane H). Branch: `fix/tor-browser-settings-rpc-timeouts-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/lib/services.ts`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/views/Scan.tsx` (`openSettingsRpc` call site), `apps/web/src/lib/scanPrivacy.torResilient.test.ts`, this claim.
+Acceptance: when `plan.torResilient === true` (e.g. `tor-browser` mode on a clearnet origin using Settings RPCs), both primary and secondary Settings RPCs receive `TOR_RPC_TIMEOUT_MS`, `TOR_RPC_RETRIES`, and `TOR_RPC_BASE_DELAY_MS` instead of silently falling back to non-Tor defaults. Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable locally).
+
+## Pages verifier CSP/HTML/report hardening (2026-12-26)
+
+Worker: Antigravity (Lane G). Branch: `fix/pages-site-csp-and-report-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/pages/verify-pages-site.mjs`, `scripts/pages/verify-pages-site-hardening.test.mjs`, this claim.
+Acceptance: (1) reset `prev` after closing quote in `scanHtml()`; (2) inspect all CSP meta tags regardless of quote/attribute order with exact directive checks and `script-src-elem` parity; (3) reject `<script data-src>`, entity/whitespace-obfuscated schemes, `xlink:href`, `srcset`, `poster`, `formaction`, `action`, `data`, and `http-equiv=refresh`; (4) fail closed in `checkLeanReport` on missing worker chunks, empty module lists, and missing/malformed `renderedLength`. Verified locally on Node 22.
+
+## Sweep journal recovery, lock-error propagation, and payment-key export zeroization hardening (2026-12-26)
+
+Worker: Antigravity (Lane D). Branch: `fix/sweep-journal-recovery-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/lib/{sweepJournalSalvage,sweepAttemptStore,duplicateAttemptJournal,paymentKeyExport}.ts`, `apps/web/src/lib/sweepJournalSalvage.brackets.test.ts`, `apps/web/src/lib/sweepAttemptStore.discardMemory.test.ts`, `apps/web/src/lib/duplicateAttemptJournal.lockError.test.ts`, `apps/web/src/lib/paymentKeyExport.zeroize.test.ts`, this claim.
+Acceptance: (1) `sweepJournalSalvage.ts` splits array records with an O(n) bracket stack (`('{' | '[')[]`) so mismatched `[` closed by `}` (or stray `]` inside an object) cannot drop valid sibling locks or leak nested values, and `combinePending` deduplicates hashes case-insensitively; (2) `sweepAttemptStore.ts` passes unresolved in-memory locks for the current generation into `salvageSweepJournal` during `discard()` (failing closed on conflicting nonces or cap overflow); (3) `duplicateAttemptJournal.ts` tracks lock acquisition in `browserAttemptLocks()` and only maps abort errors when `!acquired && signal?.aborted === true`; (4) `paymentKeyExport.ts` registers derived `payment.secret` buffers with `trackEphemeralSecret()` and zeroes/untracks them in `finally` in `exportOnePayment()` and `exportPaymentArchive()`, checking `still()` on catch so session revocation/cancellation wins if wiping races with `encryptPaymentKeys`.
+
+## Verify-release-core SBOM SHA-512, PGP subkey revocation, and policyStatus precedence (2026-12-26)
+
+Worker: Antigravity (Lane F). Branch: `fix/verify-release-core-pgp-sbom-policy-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/release/verify-release-core.mjs`, `scripts/tests/verify-release-core-hardening.test.mjs`, this claim.
+Acceptance: (1) SBOM SHA-512 digest check enforces exact 128 hex characters; (2) PGP `VALIDSIG` extracts signing subkey fingerprint (field 1) alongside primary fingerprint (field 10) and checks both against `policy.revokedSigners`; (3) `policyStatus` preserves higher-severity verdicts (`revoked`, `downgrade-rejected`, `failed`) over `stale-warning`. Verified locally on Node 22.
+
+## Lane C: scan privacy, reorg replay pruning, wait cleanup, and wss settings export (2026-12-26)
+
+Worker: Antigravity subagent (Lane C). Branch: `fix/scan-privacy-and-reorg-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/lib/settingsExchange.ts`, `apps/web/src/lib/scanClient.privacyReorg.test.ts`, `apps/web/src/lib/settingsExchange.wss.test.ts`, this claim.
+Acceptance: (1) `privacySetTransfers` filters `all` to `viaRouter && receipt === 'verified' && metadata.kind === 'erc20' && findToken(chainId, metadata.token) !== undefined` before calling `estimateSimilarTransfers()`; (2) confirmed reorg (after secondary corroboration when configured) prunes `unreplayed` entries with `block >= res.reorg.rolledBackTo` while retaining `< rolledBackTo`; (3) `wait()` wraps `register(...)` in `try/catch` and calls `done(() => reject(...))` so synchronous `postMessage()` throws clean up the timeout and `abort` listener immediately; (4) `isExportableRpcScheme()` restricts export to `https:` (matching `checkRpcUrl` / `validateRpcUrl`, which reject `wss:`), withholding legacy `wss://` secondary RPC entries instead of failing export; (5) focused regression tests added in `scanClient.privacyReorg.test.ts` and `settingsExchange.wss.test.ts`. Zero new deps; zero excluded-product or held-crypto edits. `node_modules` is unavailable in this VM (`registry.npmjs.org` unreachable); static/security checks run locally, Vitest/tsc/eslint remain unrun.
+
+## Lane B: net-transport trailing-dot onion refusal, OHTTP limits/abort, and duplicate-key JSON-RPC idempotency guard (2026-12-26)
+
+Worker: Antigravity (Lane B). Branch: `fix/net-transport-onion-ohttp-idempotency-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/net-transport/src/profiles.ts`, `packages/net-transport/src/resilience.ts`, `packages/net-transport/src/audit-hardening.test.ts`, this claim.
+Acceptance: (1) `createI2pOutproxyProfile` normalizes trailing dots before rejecting `.onion` hosts with `ONION_URL` (blocking `https://example.onion./rpc` and `https://example.onion../rpc` without contacting the proxy); (2) `createOhttpProfile` validates `init.timeoutMs` (`1..2_147_483_647` integer) and `init.maxBytes` (positive safe integer) with `NetTransportError('INVALID_CONFIG', ...)` matching `fetchTransport.ts`/`request.ts`, caps `maxBytes + 4096` at `Number.MAX_SAFE_INTEGER`, fails immediately with `DOMException('request aborted', 'AbortError')` when `init.signal?.aborted === true`, wires `init.signal` to `ctl.abort()` with listener cleanup in `finally`, and races/rejects promptly with `AbortError` if `relayPost` ignores `ctl.signal` without unhandled rejections; (3) `isIdempotentJsonRpcBody` uses a minimal strict RFC 8259 parser (zero new deps, zero prototype pollution) rejecting duplicate object keys at any nesting depth (including escaped keys and `"method"`/`"jsonrpc"`). Local verification only (`node_modules` unavailable / `registry.npmjs.org` unreachable); Vitest/tsc/eslint run on hosted CI.
+
+## Reconciliation proposals cap and merchant-ledger rate/override bounds (2026-12-26)
+
+Worker: Antigravity (Lane E). Branch: `fix/vault-proposals-cap-and-ledger-rate-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-proposals-cap.test.ts`, `packages/merchant-ledger/src/export.ts`, `packages/merchant-ledger/src/decimal.ts`, `packages/merchant-ledger/src/export.rate-and-exponent.test.ts`, this claim.
+Acceptance: (1) `ReconciliationVault.proposals()` accepts up to `MAX_SCAN_OBSERVATIONS` (20,000) current observations matching `confirmProposal()` and rejects 20,001; (2) `totalsOf()` validates `taxRateBps` is an integer in `0..100_000` even when `taxMinor` is explicit; (3) `currencyExponent()` guards `overrides` with `Object.hasOwn`. Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable locally).
+
+## Release exclusion and retention verifier hardening (2026-12-26)
+
+Worker: Antigravity (Lane A). Branch: `fix/release-gate-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `scripts/release/verify-release-exclusions.mjs`, `scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/release-gate-hardening.test.mjs`, this claim.
+Acceptance: (1) `verify-release-exclusions.mjs` rejects symlinked/non-regular report files, symlinked/non-directory `siteDir`, special files (e.g., FIFOs) without hanging, and reports with zero rendered Worker module evidence (matching `verify-paused-exclusions.mjs`); (2) `verify-core-privacy-retention.mjs` skips invoking Playwright across the full suite when zero browser specs are cited and reports unreadable vitest JSON as a structured problem instead of throwing. Verified locally on Node 22.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
@@ -70,6 +140,35 @@ Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection
 Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
 
 Session 3 continues this assignment under GP-1228-S3-PREVIEW at `f2fa3e66e9967733ef41d2370bfe44e7ce06e135`. Keep the claim separate from the #1225 entry on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. No application change in the ledger move.
+## Invoice schema passphrase tests: 120s timeout on multi-scrypt cases (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-passphrase-timeout`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/invoice-schema/src/passphrase.test.ts`, this claim.
+Acceptance: raise Vitest timeout from default 60s to 120s on the three sequential multi-scrypt tests (`tampering any authenticated field`, `authentic but malformed plaintext`, `random ciphertext bytes`) so busy CI runners under V8 coverage do not flake; zero assertions weakened, zero production code or dependency changes.
+
+## test: stabilize spec 05 benchmark timing with interleaved median-of-5 (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-bench-median`. Base: `origin/main` `35071c23`.
+Owned paths: `apps/web/src/lib/scannerCore.bench.nocov.test.ts`, this claim.
+Acceptance: interleaved 5-trial median eliminates single-spike CI runner noise (seen in `#1139` run `51729673625`) without weakening either cost assertion.
+
+## offline-recovery: AST node/array budgets in parseStrictJson (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-offline-json-bounds`. Base: `origin/main` `35071c23`.
+Owned paths: `tools/offline-recovery/crypto-core.ts` (`parseStrictJson`, `decryptTagArchive`, `decryptBackupInventory` only), this claim. (Unclaimed disjoint slice from PR `#1101`.)
+Acceptance: `decryptTagArchive` and `decryptBackupInventory` pass `maxArrayItems` and `maxNodes` budgets to `parseStrictJson` so crafted archives fail fast before allocating huge ASTs.
+
+## net-transport: reject blank GHOSTPAY_TOR_PROXY (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-tor-env-whitespace`. Base: `origin/main` `35071c23`.
+Owned paths: `packages/net-transport/src/torConfig.ts`, `packages/net-transport/src/torConfig.test.ts`, this claim.
+Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVALID_CONFIG', ...)` instead of silently leaving Tor disabled; empty string remains unset.
+
+## Export output bounds and payer-sponsor ABI word validation (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-export-bounds-and-sponsor-abi`. Base: `origin/main` `35071c23`.
+Owned paths: `packages/merchant-ledger/src/{export,ledger.test}.ts`, `packages/cli/src/{commands/export,node-io,cli2.test}.ts`, `packages/payer-sponsor/src/sponsor/{service,service.test}.ts`, this claim. (Unclaimed zero-overlap slice from PR `#1100`.)
+Acceptance: accounting exports bound total line items (5,000), field lengths, and output size (16 MiB) with hoisted formatting; `writeTextFile` enforces `MAX_BINARY_BYTES` on UTF-8 strings; `payer-sponsor` rejects dirty high bytes and non-hex 32-byte ABI words.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -93,6 +192,16 @@ Acceptance: the three failing browser tests pass; the two "no Sign receipt butto
 Worker: Antigravity. Branch: `fix/core-attemptstatus-txguard-hardening`. Base: `origin/main` `7c72d5dab32ac600a59aa4e72dff73e094c8b3d2`.
 Owned paths: `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.ts`, `apps/web/src/lib/{attemptStatus,txGuard,transactionOutcome}.test.ts`, this claim.
 Acceptance: (1) `attemptStatus.ts`: stale conflicting inclusion + reorg + higher nonce returns `rpc-error` even when a linked replacement is pending; (2) `txGuard.ts`: `guardRouterPayment` buffer branch validates `now` is a non-negative safe integer, caps `tx.value` and `maxBufferWei` at `MAX_BUFFER_WEI_CAP` (`10^16`), and checks `tx.value`/`maxBufferWei` against optional preview fields when provided; (3) `transactionOutcome.ts`: `approvedPaymentOutcome` preserves `outcome.hash` and `verification-incomplete` phase and never emits `paymentNotSent` for a broadcast-phase `TransactionOutcomeError`. Zero overlap with active 2026-12-24 PRs (`#1082–#1110`). Local syntax/static checks run (`registry.npmjs.org` unreachable in this VM); Vitest, typecheck, lint and CI verified on GitHub Actions.
+
+## Light-indexer GC regression test: yield after gc() for FinalizationRegistry callbacks (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-light-indexer-gc-flake`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/light-indexer/src/hardening.regressions.test.ts`, this claim.
+Acceptance: yield to the event loop after each `gc()` in a bounded 25-iteration loop so V8 `FinalizationRegistry` callbacks execute deterministically under coverage instrumentation, while keeping `longLivedStop` live and keeping `expect(collected).toBeGreaterThanOrEqual(190)` unchanged. Zero production code changes, zero overlap with open PRs.
+
+## Integrate the existing light-indexer timing repair (2026-12-26)
+
+Codex integration coordinator on `fix/qualify-indexer-1150`, based on `01c9af4446b39be4dbd1cc1104f0f8fbd4495069`, owns the ledger conflict with #1150, head `752550499df978dcbec42d04664c869617f8727c`. Retain the exact donor test under `packages/light-indexer/src/hardening.regressions.test.ts`. Require a live stop signal, at least 190 collections from 200 calls, unchanged timeout and abort checks and a passing coverage run. No runtime changes.
 
 ## Key vault future-version safety, durability, export scope and keystore meta snapshot (2026-12-24)
 
@@ -191,6 +300,22 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/attempt-journal-v
 Scope: Frozen vectors for the Spec 19 encrypted backup inventory. New files plus a README entry; no source change.
 Owned paths: `test-vectors/generate-backup-inventory.mjs`, `test-vectors/backup-inventory.json`, `test-vectors/README.md`, `packages/ux-vault/src/backup-inventory.vectors.test.ts`, this claim.
 Acceptance: a change to the AAD domain, KDF cost or passphrase normalisation fails the vector test; synthetic data only.
+
+## Shared privacy integration for #1153 and #1154
+
+Codex coordinator on `fix/integrate-privacy-1153-1154` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847`. Own only integration of the metadata-hardening and ux-links heads at `a08dc57557c05b190bf878c9d92c81139fd9173d` and `57c704fd600326f5a1c6bee96b49b580a7fc3c29` and the additive ledger resolution. Preserve both claims and donor changes. Reconcile query-value masking with the existing privacy guarantee in packages/ux-links/src/{uri.ts,hardening.regressions.test.ts}. Verify build, lint, typecheck and unit coverage for both packages, with no change to runtime scope or dependencies.
+
+## Metadata hardening: CSP injection, signerMode/asset fail-closed, tag/scan/change/padding fixes (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-metadata-hardening-security`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/metadata-hardening/src/{guard,web,derive,direct,tags,catalogue,btc,scan,invoice,release}.ts`, new `packages/metadata-hardening/src/security.regressions.test.ts`, this claim.
+Acceptance: `buildConnectSources`/`buildCsp`/`parseEndpoint` reject CSP-injecting or malformed hostnames; `findUnsafeAnchors` parses quoted/adjacent/slash-separated HTML5 attributes linearly; `deriveInvoiceKeys` rejects unknown `signerMode`; `buildDirectPayment` rejects unknown `asset.kind` and out-of-range uint256 amounts; `encodeViewTagByte`/`viewTagAccepts`/`validateHardening` validate `tagMode` and `mask` bit bounds; `planChange` compares Bech32/Bech32m addresses case-insensitively; `assertNoUserAddressFilter`/`roleForRequest` normalize unpadded topic hex and tolerate `undefined` slots, and `alignedScanRange` bounds `maxRequests`; `padPrivatePart({})` pads cleanly to bucket size and `padLengthFor`/`padBody` enforce plain-object, dense-array, and bucket upper bounds. All hosted CI checks green.
+
+## UX links: redactUri userinfo/encoded-key secret redaction and own-property snapshotting (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-ux-links-redact-and-hasown`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/ux-links/src/{uri,validate,hardening.regressions.test}.ts`, this claim.
+Acceptance: `redactUri` strips URL authority userinfo credentials in linear time and redacts percent-encoded, bracketed, and semicolon-delimited secret query parameters while preserving existing redaction behavior; `snapshotFields` uses `Object.hasOwn` so prototype properties are never inherited. All hosted CI checks green.
 
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
@@ -323,6 +448,18 @@ Codex coordinator on `review/protect-mythril-20261220`, base `d428dffc57472149bf
 - Overlap check: open PRs listed 2026-11-25; none adds indexer service code. #527/#523 touch scan-source range/validate tests only. PR #70 is not open.
 - Acceptance: service serves `/v1/logs` per a versioned wire contract; indexes only ERC-5564 Announcer events; rollback-safe persistence (block hashes, common-ancestor rollback); bounded window, record count, bytes and block-boundary pagination; oversized/malformed queries rejected; no per-user parameters, no IP or per-request logging. Contract tests run the existing `createIndexerSource` client against the service on anvil (`REQUIRE_ANVIL=1` in CI, skip is not a pass); reorg, malformed request, oversized window and header-gap tests; coverage thresholds; ADR, threat-model delta, DEVIATIONS.md, package map. Unaudited, testnet-only, not deployed.
 - 2026-12-10 update: the owner overrode D8b (archive) in this session and approved merging on green CI. Branch refreshed onto main `5517b129`; ADR renumbered to ADR-0031 (main took 0030); the service now serves every well-formed announcer log so the current client's `posted` path matches an RPC read. Still optional, unwired, testnet-only, not deployed.
+
+---
+## Recover invoice line limit and unsaved Settings feedback from #770 and #789 (2026-12-25)
+
+Worker: Codex integration, branch `fix/770-form-feedback`, base `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/views/{Settings,CreateInvoice}{,.test}.tsx`, the two new keys in `apps/web/locales/{en,es,ja,ar}.json` and `apps/web/src/i18n/securityKeys.ts`, and this entry.
+Acceptance: restore the item limit status and unsaved draft feedback from `b37a97002`, preserving focus, validation, downgrade confirmation, session-only endpoints and cross-tab edits. Verify the focused tests and translations.
+
+## Receipt accessibility recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `b5fb316329c1958c8f77c4c75b6e1a35c885e847` owns the ReceiptPanel QR, issue time and archive controls, their focused component tests and the three related entries in the web catalogs and security keys.
+Recover the applicable changes from #770 (`0a158a51`) with keyboard dismissal, localized UTC display and separate archive progress for a prior receipt. Preserve signed bytes, match-card names, invalid-time handling and #1159's separate download recovery.
 
 ---
 # Vault receipt archive signer binding — 2026-12-10
@@ -1087,6 +1224,19 @@ Owned paths: `docs/handoffs/PAGES_INTERRUPTED_PAYMENT_VERIFICATION.md` (journal 
 file changed.
 Acceptance: documentation matches `duplicateAttemptJournal.ts`; the qualification record states commands and real
 outcomes; no source, stopped-product, dependency, contract or workflow change.
+
+Codex integration coordinator on `fix/recover-receipt-770` at `9f8b0975438752392ff65c0fcac22711e1506aff` also owns the ReceiptPanel download handler, focused regression, security key and four catalogs. Preserve the signed JSON and retry path after a blocked download, combining #1156 and #770.
+
+Codex coordinator on `fix/recover-receipt-770`, base `b227e50dd3a54c483704d19e4449396a4d5f774a`. Restore the remaining #770 assertions in Settings.test and ReceiptPanel.downloadFailed.test for an erased timeout and exact JSON copy and retry.
+
+Codex integration worker on `fix/recover-receipt-770`, base `d9542216b6483ae69bc2c2c81d5986207be7ec3b`. Restore #770’s primary RPC test label in the four `apps/web/locales` catalogs. Own only its matching selectors in `apps/web/src/views/Settings{,.race}.test.tsx`, `apps/web/e2e/{contextual-help.spec,devnet/pages,https-rpc-compatibility.spec,pages-devnet.spec,recovery-matrix/restore.matrix,responsive-pages.spec}.ts` and `scripts/qa/tor-privacy/{chromium-session,i2p-assess,lib/cases,lib/chromium-driver,native-stress}.mjs`. Verify both RPC controls, local browser behavior and compatibility with #1158.
+
+Codex integration coordinator on `fix/recover-receipt-770`, base `5ff42bbed66fcf6b994c5a11cd40d33c392459b6`. Own the two RPC button selectors in `scripts/qa/tor-driver-probe.patch` for the hosted #916 harness pinned to `3cdf8c4f247dc8f03b130c0775e71eb2e3e2a4a0`. The patched consent case must exactly match the local case. Preserve driver attribution, every consent assertion and both origin jobs.
+
+## Static help and privacy navigation recovery from #770
+
+Codex integration worker on `fix/recover-receipt-770` at `ff4428cdb0285596e6032068fda64b21e2f05f7a` owns the internal links, payment request file guidance and keyboard coverage in `apps/web/{help.html,privacy.html,e2e/static-help.spec.ts}`.
+Restore the #770 walkthrough and privacy links without JavaScript, match the Pay file picker and size limit, and retain the verified external backup requirements from #1086.
 
 # Static guide footer keyboard navigation
 

@@ -15,8 +15,18 @@ import { escapeDisplay, failError, usageError } from '../io.js';
 import type { Command } from './types.js';
 
 const MAX_ROWS = 5000;
+const MAX_LINE_ITEMS = 5000;
+const MAX_EXPORT_BYTES = 16 * 1024 * 1024;
 const FORMATS = ['csv', 'json', 'xero', 'iif'] as const;
 const ROUNDING: readonly string[] = ['half-up', 'half-even', 'down', 'up'];
+const FIELD_LIMITS: Readonly<Record<string, number>> = {
+  id: 256,
+  currency: 16,
+  customer: 1024,
+  status: 64,
+  paidMinor: 64,
+  taxMinor: 64,
+};
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -33,10 +43,21 @@ function requireOptionalText(entry: Record<string, unknown>, keys: readonly stri
       throw failError('BAD_ROW', `entry ${n} has a ${k} that is not a string.`, 'customer, status, paidMinor and taxMinor are optional, but when present they must be strings (money as decimal minor units).');
 }
 
+function assertBoundedFields(entry: Record<string, unknown>, keys: readonly string[], n: number): void {
+  for (const k of keys) {
+    const v = entry[k];
+    const limit = FIELD_LIMITS[k];
+    if (typeof v === 'string' && limit !== undefined && v.length > limit) {
+      throw failError('BAD_ROW', `entry ${n} has a ${k} exceeding ${limit} characters.`);
+    }
+  }
+}
+
 function toExport(entry: unknown, n: number): ExportInvoice {
   if (!isRecord(entry)) throw failError('BAD_ROW', `entry ${n} is not an object.`);
   if ('invoice' in entry) {
     requireOptionalText(entry, ['customer', 'status', 'paidMinor'], n);
+    assertBoundedFields(entry, ['customer', 'status', 'paidMinor'], n);
     const str = (k: string): string | undefined => (typeof entry[k] === 'string' ? entry[k] : undefined);
     return fromSchemaInvoice(validateInvoice(entry['invoice']), str('customer'), str('status'), str('paidMinor'));
   }
@@ -53,6 +74,12 @@ function toExport(entry: unknown, n: number): ExportInvoice {
   if (!ok)
     throw failError('BAD_ROW', `entry ${n} is missing fields.`, 'Each entry needs id, currency, createdAt, dueAt, taxRateBps and lineItems[{description,quantity,unitMinor}] (money as strings).');
   requireOptionalText(entry, ['customer', 'status', 'paidMinor', 'taxMinor'], n);
+  assertBoundedFields(entry, ['id', 'currency', 'customer', 'status', 'paidMinor', 'taxMinor'], n);
+  for (const l of entry['lineItems'] as Record<string, unknown>[]) {
+    if ((l['description'] as string).length > 1024 || (l['quantity'] as string).length > 64 || (l['unitMinor'] as string).length > 64) {
+      throw failError('BAD_ROW', `entry ${n} has a line item field exceeding its length limit.`);
+    }
+  }
   return entry as unknown as ExportInvoice;
 }
 
@@ -82,6 +109,11 @@ export const exportCommands: readonly Command[] = [
       if (!Array.isArray(raw)) throw failError('BAD_INPUT', 'input must be a JSON array.');
       if (raw.length > MAX_ROWS) throw failError('TOO_MANY_ROWS', `at most ${MAX_ROWS} entries per export.`);
       const invoices = (raw as unknown[]).map(toExport);
+      let totalLines = 0;
+      for (const inv of invoices) {
+        totalLines += inv.lineItems.length;
+        if (totalLines > MAX_LINE_ITEMS) throw failError('TOO_MANY_ROWS', `at most ${MAX_LINE_ITEMS} line items per export.`);
+      }
       const opt = (k: string): string | undefined => a.values.get(k);
       const sales = opt('sales-account');
       const tax = opt('tax-account');
@@ -94,6 +126,9 @@ export const exportCommands: readonly Command[] = [
       };
       const text =
         format === 'json' ? exportJson(invoices, options) : format === 'xero' ? exportXeroCsv(invoices, options) : format === 'iif' ? exportIif(invoices, options) : exportCsv(invoices, options);
+      if (text.length > MAX_EXPORT_BYTES || (text.length * 3 > MAX_EXPORT_BYTES && new TextEncoder().encode(text).byteLength > MAX_EXPORT_BYTES)) {
+        throw failError('OUTPUT_TOO_LARGE', 'export output exceeds its size limit.');
+      }
       const wrote = await ctx.writeOut(a, text);
       ctx.out(
         { ok: true, format, count: invoices.length, ...(wrote ? { out: a.values.get('out') } : { data: text }) },

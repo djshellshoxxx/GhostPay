@@ -1403,7 +1403,7 @@ class ReconciliationVault {
   public async proposals(
     current: readonly ReconciliationRecord[] = [],
   ): Promise<ReadonlyMap<string, MatchProposal>> {
-    if (!Array.isArray(current) || current.length > MAX_RECONCILIATION_RECORDS)
+    if (!Array.isArray(current) || current.length > MAX_SCAN_OBSERVATIONS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const currentRecords = current.map((item) => {
       const parsed = validateReconciliationRecord(item);

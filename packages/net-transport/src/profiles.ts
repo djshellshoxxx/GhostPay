@@ -418,7 +418,7 @@ export function createI2pOutproxyProfile(cfg: I2pConfig): TransportProfile {
       let t: ReturnType<typeof parseTargetUrl>;
       try {
         t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
-        if (t.host.endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
+        if (t.host.replace(/\.+$/, '').endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
       } catch (e) {
         return Promise.reject(asError(e));
       }
@@ -522,9 +522,33 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
   const warnings = cmp.sameDomainHeuristic ? ['relay-gateway-same-domain'] : [];
   const make = (): RpcTransport => ({
     async send(url, body, init) {
+      if (
+        !Number.isInteger(init.timeoutMs) ||
+        init.timeoutMs < 1 ||
+        init.timeoutMs > 2_147_483_647 ||
+        !Number.isSafeInteger(init.maxBytes) ||
+        init.maxBytes < 1
+      ) {
+        throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
+      }
       const t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
       if (t.url.origin !== targetBase.url.origin) throw new NetTransportError('URL_REJECTED', 'destination is not the configured target');
+      const callerSignal = init.signal;
+      const abortError = new DOMException('request aborted', 'AbortError');
+      if (isAborted(callerSignal)) throw abortError;
       const ctl = new AbortController();
+      let onCallerAbort: (() => void) | undefined;
+      let callerAbort: Promise<never> | undefined;
+      if (callerSignal !== undefined) {
+        callerAbort = new Promise<never>((_resolve, reject) => {
+          onCallerAbort = (): void => {
+            ctl.abort();
+            reject(abortError);
+          };
+          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        });
+        void callerAbort.catch(() => undefined);
+      }
       const timer = setTimeout(() => {
         ctl.abort();
       }, init.timeoutMs);
@@ -544,23 +568,38 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
           padTo,
         );
         const { message, context } = await encapsulateRequest(bhttp, config, suite, hpke);
+        if (isAborted(callerSignal)) throw abortError;
         let res: RelayResponse;
         try {
-          res = await post(relay.url.toString(), message, { signal: ctl.signal, maxBytes: init.maxBytes + 4096 });
+          const pending = post(relay.url.toString(), message, {
+            signal: ctl.signal,
+            maxBytes: Math.min(Number.MAX_SAFE_INTEGER, init.maxBytes + 4096),
+          });
+          if (callerAbort === undefined) {
+            res = await pending;
+          } else {
+            void pending.catch(() => undefined);
+            res = await Promise.race([pending, callerAbort]);
+          }
         } catch (e) {
+          if (isAborted(callerSignal)) throw abortError;
           if (e instanceof ChainAdapterError || e instanceof NetTransportError) throw e;
           throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         }
+        if (isAborted(callerSignal)) throw abortError;
         if (res.status < 200 || res.status > 299) throw new RpcHttpError(res.status);
         if (res.contentType?.split(';')[0]?.trim().toLowerCase() !== 'message/ohttp-res') {
           throw new NetTransportError('OHTTP_DECAP', 'OHTTP response could not be opened');
         }
         const inner = decodeBhttpResponse(await decapsulateResponse(res.body, context, hpke));
+        if (isAborted(callerSignal)) throw abortError;
         if (inner.status < 200 || inner.status > 299) throw new RpcHttpError(inner.status);
         if (inner.content.length > init.maxBytes) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
         return new TextDecoder().decode(inner.content);
       } finally {
         clearTimeout(timer);
+        if (onCallerAbort !== undefined) callerSignal?.removeEventListener('abort', onCallerAbort);
+        ctl.abort();
       }
     },
   });
