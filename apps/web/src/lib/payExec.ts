@@ -569,6 +569,7 @@ export async function sendPayment(
   guard(first);
   // Independent decode of the exact calldata + allowlist/fee/deadline policy before the wallet is asked.
   guardRouterPayment(built.tx, built.preview, ctx.manifest, first);
+  let beforeAttemptReservation = recheckAllowance;
   if (built.preview.method === 'payERC20WithPermit') {
     const permitMeta = preparedPermits.get(built);
     const tokenAddr = ctx.review.token?.address;
@@ -587,26 +588,18 @@ export async function sendPayment(
     if (rt.rpc === undefined) {
       throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
     }
-    const permitState = await classifyPermit(
-      {
-        token: permitMeta.token,
-        permitCapable: permitMeta.permitCapable,
-        owner: permitMeta.owner,
-        spender: permitMeta.spender,
-        value: permitMeta.value,
-        domain: permitMeta.domain,
-        signed: permitMeta.signed,
-        now: BigInt(rt.nowSeconds()),
-      },
-      checkoutPermitReader(rt.rpc, ctx.request.grossAmount),
-    );
-    guard();
-    if (permitState === 'expired') {
-      throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
-    }
-    if (permitState !== 'ok_to_permit') {
-      throw new PermitRejectedError(permitState);
-    }
+    // A signed nonce can be consumed while the payment disclosure is open. Use the same live
+    // classification before showing it and after consent, before the payment journal is reserved.
+    const reader = checkoutPermitReader(rt.rpc, ctx.request.grossAmount);
+    beforeAttemptReservation = async () => {
+      const permitState = await classifyPermit({ ...permitMeta, now: BigInt(rt.nowSeconds()) }, reader);
+      guard();
+      if (permitState === 'expired') {
+        throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+      }
+      if (permitState !== 'ok_to_permit') throw new PermitRejectedError(permitState);
+    };
+    await beforeAttemptReservation();
   }
   await assertBufferStillSufficient(built, rt.rpc);
   guard();
@@ -622,7 +615,7 @@ export async function sendPayment(
   return submitTx(session, { to: built.tx.to, data: built.tx.data, value: built.tx.value }, rt, report, guard, undefined, {
     kind: 'payment',
     scope: bytesToHex(invoiceDigest(ctx.review.invoice)),
-    ...(recheckAllowance === undefined ? {} : { beforeAttemptReservation: recheckAllowance }),
+    ...(beforeAttemptReservation === undefined ? {} : { beforeAttemptReservation }),
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
   }, {
     expectedAnnouncer: ctx.manifest.announcer,

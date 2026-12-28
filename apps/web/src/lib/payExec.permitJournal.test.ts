@@ -1,40 +1,77 @@
-import { eip712DomainSeparator, erc20MetadataAbi } from '@ghostpay/chain-adapters';
+import { eip712DomainSeparator, erc20MetadataAbi, PERMIT_TYPES } from '@ghostpay/chain-adapters';
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult } from 'viem/utils';
 import { afterEach, expect, it, vi } from 'vitest';
-import { fakeManifest } from '../test/fakeManifest';
+import { FAKE_ROUTER, fakeManifest } from '../test/fakeManifest';
 import { makeParsed, NOW, USDC_84532 } from '../test/invoiceFixtures';
 import { installTestLocks, stubJournalWindow } from '../test/locks';
 import { mockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
 import { ATTEMPT_JOURNAL_KEY, ATTEMPT_JOURNAL_LOCK, beginAttempt, readAttempts, withAttemptJournal } from './duplicateAttemptJournal';
 import { createPayContext, DEADLINE_SECONDS, reviewInvoice } from './pay';
-import { paymentAttemptRecorded, preparePayment } from './payExec';
+import { paymentAttemptRecorded, preparePayment, sendPayment } from './payExec';
 import { clearSession } from './session';
 import { connectWallet, paymentAttemptKey } from './wallet';
 import type { WalletDisclosureGate } from './walletDisclosure';
 
 afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 
-async function checkout(nowSeconds = (): number => NOW) {
+const domain = { name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 } as const;
+
+async function checkout(nowSeconds = (): number => NOW, wallet = new MockWallet()) {
   const mirror = stubJournalWindow(vi.stubGlobal);
-  const wallet = new MockWallet();
   const session = await connectWallet({ id: 'test', kind: 'injected', name: 'Test wallet', provider: wallet }, 84532);
   const { parsed } = await makeParsed();
   const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
-  const rpc = mockRpc(84532, (_method, params) => {
-    const data = (params[0] as { data: string }).data;
+  const token = { nonce: 0n, reads: [] as bigint[] };
+  const rpc = mockRpc(84532, (method, params) => {
+    if (method !== 'eth_call') throw new Error('Unexpected RPC method');
+    const { data, to } = params[0] as { data: string; to: string };
+    if (to.toLowerCase() === FAKE_ROUTER.toLowerCase() || data.startsWith('0xd505accf')) return '0x';
     if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
-    if (data.startsWith('0x7ecebe00')) return `0x${'0'.repeat(64)}`;
-    if (data.startsWith('0x3644e515')) return eip712DomainSeparator({ name: 'USDC', version: '2', chainId: 84532, verifyingContract: USDC_84532 });
+    if (data.startsWith('0xdd62ed3e')) return `0x${'0'.repeat(64)}`;
+    if (data.startsWith('0x7ecebe00')) {
+      token.reads.push(token.nonce);
+      return `0x${token.nonce.toString(16).padStart(64, '0')}`;
+    }
+    if (data.startsWith('0x3644e515')) return eip712DomainSeparator(domain);
     throw new Error('Unexpected permit read');
   });
   const prepare = (disclosure: WalletDisclosureGate) => preparePayment(
     { ...session, disclosure }, ctx, { usePermit: true }, { rpc, nowSeconds }, () => undefined,
   );
-  return { wallet, mirror, invoice: parsed.invoice, prepare };
+  return { wallet, mirror, invoice: parsed.invoice, prepare, ctx, session, rpc, token };
 }
+
+it('refuses a signed permit consumed during payment disclosure before reserving or submitting', async () => {
+  const payer = privateKeyToAccount(`0x${'cd'.repeat(32)}`);
+  const sig = await payer.signTypedData({
+    domain, types: PERMIT_TYPES, primaryType: 'Permit',
+    message: { owner: payer.address, spender: FAKE_ROUTER, value: 100_000_000n, nonce: 0n, deadline: BigInt(NOW + DEADLINE_SECONDS) },
+  });
+  const wallet = new MockWallet({ account: payer.address, typedDataSignature: sig });
+  const { ctx, session, rpc, token, prepare } = await checkout(() => NOW, wallet);
+  const disclosure: WalletDisclosureGate = ({ method }) => {
+    if (method === 'eth_sendTransaction') {
+      expect(token.reads).toEqual([0n]); // The pre-disclosure send check passed.
+      token.nonce = 1n;
+    }
+    return Promise.resolve({ assertCurrent: () => undefined });
+  };
+  const built = await prepare(disclosure);
+  expect(built.preview.method).toBe('payERC20WithPermit');
+  token.reads.length = 0;
+  const handedOff = vi.fn();
+  await expect(sendPayment({ ...session, disclosure }, ctx, built, { rpc, nowSeconds: () => NOW }, () => undefined, undefined, handedOff))
+    .rejects.toMatchObject({ state: 'nonce_consumed' });
+  expect(token.reads).toEqual([0n, 1n]);
+  expect(handedOff).not.toHaveBeenCalled();
+  expect(wallet.calls.filter(({ method }) => method === 'eth_signTypedData_v4')).toHaveLength(1);
+  expect(wallet.calls.some(({ method }) => method === 'eth_sendTransaction')).toBe(false);
+  expect(await withAttemptJournal((store) => readAttempts(store))).toEqual([]);
+});
 
 it('refuses a permit when a different account started this invoice during disclosure, even with a stale mirror', async () => {
   const { wallet, invoice, mirror, prepare } = await checkout();
