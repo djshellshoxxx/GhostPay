@@ -90,8 +90,10 @@ export function parseQuery(q: string, opts: QueryOptions): QueryParam[] {
     if (typeof repeatable !== 'object' || repeatable === null) {
       return fail('INVALID_INPUT');
     }
-    const hasFn = Reflect.get(repeatable, 'has');
-    if (typeof hasFn !== 'function') return fail('INVALID_INPUT');
+    const hasFn: unknown = Reflect.get(repeatable, 'has');
+    if (typeof hasFn !== 'function') {
+      return fail('INVALID_INPUT');
+    }
     repeatableHas = (key: string): boolean => Boolean(Reflect.apply(hasFn, repeatable, [key]));
   }
   if (q.length > MAX_URI_LENGTH) return fail('TOO_LONG');
