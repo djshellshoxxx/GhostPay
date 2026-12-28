@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Behind a required private path, checkout contacts the Settings RPC only after an explicit click, for that invoice and
+// Behind a required private path, checkout contacts the Settings RPCs only after an explicit click, for that invoice and
 // the RPC and scan privacy settings it was given under.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,7 +23,9 @@ const RPC = 'https://rpc.test';
 const BASE = { rpcUrls: { '84532': RPC }, rpcUrlsSecondary: { '84532': 'https://second.test' } };
 const PRIVATE: Partial<ScanPrivacySettings> = { transport: 'local-proxy', endpoints: { '84532': 'http://127.0.0.1:1/' }, requireProxy: true };
 const ALLOW = en.messages['pay.direct.button'];
+const ALLOW_SECOND = en.messages['pay.direct.buttonSecond'];
 const WARNING = en.messages['pay.direct.warning'];
+const WARNING_SECOND = en.messages['pay.direct.warningSecond'];
 const BLOCKED = en.messages['pay.direct.blocked'];
 const NATIVE: Partial<InvoiceForm> = { token: 'native', tokenAmount: '0.5' };
 
@@ -45,7 +47,7 @@ const saveElsewhere = (key: string, value: object): void => {
 };
 const savePrivacy = (patch: Partial<ScanPrivacySettings>): void => { saveElsewhere(SCAN_PRIVACY_KEY, { ...DEFAULT_SCAN_PRIVACY, ...PRIVATE, ...patch }); };
 
-async function open(form: Partial<InvoiceForm> = NATIVE, secondUnavailable = false) {
+async function open(form: Partial<InvoiceForm> = NATIVE, secondUnavailable = false, onRequest?: (url: string) => void) {
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BASE));
   const { fragment } = await makeParsed(form);
   const wallet = new MockWallet();
@@ -53,7 +55,7 @@ async function open(form: Partial<InvoiceForm> = NATIVE, secondUnavailable = fal
   const createRpc = vi.fn<Services['createRpc']>((_chain, url) => {
     if (secondUnavailable && url === 'https://second.test/') return Promise.reject(new Error('secondary unavailable'));
     const rpc = withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
-    return Promise.resolve({ ...rpc, request: (method: string, params: readonly unknown[]) => { requests.push(method); return rpc.request(method, params); } });
+    return Promise.resolve({ ...rpc, request: (method: string, params: readonly unknown[]) => { requests.push(method); onRequest?.(url); return rpc.request(method, params); } });
   });
   const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
   setHash(fragment);
@@ -81,13 +83,85 @@ describe('Pay behind a required private path', () => {
     expect(continueButton().disabled).toBe(true);
   });
 
-  it('holds back too when the path is required but the transport is still direct', async () => {
+  it('holds back too on a direct transport, and keeps the second RPC cross-check that its warning names', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, transport: 'direct', requireProxy: true }));
     const m = await open();
-    expect(await screen.findByText(WARNING, { exact: false })).toBeTruthy();
+    expect(await screen.findByText(WARNING_SECOND, { exact: false })).toBeTruthy();
     await settle();
     expect(m.opened()).toEqual([]);
     expect(m.requests).toEqual([]);
+    await m.user.click(screen.getByRole('button', { name: ALLOW_SECOND }));
+    await waitFor(() => { expect(continueButton().disabled).toBe(false); });
+    expect(m.opened()).toEqual([`${RPC}/`, 'https://second.test/']);
+  });
+
+  it('does not use a one-provider warning to authorize two before the storage event arrives', async () => {
+    requirePrivatePath();
+    const m = await open();
+    const allow = await screen.findByRole('button', { name: ALLOW });
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, transport: 'direct', requireProxy: true }));
+    fireEvent.click(allow);
+    await settle();
+    expect(m.opened()).toEqual([]);
+    expect(screen.getByText(WARNING_SECOND, { exact: false })).toBeTruthy();
+    expect(continueButton().disabled).toBe(true);
+  });
+
+  it('refuses a duplicate second RPC even with explicit Direct consent', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, requireProxy: true }));
+    const m = await open();
+    await screen.findByRole('button', { name: ALLOW_SECOND });
+    act(() => { saveElsewhere(SETTINGS_KEY, { ...BASE, rpcUrlsSecondary: { '84532': 'https://rpc.test:443/' } }); });
+    await m.user.click(screen.getByRole('button', { name: ALLOW_SECOND }));
+    expect(await screen.findByText(en.messages['manifest.readback.secondRpc'], { exact: false })).toBeTruthy();
+    expect(m.opened()).toEqual([`${RPC}/`]);
+    expect(m.requests).toEqual([]);
+    expect(continueButton().disabled).toBe(true);
+  });
+
+  it('stops a second client mid-check if consent changes before the storage event', async () => {
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, requireProxy: true }));
+    let secondCalls = 0;
+    const m = await open(NATIVE, false, (url) => {
+      if (url === 'https://second.test/' && ++secondCalls === 1) requirePrivatePath();
+    });
+    await m.user.click(await screen.findByRole('button', { name: ALLOW_SECOND }));
+    await waitFor(() => { expect(secondCalls).toBeGreaterThan(0); });
+    await settle();
+    expect(secondCalls).toBe(1);
+    expect(continueButton().disabled).toBe(true);
+  });
+
+  it('does not reuse a proxy-only check for a direct payment when the second provider is unavailable', async () => {
+    requirePrivatePath();
+    const m = await open(NATIVE, true);
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await toWallet(m.user);
+    await m.user.click(screen.getByRole('button', { name: 'Prepare payment' }));
+    await screen.findByRole('heading', { name: 'Final check before your wallet' });
+    act(() => { savePrivacy({ transport: 'direct', endpoints: {} }); });
+    expect(m.opened()).toEqual([`${RPC}/`]);
+    await m.user.click(await screen.findByRole('button', { name: ALLOW_SECOND }));
+    const send = screen.queryByRole('button', { name: 'Send payment in my wallet' });
+    if (send) await m.user.click(send);
+    await waitFor(() => { expect(m.opened()).toContain('https://second.test/'); });
+    await settle();
+    expect(m.wallet.sent).toBeUndefined();
+    expect(readAttempts()).toHaveLength(0);
+  });
+
+  it('sends nothing more on an already built client once another tab removes the Settings RPC', async () => {
+    requirePrivatePath();
+    let removed = false;
+    const m = await open(NATIVE, false, () => {
+      if (removed) return;
+      removed = true;
+      saveElsewhere(SETTINGS_KEY, { ...BASE, rpcUrls: {} });
+    });
+    await m.user.click(await screen.findByRole('button', { name: ALLOW }));
+    await waitFor(() => { expect(m.requests.length).toBeGreaterThan(0); });
+    await settle();
+    expect(m.requests).toHaveLength(1);
   });
 
   it('checks the chain through the Settings RPC only after the click, never the second RPC, and saves nothing', async () => {
