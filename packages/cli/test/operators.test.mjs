@@ -37,7 +37,7 @@ const word = n => `0x${BigInt(n).toString(16).padStart(64, '0')}`;
 const pad = address => `0x${address.slice(2).padStart(64, '0')}`;
 let dir, server, endpoint, signed, receipt, claim, manifest, pin, rpcReceipt, rpcTransaction;
 let canonical = block;
-let head = '0xc8';
+let head = '0x12c';
 let requestCount = 0;
 const path = name => join(dir, name);
 const put = (name, data) => writeFile(path(name), typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data), { mode: 0o600 });
@@ -193,7 +193,7 @@ test('compiled real verifier distinguishes offline, canonical, pending and reorg
   assert.equal((await cli(['payment', 'verify', '--in', 'claim.json', ...live()])).status, 'verified');
   head = '0x64';
   try { assert.equal((await cli(['payment', 'status', '--in', 'claim.json', ...live()], { code: 1 })).status, 'pending-finality'); }
-  finally { head = '0xc8'; }
+  finally { head = '0x12c'; }
   canonical = `0x${'ef'.repeat(32)}`;
   try { assert.equal((await cli(['payment', 'status', '--in', 'claim.json', ...live()], { code: 1 })).status, 'reorganization-detected'); }
   finally { canonical = block; }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, findChain } from '@ghostpay/chain-adapters';
 import { invoiceDigest, parseFragment, verifyReceipt } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { decodeFunctionData, encodeFunctionData, erc20Abi, getAddress, keccak256, parseTransaction, recoverTransactionAddress, type Hex, type TransactionSerializedEIP1559 } from 'viem';
@@ -29,7 +29,7 @@ test.setTimeout(420_000);
 const GROSS = 100_000_000n;
 const FEE = 250_000n;
 const NET = 99_750_000n;
-const FINALITY = 100;
+const FINALITY = findChain(84532)!.finalityDepth;
 const WRONG_PASS = 'this is the wrong synthetic passphrase';
 const sha256 = (bytes: string | Buffer): string => createHash('sha256').update(bytes).digest('hex');
 

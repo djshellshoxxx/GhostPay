@@ -14,7 +14,7 @@ import type { Services } from '../lib/services';
 import { makeLog, TOKEN_84532 } from '../test/announcements';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 
 const loaded: Services['loadManifest'] = (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' });
@@ -255,7 +255,7 @@ describe('Scan privacy (spec 10)', () => {
       data: `0x${parsed.netAmount.toString(16).padStart(64, '0')}`,
     };
     const txHash = payment.log.transactionHash?.toLowerCase();
-    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log], (method, params) => {
+    const base = withManifestChain(chainWithLogs(84532, MOCK_HEAD, [payment.log], (method, params) => {
       if (method !== 'eth_getTransactionReceipt' && method !== 'eth_getTransactionByHash') return undefined;
       if (txHash === undefined || String(params[0]).toLowerCase() !== txHash) return undefined;
       const common = { to: FAKE_ROUTER, from: payer, blockHash: payment.log.blockHash, blockNumber: payment.log.blockNumber };

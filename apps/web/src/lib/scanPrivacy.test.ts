@@ -20,7 +20,8 @@ import {
   type ScanPrivacySettings,
 } from './scanPrivacy';
 
-const chain = CHAINS.find((c) => c.chainId === 84532)!;
+// Block numbers in this file are laid out for a depth of 100, whatever the network's configured depth is.
+const chain = { ...CHAINS.find((c) => c.chainId === 84532)!, finalityDepth: 100 };
 const blockHash = (n: number | bigint): `0x${string}` => `0x${BigInt(n).toString(16).padStart(64, '0')}`;
 const SCHEME_TOPIC = `0x${'1'.padStart(64, '0')}`;
 const OTHER = '0x9999999999999999999999999999999999999999' as Address;

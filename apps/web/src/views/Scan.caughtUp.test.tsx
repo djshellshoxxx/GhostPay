@@ -14,7 +14,7 @@ import { makeLog } from '../test/announcements';
 import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { InlineWorker } from '../test/inlineWorker';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, memoryCheckpoints, renderApp } from '../test/render';
 
 const NOW_MS = 1_800_000_000_000;
@@ -80,9 +80,9 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
       blockHash: announcement.blockHash, transactionHash: txHash, logIndex: '0x0',
     };
     const blockTime = NOW_MS / 1000 - 3600;
-    let secondaryHead = 499;
+    let secondaryHead = MOCK_HEAD - 1;
     const rpcAt = (head: () => number) => {
-      const chain = chainWithLogs(CHAIN_ID, 500, [announcement], (method, params) => {
+      const chain = chainWithLogs(CHAIN_ID, MOCK_HEAD, [announcement], (method, params) => {
         if (method === 'eth_blockNumber') return `0x${head().toString(16)}`;
         if (method === 'eth_getBlockByNumber' && BigInt(params[0] as bigint) > BigInt(head())) return null;
         if (method === 'eth_getLogs') {
@@ -102,7 +102,7 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
         return block === null ? null : { ...block, timestamp: BigInt(blockTime) + (n - 120n) * 2n };
       } };
     };
-    const primary = rpcAt(() => 500);
+    const primary = rpcAt(() => MOCK_HEAD);
     const secondary = rpcAt(() => secondaryHead);
     const invoiceDigest = `0x${'b'.repeat(64)}`;
     const vault = await createCurrentReconciliationVault(CHAIN_ID, keyId);
@@ -154,7 +154,7 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
     expect.soft(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
     expect(screen.getAllByText('Scan this payment again with complete verification to make a decision.').length).toBeGreaterThan(0);
 
-    secondaryHead = 500;
+    secondaryHead = MOCK_HEAD;
     const resume = screen.getByLabelText<HTMLInputElement>('Resume from checkpoint');
     if (resume.checked) await user.click(resume);
     expect(resume.checked).toBe(false);

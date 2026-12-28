@@ -51,8 +51,9 @@ confirms payment in ETH. Arbitrum's deployment guide calls the fee token ETH. It
 also uses the wallet label `SepoliaETH` for chain 421614. Check the chain ID even when a wallet uses a familiar symbol.
 The Polygon Amoy entry cites Polygon's prior documentation repository.
 
-The runtime permits current testnet development separately from production release qualification. Engineering
-finality/range defaults, canonical contract runtime hashes, deployment manifests, per-deployment permit/blacklist/
+The runtime permits current testnet development separately from production release qualification. The seven
+testnet `finalityDepth` cells have [dated evidence](../chains/EVIDENCE-2026-12-24.md). Log range defaults,
+canonical contract runtime hashes, deployment manifests, per-deployment permit/blacklist/
 EIP-3009 acceptance and live feed acceptance remain explicitly unverified. Therefore the strict release command
 **currently exits 1**. This is the expected unresolved release gate, not successful release qualification.
 

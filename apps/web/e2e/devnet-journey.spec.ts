@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { invoiceDigest as calculateInvoiceDigest, parseFragment } from '@ghostpay/invoice-schema';
-import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, decodePaymentCalldata, findChain, type Address, type Hex } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { keccak256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { verifyReceipt } from '../src/lib/receipts';
@@ -29,7 +29,7 @@ test.beforeAll(() => {
   anvil = new Anvil(dn.rpcUrl);
 });
 const PRICE = 500_000_000_000_000_000n; // 0.5 ETH, the invoice's fixed native amount
-const FINALITY = 100; // Base Sepolia finalityDepth in chain-adapters' chain table
+const FINALITY = findChain(84532)!.finalityDepth;
 const txHashes = new Set<string>();
 
 interface Profile { context: BrowserContext; page: Page }

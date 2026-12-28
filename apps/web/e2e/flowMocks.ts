@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { decodeAbiParameters, encodeFunctionData, encodeFunctionResult, keccak256, toBytes } from 'viem';
-import { eip712DomainSeparator, erc20MetadataAbi, ghostPayRouterAbi, grossForNet, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { eip712DomainSeparator, erc20MetadataAbi, findChain, ghostPayRouterAbi, grossForNet, type Address, type Hex } from '@ghostpay/chain-adapters';
 import { parseMetadata } from '@ghostpay/core-crypto';
 import { makeLog } from '../src/test/announcements';
 import { checkoutReceipt } from '../src/test/checkoutReceipt';
@@ -28,6 +28,8 @@ export function e2eManifestJson(chainId: number): string {
 }
 export const TEST_USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e' as const;
 export const RPC = 'https://rpc.e2e.test';
+/** Head of the mock Base Sepolia chain: everything up to block 400 is final. */
+export const MOCK_HEAD = 400 + findChain(84532)!.finalityDepth;
 export const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': '*',
@@ -83,7 +85,7 @@ export async function mockNetwork(
       case 'eth_chainId':
         return reply('0x14a34');
       case 'eth_blockNumber':
-        return reply('0x1f4');
+        return reply(`0x${MOCK_HEAD.toString(16)}`);
       case 'eth_getBlockByNumber': {
         const n = parseInt(String(body.params[0]), 16);
         const h = (height: number): string => {

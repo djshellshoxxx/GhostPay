@@ -19,7 +19,8 @@ import { InlineWorker } from './inlineWorker';
 import { checkpointKeyId, runScan, type CheckpointStore, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { createWindowedScanClient } from '../lib/scanPrivacy';
 
-export const CHAIN = CHAINS.find((c) => c.chainId === 84532)!;
+/** Scenarios place their blocks for a depth of 100, whatever the network's configured depth is. */
+export const CHAIN = { ...CHAINS.find((c) => c.chainId === 84532)!, finalityDepth: 100 };
 export const MANIFEST = fakeManifest(84532);
 export const KEY_ID = checkpointKeyId('02aa', '03bb');
 export const GRID = 1000;
