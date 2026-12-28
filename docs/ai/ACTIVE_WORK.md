@@ -8656,3 +8656,9 @@ Acceptance requires explicit validated restore under the recovery Web Lock to re
 ### Session 1 · Native recovery replay regression · 2026-12-28
 Codex Session 1 on `integration/session1-core-1228` from `7f19dad106bc936b5a141e82af9c824588937c8d`, main `21fbcb8a3569a985feb45717317bf6e62dafb739`. [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149713107) following the S2 handoff.
 Own only this entry and the combined `apps/web/scripts/test-recovery-tabs.mjs`. Use synthetic credentials and two isolated Chromium tabs with native storage. Remove just the published local copy, refuse a conflicting digest and wrong passphrase, then confirm exact replay still requires chain reconciliation and produces no network traffic. No deployment, release or runtime changes.
+
+## Session 1 tag archive dates (2026-12-28)
+
+Codex Session 1 on `integration/s1-tag-dates-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149470271) for #1192 `duet-0f59b6bde8` on the #1237 integration copy. Own this additive claim, `packages/ux-vault/src/tag-archive-portable.ts`, `apps/web/src/lib/tags.ts` and directly related existing tag tests only.
+
+Acceptance requires clock rollback coverage, non-regressing tag edits, readable exports and recovery of legitimate legacy archives. Preserve existing trust, vectors, malformed-input refusals, data bounds, duplicates, digests, passphrase handling and encryption. Verify red then green with focused single-worker synthetic tag tests, scoped lint and types, rebuilding only the affected library. Local branch only.
