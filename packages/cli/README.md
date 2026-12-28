@@ -778,7 +778,9 @@ inspection validates schema/idempotency identity only. Refund inspection checks
 off-chain proposal signatures against the **supplied** account policy; it does
 not authenticate the policy, prove original payment, or establish current refund
 authority. `merchant refunds execute` deliberately exits 5 with
-`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture.
+`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture. In a refund
+report, `nonce-consumed` means the account state is already past the proposal's
+nonce, and `nonce-not-reached` means earlier proposals come first.
 
 ```sh
 ghostpay sub schedule --anchor 2028-01-31T00:00:00Z --cadence monthly:1 --count 4 --json
@@ -791,7 +793,9 @@ Schedules are UTC and clamp month-end anchors without drifting. Cadences are
 exact integer arithmetic and shares totaling 10,000 basis points. Neither operation
 debits an account.
 
-A batch CSV uses the header `destination,amount,label`. Review its plan and
+A batch CSV uses the header `destination,amount,label`, and every amount must be
+above zero. A file can hold up to 10,000 rows and 1 MiB; meta-addresses and long
+labels reach the size limit first. Review its plan and
 public preview hash, then repeat **all** options unchanged at confirmation:
 
 ```sh
