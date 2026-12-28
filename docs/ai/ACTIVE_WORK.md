@@ -8807,3 +8807,21 @@ Acceptance requires exact donor labels, distinct Arabic actions, matching multip
 Codex Session 1 on `integration/s1-disabled-chain-settings-1228` from `5416689a9d4b1c08c89670caf2d316717c675c9d`, per #380 8152343588 and claim `e65dfc866`.
 Own only the main form's `save/readUrls` in `apps/web/src/views/Settings.tsx`, blocker recognition in `apps/web/src/lib/settings.ts` if needed, `apps/web/src/views/Settings.blockedSocket.test.tsx` and this entry.
 Acceptance requires preserving only identical previously sanitized blockers with no Settings row or enabled route. Validate visible, changed and invalid endpoints as usual. Cover unrelated saves, repair, session-only retention and I2P with focused red/green tests and lint. Preserve all existing claims, transport, disclosures and chain scope.
+
+### Session 2 · Buyer RPC identity and checkout receipt evidence · 28 December 2026
+
+GP-1228-S2-BUYER-RPC · [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153403821) and [receipt extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153416063) · [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153451868) · registry `0005e2d0`. Integration copy for #1252 on `transfer/s2-buyer-network-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`.
+
+S2 lead and account-status worker (session2/buyer-status-1228) owns the following paths and this entry.
+
+* `apps/web/src/lib/payExec.ts` (buyer dispatch, verification and standard receipt expectation)
+* `apps/web/src/lib/wallet.ts` (buyer RPC evidence and shared standard receipt validation)
+* `apps/web/src/views/Pay.tsx` (buyer RPC context and onAttemptResolved proof upgrades only)
+* `apps/web/src/lib/attemptStatus.ts` (live identity, replacement linking and receipt evidence for the current checkout)
+* `apps/web/src/components/WalletAttempts.tsx` (onResolved wiring only)
+* `apps/web/src/views/Pay.uxReorg.test.tsx` (standard proof upgrade regressions)
+* `apps/web/src/views/Pay.networkIdentity.test.tsx`
+* `apps/web/src/lib/payExec.networkIdentity.test.ts` (if needed)
+* `apps/web/src/lib/attemptStatus.network.test.ts`
+
+Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
