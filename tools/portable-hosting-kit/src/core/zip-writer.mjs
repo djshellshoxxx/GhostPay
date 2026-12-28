@@ -28,6 +28,7 @@ export function createZip(entries, opts) {
   if (opts.compression !== 'deflate' && opts.compression !== 'store') throw new KitError(ERROR_CODES.USAGE, `unknown compression ${String(opts.compression)}`);
   const sorted = [...entries].sort((a, b) => compareUtf8(a.name, b.name));
   checkWriterNames(sorted);
+  if (sorted.length === 0) throw new KitError(ERROR_CODES.ARCHIVE, 'archive: cannot create an empty archive');
   if (sorted.length >= MAX_U16) throw new KitError(ERROR_CODES.LIMIT, 'too many entries for a ZIP without ZIP64');
   /** @type {Buffer[]} */
   const locals = [];
