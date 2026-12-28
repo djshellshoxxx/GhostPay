@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:46:19Z",
+  "updated_at": "2026-12-28T12:47:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1866,10 +1866,15 @@
         "apps/web/src/lib/recoveryCoordinator.ts and apps/web/scripts/test-recovery-tabs.mjs (exact recovery replay, #380 8149441177, 8149713107)",
         "apps/web/src/lib/tags.ts and packages/ux-vault/src/tag-archive-portable.ts (clock rollback, #380 8149470271)",
         "apps/relayer/src/{service,stateStore}.ts and restart.test.ts (existing reservations, #380 8149470271)",
-        "apps/web/src/lib/sweepAttemptStore.hd.test.ts and implementation (transient veto at capacity, #380 8149733487)"
+        "apps/web/src/lib/sweepAttemptStore.hd.test.ts and implementation (transient veto at capacity, #380 8149733487)",
+        "apps/web/src/state.tsx and views/Sweep.wp1.test.tsx (hold/release active Check status, #380 8150298631 and 8150391853)",
+        "apps/web/src/lib/tagArchive.ts, related restore and portable tests (authenticated legacy GPA1 recovery, #380 8150298631)",
+        "C3 #1127 integration copy in isolation (client testnet depth cells and evidence, synthetic finality inputs only including scanClient.criticalPath.test.ts and scanClient.privacyReorg.test.ts, #380 8150665443). Preserve #1229 identity checks.",
+        "scripts/testnet/sign-manifest{,.test}.mjs and signer instructions only (isolated #1082 repair, no signing operation or activation)"
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "S1 combined copy only. Source heads and claims retained. Ledger aabc62162659, checkpoint 47b403379 and #1247 df9e1aa2f. #380 8149610128. No activation. NO-GO."
+      "integration": "S1 integration copies only. Main 21fbcb8a3, ledger f652e5e44, #1247 df9e1aa2f, #1252 bd453a805 held for follow-ups. S2 payment and S3 privacy transfers own separate files. See #380 8150646302 and 8150665443. No live deployments or qualifications. NO-GO.",
+      "heartbeat_at": "2026-12-28T12:47:02Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
