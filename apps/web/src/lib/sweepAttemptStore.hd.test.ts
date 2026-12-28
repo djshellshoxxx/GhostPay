@@ -613,7 +613,7 @@ describe('HD-3: a verified rollback could not be recorded', () => {
       await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
     });
 
-    it.each(['refresh', 'discard', 'overflow', 'later nonce'])(
+    it.each(['refresh', 'discard', 'overflow', 'later nonce', 'during check', 'during outage'])(
       'protects rollback evidence when a lagging tab restores an older inclusion (%s)', async (mode) => {
         const predecessor = mode === 'overflow' ? { ...included, otherHashes: [H3, H4, H5] } : included;
         const successor = { ...included, expectedHash: H2, otherHashes: [H1] };
@@ -635,24 +635,34 @@ describe('HD-3: a verified rollback could not be recorded', () => {
         const target = tab.store.get(CHAIN, OWNER)!;
         await tab.store.waitForRefresh();
         expect(target).toEqual(successor);
-        blocked = true;
-        expect(await tab.store.resolve(target, { ...successor, status: unknown.status })).toBe('unavailable');
-        blocked = false;
+        const checking = mode === 'during check' || mode === 'during outage';
+        const release = checking ? tab.store.holdStatusCheck(target) : undefined;
+        const rollback = { ...successor, status: unknown.status };
+        if (!checking) {
+          blocked = true;
+          expect(await tab.store.resolve(target, rollback)).toBe('unavailable');
+          blocked = false;
+        }
         const peer = origin.openTab();
         await peer.store.begin(unrelated);
         await tab.store.waitForRefresh();
         expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(successor);
         const held = { ...successor, awaitingRecheck: unknown.status };
-        expect(tab.store.get(CHAIN, OWNER)).toEqual(held);
+        expect(tab.store.get(CHAIN, OWNER)).toEqual(checking ? successor : held);
 
         if (mode === 'later nonce') {
           await peer.store.begin(fresh);
           await tab.store.waitForRefresh();
         }
         // Explicit discard can race a reintroduced predecessor before the tab catches up with IDB.
-        if (mode === 'discard') blocked = true;
+        if (mode === 'discard' || mode === 'during outage') blocked = true;
         await lagging.store.refresh();
         await tab.store.waitForRefresh();
+        if (checking) {
+          expect(await tab.store.resolve(target, rollback, () => true)).toBe(blocked ? 'unavailable' : 'changed');
+          release?.();
+          blocked = false;
+        }
         if (mode === 'later nonce') {
           await tab.store.refresh();
           expect(tab.store.get(CHAIN, OWNER)).toEqual(fresh);

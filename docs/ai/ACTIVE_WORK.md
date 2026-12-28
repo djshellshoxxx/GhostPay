@@ -8690,3 +8690,5 @@ Keep the exact checked inclusion through capacity events, stop a superseded or c
 ### Session 1 · Same-nonce predecessor during rollback recovery · 28 December 2026
 Codex Session 1 on `integration/s1-recheck-mirror-1228` after `78fa059b3` from #1252. [S2 evidence](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150207079) and [scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150391853). Own only `apps/web/src/lib/sweepAttemptStore.ts` and its HD tests here.
 Keep the tab veto and complete bounded direct history when a stale same-nonce predecessor reappears. Protect recovery after explicit discard, refuse over-cap history, allow a fresh committed status and respect a later nonce. No admission from memory or change to on-disk shape.
+
+Follow-up on `840f39425` by S1 under the same claim and paths. Exercise both interleavings together when a lagging predecessor returns during a status check. Keep newer attempts, cancellation and same-nonce evidence intact.
