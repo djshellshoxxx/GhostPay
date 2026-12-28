@@ -888,7 +888,8 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
   it.each([
     { stage: 'initial classification', goodReads: 0, signatures: 0 },
     { stage: 'typed data preparation', goodReads: 1, signatures: 0 },
-    { stage: 'post-sign check', goodReads: 2, signatures: 1 },
+    { stage: 'after disclosure', goodReads: 2, signatures: 0 },
+    { stage: 'post-sign check', goodReads: 3, signatures: 1 },
     { stage: 'canonical throughout', goodReads: Infinity, signatures: 1 },
   ])('ERC-2612 nonce at checkout: $stage', async ({ stage, goodReads, signatures }) => {
     const { fragment } = await makeParsed();
@@ -936,7 +937,7 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
     expect(nonceReads).toBeGreaterThan(0);
     expect(wallet.calls.filter((call) => call.method === 'eth_signTypedData_v4')).toHaveLength(signatures);
     expect(transactions()).toEqual([]);
-    const priorDisclosures = signatures === 0 ? ['eth_requestAccounts'] : ['eth_requestAccounts', 'eth_signTypedData_v4'];
+    const priorDisclosures = signatures === 0 && stage !== 'after disclosure' ? ['eth_requestAccounts'] : ['eth_requestAccounts', 'eth_signTypedData_v4'];
     expect(disclosures.methods).toEqual(priorDisclosures);
     if (!ready) return;
     if (fallback) expect(screen.getByText('Exact amount requested').parentElement?.textContent).toContain('100 USDC');
