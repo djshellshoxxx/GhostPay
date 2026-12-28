@@ -8253,3 +8253,7 @@ Acceptance requires reproducing accepted writes whose readback fails followed by
 ### 2026-12-28 · GP-1228-S1 · independent index and source verification
 
 Session 1, `integration/session1-independent-1228`, base `d7158360e2548b7da4036d2cdb4ce37b772b784b`. S4 handoff via #380 8148097737 and 8148140653. Regenerate only `docs/ai/NAV_INDEX.json` from the assembled tree. Verify package map, strict freshness, targeted navigation checks, privacy retention, pinned actions, translations, transaction review and secret scan. No donor, workflow, release or product-scope change.
+
+### 2026-12-28 · GP-1228-S1 · retained receipt correction from #1189
+
+Session 1 on `integration/session1-independent-1228`, base `db2be60e3e454fd781344c2a7b4304be4a9fe5d2`, #380 8155886518. Select only the approved #1189 44ea688bd fix on identical preimages in `packages/chain-adapters/src/payments.ts` and `payments.c01.test.ts`. Add a direct `payments.test.ts` regression for a client returning the expected block hash against the wrong height. A malformed sibling cannot count as evidence or mask a separate valid log. Verify account, amount, ordering, canonical block and depth refusal cases, types and lint. No signing, workflow, activation or donor changes.
