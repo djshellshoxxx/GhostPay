@@ -108,9 +108,10 @@ describe.each(['use', 'withScope'] as const)('%s synchronous callback cleanup', 
   });
 
   it.each([
+    { kind: 'original method', code: 'ASYNC_IN_SYNC_USE' },
     { kind: 'replacement method', code: 'ASYNC_IN_SYNC_USE' },
     { kind: 'throwing getter', code: 'INVALID_INPUT' },
-  ] as const)('handles a late cross-realm rejection with a $kind for then', async ({ kind, code }) => {
+  ] as const)('handles a late cross-realm rejection with then using its $kind', async ({ kind, code }) => {
     const { promise, reject } = runInNewContext('Promise.withResolvers()') as {
       promise: Promise<void>;
       reject: (reason: Error) => void;
@@ -121,9 +122,9 @@ describe.each(['use', 'withScope'] as const)('%s synchronous callback cleanup', 
       if (kind === 'throwing getter') throw new Error('cannot read then');
       return replacement;
     });
-    void Object.defineProperty(promise, 'then', { get: read });
+    if (kind !== 'original method') Object.defineProperty(promise, 'then', { get: read });
     rejectResult(promise, code);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(kind === 'original method' ? 0 : 1);
     expect(replacement).not.toHaveBeenCalled();
     const unhandled = vi.fn();
     process.on('unhandledRejection', unhandled);

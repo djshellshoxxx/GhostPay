@@ -8818,3 +8818,8 @@ Acceptance requires explicit trust before applying the primary RPC, no early per
 Codex Session 1 on `integration/s1-cleanup-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, #380 issuecomment-8152580745 and claim `f78bb230c`. Source `89fa82faf`.
 Own only `wipe`, `rejectIfThenable` and missing randomness handling in `packages/secret-box/src/secretBox.ts`, new `packages/secret-box/src/cleanup.test.ts`, the relevant limitation in `packages/secret-box/DEVIATIONS.md` if needed and this additive entry.
 Acceptance requires fill-first cleanup across all siblings with the first error preserved, truthful best-effort handling of detached buffers, and accurate detection for attached empty buffers and out-of-bounds views without user getters. Preserve #914 single-read and typed errors, handle already-running cross-realm promise rejections without starting lazy thenables, and report a missing random source as INVALID_INPUT. Use controlled synthetic red/green tests, package typecheck, lint and build. No #1098 traversal, algorithm, API, unrelated package, qualification or remote changes.
+
+### Session 1 · JS cleanup integration review · 2026-12-28
+
+Codex Session 1 on `integration/session1-core-1228` at `7a8d281ced0641ddf1918ddf5046d2d1a75074e3`. #380 8152580745.
+Own only `packages/secret-box/src/cleanup.test.ts` and `packages/secret-box/DEVIATIONS.md` plus this claim. Follow independent review of d87663d14 with a plain cross-realm promise control for each synchronous API. Distinguish a detached buffer from a failed wipe. Keep all prior errors, single-read assertions and the #1098 traversal.
