@@ -187,6 +187,17 @@ Session 4 follow-up (2026-12-28, S1 handoff `#380` comment `8148140653`, base `5
 Worker: Antigravity (W3a). Branch: `fix/rpc-disclosure-cursor-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `apps/web/src/test/rpcDisclosure.ts`, `apps/web/src/test/rpcDisclosure.test.ts`, this claim.
 Scope (`W3-IDX` review follow-up): update `instrumentHttpTransport` to accept optional canonical decimal `cursor` (`from < cursor <= to`) on `GET /v1/logs`, reject leading zeros and duplicate/invalid/extra params as `unknown`, report continuation span `to - (cursor ?? from) + 1`, and check `from`, `to`, and `cursor` against the grid for `revealsScanProgress`. Zero dependency or production-code changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
+## Keep blocked RPC choices visible on reload (2026-12-27)
+
+Worker Codex A3, branch `fix/settings-retain-rpc-1227` on #1220 `b23ff4552484e3ef0633a8f60a83a9652b9721cd`. Claim `GP-1227-RPC-RESTORE` covers the rejected HTTPS migration in `apps/web/src/lib/settings.ts`, export eligibility in `settingsExchange.ts`, `settings.legacyRpc.test.ts` and this entry. Antigravity W14 owns the transport restriction.
+
+A previously accepted HTTPS I2P RPC must remain unusable without losing the choice, downgrading the second provider, exporting a blocked endpoint or falling back to another route. Check reload, explicit replacement and removal, old WebSocket behavior, UI refusals and build. No I2P support, new endpoints or provider traffic.
+
+## Worker W14: chain-adapters validateRpcUrl .i2p isolation (2026-12-27)
+
+Worker: Antigravity (W14, `GP-1227-AG-RPC-I2P`). Branch: `fix/chain-adapters-i2p-isolation-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/chain-adapters/src/rpc.ts`, `packages/chain-adapters/src/rpc.i2p.test.ts`, this claim.
+Acceptance: Unconditionally reject bare `i2p` and `*.i2p` RPC destinations (any scheme, casing, trailing dots, or `UrlOptions`) in `validateRpcUrl` with fixed-form `RPC_URL_REJECTED` error (`i2p destinations are not supported`, never echoing the URL), matching W9's `isI2pHost` normalization and `rpcUrlTransportAgreement` (no RPC transport routes `.i2p` safely). Zero callers in `apps/` or `packages/` expect `.i2p` RPC URLs. Non-TLD hosts (e.g. `https://i2p.example.test/`) stay accepted. Regression tests in `packages/chain-adapters/src/rpc.i2p.test.ts`. `node_modules` unavailable locally; runtime assertions verified via `node --experimental-strip-types` with module hook stubs; full Vitest/`tsc`/ESLint run on hosted CI.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
