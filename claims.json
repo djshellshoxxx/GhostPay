@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:06:41Z",
+  "updated_at": "2026-12-28T15:11:25Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1834,7 +1834,7 @@
       "worker": "Session 1 integration queue",
       "status": "active",
       "claimed_at": "2026-12-28T10:42:02Z",
-      "base_sha": "21fbcb8a3569a985feb45717317bf6e62dafb739",
+      "base_sha": "7aa81269953cc797db4cc077a4c3b10e10164717",
       "branch": "integration/session1-core-1228",
       "scope": "Cross-stack composition, post-merge tests and #380 explicit handoffs only. See ledger/session1-20261228 and #380. No source branch transfers.",
       "paths": [
@@ -1906,11 +1906,14 @@
         "Independent candidate #380 8153416063, approved donor copies only. Carry reviewed integration repairs to identical paths in packages, cli, existing relayer reservation and restart, browser receipt and tag backup, verification of static builds, local synthetic tests, script and tooling. No workflow, protected paths, approval or donor changes.",
         "S3 privacyMode mask loss 65f5d965b #380 8153816302 accepted for #1247 and combined integration. Keep fresh Off and explicit Off. Pending S3 six spellCheck field handoff #380 8154101492 remains separate.",
         "Poincare owns TagArchive.atomicity.test.tsx fixture timing only on an isolated local copy of 9a6933305 per #380 8154199515. No production changes.",
-        "S2 buyer identity 671885ab6 #380 8154200498 accepted at ad2a38904. Combined integration only. S1 owns Base Sepolia eth_chainId responder in apps/web/src/components/NeedsRpcNotice.test.tsx, views/Pay.i18n.test.tsx, views/Pay.masking.test.tsx per #380 8154236306. No change to assertions or production policy."
+        "S2 buyer identity 671885ab6 #380 8154200498 accepted at ad2a38904. Combined integration only. S1 owns Base Sepolia eth_chainId responder in apps/web/src/components/NeedsRpcNotice.test.tsx, views/Pay.i18n.test.tsx, views/Pay.masking.test.tsx per #380 8154236306. No change to assertions or production policy.",
+        "S2 671885ab6 and S3 private textareas 02632249e joined at d4d357c7d. #380 8154334254. S2 retains late proof revision per #380 8154556485.",
+        "Claimed S1 independent recovery per #380 8154262148, 8154389789 and 8154464125 at 841284dba. Roles and disclosure only at lib/{scanContacts,scanPrivacy,scanSpam,settings}.ts and views/{Scan,Settings}.tsx. Clipboard transfer app shell, state and copy controls. Denied-storage callback only. Sweep notice in en/es/ja/ar and tests in state.sweep.multitab and Sweep.wp1.",
+        "Under #380 8154637803 Poincare owns new components/StealthExport.focus.test.tsx only, Ramanujan general Settings readback only (AppShell.tsx, lib/settings.ts and focused fixtures). S1 reconciles six spellCheck attributes and dedicated privateTextareas.test.tsx on integration copies. No changes to manual proof selection, dispatch or routing."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main 21fbcb8a3. #1196 b9b92b7e8 first, #1247 df9e1aa2f with next e5e77a681, 72 independent heads at 7f0a03411. #1252 472cb18f7 held. S2/S3 ad2a38904 local, C3 0d4ea18b2 isolated. Source decisions, exact checks, review and lease. NO-GO.",
-      "heartbeat_at": "2026-12-28T14:55:22Z"
+      "integration": "Main 7aa812699 after #1251 under generation 101. #1196 b9b92b7e8 actual preview recheck, then #1247 e5e77a681 reconciled. Independent 841284dba, combined 693db3ec0, isolated C3 0d4ea18b2. #1252 472cb18f7 held, S2 late proof, source approvals, exact checks and lease pending. NO-GO.",
+      "heartbeat_at": "2026-12-28T15:11:25Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
