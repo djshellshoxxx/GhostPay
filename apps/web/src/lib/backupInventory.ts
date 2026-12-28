@@ -9,7 +9,9 @@ import {
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { inspectJournalBackup } from './attemptJournalPortable';
-import { browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts } from './duplicateAttemptJournal';
+import {
+  browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_FILE_BYTES, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts,
+} from './duplicateAttemptJournal';
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
 import { getSessionPublic, type SessionPublic } from './session';
@@ -99,6 +101,15 @@ function sellerFileScope() {
     sellers.add(checkpointKeyId(bytesToHex(spendingPublicKey), bytesToHex(viewingPublicKey)));
   }
   function inspect(kind: BackupInventoryEntry['kind'], bytes: Uint8Array): Pick<BackupInventoryEntry, 'kind' | 'metaAddress' | 'chainId'> {
+    if (kind === 'payment-journal-v1') {
+      // The inventory authenticates the label, not the contents. Require a journal envelope
+      // before counting this file towards unresolved attempts. Only a restore opens the records.
+      if (bytes.length > MAX_ATTEMPT_JOURNAL_FILE_BYTES) tooLarge();
+      inspectJournalBackup(decoder.decode(bytes), MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
+      return { kind };
+    }
+    if (kind === 'stealth-keypair-v1') return { kind, chainId: inspectPaymentKeys(decoder.decode(bytes)).chainId };
+    if (kind === 'stealth-public-v1') return { kind, chainId: parsePublicRecord(decoder.decode(bytes)).chainId };
     if (kind === 'reconciliation-vault-v1') {
       const { chainId, sellerKeyId } = inspectReconciliationEnvelope(decoder.decode(bytes));
       sellers.add(sellerKeyId);
@@ -143,19 +154,14 @@ export async function createSavedInventory(
         case STEALTH_EXPORT_FILENAMES.master:
           return buildInventoryEntry({ ...base, ...scope.inspect('stealth-master-v1', bytes) });
         case STEALTH_EXPORT_FILENAMES.keypair:
-        case STEALTH_EXPORT_FILENAMES.keypairs: {
-          const { chainId } = inspectPaymentKeys(decoder.decode(bytes));
-          return buildInventoryEntry({ ...base, kind: 'stealth-keypair-v1', chainId });
-        }
-        case STEALTH_EXPORT_FILENAMES.public: {
-          const { chainId } = parsePublicRecord(decoder.decode(bytes));
-          return buildInventoryEntry({ ...base, kind: 'stealth-public-v1', chainId });
-        }
+        case STEALTH_EXPORT_FILENAMES.keypairs:
+          return buildInventoryEntry({ ...base, ...scope.inspect('stealth-keypair-v1', bytes) });
+        case STEALTH_EXPORT_FILENAMES.public:
+          return buildInventoryEntry({ ...base, ...scope.inspect('stealth-public-v1', bytes) });
         case 'ghostpay-reconciliation-encrypted.json':
           return buildInventoryEntry({ ...base, ...scope.inspect('reconciliation-vault-v1', bytes) });
         case 'ghostpay-wallet-attempts.txt':
-          inspectJournalBackup(decoder.decode(bytes), MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
-          return buildInventoryEntry({ ...base, kind: 'payment-journal-v1' });
+          return buildInventoryEntry({ ...base, ...scope.inspect('payment-journal-v1', bytes) });
         case 'ghostpay-tags.gpa':
           inspectTagArchiveHeader(bytes);
           return buildInventoryEntry({ ...base, kind: 'tag-archive-v1' });
