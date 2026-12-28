@@ -8554,3 +8554,6 @@ Acceptance criteria:
 - `invoice create`, `invoice sign`, and `invoice link` escape `--out` paths with `escapeDisplay()` in human output.
 - `@ghostpay/payer-sponsor` strictly validates `ADDRESS_WORD` and `WORD` in `checkUserOp()` and `paidFee()` so malformed logs return `false` instead of throwing and releasing `LossBudget`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 strip-types runtime check on `merchant-ledger/src/export.ts` and syntax check on edited `.ts` files); full Vitest/typecheck/lint verified via hosted GitHub Actions.
+
+### Session 1 · #1120 inspection and scheduled checks · 2026-12-28
+- Base 1a0c211d3, integration/session1-core-1228. Compose the existing CLI JSON, batch validation and refund status diagnostics from #1120 in packages/cli and the zero-amount refusal in packages/merchant-billing. No activation, new workflow, signature authority or refund execution. Keep the existing 1 MiB limit and unchanged valid preview hashes. Verify with the adjacent CLI, invoice and network repairs.
