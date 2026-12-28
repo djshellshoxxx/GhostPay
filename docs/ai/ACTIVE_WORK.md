@@ -8975,3 +8975,7 @@ Session 1 on `integration/session1-core-1228`, base `6bbb79bff99dd39af0c9c3e95ee
 * Session 2 storage worker on session2/nonce-wait-1228 owns only payExec.nonceWait.test.ts. Exercise a suspended nonce write in both visibility paths with a live network change.
 
 Require fresh canonical evidence after a late transaction match. Check the reviewed network after saving a nonce, before disclosing the hash again or publishing a proof. Keep the hash and duplicate guard on uncertainty. Preserve the successful late recovery and one explicit wallet dispatch. No changes to nonstandard traffic, disclosure, route selection, excluded products, launch gates or previous source heads. Session 1 owns combined review, publication and merge.
+
+## 2026-12-28 · GP-1228-S1 · developer guidance after #1248
+
+Session 1 coordinator on `integration/session1-core-1228`, base `7afa2ef0bec965450fad4688b152261e9bbc224b`, #380 comment 8155075966. Own only `docs/developer/api/chain-adapters.md`, `docs/developer/local-setup.md`, `docs/developer/release-and-repro.md` and this entry. Reconcile the API guide from f22e18e66 with actual testnet tables, quote support, deployment readback, the bundled-manifest requirement and the existing smoke script. Validate names, counts and paths without contacting an RPC. No change to release authority, deployment or operator scripts.
