@@ -26,9 +26,12 @@ describe('qr-exchange hardening regressions (2026-12-27)', () => {
       size: 8,
       get slice(): NonNullable<ImageFileLike['slice']> {
         sliceReads++;
-        return () => ({
-          arrayBuffer: () => Promise.resolve(new Uint8Array(8).buffer),
-        });
+        return function (this: unknown) {
+          expect(Object.is(this, file)).toBe(true);
+          return {
+            arrayBuffer: () => Promise.resolve(new Uint8Array(8).buffer),
+          };
+        };
       },
     };
     await expect(decodeQrImage(file, { env: {} })).rejects.toMatchObject({ code: 'SCAN_FAILED' });
