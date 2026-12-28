@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:34:32Z",
+  "updated_at": "2026-12-28T14:36:07Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2103,8 +2103,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-LATE-HASH entry only)"
       ],
       "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission.",
-      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
-      "heartbeat_at": "2026-12-28T14:25:49Z"
+      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Awaiting integration.",
+      "heartbeat_at": "2026-12-28T14:36:07Z"
     },
     {
       "id": "GP-1228-S2-SCAN-TAIL",
@@ -2121,8 +2121,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-SCAN-TAIL entry only)"
       ],
       "acceptance": "Omitted or inaccessible unchanged payments remain historical until reverified. Healthy resume rediscovers them. Keep confirmed orphan pruning, bounds, cover and replay consent.",
-      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
-      "heartbeat_at": "2026-12-28T14:25:49Z"
+      "integration": "Tested transfer 429e9a6bc6b53153a7b4f85abc84ba08e9d60d97 tree 521a253fb7c82c262634221410df05ef77ec535f for Session 1 on #380. Integration copy only, no donor edits or new PR. Awaiting integration.",
+      "heartbeat_at": "2026-12-28T14:36:07Z"
     },
     {
       "id": "GP-1228-S3-MASKLOSS",
