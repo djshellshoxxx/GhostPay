@@ -185,6 +185,12 @@ Acceptance: whitespace-only `GHOSTPAY_TOR_PROXY` throws `NetTransportError('INVA
 Worker: Antigravity. Branch `fix/antigravity-export-bounds-and-sponsor-abi`. Base: `origin/main` `35071c23`.
 Owned paths: `packages/merchant-ledger/src/{export,ledger.test}.ts`, `packages/cli/src/{commands/export,node-io,cli2.test}.ts`, `packages/payer-sponsor/src/sponsor/{service,service.test}.ts`, this claim. (Unclaimed zero-overlap slice from PR `#1100`.)
 Acceptance: accounting exports bound total line items (5,000), field lengths, and output size (16 MiB) with hoisted formatting; `writeTextFile` enforces `MAX_BINARY_BYTES` on UTF-8 strings; `payer-sponsor` rejects dirty high bytes and non-hex 32-byte ABI words.
+## CLI batch, refund status and JSON errors (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-business-answers`. Base: `origin/main` `7c72d5dab`.
+Scope: `batch preview` reports a zero amount instead of leaving the row out when `--min` is 0; a batch accepts the 10,000 rows that `--max-recipients` allows, within the unchanged 1 MiB file limit; `merchant refunds status` tells a nonce that is not reached yet from a consumed one; a JSON syntax error is no longer reported as a rejected invoice.
+Owned paths: `packages/merchant-billing/src/payouts{,.test}.ts`, `packages/cli/src/commands/{batch,merchant-refund}.ts`, `packages/cli/src/run.ts` (JSON branch of `describe`), `packages/cli/src/merchant-refund.test.ts`, new `packages/cli/src/batch-and-json-errors.test.ts`, three sentences in `packages/cli/README.md`, this claim.
+Acceptance: a regression test per behavior that fails on the old code; preview hashes of files without a zero amount unchanged; exit codes unchanged.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
