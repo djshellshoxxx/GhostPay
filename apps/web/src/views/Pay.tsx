@@ -1441,7 +1441,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       (granted === undefined && approval.have > 0n && approval.have < approval.need));
 
   const onSend = (): void => {
-    if (mustRevoke) return;
+    if (mustRevoke || granted === 0n) return;
     if (wallet === undefined || ctx === undefined || built === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice || builtFor !== parsed.invoice || builtForContext !== ctx) return;
     if (revoking.current || preparing.current || sending.current) return;
     const tokenAddress = ctx.review.token?.address;
@@ -1573,17 +1573,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             });
           }
           if (live.state === 'zero') {
-            // A confirmed grant that disappeared during payment disclosure is still on record.
-            // Only a verified revoke can start a new approval generation for this invoice.
-            if (disclosure === 'after' && actualAllowance !== undefined && approvalBroadcastHash !== undefined) {
+            // Only a verified revoke can start a new approval generation. A retry can discover
+            // the lost grant before disclosure, while the original approval is still recorded.
+            const recordedGrant = actualAllowance !== undefined && approvalBroadcastHash !== undefined;
+            if (disclosure === 'after' && recordedGrant) {
               actualAllowance = 0n;
             } else {
+              // Keep the review-changed error for this retry and the prior hash for recovery.
               actualAllowance = undefined;
-              approvalBroadcastHash = undefined;
+              if (!recordedGrant) approvalBroadcastHash = undefined;
               if (isCurrent()) {
                 setApproval({ ...approval, have: 0n, required: true });
-                setGranted(undefined);
-                setApprovalHash(undefined);
+                setGranted(recordedGrant ? 0n : undefined);
+                setApprovalHash(approvalBroadcastHash);
               }
             }
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
@@ -1962,6 +1964,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const warnings = walletWarnings(wallets ?? [], t);
   const ready = phase === 'ready' || phase === 'prepared' || phase === 'busy' || phase === 'submitted' || phase === 'done';
   const alreadyRequested = requestedInvoice === parsed.invoice;
+  // Wait for the journal read in onSend before suggesting another invoice.
+  const grantLostBeforeRetry = phase === 'prepared' && granted === 0n && !paymentMayHaveBeenSent;
   const decimals = token?.decimals ?? 18;
   const symbol = token?.symbol ?? '';
   // L2-F4: a fixed token amount is what the payer pays; the fiat total is then only the seller's unchecked statement.
@@ -2263,7 +2267,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
               : <Notice kind="error">
                   {displayMessage(error, t)}
-                  {isDuplicateRefusal(error) && <>{' '}{t('pay.duplicate.newInvoice')}</>}
+                  {(isDuplicateRefusal(error) || grantLostBeforeRetry) && <>{' '}{t('pay.duplicate.newInvoice')}</>}
                 </Notice>}
         </div>
       )}
@@ -2406,7 +2410,9 @@ function FinalPreview(props: {
             <dt>{props.approval.required ? t('pay.approval.exact') : t('pay.approval.needed')}</dt>
             <dd>{formatUnits(props.approval.need, dec)} {sym}</dd>
           </dl>
-          {props.granted !== undefined ? (
+          {props.granted === 0n && props.approvalHash !== undefined ? (
+            <p>{renderParts(trParts('pay.sent.body', { kind: 'approval', hash: props.approvalHash }), monoTag('hash'))}</p>
+          ) : props.granted !== undefined ? (
             <p>{props.approvalHash === undefined ? t('pay.approval.confirmed') : renderParts(trParts('pay.approval.confirmedHash', { hash: props.approvalHash }), monoTag('hash'))}</p>
           ) : props.approval.required ? (
             <p>{t('pay.approval.explain')}</p>
@@ -2419,14 +2425,14 @@ function FinalPreview(props: {
               <p>{renderParts(trParts('pay.approval.excess', { granted: formatUnits(props.granted, dec), symbol: sym, need: formatUnits(props.approval.need, dec) }), { b: (c) => <strong>{c}</strong> })}</p>
             </div>
           )}
-          {revokePromptAmount !== undefined && (
+          {revokePromptAmount !== undefined && revokePromptAmount > 0n && (
             <p>{t(props.mustRevoke ? 'pay.approval.partial' : 'pay.approval.now', { granted: formatUnits(revokePromptAmount, dec), symbol: sym })} <button type="button" className="btn" onClick={props.onRevoke} disabled={props.busy}>{t('pay.approval.revoke')}</button></p>
           )}
         </div>
       )}
       {!props.mustRevoke && (
-        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy}>
-          {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
+        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy || props.granted === 0n}>
+          {props.approval?.required === true && (props.granted === undefined || props.granted === 0n) ? t('pay.final.sendApprove') : t('pay.final.send')}
         </button>
       )}
     </section>
