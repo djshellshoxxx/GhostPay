@@ -82,7 +82,11 @@ describe('Scan localization (neutral vs critical)', () => {
     await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
     // Give the live locale time to change while the scan reopens the encrypted checkpoint. An invalid
     // draft with no checkpoint must fail before contacting even the explicitly configured provider.
-    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false); });
+    await waitFor(() => {
+      const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+      expect(start.disabled).toBe(false);
+      expect(start.getAttribute('aria-disabled')).toBeNull();
+    });
     const read = privateScanStore.read.bind(privateScanStore);
     privateScanStore.read = async (key) => { historyRequested = true; await historyReady; return read(key); };
     await user.clear(screen.getByLabelText('Start block'));
