@@ -8668,3 +8668,9 @@ Acceptance requires clock rollback coverage, non-regressing tag edits, readable 
 Codex Session 1 on `integration/s1-reservation-day-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149470271) for #1192 row `duet-cc9e86999d` on the isolated #1236 integration copy.
 Own this additive entry, `apps/relayer/src/{budget,stateStore,service}.ts` and focused cases in `apps/relayer/src/restart.test.ts` only.
 Acceptance requires a synthetic regression across two restarts and a save. Retain reserved amounts, release only the eligible unused portion once on settlement and preserve the day bounds, journal compatibility and existing service scope. Offline single-worker focused tests and scoped lint and types only. No network, broadcasts, API, permission or activation changes.
+
+## Session 1 testnet rehearsal isolation (2026-12-28)
+
+Codex Session 1 on `integration/s1-rehearse-1228` from `3a7b9daf31be750bb048a0035b167ef9081707e5`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149847804). Reviewed the integrated #1138 Part 1 source at `f22e18e66` and registry. Own only this additive entry, `scripts/testnet/deploy.sh`, `scripts/tests/testnet-deploy.test.mjs` and the related guidance in `docs/operators/{deployment,testnet}-runbook.md`.
+
+Acceptance requires private temporary Foundry broadcast and cache paths for rehearsal deployment and smoke checks, a matching manifest input, and cleanup confined to that temporary directory. Preserve existing records on success and failure, the run-latest refusal, all public guards and earlier assertions. Check with synthetic Node shims, shell syntax, documentation links and diffs only. No real deployment, service calls, release changes or remote writes.
