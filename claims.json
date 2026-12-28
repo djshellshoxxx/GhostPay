@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:42:45Z",
+  "updated_at": "2026-12-28T12:46:19Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1879,17 +1879,19 @@
       "claimed_at": "2026-12-28T12:30:21Z",
       "base_sha": "bd453a805021747fa913ef4baa325692dea91091",
       "branch": "transfer/s2-approval-retry-1228",
-      "scope": "Session 1 explicit handoff #380 issuecomment-8150243924. #1252-only additive transfer for revoked confirmed grant on payment retry. #1246 source stays pinned. Extended via #380 issuecomment-8150391853 for the synchronous account-event public payment handoff.",
+      "scope": "Session 1 explicit handoff #380 issuecomment-8150243924. #1252-only additive transfer for revoked confirmed grant on payment retry. #1246 source stays pinned. Extended via #380 issuecomment-8150391853 for the synchronous account-event public payment handoff. Session 1 extension #380 issuecomment-8150646302 on ec702671a7d0590f63003738daa521423c57ff52 for buffered re-prepare.",
       "paths": [
         "apps/web/src/views/Pay.tsx (confirmed grant lost before retry, display and disable repeat approval in FinalPreview only)",
         "apps/web/src/views/Pay.allowance.test.tsx (confirmed grant cancellation and external revocation retry)",
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-GRANT entry only)",
         "apps/web/src/views/Pay.tsx (onWalletRequest public terminal invoice accounting only)",
-        "apps/web/src/views/Pay.offlineRevocation.test.tsx (synchronous wallet event during send)"
+        "apps/web/src/views/Pay.offlineRevocation.test.tsx (synchronous wallet event during send)",
+        "apps/web/src/views/Pay.tsx (onPrepare remaining allowance after stale quote only)",
+        "apps/web/src/views/Pay.test.tsx (buffered re-prepare after confirmed approval only)"
       ],
-      "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement.",
-      "integration": "Ready for Session 1 on #1252 only. Additive transfer ec702671a7d0590f63003738daa521423c57ff52, fixes 3a6a5ac9 and ec702671. Donor branches unchanged.",
-      "heartbeat_at": "2026-12-28T12:42:45Z"
+      "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement. Keep a confirmed grant and hash on re-prepare, positive allowances revocable and uncertain submissions uncertain.",
+      "integration": "First transfer ec702671a7d0590f63003738daa521423c57ff52 verified by Session 1. Narrow follow-up on this branch for #1252. Donor branches unchanged.",
+      "heartbeat_at": "2026-12-28T12:46:19Z"
     },
     {
       "id": "GP-1228-S3-SCAN",
