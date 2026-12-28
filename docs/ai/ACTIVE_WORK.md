@@ -8859,3 +8859,8 @@ Reproduce a changed secondary after log fetch and either provider changing durin
 ## Session 1 integration • provider role disclosures (28 Dec 2026)
 
 Worker S1 coordinator on `integration/session1-core-1228` from `309bbb7f0ccad4daa546f23e514adaa3b1f0e100`. Accept #380 handoff 8153241328 in apps/web from `687835ba2` over S2 payment identity. Scope is the scanPrivacy and Settings role descriptions, the disclosure arguments in Scan.tsx, the existing withheldSecret key in four catalogs and their four focused test files. Verify no dispatch change, preserve the S2 guards and accurate multi-chain previews. Check the combined identity, disclosure and withholding cases, lint, typecheck, lean build and NAV_INDEX.
+## Pay masking regression (2026-12-28)
+
+Codex Session 1 on `integration/s1-masking-regression-1228` from `0e02e863b033fdc582e4970e52c4df9414ad6b2f`, per #380 issuecomment-8153185354 and registry `0c08f825b`.
+Own only new `apps/web/src/views/Pay.masking.test.tsx` and this additive claim. Recover the prepared and pending payment masking cases from `74dccc419bf5c82b21875d205ed5a97d0c4e69b6`.
+Acceptance requires the current portal to conceal and restore checkout while preserving a prepared payment or a pending preparation. Hiding and revealing must add no preparation, RPC or wallet call. Keep current disclosure and approval gates and the stale settings refusal. Use isolated mock services, single-worker focused Vitest without coverage, targeted ESLint and diff checks. The coordinator owns combined TypeScript checking. No production edits or remote actions.
