@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:49:42Z",
+  "updated_at": "2026-12-28T10:52:54Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1011,8 +1011,8 @@
       ],
       "shared_interfaces": "Branch-local ACTIVE_WORK and relevant locale/fallback keys only.",
       "acceptance": "Verify signed inventory and retain standalone encrypted exports. Load keys explicitly into an empty session. Never certify a clear journal when a payment was observed in either read. No new record details in the summary. Parse one file mark without modifying the ciphertext, export or digest. State that loading keys clears the file controls, explain separate import destinations and explicit rescanning from block 0 with Resume off. Protect the existing language policy, standalone files and private names.",
-      "integration": "#1205 at 174fa660bcf92e8ff62dc98562567f24e34a9769 on #1204. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Session 2 #380 handoff, #1205 cefdb8ce28ed213498980cb5de68a173a0330476 follow-up, apps/web/src/lib/backupInventory{,.test}.ts only. Verify matched journal structure and key/public chain labels. Session 1 retains integration.",
-      "heartbeat_at": "2026-12-28T10:49:42Z"
+      "integration": "#1205 at 174fa660bcf92e8ff62dc98562567f24e34a9769 on #1204. Local and hosted preview trees match. Existing owner retains review and hosted qualification. No integration lease. Session 2 #380 handoff, #1205 cefdb8ce28ed213498980cb5de68a173a0330476 follow-up, apps/web/src/lib/backupInventory{,.test}.ts only. Verify matched journal structure and key/public chain labels. Session 1 retains integration. Ready at #1205 5e9db173775722601037c88a64c69bbee0daf4d7 for Session 1.",
+      "heartbeat_at": "2026-12-28T10:52:54Z"
     },
     {
       "id": "GP-1227-SCAN",
@@ -1690,9 +1690,9 @@
         "apps/web/src/lib/duplicateAttemptJournal.ts (dismissed-only import notification only)",
         "apps/web/src/lib/duplicateAttemptJournal.ts (optional owner-filtered dismissed evidence diagnostic only)"
       ],
-      "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence.",
-      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration., source #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 ready for integration review.",
-      "heartbeat_at": "2026-12-28T10:44:57Z"
+      "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence. Preserve access to committed wallet history after cross-tab mirror loss on resume.",
+      "integration": "Session 2 #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 follow-up in the same component and test for active records in IndexedDB with an empty browser mirror. Session 1 retains integration.",
+      "heartbeat_at": "2026-12-28T10:52:54Z"
     },
     {
       "id": "GP-1228-S2-WALLET",
