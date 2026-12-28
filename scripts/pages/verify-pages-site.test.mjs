@@ -1,5 +1,6 @@
 // node --test scripts/pages/verify-pages-site.test.mjs
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -197,4 +198,113 @@ test('HTML: comment and script scanning is spec-shaped and fails closed (no sing
   // Still-accepted shapes.
   assert.deepEqual(checkHtml('x.html', `${INDEX}<!-- a --><!---->< !-- not a comment --><!-- <script>x</script> -->`.replace('< !-- not a comment -->', '')), []);
   assert.deepEqual(checkHtml('x.html', INDEX.replace('</script>', '</SCRIPT >')), []);
+});
+
+test('HTML: CSP meta parsing handles single quotes, reversed attributes, unquoted tokens, and multiple CSP tags', () => {
+  const singleQuotedLoose = INDEX.replace(
+    CSP,
+    `<meta http-equiv='Content-Security-Policy' content="default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', singleQuotedLoose).some((p) => p.includes('script-src')));
+
+  const reversedAttrLoose = INDEX.replace(
+    CSP,
+    `<meta content="default-src 'self'; script-src 'unsafe-eval'; object-src 'none'; base-uri 'none'" http-equiv="Content-Security-Policy">`,
+  );
+  assert.ok(checkHtml('x.html', reversedAttrLoose).some((p) => p.includes('script-src')));
+
+  const unquotedHttpEquiv = INDEX.replace(
+    CSP,
+    `<meta http-equiv=Content-Security-Policy content="default-src 'self'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', unquotedHttpEquiv).some((p) => p.includes('script-src')));
+
+  const secondLoose = INDEX.replace(
+    CSP,
+    `${CSP}<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">`,
+  );
+  assert.ok(checkHtml('x.html', secondLoose).some((p) => p.includes('script-src')));
+
+  const validReversedSingle = INDEX.replace(
+    CSP,
+    `<meta content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'" http-equiv='Content-Security-Policy' />`,
+  );
+  assert.deepEqual(checkHtml('x.html', validReversedSingle), []);
+});
+
+test('lean report: normalizes traversal, virtual, file URL, query/hash, and checks paused/excluded modules and renderedLength', () => {
+  for (const id of [
+    '../../packages/core/../confidential-amounts/dist/index.js',
+    'file:///repo/packages/policy-scheme/dist/index.js',
+    '\0node:fs',
+    'virtual:node:crypto?raw',
+    'browser-external:node:buffer',
+    '../../packages/confidential-contracts/dist/index.js',
+    '../../packages/chain-evm-extra/dist/index.js',
+    '../../packages/payer-hiding-contracts/dist/index.js',
+    '../../node_modules/@railgun-community/wallet/dist/index.js',
+    '../../node_modules/@0xbow/privacy-pools-core-sdk/dist/index.js',
+    '../../node_modules/@fhevm/sdk/dist/index.js',
+    '../../node_modules/tfhe/tfhe.js',
+    '../../node_modules/node-tfhe/index.js',
+    '../../node_modules/tkms/index.js',
+    '../../node_modules/fhevmjs/lib/index.js',
+    '../../node_modules/poseidon-lite/index.js',
+    '../../node_modules/@zk-kit/imt/dist/index.js',
+    '../../node_modules/circomlib/src/poseidon.js',
+    '../../node_modules/.pnpm/@zama-fhe+sdk@1.0.0/node_modules/@zama-fhe/sdk/index.js',
+    '../../packages/confidential-amounts/dist/index.js?v=1#top',
+  ]) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
+
+  for (const badLen of [undefined, null, -1, Number.NaN, Number.POSITIVE_INFINITY, '10']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/main.tsx', renderedLength: badLen }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('renderedLength')), String(badLen));
+  }
+});
+
+test('HTML: a CSP meta tag that a browser ignores counts as missing', () => {
+  const policy = `content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"`;
+  for (const tag of [
+    `<meta http-equiv=" Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy " ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy\u00a0" ${policy}>`,
+    `<meta http-equiv\u00a0="Content-Security-Policy" ${policy}>`,
+    `<meta\u00a0http-equiv="Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="x" http-equiv="Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="x>" ${policy} data-x='http-equiv="Content-Security-Policy"'>`,
+  ]) {
+    assert.ok(checkHtml('x.html', INDEX.replace(CSP, tag)).some((p) => p.includes('missing meta Content-Security-Policy')), tag);
+  }
+  for (const tag of [
+    `<META\n\tHTTP-EQUIV = 'content-security-policy'\f${policy}/>`,
+    `<meta data-x="a>b" http-equiv=Content-Security-Policy ${policy}>`,
+  ]) {
+    assert.deepEqual(checkHtml('x.html', INDEX.replace(CSP, tag)), [], tag);
+  }
+});
+
+test('HTML: malformed meta tags are read like a browser reads them and never stall the check', () => {
+  // A child process, because a loop that never ends would also block an in-process test timeout.
+  const child = (html) => {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e',
+      `import { checkHtml } from ${JSON.stringify(new URL('./verify-pages-site.mjs', import.meta.url).href)};
+       console.log(JSON.stringify(JSON.parse(process.argv[1]).map((h) => checkHtml('x.html', h))));`,
+      JSON.stringify(html)], { encoding: 'utf8', timeout: 10_000 });
+    assert.equal(run.status, 0, run.stderr || String(run.error ?? run.signal));
+    return JSON.parse(run.stdout).map((problems) => problems.some((p) => p.includes('missing meta Content-Security-Policy')));
+  };
+  const tags = ['<meta charset="utf-8"">', '<meta x==">">', '<meta content=a="x>y">', '<meta =>', '<meta x=>', '<meta "\'>'];
+  assert.deepEqual(child(tags.map((tag) => INDEX.replace(CSP, `${tag}${CSP}`))), tags.map(() => false));
+  const without = [...tags.map((tag) => INDEX.replace(CSP, tag)), '<meta', '<meta ', '<meta x', '<meta x=', '<meta x="', '<meta x="y"'];
+  assert.deepEqual(child(without), without.map(() => true));
+});
+
+test('lean report: an excluded module below a directory named with # or ? is still found', () => {
+  for (const id of ['../../vendor/#1/node_modules/snarkjs/main.js', '../../vendor/a?b/node_modules/snarkjs/main.js']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
+  }
 });

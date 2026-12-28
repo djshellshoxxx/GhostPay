@@ -15,7 +15,7 @@
 // Usage: node scripts/pages/verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** EVM testnets the app knows (packages/chain-adapters/src/config/chains.ts, `testnet: true`). 84532 also backs devnet. */
@@ -49,7 +49,28 @@ const SECRET_PATTERNS = [
 
 /** Module paths that must never be rendered into the Pages bundle. */
 // GPL-3.0 prover dependencies stay out of every published build until the owner's GPL distribution decision (THIRD_PARTY.md section 7).
-const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts)\/|node_modules\/(?:@zama-fhe|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|@iden3\/(?:binfileutils|bigarray))\/)|^(?:virtual:)?node:/;
+const EXCLUDED_MODULE = /(?:^|\/)(?:apps\/relayer\/|src\/features\/(?:btc|solana|tron|policy|future)\/|(?:packages|node_modules\/@ghostpay)\/(?:btc-silent-payments|btc-family|btc-payjoin|chain-evm-extra|chain-solana|chain-tron|solana-stealth|tron-adapter|policy-scheme|payer-hiding-contracts|pool-[^/]+|external-pools(?:-[^/]+)?|pir-[^/]+|payer-sponsor|pool-relayer|merchant-billing|merchant-hooks|confidential-amounts|confidential-contracts)\/|node_modules\/(?:\.pnpm\/)?(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|tfhe|node-tfhe|tkms|fhevm(?:js)?|snarkjs|ffjavascript|wasmcurves|wasmbuilder|fastfile|r1csfile|poseidon-lite|circomlib|@iden3\/(?:binfileutils|bigarray))(?:\/|[@+])|node_modules\/\.pnpm\/(?:@zama-fhe|@fhevm|@railgun-community|@0xbow|@zk-kit|@iden3)\+(?:[^/]*)\/)|^(?:browser-external:)?node:/i;
+
+/** Canonicalizes a bundler module id before matching exclusions (mirrors verify-paused-exclusions.mjs). */
+function normalizeModuleId(id) {
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+  if (/^file:/i.test(clean)) {
+    try {
+      clean = fileURLToPath(clean);
+    } catch {
+      clean = clean.replace(/^file:\/{0,2}/i, '');
+      try {
+        clean = decodeURIComponent(clean);
+      } catch {
+        // Keep raw if percent-encoding is malformed; segment checks still run on normalized slashes.
+      }
+    }
+  }
+  clean = clean.replaceAll('\\', '/');
+  if (/^(?:browser-external:)?node:/i.test(clean)) return clean;
+  const normalized = posix.normalize(clean.startsWith('/') ? clean : `/${clean}`);
+  return normalized.startsWith('/') ? normalized : `/${normalized}`;
+}
 
 function walk(dir, root, out, problems) {
   for (const name of readdirSync(dir).sort()) {
@@ -136,6 +157,59 @@ export function scanHtml(html) {
   return { live, scripts, problems };
 }
 
+/** HTML whitespace. JavaScript `\s` also matches characters such as U+00A0, which a browser reads as part of a name or value. */
+const HTML_SPACE = /[\t\n\f\r ]/;
+
+/**
+ * Reads the attributes of the start tag whose name ends at `i`, following the HTML tokenizer: lowercase names, the
+ * first of a repeated name wins, values are not trimmed. Returns null when the document ends inside the tag, which a
+ * browser drops. Every pass of the outer loop consumes input, so malformed markup cannot stall it.
+ */
+function readTagAttrs(html, i) {
+  const attrs = new Map();
+  const n = html.length;
+  const until = (stop) => { const from = i; while (i < n && !stop(html[i])) i++; return html.slice(from, i); };
+  const skipSpace = () => until((ch) => !HTML_SPACE.test(ch));
+  while (i < n) {
+    until((ch) => !HTML_SPACE.test(ch) && ch !== '/');
+    if (i >= n) return null;
+    if (html[i] === '>') return { attrs, end: i + 1 };
+    // A leading `=` belongs to the name.
+    const first = html[i++];
+    const name = (first + until((ch) => HTML_SPACE.test(ch) || ch === '/' || ch === '>' || ch === '=')).toLowerCase();
+    let value = '';
+    skipSpace();
+    if (html[i] === '=') {
+      i++;
+      skipSpace();
+      const quote = html[i];
+      if (quote === '"' || quote === "'") {
+        i++;
+        value = until((ch) => ch === quote);
+        i++;
+      } else value = until((ch) => HTML_SPACE.test(ch) || ch === '>');
+    }
+    if (!attrs.has(name)) attrs.set(name, value);
+  }
+  return null;
+}
+
+/**
+ * Collects the content of every meta tag whose attributes a browser would read as a Content-Security-Policy. It does not
+ * track where the tag sits, so one inside `<title>`, `<noscript>` or another tag's attribute also counts.
+ */
+function findCspMetaPolicies(liveHtml) {
+  const policies = [];
+  const metaStart = /<meta(?=[\t\n\f\r />])/gi;
+  for (let m = metaStart.exec(liveHtml); m !== null; m = metaStart.exec(liveHtml)) {
+    const tag = readTagAttrs(liveHtml, metaStart.lastIndex);
+    if (tag === null) break;
+    if (tag.attrs.get('http-equiv')?.toLowerCase() === 'content-security-policy') policies.push(tag.attrs.get('content') ?? '');
+    metaStart.lastIndex = tag.end;
+  }
+  return policies;
+}
+
 /** Every src/href in an HTML document must be a relative same-site path (no scheme, no leading slash, no `//`). */
 export function checkHtml(rel, html) {
   const problems = [];
@@ -143,15 +217,16 @@ export function checkHtml(rel, html) {
   const scan = scanHtml(html);
   const liveHtml = scan.live;
   for (const msg of scan.problems) problems.push(`${rel}: ${msg}`);
-  const csp = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/i.exec(liveHtml);
-  if (csp === null) problems.push(`${rel}: missing meta Content-Security-Policy`);
+  const cspPolicies = findCspMetaPolicies(liveHtml);
+  if (cspPolicies.length === 0) problems.push(`${rel}: missing meta Content-Security-Policy`);
   else {
-    const policy = csp[1] ?? '';
-    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
-      if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
+    for (const policy of cspPolicies) {
+      for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
+        if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
+      }
+      // The app entry runs same-origin modules only; static help pages run no script at all.
+      if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
     }
-    // The app entry runs same-origin modules only; static help pages run no script at all.
-    if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) problems.push(`${rel}: CSP script-src must be exactly 'self' or 'none'`);
   }
   for (const sc of scan.scripts) {
     if (!/\bsrc\s*=/.test(sc.attrs)) problems.push(`${rel}: inline <script> without src`);
@@ -197,9 +272,18 @@ export function checkLeanReport(report) {
   const groups = [...(Array.isArray(report.chunks) ? report.chunks : []), ...(Array.isArray(report.workers) ? report.workers.flatMap((w) => w?.chunks ?? []) : [])];
   for (const chunk of groups) {
     for (const m of Array.isArray(chunk?.modules) ? chunk.modules : []) {
-      const id = typeof m?.id === 'string' ? m.id.replaceAll('\\', '/') : '';
-      if (id === '') problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
-      else if ((m.renderedLength ?? 0) > 0 && EXCLUDED_MODULE.test(id)) problems.push(`excluded module rendered into the site: ${id}`);
+      const id = typeof m?.id === 'string' ? m.id : '';
+      if (id === '') {
+        problems.push(`lean report chunk ${String(chunk?.fileName)} has a module without id`);
+        continue;
+      }
+      const rendered = m.renderedLength;
+      if (typeof rendered !== 'number' || !Number.isFinite(rendered) || rendered < 0) {
+        problems.push(`lean report module ${id} has a missing or malformed renderedLength`);
+        continue;
+      }
+      // The raw id is tested too: `#` or `?` in a directory name would otherwise hide everything after it.
+      if (rendered > 0 && [normalizeModuleId(id), id.replaceAll('\\', '/')].some((path) => EXCLUDED_MODULE.test(path))) problems.push(`excluded module rendered into the site: ${id}`);
     }
   }
   return problems;
