@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:25:27Z",
+  "updated_at": "2026-12-28T14:25:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2040,6 +2040,65 @@
       "acceptance": "Report inactive or blocked secondary and unreachable indexer accurately. Preserve general and reachable warnings, primary handshake disclosure, multi-chain context, language gates, role and export reasons. No changes to route, dispatch, consent, payments, donors or CI. Red and green focused tests with synthetic providers.",
       "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153241328 at 687835ba236df01593fd5a8e461070113e69e923, tree b293a3054a694751be2be31abb22825067077fd3 from a7a98535ae437950dde07add0caf6c5102d5ba55. S2 split confirmed. Hold through integration. No pending S3 edits, PR or merge lease.",
       "heartbeat_at": "2026-12-28T14:19:01Z"
+    },
+    {
+      "id": "GP-1228-S2-BUYER-RPC",
+      "coordinator": "Session 2",
+      "worker": "S2 lead and account-status worker (session2/buyer-status-1228)",
+      "status": "active",
+      "claimed_at": "2026-12-28T14:25:49Z",
+      "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
+      "branch": "transfer/s2-buyer-network-1228",
+      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Fresh provider identity around buyer dispatch, transaction evidence and replacement checks. No change to Tor routing, network gates, disclosure, W2 or receipt policy.",
+      "paths": [
+        "apps/web/src/lib/payExec.ts (buyer dispatch and verification only)",
+        "apps/web/src/lib/wallet.ts (buyer RPC evidence only, if needed)",
+        "apps/web/src/views/Pay.tsx (buyer RPC context only, if needed)",
+        "apps/web/src/lib/attemptStatus.ts (live identity in attempt resolution and replacement linking only)",
+        "apps/web/src/views/Pay.networkIdentity.test.tsx",
+        "apps/web/src/lib/payExec.networkIdentity.test.ts (if needed)",
+        "apps/web/src/lib/attemptStatus.network.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-BUYER-RPC entry only)"
+      ],
+      "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics.",
+      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
+      "heartbeat_at": "2026-12-28T14:25:49Z"
+    },
+    {
+      "id": "GP-1228-S2-LATE-HASH",
+      "coordinator": "Session 2",
+      "worker": "S2 payer journal worker",
+      "status": "active",
+      "claimed_at": "2026-12-28T14:25:49Z",
+      "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
+      "branch": "transfer/s2-late-hash-1228",
+      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Late guarded payment hash at active capacity. No modification of mergeRecords, caps, headroom, diagnostics, migration, clear, W2, inventory or escrow checks.",
+      "paths": [
+        "apps/web/src/lib/duplicateAttemptJournal.ts (compatible stale mirror / dismissed identity in transaction assembly only)",
+        "apps/web/src/lib/duplicateAttemptJournal.lateOverlap.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-LATE-HASH entry only)"
+      ],
+      "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission.",
+      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
+      "heartbeat_at": "2026-12-28T14:25:49Z"
+    },
+    {
+      "id": "GP-1228-S2-SCAN-TAIL",
+      "coordinator": "Session 2",
+      "worker": "S2 private scan worker",
+      "status": "active",
+      "claimed_at": "2026-12-28T14:25:49Z",
+      "base_sha": "3f2d5dc27bbd7c23989fe3e90ee95a390c53b995",
+      "branch": "transfer/s2-scan-tail-1228",
+      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Retain expected saved observations in incremental finality tail. S1 owns rollback and final identity quarantine boundaries. No edits in Scan.tsx, private store, Tor paths or C3 tips.",
+      "paths": [
+        "apps/web/src/lib/scanClient.ts (finality-tail observation retention and replayExpected only)",
+        "apps/web/src/lib/scanClient.savedTail.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S2-SCAN-TAIL entry only)"
+      ],
+      "acceptance": "Omitted or inaccessible unchanged payments remain historical until reverified. Healthy resume rediscovers them. Keep confirmed orphan pruning, bounds, cover and replay consent.",
+      "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
+      "heartbeat_at": "2026-12-28T14:25:49Z"
     }
   ],
   "observed_external": [
