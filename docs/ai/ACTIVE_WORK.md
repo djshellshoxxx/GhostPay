@@ -8605,3 +8605,9 @@ Session 1 on integration/session1-core-1228 at c76261ff6. Follow up #1248 and #1
 
 Codex Session 1 on `integration/s1-sweepcompare-1228` from `99975ac01f6520a7518065e9e4a5a9fcc40b62f7`, assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148692893). Own this additive entry, `apps/web/src/views/Sweep.tsx` and directly related `apps/web/src/views/Sweep*.test.tsx` cases only.
 Acceptance requires #1090 secondary comparison on required Direct while retaining direct-consent gates, required local proxy isolation, duplicate-provider refusal and disclosure. Both relayed deadline notices must preserve valid ISO values and display invalid bounds safely without losing evidence. Run focused single-worker synthetic tests and scoped static checks. No browser build, live calls, deployment or remote writes.
+
+## Session 1 · New invoice link passphrase validation · 2026-12-28
+
+Codex Session 1 on `integration/s1-link-input-1228` from `64de7862131e1e860f09cc6db770c83b9c5b187e`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148910198).
+Own this additive entry and the #1152 / C1 #906 port from `5b1da5475` in `packages/invoice-schema/{src/envelope.ts,src/passphrase.ts,src/passphrase.test.ts,README.md,DEVIATIONS.md}` only.
+Acceptance requires at least ten Unicode code points both as entered and after NFKC for new passphrase-protected links. Preserve historical decoding, ordinary link behavior, wire format, algorithms, parameters and prior assertions. Verify with focused single-worker tests, package typecheck, lint and build. Local only.
