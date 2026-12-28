@@ -8157,3 +8157,9 @@ Acceptance requires all six control names to match each catalog. Explain that la
 Codex S1 library worker, GP-1228-S1 [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153416063), branch `integration/s1-independent-libs-1228` from `786abb5b09b852602689716c9e63eefec9314ef6`. Own only this additive entry and the reviewed TypeScript delta to `4ec3e7a0a52b621ecea47882c82e940ad56a5a85` in `packages/{payment-uri,qr-exchange,relayer-guard,scan-source,sdk,selective-disclosure,ux-fees}/` and `packages/invoice-schema/src/hardening-20261227.test.ts`.
 
 Acceptance requires preserving #1238, #1239 and #1241 tests and fixes (`2121250ce`, `2b266be14`, `6746263f3`), the QR package parts of `7f6069803` and `6ccb07b6b`, and the indexer refusal from `2a4881e2a`. Verify reviewed blobs and focused integration gaps on offline Node 22.24.0 with one worker. Leave the original donors, held work, other packages, UI, versions and qualification untouched.
+
+## Session 1 quorum input correction (2026-12-28)
+
+Codex S1 library worker, GP-1228-S1 [#380 extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153912074), branch `integration/s1-independent-libs-1228` from `b2041ddb9f016971ef7c09763004b91c9240c966`. Own only this additive entry and `packages/scan-source/src/{quorum.ts,quorum.input.test.ts}`.
+
+Acceptance requires reproducing the missing explicit undefined rejection and restoring #1239's single-read check from `10ef7b15e` before dispatch. Preserve sparse-array and duplicate-source rejection and every existing check. Verify synthetic inputs, error codes and call counts with focused offline Node 22 Vitest, package lint, typecheck and diff checks. Review neighboring #1239 differences read-only.
