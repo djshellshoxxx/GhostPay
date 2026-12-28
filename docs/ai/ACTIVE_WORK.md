@@ -8832,3 +8832,12 @@ S2 | GP-1228-S2-BUYER-RPC [fixture grant](https://github.com/djshellshoxxx/Ghost
 * S2 lead on transfer/s2-buyer-network-1228 owns lib/payExec{,.acceptance,.permitJournal}.test.ts, lib/txGuard.test.ts, views/Pay{,.allowance,.c06Acceptance,.journalUnreadable,.offline,.offlineHandoff,.offlineResume,.offlineRevocation,.privacy,.proofReceipt,.settingsSync}.test.tsx and views/WalletPrivacy.lifecycle.test.tsx for this purpose.
 
 No shared mock changes, no implicit fallback, no pre-consent traffic, no fuzz campaign. Preserve all refusal cases, assertions, diagnostics and secondary eligibility. S1 retains Pay.masking.test.tsx.
+
+### GP-1228-S2-BUYER-RPC · delayed receipt and nonce storage · 2026-12-28
+
+[Session 1 review](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154517637) · [Acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154556485) · Registry c641589cff3b8214a275672245f287ef1d61e2a4. Additive #1252 handoff from 671885ab6367dfbb46469b754546bbb98c876ed4. All paths below are under apps/web/src/lib.
+
+* Session 2 lead on transfer/s2-late-proof-1228 owns this entry, payExec.ts (standard submit after late comparison or nonce storage), payExec.test.ts (payment, approval and nonstandard controls) and only if needed the relevant receipt validation in wallet.ts.
+* Session 2 storage worker on session2/nonce-wait-1228 owns only payExec.nonceWait.test.ts. Exercise a suspended nonce write in both visibility paths with a live network change.
+
+Require fresh canonical evidence after a late transaction match. Check the reviewed network after saving a nonce, before disclosing the hash again or publishing a proof. Keep the hash and duplicate guard on uncertainty. Preserve the successful late recovery and one explicit wallet dispatch. No changes to nonstandard traffic, disclosure, route selection, excluded products, launch gates or previous source heads. Session 1 owns combined review, publication and merge.
