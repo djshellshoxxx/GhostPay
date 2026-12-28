@@ -46,8 +46,9 @@ describe('Settings', () => {
     const hint = screen.getByLabelText(/Idle lock after minutes/).getAttribute('aria-describedby') ?? '';
     const text = document.getElementById(hint)?.textContent ?? '';
     expect(text).toMatch(/local tags lock/);
-    expect(text).toMatch(/Seller keys are wiped from memory at the same time only when a copy survives the wipe/);
-    expect(text).toMatch(/Keys with no backup, or with only an unverified download, stay loaded, with a warning/);
+    expect(text).toMatch(/Seller keys are wiped from memory at the same time only when a verified external copy exists/);
+    expect(text).toMatch(/A saved browser vault is not an external backup and does not cause a wipe/);
+    expect(text).toMatch(/Without a verified external copy, keys stay loaded, with a warning/);
     expect(text).toMatch(/downloaded keystore you verified/);
     expect(document.body.textContent).not.toMatch(/Keys stay in memory until you wipe them or close the tab/);
   });
