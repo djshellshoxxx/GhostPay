@@ -113,6 +113,11 @@ Acceptance: `review()` and `assertReviewed()` accept only exhaustive `DecodeFail
 Worker: W10 (`GP-1227-AG-INVOICE-SCHEMA`). Branch: `fix/invoice-schema-surrogate-keysep-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `packages/invoice-schema/src/{json,merchantProfile,sign}.ts`, `packages/invoice-schema/src/{json,merchantProfile,sign,envelope}.test.ts` (excluding `receipts.ts` and `receipts.test.ts`, owned by PR #1096), this claim.
 Acceptance: (1) `parseStrictJson` rejects raw and `\uXXXX`-escaped lone UTF-16 surrogates with `JsonParseError` while keeping valid surrogate pairs accepted; `envelope.test.ts` updated accordingly; (2) `merchantProfile.ts` rejects lone UTF-16 surrogates in `name` while allowing valid surrogate pairs; (3) `verifyInvoiceSignature` rejects invoices where `signer` reuses `spendPub` or `viewPub` (ADR-0002) via shared `usesReceivingKey` helper with `signInvoice` (preserving `SigningError` in `signInvoice` required by `c05.validation.test.ts` and `packages/cli/src/cli.test.ts`).
+## W13: ux-receipts snapshot bounds, corroboration, and ChainFacts validation (2026-12-27)
+
+Worker: W13 (`GP-1227-AG-RECEIPTS`). Branch: `fix/ux-receipts-bounds-and-corrob-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/ux-receipts/src/{verify,parse}.ts`, `packages/ux-receipts/src/{verify.corroboration,parse.bounds}.test.ts`, this claim.
+Acceptance: (R2) `corroboratedPayment` in `verify.ts` requires `amount` or a non-redacted (`!isRedactedAddress`) `sender`/`recipient` match for `chain_confirmed` while still running `matchesAddress` so truncated mismatches fail closed to `chain_problem`; (R3) `snapshot()` in `parse.ts` enforces `MAX_OBJECT_KEYS = 64`, `MAX_SNAPSHOT_NODES = 256`, and `MAX_RECEIPT_CHARS` UTF-16/UTF-8 string/key bounds (returning `TOO_LARGE` for oversized strings/keys/aggregates without echoing keys) while preserving existing `path: k` contract; (R4) `checkChain` validates `amountBase` via `isAmountBase` and `assetSymbol` via `isAssetSymbol` while preserving `RCPT-L2` single-read snapshotting. Compatibility audited read-only across `verify.c10-qualification.test.ts`, `boundary.c10.fuzz.test.ts`, `receipt.test.ts`, and all other `packages/ux-receipts` tests.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
