@@ -8498,3 +8498,8 @@ S1 coordinator on `integration/session1-buyer-1228` from `80987ebc09b923fdc1e9be
 ## GP-1228-S1 · HD-11 ERC-20 review follow-up · 2026-12-28
 
 Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integration/session1-buyer-1228`, /tmp/gp/buyer. [Review scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own the pre-approval retry diagnostic and the confirmed positive allowance error display in `apps/web/src/views/Pay.tsx` and their direct `Pay.allowance.test.tsx` regressions. Keep the journal unchanged, capture only an explicit payment refusal, retain both the approval and uncertain-payment warnings, avoid advice on a refused approval and assert exact original wallet calls. No authorization, protocol, proof or network changes.
+## GP-1228-S1 · Buyer duplicate warning in Arabic · 2026-12-28
+
+S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
+
+Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
