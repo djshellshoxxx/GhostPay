@@ -1,5 +1,5 @@
 // node --test scripts/tests/npx-no-install.test.mjs
-// Devnet, integration and regtest runners must call `npx --no --` so missing tools fail instead of downloading unpinned packages (#835).
+// Active build/test scripts must call `npx --no --` so missing tools fail instead of downloading unpinned packages (#835).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -7,10 +7,16 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const CHECKED_FILES = [
+  'scripts/pages/build-pages.sh',
   'scripts/beta/browser-devnet.sh',
   'scripts/integration/run-in-runner.sh',
   'scripts/devnet/e2e.mjs',
   'scripts/regtest/e2e.mjs',
+  'scripts/release/verify-core-privacy-retention.mjs',
+  'infra/devnet/Dockerfile.web',
+  'apps/web/playwright.devnet.config.ts',
+  'apps/web/e2e/embed-iframe.spec.ts',
+  'docs/remote/pages-site/build-site.sh',
 ];
 
 // Check both shell commands and child_process argument arrays.
@@ -28,7 +34,7 @@ test('the guard rejects unprotected shell commands and argument arrays', () => {
   assert.equal(bareInvocations("execFileSync('npx', ['--no', 'tsc'])").length, 1);
 });
 
-test('devnet, integration and regtest runners never invoke bare npx without --no --', () => {
+test('active build and test scripts never invoke bare npx without --no --', () => {
   const offenders = [];
   for (const rel of CHECKED_FILES) {
     const lines = readFileSync(`${ROOT}/${rel}`, 'utf8').split('\n');
