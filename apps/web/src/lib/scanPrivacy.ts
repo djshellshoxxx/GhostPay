@@ -212,6 +212,8 @@ const sameKeys = (raw: unknown, kept: Readonly<Record<string, string>>): boolean
 function intactScanPrivacy(raw: unknown, s: ScanPrivacySettings): boolean {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
   const o = raw as Record<string, unknown>;
+  // An unknown field may be a misspelled privacy requirement. Missing legacy fields still take their defaults.
+  if (Object.keys(o).some((key) => !Object.hasOwn(s, key))) return false;
   const has = (k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
   if (has('transport') && o['transport'] !== s.transport) return false;
   if (has('requireProxy') && o['requireProxy'] !== s.requireProxy) return false;

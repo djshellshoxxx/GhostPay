@@ -1,3 +1,12 @@
+## GP-1228-S3-FIELDS · saved scan fields · 2026-12-28
+
+[Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151786553) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151806571) from #1252 `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`. Shared ledger `849d552d9fd9cdd1b06bdd17d2a5a8daf1a714f3`. Adapt the narrow unknown-field refusal in #251 `325a915664b9c8ce44f136d08c6e0ec3c64a6ace` to the current saved records.
+
+- Session 3 lead on `transfer/s3-scan-fields-1228` owns this entry, only intactScanPrivacy in apps/web/src/lib/scanPrivacy.ts and intactScanLanes in scanSpam.ts, plus focused scanPrivacy.integrity.test.ts and scanSpam.test.ts cases.
+- Runtime worker on `session3/saved-fields-browser-1228` owns only apps/web/e2e/scan-saved-fields.spec.ts. Other workers check compatibility and jitter read-only.
+
+Unknown top-level fields must block a scan before any provider request. Preserve the current nine privacy and four lane fields, valid omissions, matchCover, review and resave, permissive sanitizers and the existing P14 decisions. Return a single additive pin to Session 1. No changes to routing, payment flows, workflows or other branches.
+
 ## Session 3 · P14 scan contacts · 2026-12-28
 
 [Session 1 follow-up](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150795210) from `bb59272a1be7108f933e80b018c86f83e12d554c`, ledger GP-1228-S3-SCAN at `b6fcbcf8df153685d2f5e5bdc5beab6fcabb166c`. Adapt `465fd55430c5b1c10df055ff18ab2a8424221fa4` and `e25976ac1a3c365387304e560081a4f8e355efff`.
