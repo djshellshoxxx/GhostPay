@@ -6,6 +6,8 @@ Reject mismatched public seller identifiers in matching saved histories and keys
 
 Independent review follow-up from `ce96c69c22ad22fc5b73665b1a4ab757f63b26c6` on the same #1205 branch. Session 2 recovery owns only this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. Check optional inventory seller and history chain labels against matching public file headers even without a session. Preserve unlabeled files, exact digest checks, and status precedence.
 
+[Session 2 inventory review](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147776074) on the same #1205 branch at `cefdb8ce28ed213498980cb5de68a173a0330476`, limited to this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. A digest match alone must not turn a different file into a payment journal. Compare the chain of matched payment key and public record headers with any supplied label. Keep failure diagnostics for changed files and the separate requirement to verify encrypted contents.
+
 ## Preserve active payment evidence during backup inspection (2026-12-27)
 
 Codex lead on `fix/portable-seller-1227`, from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. Under GP-1227-SELLER, own only the read-only active-payment flag in `apps/web/src/lib/duplicateAttemptJournal.ts` and `apps/web/src/lib/backupInventory{,.journalRace.test}.ts`. The separate #1194 dismissal diagnosis stays with GP-1227-A2.
