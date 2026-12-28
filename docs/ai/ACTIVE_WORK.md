@@ -163,6 +163,10 @@ Acceptance: (1) `ReconciliationVault.proposals()` accepts up to `MAX_SCAN_OBSERV
 Worker: Antigravity (Lane A). Branch: `fix/release-gate-hardening-20261226`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `scripts/release/verify-release-exclusions.mjs`, `scripts/release/verify-core-privacy-retention.mjs`, `scripts/tests/release-gate-hardening.test.mjs`, this claim.
 Acceptance: (1) `verify-release-exclusions.mjs` rejects symlinked/non-regular report files, symlinked/non-directory `siteDir`, special files (e.g., FIFOs) without hanging, and reports with zero rendered Worker module evidence (matching `verify-paused-exclusions.mjs`); (2) `verify-core-privacy-retention.mjs` skips invoking Playwright across the full suite when zero browser specs are cited and reports unreadable vitest JSON as a structured problem instead of throwing. Verified locally on Node 22.
+## Keep failed retries from refreshing stale network status (2026-12-27)
+
+Worker Codex B on `fix/netstate-stale-retry-1227` from `main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `packages/ux-core/src/netstate.ts`, `packages/ux-core/src/netstate.stale-retry.test.ts` and this entry. Extract only the network reducer and regression from `cbdfc2aade0bc70fef04bf60d69dc04058d54ff8`. The reconnect and privacy tests are already present.
+Acceptance covers RPC and relayer probes. Timeouts must leave expired successes stale. Preserve the freshness deadline across failures, the configured failure threshold and recovery on a real success. Verify the package tests, typecheck, build, lint and repository guards. The current web app does not consume this reducer. No service, probe scheduling or UI changes.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
