@@ -49,6 +49,7 @@ async function busyOfflineRefusal(mode: Mode): Promise<{ wallet: MockWallet; rpc
   const enteredSimulation = new Promise<void>((resolve) => { entered = resolve; });
   let simCalls = 0;
   const rpc = mockRpc(84532, (method) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_call') {
       simCalls += 1;
       entered();

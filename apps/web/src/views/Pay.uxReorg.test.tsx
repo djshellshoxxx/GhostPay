@@ -197,6 +197,7 @@ describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and Fina
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const wallet = new MockWallet();
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const s = wallet.sent;
         return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
@@ -240,7 +241,7 @@ describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and Fina
     const scrollSpy = installScrollSpy();
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const wallet = new MockWallet({ rejectSend: true });
-    const rpc = mockRpc(84532, () => '0x');
+    const rpc = mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x');
 
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     setHash(fragment);
@@ -272,6 +273,7 @@ describe('Pay: HD-6 reorg resolution propagation, C6 P1/P2/P4/P5/H1 UX, and Fina
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const wallet = new MockWallet();
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const s = wallet.sent;
         return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };

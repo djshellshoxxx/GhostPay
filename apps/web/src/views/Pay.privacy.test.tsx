@@ -54,7 +54,7 @@ async function open(form: Partial<InvoiceForm> = NATIVE, secondUnavailable = fal
   const requests: string[] = [];
   const createRpc = vi.fn<Services['createRpc']>((_chain, url) => {
     if (secondUnavailable && url === 'https://second.test/') return Promise.reject(new Error('secondary unavailable'));
-    const rpc = withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
+    const rpc = withManifestChain(mockRpc(84532, (m) => m === 'eth_chainId' ? '0x14a34' : (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
     return Promise.resolve({ ...rpc, request: (method: string, params: readonly unknown[]) => { requests.push(method); onRequest?.(url); return rpc.request(method, params); } });
   });
   const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };

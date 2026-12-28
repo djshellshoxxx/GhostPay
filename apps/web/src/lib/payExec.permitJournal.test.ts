@@ -28,6 +28,7 @@ async function checkout(nowSeconds = (): number => NOW, wallet = new MockWallet(
   const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
   const token = { nonce: 0n, allowance: 0n, separator: eip712DomainSeparator(domain), reads: [] as bigint[] };
   const rpc = mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method !== 'eth_call') throw new Error('Unexpected RPC method');
     const { data, to } = params[0] as { data: string; to: string };
     if (to.toLowerCase() === FAKE_ROUTER.toLowerCase() || data.startsWith('0xd505accf')) return '0x';

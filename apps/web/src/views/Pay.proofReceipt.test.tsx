@@ -29,6 +29,7 @@ describe('Pay: payer proof of a completed payment', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const wallet = new MockWallet();
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const sent = wallet.sent;
       if (method === 'eth_getTransactionByHash') {
         return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };

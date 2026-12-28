@@ -51,6 +51,7 @@ async function setup(patch: Parameters<typeof makeParsed>[0] = {}, wallet = new 
 /** An RPC that reports exactly what the wallet "broadcast" (so a mutating wallet is visible to the verifier). */
 function chainSeeing(wallet: MockWallet, extra: (m: string, p: readonly unknown[]) => unknown = () => undefined): MockRpc {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     const x = extra(method, params);
     if (x !== undefined) return x;
     if (method === 'eth_getTransactionByHash') {
@@ -275,6 +276,7 @@ describe('native payment end to end (mock wallet, mock RPC)', () => {
   it('catches a wallet that lies about the chain (the independent RPC sees another chain id)', async () => {
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return { hash: params[0], from: wallet.sent?.['from'], to: wallet.sent?.['to'], input: wallet.sent?.['data'], value: wallet.sent?.['value'], chainId: '0x1' };
       throw new Error('x');
     });
@@ -505,7 +507,8 @@ describe('ERC-20 flows', () => {
     const { parsed } = await makeParsed();
     const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
     const session = await connectWallet(signing, 84532);
-    const rpc = mockRpc(84532, (_m, params) => {
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
       if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 0n });
@@ -545,7 +548,8 @@ describe('ERC-20 flows', () => {
       },
     });
     const session = await connectWallet(signing, 84532);
-    const rpc = mockRpc(84532, (_m, params) => {
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
       if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 0n });
@@ -560,7 +564,8 @@ describe('ERC-20 flows', () => {
 
   describe('classifyPayerPermit (spec 04 pre-flight)', () => {
     const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-    const permitRpc = (o: { allowance?: bigint; separator?: () => string } = {}) => mockRpc(84532, (_m, params) => {
+    const permitRpc = (o: { allowance?: bigint; separator?: () => string } = {}) => mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0xdd62ed3e')) return `0x${(o.allowance ?? 0n).toString(16).padStart(64, '0')}`;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
@@ -581,7 +586,7 @@ describe('ERC-20 flows', () => {
     it('needs an RPC, and propagates a malformed allowance read instead of guessing', async () => {
       const { ctx, session } = await setup();
       await expect(classifyPayerPermit(ctx, session, { rpc: undefined, nowSeconds: () => NOW })).rejects.toThrow(/needs an RPC/);
-      const bad = mockRpc(84532, () => '0x01');
+      const bad = mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x01');
       await expect(classifyPayerPermit(ctx, session, { rpc: bad, nowSeconds: () => NOW })).rejects.toThrow(/unexpected allowance/);
     });
     it('refuses tokens with permit disabled before RPC permit reads or wallet signing prompts', async () => {
@@ -618,7 +623,8 @@ describe('ERC-20 flows', () => {
     const { parsed } = await makeParsed();
     const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
     const session = await connectWallet(lying, 84532);
-    const rpc = mockRpc(84532, (_m, params) => {
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
       if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 0n });
@@ -707,6 +713,7 @@ describe('approval and revoke attempts are scoped to their invoice (L2-I3)', () 
     const rpcCalls: string[] = [];
     const spyingRpc = mockRpc(84532, (m) => {
       rpcCalls.push(m);
+      if (m === 'eth_chainId') return '0x14a34';
       return `0x${'0'.repeat(64)}`;
     });
     const rt: Runtime = { rpc: spyingRpc, nowSeconds: () => NOW, sleep };
@@ -812,6 +819,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
     const session = await connectWallet(signing, 84532);
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
@@ -851,7 +859,7 @@ describe('permit post-sign pre-flight and fallback ladder (spec 04)', () => {
     const t = await permitSetup({ allowance: 0n, nonce: 0n });
     const built = await preparePayment(t.session, t.ctx, { usePermit: true }, { rpc: t.rpc, nowSeconds: () => NOW }, noStatus);
     expect(built.preview.method).toBe('payERC20WithPermit');
-    expect(t.rpc.calls.some((c) => ((c.params[0] as { data?: string }).data ?? '').startsWith('0xd505accf'))).toBe(true);
+    expect(t.rpc.calls.some((c) => c.method === 'eth_call' && ((c.params[0] as { data?: string }).data ?? '').startsWith('0xd505accf'))).toBe(true);
   });
 
   it('blocks preparation immediately when invoice expiry passes during the post-sign permit preflight', async () => {
@@ -1319,7 +1327,8 @@ describe('final payment guard rechecks invoice and fiat quote validity (P1)', ()
     const { parsed } = await makeParsed();
     const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
     const session = await connectWallet(signing, 84532);
-    const rpc = mockRpc(84532, (_m, params) => {
+    const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const data = (params[0] as { data: string }).data;
       if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
       if (data.startsWith('0x7ecebe00')) return encodeFunctionResult({ abi: erc2612PermitAbi, functionName: 'nonces', result: 0n });

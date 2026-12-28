@@ -40,7 +40,7 @@ const loaded = (id: number): Services['loadManifest'] => () => Promise.resolve({
 const walletInfo = (w: MockWallet): WalletInfo => ({ id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: w });
 
 /** Chain that only answers the manifest read-back (enough to build a payment; nothing else is seen on it). */
-const readBackRpc = (): Services['createRpc'] => () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x'))));
+const readBackRpc = (): Services['createRpc'] => () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => m === 'eth_chainId' ? '0x14a34' : (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x'))));
 const withRpcSetting = (): void => {
   const cur = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, ...cur }));
@@ -58,6 +58,7 @@ function openWith(fragment: string, services: Services, opts: { noRpcSetting?: b
 
 function chainSeeing(wallet: MockWallet) {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getTransactionByHash') {
       const s = wallet.sent;
       return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
@@ -675,6 +676,7 @@ describe('Pay: sending', () => {
     const wallet = new MockWallet();
     // The RPC has a receipt for the hash but never returns the transaction itself.
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
       if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], wallet.sent, receiptStatus);
@@ -1280,6 +1282,7 @@ describe('Pay: manifest read-back and post-broadcast safety (WEB-APP-01, WEB-APP
   it('WEB-APP-02: after the wallet broadcast, a verification failure never re-enables Send and never says nothing was sent', async () => {
     const wallet = new MockWallet();
     const rpc = mockRpc(84532, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_gasPrice') return '0x3b9aca00';
       throw new Error('HTTP 500');
     });
@@ -1343,6 +1346,7 @@ describe('Pay: a retry after a payment request with an unknown outcome never say
   it('native payment: a failing dry run on the retry keeps the unknown-outcome warning', async () => {
     const wallet = new LostResponseWallet();
     const rpc = withManifestChain(mockRpc(84532, (m) => {
+      if (m === 'eth_chainId') return '0x14a34';
       if (m === 'eth_call' && wallet.sent !== undefined) throw new Error('execution reverted');
       return m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x';
     }));
@@ -1455,6 +1459,7 @@ describe('Pay: invoice expiry never hides a payment that was already handed to t
     let releaseLookup: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => { releaseLookup = resolve; });
     const createRpc: Services['createRpc'] = () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => {
+      if (m === 'eth_chainId') return '0x14a34';
       if (m === 'eth_getTransactionByHash') return gate.then(() => null);
       return m === 'eth_getTransactionReceipt' ? null : '0x';
     })));

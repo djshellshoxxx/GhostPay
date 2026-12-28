@@ -312,6 +312,7 @@ describe('attemptStatus boundary checks', () => {
   it('detects mismatch fields across hash, from, chainId, txDigest, and nonce', async () => {
     const H = hexOf(1);
     const makeRpc = (txOverride: Record<string, unknown>) => mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         return {
           hash: H, from: ACCOUNT, to: TO, input: DATA, value: '0x5', nonce: '0x7', chainId: '0x14a34',
@@ -335,6 +336,7 @@ describe('attemptStatus boundary checks', () => {
     const rec = sampleRecord(0, { hash: H, nonce: 7, replacements: [R1, R2] });
 
     const rpc = mockRpc(CHAIN, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const h = params[0] as string;
         if (h === H) return null;
@@ -372,6 +374,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Mismatched replacement sender -> mismatch: replacement
     const mismatchRepRpc = mockRpc(CHAIN, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const h = params[0] as string;
         if (h === H) return null;
@@ -386,6 +389,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Receipt without tx in non-canonical block -> not-found with reorged: true
     const reorgRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return { transactionHash: H, to: TO, status: '0x1', blockNumber: '0xa', blockHash: blockHashOf(10n) };
       if (method === 'eth_getBlockByNumber') return { hash: blockHashOf(99n), parentHash: hexOf(0) };
@@ -397,6 +401,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Malformed receipt object -> rpc-error (never throws raw)
     const badRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return [];
       throw new Error(`unexpected ${method}`);

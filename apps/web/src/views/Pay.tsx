@@ -48,7 +48,7 @@ import {
 } from '../lib/approvalGeneration';
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
-import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
+import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, matchesCheckoutReceipt, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type CheckoutEvidence, type Runtime, type SubmitResult } from '../lib/payExec';
 import type { AttemptResolution } from '../lib/attemptStatus';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
 import { DUPLICATE_ATTEMPT_MESSAGE, withAttemptJournal } from '../lib/duplicateAttemptJournal';
@@ -1852,20 +1852,27 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setPhase('input');
   };
 
-  const onAttemptResolved = useCallback((hash: string, outcome: AttemptResolution): void => {
+  const onAttemptResolved = useCallback((hash: string, resolution: AttemptResolution, evidence?: CheckoutEvidence): void => {
     const normalizedHash = hash.toLowerCase();
-    const current = latest.current.result;
+    const { result: current, ctx, built, wallet, builtForContext, resultForContext } = latest.current;
     if (current === undefined || current.hash.toLowerCase() !== normalizedHash) return;
+    // Generic transaction history can show inclusion without proving the reviewed payment.
+    // The local proof and the Submitted panel require the original sender, call and announcement.
+    const outcome: AttemptResolution = (resolution.state === 'confirmed' || resolution.state === 'reverted') &&
+      (evidence === undefined || ctx === undefined || built === undefined || wallet === undefined ||
+       builtForContext !== ctx || resultForContext !== ctx ||
+       !matchesCheckoutReceipt(ctx, built, wallet, current.hash, evidence, resolution))
+      ? { state: 'rpc-error' } : resolution;
     setResolvedAttempt({ hash: normalizedHash, outcome });
     setResult((prev) => {
       if (prev === undefined || prev.hash.toLowerCase() !== normalizedHash) return prev;
       if (outcome.state === 'confirmed') {
-        if (prev.receipt?.status === 'success' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
-        return { ...prev, receipt: { status: 'success', blockNumber: outcome.blockNumber } };
+        if (prev.verification === 'verified' && prev.receipt?.status === 'success' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
+        return { ...prev, verification: 'verified', receipt: { status: 'success', blockNumber: outcome.blockNumber } };
       }
       if (outcome.state === 'reverted') {
-        if (prev.receipt?.status === 'reverted' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
-        return { ...prev, receipt: { status: 'reverted', blockNumber: outcome.blockNumber } };
+        if (prev.verification === 'verified' && prev.receipt?.status === 'reverted' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
+        return { ...prev, verification: 'verified', receipt: { status: 'reverted', blockNumber: outcome.blockNumber } };
       }
       if (prev.receipt === undefined) return prev;
       return { ...prev, receipt: undefined };

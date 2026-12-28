@@ -8920,3 +8920,27 @@ Worker S1 coordinator on `integration/session1-core-1228` from `aa56543cb2073b87
 ## Session 1 • browser follow-up (28 Dec 2026)
 
 Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
+### Session 2 · Buyer RPC identity and checkout receipt evidence · 28 December 2026
+
+GP-1228-S2-BUYER-RPC · [Session 1 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153403821) and [receipt extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153416063) · [claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153451868) · registry `0005e2d0`. Integration copy for #1252 on `transfer/s2-buyer-network-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`.
+
+S2 lead and account-status worker (session2/buyer-status-1228) owns the following paths and this entry.
+
+* `apps/web/src/lib/payExec.ts` (buyer dispatch, verification and standard receipt expectation)
+* `apps/web/src/lib/wallet.ts` (buyer RPC evidence and shared standard receipt validation)
+* `apps/web/src/views/Pay.tsx` (buyer RPC context and onAttemptResolved proof upgrades only)
+* `apps/web/src/lib/attemptStatus.ts` (live identity, replacement linking and receipt evidence for the current checkout)
+* `apps/web/src/components/WalletAttempts.tsx` (onResolved wiring only)
+* `apps/web/src/views/Pay.uxReorg.test.tsx` (standard proof upgrade regressions)
+* `apps/web/src/views/Pay.networkIdentity.test.tsx`
+* `apps/web/src/lib/payExec.networkIdentity.test.ts` (if needed)
+* `apps/web/src/lib/attemptStatus.network.test.ts`
+
+Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
+
+S2 | GP-1228-S2-BUYER-RPC [fixture grant](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153600472) at a7a98535a, registry `99b3edab`. Integration copy only. Work limited to fixed valid-network replies and exact request expectations including new probes for proven fixture failures under apps/web/src.
+
+* Status worker on session2/buyer-status-1228 owns lib/attemptStatus.test.ts, lib/duplicateAttemptJournal.c07.test.ts, lib/c07.attemptJournal.fuzz.nocov.test.ts and components/WalletAttempts{,.privacy,.reorg}.test.tsx for this purpose.
+* S2 lead on transfer/s2-buyer-network-1228 owns lib/payExec{,.acceptance,.permitJournal}.test.ts, lib/txGuard.test.ts, views/Pay{,.allowance,.c06Acceptance,.journalUnreadable,.offline,.offlineHandoff,.offlineResume,.offlineRevocation,.privacy,.proofReceipt,.settingsSync}.test.tsx and views/WalletPrivacy.lifecycle.test.tsx for this purpose.
+
+No shared mock changes, no implicit fallback, no pre-consent traffic, no fuzz campaign. Preserve all refusal cases, assertions, diagnostics and secondary eligibility. S1 retains Pay.masking.test.tsx.
