@@ -251,10 +251,11 @@ export async function connectWallet(
   const provider = wallet.provider;
   let approval: WalletDisclosureApproval | undefined;
   let changed = false;
-  // Grant and switch events can arrive just after their request resolves. Once eth_chainId answers,
-  // further events can invalidate that answer during net_version or the final account verification.
-  let expectingEvents = false;
-  const onChainRead = (): void => { expectingEvents = false; };
+  // A delayed grant announcement must be verified before using the account for a switch.
+  // After eth_chainId answers, any further event invalidates the connection readback.
+  let expectingEvents: 'grant' | 'grant-readback' | 'switch' | undefined;
+  let verifyBeforeSwitch = false;
+  const onChainRead = (): void => { expectingEvents = undefined; };
   const check = (): void => {
     assertCurrent?.();
     if (changed || signal?.aborted === true || wallet.provider !== provider) {
@@ -264,23 +265,31 @@ export async function connectWallet(
   };
   // Browser wallets must remain observable; request-only synthetic/non-browser adapters retain explicit opt-in.
   const stop = disclosure === undefined && wallet.requireLifecycleEvents !== true ? (): void => undefined : observeWalletLifecycle(provider, (event) => {
-    if (event === 'disconnect' || !expectingEvents) changed = true;
+    if (event === 'disconnect' || expectingEvents === undefined) changed = true;
+    else if (expectingEvents === 'grant-readback' && event === 'accountsChanged') verifyBeforeSwitch = true;
   }, wallet.requireLifecycleEvents);
   try {
     check();
     if (disclosure !== undefined) approval = await reviewWalletRequest(provider, disclosure, prepareWalletConnection(expectedChainId).disclosure, check, signal);
     check();
-    expectingEvents = true;
+    expectingEvents = 'grant';
     const requested = firstAccount(await call(provider, 'eth_requestAccounts'));
     // The approval was used by the request it named; an expiry afterwards cannot take back access already granted.
     approval = undefined;
     check();
+    expectingEvents = 'grant-readback';
     const listed = firstAccount(await call(provider, 'eth_accounts'));
     check();
     if (requested !== listed) throw new UserFacingError({ key: 'error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue' });
+    const verifyAccount = async (): Promise<void> => {
+      const account = firstAccount(await call(provider, 'eth_accounts'));
+      check();
+      if (account !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
+    };
     let chainId = await readChainId(provider, check, onChainRead);
     check();
     if (chainId !== expectedChainId) {
+      if (verifyBeforeSwitch) await verifyAccount();
       let switchParams: unknown[] = [{ chainId: `0x${expectedChainId.toString(16)}` }];
       if (disclosure !== undefined) {
         // A network switch needs its own approval; the account-access approval cannot authorize it.
@@ -290,7 +299,7 @@ export async function connectWallet(
       }
       check();
       try {
-        expectingEvents = true;
+        expectingEvents = 'switch';
         await call(provider, 'wallet_switchEthereumChain', switchParams);
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
@@ -304,9 +313,8 @@ export async function connectWallet(
     }
     if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
       // Even without a switch, an account can change silently while the network is being verified.
-      const finalAccount = firstAccount(await call(provider, 'eth_accounts'));
+      await verifyAccount();
       check();
-      if (finalAccount !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
     }
     return { wallet, account: requested, chainId, ...(disclosure === undefined ? {} : { disclosure }) };
   } finally { stop(); }
