@@ -377,9 +377,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   };
   // Losing either provider prevents corroboration. A reachable lower tip can
   // still revoke confirmation depth behind the cursor, even before a log read.
-  const quarantineUnresolvedPage = async (secondaryHead?: bigint, primaryHead?: bigint): Promise<void> => {
+  const quarantineUnresolvedPage = async (secondaryHead?: bigint, primaryHead?: bigint, from = cursor.nextBlock): Promise<void> => {
     if (p.onUnresolvedEvidence === undefined || p.signal.aborted) return;
-    let from = cursor.nextBlock;
     if (cursor.last !== undefined) {
       if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
       try { from = uncertainFrom(from, primaryHead ?? await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
@@ -484,7 +483,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
-      const checkPageIdentity = async (secondary?: RpcClient): Promise<void> => {
+      const checkPageIdentity = async (secondary?: RpcClient, observedFrom?: bigint): Promise<void> => {
         try {
           await Promise.all([
             assertServesChain(fetchClient, p.chain.chainId),
@@ -492,8 +491,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           ]);
         } catch (cause) {
           if ((p.signal.aborted && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) || isAbortedError(cause)) throw ABORTED;
-          // Keep the original page boundary and known heads. Never query a provider after its identity failed.
-          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head);
+          // Use the known heads. Never query a provider after its identity failed.
+          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, observedFrom);
           throw cause;
         }
       };
@@ -839,6 +838,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         },
       }) === false) canSaveCheckpoint = false;
       if (p.signal.aborted) break;
+      // After a confirmed rollback the ledger can already hold replacement payments below the old cursor.
+      const observedFrom = observing ? pageFrom : cursor.nextBlock;
       let saved: Awaited<ReturnType<typeof persistable>>;
       if (!replaying && deferred === 0 && canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
         // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
@@ -856,9 +857,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           // A failed single-provider anchor can also be the first sign of a switch. Preserve
           // verified matches on an interrupted anchor only if there is no conflicting identity.
           if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') {
-            await quarantineUnresolvedPage(secondaryHead, res.head);
+            await quarantineUnresolvedPage(secondaryHead, res.head, observedFrom);
           } else {
-            if (!p.signal.aborted) await checkPageIdentity(secondaryClient);
+            if (!p.signal.aborted) await checkPageIdentity(secondaryClient, observedFrom);
             if (cause instanceof ChainAdapterError && cause.code === 'ABORTED') publish();
           }
           throw cause;
@@ -868,7 +869,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // Reconciliation can ask for canonical hashes. A checkpoint can also require fresh
       // headers, even when its height is the page end. Check again before publication or save.
       if (observing || checkedEvidence || (saved !== undefined && saved !== res.cursor)) {
-        await checkPageIdentity(secondaryClient);
+        await checkPageIdentity(secondaryClient, observedFrom);
         if (p.signal.aborted) break;
       }
       publish();
