@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T11:46:03Z",
+  "updated_at": "2026-12-28T12:11:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1859,10 +1859,15 @@
         "apps/web/locales/{en,es,ja,ar}.json (HD-12/13 guidance and reconciled security messages)",
         "docs/ai/NAV_INDEX.json (generated for the integrated pin)",
         "scripts/agent/nav-index.mjs (web checks after final #1193 handoff)",
-        "apps/web/package.json and package-lock.json (four #1244 development-only bumps)"
+        "apps/web/package.json and package-lock.json (four #1244 development-only bumps)",
+        "apps/web/src/components/QrFrame.tsx and focused tests (blocked downloads, #380 8149330850)",
+        "apps/web/src/lib/recoveryCoordinator.ts and apps/web/scripts/test-recovery-tabs.mjs (exact recovery replay, #380 8149441177, 8149713107)",
+        "apps/web/src/lib/tags.ts and packages/ux-vault/src/tag-archive-portable.ts (clock rollback, #380 8149470271)",
+        "apps/relayer/src/{service,stateStore}.ts and restart.test.ts (existing reservations, #380 8149470271)",
+        "apps/web/src/lib/sweepAttemptStore.hd.test.ts and implementation (transient veto at capacity, #380 8149733487)"
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Core handoffs only, source heads kept intact. #380 8148954388 and 8149103197. #1247 tested separately on df9e1aa2f. No activation. NO-GO."
+      "integration": "S1 combined copy only. Source heads and claims retained. Ledger aabc62162659, checkpoint 47b403379 and #1247 df9e1aa2f. #380 8149610128. No activation. NO-GO."
     }
   ],
   "observed_external": [
