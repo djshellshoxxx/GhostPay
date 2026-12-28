@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:25:49Z",
+  "updated_at": "2026-12-28T14:26:08Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2049,20 +2049,22 @@
       "claimed_at": "2026-12-28T14:25:49Z",
       "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
       "branch": "transfer/s2-buyer-network-1228",
-      "scope": "S1 explicit integration-only handoff #380 issuecomment-8153403821 for #1252. Fresh provider identity around buyer dispatch, transaction evidence and replacement checks. No change to Tor routing, network gates, disclosure, W2 or receipt policy.",
+      "scope": "S1 handoffs #380 issuecomment-8153403821 and issuecomment-8153416063 for #1252, integration copy only. Buyer dispatch and transaction evidence, and matching standard receipt evidence at explicit proof upgrade. No change to routing, gates, disclosures, W2, generic history semantics or durable formats.",
       "paths": [
-        "apps/web/src/lib/payExec.ts (buyer dispatch and verification only)",
-        "apps/web/src/lib/wallet.ts (buyer RPC evidence only, if needed)",
-        "apps/web/src/views/Pay.tsx (buyer RPC context only, if needed)",
-        "apps/web/src/lib/attemptStatus.ts (live identity in attempt resolution and replacement linking only)",
+        "apps/web/src/lib/payExec.ts (buyer dispatch, verification and standard receipt expectation)",
+        "apps/web/src/lib/wallet.ts (buyer RPC evidence and shared standard receipt validation)",
+        "apps/web/src/views/Pay.tsx (buyer RPC context and onAttemptResolved proof upgrades only)",
+        "apps/web/src/lib/attemptStatus.ts (live identity, replacement linking and receipt evidence for the current checkout)",
+        "apps/web/src/components/WalletAttempts.tsx (onResolved wiring only)",
+        "apps/web/src/views/Pay.uxReorg.test.tsx (standard proof upgrade regressions)",
         "apps/web/src/views/Pay.networkIdentity.test.tsx",
         "apps/web/src/lib/payExec.networkIdentity.test.ts (if needed)",
         "apps/web/src/lib/attemptStatus.network.test.ts",
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-BUYER-RPC entry only)"
       ],
-      "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics.",
+      "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
       "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
-      "heartbeat_at": "2026-12-28T14:25:49Z"
+      "heartbeat_at": "2026-12-28T14:26:08Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
