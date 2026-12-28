@@ -8151,3 +8151,11 @@ Acceptance requires guidance that applies when creating or opening a bundle, exp
 Codex C on `local/precise-seller-1227` from #1205 `be995564c72b116e32d02b7fb6bf085f6d1374d2` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and its guidance assertions in `apps/web/src/components/PortableSeller.test.tsx`.
 
 Acceptance requires all six control names to match each catalog. Explain that labels can differ by language. For each network, uncheck Resume from checkpoint if shown, set Start block to 0 and rescan. Retain the save-first, separate import and wallet guidance, existing IN-3 gates and current key-loading behavior.
+
+## Independent tooling integration · 2026-12-28
+
+Worker GP-1228-S1 (Session 1, #380 comment 8153416063) on `integration/s1-independent-tooling-1228` from `786abb5b09b852602689716c9e63eefec9314ef6` in `/tmp/gp/recover`. Local integration copies only.
+
+Scope covers this append, `scripts/agent/nav-index{,.test}.mjs`, `docs/tools/check-links.mjs`, `scripts/tests/check-links.test.mjs`, `tools/portable-hosting-kit/{src/core/zip-writer,test/core/zip.test}.mjs`, `scripts/beta/browser-devnet.sh`, `scripts/devnet/e2e.mjs`, `scripts/integration/run-in-runner.sh`, `scripts/regtest/{e2e.mjs,Dockerfile.bitcoind}` and `scripts/tests/npx-no-install.test.mjs`.
+
+Acceptance requires isolated web test selection, repository-contained link checks, empty ZIP refusal and installed-tool-only runner invocations with HTTPS-only Bitcoin download redirects from the reviewed 4ec3e7a0a stack. Preserve current inputs, browser chain and existing checks. Verify with focused offline Node 22 tests, syntax and diff checks. Leave generated navigation data, other runner owners, workflows, product and release paths untouched. No network, browser or container runs.
