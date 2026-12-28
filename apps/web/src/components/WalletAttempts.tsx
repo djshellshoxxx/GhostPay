@@ -1,3 +1,4 @@
+import { LocalActivity } from './LocalActivity';
 import { CHAINS, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
@@ -178,6 +179,9 @@ function OwnedAttempts({ wallet, getRpc, t, capture, onResolved, canReportEmpty 
     <p className="hint">{t('walletAttempts.hint')}</p>
     {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
     {canReportEmpty && attempts.length === 0 && error === undefined && <p>{t('walletAttempts.noneForWallet')}</p>}
+    {error === undefined && (canReportEmpty || attempts.length > 0) && (
+      <LocalActivity account={wallet.account} chainId={wallet.chainId} attempts={attempts} />
+    )}
     {returned && <>
       <Notice kind="warn">{t('walletAttempts.unsaved')}</Notice>
       <button type="button" className="btn" disabled={saving} onClick={() => {
