@@ -8214,3 +8214,9 @@ Acceptance requires refusal of unknown saved scan fields and unsupported indexer
 Poincare, Session 1, owns the isolated copy on `integration/s1-independent-clipboard-1228` at base `7f0a03411c24eac122b9f9307e7dc6249e9ee2aa` in `/tmp/gp/recover` per #380 comment 8154389789. Port only the approved clipboard changes from #1252 donors `63de3bc8a` and `da36ad8aa`.
 
 Scope covers this append and only clipboard hunks in `apps/web/src/{AppShell.tsx,AppShell.clipboardSync.test.tsx,state.tsx,lib/clipboardPrivacy.ts,components/Common.tsx,components/SecretBackup.tsx,components/SensitiveClipboard.test.tsx}`. Acceptance requires fresh saved consent, revocation of obsolete optional cleanup even without a storage event, preservation of tab-only choices through unrelated saves, existing staging and mandatory cleanup. Keep routing, checkout, scan settings, readback, error and logging policies, #1134, #1135, #1137 and #1139 unchanged. Verify focused synthetic tests with one worker and scoped ESLint on Node 22. Local commits only.
+
+## GP-1228-S1 · Export confirmation focus regressions · 2026-12-28
+
+Poincare, Session 1, on `integration/s1-export-focus-1228` in `/tmp/gp/recover` from `841284dba036d649e777b0a3d2bb9a3d485daf69` per #380 comment 8154637803. Own only this append and new `apps/web/src/components/StealthExport.focus.test.tsx`.
+
+Acceptance requires public DOM tests with existing synthetic fixtures for #1251 Escape cancellation and focus return in StealthExportPayment and StealthExportRecovery, including the selected recovery entry and master replacement. Keep production, existing tests and cryptographic implementation unchanged. Run the new file on Node 22 with one worker and coverage disabled, plus scoped lint and a scoped type check if feasible. Local commits only.
