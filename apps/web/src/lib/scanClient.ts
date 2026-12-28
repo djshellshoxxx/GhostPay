@@ -484,12 +484,23 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
-      await assertServesChain(fetchClient, p.chain.chainId).catch(async (cause: unknown) => {
-        if ((p.signal.aborted && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) || isAbortedError(cause)) throw ABORTED;
-        // Quarantine the incremental range without querying a provider whose identity just failed.
-        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head);
-        throw cause;
-      });
+      const checkPageIdentity = async (secondary?: RpcClient): Promise<void> => {
+        try {
+          await Promise.all([
+            assertServesChain(fetchClient, p.chain.chainId),
+            secondary === undefined ? undefined : assertServesChain(secondary, p.chain.chainId),
+          ]);
+        } catch (cause) {
+          if ((p.signal.aborted && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) || isAbortedError(cause)) throw ABORTED;
+          // Keep the original page boundary and known heads. Never query a provider after its identity failed.
+          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head);
+          throw cause;
+        }
+      };
+      // Check before disclosing payment lookups. Rollbacks have independent checks below.
+      // A statically wrong secondary already refuses lookups and yields a comparison discrepancy.
+      const checkSecondary = res.reorg === undefined && res.announcements.length > 0 && secondaryClient?.chainId === p.chain.chainId;
+      await checkPageIdentity(checkSecondary ? secondaryClient : undefined);
       if (p.signal.aborted) break;
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
       const maxLag = BigInt(maxSecondaryLagBlocks(p.chain));
@@ -751,9 +762,17 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onDiscrepancy?.(cmp.discrepancies);
         }
       }
-      // A primary-only router log can look cryptographically attested. Do not expose any matches from a page
-      // until its logs and checkpoint block have reconciled with the independent provider.
-      if (!disagree) {
+      // Matching receipts, logs and block hashes can survive a chain switch after the initial check.
+      // Gate the observer before it can persist evidence. Without one the final check covers the
+      // entire page, including its anchor. Never key identity traffic to private matches or cover.
+      const observing = canSaveCheckpoint && p.onPageMatches !== undefined;
+      const checkedEvidence = secondaryClient !== undefined || res.announcements.length > 0;
+      if (!disagree && observing && checkedEvidence) {
+        await checkPageIdentity(secondaryClient);
+        if (p.signal.aborted) break;
+      }
+      // Keep the run's return value and its live callbacks consistent, including on cancellation.
+      const publish = (): void => {
         for (const id of pageEvidence) if (!evidenceLedger.has(id)) {
           const blockText = id.startsWith('native:') ? id.split(':')[1] : id.split(':')[2];
           if (blockText !== undefined && /^\d+$/.test(blockText)) evidenceLedger.set(id, BigInt(blockText));
@@ -785,19 +804,14 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           all.push(match);
           p.onMatch?.(match);
         }
-      }
-      if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
+        if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
+      };
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
       if (disagree && replaying) {
         // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path):
-        // drop what this page re-added, keep the block's saved observations unchanged and go on to new pages.
-        const added = Math.max(0, all.length - lengthBeforePage);
-        all.length = lengthBeforePage;
-        replayedInAll = Math.max(0, replayedInAll - added);
-        claimLedger.clear();
-        all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
+        // keep the block's saved observations unchanged and go on to new pages.
         unreplayed.add(replayBlock);
         continue;
       }
@@ -814,7 +828,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // Include the agreed finality boundary even when no new blocks were scanned.
       const finalizedThrough = finalizedAt(pageHead);
       const resumed = p.cursor.last !== undefined;
-      if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
+      if (observing && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
         canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.chain.chainId, p.signal),
         retryFrom: (height) => {
@@ -824,6 +838,40 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           if (retryHeight === undefined || retry < retryHeight) retryHeight = retry;
         },
       }) === false) canSaveCheckpoint = false;
+      if (p.signal.aborted) break;
+      let saved: Awaited<ReturnType<typeof persistable>>;
+      if (!replaying && deferred === 0 && canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
+        // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
+        // its replay would read a block that only a payment of this seller leads to.
+        const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
+          (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
+        const pending = [...coverPending];
+        for (const batch of [all, pageMatches]) {
+          for (const match of batch) if (match.receipt === 'pending') pending.push(match.announcement.blockNumber);
+        }
+        saved = await persistable(p, fetchClient, secondaryClient, res.cursor, persistenceFloor, pageHead, {
+          pending,
+          failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
+        }, retryHeight).catch(async (cause: unknown) => {
+          // A failed single-provider anchor can also be the first sign of a switch. Preserve
+          // verified matches on an interrupted anchor only if there is no conflicting identity.
+          if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') {
+            await quarantineUnresolvedPage(secondaryHead, res.head);
+          } else {
+            if (!p.signal.aborted) await checkPageIdentity(secondaryClient);
+            if (cause instanceof ChainAdapterError && cause.code === 'ABORTED') publish();
+          }
+          throw cause;
+        });
+        if (p.signal.aborted) break;
+      }
+      // Reconciliation can ask for canonical hashes. A checkpoint can also require fresh
+      // headers, even when its height is the page end. Check again before publication or save.
+      if (observing || checkedEvidence || (saved !== undefined && saved !== res.cursor)) {
+        await checkPageIdentity(secondaryClient);
+        if (p.signal.aborted) break;
+      }
+      publish();
       if (p.signal.aborted) break;
       if (deferred > 0) {
         backlog = deferred;
@@ -843,16 +891,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       cursor = res.cursor;
       retainCoverage(pageRouterOnly);
-      if (canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
-        // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
-        // its replay would read a block that only a payment of this seller leads to.
-        const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
-          (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
-        const saved = await persistable(p, fetchClient, secondaryClient, cursor, persistenceFloor, pageHead, {
-          pending: [...all.filter((m) => m.receipt === 'pending').map((m) => m.announcement.blockNumber), ...coverPending],
-          failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
-        }, retryHeight);
-        if (p.signal.aborted) break;
+      if (saved !== undefined) {
         if (Array.isArray(saved)) {
           await p.onUnresolvedEvidence?.(pageFrom);
           if (p.signal.aborted) break;
@@ -864,11 +903,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length });
           break;
         }
-        if (saved !== undefined && p.onCheckpoint !== undefined) {
+        if (p.onCheckpoint !== undefined) {
           await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks], [...unreplayed]);
           if (p.signal.aborted) break;
         }
-        if (saved !== undefined && p.checkpoints !== undefined && !checkpointYielded) {
+        if (p.checkpoints !== undefined && !checkpointYielded) {
           // Re-read, compare and write in one synchronous step. A store that does not round-trip reads undefined both here
           // and after its own writes, so it keeps saving.
           const stored = loadCheckpoint(p.checkpoints, p.chain.chainId, p.keyId);
@@ -1094,7 +1133,8 @@ async function corroborateAnchor(p: ScanParams, client: RpcClient, secondary: Rp
       return [{ kind: 'block_hash_differs', ref }];
     }
     return hash;
-  } catch {
+  } catch (cause) {
+    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') throw cause;
     // A provider can abort independently. Only cancellation of this scan stops corroboration.
     if (p.signal.aborted) return [];
     return [{ kind: 'secondary_error', ref }];
