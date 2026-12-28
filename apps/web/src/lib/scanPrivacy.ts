@@ -386,6 +386,8 @@ export interface DisclosureMessageRow {
 
 interface DisclosureOptions {
   readonly hasSecondary: boolean;
+  /** A configured indexer may be unreachable after primary contact. Keep the general warning in previews by default. */
+  readonly hasIndexer?: boolean;
   readonly chains?: readonly ScanWindowChain[];
 }
 
@@ -403,7 +405,7 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: Disclo
     ? { key: 'scanPrivacy.disclosure.logsIndexer' }
     : { key: 'scanPrivacy.disclosure.logsRpc', values: { windows } };
   rows.push({ party: { key: 'scanPrivacy.disclosure.rpcParty' }, learns: { key: 'scanPrivacy.disclosure.rpc', values: { ip, logs } } });
-  if (s.source === 'indexer') {
+  if (s.source === 'indexer' && o.hasIndexer !== false) {
     rows.push({ party: { key: 'scanPrivacy.disclosure.indexerParty' }, learns: { key: 'scanPrivacy.disclosure.indexer', values: { ip, windows } } });
   }
   if (s.transport === 'local-proxy') rows.push({ party: { key: 'scanPrivacy.disclosure.proxyParty' }, learns: { key: 'scanPrivacy.disclosure.proxy' } });
@@ -440,7 +442,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: DisclosureOpti
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
   const position = 'The block reads that check your checkpoint and each page still show exactly how far you have scanned.';
   rows.push({ party: 'Scan RPC', learns: `${ip}; ${logsFrom}. ${position} Checking a router payment that matched asks for its receipt, which can reveal which announcement is yours. Resuming a scan with saved payments reads their blocks again and checks those payments again, so the provider can tell which past blocks hold payments you have saved.` });
-  if (s.source === 'indexer') {
+  if (s.source === 'indexer' && o.hasIndexer !== false) {
     rows.push({ party: 'Indexer operator', learns: `${ip}; ${windows}, and when. Block hashes are cross-checked against your RPC, but the indexer could still omit announcements inside blocks it reports.` });
   }
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });
