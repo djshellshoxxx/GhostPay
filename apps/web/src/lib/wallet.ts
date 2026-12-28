@@ -209,11 +209,12 @@ function firstAccount(v: unknown): Address {
   return toAccount(v[0]);
 }
 
-async function readChainId(p: Eip1193Provider, assertCurrent?: () => void): Promise<number> {
+async function readChainId(p: Eip1193Provider, assertCurrent?: () => void, onChainRead?: () => void): Promise<number> {
   assertCurrent?.();
   let id: bigint;
   try {
     const answer = await call(p, 'eth_chainId');
+    onChainRead?.();
     assertCurrent?.();
     id = parseQuantity(answer);
   } catch (e) {
@@ -250,10 +251,10 @@ export async function connectWallet(
   const provider = wallet.provider;
   let approval: WalletDisclosureApproval | undefined;
   let changed = false;
-  // While a disclosed wallet call and the reads that verify its outcome run, account and network events are
-  // expected (granting access announces the account, the approved switch announces its chain); the reads below
-  // check the actual state. Outside these windows any event refuses: it falls between an approval and its request.
+  // Grant and switch events can arrive just after their request resolves. Once eth_chainId answers,
+  // further events can invalidate that answer during net_version or the final account verification.
   let expectingEvents = false;
+  const onChainRead = (): void => { expectingEvents = false; };
   const check = (): void => {
     assertCurrent?.();
     if (changed || signal?.aborted === true || wallet.provider !== provider) {
@@ -277,9 +278,8 @@ export async function connectWallet(
     const listed = firstAccount(await call(provider, 'eth_accounts'));
     check();
     if (requested !== listed) throw new UserFacingError({ key: 'error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue' });
-    let chainId = await readChainId(provider, check);
+    let chainId = await readChainId(provider, check, onChainRead);
     check();
-    expectingEvents = false;
     if (chainId !== expectedChainId) {
       let switchParams: unknown[] = [{ chainId: `0x${expectedChainId.toString(16)}` }];
       if (disclosure !== undefined) {
@@ -296,18 +296,17 @@ export async function connectWallet(
         if (e instanceof UserFacingError) throw e;
       }
       approval = undefined;
-      chainId = await readChainId(provider, check);
+      chainId = await readChainId(provider, check, onChainRead);
       check();
       if (chainId !== expectedChainId) {
         throw new UserFacingError({ key: 'error.wallet.invoiceChainMismatch', values: { chain: String(chainId), expected: String(expectedChainId) } });
       }
-      if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
-        // A disclosed switch was reviewed for this account: confirm the wallet still reports it afterwards.
-        const finalAccount = firstAccount(await call(provider, 'eth_accounts'));
-        check();
-        if (finalAccount !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
-      }
-      expectingEvents = false;
+    }
+    if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
+      // Even without a switch, an account can change silently while the network is being verified.
+      const finalAccount = firstAccount(await call(provider, 'eth_accounts'));
+      check();
+      if (finalAccount !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
     }
     return { wallet, account: requested, chainId, ...(disclosure === undefined ? {} : { disclosure }) };
   } finally { stop(); }

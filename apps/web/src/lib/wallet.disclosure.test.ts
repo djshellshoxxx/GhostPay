@@ -209,6 +209,27 @@ describe('wallet privacy disclosure before authority leaves the application', ()
     expect(provider.countListeners()).toBe(0);
   });
 
+  it.each(['accountsChanged', 'chainChanged', 'silent'] as const)('refuses a stale wallet during connection readback on the requested chain (%s)', async (change) => {
+    const provider = new EventWallet();
+    const original = provider.request.bind(provider);
+    let changed = false;
+    provider.request = async (args) => {
+      const result = await original(args);
+      if (args.method === 'net_version') {
+        changed = true;
+        if (change !== 'silent') provider.emit(change);
+      }
+      if (args.method === 'eth_accounts' && changed && change !== 'chainChanged') return ['0x6666666666666666666666666666666666666666'];
+      return result;
+    };
+    const controller = presenter();
+    const operation = connectWallet({ ...info(provider), requireLifecycleEvents: true }, 84532, undefined, undefined, { disclosure: controller.request });
+    approve(controller);
+    await expect(operation).rejects.toThrow(/changed/i);
+    expect(provider.calls.at(-1)?.method).toBe(change === 'silent' ? 'eth_accounts' : 'net_version');
+    expect(provider.countListeners()).toBe(0);
+  });
+
   it('cancels pending account disclosure on provider events and releases listeners', async () => {
     const provider = new EventWallet(); const controller = presenter();
     const operation = connectWallet(info(provider), 84532, undefined, undefined, { disclosure: controller.request });
