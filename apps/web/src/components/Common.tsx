@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useClipboardDelayMs } from '../state';
+import { useClipboardPreference } from '../state';
 import { subscribeAppLock } from '../lib/appLock';
 import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
@@ -57,7 +57,7 @@ export function CopyButton(props: {
   readonly id?: string | undefined;
   readonly ariaLabelledBy?: string | undefined;
 }): ReactNode {
-  const delay = useClipboardDelayMs();
+  const { delayMs, expectedSavedDelay } = useClipboardPreference();
   const [result, setResult] = useState<{ readonly text: string; readonly state: 'copied' | 'failed' } | undefined>();
   const attempt = useRef(0);
   const currentText = useRef(props.text);
@@ -84,8 +84,8 @@ export function CopyButton(props: {
           };
           void (async () => {
             try {
-              await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delay,
-                () => request === attempt.current && currentText.current === text);
+              await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delayMs,
+                () => request === attempt.current && currentText.current === text, { expectedSavedDelay });
               finish('copied');
             } catch {
               finish('failed');
