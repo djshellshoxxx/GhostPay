@@ -150,5 +150,9 @@ independent audit and the chain-enablement checklist):
 6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
    keep the old router; the router holds nothing, stray funds are unrecoverable).
 
-Open gaps (not faked): deployment smoke script and testnet job, maintained offline manifest-signing tool/ceremony, fork tests, mutation testing,
-a published signing-key fingerprint, relayer Docker image build/attestation, and CodeQL.
+The [testnet deployment helper](../../scripts/testnet/deploy.sh) already invokes
+[SmokeSepolia.s.sol](../../packages/contracts/script/SmokeSepolia.s.sol) in rehearsal and deployment paths.
+The existence of this check supplies no evidence that a deployment has occurred or that a release is approved.
+Consult the [deployment runbook](../operators/deployment-runbook.md) for operator prerequisites. Track the testnet
+job, offline signing procedure, fork and mutation checks, published signing-key fingerprint, relayer image
+attestation and CodeQL separately from the smoke script.

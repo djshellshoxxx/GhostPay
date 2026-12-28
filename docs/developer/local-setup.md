@@ -76,9 +76,10 @@ npm run build -w @ghostpay/web         # tsc --noEmit && vite build, then postbu
 npm run preview -w @ghostpay/web
 ```
 
-Payment is disabled until a deployment manifest exists for the chain (`apps/web/public/deployments/<chainId>.json`; the
-folder holds only a README) **and** it passes the on-chain read-back against an RPC you configured in Settings. To exercise the full flow locally use the unit tests' mocks (`apps/web/src/test/`) or the
-Playwright suite; there is no public deployment to point at.
+The web build validates manifests in `apps/web/deployments/<chainId>.json` and compiles them into the hashed bundle.
+It never fetches a manifest at runtime. An enabled testnet still needs a manifest signed by a configured release key
+and a successful on-chain check through the RPC selected in Settings. Use the local fixtures in `apps/web/src/test/`
+or the Playwright suite to exercise checkout without a public deployment.
 
 ## 4. Contracts (Foundry)
 
