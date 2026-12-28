@@ -8828,3 +8828,9 @@ Own only `packages/secret-box/src/cleanup.test.ts` and `packages/secret-box/DEVI
 Codex Session 1 on `integration/s1-qr-byte-cap-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, per #380 8152827594 and registry `d9d6e923b`.
 Own only `apps/web/src/lib/qr.test.ts`, `packages/qr-exchange/src/generate.test.ts` and this additive claim. Recover the focused controls from `cc09a8e38` at `555db5c6f`.
 Acceptance requires real version-40 ASCII and UTF-8 round trips at the supported L 2953 and M 2331 byte caps and refusal one byte over before encoding, with positive spy controls. Preserve existing assertions and runtime behavior. Run only the two focused files, targeted lint and diff checks.
+
+### 2026-12-28 · GP-1228-S1 · Local Anvil fee consistency
+
+Codex Session 1 on `integration/s1-anvil-fee-1228` from `a71f65afd129c133da76afb14c6602f4b7321ae9`, per #380 issuecomment-8152942215 and registry `7301728ce`. Donor `3ad4cc303`.
+Own only `apps/web/src/lib/opStackFee.anvil.test.ts`, conditional fixture correction in `apps/web/src/lib/erc20Anvil.testutil.ts` and this additive claim.
+Acceptance requires measuring the receipt and balance delta against the zero oracle on unchanged disposable loopback Anvil first. Only on a mismatch, align the synthetic L1 fee while preserving the startup chain ID, options and `86414e4b1` relayer fixture. Run the focused regression with REQUIRE_ANVIL=1, a minimal neighbor only if the fixture changes, scoped lint and diff checks. No contract, product, real network, workflow or qualification changes.
