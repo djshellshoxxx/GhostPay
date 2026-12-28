@@ -7640,3 +7640,7 @@ Verify that both paths recommend a trusted wallet, that only checkout calls for 
 Codex coordinator continues the same branch at `55fb27ff6cfc4267bfbf75eb5692e9ce2fe9c1bc` under registry `2728dde79b03f046eb5aaa0cb77e4619d318d195`. This separate commit owns only `scan.checkpoint.privacy` in the four catalogs, one new case in `apps/web/src/i18n/privacyWording.test.ts` and this note.
 
 Real Firefox private storage retained an encrypted checkpoint through reload and lost it after full close. Describe this limit and fresh recovery. Preserve encryption, the separate refusal warning, translation review, scan behavior and storage logic.
+
+### Session 1 · RPC disappearance during quote review · 28 December 2026
+Codex S1 integration-only branch `integration/s1-quote-sync-1228` from #1247 `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151046303) and [hosted failure](https://github.com/djshellshoxxx/GhostPay/actions/runs/52278730084/job/161689231172).
+Own only this entry and the sweep quote scenario in `apps/web/src/components/NeedsRpcNotice.test.tsx`. The isolated file passed 25 tests. The hosted cause is unconfirmed. Wait for the rendered manifest-dependent UI, balance and actual RPC calls. Keep real storage, existing deadlines, the enabled button, exact warning and Settings navigation checks. No production or workflow change.
