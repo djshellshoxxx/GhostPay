@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:26:08Z",
+  "updated_at": "2026-12-28T14:30:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2101,6 +2101,25 @@
       "acceptance": "Omitted or inaccessible unchanged payments remain historical until reverified. Healthy resume rediscovers them. Keep confirmed orphan pruning, bounds, cover and replay consent.",
       "integration": "Independently testable transfer to Session 1. No donor changes or new PR.",
       "heartbeat_at": "2026-12-28T14:25:49Z"
+    },
+    {
+      "id": "GP-1228-S3-MASKLOSS",
+      "coordinator": "Session 3",
+      "worker": "Session 3 lead with dedicated preference test and browser test workers",
+      "status": "active",
+      "claimed_at": "2026-12-28T14:30:18Z",
+      "base_sha": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
+      "branch": "transfer/s3-mask-loss-1228",
+      "scope": "S1 #380 issuecomment-8153530197, accepted 8153551030. Additive transfer on #1247 copy. Preserve a mounted display mask if the saved choice disappears. No edits to #1242 or #1247 source refs or other privacy controls.",
+      "paths": [
+        "apps/web/src/lib/privacyMode.tsx (mounted preference only, lead)",
+        "apps/web/src/lib/privacyMode.resume.test.tsx (session3/maskloss-unit-1228)",
+        "apps/web/e2e/privacy-mask-loss.spec.ts (session3/maskloss-browser-1228)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "Keep mounted masked content detached on storage removal, clear and missed events. Preserve fresh Off, explicit Off everywhere, denial and invalid fail-closed, unsaved overrides, remount semantics and bounded temporary reveal. Verify the original case then focused checks with synthetic local data only. No broader policy or persistence change.",
+      "integration": "Additive transfer back to S1 at #380 with exact pin and tree. Holds through integration. No PR, CI or merge lease.",
+      "heartbeat_at": "2026-12-28T14:30:18Z"
     }
   ],
   "observed_external": [
