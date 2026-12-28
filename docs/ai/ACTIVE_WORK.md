@@ -7571,3 +7571,12 @@ Own `apps/web/src/lib/attemptStatus{,.test}.ts`, `apps/web/src/lib/duplicateAtte
 `apps/web/src/components/WalletAttempts.tsx` (AttemptRow verification) and this entry.
 Require live chain agreement for transactions missing a chain ID. Reject links if authority expires or the
 journal identity changes while waiting for verification. Preserve valid same-account replacements.
+
+## Session 2 · wallet export after payment dismissal · 2026-12-28
+
+Session 2 journal worker, local `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`.
+[Assignment GP-1228-S2-GUARDS](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673).
+Own `apps/web/src/components/WalletAttempts.tsx` (history visibility and empty state),
+`apps/web/src/components/WalletAttempts.dismissed.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (import notification only) and this entry.
+The Pay recovery connection must stay available for dismissed-only evidence after clearing, reload or restore.
+Keep counts and details private, export only the connected account and chain, preserve duplicate guards and avoid automatic wallet or RPC calls.
