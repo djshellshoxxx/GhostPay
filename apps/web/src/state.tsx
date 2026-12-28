@@ -125,10 +125,10 @@ export function recordSweepAttempt(attempt: SweepLock): Promise<void> {
 }
 
 /**
- * Compare-and-swap for status-check results: records `next` only while the stored lock for the same (chain, owner) is
- * still the one the check started from. A check that resolves after a newer lock was taken must not overwrite it.
- * `'changed'`: the lock changed meanwhile, nothing recorded. `'unavailable'`: the journal could not be reached or is
- * invalid; the durable lock is unchanged (still unresolved). Never rejects.
+ * A status check cannot overwrite a newer lock for the same (chain, owner). If capacity eviction removed an
+ * inclusion, only a live check of that exact in-memory attempt and hash set can restore its rollback or recheck.
+ * A changed lock returns 'changed'. If the journal is unavailable, invalid or full of pending entries, the check
+ * returns 'unavailable' and a known rollback still blocks signing in this tab. Never rejects.
  */
 export function resolveSweepAttempt(from: SweepLock, next: SweepLock, stillCurrent?: () => boolean): Promise<SweepResolveOutcome> {
   return sweepStore.resolve(from, next, stillCurrent);
