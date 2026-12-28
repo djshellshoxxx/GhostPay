@@ -208,9 +208,11 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     const input = screen.getByLabelText<HTMLInputElement>(label);
     const save = screen.getByRole('button', { name: 'Save scan privacy' });
     await user.click(input);
-    const write = Storage.prototype.setItem;
+    const local = localStorage.setItem.bind(localStorage);
+    const session = sessionStorage.setItem.bind(sessionStorage);
     const ignored = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, value) {
-      if (k !== key) write.call(this, k, value);
+      if (this === sessionStorage) session(k, value);
+      else if (k !== key) local(k, value);
     });
     try { await user.click(save); } finally { ignored.mockRestore(); }
 
@@ -218,9 +220,11 @@ describe('Settings direct downgrade confirmation (scan privacy)', () => {
     expect(screen.queryByText(/Scan privacy settings saved/)).toBeNull();
     expect(screen.getByText(/refused to store the scan privacy settings/)).toBeTruthy();
     expect(input.checked).toBe(!before);
+    if (field === 'requireProxy') expect(screen.queryByText(/^Scan blocked: "Require the private path"/)).toBeNull();
     await user.click(save);
     expect(screen.getByText(/Scan privacy settings saved/)).toBeTruthy();
     expect(JSON.parse(storedText(key) ?? '{}')).toMatchObject({ [field]: !before });
+    if (field === 'requireProxy') expect(screen.getByText(/^Scan blocked: "Require the private path"/)).toBeTruthy();
   });
 
   it('refuses to confirm over a newer choice in another tab', async () => {

@@ -154,8 +154,9 @@ export function loadScanLanes(storage: StorageLike | undefined): ScanLaneSetting
 export function saveScanLanes(storage: StorageLike | undefined, s: ScanLaneSettings): boolean {
   try {
     if (storage === undefined) return false;
-    storage.setItem(SCAN_LANES_KEY, JSON.stringify(sanitizeScanLanes(s)));
-    return true;
+    const text = JSON.stringify(sanitizeScanLanes(s));
+    storage.setItem(SCAN_LANES_KEY, text);
+    return storage.getItem(SCAN_LANES_KEY) === text;
   } catch {
     return false;
   }
