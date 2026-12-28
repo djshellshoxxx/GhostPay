@@ -49,12 +49,7 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
 
   it('suggestCheapestChain snapshots quotes once, enforces duplicate exclusion, rejects invalid rates, and bounds supportedChainIds', () => {
     let chainReads = 0;
-    const q1: ChainFeeQuote = {
-      get chainId(): number {
-        chainReads++;
-        return chainReads === 1 ? 1 : 2;
-      },
-      name: 'Chain A',
+    const baseQuote: Omit<ChainFeeQuote, 'chainId' | 'name'> = {
       nativeSymbol: 'ETH',
       nativeDecimals: 18,
       enabled: true,
@@ -66,7 +61,15 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
       finalityDepth: 2,
       quotedAt: NOW,
     };
-    const q2: ChainFeeQuote = { ...q1, chainId: 1, name: 'Chain B' };
+    const q1: ChainFeeQuote = {
+      ...baseQuote,
+      get chainId(): number {
+        chainReads++;
+        return chainReads === 1 ? 1 : 2;
+      },
+      name: 'Chain A',
+    };
+    const q2: ChainFeeQuote = { ...baseQuote, chainId: 1, name: 'Chain B' };
     const dup = suggestCheapestChain([q1, q2], { gross: 1_000_000n, tokenDecimals: 6 }, { now: NOW });
     expect(chainReads).toBe(1);
     expect(dup.status).toBe('none');
@@ -77,7 +80,7 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
         [q2],
         { gross: 1_000_000n, tokenDecimals: 6 },
         { now: NOW },
-        { fiatCurrency: 'bad', native: {} },
+        { fiatCurrency: 'bad', native: {}, token: { answer: 100_000_000n, decimals: 8, asOf: NOW } },
       ),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });
