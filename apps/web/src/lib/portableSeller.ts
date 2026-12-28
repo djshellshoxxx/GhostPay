@@ -2,7 +2,7 @@ import {
   BACKUP_INVENTORY_LIMITS, DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS, RECOVERY_BUNDLE_LIMITS, createReconciliationApi,
   type RecoveryDeploymentBinding, type VerifiedRecoveryBundle,
 } from '@ghostpay/ux-vault/portable';
-import { createSavedInventory, requireClearPaymentJournal } from './backupInventory';
+import { createPortableInventory, requireClearPaymentJournal } from './backupInventory';
 import { MAX_KEYSTORE_BYTES } from './keystore';
 import { loadBundledManifest } from './manifest';
 import { deploymentBindingFromManifest, exportPortableRecoveryBundle, inspectRecoveryBundle } from './recoveryCoordinator';
@@ -61,7 +61,7 @@ export async function packageSellerFiles(
   if (!deployments.length) throw new Error('No signed deployment');
   const { inspectReconciliationEnvelope } = createReconciliationApi();
   const reconciliationLedgers = [];
-  const payerAttemptJournals = [];
+  const journalPayloads: string[] = [];
   let keystoreText: string | undefined;
   for (const file of files) {
     const filename = file.name;
@@ -72,12 +72,16 @@ export async function packageSellerFiles(
       const { chainId } = inspectReconciliationEnvelope(payload);
       reconciliationLedgers.push({ chainId, filename, payload });
     } else if (filename === 'ghostpay-wallet-attempts.txt') {
-      payerAttemptJournals.push({ filename, payload: await read(file, BACKUP_INVENTORY_LIMITS.maxArtifactBytes, signal) });
+      journalPayloads.push(await read(file, BACKUP_INVENTORY_LIMITS.maxArtifactBytes, signal));
     } else throw new Error('Unsupported file');
   }
   if (!keystoreText) throw new Error('Missing key');
-  const backupInventoryText = await createSavedInventory(files, temporary ? 'tor-ephemeral' : 'standard', passphrase, signal);
+  const { backupInventoryText, journalFilenames } = await createPortableInventory(
+    files, temporary ? 'tor-ephemeral' : 'standard', passphrase, signal,
+  );
   signal.throwIfAborted();
+  if (journalFilenames.length !== journalPayloads.length) throw new Error('Incomplete inventory');
+  const payerAttemptJournals = journalFilenames.map((filename, index) => ({ filename, payload: journalPayloads[index]! }));
   const { bundleJson } = exportPortableRecoveryBundle({
     deployments, keystoreText, backupInventoryText, reconciliationLedgers, payerAttemptJournals,
     // Avoid recording a potentially identifying origin (including a private mirror).
