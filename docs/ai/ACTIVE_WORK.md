@@ -1,3 +1,9 @@
+## Classify oversized CLI text outputs as OUTPUT_TOO_LARGE (2026-12-28)
+
+Worker: Antigravity (`fix/cli-writeout-too-large-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/cli/src/ctx.ts` (`writeOut` only), `packages/cli/src/binary-io.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1259` or `#1254`.
+Acceptance: `Ctx.writeOut` checks the 20 MiB `MAX_BINARY_BYTES` UTF-8 output limit before calling `io.writeFile` and fails with `OUTPUT_TOO_LARGE` (matching `Ctx.writeBytesOut`) instead of letting `node-io.ts` throw `'too large'` and misreporting it as `WRITE_FAILED` ("It may already exist (use --force) or the directory is not writable.").
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.

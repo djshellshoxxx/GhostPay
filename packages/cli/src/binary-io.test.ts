@@ -115,4 +115,13 @@ describe('binary archive transport', () => {
     const broken = new Ctx({ ...makeIo(), writeBinaryFile: () => Promise.reject(new Error('PRIVATE_FAILURE_DETAIL')) }, true);
     await expect(broken.writeBytesOut(options, bytes)).rejects.toMatchObject({ code: 'WRITE_FAILED', message: 'cannot publish the archive output.' });
   });
+  it('classifies oversized text outputs as OUTPUT_TOO_LARGE before invoking writeFile', async () => {
+    const writes: string[] = [];
+    const context = new Ctx({ ...makeIo(), writeFile: (p) => { writes.push(p); return Promise.resolve(); } }, true);
+    const options = parseArgs(['--out', 'out.txt'], OUT_OPTS);
+    await expect(context.writeOut(options, 'a'.repeat(MAX_BINARY_BYTES + 1))).rejects.toMatchObject({ code: 'OUTPUT_TOO_LARGE' });
+    // Multibyte UTF-8 string under MAX_BINARY_BYTES chars whose encoded byte length exceeds MAX_BINARY_BYTES.
+    await expect(context.writeOut(options, 'é'.repeat(Math.floor(MAX_BINARY_BYTES / 2) + 1))).rejects.toMatchObject({ code: 'OUTPUT_TOO_LARGE' });
+    expect(writes).toEqual([]);
+  });
 });
