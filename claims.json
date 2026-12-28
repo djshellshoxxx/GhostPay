@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:38:11Z",
+  "updated_at": "2026-12-28T12:40:19Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1907,10 +1907,12 @@
         "apps/web/src/views/Settings.downgrade.test.tsx (refused persistence and retry)",
         "apps/web/src/lib/scanPrivacy.i18n.test.ts (blocked scan disclosure)",
         "apps/web/src/views/ScanPrivacy.i18n.test.tsx (blocked secondary and localized notice)",
-        "docs/ai/ACTIVE_WORK.md (GP-1228-S3-SCAN only)"
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S3-SCAN only)",
+        "apps/web/src/lib/scanStorage.torqa.test.ts (existing storage model must check actual write and verified readback independently)"
       ],
       "acceptance": "Both ignored writes are reported, opt-in and opt-out retry work, no second scan disclosure for blocked Direct, unchanged Tor and proxy semantics. Verify lean app and focused tests.",
-      "integration": "One additive branch for Session 1, no PR, merge or changes to the source heads."
+      "integration": "One additive branch for Session 1, no PR, merge or changes to the source heads.",
+      "heartbeat_at": "2026-12-28T12:40:19Z"
     }
   ],
   "observed_external": [
