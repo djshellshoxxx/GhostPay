@@ -8755,3 +8755,9 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+
+## Sweep receipt UI regressions (2026-12-28)
+
+Codex Session 1 on `integration/s1-sweep-ui-regressions-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151764745) and [the two reported cases](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151739994).
+Own only `apps/web/src/views/Sweep.recoveryUx.test.tsx` and this additive entry. The coordinator owns the production fixes separately.
+Acceptance requires focused red reproductions with real Sweep state and synthetic RPCs. Lapsed same-nonce targets must preserve both hashes and unrelated pending rows without marking an unqueried hash freshly included. A cancelled check must release admission after a fresh canonical check and its late reply must leave the next attempt unchanged. No external RPC, runtime edits, publication or qualification.

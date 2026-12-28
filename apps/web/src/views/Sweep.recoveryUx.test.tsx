@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import type { Address, Hex, RpcClient } from '@ghostpay/chain-adapters';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { browserAttemptLocks } from '../lib/duplicateAttemptJournal';
 import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from '../lib/keyVault';
 import type { ScanMatch } from '../lib/scanClient';
 import { ServicesContext } from '../lib/services';
 import { clearSession, generateSession } from '../lib/session';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
+import { MAX_SWEEP_ATTEMPTS, SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
 import { AppContext, beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, type AppState } from '../state';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeServices } from '../test/render';
+import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
 import { Sweep } from './Sweep';
 
 const CHAIN = 84532;
@@ -29,6 +32,7 @@ const NO_AMOUNT_RE = /\d+(?:[.,]\d+)?\s*(?:ETH|USDC|USD)\b/;
 interface RpcBehavior {
   balance?: bigint;
   receipt?: unknown;
+  receiptFor?: (hash: unknown) => unknown;
   txByHash?: unknown;
   finalizedNonce?: string;
 }
@@ -41,7 +45,9 @@ function mountSweep(behavior: RpcBehavior = {}, options: { readonly noRpc?: bool
     request: (method, params) => {
       calls.push({ method, params });
       if (method === 'eth_getBalance') return Promise.resolve(`0x${(behavior.balance ?? HALF_ETH).toString(16)}`);
-      if (method === 'eth_getTransactionReceipt') return Promise.resolve(behavior.receipt ?? null);
+      if (method === 'eth_getTransactionReceipt') {
+        return Promise.resolve(behavior.receiptFor === undefined ? behavior.receipt ?? null : behavior.receiptFor(params[0]));
+      }
       if (method === 'eth_getBlockByNumber') {
         if (params[0] === BLOCK.number) return Promise.resolve(BLOCK);
         return Promise.resolve(null);
@@ -84,14 +90,15 @@ function mountSweep(behavior: RpcBehavior = {}, options: { readonly noRpc?: bool
     loadManifest: (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id) }),
   });
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, rpcUrls: app.settings.rpcUrls }));
-  render(
+  const tree = (mounted: boolean) => (
     <ServicesContext.Provider value={services}>
       <AppContext.Provider value={app}>
-        <Sweep />
+        {mounted && <Sweep />}
       </AppContext.Provider>
-    </ServicesContext.Provider>,
+    </ServicesContext.Provider>
   );
-  return { calls, announced };
+  const { rerender } = render(tree(true));
+  return { calls, announced, remount: () => { rerender(tree(false)); rerender(tree(true)); } };
 }
 
 function mockDirectReview(): void {
@@ -149,6 +156,143 @@ describe.each(['unknown-after-handoff', 'refused'] as const)('Sweep relayed dead
     await screen.findByText('0.5 ETH');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' }).disabled).toBe(unknown);
     expect(getSweepAttempt(CHAIN, OWNER)).toEqual(lock);
+  });
+});
+
+describe('HD-3 Sweep receipt interleavings', () => {
+  const included = { chainId: CHAIN, owner: OWNER, nonce: 7, expectedHash: HASH_1, status: 'included' } as const;
+  const next = { ...included, nonce: 8, expectedHash: `0x${'cc'.repeat(32)}`, status: 'unknown-after-handoff' } as const;
+  const receipt = (transactionHash: Hex) => ({ transactionHash, status: '0x1', blockNumber: BLOCK.number, blockHash: BLOCK.hash });
+  const lookup = (hash: Hex) => ({ method: 'eth_getTransactionReceipt', params: [hash] });
+  const canonical = { method: 'eth_getBlockByNumber', params: [BLOCK.number, false] };
+  const check = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Check status' });
+  const review = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' });
+  let origin: SweepOrigin;
+
+  beforeEach(() => {
+    origin = createSweepOrigin();
+    vi.stubGlobal('indexedDB', origin.indexedDB);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  async function startHeldCheck(hash: Hex) {
+    let resolveReceipt!: (value: ReturnType<typeof receipt>) => void;
+    const held = new Promise<ReturnType<typeof receipt>>((resolve) => { resolveReceipt = resolve; });
+    const behavior: RpcBehavior = { receipt: held };
+    const mounted = mountSweep(behavior);
+    expect(screen.getByText('Included on chain').closest('[role="note"]')?.textContent).toContain(hash);
+    fireEvent.click(check());
+    await waitFor(() => expect(mounted.calls).toEqual([lookup(hash)]));
+    expect(check().disabled).toBe(true);
+    const reply = async (value: ReturnType<typeof receipt>) => {
+      await act(async () => { resolveReceipt(value); await held; });
+    };
+    return { ...mounted, behavior, reply };
+  }
+
+  async function expectJournal(lock: sweepLib.SweepLock, neighbors: readonly sweepLib.SweepLock[] = []) {
+    for (const text of [await origin.readSnapshot(), window.localStorage.getItem(SWEEP_JOURNAL_KEY)]) {
+      const rows = journalRecords(text);
+      expect(rows.filter((row) => row['owner'] === OWNER)).toEqual([lock]);
+      expect(rows.filter((row) => row['owner'] !== OWNER)).toEqual(neighbors);
+    }
+  }
+
+  it('never reports the restored H1 as freshly included after checking only H2', async () => {
+    const successor = { ...included, expectedHash: HASH_2, otherHashes: [HASH_1] };
+    const restored = { ...included, otherHashes: [HASH_2] };
+    const lagging = origin.openTab({ lagging: true, locks: browserAttemptLocks });
+    await lagging.store.begin(included);
+    await lagging.store.waitForRefresh();
+
+    // As in evictSuccessor: the peer evicts H2, then restoring H1 consumes the last resolved slot.
+    const pending = Array.from({ length: MAX_SWEEP_ATTEMPTS - 2 }, (_, i): sweepLib.SweepLock => ({
+      ...included, owner: `0x${(i + 1).toString(16).padStart(40, '0')}`, status: 'submitted',
+      expectedHash: `0x${(i + 1).toString(16).padStart(64, '0')}`,
+    }));
+    const full = JSON.stringify([successor, { ...included, owner: DEST }, ...pending]);
+    await origin.writeSnapshot(full);
+    origin.shared.set(SWEEP_JOURNAL_KEY, full);
+    window.localStorage.setItem(SWEEP_JOURNAL_KEY, full);
+    const m = await startHeldCheck(HASH_2);
+    await refreshSweepAttemptsForTests(true);
+
+    // Bridge the peer tabs' shared mirror into the real app's storage listener.
+    async function deliverMirror() {
+      await act(async () => {
+        window.localStorage.setItem(SWEEP_JOURNAL_KEY, origin.shared.get(SWEEP_JOURNAL_KEY)!);
+        window.dispatchEvent(new StorageEvent('storage', { key: SWEEP_JOURNAL_KEY }));
+        await refreshSweepAttemptsForTests(true);
+      });
+    }
+    const peer = origin.openTab({ locks: browserAttemptLocks });
+    const extra = await peer.store.begin({ ...next, owner: '0x7777777777777777777777777777777777777777' });
+    await deliverMirror();
+    expect(journalRecords(await origin.readSnapshot()).some((row) => row['owner'] === OWNER)).toBe(false);
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(successor);
+    await lagging.store.refresh();
+    await deliverMirror();
+    const neighbors = [...pending, extra];
+    await expectJournal(restored, neighbors);
+    expect(m.calls).toEqual([lookup(HASH_2)]);
+
+    await m.reply(receipt(HASH_2));
+    await waitFor(() => expect(check().disabled).toBe(false));
+    expect(m.calls).toEqual([lookup(HASH_2), canonical]);
+    const success = screen.queryByText('Included on chain');
+    if (success !== null) {
+      expect(success.closest('[role="note"]')?.textContent).toContain(HASH_2);
+    } else {
+      expect(screen.getByText('Outcome unknown')).toBeTruthy();
+      expect(screen.getByText(/Check again\.|Try again\./)).toBeTruthy();
+      await act(async () => { await refreshSweepAttemptsForTests(); });
+      await expectJournal(restored, neighbors);
+      fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+      await screen.findByText('0.5 ETH');
+      expect(review().disabled).toBe(true);
+      await expect(beginSweepAttempt(next)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
+
+      // Only a new lookup of the restored primary and its mined sibling may clear the veto.
+      m.behavior.receiptFor = (hash) => hash === HASH_2 ? receipt(HASH_2) : null;
+      const beforeRetry = m.calls.length;
+      fireEvent.click(check());
+      await waitFor(() => expect(check().disabled).toBe(false));
+      expect(m.calls.slice(beforeRetry)).toEqual([lookup(HASH_1), lookup(HASH_2), canonical]);
+      expect(screen.getByText('Included on chain').closest('[role="note"]')?.textContent).toContain(HASH_2);
+      expect(review().disabled).toBe(false);
+    }
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(successor);
+    await expectJournal(successor, neighbors);
+    await act(async () => { await expect(beginSweepAttempt(next)).resolves.toEqual(next); });
+    await expectJournal(next, neighbors);
+  });
+
+  it('releases a cancelled check before its receipt returns and ignores the late result after admission', async () => {
+    await beginSweepAttempt(included);
+    const m = await startHeldCheck(HASH_1);
+    try {
+      await expect(beginSweepAttempt(next)).rejects.toMatchObject({ translation: { key: 'error.sweepState.pending' } });
+      m.remount();
+      m.behavior.receipt = receipt(HASH_1);
+      fireEvent.click(check());
+      await waitFor(() => expect(check().disabled).toBe(false));
+      expect(m.calls).toEqual([lookup(HASH_1), lookup(HASH_1), canonical]);
+      expect(screen.getByText('Included on chain')).toBeTruthy();
+      await expectJournal(included);
+      fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+      await screen.findByText('0.5 ETH');
+      expect(review().disabled).toBe(false);
+      await act(async () => { await expect(beginSweepAttempt(next)).resolves.toEqual(next); });
+      await expectJournal(next);
+    } finally {
+      await m.reply({ ...receipt(HASH_1), status: '0x0' });
+    }
+    expect(m.calls).toEqual([lookup(HASH_1), lookup(HASH_1), canonical, { method: 'eth_getBalance', params: [OWNER, 'latest'] }]);
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(next);
+    await expectJournal(next);
+    expect(screen.getByText('Outcome unknown').closest('[role="note"]')?.textContent).toContain(next.expectedHash);
+    expect(screen.queryByText('Included on chain')).toBeNull();
+    expect(review().disabled).toBe(true);
   });
 });
 
