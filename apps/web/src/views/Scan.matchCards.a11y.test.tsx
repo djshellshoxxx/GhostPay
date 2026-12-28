@@ -13,7 +13,7 @@ import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
-import { chainWithLogs } from '../test/mockChain';
+import { chainWithLogs, MOCK_HEAD } from '../test/mockChain';
 import { makeServices, renderApp } from '../test/render';
 
 // Every payment a scan finds is a card with a fund-moving button and tag controls. Assistive technology lists controls
@@ -61,7 +61,7 @@ async function scanPayments(specs: readonly Spec[], opts: { readonly tagsUnlocke
     } : undefined;
     return { m, txHash, announcement, ephemeral, metadata, parsed, transfer };
   });
-  const rpc = withManifestChain(chainWithLogs(84532, 500, entries.map((e) => e.announcement), opts.verified === true ? (method, params) => {
+  const rpc = withManifestChain(chainWithLogs(84532, MOCK_HEAD, entries.map((e) => e.announcement), opts.verified === true ? (method, params) => {
     if (method === 'eth_getLogs' && (params[0] as { address?: string }).address?.toLowerCase() === '0x036cbd53842c5426634e7929541ec2318f3dcf7e') {
       return entries.map((e) => e.transfer).filter((t) => t !== undefined);
     }

@@ -12,11 +12,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 64,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 128,
+        "source": "https://ethereum.org/developers/docs/consensus-mechanisms/pos/",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -208,11 +208,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 100,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 10000,
+        "source": "https://docs.base.org/specifications/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -404,11 +404,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 100,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 1200,
+        "source": "https://docs.optimism.io/op-stack/transactions/transaction-finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -497,11 +497,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 250,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 14400,
+        "source": "https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -590,11 +590,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
+        "status": "verified",
         "value": 128,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "source": "https://docs.polygon.technology/pos/concepts/finality/finality",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -683,11 +683,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
-        "value": 40,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "status": "verified",
+        "value": 240,
+        "source": "https://github.com/bnb-chain/BEPs/blob/be0d859d041aa05cbb94d803bd1f0fcfa753598f/BEPs/BEP-619.md",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
@@ -737,11 +737,11 @@
         "reason": null
       },
       "finalityDepth": {
-        "status": "unverified",
+        "status": "verified",
         "value": 12,
-        "source": null,
-        "retrieved": null,
-        "reason": "Engineering default; provider and chain acceptance pending."
+        "source": "https://build.avax.network/docs/primary-network/exchange-integration",
+        "retrieved": "2026-12-24",
+        "reason": null
       },
       "getLogsMaxRange": {
         "status": "unverified",
