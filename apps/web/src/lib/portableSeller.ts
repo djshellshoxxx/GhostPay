@@ -2,7 +2,7 @@ import {
   BACKUP_INVENTORY_LIMITS, DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS, RECOVERY_BUNDLE_LIMITS, createReconciliationApi,
   type RecoveryDeploymentBinding, type VerifiedRecoveryBundle,
 } from '@ghostpay/ux-vault/portable';
-import { createSavedInventory } from './backupInventory';
+import { createSavedInventory, requireClearPaymentJournal } from './backupInventory';
 import { MAX_KEYSTORE_BYTES } from './keystore';
 import { loadBundledManifest } from './manifest';
 import { deploymentBindingFromManifest, exportPortableRecoveryBundle, inspectRecoveryBundle } from './recoveryCoordinator';
@@ -85,5 +85,6 @@ export async function packageSellerFiles(
   });
   await previewSellerBundle(bundleJson, passphrase);
   signal.throwIfAborted();
+  if (temporary && !payerAttemptJournals.length) await requireClearPaymentJournal(signal);
   return bundleJson;
 }

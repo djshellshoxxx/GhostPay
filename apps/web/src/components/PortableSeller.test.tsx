@@ -8,8 +8,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
 import baseSepolia from '../../e2e/fixtures/84532.json';
 import { notifyAppLock } from '../lib/appLock';
+import { ATTEMPT_JOURNAL_KEY } from '../lib/duplicateAttemptJournal';
 import * as manifests from '../lib/manifest';
-import { exportPortableRecoveryBundle } from '../lib/recoveryCoordinator';
+import * as coordinator from '../lib/recoveryCoordinator';
 import * as portable from '../lib/portableSeller';
 import { clearSession, getSessionPublic, importKeystore } from '../lib/session';
 import * as common from './Common';
@@ -21,7 +22,7 @@ const deployments = [{
   chainId: 84532, announcer: '0x55649e01b5df198d18d95b5cc5051630cfd45564',
   router: '0x1111111111111111111111111111111111111111', deploymentBlock: 0,
 }];
-const json = exportPortableRecoveryBundle({ keystoreText, deployments }).bundleJson;
+const json = coordinator.exportPortableRecoveryBundle({ keystoreText, deployments }).bundleJson;
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 async function choose(file: BrowserFile, load?: (text: string, password: string) => void): Promise<void> {
@@ -31,10 +32,14 @@ async function choose(file: BrowserFile, load?: (text: string, password: string)
   fireEvent.change(input, { target: { files: [file] } });
 }
 
-it('saves a selected keystore file with its BOM and loads the seller in a fresh session', async () => {
+function useSignedFixture(): void {
   const manifest = loadDeployment(JSON.stringify(baseSepolia), 84532);
   vi.spyOn(manifests, 'loadBundledManifest').mockImplementation(id =>
     id === manifest.chainId ? { status: 'loaded', trust: 'signed', manifest } : { status: 'absent' });
+}
+
+it('saves a selected keystore file with its BOM and loads the seller in a fresh session', async () => {
+  useSignedFixture();
   const download = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
   const payload = '\uFEFF' + keystoreText;
   const file = new File([payload], 'ghostpay-keystore.json');
@@ -75,6 +80,32 @@ it('declines an inventory-free file before asking for a credential, without requ
   expect(document.body.textContent).not.toContain('private.json');
 });
 
+it('withholds a temporary bundle when payment records become unreadable during verification', async () => {
+  useSignedFixture();
+  const inspect = coordinator.inspectRecoveryBundle;
+  vi.spyOn(coordinator, 'inspectRecoveryBundle').mockImplementationOnce(async (...args) => {
+    const checked = await inspect(...args);
+    localStorage.setItem(ATTEMPT_JOURNAL_KEY, 'unreadable');
+    return checked;
+  });
+  const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  try {
+    render(<PortableSeller importing={false} cancel={vi.fn()} />);
+    fireEvent.click(screen.getByText('Portable seller recovery'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create bundle' }));
+    fireEvent.click(screen.getByLabelText('Tor or temporary session'));
+    const file = new File([keystoreText], 'ghostpay-keystore.json');
+    fireEvent.change(screen.getByLabelText(/Add original downloads/), { target: { files: [file] } });
+    for (const label of ['Inventory passphrase', 'Repeat inventory passphrase']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: passphrase } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Download recovery bundle' }));
+    const outcome = await screen.findByText(/Unresolved wallet attempts exist or cannot be read|Download started/, {}, { timeout: 30_000 });
+    expect(outcome.textContent).toContain('Unresolved wallet attempts');
+    expect(save).not.toHaveBeenCalled();
+  } finally { localStorage.removeItem(ATTEMPT_JOURNAL_KEY); }
+});
+
 it('retires an in-flight file read and wipes its bytes on app lock', async () => {
   const file = new BrowserFile([json], 'bundle.json');
   const bytes = await file.arrayBuffer();
@@ -102,7 +133,7 @@ it('requires exact inventory coverage and refuses an added journal or a missing 
       sessionProfile: 'standard', createdAt: new Date(), entries: included ? [entry, journal] : [entry],
     });
     const backupInventoryText = await sealBackupInventory(inventory, { passphrase, N: 1 << 14 });
-    const { bundleJson } = exportPortableRecoveryBundle({
+    const { bundleJson } = coordinator.exportPortableRecoveryBundle({
       keystoreText, deployments, backupInventoryText, payerAttemptJournals: included ? [] : [{ payload }],
     });
     await expect(portable.previewSellerBundle(bundleJson, passphrase)).rejects.toThrow('Incomplete inventory');

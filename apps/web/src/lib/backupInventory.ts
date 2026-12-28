@@ -12,7 +12,7 @@ import { inspectJournalBackup } from './attemptJournalPortable';
 import { browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts } from './duplicateAttemptJournal';
 import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
-import { getSessionPublic } from './session';
+import { getSessionPublic, type SessionPublic } from './session';
 import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_FILENAMES } from './stealthExport';
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
@@ -74,6 +74,49 @@ async function journalState(probe: PaymentJournalProbe): Promise<PaymentJournalS
   try { return await probe(); } catch { return { readable: false, unresolved: false }; }
 }
 
+/** A temporary profile without an exported journal must still be clear when its download is ready. */
+export async function requireClearPaymentJournal(
+  signal: AbortSignal, probe: PaymentJournalProbe = readPaymentJournalState,
+): Promise<void> {
+  signal.throwIfAborted();
+  const state = await journalState(probe);
+  signal.throwIfAborted();
+  if (!state.readable || state.unresolved) throw new UserFacingError({ key: 'backupInventory.journalRequired' });
+}
+
+/** Inventory entries omit the invoice signer and history's seller key ID. Check those public
+ * headers against each other and the session on both paths. This never proves key ownership. */
+function sellerFileScope() {
+  const sellers = new Set<string>();
+  const signers = new Set<string>();
+  function includeSession(session: SessionPublic | undefined): void {
+    if (!session) return;
+    sellers.add(checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey));
+    signers.add(session.signerPublicKey);
+  }
+  function inspect(kind: BackupInventoryEntry['kind'], bytes: Uint8Array): Pick<BackupInventoryEntry, 'kind' | 'metaAddress' | 'chainId'> {
+    if (kind === 'reconciliation-vault-v1') {
+      const { chainId, sellerKeyId } = inspectReconciliationEnvelope(decoder.decode(bytes));
+      sellers.add(sellerKeyId);
+      return { kind, chainId };
+    }
+    let metaAddress: string;
+    if (kind === 'seller-keystore-v1') {
+      // Interpret the selected file under spec 18b. Spec 19 binds the original bytes.
+      if (bytes.length > MAX_KEYSTORE_BYTES) tooLarge();
+      const { meta } = validateKeystoreEnvelope(keystoreTextFromRecoveryFile(decoder.decode(bytes)));
+      signers.add(meta.signer);
+      metaAddress = meta.metaAddress;
+    } else if (kind === 'stealth-master-v1') {
+      metaAddress = inspectMasterBackup(decoder.decode(bytes)).metaAddress;
+    } else return { kind };
+    const { spendingPublicKey, viewingPublicKey } = decodeMetaAddress(metaAddress);
+    sellers.add(checkpointKeyId(bytesToHex(spendingPublicKey), bytesToHex(viewingPublicKey)));
+    return { kind, metaAddress };
+  }
+  return { inspect, includeSession, conflicts: () => sellers.size > 1 || signers.size > 1 };
+}
+
 /**
  * Bind locally saved files to a new inventory, without opening any encrypted payload or altering custody.
  * Check each original export's structure before assigning a kind. Reject ambiguous seller sets even in a fresh profile.
@@ -83,13 +126,8 @@ export async function createSavedInventory(
   journal: PaymentJournalProbe = readPaymentJournalState,
 ): Promise<string> {
   if (!files.length || files.length > limits.maxEntries) invalid();
-  const session = getSessionPublic();
-  const sellers = new Set<string>();
-  const signers = new Set<string>();
-  if (session) {
-    sellers.add(checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey));
-    signers.add(session.signerPublicKey);
-  }
+  const scope = sellerFileScope();
+  scope.includeSession(getSessionPublic());
   const entries: BackupInventoryEntry[] = [];
   for (const file of files) {
     const filename = file.name;
@@ -97,16 +135,10 @@ export async function createSavedInventory(
     const entry = await readFile(file, maximum, signal, (bytes) => {
       const base = { id: String(entries.length + 1).padStart(3, '0'), filename, bytes };
       switch (filename) {
-        case SELLER_KEYSTORE: {
-          // Interpret the selected file under spec 18b. Spec 19 binds the original bytes.
-          const { meta } = validateKeystoreEnvelope(keystoreTextFromRecoveryFile(decoder.decode(bytes)));
-          signers.add(meta.signer);
-          return buildInventoryEntry({ ...base, kind: 'seller-keystore-v1', metaAddress: meta.metaAddress });
-        }
-        case STEALTH_EXPORT_FILENAMES.master: {
-          const { metaAddress } = inspectMasterBackup(decoder.decode(bytes));
-          return buildInventoryEntry({ ...base, kind: 'stealth-master-v1', metaAddress });
-        }
+        case SELLER_KEYSTORE:
+          return buildInventoryEntry({ ...base, ...scope.inspect('seller-keystore-v1', bytes) });
+        case STEALTH_EXPORT_FILENAMES.master:
+          return buildInventoryEntry({ ...base, ...scope.inspect('stealth-master-v1', bytes) });
         case STEALTH_EXPORT_FILENAMES.keypair:
         case STEALTH_EXPORT_FILENAMES.keypairs: {
           const { chainId } = inspectPaymentKeys(decoder.decode(bytes));
@@ -116,11 +148,8 @@ export async function createSavedInventory(
           const { chainId } = parsePublicRecord(decoder.decode(bytes));
           return buildInventoryEntry({ ...base, kind: 'stealth-public-v1', chainId });
         }
-        case 'ghostpay-reconciliation-encrypted.json': {
-          const { chainId, sellerKeyId } = inspectReconciliationEnvelope(decoder.decode(bytes));
-          sellers.add(sellerKeyId);
-          return buildInventoryEntry({ ...base, kind: 'reconciliation-vault-v1', chainId });
-        }
+        case 'ghostpay-reconciliation-encrypted.json':
+          return buildInventoryEntry({ ...base, ...scope.inspect('reconciliation-vault-v1', bytes) });
         case 'ghostpay-wallet-attempts.txt':
           inspectJournalBackup(decoder.decode(bytes), MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
           return buildInventoryEntry({ ...base, kind: 'payment-journal-v1' });
@@ -131,24 +160,19 @@ export async function createSavedInventory(
           return invalid();
       }
     });
-    if (entry.metaAddress !== undefined) {
-      const { spendingPublicKey, viewingPublicKey } = decodeMetaAddress(entry.metaAddress);
-      sellers.add(checkpointKeyId(bytesToHex(spendingPublicKey), bytesToHex(viewingPublicKey)));
-    }
-    if (sellers.size > 1 || signers.size > 1) invalid();
+    if (scope.conflicts()) invalid();
     entries.push(entry);
   }
   signal.throwIfAborted();
-  // A temporary session loses its journal when it closes: refuse unless the saved journal file is part of the inventory.
-  if (sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'payment-journal-v1')) {
-    const state = await journalState(journal);
-    signal.throwIfAborted();
-    if (!state.readable || state.unresolved) throw new UserFacingError({ key: 'backupInventory.journalRequired' });
-  }
+  const checkPayments = sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'payment-journal-v1');
+  if (checkPayments) await requireClearPaymentJournal(signal, journal);
   const doc = createBackupInventory({ entries, sessionProfile, createdAt: new Date() });
   // The codec rejects duplicate copies and requires a key backup for the temporary profile.
   if (!verifyBackupInventoryDigests(doc, entries).ok) invalid();
-  return sealBackupInventory(doc, { passphrase });
+  const sealed = await sealBackupInventory(doc, { passphrase });
+  signal.throwIfAborted();
+  if (checkPayments) await requireClearPaymentJournal(signal, journal);
+  return sealed;
 }
 
 /* Only a bounded inventory envelope can request a passphrase. The authenticated open rechecks the whole file. */
@@ -194,28 +218,40 @@ export async function compareBackupFiles(
   if (!files.length || files.length > limits.maxVerifyFiles) invalid();
   const text = await readFile(inventory, limits.maxFileBytes, signal, (bytes) => decoder.decode(bytes));
   const { document } = await openBackupInventory(text, passphrase);
+  const scope = sellerFileScope();
   const digests: BackupInventoryFileDigest[] = [];
   for (const file of files) {
-    digests.push(await readFile(file, limits.maxArtifactBytes, signal, (bytes) =>
-      ({ filename: file.name, byteLength: bytes.length, sha256: sha256Hex(bytes) })));
+    digests.push(await readFile(file, limits.maxArtifactBytes, signal, (bytes) => {
+      const digest = { filename: file.name, byteLength: bytes.length, sha256: sha256Hex(bytes) };
+      // Only parse authenticated matches. Changed or extra files retain their original diagnostics.
+      const matched = document.entries.find(entry => entry.filename === digest.filename &&
+        entry.byteLength === digest.byteLength && entry.sha256 === digest.sha256);
+      if (matched) scope.inspect(matched.kind, bytes);
+      return digest;
+    }));
   }
   const state = await journalState(journal);
   signal.throwIfAborted();
+  const session = getSessionPublic();
+  scope.includeSession(session);
   const result = verifyBackupInventoryDigests(document, digests, {
-    expectedMetaAddress: getSessionPublic()?.metaAddress,
+    expectedMetaAddress: session?.metaAddress,
     hasUnresolvedPayments: state.readable && state.unresolved,
   });
   // The codec never reports a sweep blocker unless asked to, and it is not. Any blocker left unnamed still fails the check.
   const blockers = result.blockers.filter((blocker): blocker is Exclude<BackupInventoryBlocker, 'missing-sweep-journal'> =>
     blocker !== 'missing-sweep-journal');
   const named: BackupCheckBlocker[] = [...blockers];
+  if (scope.conflicts() && !named.includes('meta-address-mismatch')) named.push('meta-address-mismatch');
   if (!state.readable) named.push('journal-unreadable');
   if (result.missing.some((entry) => !entry.required)) named.push('missing-file');
   if (result.extra.length > 0) named.push('extra-file');
   const ok = result.ok && named.length === 0;
+  let status = result.status;
+  if (status !== 'tampered' && named.includes('meta-address-mismatch')) status = 'mismatched';
+  if (status === 'complete' && !ok) status = 'incomplete';
   return {
-    ok,
-    status: ok || result.status !== 'complete' ? result.status : 'incomplete',
+    ok, status,
     blockers: named,
     counts: { matched: result.matched.length, missing: result.missing.length, tampered: result.tampered.length, extra: result.extra.length },
   };
