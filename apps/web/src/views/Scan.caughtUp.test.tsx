@@ -23,6 +23,7 @@ const TOKEN = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const topicAddress = (address: string): string => `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
 let vaultData = new Map<string, string>();
+let beforeWrite: (() => Promise<void>) | undefined;
 
 // Keep the actual encryption, evidence handling and guarded CAS writes; replace only the storage backend.
 vi.mock('../lib/reconciliationVault', async (original) => {
@@ -30,11 +31,12 @@ vi.mock('../lib/reconciliationVault', async (original) => {
   return { ...actual, createCurrentReconciliationVault: async (chainId: number, sellerKeyId: string) => {
     const store: ReconciliationVaultStore = {
       read: (key) => Promise.resolve(vaultData.get(key) ?? null),
-      compareAndSwap: (key, expected, next, guard) => {
+      compareAndSwap: async (key, expected, next, guard) => {
+        if (beforeWrite !== undefined) await beforeWrite();
         guard();
-        if ((vaultData.get(key) ?? null) !== expected) return Promise.resolve(false);
+        if ((vaultData.get(key) ?? null) !== expected) return false;
         vaultData.set(key, next);
-        return Promise.resolve(true);
+        return true;
       },
     };
     const vault = new actual.ReconciliationVault(store, { chainId, sellerKeyId }, captureSessionGuard());
@@ -46,6 +48,7 @@ vi.mock('../lib/reconciliationVault', async (original) => {
 beforeEach(() => {
   clearSession();
   vaultData = new Map();
+  beforeWrite = undefined;
   window.localStorage.clear();
   window.history.replaceState(null, '', '/');
   // Freeze invoice/decision time without replacing the timers used by the worker and user interactions.
@@ -244,5 +247,58 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
     expect([primary.calls.length, secondary.calls.length]).toEqual(counts);
     expect(endpoint).toHaveBeenCalledTimes(1);
     expect(await readRecords()).toEqual(before);
+  });
+
+  it.each(['commits', 'fails', 'is interrupted by locking'])('retires live receipt and ledger actions when rechecking fails and quarantine %s', async (result) => {
+    const { user, accept, secondary, invoiceDigest, txHash, readRecords } = await completeRescan();
+    const request = secondary.request.bind(secondary);
+    const missing = vi.spyOn(secondary, 'request').mockImplementation((method, params, signal) =>
+      method === 'eth_getTransactionReceipt' ? Promise.resolve(null) : request(method, params, signal));
+    const digest = 'Invoice digest (entered manually)';
+    await user.type(screen.getByLabelText(digest), invoiceDigest);
+    const sign = () => screen.queryByRole<HTMLButtonElement>('button', { name: /^Sign receipt/ });
+    expect(sign()?.disabled).toBe(false);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const write = vi.fn(async () => {
+      await held;
+      if (result === 'fails') throw new Error('private storage failure');
+    });
+    beforeWrite = write;
+    try {
+      await user.click(accept);
+      await waitFor(() => expect(write).toHaveBeenCalledOnce());
+      // A blocked write must not extend signing authority once the RPC has contradicted it.
+      expect.soft(sign()).toBeNull();
+      const automatic = screen.getByLabelText<HTMLInputElement>('Keep checking for new payments while this page is open');
+      await user.click(automatic);
+      expect.soft(automatic.checked).toBe(false);
+      if (result === 'is interrupted by locking') {
+        await user.click(screen.getByRole('button', { name: 'Lock reconciliation vault' }));
+        await user.click(screen.getByRole('button', { name: 'Unlock encrypted reconciliation vault' }));
+        await screen.findByRole('button', { name: 'Lock reconciliation vault' });
+        expect.soft(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+        expect.soft(screen.queryByRole('button', { name: 'Add verified payment to ledger' })).toBeNull();
+      }
+    } finally { release(); }
+    await screen.findByText(/The RPC could not reverify this payment/);
+    expect(screen.queryByText(/private storage failure/)).toBeNull();
+    expect(screen.queryByText('Seller-signed receipt')).toBeNull();
+    expect(screen.queryByLabelText(digest)).toBeNull();
+    expect(screen.queryByLabelText('Signed receipt JSON')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add verified payment to ledger' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(screen.getByText(/Earlier result from this session/)).toBeTruthy();
+    const records = await readRecords();
+    expect(records).toMatchObject([{ transactionHash: txHash, evidenceStatus: result === 'commits' ? 'unverified-at-scan' : 'verified-at-scan' }]);
+    expect(records[0]).not.toHaveProperty('invoiceDigest');
+    expect(records[0]).not.toHaveProperty('lateAcceptedAt');
+
+    beforeWrite = undefined;
+    missing.mockRestore();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await screen.findByRole('button', { name: 'Accept late payment for this invoice' });
+    expect(screen.getByLabelText<HTMLInputElement>(digest).value).toBe('');
+    expect(screen.getByText('Seller-signed receipt')).toBeTruthy();
   });
 });

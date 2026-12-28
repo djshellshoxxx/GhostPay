@@ -173,6 +173,7 @@ export function Scan(): ReactNode {
   const [lateReview, setLateReview] = useState<{
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
+    readonly withheld?: ReadonlySet<ScanMatch>;
   }>();
   const [autoCheck, setAutoRescan] = useState<boolean | 'stopped'>(false);
   const autoRescan = autoCheck === true;
@@ -228,7 +229,12 @@ export function Scan(): ReactNode {
   const liveMatches = useMemo(() => ownsCurrentScope
     ? app.matches.filter((m) => m.chainId === chainId && !scanOwner.history.has(m))
     : [], [app.matches, chainId, ownsCurrentScope, scanOwner]);
-  const autoArmed = autoRescan && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
+  const signingMatches = useMemo(() => {
+    const held = lateReview?.withheld;
+    return held === undefined ? liveMatches : liveMatches.filter((m) => !held.has(m));
+  }, [lateReview?.withheld, liveMatches]);
+  const withholding = lateReview?.withheld !== undefined;
+  const autoArmed = autoRescan && !withholding && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
 
   useEffect(() => {
     if (!privateMode) return undefined;
@@ -438,7 +444,7 @@ export function Scan(): ReactNode {
     if (sessionAtStart === undefined) return;
     // An automatic re-check only continues a clean scan of this exact scope from its checkpoint, and keeps its results.
     const append = opts?.append === true;
-    if (append && (!ownsCurrentScope || checkpoint === undefined)) return;
+    if (append && (withholding || !ownsCurrentScope || checkpoint === undefined)) return;
     // An announcement in the replayed range may have disappeared even if the preceding anchor is unchanged.
     // A manual resume carries older rows only as history. Only an automatic check continues the same live route.
     const continuing = !privateMode && (append || resume) && checkpoint !== undefined && (append || remembered !== undefined);
@@ -1100,7 +1106,7 @@ export function Scan(): ReactNode {
         {!sessionOnly && (
           <>
             <div className="check">
-              <input id="auto-rescan" type="checkbox" checked={autoRescan} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
+              <input id="auto-rescan" type="checkbox" checked={autoRescan} disabled={withholding} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
               <label htmlFor="auto-rescan">{t('scan.autoRescan')}</label>
             </div>
             <p id="auto-rescan-hint" className="hint">{t('scan.autoRescan.hint')}</p>
@@ -1136,7 +1142,7 @@ export function Scan(): ReactNode {
       <Matches
         chainId={chainId}
         matches={scopedMatches}
-        liveMatches={liveMatches}
+        liveMatches={signingMatches}
         exportRpc={ownsCurrentScope ? scanOwner.exportRpc : undefined}
         sellerSignerPublicKey={app.session.signerPublicKey}
         receiptSignerPublicKey={ownsCurrentScope ? scanOwner.signerPublicKey : undefined}
@@ -1148,6 +1154,19 @@ export function Scan(): ReactNode {
         scanMatchesCurrentScope={ownsCurrentScope}
         freshLateMatches={ownsCurrentScope && !running ? lateReview?.matches : undefined}
         verifyLateEvidence={ownsCurrentScope && !running ? lateReview?.verify : undefined}
+        onLateEvidenceRefused={(affected, state) => {
+          if (!ownsCurrentScope || lateReview === undefined) return;
+          if (state === 'pending') {
+            stopAutomaticChecks();
+            setLateReview({ ...lateReview, withheld: affected });
+            return;
+          }
+          // Keep unrelated live payments and the disputed observations. Only a fresh scan can restore the actions.
+          const history = new WeakSet(app.matches.filter((m) => scanOwner.history.has(m) || affected.has(m)));
+          setScanOwner({ ...scanOwner, history });
+          setLateReview({ verify: lateReview.verify, matches: lateReview.matches.filter((m) => !affected.has(m)) });
+          if (state === 'failed') setError(msg('ledger.late.recheckFailed'));
+        }}
         onAnnounce={app.announce}
       />
       <Tags key={chainId} chainId={chainId} sellerKeyId={keyId} />

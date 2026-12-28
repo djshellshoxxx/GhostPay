@@ -48,6 +48,7 @@ export interface ReconciliationLedgerProps {
   readonly scanMatchesCurrentScope: boolean;
   readonly freshLateMatches?: readonly ScanMatch[] | undefined;
   readonly verifyLateEvidence?: ((match: ScanMatch) => Promise<boolean>) | undefined;
+  readonly onLateEvidenceRefused?: ((affected: ReadonlySet<ScanMatch>, state: 'pending' | 'saved' | 'failed') => void) | undefined;
   readonly onAnnounce?: (message: string) => void;
 }
 function assetLabel(record: ReconciliationRecord, t: Translator['t']): string {
@@ -236,6 +237,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const revision = useRef(0);
   const mounted = useRef(true);
   const pending = useRef(false);
+  const pendingRefusal = useRef<((saved?: ReconciliationState) => void) | undefined>(undefined);
   const backupRevision = useRef(0);
   const readRevision = useRef(0);
   const latest = useRef(props);
@@ -314,6 +316,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setReceipts(next.receipts);
   };
   const reset = (): void => {
+    // A ledger-only lock can cancel the write without ending the scan. Retire its actions before unlocking again.
+    pendingRefusal.current?.();
     revision.current++;
     backupRevision.current++;
     readRevision.current++;
@@ -503,10 +507,39 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         const valid = await verify?.(match).catch(() => false);
         scanGuard();
         if (valid !== true) {
-          await current.quarantineInvoicePayments(BigInt(record.blockNumber), scanGuard);
-          const next = await current.readState();
-          scanGuard();
-          apply(next);
+          const from = BigInt(record.blockNumber);
+          const notify = latest.current.onLateEvidenceRefused;
+          // Mirror the vault's quarantine range for linked payments and invoice candidates only.
+          const affected = (stored: readonly VaultRecord[], registered: readonly RegisteredInvoice[]): ReadonlySet<ScanMatch> => {
+            const linked = new Set(stored.filter((r) => r.invoiceDigest !== undefined).map((r) => r.id));
+            const held = new Set([match]);
+            for (const [other, evidence] of currentRecords) {
+              if (other.announcement.blockNumber >= from &&
+                (linked.has(evidence.id) || registered.some((invoice) => matchesInvoiceEvidence(invoice, evidence)))) held.add(other);
+            }
+            return held;
+          };
+          // Stop signing immediately. The storage guard still needs the original matches until the write settles.
+          const held = affected(records, invoices);
+          notify?.(held, 'pending');
+          const finish = (saved?: ReconciliationState): void => {
+            if (pendingRefusal.current !== finish) return;
+            pendingRefusal.current = undefined;
+            try { scanGuard(); } catch { return; } // A replacement scan owns its own actions.
+            if (saved === undefined) notify?.(held, 'failed');
+            else notify?.(affected(saved.records, saved.invoices), 'saved');
+          };
+          pendingRefusal.current = finish;
+          let saved: ReconciliationState | undefined;
+          try {
+            await current.quarantineInvoicePayments(from, scanGuard);
+            const next = await current.readState();
+            scanGuard();
+            apply(next);
+            saved = next;
+          } finally {
+            finish(saved);
+          }
           throw new UserFacingError({ key: 'ledger.late.recheckFailed' });
         }
       }
