@@ -1,9 +1,3 @@
-## GP-1228-S3-ONLINE — browser connectivity on startup and resume (2026-12-28)
-
-Session 3 runtime worker on `session3/runtime-1228`, based on `origin/main` at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Shared claim `GP-1228-S3-ONLINE`.
-
-Owned files are `apps/web/src/lib/browserOnline.ts`, `apps/web/src/lib/browserOnline.test.tsx` and this entry. The app must still render if reading the browser's online status throws. In that case connectivity must be treated as unavailable. Refresh the local indicator after a suspended tab resumes without relying on a missed network event. Preserve normal online and offline behavior, remove listeners on unmount, and make no requests or automatic retries.
-
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
@@ -13,6 +7,17 @@ Incorporated via `git merge --no-ff` (16/16 candidates; zero skipped; `docs/ai/A
 - Excluded by design (overlap with active peers): `#1110` (superseded by `#1126`), `#1098`/`#1100`/`#1101` (overlap `#1108`).
 - Follow-ups & integration verification fixes committed on top: `1f01cd1e` (`#1127` follow-ups in `packages/chain-adapters/src/logs.ts`: Tatum `-16412` and Nodies `-32001` range-limit codes + 300s time-bounded cursor-ahead-of-head cap `min(finalityDepth, ceil(300s / blockTimeMs))` with failing-first tests in `logs.test.ts` and `DEVIATIONS.md` update); `aa72a1cf` (resolved offline-authored regressions surfaced by local verification: removed 2 unnecessary casts in `packages/invoice-schema/src/merchantProfile.ts` from `#1116`, aligned 2 synthetic `startedAt <= updatedAt` staleness fixtures in `packages/chain-adapters/src/{quote,quote.guards}.test.ts` for `#1115`, restored `head=1` truncation round-trip in `packages/ux-receipts/src/{address.ts,core.test.ts}` from `#1113`, imported/typed `vi` spy in `apps/web/src/lib/privateScanStore.test.ts` from `#1118`, fixed `exactOptionalPropertyTypes` and redundant cast in `apps/web/src/lib/txGuard.test.ts` from `#1111`).
 Local verification: all library workspaces + `@ghostpay/web` built (`scan-bundle.mjs` 22 files passed); full `typecheck` PASS on all 12 touched workspaces; full `lint` PASS on all 11 touched library workspaces; targeted `eslint` PASS on all 34 touched `apps/web/src/**` files (full `npm -w @ghostpay/web run lint` hit the 10-min command timeout under shared-VM load); Vitest PASS on all 11 touched libraries (`core-crypto` 14/14 113/113, `invoice-schema` 21/21 920/920, `chain-adapters` 37/37 768 passed / 23 anvil-skipped, `ux-vault` 34/34 926/926, `ux-receipts` 15/15 258/258, `tx-review` 10/10 200/200, `payment-uri` 20/20 328/328, `sdk` 12/12 123/123, `scan-source` 16/16 228/228, `light-indexer` 12/12 90 passed / 3 anvil-skipped, `address-safety` 8/8 139/139), `@ghostpay/web` targeted 43/43 files 901/901 tests (incl. all `#1080` `duplicateAttemptJournal*`, `attemptJournal.vectors`, `WalletAttemptsBackup`, `scanClient`, `sweepAttemptJournal*`, `keyVault*`, `privateScanStore`, `scannerCore`, `settingsExchange*`, `attemptStatus`, `txGuard*`), and `apps/relayer/src/feedPricing.test.ts` 10/10; `generate-attempt-journal.mjs --check`, `generate-backup-inventory.mjs --check`, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh` (129/129), and `git diff --check origin/main` all PASS.
+
+## GP-1228-S3-ONLINE — browser connectivity on startup and resume (2026-12-28)
+
+Session 3 runtime worker on `session3/runtime-1228`, based on `origin/main` at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Shared claim `GP-1228-S3-ONLINE`.
+
+Owned files are `apps/web/src/lib/browserOnline.ts`, `apps/web/src/lib/browserOnline.test.tsx` and this entry. The app must still render if reading the browser's online status throws. In that case connectivity must be treated as unavailable. Refresh the local indicator after a suspended tab resumes without relying on a missed network event. Preserve normal online and offline behavior, remove listeners on unmount, and make no requests or automatic retries.
+
+## Session 3 · restricted browser language settings and implementation audit · 2026-12-28
+
+Worker Session 3 on `session3/features-20261228`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim GP-1228-S3-LANG in the shared registry at `69ae527c` and [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147320612).
+Own `apps/web/src/i18n/{storage.ts,storage.test.ts,LanguagePicker.test.tsx}`, `docs/handoffs/SESSION3_FEATURES_20261228.md` and this entry. Settings must warn when a write or Automatic reset silently fails, keep the selected language for this page, and remove the warning after a verified save. Preserve English security fallbacks. No edits to other sessions' work. Session 1 holds integration.
 
 ## GP-1228-S3-CHECKS — Restricted browser diagnostics (2026-12-28)
 
@@ -7553,8 +7558,3 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
-
-## Session 3 · restricted browser language settings and implementation audit · 2026-12-28
-
-Worker Session 3 on `session3/features-20261228`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim GP-1228-S3-LANG in the shared registry at `69ae527c` and [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147320612).
-Own `apps/web/src/i18n/{storage.ts,storage.test.ts,LanguagePicker.test.tsx}`, `docs/handoffs/SESSION3_FEATURES_20261228.md` and this entry. Settings must warn when a write or Automatic reset silently fails, keep the selected language for this page, and remove the warning after a verified save. Preserve English security fallbacks. No edits to other sessions' work. Session 1 holds integration.
