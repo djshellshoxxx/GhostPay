@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
 import {
   clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts,
-  subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
+  sameReplacementTarget, subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
 } from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
@@ -93,9 +93,16 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
         : await linkReplacement(attempt.id, replacementHash, rpc, { assertCurrent: scope.assertCurrent, reviewed: attempt });
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
-      const next = await resolveAttempt(rpc, record);
+      // A peer's journal write can precede its storage event. Compare the record after
+      // any link made by this check, allowing nonce discovery but no change to its links.
+      const stillCurrent = (): boolean => {
+        const latest = readAttempts().find((entry) => entry.id === record.id);
+        return latest !== undefined && sameReplacementTarget(latest, record) &&
+          JSON.stringify(latest.replacements) === JSON.stringify(record.replacements);
+      };
+      const next = await resolveAttempt(rpc, record, { stillCurrent });
       scope.assertCurrent();
-      setOutcome(next);
+      if (stillCurrent()) setOutcome(next);
     } catch (e) {
       if (current(scope)) setError(replacementHash === undefined ? { key: 'walletAttempts.unresolved' } : captureUserMessage(e));
     } finally {
