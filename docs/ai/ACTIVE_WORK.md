@@ -8423,3 +8423,7 @@ Acceptance criteria:
 - `selectBackupFiles` preserves prior valid hashed selections if an appended batch fails or exceeds `maxBackupFiles`, while disabling add/verify controls while hashing is in flight.
 - `tools/payment-journal-reader/build.mjs` rejects flag-like destination paths and checks for `fetch`, `wss://`, and dynamic `import(`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`, Node 22 `stripTypeScriptTypes` syntax check); full recovery tool build/test verified via hosted GitHub Actions.
+
+### Session 1 offline reader scope extension (2026-12-28)
+
+Session 1 on `integration/s1-tools-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e`, continuing at `aa2d18d9c`. Include only the tools changes from #1108 `b74c9345d3ff3adc7441396b59f04941fc8ac0a3`, including `tools/offline-bundle-guard.mjs` alongside the two reader directories. Keep #1101's destination guard and selection behavior, #1144's two JSON budgets, #1233's restricted reader and the shared offline checks. Port reader tests without publishing, workflow or qualification changes. Session 1 coordinator retains the later #1108 merge.
