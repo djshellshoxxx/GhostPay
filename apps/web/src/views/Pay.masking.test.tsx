@@ -31,6 +31,7 @@ async function connected() {
   const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
   const wallet = new MockWallet();
   const inner = mockRpc(84532, (method) =>
+    method === 'eth_chainId' ? '0x14a34' :
     method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x');
   const rpc = withManifestChain(inner);
   const requests = vi.spyOn(rpc, 'request');

@@ -99,7 +99,9 @@ describe('Pay localization', () => {
     const wallet = new WaitingWallet();
     const services = makeServices({
       loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
-      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) =>
+        method === 'eth_chainId' ? '0x14a34' :
+        method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
       discoverWallets: () => Promise.resolve([{ id: 'test', name: 'Locale Wallet', kind: 'injected', provider: wallet }]),
     });
     vi.spyOn(languages, 'isReviewed').mockImplementation((locale) => locale === 'es');
