@@ -1,7 +1,7 @@
 // node --test scripts/testnet/sign-manifest.test.mjs   (needs `npm run build:libs`; no network)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -178,4 +178,27 @@ test('a competing signer cannot overwrite a pending output or the unsigned input
   assertRefused(file, [], /signing output|already in progress/, hex(secp256k1.utils.randomSecretKey()));
   assert.equal(readFileSync(pending, 'utf8'), 'reserved by another signing process');
   assert.deepEqual(readdirSync(dir).sort(), ['.84532.json.signing', '84532.json']);
+});
+
+test('a failed receipt write after replacement still reports a committed manifest', (t) => {
+  const { file, dir } = fixture(t);
+  const secret = secp256k1.utils.randomSecretKey();
+  const publicKey = hex(secp256k1.getPublicKey(secret, true));
+  // Supply a read-only descriptor as stdout to fail writeSync deterministically.
+  const sink = openSync(script, 'r');
+  let result;
+  try {
+    result = spawnSync(process.execPath, [script, file], {
+      stdio: ['ignore', sink, 'pipe'],
+      encoding: 'utf8',
+      env: { ...process.env, GHOSTPAY_MANIFEST_SIGNING_KEY: hex(secret) },
+    });
+  } finally {
+    closeSync(sink);
+  }
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /signed successfully, receipt unavailable/);
+  assert.ok(!result.stderr.includes(hex(secret)));
+  assert.equal(verifyObjectManifestSignature(loadDeployment(readFileSync(file, 'utf8'), 84532), [publicKey]).status, 'valid');
+  assert.deepEqual(readdirSync(dir), ['84532.json']);
 });

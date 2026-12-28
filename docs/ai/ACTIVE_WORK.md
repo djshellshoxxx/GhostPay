@@ -8675,3 +8675,5 @@ Own this entry, the integration copies of `scripts/testnet/sign-manifest.mjs` an
 
 ### Session 1 · #1082 independent review · 28 December 2026
 Codex Session 1 on `integration/s1-manifest-1082-1228` from `3d3776f3d9cc98f7aa5fa694a6e79d5a4f8389b6`. Continue the [isolated helper](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149818919). Include only the manifest signing instruction in step 10 of `docs/pages/README.md`, alongside the existing helper, tests and manifest guide. Preserve review and staging requirements, reject duplicate fields and serialize cooperating signers. No operator action or workflow edits.
+
+S1 follow-up on `b76292a08` in the same #1082 worktree. Restrict edits to the staging location sentence in `docs/DEPLOYMENT_MANIFEST.md`, `scripts/testnet/sign-manifest.test.mjs` and this entry. Check the committed result and diagnostic when receipt output fails after atomic replacement using only a generated synthetic test key.
