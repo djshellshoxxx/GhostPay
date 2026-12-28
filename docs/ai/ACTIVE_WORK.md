@@ -70,6 +70,11 @@ Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection
 Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
 
 Session 3 continues this assignment under GP-1228-S3-PREVIEW at `f2fa3e66e9967733ef41d2370bfe44e7ce06e135`. Keep the claim separate from the #1225 entry on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. No application change in the ledger move.
+## Invoice schema passphrase tests: 120s timeout on multi-scrypt cases (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-passphrase-timeout`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/invoice-schema/src/passphrase.test.ts`, this claim.
+Acceptance: raise Vitest timeout from default 60s to 120s on the three sequential multi-scrypt tests (`tampering any authenticated field`, `authentic but malformed plaintext`, `random ciphertext bytes`) so busy CI runners under V8 coverage do not flake; zero assertions weakened, zero production code or dependency changes.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
