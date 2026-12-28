@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:44:57Z",
+  "updated_at": "2026-12-28T10:46:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1714,11 +1714,12 @@
         "apps/web/src/lib/payExec.permitJournal.test.ts",
         "apps/web/src/lib/payExec.ts (sendPayment existing permit validation at reservation)",
         "apps/web/src/lib/duplicateAttemptJournal.ts (read-only admission for permit before signature only, existing active and dismissed partitions, no merge or limit changes)",
-        "apps/web/src/views/Pay.tsx (preserve confirmed approval revoked before payment and accurate recovery state in final confirmation)"
+        "apps/web/src/views/Pay.tsx (preserve confirmed approval revoked before payment and accurate recovery state in final confirmation)",
+        "apps/web/src/views/Pay.test.tsx (ERC-2612 nonce table only, preserve existing cases and add pre-sign post-disclosure read)"
       ],
       "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt. Recheck a signed permit after the payment disclosure before dispatch. Reject stale terms and full active history before permit prompt, preserve confirmed grant evidence on external revocation, no stale account switch.",
       "integration": "#1246 f2894c7fd8a7a4441307b16a23c72c359f19f5cc pending focused review follow-ups. Session 1 retains integration.",
-      "heartbeat_at": "2026-12-28T10:44:57Z"
+      "heartbeat_at": "2026-12-28T10:46:30Z"
     },
     {
       "id": "GP-1228-S3-PRIV",
