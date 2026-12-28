@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
+import { invoiceDigest } from '@ghostpay/invoice-schema';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
-import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { beginAttempt, readAttempts, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 import { clearSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { Services } from '../lib/services';
-import type { WalletInfo } from '../lib/wallet';
+import { paymentAttemptKey, type WalletInfo } from '../lib/wallet';
 import { FAKE_ROUTER } from '../test/fakeManifest';
 import { makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
@@ -58,9 +60,43 @@ async function openPreparedErc20(opts: {
   return { user, parsed };
 }
 
-it.each(['cancelled disclosure', 'lost payment response'] as const)('keeps the confirmed hash and blocks repeat approval after %s and external revocation', async (interruption) => {
+it('keeps payment refusal guidance on repeated attempts before an approval', async () => {
   const wallet = new MockWallet();
-  const lost = interruption === 'lost payment response';
+  const { user, parsed } = await openPreparedErc20({
+    wallet,
+    manualDisclosure: true,
+    rpcHandler: (method) => {
+      if (method === 'eth_call') return word(0n);
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  const approve = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+  await withAttemptJournal(store => beginAttempt({
+    key: paymentAttemptKey(84532, bytesToHex(invoiceDigest(parsed.invoice))),
+    chainId: 84532, kind: 'payment', account: wallet.account,
+  }, store));
+  const recorded = readAttempts();
+  expect(recorded).toMatchObject([{ kind: 'payment', status: 'unknown' }]);
+  for (let i = 0; i < 2; i++) {
+    await user.click(approve);
+    await screen.findByText(/previous wallet attempt for this action already exists/i);
+    await waitFor(() => expect(approve.disabled).toBe(false));
+    expect(document.body.textContent).toMatch(/unknown outcome and may already have been submitted/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(wallet.calls.filter(call => call.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(readAttempts()).toEqual(recorded);
+  }
+});
+
+it.each([
+  ['cancelled disclosure and external revocation', false, true],
+  ['lost payment response and external revocation', true, true],
+  ['lost payment response and unchanged allowance', true, false],
+] as const)('keeps the confirmed hash and blocks repeat approval after %s', async (_scenario, lost, revoked) => {
+  const wallet = new MockWallet();
   const request = wallet.request.bind(wallet);
   const sends = () => wallet.calls.filter(call => call.method === 'eth_sendTransaction').length;
   wallet.request = async args => {
@@ -103,6 +139,18 @@ it.each(['cancelled disclosure', 'lost payment response'] as const)('keeps the c
     { kind: 'approval', status: 'submitted', hash },
     ...(lost ? [{ kind: 'payment', status: 'unknown' }] : []),
   ]);
+
+  if (!revoked) {
+    await user.click(send);
+    await screen.findByText(/approval was confirmed, but the payment was not confirmed/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/no payment was sent/i);
+    expect(document.body.textContent).toContain(hash);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sends()).toBe(2);
+    expect(readAttempts()).toEqual(recorded);
+    return;
+  }
 
   allowance = 0n;
   await user.click(send);

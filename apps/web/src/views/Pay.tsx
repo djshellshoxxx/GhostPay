@@ -158,11 +158,12 @@ type CheckoutError = string | (MessageDescriptor & { readonly duplicatePayment?:
 
 // Approval and revoke attempts share the same diagnostic. Only a payment guard warrants invoice guidance.
 // Carry that fact on the displayed message so a later error cannot inherit it.
-function paymentRefusal(message: DisplayMessage, cause: unknown): CheckoutError {
-  if (typeof message === 'string' || !(cause instanceof UserFacingError) || cause.translation?.key !== DUPLICATE_ATTEMPT_MESSAGE) {
-    return message;
-  }
-  return { ...message, duplicatePayment: true };
+function isDuplicateAttempt(cause: unknown): boolean {
+  return cause instanceof UserFacingError && cause.translation?.key === DUPLICATE_ATTEMPT_MESSAGE;
+}
+
+function paymentRefusal(message: DisplayMessage, duplicatePayment: boolean): CheckoutError {
+  return duplicatePayment && typeof message === 'object' ? { ...message, duplicatePayment: true } : message;
 }
 
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
@@ -1373,7 +1374,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // Nothing was sent by preparing: after a connection loss the chain is checked again before another try.
         if (connection.lost() && !handedOff) { returnToReview(); return; }
         if (e instanceof PermitRejectedError) setPermitDeclined(true);
-        if (!(e instanceof Error && e.message === 'buffer')) setError(paymentRefusal(captureUserMessage(e), e));
+        if (!(e instanceof Error && e.message === 'buffer')) setError(paymentRefusal(captureUserMessage(e), isDuplicateAttempt(e)));
         setPhase('ready');
       } finally {
         if (preparingRevision.current === opRevision) preparing.current = false;
@@ -1582,22 +1583,27 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           announce({ key: stage === 'approval' ? 'pay.announce.approvalUnverified' : 'pay.announce.paymentUnverified' });
           return;
         }
-        let earlierRequest = paymentWalletRequested;
+        const duplicate = isDuplicateAttempt(e);
+        let recordedPayment = false;
         // An unreadable journal may hide another tab's payment for this invoice: never treat it as proof that nothing was
         // asked of a wallet (fail closed, OFFLINE-JOURNAL-UNKNOWN-20261204).
         let journalUnreadable = false;
         try {
-          earlierRequest ||= await withAttemptJournal((store) => paymentAttemptRecorded(invoice, store));
+          // A previous refusal sets paymentWalletRequested as a precaution. On another approval retry
+          // recheck the invoice guard instead of using that flag as evidence of a payment.
+          if (!paymentWalletRequested || (stage === 'approval' && duplicate)) {
+            recordedPayment = await withAttemptJournal((store) => paymentAttemptRecorded(invoice, store));
+          }
         } catch { journalUnreadable = true; }
         if (!isCurrent()) return;
+        const earlierRequest = paymentWalletRequested || recordedPayment;
         // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
         // checked again before another try. Only when the journal was read and holds no earlier request for this invoice.
         if ((isOfflineRefusal(e) || connection.lost()) && !journalUnreadable && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
           returnToReview();
           return;
         }
-        // At approval time, only a positive journal read identifies an existing payment.
-        const paymentGuard = !journalUnreadable && (stage === 'payment' || (!paymentWalletRequested && earlierRequest));
+        const paymentGuard = duplicate && !journalUnreadable && (stage === 'payment' || recordedPayment);
         const priorAttemptUnknown = earlierRequest || (journalUnreadable && !isJournalUnavailableError(e));
         if (priorAttemptUnknown) {
           paymentWalletRequested = true;
@@ -1634,8 +1640,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           const rpcReason = e instanceof UserFacingError && e.translation !== undefined && isNeedsRpcMessage(e.translation)
             ? e.translation
             : undefined;
-          setError(outcome.message);
-          setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: outcome.message, reason: rpcReason });
+          const message = paymentRefusal(outcome.message, paymentGuard);
+          setError(message);
+          setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: message, reason: rpcReason });
           announce({ key: earlierRequest || journalUnreadable ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
           if (actualAllowance === 0n && approvalBroadcastHash !== undefined) {
             setGranted(0n);
@@ -1648,7 +1655,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           const message = priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)
             ? refusedAfterEarlierRequest(e)
             : captureUserMessage(e);
-          setError(paymentGuard ? paymentRefusal(message, e) : message);
+          setError(paymentRefusal(message, paymentGuard));
         }
         // Deadline or rejected permit: prepare again. Buffer: back to the review, where the buffer is quoted afresh.
         setPhase(stale ? (e.kind === 'buffer' ? 'review' : 'ready') : permitFailed ? 'ready' : 'prepared');
