@@ -3,6 +3,9 @@
 Worker: W1 (`GP-1227-AG-SOLANA`). Branch: `fix/batch11-solana-memos-test-1227`. Base: `origin/integration/antigravity-batch-11-20261226` (`a6276a5fb252657114f8e883d93246d5aaa07080`).
 Owned paths: `packages/solana-stealth/src/scan.test.ts`, `docs/ai/ACTIVE_WORK.md`.
 Acceptance: fix `ts-test (rest-1)` failure at `packages/solana-stealth/src/scan.test.ts:385` by matching `SCANNED_MEMO_PROGRAMS` instead of `MEMO_PROGRAM_V1` only, removing the silent `?? tx.instructions[0]!` fallback in favor of explicit assertions/narrowing, and adding exact payload-length and 64/65/70 instruction-count boundary assertions; confirm `MAX_MEMO_DATA_CHARS` base58 bound holds for all 96-byte inputs and report `scan.ts` `zeroize(m.tweak)` audit without modifying `scan.ts`. Local checks only (`node_modules` unavailable / `registry.npmjs.org` blocked); Vitest, `tsc`, and ESLint run on hosted CI.
+## Worker W7 — Solana `scanAnnouncements` tweak zeroization (`GP-1227-AG-SOLANA-ZEROIZE`, 2026-12-27)
+
+Worker: W7 (`fix/batch11-solana-zeroize-1227`, PR target `integration/antigravity-batch-11-20261226`). Base SHA: `a6276a5fb252657114f8e883d93246d5aaa07080`. Owned paths: `packages/solana-stealth/src/scan.ts`, `packages/solana-stealth/src/scan.zeroize.test.ts`, `docs/ai/ACTIVE_WORK.md`. Acceptance criteria: `m.tweak` is guaranteed zeroized via `try/finally` on every non-yield exit after `checkAnnouncement` (duplicate, zero credit, or thrown error during key construction, `seen`, `creditsFor`, or payment assembly) while yielded tweaks remain live across normal iteration and early `return()`; regression tests added in `scan.zeroize.test.ts` without touching `scan.test.ts`.
 
 ## Consolidation Batch 11 (2026-12-26, stacked on Batch 10 / #1189)
 
