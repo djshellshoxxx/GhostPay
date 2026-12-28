@@ -19,6 +19,38 @@ Incorporated via `git merge --no-ff` (16/16 candidates; zero skipped; `docs/ai/A
 - Follow-ups & integration verification fixes committed on top: `1f01cd1e` (`#1127` follow-ups in `packages/chain-adapters/src/logs.ts`: Tatum `-16412` and Nodies `-32001` range-limit codes + 300s time-bounded cursor-ahead-of-head cap `min(finalityDepth, ceil(300s / blockTimeMs))` with failing-first tests in `logs.test.ts` and `DEVIATIONS.md` update); `aa72a1cf` (resolved offline-authored regressions surfaced by local verification: removed 2 unnecessary casts in `packages/invoice-schema/src/merchantProfile.ts` from `#1116`, aligned 2 synthetic `startedAt <= updatedAt` staleness fixtures in `packages/chain-adapters/src/{quote,quote.guards}.test.ts` for `#1115`, restored `head=1` truncation round-trip in `packages/ux-receipts/src/{address.ts,core.test.ts}` from `#1113`, imported/typed `vi` spy in `apps/web/src/lib/privateScanStore.test.ts` from `#1118`, fixed `exactOptionalPropertyTypes` and redundant cast in `apps/web/src/lib/txGuard.test.ts` from `#1111`).
 Local verification: all library workspaces + `@ghostpay/web` built (`scan-bundle.mjs` 22 files passed); full `typecheck` PASS on all 12 touched workspaces; full `lint` PASS on all 11 touched library workspaces; targeted `eslint` PASS on all 34 touched `apps/web/src/**` files (full `npm -w @ghostpay/web run lint` hit the 10-min command timeout under shared-VM load); Vitest PASS on all 11 touched libraries (`core-crypto` 14/14 113/113, `invoice-schema` 21/21 920/920, `chain-adapters` 37/37 768 passed / 23 anvil-skipped, `ux-vault` 34/34 926/926, `ux-receipts` 15/15 258/258, `tx-review` 10/10 200/200, `payment-uri` 20/20 328/328, `sdk` 12/12 123/123, `scan-source` 16/16 228/228, `light-indexer` 12/12 90 passed / 3 anvil-skipped, `address-safety` 8/8 139/139), `@ghostpay/web` targeted 43/43 files 901/901 tests (incl. all `#1080` `duplicateAttemptJournal*`, `attemptJournal.vectors`, `WalletAttemptsBackup`, `scanClient`, `sweepAttemptJournal*`, `keyVault*`, `privateScanStore`, `scannerCore`, `settingsExchange*`, `attemptStatus`, `txGuard*`), and `apps/relayer/src/feedPricing.test.ts` 10/10; `generate-attempt-journal.mjs --check`, `generate-backup-inventory.mjs --check`, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh` (129/129), and `git diff --check origin/main` all PASS.
 
+## GP-1228-S3-ONLINE — browser connectivity on startup and resume (2026-12-28)
+
+Session 3 runtime worker on `session3/runtime-1228`, based on `origin/main` at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Shared claim `GP-1228-S3-ONLINE`.
+
+Owned files are `apps/web/src/lib/browserOnline.ts`, `apps/web/src/lib/browserOnline.test.tsx` and this entry. The app must still render if reading the browser's online status throws. In that case connectivity must be treated as unavailable. Refresh the local indicator after a suspended tab resumes without relying on a missed network event. Preserve normal online and offline behavior, remove listeners on unmount, and make no requests or automatic retries.
+
+## Session 3 · restricted browser language settings and implementation audit · 2026-12-28
+
+Worker Session 3 on `session3/features-20261228`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim GP-1228-S3-LANG in the shared registry at `69ae527c` and [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147320612).
+Own `apps/web/src/i18n/{storage.ts,storage.test.ts,LanguagePicker.test.tsx}`, `docs/handoffs/SESSION3_FEATURES_20261228.md` and this entry. Settings must warn when a write or Automatic reset silently fails, keep the selected language for this page, and remove the warning after a verified save. Preserve English security fallbacks. No edits to other sessions' work. Session 1 holds integration.
+
+## GP-1228-S3-CHECKS — Restricted browser diagnostics (2026-12-28)
+
+Session 3 browser worker on `session3/tor-1228` owns `apps/web/src/lib/browserChecks.ts`,
+`apps/web/src/lib/browserChecks.test.ts` and this entry. Base main is `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Shared reservation `1eccb4e3` follows the completed digest deadline work in #767.
+Acceptance requires a denied secure-context getter to leave the other checks running and a late temporary
+IndexedDB probe to close and request deletion without changing the timeout result or storage refusal policy.
+
+Both regressions failed before the fix. All 52 targeted checks across three Vitest files, changed-file lint,
+lean build, 20-file bundle scan and secret scan passed. With the getter denied at startup and on focus,
+local Chromium reported one unavailable capability and four passes. All five passed after a normal resume.
+No page errors, external requests or leftover probe databases were observed. Native Tor remains unqualified.
+
+## GP-1228-S3-PRIV — Cross-tab clipboard cleanup (2026-12-28)
+
+Session 3 privacy worker on `session3/privacy-1228`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Shared claim `GP-1228-S3-PRIV` at `69ae527c` covers `apps/web/src/lib/clipboardPrivacy.ts`,
+`apps/web/src/AppShell.clipboardSync.test.tsx` and this additive entry.
+Changing the saved delay in another tab must revoke optional cleanup, including pending comparisons and activation retries.
+Unrelated saves must preserve cleanup. Mandatory checks on Hide and Lock stay intact. Session 1 coordinates integration.
+
 ## W3-ADDR: address-exact-checksum (2026-12-24)
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/address-exact-checksum`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-ADDR` in `claims.json` on `automation/ghostpay-work-claims`.
