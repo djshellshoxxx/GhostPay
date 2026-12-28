@@ -8818,3 +8818,12 @@ S2 payer journal worker owns the following paths and this entry.
 * `apps/web/src/lib/duplicateAttemptJournal.lateOverlap.test.ts`
 
 Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Keep all other work with its current owner. Return the tested commit to Session 1. No donor edits, additional PR, deployment or activation.
+
+### GP-1228-S2-LATE-HASH · nonce on a dismissed submission · 2026-12-28
+
+[Session 1 extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154978300) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154998176) for #1252. Registry e29c85e1d0098d79ca3c2d1f8c19a57d4f7b0db9. Session 2 lead on transfer/s2-dismissed-nonce-1228 from db584d29df2ec67815aadfe5649d3cabaf5ca659 owns only this entry and the following files under apps/web/src/lib.
+
+* duplicateAttemptJournal.ts, solely recordNonce
+* duplicateAttemptJournal.dismissedNonce.test.ts
+
+A separate browser worker has an isolated read-only copy. Reproduce a missing nonce after dismissal and recover a matching replacement after the original disappears. Require one exact hash and action match, no ambiguous or conflicting nonce writes, no promotion on write and room for every outstanding completion. No changes to RPC access, link verification, migration, admission, dismissal, data formats or earlier transfers. Session 1 owns combined integration and independent review.
