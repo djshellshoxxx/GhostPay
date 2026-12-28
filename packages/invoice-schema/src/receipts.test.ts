@@ -63,6 +63,14 @@ describe('shared seller receipt protocol', () => {
     expect(() => parseVerifiedReceipt(' '.repeat(MAX_RECEIPT_JSON_BYTES + 1))).toThrow(expect.objectContaining({ code: 'FILE_LARGE' }));
     expect(() => receiptJson({ ...SIGNED, version: 2 } as unknown as typeof SIGNED)).toThrow(expect.objectContaining({ code: 'EXPORT_INVALID' }));
   });
+
+  it.each([
+    ['garbage', 'hello'], ['empty text', ''], ['a non-integer number', '{"a":1.5}'],
+    ['a duplicate key', '{"version":1,"version":2}'], ['truncated JSON', receiptJson(SIGNED).slice(0, -1)],
+  ])('reports %s as a malformed receipt', (_, text) => {
+    expect(() => parseVerifiedReceipt(text)).toThrow(SignedReceiptError);
+    expect(() => parseVerifiedReceipt(text)).toThrow(expect.objectContaining({ code: 'MALFORMED' }));
+  });
 });
 
 describe('receipt field binding is not payment evidence', () => {
