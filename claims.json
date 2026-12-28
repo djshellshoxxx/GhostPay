@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:39:46Z",
+  "updated_at": "2026-12-28T16:10:46Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1912,11 +1912,13 @@
         "Under #380 8154637803 Poincare owns new components/StealthExport.focus.test.tsx only, Ramanujan general Settings readback only (AppShell.tsx, lib/settings.ts and focused fixtures). S1 reconciles six spellCheck attributes and dedicated privateTextareas.test.tsx on integration copies. No changes to manual proof selection, dispatch or routing.",
         "S1 integration/session1-browser-1228 #1247 on e5f571901 with #1146 b85bcb082 timing-only. docs/ai/ACTIVE_WORK.md union, current main and #380 8155332821. S3 65f5d965b accepted.",
         "S1 #1252 review pin 7b727c63b. Accepted bfaaf7ec0 and 126585d5f. P14 late private checkpoint, roles and precise descriptions in apps/web/src/views/Scan* and e2e/rpc-provider-disclosure.spec.ts. #1248 API/manifest developer guidance. Poincare Settings readback eb50a74f4 under independent review, #380 8155036145.",
-        "S1 integration/session1-buyer-1228 #1169/#1199/#1195/#1228/#1206/#1246 on 915f566cf. #380 8155219694 and 8155332821. Buyer app conflicts, status, consent and S2 transferred corrections only. Include standalone configured-token checks in apps/web/src/lib/payExec.ts and related tests. No mixed #1098 nor original #1135 bridge. Keep original donors and claims."
+        "S1 integration/session1-buyer-1228 #1169/#1199/#1195/#1228/#1206/#1246 on 915f566cf. #380 8155219694 and 8155332821. Buyer app conflicts, status, consent and S2 transferred corrections only. Include standalone configured-token checks in apps/web/src/lib/payExec.ts and related tests. No mixed #1098 nor original #1135 bridge. Keep original donors and claims.",
+        "S1 integration/session1-independent-1228 #1253 e4e330197. 70 extra PR heads beyond #1247. Includes additive Settings readback, #1189 receipt client and offline rejection, archived receipt, cursor and real portable recovery tests. No held source, workflows, manifests or lockfile.",
+        "S1 buyer 782bcd27f integration/session1-buyer-1228, #380 8156302853. scripts/agent/nav-index{,.test}.mjs, apps/web/locales/*.json warning strings, i18n/securityKeys.ts, HD-12/13 and Pay.i18n tests, neutral request wording and new-invoice guidance. S2 ab2a24a4a, c8aa6d143, af1320c34. Poincare offline resume only 3b5c26a79 (Pay.tsx and Pay.offlineResume.test.tsx, lib/browserOnline.ts), Fermat #1248 package docs rows and sole signer guidance only (docs/INDEX.md, packages/relayer-guard/DEVIATIONS.md, set-up-stealth-meta-address.md and session.ts guidance). No original donor edits."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main e5f571901 after #1196 under generation 102 released. #1247 ad522d96a local checks then hosted. Independent 915f566cf, separate buyer bbcb36d44, combined 7b727c63b, isolated C3 0d4ea18b2. #1252 held on source approvals and CI. No release change.",
-      "heartbeat_at": "2026-12-28T15:39:46Z"
+      "integration": "Main e5f571901 after #1196 under generation 102 released. #1247 ad522d96a and #1253 e4e330197 running hosted checks in that order. Buyer 782bcd27f in progress. Combined b89c82e1f and isolated C3 7137eda34 local, #1252 held on source approval and CI. No release change.",
+      "heartbeat_at": "2026-12-28T16:10:46Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
