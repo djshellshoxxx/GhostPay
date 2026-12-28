@@ -1,11 +1,13 @@
 import { createTagArchiveApi, type ArchiveContents, type ArchiveOptions } from '@ghostpay/ux-vault/portable';
 export type { ArchiveContents, ArchiveOptions } from '@ghostpay/ux-vault/portable';
-export const { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, encodeArchive, decodeArchive } = createTagArchiveApi(UserFacingError);
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { UserFacingError } from './errors';
 import { passphraseProblemMessage } from './keystore';
 import { type TagImportPreview, type TagVault } from './tags';
+
+const archive = createTagArchiveApi(UserFacingError);
+export const { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, encodeArchive, decodeArchive } = archive;
 
 export interface ExportedArchive {
   readonly bytes: Uint8Array<ArrayBuffer>;
@@ -72,7 +74,7 @@ export async function previewArchiveImport(vault: TagVault, bytes: Uint8Array, p
   if (typeof rawVault !== 'object' || rawVault === null || !vault.unlocked) throw new UserFacingError({ key: 'error.tagArchive.tagsAreLockedUnlockThemFirst' });
   if (mode !== 'merge' && mode !== 'replace') throw new UserFacingError({ key: 'error.tagArchive.invalidFile' });
   if (signal?.aborted === true) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
-  const contents = await decodeArchive(bytes, passphrase, signal);
+  const contents = await archive.decodeArchiveForRecovery(bytes, passphrase, signal);
   const tags = await vault.previewImport(contents.records, mode);
   return { tags, keyVersion: contents.keyVersion, createdAt: contents.createdAt, historyChains: Object.keys(contents.history), contents };
 }
