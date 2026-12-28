@@ -8742,3 +8742,7 @@ Own only this entry and the sweep quote scenario in `apps/web/src/components/Nee
 ### 2026-12-28 · GP-1228-S1 · production-cost backup regression timing
 
 Session 1 on `integration/s1-followup-1252-1228`, base `8759e39becd88674ca8d34020714d9facce76217`, #380 8151376740. Own only three integration tests in `apps/web/src/lib/portableSeller.test.ts` from 6af738bc7. Complete all production-cost archive, journal and inventory steps under V8 coverage without a timing-only abort. Keep every assertion, cost, global limit and coverage requirement. The focused run cannot establish project-wide coverage.
+
+### Session 1 · C3 and P14 scan fixture integration · 2026-12-28
+Codex Session 1 on `integration/s1-c3-combined-1228` from `6a7cc24458f31a82a2a7e4641a2f407cca881e3f`, per #380 comment 8151451530. Merge the exact isolated C3 pin `4d96b25328ddaf993a55aa9cbfa72c081bba1a1d` with both histories and every claim retained. Own only this entry, the synthetic secondary head in `apps/web/e2e/rpc-provider-disclosure.spec.ts` and reconciliation of `apps/web/src/views/Scan.privacy.test.tsx` and `apps/web/src/views/Scan.indexerCompletion.test.tsx`.
+Acceptance requires matching both mocked provider heads, preserving P14 disclosure and all C3 controls, and checking the integration with focused local synthetic tests at nice 10 with one worker. No additional product or documentation changes, external traffic, qualification, release activity or remote writes.
