@@ -8048,3 +8048,8 @@ Worker: Claude Code (claude-web lanes), session `session_01KtKj8iqEwgvybFF4Hzppi
 Owned paths: the lane table in that manifest (web payment safety and sweep stores, CLI backup, `--out` and stdin handling, the Tor transport and `packages/cli/src/payment-context.ts`, offline recovery tools, backup inventory and vault readers, Sweep disclosure and locale keys, real-chain Anvil tests).
 
 Overlaps with live drafts, resolve at merge: #1100 (`packages/cli/src/payment-context.ts`), #1101 (`tools/offline-recovery/app.ts`, `tools/payment-journal-reader/build.mjs`). No new dependency, contract, backend or stopped product.
+## Claim: GP-ACTIVITY-HISTORY-FINAL (dormant activity-history presentation layer), 2026-12-24
+Worker: Claude Code lead. Branch: `claude/vibrant-bardeen-mn6l4l` (PR #957 was closed as a docs-only record; this continues the code it announced). Base: `origin/main` `7c72d5dab`.
+Owned paths (NEW files only): `apps/web/src/lib/activity/**`, `docs/handoffs/ACTIVITY_HISTORY_*`, this entry. Nothing in an existing component, route, locale or package is edited; the layer is dormant (no import from any view).
+Scope: pure typed row model over existing `ReconciliationRecord` and `WalletAttempt`/`AttemptResolution`, bigint-only amounts, read-only status mapping (never invents finality), deterministic filter/sort/search, scope isolation. Dec 15 scope: protocol-independent P1/P2 work with synthetic fixtures, dormant. No export, network, storage, telemetry, dependency or contract change. Stopped products untouched.
+Acceptance: typecheck, lint, unit, nocov fuzz/stress and per-file coverage pass on the exact head; independent review findings resolved or recorded.
