@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:19:01Z",
+  "updated_at": "2026-12-28T14:21:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1896,11 +1896,14 @@
         "Test fixtures only, apps/web/src/lib/{erc20Anvil.testutil,opStackFee.anvil.test}.ts. Historical 3ad4cc303 measured zero-fee consistency in the local Anvil harness. No P-M1, real network or production edits.",
         "Transferred S2 3f2d5dc27 on integration copy only. apps/web/src/{lib/scanClient{,.paymentIdentity.test}.ts,views/Scan{,.caughtUp.test}.tsx,components/ReconciliationLedger.tsx} identity around evidence and stale action retirement. C3 isolated copy owns only those two synthetic tips and the corresponding test inputs. #380 8153149049 and 8153163174. S3 owns the separate role copy.",
         "apps/web/src/views/Pay.masking.test.tsx (new isolated file for historical 74dccc419 prepared and pending masking regression only). No changes to approved masking policy, wallet or app.",
-        "Integration-only dependency separation of optional #1070 and #1244 development updates on S1 copy in apps/web/package.json and package-lock.json. Preserve #1196 and original reviewed refs. #380 8153163174."
+        "Integration-only dependency separation of optional #1070 and #1244 development updates on S1 copy in apps/web/package.json and package-lock.json. Preserve #1196 and original reviewed refs. #380 8153163174.",
+        "S3 687835ba2 transfer #380 8153241328 in integration copy only. Scan.tsx role arguments, Settings and scanPrivacy.ts descriptions, withheldSecret key across 4 catalogs and four scoped tests. Keep S2 dispatch.",
+        "apps/web/src/lib/scanClient.ts and scanClient.quarantine.test.ts, integration copy rollback-only boundary after onPageMatches and final identity or anchor failure from d6b251c5d. S2 retains independent review, original donors intact.",
+        "apps/web/src/lib/erc20FeeAccounting.anvil.test.ts (new isolated synthetic L1 charge control for af949058e only). Preserve P-M1, no production logic, no external networks."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main 21fbcb8a3, ledger c79605a73, #1247 df9e1aa2f first. #1252 472cb18f7 held. S2 3f2d5dc27, S3 owns roles. Testnet tools copy 64f7b6fda remains separate. Require source decisions, exact CI, review and lock. Release NO-GO.",
-      "heartbeat_at": "2026-12-28T14:16:42Z"
+      "integration": "Main 21fbcb8a3, ledger c79605a73, #1247 df9e1aa2f first. #1252 472cb18f7 held. Locally d6b251c5d adds S2 3f2d5dc27, S3 687835ba2. C3 64f7b6fda separate. Require decisions for #1134/35/37/39, exact CI, review and lock. Release NO-GO.",
+      "heartbeat_at": "2026-12-28T14:21:38Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
