@@ -933,9 +933,9 @@ function init(): void {
             : detected.format === 'paymentJournal'
               ? 'wrongTool: this is an encrypted payment attempts journal, not a recovery backup. '
                 + 'Open it with the offline payment journal reader. A missing record cannot show that a payment failed.'
-            : detected.format === 'tooLarge'
-              ? 'tooLarge: file exceeds the 1 MiB limit for non-archive backup files'
-              : 'invalidFile: unrecognized or invalid GhostPay backup file',
+              : detected.format === 'tooLarge'
+                ? 'tooLarge: file exceeds the 1 MiB limit for non-archive backup files'
+                : 'invalidFile: unrecognized or invalid GhostPay backup file',
         );
         return;
       }
@@ -1290,8 +1290,7 @@ function init(): void {
     const fileList = input.files;
     if (openedInventory === null || fileList === null || fileList.length === 0) return;
     const previous = append ? selectedBackupDigests : [];
-    const files = Array.from(fileList);
-    if (previous.length + files.length > LIMITS.maxBackupFiles) {
+    if (previous.length + fileList.length > LIMITS.maxBackupFiles) {
       if (!append) clearSelectedBackups();
       else {
         inventoryBackupFilesInput.value = '';
@@ -1302,6 +1301,7 @@ function init(): void {
       return;
     }
     // Release the picker immediately. Retain only local hashes and original names between selections.
+    const files = Array.from(fileList);
     if (!append) clearSelectedBackups();
     else {
       backupFilesOpId++;
