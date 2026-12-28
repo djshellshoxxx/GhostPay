@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:56:14Z",
+  "updated_at": "2026-12-28T11:00:55Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1672,8 +1672,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts (consumed nonce RPC fixture only)"
       ],
       "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change. Require a live chain before consuming nonce evidence in absence of the transaction.",
-      "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics., source #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 ready for integration review.",
-      "heartbeat_at": "2026-12-28T10:44:57Z"
+      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. Retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804",
+      "heartbeat_at": "2026-12-28T11:00:55Z"
     },
     {
       "id": "GP-1228-S2-GUARDS",
@@ -1692,8 +1692,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.ts (read-only activeMirrorBehind result in diagnoseAttemptJournal only)"
       ],
       "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence. Preserve access to committed wallet history after cross-tab mirror loss on resume.",
-      "integration": "Session 2 #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 follow-up in the same component and test for active records in IndexedDB with an empty browser mirror. Session 1 retains integration.",
-      "heartbeat_at": "2026-12-28T10:56:14Z"
+      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. Retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804",
+      "heartbeat_at": "2026-12-28T11:00:55Z"
     },
     {
       "id": "GP-1228-S2-WALLET",
@@ -1720,7 +1720,7 @@
       ],
       "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt. Recheck a signed permit after the payment disclosure before dispatch. Reject stale terms and full active history before permit prompt, preserve confirmed grant evidence on external revocation, no stale account switch.",
       "integration": "Ready at #1246 99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7 for Session 1. Keep eligibility from #1098 and #1133.",
-      "heartbeat_at": "2026-12-28T10:56:14Z"
+      "heartbeat_at": "2026-12-28T11:00:55Z"
     },
     {
       "id": "GP-1228-S3-PRIV",
