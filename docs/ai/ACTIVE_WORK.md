@@ -98,6 +98,11 @@ Acceptance: (1) `verify-release-exclusions.mjs` rejects symlinked/non-regular re
 
 Worker Codex B on `fix/netstate-stale-retry-1227` from `main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `packages/ux-core/src/netstate.ts`, `packages/ux-core/src/netstate.stale-retry.test.ts` and this entry. Extract only the network reducer and regression from `cbdfc2aade0bc70fef04bf60d69dc04058d54ff8`. The reconnect and privacy tests are already present.
 Acceptance covers RPC and relayer probes. Timeouts must leave expired successes stale. Preserve the freshness deadline across failures, the configured failure threshold and recovery on a real success. Verify the package tests, typecheck, build, lint and repository guards. The current web app does not consume this reducer. No service, probe scheduling or UI changes.
+## Payment URI unsafe blank characters (GP-1227-AG-PAYMENT-URI, 2026-12-27)
+
+Worker: W5 (`fix/payment-uri-unsafe-spaces-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/payment-uri/src/text.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts` (owns the `checkText` `BUG-URI-03` tests), this claim.
+Acceptance: `checkText` rejects `U+2800` (BRAILLE PATTERN BLANK) and `U+3000` (IDEOGRAPHIC SPACE) with `UNSAFE_TEXT` while continuing to accept ASCII space `U+0020` and visible Braille `U+2801`; Unicode sweep across `0x0000..0x10FFFF` confirms `U+0020` is the only remaining `\p{Zs}`/`\p{White_Space}`/`\s` character allowed. Offline environment (no `node_modules`); Vitest, typecheck, and ESLint run in CI.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
