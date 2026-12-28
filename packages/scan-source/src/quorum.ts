@@ -14,8 +14,8 @@ import { normalizeSet, setHash } from './validate.js';
  * the abort reason (an `AbortError` when it is not an `Error`) once `signal` aborts, without waiting for a source.
  */
 export function createQuorumSource(sources: readonly PublicLogSource[], k: number): PublicLogSource {
-  const rawSources: unknown = sources;
-  if (!Array.isArray(rawSources)) throw new ScanSourceError('INVALID_ARGUMENT', 'sources must be an array');
+  const input: unknown = sources;
+  if (!Array.isArray(input)) throw new ScanSourceError('INVALID_ARGUMENT', 'sources must be an array');
   const len = sources.length;
   const list: PublicLogSource[] = [];
   for (let i = 0; i < len; i++) {

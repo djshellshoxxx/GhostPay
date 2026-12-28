@@ -52,10 +52,23 @@ describe('payment-uri hardening regressions (2026-12-27)', () => {
     );
     expect(foldReads).toBe(1);
 
+    const repeatable = new Set(['a']);
+    let reads = 0;
+    Object.defineProperty(repeatable, 'has', {
+      get() {
+        reads++;
+        return reads === 1 ? function (this: Set<string>, key: string) { return this.size === 1 && key === 'a'; } : () => false;
+      },
+    });
+    expect(parseQuery('a=1&a=2', { foldKeys: false, repeatable })).toHaveLength(2);
+    expect(reads).toBe(1);
+
     expect(() =>
       parseQuery('a=1', { foldKeys: true, repeatable: true as unknown as ReadonlySet<string> }),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
 
+  it('binds the repeatable receiver for folded keys and reads its method once', () => {
     let hasReads = 0;
     const allowed = new Set(['tag']);
     const repeatable = {

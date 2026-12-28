@@ -8162,3 +8162,14 @@ Worker GP-1228-S1 (Session 1, #380 comment 8153416063) on `integration/s1-indepe
 Scope covers this append, `scripts/agent/nav-index{,.test}.mjs`, `docs/tools/check-links.mjs`, `scripts/tests/check-links.test.mjs`, `tools/portable-hosting-kit/{src/core/zip-writer,test/core/zip.test}.mjs`, `scripts/beta/browser-devnet.sh`, `scripts/devnet/e2e.mjs`, `scripts/integration/run-in-runner.sh`, `scripts/regtest/{e2e.mjs,Dockerfile.bitcoind}` and `scripts/tests/npx-no-install.test.mjs`.
 
 Acceptance requires isolated web test selection, repository-contained link checks, empty ZIP refusal and installed-tool-only runner invocations with HTTPS-only Bitcoin download redirects from the reviewed 4ec3e7a0a stack. Preserve current inputs, browser chain and existing checks. Verify with focused offline Node 22 tests, syntax and diff checks. Leave generated navigation data, other runner owners, workflows, product and release paths untouched. No network, browser or container runs.
+## Session 1 independent library integration (2026-12-28)
+
+Codex S1 library worker, GP-1228-S1 [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153416063), branch `integration/s1-independent-libs-1228` from `786abb5b09b852602689716c9e63eefec9314ef6`. Own only this additive entry and the reviewed TypeScript delta to `4ec3e7a0a52b621ecea47882c82e940ad56a5a85` in `packages/{payment-uri,qr-exchange,relayer-guard,scan-source,sdk,selective-disclosure,ux-fees}/` and `packages/invoice-schema/src/hardening-20261227.test.ts`.
+
+Acceptance requires preserving #1238, #1239 and #1241 tests and fixes (`2121250ce`, `2b266be14`, `6746263f3`), the QR package parts of `7f6069803` and `6ccb07b6b`, and the indexer refusal from `2a4881e2a`. Verify reviewed blobs and focused integration gaps on offline Node 22.24.0 with one worker. Leave the original donors, held work, other packages, UI, versions and qualification untouched.
+
+## Session 1 quorum input correction (2026-12-28)
+
+Codex S1 library worker, GP-1228-S1 [#380 extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153912074), branch `integration/s1-independent-libs-1228` from `b2041ddb9f016971ef7c09763004b91c9240c966`. Own only this additive entry and `packages/scan-source/src/{quorum.ts,quorum.input.test.ts}`.
+
+Acceptance requires reproducing the missing explicit undefined rejection and restoring #1239's single-read check from `10ef7b15e` before dispatch. Preserve sparse-array and duplicate-source rejection and every existing check. Verify synthetic inputs, error codes and call counts with focused offline Node 22 Vitest, package lint, typecheck and diff checks. Review neighboring #1239 differences read-only.

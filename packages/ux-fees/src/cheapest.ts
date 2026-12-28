@@ -412,18 +412,16 @@ export function suggestCheapestChain(
   const priced = new Map<number, { network: bigint; checkout: bigint }>();
   const missingSymbols = new Set<string>();
   if (snapRates !== undefined) {
+    // Chains sharing a symbol must see the same price, including an unavailable rate.
     const nativeRates = new Map<string, FiatRate | undefined>();
     for (const v of valid) {
-      const sym = v.q.nativeSymbol;
-      let nr: FiatRate | undefined;
-      if (nativeRates.has(sym)) {
-        nr = nativeRates.get(sym);
-      } else {
-        nr = readValidRate(ownGet(snapRates.native, sym), now, maxRateAge, skew);
-        nativeRates.set(sym, nr);
+      const symbol = v.q.nativeSymbol;
+      if (!nativeRates.has(symbol)) {
+        nativeRates.set(symbol, readValidRate(ownGet(snapRates.native, symbol), now, maxRateAge, skew));
       }
+      const nr = nativeRates.get(symbol);
       if (nr === undefined) {
-        missingSymbols.add(sym);
+        missingSymbols.add(symbol);
         continue;
       }
       if (v.checkoutFee > 0n && tokenRate === undefined) continue;
