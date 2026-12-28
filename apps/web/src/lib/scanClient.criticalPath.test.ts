@@ -518,6 +518,38 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
 });
 
 describe('C3: secondary-RPC lag tolerance decoupled from multi-thousand-block L2 finalityDepth', () => {
+  it.each([
+    { behind: 'secondary', lag: 900, warn: false },
+    { behind: 'secondary', lag: 901, warn: true },
+    { behind: 'primary', lag: 900, warn: false },
+    { behind: 'primary', lag: 901, warn: false },
+  ])('scans configured Base Sepolia with the $behind RPC $lag blocks behind', async ({ behind, lag, warn }) => {
+    expect(baseChain).toMatchObject({ blockTimeMs: 200, finalityDepth: 10_000 });
+    const seller = makeSeller();
+    const primary = behind === 'primary' ? 30_000 - lag : 30_000;
+    const secondary = behind === 'secondary' ? 30_000 - lag : 30_000;
+    const progress: ScanProgress[] = [];
+    const result = await runScan({
+      chain: baseChain,
+      manifest,
+      client: makeChainRpc({ head: primary, logs: [] }),
+      secondaryClient: makeChainRpc({ head: secondary, logs: [] }),
+      cursor: { nextBlock: 29_000n },
+      spendingPublicKeyHex: seller.spendingPublicKeyHex,
+      keyId: seller.keyId,
+      viewingKey: unsafeRevealSecret(seller.keys.viewingSecret).slice(),
+      createWorker: () => new InlineWorker(),
+      signal: new AbortController().signal,
+      onProgress: (p) => { progress.push(p); },
+    });
+
+    // Both directions stop at the lower tip. Only a trailing secondary can hold the scan short of the primary.
+    expect(result.discrepancies).toEqual([]);
+    expect(result.cursor.nextBlock).toBe(BigInt(Math.min(primary, secondary)) + 1n);
+    expect(progress.at(-1)?.caughtUp).toBe(behind === 'primary');
+    expect(result.secondaryLag).toEqual(warn ? { secondaryHead: BigInt(secondary), head: BigInt(primary) } : undefined);
+  });
+
   it('flags secondaryLag on a 10,000-block finality L2 when secondary lags beyond the bounded time window (even well below 10,000 blocks)', async () => {
     const seller = makeSeller();
     const highFinalityBase: ChainConfig = { ...baseChain, finalityDepth: 10_000, blockTimeMs: 2000 }; // 3 min = 90 blocks

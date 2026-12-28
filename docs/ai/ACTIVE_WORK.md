@@ -8791,3 +8791,9 @@ Acceptance requires restoring the six affected cases with configured depth where
 ### Session 1 · C3 transfer-estimate scan fixture · 2026-12-28
 Codex Session 1 on `integration/s1-finality-1127-1228` from `f1f642809998f687d4314881e5b70559d3290f6f`, cleared by Session 3 in #380 comment 8151208383. Own this additive entry and only the `MOCK_HEAD` import and transfer-estimate fixture head in `apps/web/src/views/Scan.privacy.test.tsx`.
 Acceptance requires both keep and revoke cases to pass at the configured Base Sepolia depth with all controls intact. Use one low-priority Vitest worker, compare P14 `1ae076d8b` read-only and check related fixtures statically. No P14, production, deployment or remote changes.
+
+### 2026-12-28 · GP-1228-S1 · C3 provider lag fixtures
+
+Codex Session 1 on `integration/s1-c3-lag-fixtures-1228` from `5614f21e8aebb64ec258bbf5d7eb871ca3933973`, #380 issuecomments 8152232900 and 8152238040. Historical #1134 source `299cb9c72`.
+Own only `apps/relayer/src/sourceChecks.lag.test.ts`, `apps/web/src/lib/scanClient.criticalPath.test.ts` and this additive entry. Check configured Base Sepolia at 200 ms per block with 900 and 901 blocks of lag in both directions. Preserve the web scanner's directional reporting, relayer symmetry, synthetic two-second controls and #1229 chain identity coverage. No runtime policy changes.
+Acceptance requires a local prerequisite rebuild, a reproduced stale fixture failure, focused synthetic one-worker green tests, scoped lint and diff checks. No live services, qualification or remote actions.
