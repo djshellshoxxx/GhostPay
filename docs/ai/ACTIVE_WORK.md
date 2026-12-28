@@ -3,6 +3,11 @@
 Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
 
 A mined transaction without an announcement left checkout unverified. Require the displayed block to match the synthetic payment, its removal and drop, and a manual check of the same attempt before reload. Keep #665's oracle, A1, control expectations and output isolation unchanged. Check the original missing-event case, targeted Chromium traces and independent self-tests. No production, #906 output, #1138 seller or historical run changes. Route to the existing integration coordinator.
+## Require observed deletion and restore in M12 (2026-12-27)
+
+Codex A1 verifier on `test/verify-m12-recovery-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, work claim `GP-1227-M12`. Own only the M12 seller backup exercise in `verification/independent-beta/harness/{seller,seller-run,seller-scenarios}.mjs` and focused `restore*.mjs` checks.
+
+A confirmation and a button click do not prove any records changed. Verify one historical observation, deletion to zero, reimport of one observation and fresh reads. Reject missing transitions and keep the existing seller oracle, #665 policy, controls, product and private trace handling intact. Review through the existing integration owner.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
@@ -7551,3 +7556,8 @@ Codex C build on `fix/web-test-prerequisites-1227` from main `b07732f0455ed2d496
 ## GP-1227-BUILD · Generated web dependency map · 2026-12-27
 
 Codex worker B extends #1196 on `fix/web-test-prerequisites-1227` at `c5c6ee597c6c1403f57d63c06ce36102718c9acd`, based on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Scope covers this record and the generated `.claude/skills/ghostpay-package-map/PACKAGE_MAP.md` only. Reproduce the stale map check and real graph assertion, regenerate with `node scripts/agent/package-map.mjs` and verify that only the web row and the reverse entries for its two test prerequisites change. Require the map check and agent tests to pass with the existing manifests, lockfile and CI gates unchanged.
+## Prove the M11 and M15 seller reservation before judging a competing payment (2026-12-27)
+
+Worker Codex A, branch `local/verify-reservation-1227`, base #1227 `6050a52e8bd60dfe0462fcc6dadf6a0bde3db397`, claim `GP-1227-M12` extended at registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry and only `verification/independent-beta/harness/{seller-run,seller-scenarios,seller,rpc,reservation,reservation.test}.mjs` for M11 and M15.
+
+Require an observed interruption during the log read, the original unverified link, a distinct verified second payment while the original receipt is withheld, and agreement after a healthy rescan. Reject missing preconditions. Preserve #665 SI11 and SA8 judgments, the existing numeric outage in other scenarios and #1138’s separate finality work. Run isolated negative controls and the unchanged verifier suites, then exercise both scenarios on the local W5 build. No product or deployment changes.

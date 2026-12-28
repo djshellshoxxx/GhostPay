@@ -133,15 +133,16 @@ export async function clickLedgerAction(page, name) {
 }
 
 /** Everything the seller can read on the Scan view: found payments, ledger records, registered invoice cards. */
-export async function observeSeller(page) {
+export async function observeSeller(page, reservation = false) {
   if (page.isClosed()) return { closed: true };
-  return page.evaluate(() => {
+  return page.evaluate((reservation) => {
     const t = (el) => (el?.innerText ?? el?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const scan = document.querySelector('section[aria-labelledby="scan-h"]');
     const ledger = document.querySelector('section[aria-labelledby="ledger-heading"], .reconciliation-ledger');
     const matches = [...(scan?.querySelectorAll('.matches > li') ?? [])].map(t);
     // Registered invoice cards: li.card elements whose text names an invoice digest.
-    const cards = [...(ledger?.querySelectorAll('li.card') ?? [])]
+    const rows = [...(ledger?.querySelectorAll('li.card') ?? [])];
+    const cards = rows
       .map((li) => ({ text: t(li), digest: (t(li).match(/Invoice (0x[0-9a-f]{64})/i) ?? [])[1]?.toLowerCase() ?? null, units: (t(li).match(/(\d{6,}) base units of native/) ?? [])[1] ?? null, validUntil: (t(li).match(/valid until ([0-9T:.\-]+Z)/) ?? [])[1] ?? null }))
       // Only registered-invoice cards ("Invoice 0x… N base units of native; valid until …"); stored observation
       // records are also li.card but carry no amount line (harness fix H9).
@@ -153,12 +154,15 @@ export async function observeSeller(page) {
       scanStatus: [...(scan?.querySelectorAll('[role="status"]') ?? [])].map(t).filter(Boolean),
       alerts: [...document.querySelectorAll('main [role="alert"]')].map(t).filter(Boolean),
       matches,
-      ledgerText: t(ledger).slice(0, 12_000),
+      // Check the transaction, invoice and status on the same row. Never add these rows to the trace.
+      storedRows: reservation ? rows.map(t).filter((s) => /Transaction:\s*0x[0-9a-f]{64}/i.test(s)) : undefined,
+      // SI11 must see even an exact offer near the end of the ledger, regardless of button visibility.
+      ledgerText: reservation ? t(ledger) : t(ledger).slice(0, 12_000),
       ledgerLocked: !!ledger && [...ledger.querySelectorAll('button')].some((b) => /Unlock encrypted reconciliation vault/.test(b.textContent ?? '')),
       cards,
       buttons: [...(ledger?.querySelectorAll('button') ?? [])].map((b) => (b.textContent ?? '').trim()).filter(Boolean),
     };
-  });
+  }, reservation);
 }
 
 /** Export the encrypted reconciliation backup; returns the saved file path. */
@@ -172,25 +176,36 @@ export async function exportBackup(page, dir) {
   return { exported: true, path };
 }
 
-/** "Delete encrypted observations", accepting its confirmation. */
+// Only M12 uses these actions. Its backup contains one historical payment.
+async function stored(ledger, count) {
+  return visible(ledger.getByText(`${count} stored record${count === 1 ? '' : 's'} in the current seller and chain scope.`, { exact: true }), 15_000);
+}
+
+/** Confirm deletion and wait for the encrypted ledger to actually become empty. */
 export async function deleteObservations(page) {
   const ledger = page.getByRole('region', { name: 'Local payment reconciliation', exact: true });
   const btn = ledger.getByRole('button', { name: 'Delete encrypted observations' });
   if (!(await visible(btn, 5_000))) return { deleted: false, reason: 'no-delete-button' };
-  let dialog = null;
-  page.once('dialog', (d) => {
-    dialog = d.message().slice(0, 200);
-    void d.accept().catch(() => undefined);
-  });
-  await btn.click();
-  await page.waitForTimeout(1_500);
-  // Effective only if the app asked for (and got) confirmation (audit finding 7).
-  return { deleted: dialog !== null, dialog };
+  if (!(await stored(ledger, 1))) return { deleted: false, reason: 'missing-original' };
+  let accepted = Promise.resolve(false);
+  const confirm = (d) => {
+    if (d.type() === 'confirm' && d.message() === 'Delete encrypted observations in this seller and chain scope? Reorg invalidation history will be retained.') {
+      accepted = d.accept().then(() => true, () => false);
+    } else void d.dismiss().catch(() => undefined);
+  };
+  page.once('dialog', confirm);
+  try {
+    await btn.click();
+    return { deleted: (await accepted) && (await stored(ledger, 0)) };
+  } finally {
+    page.off('dialog', confirm);
+  }
 }
 
 /** Import a backup file: preview, then activate. Returns the preview text and any alert. */
 export async function importBackup(page, path) {
   const ledger = page.getByRole('region', { name: 'Local payment reconciliation', exact: true });
+  if (!(await stored(ledger, 0))) return { imported: false, reason: 'destination-not-empty' };
   const input = ledger.getByLabel('Encrypted reconciliation backup file', { exact: true });
   if ((await input.count()) === 0) return { imported: false, reason: 'no-file-input' };
   await input.setInputFiles(path);
@@ -199,10 +214,15 @@ export async function importBackup(page, path) {
   await preview.click();
   const activate = ledger.getByRole('button', { name: 'Activate previewed historical records' });
   const shown = await visible(activate, 15_000);
-  const previewText = (await ledger.innerText()).match(/\d+ historical observation\(s\)[^\n]*|Activating would mark[^\n]*/g) ?? [];
+  const previewText = (await ledger.innerText()).match(/\d+ historical observations?;[^\n]*|Activating would mark[^\n]*/g) ?? [];
   if (!shown) return { imported: false, reason: 'no-activate-button', previewText, alerts: await ledger.getByRole('alert').allInnerTexts() };
+  if (!previewText.some((s) => s.startsWith('1 historical observation;')) ||
+      !previewText.some((s) => s.includes('Activating would mark 1 observation invalid because of reorg history.'))) {
+    return { imported: false, reason: 'wrong-preview', previewText };
+  }
   await activate.click();
-  await page.waitForTimeout(2_000);
+  if (!(await stored(ledger, 1))) return { imported: false, reason: 'no-restored-record', previewText };
+  await activate.waitFor({ state: 'hidden', timeout: 15_000 });
   return { imported: true, previewText, alerts: (await ledger.getByRole('alert').allInnerTexts()).map((a) => a.replace(/\s+/g, ' ').slice(0, 200)) };
 }
 
