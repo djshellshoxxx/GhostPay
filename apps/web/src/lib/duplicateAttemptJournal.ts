@@ -500,7 +500,7 @@ async function updateBrowserJournal<T>(
 ): Promise<{ readonly result: T; readonly mirror: () => void }> {
   const local = storedRaw(storage);
   const old = legacy === undefined ? null : storedRaw(legacy);
-  parseRaw(local); // Malformed or unreadable browser storage still prevents a send.
+  const mirror = parseRaw(local); // Malformed or unreadable browser storage still prevents a send.
   // A confirmed exact record can free one slot in a validated union, including
   // after a restart loses the retained map. Individual stores and the final
   // snapshot keep their existing limits; ordinary reads and admission never use this allowance.
@@ -509,14 +509,29 @@ async function updateBrowserJournal<T>(
   let updated: Awaited<ReturnType<typeof updateJournalSnapshot<T>>>;
   try {
     updated = await updateJournalSnapshot((saved, archived) => {
-      const guards = parseDismissed(archived);
+      let guards = parseDismissed(archived);
       if (saved !== undefined && typeof saved !== 'string') return fail();
+      const snapshot = saved === undefined ? [] : parseRaw(saved);
+      const legacyRecords = parseRaw(old);
+      const returned = readReturnedAttempts(storage);
+      let activeMirror = mirror;
+      if (saved !== undefined && !strictMigration && confirmedClearKey === undefined && guards.length && returned.length) {
+        // Another tab can dismiss a pending payment and refill its active slot before this
+        // tab sees the mirror update. Merge that stale copy into the reserved guard before
+        // counting active IDs. A conflicting copy must abort, even if the hash would fit.
+        const lateIds = new Set(returned.map((a) => a.id));
+        for (const a of [...snapshot, ...legacyRecords]) lateIds.delete(a.id);
+        const stale = mirror.filter((a) => lateIds.has(a.id) && guards.some((g) => g.id === a.id));
+        if (stale.length > 0) {
+          guards = mergeRecords(guards, stale, MAX_DISMISSED_PAYMENTS);
+          activeMirror = mirror.filter((a) => !stale.includes(a));
+        }
+      }
       // Union, never replacement: a record only this browser's localStorage mirror holds (written by an older build or
       // committed before this snapshot existed) still blocks its action and keeps its hash (QA-4). A record cleared in
       // another process within the mirror's propagation delay can reappear; that only blocks a send until cleared again.
-      const committed = saved === undefined ? parseRaw(local) : mergeRecords(parseRaw(saved), parseRaw(local), maxCombinedAttempts);
-      const durable = mergeRecords(committed, parseRaw(old), maxCombinedAttempts);
-      const returned = readReturnedAttempts(storage);
+      const committed = saved === undefined ? mirror : mergeRecords(snapshot, activeMirror, maxCombinedAttempts);
+      const durable = mergeRecords(committed, legacyRecords, maxCombinedAttempts);
       const partition = partitionReturned(durable, guards, returned);
       let dismissed = partition.dismissed;
       const retained = partition.retained;
