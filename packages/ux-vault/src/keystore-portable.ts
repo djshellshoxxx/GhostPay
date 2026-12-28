@@ -1,4 +1,4 @@
-import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, zeroize } from '@ghostpay/core-crypto';
+import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, unsafeRevealSecret, zeroize } from '@ghostpay/core-crypto';
 import { parseStrictJson, signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -359,28 +359,32 @@ async function encryptKeystore(
   const { r, p } = DEFAULT_SCRYPT;
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });
-  const spendBytes = secrets.spendingKey.slice();
-  const viewBytes = secrets.viewingKey.slice();
-  const signBytes = secrets.signingKey.slice();
+  const readKey = (bytes: Uint8Array): { readonly pub: string; readonly copy: Uint8Array } => {
+    let scalar: ReturnType<typeof secretScalarFromBytes>;
+    try { scalar = secretScalarFromBytes(bytes); } catch { throw new UserFacingError({ key: 'error.keystore.invalidKeys' }); }
+    try {
+      return { pub: signerPublicKeyHex(scalar), copy: unsafeRevealSecret(scalar) };
+    } finally {
+      zeroize(scalar);
+    }
+  };
+  let spendBytes: Uint8Array | undefined;
+  let viewBytes: Uint8Array | undefined;
+  let signBytes: Uint8Array | undefined;
   try {
-    const publicOf = (bytes: Uint8Array): string => {
-      let scalar: ReturnType<typeof secretScalarFromBytes>;
-      try { scalar = secretScalarFromBytes(bytes); } catch { throw new UserFacingError({ key: 'error.keystore.invalidKeys' }); }
-      try { return signerPublicKeyHex(scalar); } finally { zeroize(scalar); }
-    };
-    const spendPub = publicOf(spendBytes);
-    const viewPub = publicOf(viewBytes);
-    const signingPub = publicOf(signBytes);
+    const spend = readKey(secrets.spendingKey); spendBytes = spend.copy;
+    const view = readKey(secrets.viewingKey); viewBytes = view.copy;
+    const sign = readKey(secrets.signingKey); signBytes = sign.copy;
     const actualMeta = encodeMetaAddress({
-      spendingPublicKey: parseCompressedPoint(hexToBytes(spendPub)),
-      viewingPublicKey: parseCompressedPoint(hexToBytes(viewPub)),
+      spendingPublicKey: parseCompressedPoint(hexToBytes(spend.pub)),
+      viewingPublicKey: parseCompressedPoint(hexToBytes(view.pub)),
     });
     if (
       actualMeta !== metaSnapshot.metaAddress ||
-      signingPub !== metaSnapshot.signer ||
-      spendPub === viewPub ||
-      signingPub === spendPub ||
-      signingPub === viewPub
+      sign.pub !== metaSnapshot.signer ||
+      spend.pub === view.pub ||
+      sign.pub === spend.pub ||
+      sign.pub === view.pub
     ) {
       throw new UserFacingError({ key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
     }
@@ -410,7 +414,9 @@ async function encryptKeystore(
       plain.fill(0);
     }
   } finally {
-    zeroize(spendBytes, viewBytes, signBytes);
+    if (spendBytes !== undefined) zeroize(spendBytes);
+    if (viewBytes !== undefined) zeroize(viewBytes);
+    if (signBytes !== undefined) zeroize(signBytes);
   }
 }
 

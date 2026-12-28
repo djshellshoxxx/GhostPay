@@ -1,4 +1,4 @@
-import { encodeMetaAddress, parseCompressedPoint } from '@ghostpay/core-crypto';
+import { encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, zeroize } from '@ghostpay/core-crypto';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { describe, expect, it } from 'vitest';
 import { createKeystoreApi } from './keystore-portable.js';
@@ -231,5 +231,20 @@ describe('C04 hardening regressions: tag-archive-portable', () => {
         { N: 1 << 14 },
       ),
     ).rejects.toMatchObject({ code: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+
+    const spendingScalar = secretScalarFromBytes(SPEND);
+    const viewingScalar = secretScalarFromBytes(VIEW);
+    const signingScalar = secretScalarFromBytes(SIGN);
+    try {
+      const encoded = await keystoreApi.encryptKeystore(
+        { spendingKey: spendingScalar, viewingKey: viewingScalar, signingKey: signingScalar },
+        validMeta,
+        PASS,
+        { N: 1 << 14 },
+      );
+      expect(() => keystoreApi.validateKeystoreEnvelope(encoded)).not.toThrow();
+    } finally {
+      zeroize(spendingScalar, viewingScalar, signingScalar);
+    }
   });
 });
