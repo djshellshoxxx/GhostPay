@@ -11,7 +11,7 @@ import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
 import { watchDestinationWallet } from '../lib/destinationWalletScope';
 import { checkDestinationReuse, type DestinationNotice } from '../lib/destinationReuse';
 import { CameraImporter } from '../components/CameraImporter';
-import { browserOnline, useBrowserOnline } from '../lib/browserOnline';
+import { browserOnline, subscribeBrowserOnline, useBrowserOnline } from '../lib/browserOnline';
 import { PaymentRequestFileInput } from '../components/PaymentRequestFileInput';
 import { WalletAttempts } from '../components/WalletAttempts';
 import { FeeDisclosure, useManifest } from '../components/Disclosure';
@@ -764,7 +764,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // Losing the connection cancels an open review, a pending delay and a prepared payment that no wallet has seen.
   // Reconnecting never re-verifies or resumes by itself: the payer retries the chain check explicitly.
   useEffect(() => {
-    const disconnect = (): void => {
+    const disconnect = (event: Event): void => {
+      // Record a missed loss during the resume event itself. The browser can reconnect before React renders.
+      // A delivered offline event still revokes the review even if the current signal has already recovered.
+      if (event.type !== 'offline' && browserOnline()) return;
       connectionLosses.current++;
       reviewRequest.current++;
       const open = latest.current.parsed;
@@ -780,8 +783,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setBuiltForContext(undefined);
       if (latest.current.parsed !== undefined) setPhase('review');
     };
-    window.addEventListener('offline', disconnect);
-    return () => { window.removeEventListener('offline', disconnect); };
+    return subscribeBrowserOnline(disconnect);
   }, []);
   const refreshRef = useRef(refreshContext);
   refreshRef.current = refreshContext;
