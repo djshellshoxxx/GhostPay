@@ -350,7 +350,7 @@ function SweepPanel(): ReactNode {
         if (loaded === undefined || balance === undefined || tokenAddr === 'native') throw new Error('state');
         const dest = checkDestination(destination, target.owner, loaded);
         assertRouteCurrent();
-        const nextQuote = await getSweepQuote(app.settings.relayerUrl, { ...target, token: tokenAddr }, dest, balance, nowSec(), loaded.feeRecipient, services.fetchFn);
+        const nextQuote = await getSweepQuote(app.settings.relayerUrl, { ...target, token: tokenAddr }, dest, balance, nowSec, loaded.feeRecipient, services.fetchFn);
         assertCurrent();
         if (current()) setQuote(nextQuote);
       } catch (e) {

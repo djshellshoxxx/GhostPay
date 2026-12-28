@@ -8778,3 +8778,7 @@ Acceptance requires a numeric or post-reply callback clock in the existing argum
 Session 2 lead, GP-1228-S2-REFRESH, on `transfer/s2-checkout-refresh-1228` from #1252 `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`. [Session 1’s handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151764745) covers `apps/web/src/views/Pay.tsx` refreshContext dependencies, `apps/web/src/views/Pay.settingsSync.test.tsx` regression and this entry.
 
 Reproduce a lost checkout when a peer saves a delay already active in this tab. Preserve the prepared review, avoid extra RPC reads and keep payment possible only after an explicit click. Preserve actual RPC and consent invalidations, chain checks, offline behavior and wallet changes. Send the additive tip to Session 1.
+
+### 2026-12-28 · GP-1228-S1 · verify quote admission when the reply arrives
+
+Session 1 on integration/s1-next-1252-1228 at 6351ea94b0d910fe10d499c5dd34af6d6eaadb0f, #380 8151896735. Own the clock argument at the existing getSweepQuote call in apps/web/src/views/Sweep.tsx and a delayed-reply regression in Sweep.quoteLifecycle.test.tsx. Preserve the original request, signing, fee and review logic. A quote received at the 30-second refusal boundary must offer only a retry. One second beyond it, the original non-signing review remains available.

@@ -107,9 +107,9 @@ async function requestQuote(m: ReturnType<typeof mount>, count = 1): Promise<voi
   fireEvent.click(screen.getByRole('button', { name: QUOTE }));
   await waitFor(() => { expect(m.requests).toHaveLength(count); });
 }
-async function answer(m: ReturnType<typeof mount>, index = 0): Promise<void> {
+async function answer(m: ReturnType<typeof mount>, index = 0, expiresAt = 1_800_000_100): Promise<void> {
   await act(async () => {
-    m.requests[index]!.reply.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_100, quoteToken: 'synthetic-quote' })));
+    m.requests[index]!.reply.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt, quoteToken: 'synthetic-quote' })));
     await Promise.resolve();
   });
   await settle();
@@ -137,6 +137,29 @@ describe('Sweep quote lifecycle', () => {
     expect(m.requests).toEqual([]);
     expect(m.rpcCalls()).toBe(reads);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: QUOTE }).disabled).toBe(false);
+  });
+
+  it('checks the remaining lifetime when a delayed quote arrives, before offering to sign', async () => {
+    const m = mount();
+    let now = 1_800_000_000;
+    m.updateServices({ nowMs: () => now * 1000 });
+    await ready(m);
+    await requestQuote(m);
+    now += 70; // Only 30 seconds remain when the reply arrives.
+    await answer(m);
+    expect(screen.queryByRole('button', { name: SIGN })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/expired or is about to.*request a new quote/i);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: QUOTE }).disabled).toBe(false);
+    expect(m.requests).toHaveLength(1);
+    expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
+
+    // Only an explicit retry asks for another quote. One extra second is usable.
+    await requestQuote(m, 2);
+    await answer(m, 1, now + 31);
+    expect(screen.getByText('You receive: 4.975 USDC')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: SIGN }).disabled).toBe(false);
+    expect(m.requests).toHaveLength(2);
+    expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
   });
 
   it('keeps an authorized quote through an unrelated context render', async () => {
