@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:42:30Z",
+  "updated_at": "2026-12-28T10:44:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1672,8 +1672,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts (consumed nonce RPC fixture only)"
       ],
       "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change. Require a live chain before consuming nonce evidence in absence of the transaction.",
-      "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics.",
-      "heartbeat_at": "2026-12-28T10:36:56Z"
+      "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics., source #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 ready for integration review.",
+      "heartbeat_at": "2026-12-28T10:44:57Z"
     },
     {
       "id": "GP-1228-S2-GUARDS",
@@ -1691,8 +1691,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.ts (optional owner-filtered dismissed evidence diagnostic only)"
       ],
       "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence.",
-      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration.",
-      "heartbeat_at": "2026-12-28T10:36:56Z"
+      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration., source #1195 d9955b67860085f96ae835eebf1c3e26c5a21767 ready for integration review.",
+      "heartbeat_at": "2026-12-28T10:44:57Z"
     },
     {
       "id": "GP-1228-S2-WALLET",
@@ -1712,11 +1712,13 @@
         "apps/web/src/lib/wallet.ts (signTypedDataViaWallet permit handoff)",
         "apps/web/src/lib/payExec.ts (preparePayment final permit signature admission only)",
         "apps/web/src/lib/payExec.permitJournal.test.ts",
-        "apps/web/src/lib/payExec.ts (sendPayment existing permit validation at reservation)"
+        "apps/web/src/lib/payExec.ts (sendPayment existing permit validation at reservation)",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (read-only admission for permit before signature only, existing active and dismissed partitions, no merge or limit changes)",
+        "apps/web/src/views/Pay.tsx (preserve confirmed approval revoked before payment and accurate recovery state in final confirmation)"
       ],
-      "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt. Recheck a signed permit after the payment disclosure before dispatch.",
-      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration.",
-      "heartbeat_at": "2026-12-28T10:38:55Z"
+      "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt. Recheck a signed permit after the payment disclosure before dispatch. Reject stale terms and full active history before permit prompt, preserve confirmed grant evidence on external revocation, no stale account switch.",
+      "integration": "#1246 f2894c7fd8a7a4441307b16a23c72c359f19f5cc pending focused review follow-ups. Session 1 retains integration.",
+      "heartbeat_at": "2026-12-28T10:44:57Z"
     },
     {
       "id": "GP-1228-S3-PRIV",
