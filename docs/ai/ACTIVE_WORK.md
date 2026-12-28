@@ -1,3 +1,9 @@
+## Developer, security, and user-guide documentation sync (2026-12-28)
+
+Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+Owned paths: `docs/developer/{byte-layouts,release-and-repro,architecture,security-model,adr-guide}.md`, `SECURITY.md`, `docs/user/README.md`, `README.md` (single `FEEDS` line), and this additive claim. Deliberately excludes `docs/developer/ci.md` and `docs/INDEX.md` (touched by Batch 12 `#1233`) and `docs/developer/{README,extending,local-setup,testing,api/*}.md` (`#1161`).
+Acceptance: docs-only sync with current code (quote token v2, keystore KDF cap `2^18` & min passphrase 14, compiled manifests + `verifyObjectManifestSignature` + `verifyManifestOnChain`, Sepolia/Base Sepolia testnet `FEEDS`, ADR-0016..0030 numbering, 4 missing `docs/user/` links, dead `docs/remote/*` cleanup); zero broken links on touched docs, `verify-core-privacy-retention.mjs` and `scan-secrets.sh` pass.
+
 ## Require verified inclusion before a checkout reorg test (2026-12-27)
 
 Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
