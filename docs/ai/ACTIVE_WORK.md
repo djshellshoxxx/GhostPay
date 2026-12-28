@@ -1,3 +1,11 @@
+## Seller inventory consistency and late payment checks (2026-12-28)
+
+Session 2 recovery worker on `session2/recovery` for #1205 `fix/portable-seller-1227`, starting at `174fa660bcf92e8ff62dc98562567f24e34a9769`. [GP-1227-SELLER continuation](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147259553). Own only this entry, `apps/web/src/lib/{backupInventory,backupInventory.test,portableSeller}.ts` and `apps/web/src/components/PortableSeller.test.tsx`.
+
+Reject mismatched public seller identifiers in matching saved histories and keystores, preserving file mismatch reports and separate keystore verification. Recheck for active or unreadable payments after sealing and after portable bundle verification before releasing temporary exports without a journal. Use focused synthetic regressions. Preserve storage, session keys and the #1204 staged restore boundary.
+
+Independent review follow-up from `ce96c69c22ad22fc5b73665b1a4ab757f63b26c6` on the same #1205 branch. Session 2 recovery owns only this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. Check optional inventory seller and history chain labels against matching public file headers even without a session. Preserve unlabeled files, exact digest checks, and status precedence.
+
 ## Portable vault hardening (2026-12-27)
 
 Worker: Antigravity (`fix/ux-vault-portable-hardening-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
