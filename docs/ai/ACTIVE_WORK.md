@@ -7599,3 +7599,12 @@ Codex C on `test/device-compatibility-1227` from main `b07732f0455ed2d4960c511c3
 Adapt the regression tests from `8e0332cc6a72e540f373871f36a8e722723188e6` to the current top-level tab. Exercise passing, missing and unsuccessful browser checks with local synthetic inputs. No workflow, app or device qualification changes.
 
 Session 1 on `integration/session1-browser-1228` above `3a05dd9d6` takes the explicit #380 Session 3 handoff for #1242, #1243 and #1245 as well as the earlier UI and verifier scope. Keep #1195 and descendants in the payment integration while Session 2 finishes its own branch. Include the #1234 browser regression separately from the workflow change. Recheck combined synthetic browser, type, unit and CI results.
+## Refresh global masking when a tab returns (issue #286)
+
+Worker: Codex. Branch: fix/privacy-mask-resume-dec27. Base: b07732f0455ed2d4960c511c3b62a9592fdfc2cd.
+Owned paths: apps/web/src/lib/privacyMode.tsx (preference subscription only) and apps/web/src/lib/privacyMode.resume.test.tsx.
+Acceptance: a mounted tab reconciles the saved masking preference on page restore or return to visibility after a missed storage event. A local unsaved choice retains precedence.
+
+## Session 3 · expire temporary reveals at resume (#1242, #286) · 2026-12-28
+
+Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb48ff9d67154142cb8` under GP-1228-S3-MASK and #380. Own `apps/web/src/lib/privacyMode.tsx` (temporary reveal checks), `apps/web/src/lib/privacyMode.resume.test.tsx` and this entry. Recheck elapsed time on resume and visibility return even if the preference has not changed and timers have not fired. Keep the original 30-second deadline and local preference fallback.

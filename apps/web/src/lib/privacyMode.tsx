@@ -46,7 +46,19 @@ function subscribePreference(listener: () => void): () => void {
   preferenceListeners.add(listener);
   const onStorage = (event: StorageEvent): void => { if (event.key === null || event.key === PRIVACY_MODE_KEY) listener(); };
   window.addEventListener('storage', onStorage);
-  return () => { preferenceListeners.delete(listener); window.removeEventListener('storage', onStorage); };
+  // A suspended tab can miss another tab's storage event. Re-read the preference on return.
+  window.addEventListener('pageshow', listener);
+  window.addEventListener('focus', listener);
+  document.addEventListener('visibilitychange', listener);
+  document.addEventListener('resume', listener);
+  return () => {
+    preferenceListeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', listener);
+    window.removeEventListener('focus', listener);
+    document.removeEventListener('visibilitychange', listener);
+    document.removeEventListener('resume', listener);
+  };
 }
 export function usePrivacyModePreference(): boolean {
   return useSyncExternalStore(subscribePreference, readPrivacyMode, () => false);
@@ -130,6 +142,9 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
     const timer = window.setInterval(check, CLOCK_CHECK_MS);
     window.addEventListener('focus', check);
     window.addEventListener('pageshow', check);
+    // Resume can precede focus and the first timer tick even when the saved mask did not change.
+    document.addEventListener('resume', check);
+    document.addEventListener('visibilitychange', check);
     document.addEventListener('pointerdown', check, true);
     document.addEventListener('keydown', check, true);
     return () => {
@@ -137,6 +152,8 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
       window.removeEventListener('pageshow', check);
+      document.removeEventListener('resume', check);
+      document.removeEventListener('visibilitychange', check);
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', check, true);
     };
