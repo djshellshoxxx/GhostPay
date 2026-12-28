@@ -34,7 +34,8 @@ async function withServer(fn) {
 }
 
 const get = async (base, path) => {
-  const r = await fetch(base + path);
+  // Without a time limit a crashed handler would hang the test run instead of failing it.
+  const r = await fetch(base + path, { signal: AbortSignal.timeout(3_000) });
   return { status: r.status, body: await r.text() };
 };
 
@@ -150,7 +151,7 @@ test('5,000 deterministic malformed targets return 400 and leave helper healthy'
     for (let i = 0; i < 5_000; i++) {
       const target = malformed[(i * 7 + 3) % malformed.length] + (i % 2 ? '?q=' + i : '');
       const status = await new Promise((resolve, reject) => {
-        http.get({ hostname: '127.0.0.1', port, path: target, agent: false }, (response) => {
+        http.get({ hostname: '127.0.0.1', port, path: target, agent: false, signal: AbortSignal.timeout(3_000) }, (response) => {
           response.resume();
           response.on('end', () => resolve(response.statusCode));
         }).on('error', reject);
