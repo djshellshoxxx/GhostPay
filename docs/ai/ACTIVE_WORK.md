@@ -8055,3 +8055,11 @@ Acceptance requires both original sweep store suites together on one commit, ret
 ## Session 1 · network and storage integration on 8cae180ac
 
 GP-1228-S1, registry 574c7a1b1. Session 1 on `integration/session1-20261228` owns #380's indexer destination check in scanPrivacy.ts and scan-source/indexer.ts, the defaultServices.ts storage probe, and dedicated destination and storage tests. Reject I2P at both boundaries without altering approved loopback and onion behavior. A throwing IndexedDB getter must allow app initialization while keeping persistent tag access unavailable. Preserve existing storage when access returns. No live requests.
+## Session 1 sweep recovery and rollback quarantine · 2026-12-28
+
+Codex on `integration/s1-review-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3` owns this additive claim and the following files under `apps/web/src/lib/`.
+
+- #1185 · `sweepJournalSalvage.ts` and new `sweepJournalSalvage.freshTab.test.ts`. Preserve a complete pending sweep lock before a damaged sibling through explicit recovery. A fresh tab must refuse another attempt for that owner. Keep nested values isolated.
+- #1187 · `scanClient.ts` and new `scanClient.quarantine.test.ts`. Quarantine uncertain invoice evidence when chain verification fails during scanning or rollback. Propagate the chain error without committing the page, invalidating history or advancing a checkpoint. Preserve cancellation and historical replay behavior.
+
+Run focused synthetic regressions before and after each repair. Leave the store and existing tests unchanged for the separate #1235 and #1229 integrations. No network, release or workflow changes.

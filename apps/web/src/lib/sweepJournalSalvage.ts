@@ -12,11 +12,12 @@ const MAX_SALVAGE_BYTES = 1_000_000;
  * The raw text of each element of a top-level JSON array, split by structure alone (strings, escapes, bracket stack).
  * One record that the strict JSON parser refuses (a fraction, a repeated key, ...) must cost only itself, never the
  * readable locks beside it, so the text is not parsed whole. Every piece is still judged by the journal's strict
- * decoder. Undefined when the text is not one well-formed array.
+ * decoder. A damaged final object cannot revoke earlier, fully delimited records.
  */
 function splitArrayItems(text: string): readonly string[] | undefined {
   const open = text.search(/[^ \t\n\r]/);
-  if (open < 0 || text[open] !== '[') return undefined;
+  const close = text.lastIndexOf(']');
+  if (open < 0 || text[open] !== '[' || close <= open || !/^[ \t\n\r]*$/.test(text.slice(close + 1))) return undefined;
   const items: string[] = [];
   let from = open + 1;
   const stack: ('{' | '[')[] = [];
@@ -24,7 +25,7 @@ function splitArrayItems(text: string): readonly string[] | undefined {
   let openArrays = 0;
   let inString = false;
   let escaped = false;
-  for (let i = from; i < text.length; i++) {
+  for (let i = from; i < close; i++) {
     const c = text[i];
     if (inString) {
       if (escaped) escaped = false;
@@ -50,11 +51,13 @@ function splitArrayItems(text: string): readonly string[] | undefined {
         }
       }
     } else if (c === ']') {
-      items.push(text.slice(from, i));
-      return /^[ \t\n\r]*$/.test(text.slice(i + 1)) ? items : undefined;
+      return undefined; // The outer array ended before the last bracket.
     } else if (c === ',' && stack.length === 0) { items.push(text.slice(from, i)); from = i + 1; }
   }
-  return undefined;
+  // Keep only the prefix already separated at top-level commas if the last object never closed.
+  if (inString || openArrays > 0) return undefined;
+  if (stack.length === 0) items.push(text.slice(from, close));
+  return items;
 }
 
 /** The lock one raw record decodes to, judged by the journal's own strict reader; undefined when it is unreadable. */
