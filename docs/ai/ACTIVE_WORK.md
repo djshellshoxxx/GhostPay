@@ -8903,3 +8903,7 @@ Omitted or inaccessible unchanged payments remain historical until reverified. H
 ## Session 1 • partial private scan count (28 Dec 2026)
 
 Worker S1 on `integration/session1-core-1228` from `1808e6605a6137216cd48e420ab0ecdacac94e32`. #380 handoffs 8153721745 and 8153799140. Only apps/web/src/views/Scan.tsx at the unrechecked count and matching onCheckpoint missing-ID selection, plus new Scan.savedTailCount.test.tsx. Reproduce a block where one of two previously observed payments is rediscovered. Require the exact outstanding count, preservation of both records through remount and removal of the warning after a healthy resume. Preserve existing consent, replay, provider calls and history behavior.
+
+## Session 1 • protect the mounted mask and quorum input (28 Dec 2026)
+
+Worker S1 coordinator on `integration/session1-core-1228` from `aa56543cb2073b87356cab9ba53a37aab3190166`. #380 handoff 8153912074. Preserve S3 mounted mask changes from `65f5d965b`, the quoted RPC check at `4871a77a3`, and restore #1239 rejection of an explicit undefined source. Scope is the browser copy `e5e77a681` and packages/scan-source/src/quorum.ts plus quorum.input.test.ts from `21862cbf2`. Verify the exact blobs, single reads, pre-dispatch refusal and zero regressions in affected privacy and source tests. Independent branch and original heads remain separate.
