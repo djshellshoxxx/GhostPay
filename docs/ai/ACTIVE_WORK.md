@@ -8803,3 +8803,9 @@ Acceptance requires a local prerequisite rebuild, a reproduced stale fixture fai
 Codex Session 1 on `integration/session1-testnet-1228`, base `ab4751916479a1ae9b36841d370131385d045615`. #380 handoff 8152367999 and registry 2c54586b0.
 Only the existing Base Sepolia and Sepolia margin and floor expectations from b9adfa1ce in `packages/ux-vault/src/recovery-bundle.test.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts` plus this entry.
 Preserve deployment clamps, checkpoint authority and file bounds. Reproduce the old failures, verify exact 10,000 and 128 margins with corrected floors and retain all recovery assertions. No runtime, activation, contract or release change.
+
+## C3 testnet confirmation documentation (2026-12-28)
+
+Codex Session 1 on `integration/s1-c3-docs-1228` from `0875c8c87dc9fe11620daf560976c01ad7ef9763`, per #380 8152471608 and registry `869d81e0c`.
+Own only the evidence link and seven testnet Parameters paragraphs in `docs/chains/{README,ethereum,base,optimism,arbitrum,polygon,bnb,avalanche}.md`, confirmation table and lag sentence in `docs/user/receive-and-scan.md`, defaults and depth note in `docs/developer/api/chain-adapters.md`, and this entry.
+Acceptance requires checking #1127 `05ea6e58d` against configured block times, depths, scan warning and lower-head behavior, verifying nominal durations and local links, and preserving dates, defaults, mainnet gates and all prior claims. No code, provider calls, qualification or deployment changes.
