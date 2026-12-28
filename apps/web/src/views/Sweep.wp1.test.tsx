@@ -336,6 +336,35 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
     expect(posted).toEqual(mode === 'relay' ? ['https://relay.test/v1/quote'] : []);
   });
 
+  it('describes an unsaved recheck of an unchanged inclusion without promising a signing lock', async () => {
+    const user = userEvent.setup();
+    let mined = false;
+    const { owner, raws } = mountRealSweep({ receiptOk: () => mined });
+    const button = (name: string): HTMLButtonElement => screen.getByRole('button', { name });
+    await user.click(await screen.findByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('5 USDC');
+    await user.click(screen.getByLabelText(/Directly/));
+    fireEvent.change(screen.getByLabelText('Destination address (your own wallet)'), { target: { value: DEST } });
+    await user.click(button('Review direct sweep'));
+    await screen.findByRole('region', { name: 'Review direct sweep' });
+    await user.click(button('Sign and broadcast directly'));
+    await screen.findByText('Submitted');
+    mined = true;
+    await user.click(button('Check status'));
+    await screen.findByText('Included on chain');
+    const included = getSweepAttempt(CHAIN, owner);
+    expect(included?.status).toBe('included');
+
+    removeTestLocks();
+    await user.click(button('Check status'));
+    const note = await screen.findByText(/status was checked, but the result could not be recorded/i);
+    expect(button('Review direct sweep').disabled).toBe(false);
+    expect(getSweepAttempt(CHAIN, owner)).toEqual(included);
+    expect(raws).toHaveLength(1);
+    expect(note.textContent).not.toMatch(/nothing was sent|signing stays disarmed/i);
+    expect(note.textContent).toMatch(/check the status again before signing/i);
+  });
+
   it('Check status when Web Locks are unavailable shows checkNotRecorded without claiming nothing was sent or latching broken (R2)', async () => {
     const user = userEvent.setup();
     let mined = false;
