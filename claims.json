@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:42:02Z",
+  "updated_at": "2026-12-28T10:42:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1732,7 +1732,8 @@
         "apps/web/src/AppShell.clipboardSync.test.tsx"
       ],
       "acceptance": "Off or changed delays revoke timed cleanup and activation retry. Unchanged choices and mandatory cleanup remain intact.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S3-LANG",
@@ -1750,7 +1751,8 @@
         "docs/handoffs/SESSION3_FEATURES_20261228.md"
       ],
       "acceptance": "Verify silent refusal and failed removal are announced without losing current choice. Hand off exact sources.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S3-MASK",
@@ -1766,7 +1768,8 @@
         "apps/web/src/lib/privacyMode.resume.test.tsx"
       ],
       "acceptance": "Preserve fail-safe resume masking and deliberate reveal.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1242 at 5b69901a59776283c9ebf8a854cdce8319065f80. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S3-PREVIEW",
@@ -1782,7 +1785,8 @@
         "apps/web/src/lib/useInvoicePreviewRetention.test.tsx"
       ],
       "acceptance": "Verify committed previews are cleared through retention controls.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1243 at 6cf43223ed4723d1d31ddf8781f84d5e2651be4b. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S3-ONLINE",
@@ -1798,7 +1802,8 @@
         "apps/web/src/lib/browserOnline.test.tsx"
       ],
       "acceptance": "Render safely on denied onLine access. Recheck on tab return without sending probes.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S3-CHECKS",
@@ -1814,7 +1819,8 @@
         "apps/web/src/lib/browserChecks.test.ts"
       ],
       "acceptance": "Report denied secure-context getter unavailable, retain independent checks and clean up late probes without changing refusal semantics.",
-      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+      "integration": "Transferred to Session 1 in #1245 at 87a333b5eb300d7a2fe1fe889a904e31b2be6f0d. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147587456. Hold through integration. No merge lease.",
+      "heartbeat_at": "2026-12-28T10:42:20Z"
     },
     {
       "id": "GP-1228-S1",
