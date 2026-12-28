@@ -10,7 +10,7 @@ import { clearFragment, readInvoiceFragment } from './lib/fragment';
 import { loadedKeysRecoverable } from './lib/keyVault';
 import { useServices } from './lib/services';
 import { captureSessionVersionGuard, clearSession, getSessionBackup, getSessionPublic, hasSession, isSessionSuspended, sessionHasExternalCopy, subscribeSession, subscribeSessionBackup, subscribeSessionExpiryCheck, suspendSession } from './lib/session';
-import { cancelClipboardCleanup } from './lib/clipboardPrivacy';
+import { cancelClipboardCleanup, resetsClipboardPreference } from './lib/clipboardPrivacy';
 import { settingsFromText, mergeSettings, pruneSessionOnlyAgainst, retainSessionOnlyFor, withSessionOnlyRpc, saveSettings, storedSettingsText, SETTINGS_KEY, type Settings as SettingsData } from './lib/settings';
 import { UserFacingError } from './lib/errors';
 import { AppContext, VIEW_LABELS, type AppState, type ViewId } from './state';
@@ -139,6 +139,9 @@ export function AppShell(props: AppShellProps): ReactNode {
     return withSessionOnlyRpc(raw);
   });
   const [unsavedRpcBaseline, setUnsavedRpcBaseline] = useState<SettingsData>();
+  // A tab-only delay can outlive the RPC baseline. Distinguish no saved record from an explicit Off.
+  const [savedClipboardDelaySec, setSavedClipboardDelaySec] = useState(() =>
+    settingsText.current == null ? undefined : settings.invoiceLinkClipboardDelaySec);
   const [scan, setScan] = useState<Pick<AppState, 'matches' | 'scanSnapshot'>>({ matches: [] });
   const setMatches = useCallback<AppState['setMatches']>((matches, scanSnapshot) => {
     setScan({ matches, scanSnapshot });
@@ -166,7 +169,8 @@ export function AppShell(props: AppShellProps): ReactNode {
 
   // Another tab saved settings: take them over and forget every opened client, so a removed RPC, relayer or signer pin
   // is not used from this tab's older copy. Wallet attempts and sweep locks are separate records and stay as they are.
-  const adoptStoredSettings = useCallback((): void => {
+  const adoptStoredSettings = useCallback((event?: StorageEvent): void => {
+    const previous = settingsText.current;
     settingsText.current = storedSettingsText();
     rpcCache.current.clear();
     // This tab's session-only endpoints are never stored; keep them when adopting another tab's save.
@@ -174,11 +178,18 @@ export function AppShell(props: AppShellProps): ReactNode {
     pruneSessionOnlyAgainst(raw);
     const stored = withSessionOnlyRpc(raw);
     setUnsavedRpcBaseline(undefined);
-    setSettings((current) => mergeSettings(current, stored));
+    const eventReset = event !== undefined && resetsClipboardPreference(event);
+    const resetClipboard = eventReset || (previous != null && settingsText.current == null) ||
+      settingsFromText(previous).invoiceLinkClipboardDelaySec !== stored.invoiceLinkClipboardDelaySec;
+    if (resetClipboard && !eventReset) cancelClipboardCleanup();
+    setSavedClipboardDelaySec(settingsText.current == null ? undefined : stored.invoiceLinkClipboardDelaySec);
+    setSettings((current) => mergeSettings(current, resetClipboard ? stored : {
+      ...stored, invoiceLinkClipboardDelaySec: current.invoiceLinkClipboardDelaySec,
+    }));
   }, []);
   useEffect(() => {
     const onStorage = (event: StorageEvent): void => {
-      if (event.key === null || event.key === SETTINGS_KEY) adoptStoredSettings();
+      if (event.key === null || event.key === SETTINGS_KEY) adoptStoredSettings(event);
     };
     window.addEventListener('storage', onStorage);
     // Saved between the first read and this subscription.
@@ -444,6 +455,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       view,
       setView,
       settings,
+      ...(savedClipboardDelaySec === undefined ? {} : { savedClipboardDelaySec }),
       ...(unsavedRpcBaseline === undefined ? {} : { unsavedRpcBaseline }),
       updateSettings: (s, commit) => {
         // Values chosen before another tab saved must not replace that tab's choice, even before its notice arrives.
@@ -461,7 +473,10 @@ export function AppShell(props: AppShellProps): ReactNode {
         const saved = saveSettings(s);
         // A failed write keeps the deliberate in-tab selection only while its prior stored route still matches.
         setUnsavedRpcBaseline(saved ? undefined : withSessionOnlyRpc(settingsFromText(settingsText.current)));
-        if (saved) settingsText.current = storedSettingsText();
+        if (saved) {
+          settingsText.current = storedSettingsText();
+          setSavedClipboardDelaySec(s.invoiceLinkClipboardDelaySec);
+        }
         return saved;
       },
       session,
@@ -475,7 +490,7 @@ export function AppShell(props: AppShellProps): ReactNode {
       getSecondaryRpc,
       announce: setLive,
     }),
-    [view, setView, settings, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
+    [view, setView, settings, savedClipboardDelaySec, unsavedRpcBaseline, session, fragment, scan, setMatches, sweepTarget, getRpc, getSecondaryRpc, adoptStoredSettings],
   );
   // One gate scope for the life of the shell: a connected wallet keeps working across key or settings changes, which
   // each view's own authority checks handle. Such a change only cancels a review that is open at that moment.
