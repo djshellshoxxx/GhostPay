@@ -8628,3 +8628,9 @@ Acceptance requires truthful lean controls for #1155 HD-12 and HD-13, verified s
 ### Session 1 · Same-nonce sweep journal history · 2026-12-28
 Codex Session 1 on `integration/s1-mergehistory-1228` from `efc13ba4f9547783d80949ce9c87c65ae51aeb10`, assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148954388). Own this entry, `apps/web/src/lib/{sweepAttemptJournal,sweepAttemptStore,sweepJournalSalvage}.ts` and their focused tests only.
 Acceptance requires preserving all recorded direct sweep hashes for the same chain, owner and nonce across snapshot and mirror reconciliation in both orders and recovery with malformed storage. Refuse unrepresentable histories before writing. Preserve existing admission, status and relayed order safeguards. Run focused synthetic tests with one worker, web typecheck and scoped lint. Leave sweep.ts, views and other workers' paths untouched. No remote writes, deployment or discretionary stress runs.
+
+## Session 1 · QR SVG download feedback · 2026-12-28
+
+Codex Session 1 on `integration/s1-qr-download-1228` from `be8be1f75abd9e41f79c392c48b04836855992a8`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149330850) after the #1251 handoff.
+Own this additive entry and only `apps/web/src/components/QrFrame.tsx` and `QrFrame*.test.tsx` for #1192 row `duet-76cfccffb9`.
+Acceptance requires distinct safe messages for QR generation and blocked SVG downloads, a usable retry, intact visible QR and keyboard access, and no payload or exception in warnings. Preserve export restrictions and prior assertions. Focused synthetic checks with one Vitest worker and scoped lint and types only. No remote writes.
