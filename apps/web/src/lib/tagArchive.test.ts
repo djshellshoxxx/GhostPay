@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, scryptSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVE_MAGIC, MAX_ARCHIVE_RECORDS, decodeArchive, encodeArchive, exportArchive, previewArchiveImport, type ArchiveContents } from './tagArchive';
 import { MemoryTagStore, TagVault, type EncryptedTagRecord, type ProfileMeta, type TagPayload, type TagSnapshotEntry } from './tags';
@@ -26,6 +26,68 @@ const entries = (n: number): TagSnapshotEntry[] => Array.from({ length: n }, (_,
 const contents = (records: readonly TagSnapshotEntry[], history: Record<string, string> = {}): ArchiveContents => ({ createdAt: 1_700_000_000_000, keyVersion: 1, records, history });
 
 describe('archive round trip', () => {
+  it('keeps the last edit through clock rollback, export, fresh import and merge with a stale copy', async () => {
+    let now = 1000;
+    const src = await vaultWith(1, new MemoryTagStore(), () => now);
+    now = 3000;
+    await src.save(84532, payload(0, { clientLabel: 'Before rollback' }));
+    now = 2000;
+    await src.save(84532, payload(0, { clientLabel: 'Intermediate edit' }));
+    expect((await src.snapshot())[0]).toMatchObject({ createdAt: 1000, updatedAt: 3000 });
+    now = 500;
+    const edited = payload(0, { clientLabel: 'After rollback' });
+    await src.save(84532, edited);
+    const archive = await exportArchive(src, key(7), PASS, { N, now: () => now });
+    expect(archive.sha256).toBe(createHash('sha256').update(archive.bytes).digest('hex'));
+    const fresh = await vaultWith(0);
+    const preview = await previewArchiveImport(fresh, archive.bytes, PASS, 'merge');
+    expect(preview.contents.records).toEqual([{ chainId: 84532, createdAt: 1000, updatedAt: 3000, payload: edited }]);
+    await fresh.applyImport(preview.tags);
+    const stale = await vaultWith(1, new MemoryTagStore(), () => 2500);
+    const older = await exportArchive(stale, key(7), PASS, { N });
+    const merge = await previewArchiveImport(fresh, older.bytes, PASS, 'merge');
+    expect(merge.tags).toMatchObject({ keptLocal: 1, updated: 0 });
+    await fresh.applyImport(merge.tags);
+    expect(await fresh.find(84532, addr(1))).toEqual(edited);
+  });
+
+  it('exports a legacy local clock rollback without mutating the stored record', async () => {
+    const store = new MemoryTagStore();
+    const vault = await vaultWith(1, store, () => 1000);
+    const legacy = { ...(await store.getAll())[0]!, updatedAt: 500 };
+    await store.put(legacy);
+    const out = await exportArchive(vault, key(7), PASS, { N, now: () => 500 });
+    expect((await decodeArchive(out.bytes, PASS)).records).toEqual([
+      { chainId: 84532, createdAt: 1000, updatedAt: 1000, payload: payload(0) },
+    ]);
+    expect(await store.getAll()).toEqual([legacy]);
+  });
+
+  it('keeps a legacy local tag over an older merge and repairs its date on the next edit', async () => {
+    const store = new MemoryTagStore();
+    const vault = await vaultWith(1, store, () => 500);
+    const legacy = { ...(await store.getAll())[0]!, createdAt: 1000 };
+    await store.put(legacy);
+    const older = { chainId: 84532, createdAt: 100, updatedAt: 900, payload: payload(0, { clientLabel: 'Older' }) };
+    const merge = await vault.previewImport([older], 'merge');
+    expect(merge).toMatchObject({ keptLocal: 1, updated: 0 });
+    await vault.applyImport(merge);
+    expect(await vault.find(84532, addr(1))).toEqual(payload(0));
+    await vault.save(84532, payload(0, { clientLabel: 'Edited' }));
+    expect(await store.getAll()).toMatchObject([{ recordId: legacy.recordId, createdAt: 1000, updatedAt: 1000 }]);
+  });
+
+  it('refuses invalid clock readings without replacing an existing tag', async () => {
+    let now = 1000;
+    const store = new MemoryTagStore();
+    const vault = await vaultWith(1, store, () => now);
+    const before = await store.getSnapshot();
+    for (now of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(vault.save(84532, payload(0, { clientLabel: 'Invalid date' }))).rejects.toThrow();
+      expect(await store.getSnapshot()).toEqual(before);
+    }
+  });
+
   for (const count of [1, 1000]) {
     it(`exports and re-imports ${String(count)} tag(s) into a fresh profile`, async () => {
       const src = await vaultWith(count);

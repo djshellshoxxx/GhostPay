@@ -204,18 +204,21 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
   const rawRecords = contents.records;
   const recordCount = rawRecords.length;
   if (recordCount > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
-  const normalizedRecords: { chainId: unknown; createdAt: unknown; updatedAt: unknown; payload: unknown }[] = [];
+  const normalizedRecords: { chainId: unknown; createdAt: number; updatedAt: number; payload: unknown }[] = [];
   for (let i = 0; i < recordCount; i++) {
     if (!Object.hasOwn(rawRecords, i)) throw new UserFacingError(BAD);
     const e: unknown = rawRecords[i];
     if (typeof e !== 'object' || e === null || Array.isArray(e)) throw new UserFacingError(BAD);
     const entry = e as { readonly chainId?: unknown; readonly createdAt?: unknown; readonly updatedAt?: unknown; readonly payload?: unknown };
-    normalizedRecords.push({ chainId: entry.chainId, createdAt: entry.createdAt, updatedAt: entry.updatedAt, payload: entry.payload });
+    // Older local records can predate a clock rollback. Validate both values before taking the later one.
+    const createdAt = time(entry.createdAt);
+    const updatedAt = Math.max(createdAt, time(entry.updatedAt));
+    normalizedRecords.push({ chainId: entry.chainId, createdAt, updatedAt, payload: entry.payload });
   }
   const body = utf8ToBytes(JSON.stringify({
     version: 1,
-    createdAt: contents.createdAt,
-    keyVersion: contents.keyVersion,
+    createdAt: time(contents.createdAt),
+    keyVersion: time(contents.keyVersion),
     records: normalizedRecords,
     history: contents.history,
   })) as Uint8Array<ArrayBuffer>;
