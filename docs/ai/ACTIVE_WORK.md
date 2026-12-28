@@ -197,6 +197,11 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/hosting-kit-conta
 Scope: with umask 027 or 077, `profile` and `demo` wrote files in `container/` that the container user (uid 101) cannot read. The generated `container/` folder now always gets modes 0755 and 0644; everything else keeps the operator's umask.
 Owned paths: `tools/portable-hosting-kit/src/cli.mjs` (`generateProfiles` only), `tools/portable-hosting-kit/test/integration/cli-hardening.test.mjs` (one new test), this claim.
 Acceptance: the new test fails on the old code; the output directory itself stays 0700; no key or other private file is ever written to `container/`.
+## Audit PoC static server: path-component containment, realpath symlink guard, and malformed-URL handling (2026-12-25)
+
+Worker: Antigravity. Branch `fix/antigravity-poc-static-server-traversal`. Base: `origin/main` `35071c230`. Donor: conflicting PR #935 (`226`/SonarCloud S2083 & S6549).
+Owned paths: `docs/audits/poc/static-server.mjs`, `docs/audits/poc/static-server.test.mjs`, this claim.
+Acceptance: `node --test docs/audits/poc/static-server.test.mjs` fails on unfixed `origin/main` (escaping symlinks return 200, malformed URLs/percent-encoding/fs errors crash) and passes 10/10 after fix; zero new deps; zero overlap with open PRs.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
