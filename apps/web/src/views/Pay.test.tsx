@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildInvoiceLink } from '../lib/invoiceCreate';
 import { clearSession, generateSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
-import type { WalletInfo } from '../lib/wallet';
+import { paymentAttemptKey, type WalletInfo } from '../lib/wallet';
 import { FAKE_FEE_RECIPIENT, FAKE_ROUTER } from '../test/fakeManifest';
 import { BASE_FORM, NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
@@ -27,7 +27,7 @@ import { PERMIT_TYPES, eip712DomainSeparator, erc20Abi, erc20MetadataAbi, type H
 import { privateKeyToAccount } from 'viem/accounts';
 import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress } from 'viem/utils';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
-import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { ATTEMPT_JOURNAL_KEY, ATTEMPT_JOURNAL_LOCK, beginAttempt, readAttempts, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 
 beforeEach(() => {
   clearSession();
@@ -72,7 +72,7 @@ function chainSeeing(wallet: MockWallet) {
 }
 
 /** The buffered checkout starts at zero. Only a mined approval changes the payer's router allowance. */
-function bufferApprovalChain(wallet: MockWallet, beforeReceipt?: () => Promise<void>) {
+function bufferApprovalChain(wallet: MockWallet, beforeReceipt?: () => Promise<void>, externalAllowance?: () => bigint | undefined) {
   const base = chainSeeing(wallet);
   const read = encodeFunctionData({ abi: erc20Abi, functionName: 'allowance', args: [getAddress(wallet.account), FAKE_ROUTER] });
   let allowance = 0n;
@@ -80,7 +80,7 @@ function bufferApprovalChain(wallet: MockWallet, beforeReceipt?: () => Promise<v
     if (method === 'eth_call') {
       const call = params[0] as { to: string; data: string };
       if (call.to.toLowerCase() === USDC_84532 && call.data === read) {
-        return encodeFunctionResult({ abi: erc20Abi, functionName: 'allowance', result: allowance });
+        return encodeFunctionResult({ abi: erc20Abi, functionName: 'allowance', result: externalAllowance?.() ?? allowance });
       }
       return `0x${'0'.repeat(64)}`; // No permit domain or OP fee in this fixture.
     }
@@ -1071,11 +1071,15 @@ describe('Pay: optional delay (Feature 6) and gas buffer (Feature 1)', () => {
 
 describe('Pay: validity is rechecked before the initial approval', () => {
   /** ERC-20 buffer flow (approval required) prepared at `startSeconds`; returns a clock setter and the wallet. */
-  async function toPreparedBuffer(startSeconds: (expiresAt: number) => number, opts: { wallet?: MockWallet; beforeReceipt?: () => Promise<void> } = {}): Promise<{ user: ReturnType<typeof userEvent.setup>; wallet: MockWallet; setNow: (s: number) => void; expiresAt: number }> {
+  async function toPreparedBuffer(startSeconds: (expiresAt: number) => number, opts: {
+    wallet?: MockWallet;
+    beforeReceipt?: () => Promise<void>;
+    externalAllowance?: () => bigint | undefined;
+  } = {}) {
     const { fragment, parsed } = await makeParsed();
     const wallet = opts.wallet ?? new MockWallet();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-    const rpc = bufferApprovalChain(wallet, opts.beforeReceipt);
+    const rpc = bufferApprovalChain(wallet, opts.beforeReceipt, opts.externalAllowance);
     const expiresAt = parsed.invoice.expiresAt;
     let clock = startSeconds(expiresAt) * 1000;
     const user = openWith(fragment, makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
@@ -1085,7 +1089,7 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
-    return { user, wallet, setNow: (sec) => { clock = sec * 1000; }, expiresAt };
+    return { user, wallet, setNow: (sec: number) => { clock = sec * 1000; }, expiresAt, invoice: parsed.invoice };
   }
   const approveButton = (): HTMLElement => screen.getByRole('button', { name: 'Approve exactly, then send payment in my wallet' });
 
@@ -1147,6 +1151,70 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(screen.queryByRole('button', { name: /Approve exactly/ })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   });
+
+  it.each(['no payment', 'another tab requested payment', 'reconnect during journal read', 'unreadable journal', 'partial allowance'] as const)(
+    're-prepares an expired buffer with a changed confirmed grant and %s', async (scenario) => {
+      const external: { allowance?: bigint } = {};
+      const t = await toPreparedBuffer(() => NOW, {
+        beforeReceipt: () => { t.setNow(NOW + 61); return Promise.resolve(); },
+        externalAllowance: () => external.allowance,
+      });
+      await t.user.click(approveButton());
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+      const hash = `0x${'9'.repeat(64)}`;
+      expect(readAttempts()).toMatchObject([{ kind: 'approval', status: 'submitted', hash }]);
+
+      external.allowance = scenario === 'partial allowance' ? 1n : 0n;
+      if (scenario === 'another tab requested payment' || scenario === 'reconnect during journal read') {
+        await withAttemptJournal(store => beginAttempt({
+          key: paymentAttemptKey(84532, bytesToHex(invoiceDigest(t.invoice))),
+          chainId: 84532, kind: 'payment', account: t.wallet.account,
+        }, store));
+      }
+      if (scenario === 'unreadable journal') window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
+      const resume = screen.queryByRole('button', { name: 'Continue' });
+      if (resume) await t.user.click(resume);
+      const prepare = await screen.findByRole('button', { name: 'Prepare payment' });
+      if (scenario === 'reconnect during journal read') {
+        await navigator.locks.request(ATTEMPT_JOURNAL_LOCK, async () => {
+          const requests = vi.spyOn(navigator.locks, 'request');
+          try {
+            await t.user.click(prepare);
+            await waitFor(() => expect(requests.mock.calls.some(([key]) => key === ATTEMPT_JOURNAL_LOCK)).toBe(true));
+            const blocked = await screen.findByRole<HTMLButtonElement>('button', { name: /Approve exactly/ });
+            expect(blocked.disabled).toBe(true);
+            expect(blocked.closest('.panel')?.textContent).toContain(hash);
+            expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
+            expect(document.body.textContent).not.toMatch(/ask the seller for a new invoice/i);
+            act(() => {
+              window.dispatchEvent(new Event('offline'));
+              window.dispatchEvent(new Event('online'));
+            });
+          } finally { requests.mockRestore(); }
+        });
+      } else {
+        await t.user.click(prepare);
+      }
+      const final = await screen.findByRole('heading', { name: 'Final check before your wallet' });
+      expect(final.closest('.panel')?.textContent).toContain(hash);
+      expect(screen.queryByRole('button', { name: 'Send payment in my wallet' })).toBeNull();
+      if (scenario === 'partial allowance') {
+        expect(screen.queryByRole('button', { name: /Approve exactly/ })).toBeNull();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Revoke approval' }).disabled).toBe(false);
+      } else {
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: /Approve exactly/ }).disabled).toBe(true);
+        expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
+        if (scenario === 'no payment') {
+          await screen.findByText(/can no longer be paid as reviewed/i);
+          expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+        } else {
+          await screen.findByText(/unknown outcome and may already have been submitted/i);
+          expect(document.body.textContent).not.toMatch(/no payment was sent|ask the seller for a new invoice/i);
+        }
+      }
+      expect(t.wallet.calls.filter(c => c.method === 'eth_sendTransaction')).toHaveLength(1);
+    },
+  );
 
   it('keeps payment ambiguity when the wallet loses its payment response after confirmed approval', async () => {
     class LostPaymentResponseWallet extends MockWallet {

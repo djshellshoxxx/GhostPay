@@ -8706,3 +8706,12 @@ Acceptance requires an explicit authenticated GPA1 recovery path for browser pre
 
 ### Session 1 · Repeated sweep eviction · 28 December 2026
 Codex S1 on `integration/s1-followup-1252-1228` from `d9af6ccc9`, [same handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150391853). Own the integration copies of `apps/web/src/lib/sweepAttemptStore.ts` and the HD tests only. Verify loss of the same-nonce predecessor a second time during Check status. A changed primary must require a fresh check without reopening signing, reinstating a cancelled attempt or dropping evidence.
+### Session 2 · confirmed grant retry · 2026-12-28
+
+Session 2 lead on `transfer/s2-approval-retry-1228` from #1252 `bd453a805021747fa913ef4baa325692dea91091` under GP-1228-S2-GRANT and [Session 1’s handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150243924). Own only the revoked confirmed grant retry in `apps/web/src/views/Pay.tsx` and its regression in `apps/web/src/views/Pay.allowance.test.tsx`. Keep all donor and integration heads unchanged.
+
+Reproduce cancellation of the payment disclosure after an exact approval and external revocation before retry. Preserve the hash and review warning. Prevent a second approval request for the recorded attempt. Keep M09 LOW-2, the ordinary external allowance case, journal rules, generations and disclosure behavior intact. Transfer the isolated revision to Session 1 for integration.
+
+[Extended by Session 1](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150391853) on the same branch and base for `apps/web/src/views/Pay.tsx` and `apps/web/src/views/Pay.offlineRevocation.test.tsx` only. A synchronous wallet account change during payment submission must leave that public invoice closed to repeat requests. Keep provider callback ordering intact and preserve privacy, explicit forgetting and unrelated invoices.
+
+[Buffered checkout extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150646302) from `ec702671a7d0590f63003738daa521423c57ff52` on this transfer. Additional ownership covers only the remaining allowance in `apps/web/src/views/Pay.tsx` during preparation and related buffered fixtures in `apps/web/src/views/Pay.test.tsx`. Keep the confirmed hash after external revocation and quote expiry. Preserve revocation of positive balances and existing uncertainty warnings.
