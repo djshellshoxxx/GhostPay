@@ -296,3 +296,25 @@ test('CLI --check, --freshness, --query, and --checks-for execute cleanly', () =
   assert.ok(typeof fresh.head === 'string' && fresh.head.length === 40);
   assert.ok(typeof fresh.sourceCommit === 'string' && fresh.sourceCommit.length === 40);
 });
+
+test('experience cases share one loopback fixture and use their own Playwright configuration', () => {
+  const cases = ['apps/web/e2e/experience/a11y.exp.ts', 'apps/web/e2e/experience/journey.exp.ts'];
+  const plan = checksForFiles([...cases, cases[1]], { root: ROOT });
+  assert.deepEqual(plan.browserSpecs, cases);
+  assert.deepEqual(plan.siblingTests, []);
+  const commands = plan.recommendedCommands.filter((cmd) => cmd.includes('playwright test'));
+  assert.equal(commands.length, 1);
+  assert.match(commands[0], /^bash apps\/web\/e2e\/experience\/fixture\.sh up && /);
+  assert.match(commands[0], /trap 'bash apps\/web\/e2e\/experience\/fixture\.sh down' EXIT/);
+  assert.match(commands[0], /playwright test -c e2e\/experience\/playwright.config.ts --project=chromium-desktop e2e\/experience\/a11y.exp.ts e2e\/experience\/journey.exp.ts/);
+  execFileSync('bash', ['-n', '-c', commands[0]]);
+  assert.ok(!plan.recommendedCommands.some((cmd) => cmd.includes('vitest run')));
+});
+
+test('targeted web tests select the correct Vitest pass for mixed input', () => {
+  const plan = checksForFiles(['apps/web/src/views/Scan.flood.nocov.test.tsx', 'apps/web/src/components/NeedsRpcNotice.test.tsx'], { root: ROOT });
+  assert.deepEqual(plan.recommendedCommands.filter((cmd) => cmd.includes('vitest run')), [
+    'npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false',
+    'npm exec -w apps/web -- vitest run --config vitest.nocov.config.ts src/views/Scan.flood.nocov.test.tsx --coverage=false',
+  ]);
+});

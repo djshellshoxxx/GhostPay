@@ -312,6 +312,9 @@ export function classifyBrowserSpec(relPath, repo) {
   if (!ws || !ws.deps.includes('@playwright/test') || !ws.scripts.includes('test:e2e')) return null;
   const rel = normalized.slice(ws.location.length + 1);
 
+  if (ws.location === 'apps/web' && /^e2e\/experience\/[\w.-]+\.exp\.ts$/.test(rel)) {
+    return { kind: 'experience', workspace: ws.location, path: normalized, rel };
+  }
   if (ws.location === 'apps/web' && RECOVERY_MATRIX_SPEC_RE.test(rel)) {
     return {
       kind: 'recovery-matrix',
@@ -459,6 +462,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     // Group sibling vitest files by workspace
     const byWs = new Map();
     const nodeTests = [];
+    const webNoCoverage = [];
     for (const t of uniqueDirectTests) {
       if (t.endsWith('.test.mjs')) {
         nodeTests.push(t);
@@ -467,12 +471,19 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
       const ws = repo.workspaces.find((w) => t.startsWith(`${w.location}/`));
       if (ws) {
         const rel = t.slice(ws.location.length + 1);
+        if (ws.location === 'apps/web' && /\.nocov\.test\.tsx?$/.test(rel)) {
+          webNoCoverage.push(rel);
+          continue;
+        }
         if (!byWs.has(ws.location)) byWs.set(ws.location, []);
         byWs.get(ws.location).push(rel);
       }
     }
     for (const [wsLoc, rels] of byWs) {
       recommendedCommands.push(`npm exec -w ${wsLoc} -- vitest run ${rels.join(' ')} --coverage=false`);
+    }
+    if (webNoCoverage.length) {
+      recommendedCommands.push(`npm exec -w apps/web -- vitest run --config vitest.nocov.config.ts ${webNoCoverage.join(' ')} --coverage=false`);
     }
     if (nodeTests.length) {
       recommendedCommands.push(`node --test ${nodeTests.join(' ')}`);
@@ -481,6 +492,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
 
   const playwrightByWs = new Map();
   const matrixTargets = [];
+  const experienceTargets = [];
   const customBrowserCommands = [];
   let hasRealChainBrowserSpec = false;
 
@@ -488,6 +500,9 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     if (spec.kind === 'playwright') {
       if (!playwrightByWs.has(spec.workspace)) playwrightByWs.set(spec.workspace, []);
       playwrightByWs.get(spec.workspace).push(spec.rel);
+    } else if (spec.kind === 'experience') {
+      hasRealChainBrowserSpec = true;
+      experienceTargets.push(spec.rel);
     } else if (spec.kind === 'recovery-matrix') {
       hasRealChainBrowserSpec = true;
       matrixTargets.push(spec.target);
@@ -498,6 +513,13 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
   }
   for (const [wsLoc, rels] of playwrightByWs) {
     recommendedCommands.push(`npm exec -w ${wsLoc} -- playwright test ${rels.join(' ')}`);
+  }
+  if (experienceTargets.length) {
+    // Clean up only if this command started the fixture, even on a failing assertion.
+    const fixture = 'bash apps/web/e2e/experience/fixture.sh';
+    recommendedCommands.push(
+      `${fixture} up && (trap '${fixture} down' EXIT; npm exec -w apps/web -- playwright test -c e2e/experience/playwright.config.ts --project=chromium-desktop ${experienceTargets.join(' ')})`,
+    );
   }
   if (matrixTargets.length) {
     recommendedCommands.push(`bash apps/web/e2e/recovery-matrix/run.sh ${matrixTargets.join(' ')}`);
@@ -546,7 +568,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     notes.push('Browser spec(s) routed to Playwright (never Vitest): uses pre-installed Chromium via playwright.config.ts (never run playwright install).');
   }
   if (hasRealChainBrowserSpec) {
-    notes.push('Devnet/recovery-matrix browser spec(s) are ignored by default playwright.config.ts and require local Foundry (anvil/forge v1.8.5) plus pre-installed Chromium (never run playwright install).');
+    notes.push('Devnet, experience and recovery-matrix browser spec(s) are ignored by default playwright.config.ts and require local Foundry (anvil/forge v1.8.5) plus pre-installed Chromium (never run playwright install).');
   }
   if (hasChainAdapters || hasPolicyScheme) {
     notes.push('Anvil-backed tests skip when ANVIL_BIN/solc 0.8.28 is absent (CI sets REQUIRE_ANVIL=1); report any skipped tests explicitly.');
