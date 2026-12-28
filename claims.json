@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:11:58Z",
+  "updated_at": "2026-12-28T14:14:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2007,8 +2007,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-SCAN entry only)"
       ],
       "acceptance": "Require current network through page and decision reads. Refuse advancement and acceptance on mismatch, keep route/consent and lock guards. Withdraw affected live actions after refusal even on quarantine write failure. Preserve unrelated evidence, history, clean retry and P4-B.",
-      "integration": "Additive transfer for S1 on #1252 only. No PR.",
-      "heartbeat_at": "2026-12-28T14:00:27Z"
+      "integration": "Ready for Session 1 on #1252 at 3f2d5dc27bbd7c23989fe3e90ee95a390c53b995, tree 3ce161a4ed17489eceea630727054024a28bd969. S3 disclosure-only split confirmed #380 issuecomment-8153030098. S1 retains integration, #1127 test tip reconciliation and merge coordination. No PR.",
+      "heartbeat_at": "2026-12-28T14:14:58Z"
     },
     {
       "id": "GP-1228-S3-ROLES",
