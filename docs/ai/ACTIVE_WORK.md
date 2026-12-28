@@ -1,3 +1,10 @@
+## Session 3 · scan settings and clipboard follow-up · 2026-12-28
+
+[Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8150387268) from #1252 `bd453a805021747fa913ef4baa325692dea91091`. Main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Shared ledger `d6d891ccfe15f7886c54b25347cfde0e750508d2`. One additive transfer to Session 1, no original PR edits.
+
+- GP-1228-S3-SCAN · Session 3 lead on `transfer/s3-privacy-settings-1228`. Own only this entry and `apps/web/src/lib/{scanPrivacy,scanSpam}.ts` save verification, scan disclosures, `views/Settings.tsx` scan display and focused `Settings.downgrade`, `ScanPrivacy.i18n` and `scanPrivacy.i18n` tests. Detect refused writes for both records, warn and allow retry. Reflect blocked Direct scans while preserving Tor, local proxy, checkout and Sweep rules.
+- GP-1228-S3-PRIV · Session 3 privacy worker on `session3/clipboard-override-1228`. Own only `apps/web/src/AppShell.tsx` clipboard preference adoption, `lib/clipboardPrivacy.ts` and `AppShell.clipboardSync.test.tsx`. Respect tab-only choices in both directions through unrelated saves, revoke on a changed stored delay or clear and retain stale-click and mandatory cleanup safeguards.
+
 ## Seller inventory consistency and late payment checks (2026-12-28)
 
 Session 2 recovery worker on `session2/recovery` for #1205 `fix/portable-seller-1227`, starting at `174fa660bcf92e8ff62dc98562567f24e34a9769`. [GP-1227-SELLER continuation](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147259553). Own only this entry, `apps/web/src/lib/{backupInventory,backupInventory.test,portableSeller}.ts` and `apps/web/src/components/PortableSeller.test.tsx`.
