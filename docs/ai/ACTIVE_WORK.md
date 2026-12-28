@@ -8807,3 +8807,9 @@ Acceptance requires exact donor labels, distinct Arabic actions, matching multip
 Codex Session 1 on `integration/s1-disabled-chain-settings-1228` from `5416689a9d4b1c08c89670caf2d316717c675c9d`, per #380 8152343588 and claim `e65dfc866`.
 Own only the main form's `save/readUrls` in `apps/web/src/views/Settings.tsx`, blocker recognition in `apps/web/src/lib/settings.ts` if needed, `apps/web/src/views/Settings.blockedSocket.test.tsx` and this entry.
 Acceptance requires preserving only identical previously sanitized blockers with no Settings row or enabled route. Validate visible, changed and invalid endpoints as usual. Cover unrelated saves, repair, session-only retention and I2P with focused red/green tests and lint. Preserve all existing claims, transport, disclosures and chain scope.
+
+## Exact QR byte capacity controls (2026-12-28)
+
+Codex Session 1 on `integration/s1-qr-byte-cap-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, per #380 8152827594 and registry `d9d6e923b`.
+Own only `apps/web/src/lib/qr.test.ts`, `packages/qr-exchange/src/generate.test.ts` and this additive claim. Recover the focused controls from `cc09a8e38` at `555db5c6f`.
+Acceptance requires real version-40 ASCII and UTF-8 round trips at the supported L 2953 and M 2331 byte caps and refusal one byte over before encoding, with positive spy controls. Preserve existing assertions and runtime behavior. Run only the two focused files, targeted lint and diff checks.
