@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppShell, CORE_ORDER } from '../AppShell';
 import { readAttempts } from '../lib/duplicateAttemptJournal';
 import type { InvoiceForm } from '../lib/invoiceCreate';
 import type { Services } from '../lib/services';
 import { clearSession } from '../lib/session';
-import { SETTINGS_KEY } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import type { WalletInfo } from '../lib/wallet';
 import { makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc, type RpcHandler } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
-import { makeServices, renderApp, setHash } from '../test/render';
+import { makeServices, renderApp, renderWith, setHash } from '../test/render';
 import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 import en from '../../locales/en.json';
 
@@ -143,6 +144,58 @@ function holdingWallet(): { wallet: MockWallet; asked: () => number; release: ()
 }
 
 describe('Pay: settings saved by another tab', () => {
+  it('keeps a prepared checkout when a peer saves the clipboard delay already active in this tab', async () => {
+    const initial = { ...DEFAULT_SETTINGS, ...BASE, invoiceLinkClipboardDelaySec: 0 };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(initial));
+    const peerSave = (delay: 0 | 30): void => {
+      const oldValue = localStorage.getItem(SETTINGS_KEY);
+      const newValue = JSON.stringify({ ...initial, theme: 'light', invoiceLinkClipboardDelaySec: delay });
+      localStorage.setItem(SETTINGS_KEY, newValue);
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY, oldValue, newValue })); });
+    };
+    const wallet = new MockWallet();
+    const rpc = withManifestChain(mockRpc(84532, nativeAnswers));
+    const reads = vi.spyOn(rpc, 'request');
+    renderWith(<AppShell profile="lean" order={CORE_ORDER} />, makeServices({
+      createRpc: () => Promise.resolve(rpc),
+      loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
+      discoverWallets: () => Promise.resolve([{ id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet }]),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const select = screen.getByLabelText<HTMLSelectElement>('Clear copied invoice links and other sensitive data');
+    fireEvent.change(select, { target: { value: '30' } });
+    const denied = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Denied', 'SecurityError'); });
+    try { fireEvent.click(screen.getByRole('button', { name: 'Save settings' })); }
+    finally { denied.mockRestore(); }
+    expect(screen.getByText(/these settings apply to this tab only/)).toBeTruthy();
+    // A peer changes the theme, retaining the stored Off value and our tab-only 30 s choice.
+    peerSave(0);
+    expect(select.value).toBe('30');
+    const { fragment } = await makeParsed(NATIVE);
+    act(() => { setHash(fragment); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    const user = userEvent.setup();
+    await toWallet(user);
+    await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
+    await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
+    const preview = await screen.findByRole('heading', { name: FINAL });
+    const send = screen.getByRole<HTMLButtonElement>('button', { name: SEND });
+    const before = reads.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+
+    peerSave(30);
+    await settle();
+    expect(reads).toHaveBeenCalledTimes(before);
+    expect(screen.getByRole('heading', { name: FINAL })).toBe(preview);
+    expect(screen.getByRole('button', { name: SEND })).toBe(send);
+    expect(send.disabled).toBe(false);
+    expect(readAttempts()).toEqual([]);
+    expect(wallet.calls.some(call => call.method === 'eth_sendTransaction')).toBe(false);
+    await user.click(send);
+    await screen.findByRole('heading', { name: 'Submitted' });
+    expect(wallet.calls.filter(call => call.method === 'eth_sendTransaction')).toHaveLength(1);
+    expect(readAttempts()).toMatchObject([{ kind: 'payment', status: 'submitted', hash: HASH }]);
+  });
+
   it('drops a prepared payment when the RPC changes, asks the wallet for nothing and prepares again on the new one', async () => {
     const wallet = new MockWallet();
     const { user, opened } = await toPrepared(wallet);
