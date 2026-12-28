@@ -13,6 +13,9 @@ import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDepl
 import { IdbReconciliationVaultStore } from './reconciliationVault';
 import { exportPortableRecoveryBundle, RECOVERY_SNAPSHOT_STORAGE_KEY, restoreFromRecoveryBundle } from './recoveryCoordinator';
 
+// Multiple full-cost seals and opens under V8 coverage can exceed one minute
+// even in a single worker. Match the multi-step BackupInventory tests.
+const multiFileTimeout = 180_000;
 const passphrase = 'cobalt harbor maple velvet grove';
 const keystoreText = keys.files.valid.text;
 const seller = new File([keystoreText], 'ghostpay-keystore.json');
@@ -102,7 +105,7 @@ it('binds two same-named owner exports before staging and appends both to existi
   const restored = await withAttemptJournal(readAttempts);
   expect(restored).toHaveLength(3);
   expect(restored).toEqual(expect.arrayContaining([existing, first, second]));
-}, 60_000);
+}, multiFileTimeout);
 
 it('keeps a single journal unnumbered and same-named ledgers bound to their respective chains', async () => {
   const sepolia = fakeManifest(11155111);
@@ -121,7 +124,7 @@ it('keeps a single journal unnumbered and same-named ledgers bound to their resp
     { chainId: manifest.chainId, filename: ledgerName, payload: baseLedger },
     { chainId: sepolia.chainId, filename: ledgerName, payload: sepoliaLedger },
   ]);
-});
+}, multiFileTimeout);
 
 it('preserves the original duplicate download names in a standalone inventory', async () => {
   const sealed = await createSavedInventory([seller, journal(a), journal(b)], 'standard', passphrase, signal);
@@ -163,4 +166,4 @@ it('refuses missing, renamed or replaced journals even with freshly computed out
   await expect(previewSellerBundle(repack(first, { ...second, payload: journals.valid[2]!.file }), passphrase))
     .rejects.toMatchObject({ code: 'BUNDLE_DIGEST_MISMATCH' });
   await expect(previewSellerBundle(repack(second, first), passphrase)).resolves.toMatchObject({ inventoryStatus: 'authenticated' });
-});
+}, multiFileTimeout);

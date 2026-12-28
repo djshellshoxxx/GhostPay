@@ -8738,3 +8738,7 @@ Reconcile #1228 manual selection with the separate live region at 85dab0269. Req
 ### Session 1 · RPC disappearance during quote review · 28 December 2026
 Codex S1 integration-only branch `integration/s1-quote-sync-1228` from #1247 `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151046303) and [hosted failure](https://github.com/djshellshoxxx/GhostPay/actions/runs/52278730084/job/161689231172).
 Own only this entry and the sweep quote scenario in `apps/web/src/components/NeedsRpcNotice.test.tsx`. The isolated file passed 25 tests. The hosted cause is unconfirmed. Wait for the rendered manifest-dependent UI, balance and actual RPC calls. Keep real storage, existing deadlines, the enabled button, exact warning and Settings navigation checks. No production or workflow change.
+
+### 2026-12-28 · GP-1228-S1 · production-cost backup regression timing
+
+Session 1 on `integration/s1-followup-1252-1228`, base `8759e39becd88674ca8d34020714d9facce76217`, #380 8151376740. Own only three integration tests in `apps/web/src/lib/portableSeller.test.ts` from 6af738bc7. Complete all production-cost archive, journal and inventory steps under V8 coverage without a timing-only abort. Keep every assertion, cost, global limit and coverage requirement. The focused run cannot establish project-wide coverage.
