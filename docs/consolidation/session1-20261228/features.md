@@ -1,0 +1,15 @@
+# Implementation and verification · 28 December 2026
+
+This is a queue checkpoint for [the snapshot](snapshot.json). Release **NO-GO**. Use the latest #380 handoff before changing any source.
+
+| Area | Integrated or staged | Remaining action |
+|---|---|---|
+| Main | #1225 merged under integration lock generation 100. Both parents and tree ea46bd40a3d65ea2fc1133d0afc9b8bdffe1b703 match the preview. | Verify the next merge against the new base. |
+| Browser and privacy | #1247 includes ten exact donors and the isolated #1234 cross-tab sole-vault test. Independent review found no new merge blocker. 74 Pay cases and 26 focused Chromium cases passed separately. | Await complete hosted checks. Additional clipboard and missed offline-event cases belong to the combined follow-up. |
+| Checkout and wallet | Session 2 final #1195 b7011488, #1205 5e9db173, #1246 99b7f1ca composed with #1098, #1194, #1223 and #1228. Keep verified approval evidence, permit eligibility, complete active records, account-bound backup, late hashes, corrupt-dismissed flags and reorg receipt updates. | Verify the combined tree after further ports. 214 cases in eight files passed at 53c657073, including permit, seller and cross-tab diagnostics. |
+| Sweep and scan | #1235 and #1229 with #1190, plus stale mirror, damaged journal, rollback and chain identity repairs. #1200 keeps incomplete scans distinct. | Finish secondary provider and saved-settings checks. Preserve all interrupted-transfer and reorg assertions. |
+| Recovery | #1204 and #1205 preserve separate file integrity and restore readiness. #1233 restricted reader retained. | Check #1101, #1108 and #1144 together. Keep the encrypted inventory and offline tools distinct. No new publication. |
+| Local history and accessibility | #1085 navigation with #1155 focus and restricted-history fallback passed 33 cases. #1165 and #1232 local history, #1251 and #1248 in composition. | Verify both history mounts, masking and loss of access across scope changes. Resolve #1193 Playwright routing before regenerating navigation. |
+| Existing packages | Reconciled #1238, #1239 and #1241. #1106 supplies CLI and Tor ports. #1236 changes only the existing optional relayer. 203 focused relayer checks passed, build, typecheck and lint passed. | Integrate remaining overlapping Tor and CLI sources and check the actual dependency graph. |
+| Owner decisions | #1234 CI proposal isolated. #1152 and mixed workflow ancestors held. #1192 stays a draft by owner instruction. | Independently approve workflow and release policy changes. Keep automation defaults separate from payment behavior. No new FHE work, pools integration, chain activation, hosted dependency, contract or stopped product. |
+| Release | No signed deployment or activation. Prior testnet, device and historical qualification records retain their original pins. | Separate mandatory release review and evidence, including native devices, public testnets, independent recovery, translated sensitive copy and release trust. |

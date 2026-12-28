@@ -1,0 +1,190 @@
+{
+  "capture": "2026-12-28T11:05:10+00:00",
+  "generated": "2026-12-28T11:06:02+00:00",
+  "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+  "main": "21fbcb8a3569a985feb45717317bf6e62dafb739",
+  "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
+  "core": "9e0a52062423555f852845fbe5575bb9ca948efb",
+  "coreTree": "da02ddc46c4e26c030124165adc57748c9dbf38a",
+  "originalOpen": 155,
+  "originalDraft": 64,
+  "originalBranches": 1358,
+  "currentOpen": 160,
+  "currentDraft": 64,
+  "currentBranches": 1365,
+  "branchHeadsOutsideMain": 773,
+  "changedBranches": {
+    "automation/ghostpay-integration-lock": [
+      "c2011fe28ee8dabd5baee0c4b4cbee44bb98c523",
+      "686117a3ddde04ce16c2b25a11db9aec70f0faa0"
+    ],
+    "automation/ghostpay-work-claims": [
+      "a371763682755f96c05572a3ed2d90acdf4f60df",
+      "c4c174aa2b41fe3d3b9fe914d393a5972e0a8086"
+    ],
+    "chore/session-context-efficiency": [
+      "336b16731e5b8db73be59b98991519dbf5eef05f",
+      "5b8a2a787e3d6354b191842e5c18ba9787304fb8"
+    ],
+    "fix/committed-preview-retention-dec27": [
+      "f2fa3e66e9967733ef41d2370bfe44e7ce06e135",
+      "6cf43223ed4723d1d31ddf8781f84d5e2651be4b"
+    ],
+    "fix/payment-interruption-proof-1227": [
+      "73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c",
+      "b701148873cd47cc5fdb348f4485d199f16b2439"
+    ],
+    "fix/portable-seller-1227": [
+      "174fa660bcf92e8ff62dc98562567f24e34a9769",
+      "5e9db173775722601037c88a64c69bbee0daf4d7"
+    ],
+    "fix/privacy-mask-resume-dec27": [
+      "d83067e44b1a018dcdee9fb48ff9d67154142cb8",
+      "5b69901a59776283c9ebf8a854cdce8319065f80"
+    ],
+    "fix/scan-indexer-guard-qr-hardening-1227": [
+      "83fb1e878b10fa43a2193fbb41bc932cddaed566",
+      "10ef7b15e1a58cf48c96b8e7ee15b93b50d15d1e"
+    ],
+    "fix/sdk-uri-schema-sd-hardening-1227": [
+      "eabc23665d740c2ea2648a53bcd41e837a72681a",
+      "e22001a98056e33ecba5de3e98a9c316a786802f"
+    ],
+    "fix/ux-fees-snapshots-1227": [
+      "c9ea1fd780a681e138a0a0c75ed4d3e6f8b450f3",
+      "237b261d504bf0cae6aa900ddc0ee2230ac24ec3"
+    ],
+    "main": [
+      "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "21fbcb8a3569a985feb45717317bf6e62dafb739"
+    ]
+  },
+  "removedAtSource": {
+    "test/require-checkout-inclusion-1227": "52f7e88144151463c11fedff61c27fca36325717"
+  },
+  "addedAtSource": {
+    "chore/agent-long-term-context-stack": "28549b9bb068b14c2445214bc86618814598d79c",
+    "docs/sync-developer-security-index-1228": "3ad8b278bee148736040ebae386e4ac2523457d2",
+    "fix/checkout-allowance-disclosure-1228": "99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7",
+    "fix/supporting-ux-a11y-mobile-1228": "85dab0269b60da0a55dea6b89782f1a32d4e9d59",
+    "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
+    "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
+    "ledger/session1-20261228": "5f675b07f259bb5430a99fefb3c123b446f8caf0",
+    "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d"
+  },
+  "candidatesByExactAncestry": {
+    "main": [],
+    "browser": [
+      1247,
+      1245,
+      1243,
+      1242,
+      1227,
+      1226,
+      1208,
+      1203,
+      1201,
+      1198,
+      1196
+    ],
+    "core": [
+      1251,
+      1248,
+      1246,
+      1241,
+      1240,
+      1239,
+      1238,
+      1237,
+      1236,
+      1235,
+      1231,
+      1230,
+      1229,
+      1228,
+      1224,
+      1223,
+      1222,
+      1221,
+      1220,
+      1219,
+      1218,
+      1217,
+      1215,
+      1213,
+      1210,
+      1206,
+      1205,
+      1204,
+      1202,
+      1200,
+      1199,
+      1197,
+      1195,
+      1193,
+      1187,
+      1186,
+      1185,
+      1184,
+      1183,
+      1182,
+      1181,
+      1180,
+      1179,
+      1178,
+      1177,
+      1176,
+      1175,
+      1174,
+      1173,
+      1172,
+      1171,
+      1170,
+      1169,
+      1167,
+      1166,
+      1163,
+      1162,
+      1161,
+      1160,
+      1154,
+      1153,
+      1151,
+      1150,
+      1149,
+      1146,
+      1145,
+      1144,
+      1142,
+      1141,
+      1139,
+      1137,
+      1136,
+      1135,
+      1134,
+      1131,
+      1130,
+      1129,
+      1123,
+      1107,
+      1106,
+      1098,
+      1096,
+      1094,
+      1078,
+      1074
+    ],
+    "selected": [
+      1233,
+      1216,
+      1214,
+      1212,
+      1211,
+      1209,
+      1194,
+      1190,
+      1189,
+      1188
+    ]
+  }
+}
