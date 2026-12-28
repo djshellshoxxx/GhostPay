@@ -1,3 +1,9 @@
+## CLI GPA1 clock-rollback recovery input reads (2026-12-28)
+
+Worker: Antigravity (`fix/cli-tag-rollback-recovery-1228`, follow-up to `GP-1227-AG-CLI-BACKUP` / `duet-0f59b6bde8`). Base: `origin/integration/session1-independent-1228` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2` (PR `#1253`, which already contains `#1217` and `0cc826de0` `decodeArchiveForRecovery`).
+Owned paths: `packages/cli/src/backup-data.ts` (`authenticateBackup` tag-archive read only; `verifyTagArchiveOutput` stays strict), `packages/cli/src/commands/backup.ts` (`rekey` tag-archive read only; `encodeArchive` stays strict), `packages/cli/src/backup-command.test.ts`, and this additive claim. Zero overlap with `#1254` or active `GP-1228` claims.
+Acceptance: `backup verify`, `backup restore`, and `backup rekey` accept authenticated GPA1 archives with reversed `updatedAt < createdAt` timestamps from historical writers, matching the browser's `decodeArchiveForRecovery` path. `backup restore` preserves original bytes verbatim; `backup rekey` emits a strictly valid archive normalized to `updatedAt === createdAt` with duplicates and opaque `history` intact, verified strictly by `verifyTagArchiveOutput`. Wrong passphrases, tampered bytes, future magic/version, and invalid timestamps remain refused.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
