@@ -75,12 +75,14 @@ that much less, and an ERC-20 sweep is refused unless the native coin covers its
 call that reverts (an oracle from before the Isthmus upgrade) counts as no operator fee; any other failed fee read
 refuses the sweep.
 
-Today: seven testnets are enabled (Ethereum Sepolia `11155111`, Base Sepolia `84532`, OP Sepolia `11155420`, Arbitrum
-Sepolia `421614`, Polygon Amoy `80002`, BNB Smart Chain Testnet `97`, Avalanche Fuji `43113`); seven mainnets are listed
+The adapter registry enables seven testnets (Ethereum Sepolia `11155111`, Base Sepolia `84532`, OP Sepolia `11155420`, Arbitrum
+Sepolia `421614`, Polygon Amoy `80002`, BNB Smart Chain Testnet `97`, Avalanche Fuji `43113`). It lists seven mainnets
 with `enabled: false` (Ethereum `1`, Base `8453`, OP Mainnet `10`, Arbitrum One `42161`, Polygon PoS `137`, BNB Smart
 Chain `56`, Avalanche C-Chain `43114`). `TOKENS` holds nine Circle testnet entries — six USDC and three EURC (6
 decimals, `permit: true`, `blacklistCapable: true`). `finalityDepth`, `getLogsMaxRange` (1000) and `blockTimeMs` are
-conservative engineering defaults pending full provider verification (`TODO-VERIFY.md`). To change either table follow
+conservative engineering defaults pending full provider verification (`TODO-VERIFY.md`). An enabled registry entry does
+not establish that a deployment exists. A public checkout needs a signed manifest and successful on-chain verification.
+To change either table follow
 [extending.md](../extending.md) and `docs/operators/chain-enablement-checklist.md`.
 
 ## Fees (`fees.ts`)
@@ -158,7 +160,7 @@ const fetchTransport: RpcTransport
 function createClient(chain: ChainConfig, url: string, opts?: ClientOptions): Promise<RpcClient>
 function withSignal(client: RpcClient, signal?: AbortSignal): RpcClient
 function parseQuantity(v: unknown): bigint
-function toQuantity(n: bigint): string                  // canonical '0x' + lowercase hex, no leading zeros
+// rpc.ts uses a private toQuantity helper for lowercase hex with no leading zeros.
 function requestWithFallbackCheck(a: RpcClient, b: RpcClient, method: string, params: readonly unknown[],
                                   project?: (result: unknown) => unknown): Promise<unknown>
 ```
@@ -318,8 +320,8 @@ function createAggregatorReader(client: Pick<RpcClient, 'request'>): AggregatorR
 stale or future-dated answers, decimals outside 0..30 (or different from `expectedDecimals` when supplied).
 `fiatToTokenAmount` is exact bigint math; `payer` rounds up, `seller` rounds down; a currency mismatch between invoice
 and feed is refused. `heartbeatSec` is source metadata only and does not automatically cap `maxAgeSeconds` — callers
-must pass an explicit `maxAgeSeconds` suited to the feed (for example `heartbeatSec + 300`: `3900` for Ethereum Sepolia
-ETH/USD and `1500` for Base Sepolia ETH/USD). With `sequencerFeed`, `readPrice` first requires the L2 sequencer to be
+must choose an explicit `maxAgeSeconds` for each feed. A 300-second margin over the recorded heartbeat gives
+`3900` for Ethereum Sepolia ETH/USD and `1500` for Base Sepolia ETH/USD. With `sequencerFeed`, `readPrice` first requires the L2 sequencer to be
 up for more than `3600` seconds. `reference` compares against a second price (at most 1% apart) and `enforceUsdPeg`
 refuses answers outside `$0.98..$1.02`.
 
@@ -395,13 +397,18 @@ function verifyTextManifestSignature(text: string, opts: { testnet: boolean; key
 
 `verifyDeployment` (`verify.ts`) fails closed with `DEPLOYMENT_UNVERIFIED` (or `CHAIN_MISMATCH` / `RPC_FAILURE` /
 `INVALID_INPUT`). It checks that `manifest.announcer` equals the chain's `CANONICAL_ANNOUNCER` constant (which must have
-code), compares `keccak256(eth_getCode)` of the router, sweep relayer, and (if present) policy factory against
+code), compares `keccak256(eth_getCode)` of the router, sweep relayer, and any policy implementation and factory against
 `manifest.bytecodeHashes`, and reads `FEE_RECIPIENT()`, `ANNOUNCER()`, and `FEE_BPS()` (must equal 25) from the router.
 When `opts.secondary` is supplied, every read is cross-checked via `requestWithFallbackCheck`; set
 `requireSecondary: true` to refuse single-provider verification. `verifyObjectManifestSignature` checks 64-byte compact
 low-s secp256k1 signatures over `manifestDigest(m)` against compressed 33-byte release public keys. `verifyManifestOnChain`
 (`deploymentsVerify.ts`) performs a single-provider read-back (also checking `policy.implementation` code hash when
 present) and throws `INVALID_MANIFEST` listing every mismatch.
+
+The web app validates the bundled manifest against the configured release keys before using its addresses.
+When the user requests a flow with a permitted, configured secondary RPC, the web verifier compares the responses
+for deployment checks. The app refuses disagreement. A private route can restrict which providers may be contacted.
+See [the web verifier](../../../apps/web/src/lib/manifest.ts) and [the sweep flow](../../../apps/web/src/views/Sweep.tsx).
 
 ## Payment and provider verification (`payments.ts`, `scanVerify.ts`, `deepscan.ts`)
 
