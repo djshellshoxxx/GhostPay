@@ -261,8 +261,17 @@ function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt
 }
 
 
-/** Parses and decrypts an archive with a strict schema. Wrong passphrase and any modified byte are indistinguishable. */
-async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+/** Strict validation, including timestamp order, for ordinary reads and verification of new output. */
+function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  return readArchive(bytes, passphrase, 'strict', signal);
+}
+
+/** For restore only. Historical GPA1 writers could save an edit before creation when the system clock moved back. */
+function decodeArchiveForRecovery(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  return readArchive(bytes, passphrase, 'recover-clock-rollback', signal);
+}
+
+async function readArchive(bytes: Uint8Array, passphrase: string, dates: 'strict' | 'recover-clock-rollback', signal?: AbortSignal): Promise<ArchiveContents> {
   const isAborted = (): boolean => signal?.aborted === true;
   if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   const h = parseHeader(bytes);
@@ -291,8 +300,11 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
       const chainId = time(e['chainId']);
       if (chainId < 1) throw new UserFacingError(BAD);
       const createdAt = time(e['createdAt']);
-      const updatedAt = time(e['updatedAt']);
-      if (updatedAt < createdAt) throw new UserFacingError(BAD);
+      let updatedAt = time(e['updatedAt']);
+      if (updatedAt < createdAt) {
+        if (dates !== 'recover-clock-rollback') throw new UserFacingError(BAD);
+        updatedAt = createdAt;
+      }
       const pay = e['payload'];
       if (typeof pay !== 'object' || pay === null || Array.isArray(pay)) throw new UserFacingError(BAD);
       const allowed = new Set(['stealthAddress', 'announcementId', 'logIndex', 'clientLabel', 'invoiceLabel', 'notes']);
@@ -317,5 +329,5 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
   }
 }
   function inspectArchive(bytes: Uint8Array) { return inspectTagArchiveHeader(bytes, UserFacingError); }
-  return { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, validatePayload, encodeArchive, decodeArchive, inspectArchive };
+  return { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, validatePayload, encodeArchive, decodeArchive, decodeArchiveForRecovery, inspectArchive };
 }

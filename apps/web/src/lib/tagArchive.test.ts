@@ -1,4 +1,6 @@
-import { createCipheriv, createDecipheriv, createHash, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createReconciliationApi, type ReconciliationScope } from '@ghostpay/ux-vault/portable';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVE_MAGIC, MAX_ARCHIVE_RECORDS, decodeArchive, encodeArchive, exportArchive, previewArchiveImport, type ArchiveContents } from './tagArchive';
 import { MemoryTagStore, TagVault, type EncryptedTagRecord, type ProfileMeta, type TagPayload, type TagSnapshotEntry } from './tags';
@@ -25,7 +27,74 @@ async function vaultWith(count: number, store = new MemoryTagStore(), clock = ()
 const entries = (n: number): TagSnapshotEntry[] => Array.from({ length: n }, (_, i) => ({ chainId: 84532, createdAt: 1, updatedAt: 2, payload: payload(i) }));
 const contents = (records: readonly TagSnapshotEntry[], history: Record<string, string> = {}): ArchiveContents => ({ createdAt: 1_700_000_000_000, keyVersion: 1, records, history });
 
+// Historical writers copied timestamps verbatim. Build the wire bytes independently of today's encoder.
+function sealGpa1(body: string): Uint8Array {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const head = Buffer.concat([Buffer.from('GPA1'), Buffer.from([1, 14, 8, 1]), salt]);
+  const c = createCipheriv('aes-256-gcm', scryptSync(PASS, salt, 32, { N, r: 8, p: 1, maxmem: 2 ** 29 }), iv);
+  c.setAAD(head);
+  return new Uint8Array(Buffer.concat([head, iv, c.update(body, 'utf8'), c.final(), c.getAuthTag()]));
+}
+
 describe('archive round trip', () => {
+  it('recovers historical GPA1 clock rollback on preview and merges tags and encrypted history without overwriting newer edits', async () => {
+    const vector = JSON.parse(readFileSync(new URL('../../../../test-vectors/reconciliation.json', import.meta.url), 'utf8')) as {
+      scope: ReconciliationScope; viewingKeyHex: string; valid: { id: string; envelope: string }[];
+    };
+    const viewingKey = (): Uint8Array => Uint8Array.from(Buffer.from(vector.viewingKeyHex, 'hex'));
+    const encrypted = vector.valid.find((v) => v.id === 'envelope-v1-document-v3-minimal-control')!.envelope;
+    const history = { '84532': encrypted };
+    const older = { chainId: 84532, createdAt: 2000, updatedAt: 1000, payload: payload(0, { clientLabel: 'Old label' }) };
+    const recovered = { ...older, payload: payload(1, { notes: 'Recovered after rollback' }) };
+    const bytes = sealGpa1(JSON.stringify({ version: 1, createdAt: 1000, keyVersion: 1, records: [older, recovered], history }));
+    const original = bytes.slice();
+    await expect(decodeArchive(bytes, PASS)).rejects.toMatchObject({ translation: { key: 'error.tagArchive.invalidFile' } });
+
+    const store = new MemoryTagStore();
+    const vault = new TagVault(store, () => 3000);
+    await vault.unlock(viewingKey());
+    await vault.save(84532, payload(0));
+    const before = await store.getSnapshot();
+    const preview = await previewArchiveImport(vault, bytes, PASS, 'merge');
+    expect(preview.tags).toMatchObject({ total: 2, added: 1, keptLocal: 1, updated: 0, removed: 0 });
+    expect(preview.contents).toEqual({
+      createdAt: 1000, keyVersion: 1, records: [{ ...older, updatedAt: 2000 }, { ...recovered, updatedAt: 2000 }], history,
+    });
+    expect(preview.historyChains).toEqual(['84532']);
+    expect(bytes).toEqual(original);
+    expect(await store.getSnapshot()).toEqual(before);
+
+    // The browser opens history separately with the seller's viewing key before applying the staged import.
+    const { ReconciliationVault } = createReconciliationApi();
+    let stored: string | null = null;
+    const ledger = new ReconciliationVault({
+      read: () => Promise.resolve(stored),
+      compareAndSwap: (_key, expected, next, guard) => {
+        guard();
+        if (stored !== expected) return Promise.resolve(false);
+        stored = next;
+        return Promise.resolve(true);
+      },
+    }, vector.scope, () => undefined);
+    await ledger.unlock(viewingKey());
+    const staged = await ledger.previewImport(preview.contents.history['84532']!);
+    expect(staged.recordCount).toBe(1);
+    expect(stored).toBeNull();
+    await vault.applyImport(preview.tags);
+    await ledger.activateImport(staged);
+    expect((await ledger.readState()).records).toHaveLength(1);
+    ledger.lock();
+    expect(await vault.find(84532, addr(1))).toEqual(payload(0));
+    expect(await vault.find(84532, addr(2))).toEqual(recovered.payload);
+    const out = await exportArchive(vault, viewingKey(), PASS, { N, history: preview.contents.history });
+    expect(out.sha256).toBe(createHash('sha256').update(out.bytes).digest('hex'));
+    const strict = await decodeArchive(out.bytes, PASS);
+    expect(strict.history).toEqual(history);
+    expect(strict.records).toContainEqual({ ...recovered, updatedAt: 2000 });
+    expect(strict.records).toContainEqual({ chainId: 84532, createdAt: 3000, updatedAt: 3000, payload: payload(0) });
+  });
+
   it('keeps the last edit through clock rollback, export, fresh import and merge with a stale copy', async () => {
     let now = 1000;
     const src = await vaultWith(1, new MemoryTagStore(), () => now);
@@ -139,18 +208,26 @@ describe('archive round trip', () => {
     expect(plain.version).toBe(1);
     expect(plain.records).toHaveLength(3);
     // and the reverse direction: an archive built by node decodes in the app
-    const salt2 = Buffer.alloc(16, 5); const iv2 = Buffer.alloc(12, 6);
-    const head = Buffer.concat([Buffer.from(ARCHIVE_MAGIC), Buffer.from([1, 14, 8, 1]), salt2]);
-    const c = createCipheriv('aes-256-gcm', scryptSync(PASS, salt2, 32, { N, r: 8, p: 1, maxmem: 2 ** 29 }), iv2);
-    c.setAAD(head);
     const body = JSON.stringify({ version: 1, createdAt: 5, keyVersion: 1, records: [{ chainId: 1, createdAt: 1, updatedAt: 2, payload: payload(0) }], history: {} });
-    const ct = Buffer.concat([c.update(body, 'utf8'), c.final(), c.getAuthTag()]);
-    const decoded = await decodeArchive(new Uint8Array(Buffer.concat([head, iv2, ct])), PASS);
+    const decoded = await decodeArchive(sealGpa1(body), PASS);
     expect(decoded.records[0]?.payload.clientLabel).toBe('Client number 0');
   });
 });
 
 describe('archive failure modes', () => {
+  it('rejects the entire legacy preview when a sibling has an invalid timestamp', async () => {
+    const store = new MemoryTagStore();
+    const vault = await vaultWith(1, store);
+    const before = await store.getSnapshot();
+    const rollback = { chainId: 84532, createdAt: 2000, updatedAt: 1000, payload: payload(1) };
+    const invalid = { ...rollback, updatedAt: -1, payload: payload(2) };
+    const bytes = sealGpa1(JSON.stringify({ version: 1, ...contents([rollback, invalid]) }));
+    await expect(previewArchiveImport(vault, bytes, PASS, 'replace')).rejects.toMatchObject({
+      translation: { key: 'error.tagArchive.invalidFile' },
+    });
+    expect(await store.getSnapshot()).toEqual(before);
+  });
+
   it('wrong passphrase fails with no write', async () => {
     const bytes = await encodeArchive(contents(entries(2)), PASS, { N });
     const store = new MemoryTagStore();
