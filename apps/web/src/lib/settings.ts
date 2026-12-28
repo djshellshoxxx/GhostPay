@@ -360,11 +360,13 @@ export function mergeSettings(current: Settings, next: Settings): Settings {
 
 type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Return the exact persisted version for this tab's change checks, or undefined if the write could not be verified. */
-export function saveSettingsAndReadBack(s: Settings, storage: SettingsStorage | undefined = safeLocalStorage()): string | undefined {
+type SettingsWrite = { readonly status: 'saved'; readonly text: string } | { readonly status: 'refused' | 'indeterminate' };
+
+/** Only a rejected write or an unchanged, readable baseline permits a tab-only override. */
+export function writeSettings(s: Settings, previous: string | null | undefined, storage: SettingsStorage | undefined = safeLocalStorage()): SettingsWrite {
   try {
     // Read old snapshots defensively, but never report a truncated signer list as a successful save.
-    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return undefined;
+    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return { status: 'refused' };
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
     const clean = sanitizeSettings(s);
@@ -373,10 +375,18 @@ export function saveSettingsAndReadBack(s: Settings, storage: SettingsStorage | 
       Object.fromEntries(Object.entries(map).filter(([k, v]) => !isRpcSessionOnly(slot, k, v)));
     const text = JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) });
     storage.setItem(SETTINGS_KEY, text);
-    return storage.getItem(SETTINGS_KEY) === text ? text : undefined;
+    const actual = storedSettingsText(storage);
+    if (actual === text) return { status: 'saved', text };
+    return { status: actual !== undefined && actual === previous ? 'refused' : 'indeterminate' };
   } catch {
-    return undefined;
+    return { status: 'refused' };
   }
+}
+
+/** Return the exact persisted version for this tab's change checks, or undefined if the write could not be verified. */
+export function saveSettingsAndReadBack(s: Settings, storage?: SettingsStorage): string | undefined {
+  const result = writeSettings(s, undefined, storage);
+  return result.status === 'saved' ? result.text : undefined;
 }
 
 /** A silent refusal, a competing write or an unreadable result is not a confirmed save. */

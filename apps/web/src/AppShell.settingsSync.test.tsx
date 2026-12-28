@@ -7,6 +7,7 @@ import { DEFAULT_SCAN_LANES, SCAN_LANES_KEY } from './lib/scanSpam';
 import { clearSession } from './lib/session';
 import type { Services } from './lib/services';
 import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, setRpcSessionOnly, type Settings } from './lib/settings';
+import { exportSettingsExchange } from './lib/settingsExchange';
 import { useApp, type AppState } from './state';
 import { mockRpc } from './test/mockRpc';
 import { makeServices, renderWith, setHash } from './test/render';
@@ -37,6 +38,25 @@ function otherTabSaves(next: Settings, delivered = true): void {
   if (delivered) act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
 }
 const stored = (): Settings => JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!) as Settings;
+
+/** Let the real write land. Only its immediate readback fails, even if the next read would succeed. */
+function denyReadback(save: () => void): void {
+  const read = localStorage.getItem.bind(localStorage);
+  const session = sessionStorage.getItem.bind(sessionStorage);
+  const previous = localStorage.getItem(SETTINGS_KEY);
+  let denied = false;
+  const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+    if (this === sessionStorage) return session(key);
+    const value = read(key);
+    if (!denied && key === SETTINGS_KEY && value !== previous) {
+      denied = true;
+      throw new DOMException('Denied', 'SecurityError');
+    }
+    return value;
+  });
+  try { save(); } finally { spy.mockRestore(); }
+  expect(denied).toBe(true);
+}
 
 function shell(): () => string[] {
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BEFORE));
@@ -130,6 +150,105 @@ describe('settings saved by another tab', () => {
     expect(app().settings).toEqual(requested);
     expect(app().savedClipboardDelaySec).toBe(BEFORE.invoiceLinkClipboardDelaySec);
     expect(app().unsavedRpcBaseline?.rpcUrls).toEqual(BEFORE.rpcUrls);
+  });
+
+  it('blocks old and new RPC callbacks after an indeterminate write even when the prior record silently returns', async () => {
+    const opened = shell();
+    const held = app();
+    await held.getRpc(CHAIN);
+    const next = { ...AFTER, rpcUrlsSecondary: { [CHAIN]: 'https://next-secondary.example/' } };
+    await act(async () => {
+      denyReadback(() => { expect(held.updateSettings(next, () => undefined)).toBe(false); });
+      expect(stored()).toEqual(next);
+      otherTabSaves(BEFORE, false);
+      // No render or storage notice has intervened. Even a cached client must be refused.
+      await expect(held.getRpc(CHAIN)).rejects.toThrow();
+    });
+    const pending = app();
+    await expect(pending.getRpc(CHAIN)).rejects.toThrow(/could not confirm/);
+    await expect(pending.getSecondaryRpc(CHAIN)).rejects.toThrow(/could not confirm/);
+    expect(opened()).toEqual([OLD]);
+
+    otherTabSaves(BEFORE);
+    expect(app().settings).toEqual(BEFORE);
+    expect(app().unsavedRpcBaseline).toBeUndefined();
+    const commit = vi.fn();
+    expect(() => pending.updateSettings(next, commit)).toThrow(/changed in another tab/);
+    expect(commit).not.toHaveBeenCalled();
+    expect(stored()).toEqual(BEFORE);
+    await expect(pending.getRpc(CHAIN)).rejects.toThrow();
+    await expect(pending.getSecondaryRpc(CHAIN)).rejects.toThrow();
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    await expect(app().getSecondaryRpc(CHAIN)).resolves.toBeDefined();
+    expect(opened()).toEqual([OLD, OLD, SECOND]);
+  });
+
+  it('rejects a pending open even if an indeterminate save and its reconciliation finish before it resolves', async () => {
+    const opened = shell();
+    const opening = app().getRpc(CHAIN);
+    act(() => {
+      denyReadback(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(false); });
+      otherTabSaves(BEFORE);
+    });
+    await expect(opening).rejects.toThrow(/changed in another tab/);
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    expect(opened()).toEqual([OLD, OLD]);
+  });
+
+  it('holds Scan when an indeterminate save changed the RPCs until a readable notice reconciles them', () => {
+    const opened = shell();
+    act(() => {
+      denyReadback(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(false); });
+      otherTabSaves(BEFORE, false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Scan and receive' }));
+    expect(screen.getByText(/could not confirm whether these settings were saved/i)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Scan and receive' })).toBeNull();
+    otherTabSaves(BEFORE);
+    expect(screen.getByRole('heading', { name: 'Scan and receive' })).toBeTruthy();
+    expect(opened()).toEqual([]);
+  });
+
+  it('keeps an indeterminate write blocked across an unreadable notice until an authoritative save', async () => {
+    const opened = shell();
+    denyReadback(() => { act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(false); }); });
+    const read = localStorage.getItem.bind(localStorage);
+    const session = sessionStorage.getItem.bind(sessionStorage);
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (this === localStorage && key === SETTINGS_KEY) throw new DOMException('Denied', 'SecurityError');
+      return this === sessionStorage ? session(key) : read(key);
+    });
+    try {
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
+      const commit = vi.fn();
+      expect(() => app().updateSettings(AFTER, commit)).toThrow(/could not confirm/);
+      expect(commit).not.toHaveBeenCalled();
+      await expect(app().getRpc(CHAIN)).rejects.toThrow();
+    } finally { blocked.mockRestore(); }
+    otherTabSaves(BEFORE, false);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow();
+    expect(opened()).toEqual([]);
+    act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(true); });
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    expect(opened()).toEqual([NEW]);
+  });
+
+  it.each(['form', 'import'])('warns that an indeterminate %s save may have reached storage', (flow) => {
+    shell();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    if (flow === 'form') {
+      fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
+    } else {
+      const value = exportSettingsExchange({ ...BEFORE, theme: 'light' }, ['preferences']);
+      fireEvent.change(screen.getByLabelText('Or paste QR text'), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Use pasted text' }));
+    }
+    const save = screen.getByRole('button', { name: flow === 'form' ? 'Save settings' : 'Apply selected settings' });
+    denyReadback(() => { fireEvent.click(save); });
+    expect(stored().theme).toBe('light');
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    expect(screen.queryByText(/apply to this tab only/)).toBeNull();
+    expect(screen.getByText(/could not confirm whether these settings were saved/i)).toBeTruthy();
   });
 
   it('replace the RPC, second RPC, relayer and signer pins used here', async () => {
