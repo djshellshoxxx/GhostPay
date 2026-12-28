@@ -8979,3 +8979,7 @@ Require fresh canonical evidence after a late transaction match. Check the revie
 ## 2026-12-28 · GP-1228-S1 · developer guidance after #1248
 
 Session 1 coordinator on `integration/session1-core-1228`, base `7afa2ef0bec965450fad4688b152261e9bbc224b`, #380 comment 8155075966. Own only `docs/developer/api/chain-adapters.md`, `docs/developer/local-setup.md`, `docs/developer/release-and-repro.md` and this entry. Reconcile the API guide from f22e18e66 with actual testnet tables, quote support, deployment readback, the bundled-manifest requirement and the existing smoke script. Validate names, counts and paths without contacting an RPC. No change to release authority, deployment or operator scripts.
+
+### 2026-12-28 · GP-1228-S1 · cross-tab contact disclosure on combined scan
+
+Session 1 coordinator, `integration/session1-core-1228` base `45ccd7bc3ac2137dfd29c8fb69b4aa9d28bef8f9`. #380 comment 8154840823. Adapt only the private resume disclosure check in `apps/web/src/views/Scan.tsx` and new `apps/web/src/views/Scan.contactResume.test.tsx` from 49d0527da. Preserve valid empty start for automatic first block, explicit starts, replays, cancellation, withholding, manifest and RPC behavior. Require a fresh explicit Start if a newly loaded checkpoint would contact a provider absent from the displayed invalid form.
