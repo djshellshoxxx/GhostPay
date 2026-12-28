@@ -11,12 +11,19 @@ describe('invoice-schema hardening regressions (2026-12-27)', () => {
   it('encodeFragment reads options.rng once', async () => {
     const signed = sampleSigned();
     let rngReads = 0;
-    const rng = (n: number): Uint8Array => new Uint8Array(n).fill(0x42);
+    const makeRng = (fill: number) => ({
+      getRandomValues<T extends ArrayBufferView | null>(arr: T): T {
+        if (arr !== null) new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength).fill(fill);
+        return arr;
+      },
+    });
+    const rng1 = makeRng(0x42);
+    const rng2 = makeRng(0x99);
     const opts = {
       encrypt: true,
-      get rng(): (n: number) => Uint8Array {
+      get rng() {
         rngReads++;
-        return rngReads === 1 ? rng : (n: number) => new Uint8Array(n).fill(0x99);
+        return rngReads === 1 ? rng1 : rng2;
       },
     };
     const frag = await encodeFragment(signed, opts);

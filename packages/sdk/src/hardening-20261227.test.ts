@@ -27,22 +27,28 @@ describe('sdk hardening regressions (2026-12-27)', () => {
     const emitter = new TypedEmitter();
     emitter.on((e) => void events.push(e));
     let statusReads = 0;
+    let boundThisMatched = false;
     const reply: Awaited<ReturnType<FetchLike>> = {
       get status(): number {
         statusReads++;
         return statusReads === 1 ? 200 : 500;
       },
       ok: true,
-      text: () => Promise.resolve(JSON.stringify({ status: 'ok', version: '1.0.0' })),
+      text() {
+        boundThisMatched = Object.is(this, reply);
+        return Promise.resolve(JSON.stringify({ status: 'ok', version: '1.0.0' }));
+      },
     };
     const api = createMerchantApi({
       baseUrl: 'https://m.example.test',
       fetch: () => Promise.resolve(reply),
+      apiKey: undefined,
       nowMs: () => 1000,
       emitter,
     });
     const out = await api.health();
     expect(out).toMatchObject({ status: 'ok' });
     expect(statusReads).toBe(1);
+    expect(boundThisMatched).toBe(true);
   });
 });

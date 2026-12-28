@@ -302,7 +302,7 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     const rawReply = typeof rawRes === 'object' && rawRes !== null ? (rawRes as FetchReply) : undefined;
     const status = rawReply?.status;
     const ok = rawReply?.ok;
-    const textFn = rawReply?.text;
+    const textFn: unknown = rawReply === undefined ? undefined : Reflect.get(rawReply, 'text');
     const replyBody = rawReply?.body;
     const replyHeaders = rawReply?.headers;
     if (aborted() || !rawReply || !Number.isInteger(status) || (status as number) < 100 || (status as number) > 599 ||
@@ -319,10 +319,11 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
       if (aborted()) return fail(new SdkAbortedError());
       throw new SdkHttpError(statusCode);
     }
+    const boundText = (): Promise<string> => Promise.resolve(Reflect.apply(textFn as () => Promise<string>, rawReply, []));
     const snapshotReply: FetchReply = {
       status: statusCode,
       ok,
-      text: () => Reflect.apply(textFn, rawReply, []),
+      text: boundText,
       ...(replyBody === undefined ? {} : { body: replyBody }),
       ...(replyHeaders === undefined ? {} : { headers: replyHeaders }),
     };

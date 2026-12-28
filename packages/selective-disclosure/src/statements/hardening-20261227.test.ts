@@ -110,12 +110,15 @@ describe('selective-disclosure hardening regressions (2026-12-27)', () => {
     let txReads = 0;
     const env = await createStealthReceipt({
       acknowledgeSpendKeyExposureRisk: true,
-      registry: { markIssued: () => Promise.resolve('recorded') },
+      registry: {
+        markIssued: () => Promise.resolve('recorded'),
+        markExported: () => Promise.resolve('recorded'),
+      },
       chainId: fx.chainId,
       logIndex: fx.logIndex,
-      get txHash() {
+      get txHash(): `0x${string}` {
         txReads++;
-        return txReads === 1 ? fx.txHash : `0x${'ff'.repeat(32)}`;
+        return txReads === 1 ? fx.txHash : (`0x${'ff'.repeat(32)}` as const);
       },
       context: fx.context,
       ephemeralPublicKey: fx.ephemeralPublicKey,

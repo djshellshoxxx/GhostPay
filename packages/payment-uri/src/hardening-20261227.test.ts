@@ -55,6 +55,23 @@ describe('payment-uri hardening regressions (2026-12-27)', () => {
     expect(() =>
       parseQuery('a=1', { foldKeys: true, repeatable: true as unknown as ReadonlySet<string> }),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+
+    let hasReads = 0;
+    const allowed = new Set(['tag']);
+    const repeatable = {
+      allowed,
+      get has() {
+        hasReads++;
+        return function (this: { allowed: Set<string> }, key: string): boolean {
+          return this.allowed.has(key);
+        };
+      },
+    } as unknown as ReadonlySet<string>;
+    expect(parseQuery('tag=1&tag=2', { foldKeys: true, repeatable })).toEqual([
+      { key: 'tag', value: '1' },
+      { key: 'tag', value: '2' },
+    ]);
+    expect(hasReads).toBe(1);
   });
 
   it('buildQuery rejects sparse arrays and tuples with length !== 2', () => {
