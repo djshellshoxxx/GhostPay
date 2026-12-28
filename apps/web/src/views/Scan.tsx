@@ -14,7 +14,7 @@ import { useManifest } from '../components/Disclosure';
 import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
-import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { assertServesChain, checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { routerDeploymentBlock } from '../lib/scanStart';
 import { scanOutcome } from '../lib/scanOutcome';
 import { scanContacts } from '../lib/scanContacts';
@@ -856,19 +856,26 @@ export function Scan(): ReactNode {
                 assertScanRoute();
                 const { announcement, metadata } = match;
                 if (!matches.includes(match) || metadata === undefined || announcement.blockTimestamp === undefined) return false;
-                const clientsToCheck = secondary === undefined ? [clients.scan] : [clients.scan, secondary];
+                const primary = guardScanClient(clients.scan, assertScopeCurrent);
+                const other = secondary === undefined ? undefined : guardScanClient(secondary, assertScopeCurrent);
+                const clientsToCheck = other === undefined ? [primary] : [primary, other];
+                // A connected RPC can switch networks while still serving cached headers and receipts.
+                const checkNetworks = (): Promise<void[]> => Promise.all(clientsToCheck.map((client) => assertServesChain(client, chainId)));
+                await checkNetworks();
                 const blocks = await Promise.all(clientsToCheck.map((client) => client.getBlock(announcement.blockNumber)));
                 assertScanRoute();
                 if (!blocks.every((block) => block !== null && block.number === announcement.blockNumber &&
                   block.hash.toLowerCase() === announcement.blockHash.toLowerCase() &&
                   block.timestamp?.toString() === announcement.blockTimestamp)) return false;
                 const evidence = await verifyClaimedPayment({
-                  chain, client: clients.scan, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
+                  chain, client: primary, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
                   claim: { ...match, metadata },
-                  ...(secondary === undefined ? {} : { secondaryClient: secondary }),
+                  ...(other === undefined ? {} : { secondaryClient: other }),
                 });
+                if (evidence.status !== 'received' || !evidence.final) return false;
+                await checkNetworks();
                 assertScanRoute();
-                return evidence.status === 'received' && evidence.final;
+                return true;
               },
             });
           }

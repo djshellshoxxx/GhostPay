@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ghostPayRouterAbi, grossForNet, type Address, type Hex, type LogFilter } from '@ghostpay/chain-adapters';
 import { parseMetadata } from '@ghostpay/core-crypto';
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('Scan completion and explicit late-payment review (P14 F4)', () => {
-  it('retains verified evidence while a secondary lags by one block, then permits a seller decision after an explicit complete rescan', async () => {
+  async function completeRescan() {
     const pub = generateSession();
     const keyId = checkpointKeyId(pub.spendingPublicKey, pub.viewingPublicKey);
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
@@ -118,7 +118,7 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
     };
     const checkpoints = memoryCheckpoints();
     const user = userEvent.setup();
-    renderApp(makeServices({
+    const view = renderApp(makeServices({
       nowMs: () => NOW_MS,
       checkpoints,
       loadManifest: (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id), trust: 'unsigned-dev', warning: 'UNSIGNED DEV MANIFEST: test.' }),
@@ -172,6 +172,11 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
     expect(undecided[0]).not.toHaveProperty('invoiceDigest');
     expect(undecided[0]).not.toHaveProperty('lateAcceptedAt');
 
+    return { user, view, accept, primary, secondary, txHash, invoiceDigest, readRecords };
+  }
+
+  it('retains verified evidence while a secondary lags by one block, then permits a seller decision after an explicit complete rescan', async () => {
+    const { user, accept, primary, secondary, txHash, invoiceDigest, readRecords } = await completeRescan();
     const beforeDecision = [primary.calls.length, secondary.calls.length];
     await user.click(accept);
     await waitFor(async () => {
@@ -181,5 +186,63 @@ describe('Scan completion and explicit late-payment review (P14 F4)', () => {
       expect(rpc.calls.slice(beforeDecision[index]).map((call) => call.method)).toContain('eth_getTransactionReceipt');
     }
     expect(await screen.findByText('Verified late payment accepted by seller.')).toBeTruthy();
+  });
+
+  it.each([
+    ['primary', 'before'], ['secondary', 'before'],
+    ['primary', 'during'], ['secondary', 'during'],
+  ] as const)('withholds acceptance if the %s changes network %s the receipt check, then permits a fresh scan', async (role, when) => {
+    const fixture = await completeRescan();
+    const { user, accept, primary, secondary, txHash, invoiceDigest, readRecords } = fixture;
+    const provider = fixture[role];
+    const request = provider.request.bind(provider);
+    let switched = when === 'before';
+    // A new route can still serve the cached block and transaction requested by the original scan.
+    const endpoint = vi.spyOn(provider, 'request').mockImplementation((method, params, signal) => {
+      if (method === 'eth_getTransactionReceipt') switched = true;
+      if (method === 'eth_chainId' && switched) return Promise.resolve('0x1');
+      return request(method, params, signal);
+    });
+    const peer = provider === primary ? secondary : primary;
+    const before = peer.calls.length;
+    await user.click(accept);
+    await screen.findByText(/The RPC could not reverify this payment/);
+    const records = await readRecords();
+    expect(records).toMatchObject([{ transactionHash: txHash, evidenceStatus: 'unverified-at-scan' }]);
+    expect(records[0]).not.toHaveProperty('invoiceDigest');
+    expect(records[0]).not.toHaveProperty('lateAcceptedAt');
+    expect(screen.queryByText('Verified late payment accepted by seller.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(switched).toBe(true);
+    expect(endpoint.mock.calls.at(-1)?.[0]).toBe('eth_chainId');
+    if (when === 'before') {
+      expect(endpoint.mock.calls.map(([method]) => method)).toEqual(['eth_chainId']);
+      expect(peer.calls.slice(before).map(({ method }) => method)).toEqual(['eth_chainId']);
+    }
+    endpoint.mockRestore();
+
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await user.click(await screen.findByRole('button', { name: 'Accept late payment for this invoice' }));
+    await screen.findByText('Verified late payment accepted by seller.');
+    expect(await readRecords()).toMatchObject([{ transactionHash: txHash, invoiceDigest, lateAcceptedAt: NOW_MS, evidenceStatus: 'verified-at-scan' }]);
+  });
+
+  it('sends no follow-up requests after leaving during an identity check', async () => {
+    const { user, view, accept, primary, secondary, readRecords } = await completeRescan();
+    const before = await readRecords();
+    let release!: (id: string) => void;
+    const delayed = new Promise<string>((resolve) => { release = resolve; });
+    const endpoint = vi.spyOn(secondary, 'request').mockReturnValueOnce(delayed);
+    await user.click(accept);
+    await waitFor(() => expect(endpoint.mock.calls[0]?.[0]).toBe('eth_chainId'));
+    view.unmount();
+    const counts = [primary.calls.length, secondary.calls.length];
+    await act(async () => {
+      release(`0x${CHAIN_ID.toString(16)}`);
+      await delayed;
+    });
+    expect([primary.calls.length, secondary.calls.length]).toEqual(counts);
+    expect(endpoint).toHaveBeenCalledTimes(1);
+    expect(await readRecords()).toEqual(before);
   });
 });
