@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:59:53Z",
+  "updated_at": "2026-12-28T14:00:27Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1996,15 +1996,16 @@
       "branch": "transfer/s2-scan-identity-1228",
       "scope": "Explicit S1 handoff #380 issuecomment-8152517995, integration copy only for #1252. S3 confirmed no overlap. No changes to #1127, #1134, #1229 or earlier donors.",
       "paths": [
-        "apps/web/src/views/Scan.tsx (late-payment verifier only)",
+        "apps/web/src/views/Scan.tsx (late-payment verifier and withdrawal of newly contradicted live actions only)",
         "apps/web/src/views/Scan.caughtUp.test.tsx (seller decision and identity regression)",
+        "apps/web/src/components/ReconciliationLedger.tsx (late-check refusal notification only, per S1 handoff #380 issuecomment-8152682774)",
         "apps/web/src/lib/scanClient.ts (normal page identity only, no rollback ownership)",
         "apps/web/src/lib/scanClient.paymentIdentity.test.ts (new focused cases)",
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-SCAN entry only)"
       ],
-      "acceptance": "Refuse changed provider identities during page and seller review. Keep guards, cancellation, escrow-free local operation, checked evidence, consented routes, clean retry, no advance after failure.",
+      "acceptance": "Require current network through page and decision reads. Refuse advancement and acceptance on mismatch, keep route/consent and lock guards. Withdraw affected live actions after refusal even on quarantine write failure. Preserve unrelated evidence, history, clean retry and P4-B.",
       "integration": "Additive transfer for S1 on #1252 only. No PR.",
-      "heartbeat_at": "2026-12-28T13:55:42Z"
+      "heartbeat_at": "2026-12-28T14:00:27Z"
     }
   ],
   "observed_external": [
