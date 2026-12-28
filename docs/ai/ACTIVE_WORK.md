@@ -58,6 +58,12 @@ Scope: parseStrictAddress accepts an EVM address that exactly equals its EIP-55 
 Owned paths: `packages/address-safety/src/address.ts`, `packages/address-safety/src/address.test.ts`, `packages/address-safety/src/address-safety.fuzz.test.ts`, `packages/address-safety/README.md`, `docs/remote/specs/address-safety.md`, the test "validates the destination" in `apps/web/src/lib/sweep.test.ts` (released by C4 on 2026-12-25), this claim.
 Acceptance: All other all-uppercase and wrong-checksum input keeps its rejection code.
 
+## Committed invoice and proof preview retention
+
+Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
+
+Session 3 continues this assignment under GP-1228-S3-PREVIEW at `f2fa3e66e9967733ef41d2370bfe44e7ce06e135`. Keep the claim separate from the #1225 entry on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. No application change in the ledger move.
+
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
 Worker: Claude Code. Branch `claude/devnet-canonical-announcer`. Base: `origin/main` `a9a42a256`.
