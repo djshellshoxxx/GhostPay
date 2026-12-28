@@ -7825,3 +7825,10 @@ Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base mai
 Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
 Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
 Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.
+---
+
+# Protection script: tolerate missing code-scanning checks (2026-12-25)
+
+Worker: Claude Code thread session (single worker). Branch `chore/protection-script-optional-codeql`, base `main` `51d46e50`.
+Owned paths: `docs/handoffs/consolidation-20261118/BRANCH_PROTECTION.md`; this additive claim.
+Acceptance: the owner script drops an `Analyze (...)` check that has not reported on `main`'s head with a warning and still stops on any other missing check. Docs only; no setting changed.
