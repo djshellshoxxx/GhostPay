@@ -7640,3 +7640,7 @@ Verify that both paths recommend a trusted wallet, that only checkout calls for 
 Codex coordinator continues the same branch at `55fb27ff6cfc4267bfbf75eb5692e9ce2fe9c1bc` under registry `2728dde79b03f046eb5aaa0cb77e4619d318d195`. This separate commit owns only `scan.checkpoint.privacy` in the four catalogs, one new case in `apps/web/src/i18n/privacyWording.test.ts` and this note.
 
 Real Firefox private storage retained an encrypted checkpoint through reload and lost it after full close. Describe this limit and fresh recovery. Preserve encryption, the separate refusal warning, translation review, scan behavior and storage logic.
+
+## Session 1 independent integration • 28 Dec 2026
+
+Worker Session 1 coordinator. Branch `integration/session1-independent-1228` from browser candidate `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. #380 handoffs 8153403821 and 8153416063. Reconcile independent donor histories and integration conflicts from #1252 only, starting at #1185 and preserving approved #1136 recovery. Own only combined copies and their checks, generated navigation and this log. Do not edit original refs. Keep #1103, #1070, #1244, #1134, #1135, #1137, #1139 and all unapproved paths separate. S2 retains buyer proof and private replay follow-ups. Do not publish unresolved payment behavior as ready. Verify base, ancestry, conflict resolutions, scope, lint, relevant tests, build, review and hosted checks. No release or activation.
