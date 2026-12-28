@@ -48,6 +48,13 @@ describe('built-in COMMANDS', () => {
     expect(defaultRegistry().list()).toHaveLength(COMMANDS.length);
     expect(COMMANDS.every((c) => c.action.type !== undefined)).toBe(true);
   });
+  it('keeps navigation shortcuts in registration order', () => {
+    const navigation = COMMANDS.filter((c) => c.action.type === 'navigate');
+    expect(navigation.map((c) => `${c.id}: ${c.shortcut ?? ''}`)).toEqual([
+      'go.home: g h', 'go.seller: g s', 'go.create: g c', 'go.pay: g p',
+      'go.scan: g n', 'go.sweep: g w', 'go.settings: g t', 'go.about: g a',
+    ]);
+  });
   it('covers every app view', () => {
     const views = COMMANDS.flatMap((c) => (c.action.type === 'navigate' ? [c.action.view] : []));
     expect(new Set(views)).toEqual(
@@ -164,6 +171,16 @@ describe('rank', () => {
     expect(rank(a, 'alpha').map((c) => c.id)).toEqual(['aa', 'bb']);
     expect(rankDetailed(a, 'alp')[0]?.titleMatch).toEqual([0, 1, 2]);
     expect(rankDetailed(COMMANDS, 'withdraw')[0]?.titleMatch).toEqual([]);
+  });
+  it('keeps tied titles in registration order when moving a keyword match below them', () => {
+    const keyword = cmd({ id: 'bb', keywords: ['alp'] });
+    const first = cmd({ id: 'zz', title: 'Alpha' });
+    const second = cmd({ id: 'aa', title: 'Alpine' });
+    expect(rankDetailed([keyword, first, second], 'alp')).toStrictEqual([
+      { command: first, score: 52, titleMatch: [0, 1, 2] },
+      { command: second, score: 52, titleMatch: [0, 1, 2] },
+      { command: keyword, score: 42, titleMatch: [] },
+    ]);
   });
   it('prefers word-start and consecutive matches', () => {
     const a = [cmd({ id: 'xx', title: 'Back up data' }), cmd({ id: 'yy', title: 'Bad cat dog' })];
@@ -317,6 +334,12 @@ describe('accessibility', () => {
     );
     expect(a11yLabel(COMMANDS[0] as Command, 'other')).toBe('Open command palette, shortcut Ctrl plus K');
     expect(a11yLabel(cmd({ id: 'zz', title: 'Plain' }), 'other')).toBe('Plain');
+  });
+  it('palette options expose visible and spoken shortcuts together', () => {
+    const commands = [...COMMANDS, cmd({ id: 'plain', title: 'Plain' })];
+    const { options } = paletteView(commands, '', 0, 'other');
+    expect(options[0]).toMatchObject({ shortcutHint: 'Ctrl+K', label: 'Open command palette, shortcut Ctrl plus K' });
+    expect(options.at(-1)).toMatchObject({ shortcutHint: '', label: 'Plain' });
   });
   it('paletteView builds listbox model with clamped selection and announcements', () => {
     const v = paletteView(COMMANDS, 'go', 99, 'other');
