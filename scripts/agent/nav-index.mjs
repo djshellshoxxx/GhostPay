@@ -185,7 +185,8 @@ export function buildNavIndex({
 
 /** Strip volatile commit pin so structural equality checks are deterministic across commits. */
 export function structuralSnapshot(index) {
-  const { sourceCommit: _ignored, ...rest } = index;
+  const rest = { ...index };
+  delete rest.sourceCommit;
   return rest;
 }
 

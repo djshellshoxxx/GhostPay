@@ -15,6 +15,7 @@ import {
   classifyBrowserSpec,
   querySubsystems,
   serializeIndex,
+  structuralSnapshot,
 } from './nav-index.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,6 +29,13 @@ test('real repo: NAV_INDEX.json passes --check and every indexed path exists', (
   assert.ok(res.committed.subsystems.length >= 10);
   assert.match(res.committed.semanticsDisclaimer, /do not verify runtime behavior|does not verify runtime behavior/i);
   assert.equal(res.committed.generationCommand, 'node scripts/agent/nav-index.mjs --write');
+});
+
+test('structuralSnapshot ignores only the volatile pin and keeps the input unchanged', () => {
+  const counts = { npmWorkspaces: 3 };
+  const index = Object.freeze({ counts, sourceCommit: 'a'.repeat(40), version: 1 });
+  assert.deepEqual(structuralSnapshot(index), { counts, version: 1 });
+  assert.equal(index.sourceCommit, 'a'.repeat(40));
 });
 
 test('buildNavIndex is byte-deterministic for the same sourceCommit', () => {
