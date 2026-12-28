@@ -8471,3 +8471,7 @@ Acceptance criteria:
 - `assertNoSecretBox()` uses captured `Map`/`Set.prototype.forEach` intrinsics (immune to own `[Symbol.iterator]` overrides) and bounds total container entries.
 - `verifyDeployment()` verifies `m.policy.implementation` bytecode hash against `m.policy.bytecodeHashes.implementation`, matching `deploymentsVerify.ts` and `ops-monitor`.
 - Local static/Node checks pass (`scan-secrets`, `i18n/check`, `check-tx-review-guard`, `git diff --check`); Vitest/typecheck/lint verified via hosted GitHub Actions (outbound `registry.npmjs.org` unavailable in this VM).
+
+### Session 1 · clipboard and supporting handoff · 2026-12-28
+- Base 53c657073 on integration/session1-core-1228. S4 release of #1248 and #1251 in #380. Take the accessibility changes, then the local-only seller history mount in ReconciliationLedger and the SellerPairing class. Compose #1248 docs, current docs/developer/ci.md and docs/INDEX.md against the actual workflow set.
+- S3 stale consent report. In AppShell state exposure, state.tsx, Common.tsx, SecretBackup.tsx, clipboardPrivacy.ts and targeted tests, keep the normal copy working if the saved cleanup choice changed before a copy. Never read or clear under stale consent. Preserve deliberate unsaved settings and independent backup hide/lock cleanup. The RPC worker retains updateSettings and save readback.
