@@ -7658,3 +7658,7 @@ Own only this entry and the sweep quote scenario in `apps/web/src/components/Nee
 ## Session 1 • browser follow-up (28 Dec 2026)
 
 Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
+
+### 2026-12-28 · GP-1228-S1 · #1146 integration in #1247
+
+Session 1, branch `integration/session1-browser-1228`, base `e5e77a6816be486cf47f0c2a4fff7889b854ca15`, #380 comment 8155332821. Carry existing #1146 b85bcb082 and resolve only the ownership log. Main 7aa812699 job 161821679959 timed out at `packages/invoice-schema/src/passphrase.test.ts:330`. Verify the three existing time limits are the entire effective test diff, keep identical inputs, cost and assertions, and run the affected non-fuzz test. Merge the live main after the #1196 decision and recheck the reviewed browser changes. NO-GO remains.
