@@ -8734,3 +8734,7 @@ Acceptance requires both entered and NFKC code point minimums on creation, match
 ### Session 1 · Accessible copy feedback on manual proof recovery · 28 December 2026
 Codex S1 on `integration/s1-followup-1252-1228` from `e5222e08302b6f4bfb9da49d8e27f4a53835c92c`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151175211). Own only the copy feedback assertion in `apps/web/src/components/PaymentRequestQr.test.tsx` on the combined branch.
 Reconcile #1228 manual selection with the separate live region at 85dab0269. Require exact feedback on the original button and in the atomic polite announcement, keeping every existing privacy, download, manual selection and retention check.
+
+### Session 1 · RPC disappearance during quote review · 28 December 2026
+Codex S1 integration-only branch `integration/s1-quote-sync-1228` from #1247 `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151046303) and [hosted failure](https://github.com/djshellshoxxx/GhostPay/actions/runs/52278730084/job/161689231172).
+Own only this entry and the sweep quote scenario in `apps/web/src/components/NeedsRpcNotice.test.tsx`. The isolated file passed 25 tests. The hosted cause is unconfirmed. Wait for the rendered manifest-dependent UI, balance and actual RPC calls. Keep real storage, existing deadlines, the enabled button, exact warning and Settings navigation checks. No production or workflow change.
