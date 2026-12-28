@@ -143,4 +143,93 @@ describe('C04 hardening regressions: tag-archive-portable', () => {
       tagArchiveApi.encodeArchive({ createdAt: 1, keyVersion: 1, records: [], history: {} }, PASS, null as unknown as never),
     ).rejects.toMatchObject({ code: 'error.tagArchive.invalidScryptCost' });
   });
+
+  it('rejects invalid chainId, payload, and history in encodeArchive while normalizing clock rollback', async () => {
+    const validPayload = {
+      stealthAddress: `0x${'ab'.repeat(20)}`,
+      announcementId: `0x${'cd'.repeat(32)}:0`,
+      logIndex: 0,
+      clientLabel: 'Client',
+    };
+    for (const bad of [
+      { createdAt: 1, keyVersion: 1, records: [{ chainId: 0, createdAt: 1, updatedAt: 1, payload: validPayload }], history: {} },
+      { createdAt: 1, keyVersion: 1, records: [{ chainId: 8453, createdAt: 1, updatedAt: 1, payload: { ...validPayload, extra: true } }], history: {} },
+      { createdAt: 1, keyVersion: 1, records: [{ chainId: 8453, createdAt: 1, updatedAt: 1, payload: { ...validPayload, clientLabel: '   ' } }], history: {} },
+      { createdAt: 1, keyVersion: 1, records: [{ chainId: 8453, createdAt: 1, updatedAt: 1, payload: null }], history: {} },
+      { createdAt: 1, keyVersion: 1, records: [], history: undefined },
+      { createdAt: 1, keyVersion: 1, records: [], history: [] },
+      { createdAt: 1, keyVersion: 1, records: [], history: { '01': 'opaque' } },
+      { createdAt: 1, keyVersion: 1, records: [], history: { '8453': 42 } },
+    ]) {
+      await expect(
+        tagArchiveApi.encodeArchive(bad as unknown as Parameters<typeof tagArchiveApi.encodeArchive>[0], PASS, { N: 1 << 14 }),
+      ).rejects.toMatchObject({ code: 'error.tagArchive.invalidFile' });
+    }
+
+    const encoded = await tagArchiveApi.encodeArchive(
+      {
+        createdAt: 1,
+        keyVersion: 1,
+        records: [{ chainId: 8453, createdAt: 20, updatedAt: 10, payload: validPayload }],
+        history: { '8453': 'opaque' },
+      },
+      PASS,
+      { N: 1 << 14 },
+    );
+    await expect(tagArchiveApi.decodeArchive(encoded, PASS)).resolves.toEqual({
+      createdAt: 1,
+      keyVersion: 1,
+      records: [{ chainId: 8453, createdAt: 20, updatedAt: 20, payload: validPayload }],
+      history: { '8453': 'opaque' },
+    });
+  });
+
+  it('rejects invalid scalars, reused keys, and mismatched metadata in encryptKeystore before running scrypt', async () => {
+    const validMeta = buildValidMeta();
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: new Uint8Array(32), viewingKey: VIEW, signingKey: SIGN },
+        validMeta,
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ code: 'error.keystore.invalidKeys' });
+
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: new Uint8Array(31).fill(1), viewingKey: VIEW, signingKey: SIGN },
+        validMeta,
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ code: 'error.keystore.invalidKeys' });
+
+    const spendPubHex = Buffer.from(secp256k1.getPublicKey(SPEND)).toString('hex');
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: SPEND, viewingKey: SPEND, signingKey: SIGN },
+        { metaAddress: `st:eth:0x${spendPubHex}${spendPubHex}`, signer: validMeta.signer },
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ code: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: SPEND, viewingKey: VIEW, signingKey: SPEND },
+        { metaAddress: validMeta.metaAddress, signer: spendPubHex },
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ code: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+
+    await expect(
+      keystoreApi.encryptKeystore(
+        { spendingKey: SPEND, viewingKey: VIEW, signingKey: SIGN },
+        { metaAddress: validMeta.metaAddress.toUpperCase(), signer: validMeta.signer },
+        PASS,
+        { N: 1 << 14 },
+      ),
+    ).rejects.toMatchObject({ code: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+  });
 });

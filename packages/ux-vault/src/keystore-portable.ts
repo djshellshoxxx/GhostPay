@@ -359,30 +359,58 @@ async function encryptKeystore(
   const { r, p } = DEFAULT_SCRYPT;
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });
-  const salt = randomBytes(16);
-  const iv = randomBytes(12);
-  const key = await derive(passphrase, salt, N, r, p);
-  const plain = utf8ToBytes(
-    JSON.stringify({
-      spendingKey: bytesToHex(secrets.spendingKey),
-      viewingKey: bytesToHex(secrets.viewingKey),
-      signingKey: bytesToHex(secrets.signingKey),
-    }),
-  ) as Uint8Array<ArrayBuffer>;
+  const spendBytes = secrets.spendingKey.slice();
+  const viewBytes = secrets.viewingKey.slice();
+  const signBytes = secrets.signingKey.slice();
   try {
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
-    const file: KeystoreFile = {
-      v: 1,
-      kdf: 'scrypt',
-      kdfParams: { N, r, p, salt: bytesToHex(salt) },
-      cipher: 'AES-256-GCM',
-      iv: bytesToHex(iv),
-      meta: metaSnapshot,
-      ciphertext: bytesToHex(ct),
+    const publicOf = (bytes: Uint8Array): string => {
+      let scalar: ReturnType<typeof secretScalarFromBytes>;
+      try { scalar = secretScalarFromBytes(bytes); } catch { throw new UserFacingError({ key: 'error.keystore.invalidKeys' }); }
+      try { return signerPublicKeyHex(scalar); } finally { zeroize(scalar); }
     };
-    return JSON.stringify(file, null, 2);
+    const spendPub = publicOf(spendBytes);
+    const viewPub = publicOf(viewBytes);
+    const signingPub = publicOf(signBytes);
+    const actualMeta = encodeMetaAddress({
+      spendingPublicKey: parseCompressedPoint(hexToBytes(spendPub)),
+      viewingPublicKey: parseCompressedPoint(hexToBytes(viewPub)),
+    });
+    if (
+      actualMeta !== metaSnapshot.metaAddress ||
+      signingPub !== metaSnapshot.signer ||
+      spendPub === viewPub ||
+      signingPub === spendPub ||
+      signingPub === viewPub
+    ) {
+      throw new UserFacingError({ key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+    }
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await derive(passphrase, salt, N, r, p);
+    const plain = utf8ToBytes(
+      JSON.stringify({
+        spendingKey: bytesToHex(spendBytes),
+        viewingKey: bytesToHex(viewBytes),
+        signingKey: bytesToHex(signBytes),
+      }),
+    ) as Uint8Array<ArrayBuffer>;
+    try {
+      const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
+      const file: KeystoreFile = {
+        v: 1,
+        kdf: 'scrypt',
+        kdfParams: { N, r, p, salt: bytesToHex(salt) },
+        cipher: 'AES-256-GCM',
+        iv: bytesToHex(iv),
+        meta: metaSnapshot,
+        ciphertext: bytesToHex(ct),
+      };
+      return JSON.stringify(file, null, 2);
+    } finally {
+      plain.fill(0);
+    }
   } finally {
-    plain.fill(0);
+    zeroize(spendBytes, viewBytes, signBytes);
   }
 }
 

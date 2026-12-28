@@ -1,3 +1,9 @@
+## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
+
+Worker: Antigravity (`fix/ux-vault-encode-validation-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/ux-vault/src/tag-archive-portable.ts` (`encodeArchive` validation and shared payload-key/history helpers), `packages/ux-vault/src/keystore-portable.ts` (`encryptKeystore` scalar validation, pairwise independence, metadata binding, and snapshotted zeroized copies), `packages/ux-vault/src/c04.backupRecovery.test.ts`, `apps/web/src/lib/tagArchive.test.ts` (strict-schema test lines 134–141 built with raw `node:crypto` instead of `encodeArchive`), and this additive claim. Zero overlap with `#1255`, `#1256`, `#1257`, `#1254`, or active `GP-1228` claims.
+Acceptance: `encodeArchive` cannot emit unreadable GPA1 archives (validates `chainId >= 1`, `payload` allowed keys and schema, and `history` object with `/^[1-9]\d{0,9}$/` keys and string values while preserving clock-rollback normalization); `encryptKeystore` cannot emit unreadable keystores (validates secp256k1 scalars, pairwise independence, and canonical lowercase `meta` binding before running scrypt, snapshots key bytes and zeroizes copies in `finally`). Existing `decodeArchive` strict-schema test keeps raw invalid GPA1 coverage.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
