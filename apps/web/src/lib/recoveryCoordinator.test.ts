@@ -14,7 +14,7 @@ import {
   type StagedRestoreValidator,
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IdbReconciliationVaultStore } from './reconciliationVault';
 import {
   RECOVERY_SNAPSHOT_STORAGE_KEY,
@@ -697,6 +697,107 @@ describe('web recovery coordinator', () => {
     });
     return { first, second, input, lockManager, guards };
   }
+
+  describe('missing localStorage bytes with a committed snapshot guard', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    async function losePublishedSnapshot() {
+      const { first, second, input, lockManager, guards } = guardedStorageFixture();
+      const storage = makeFakeWebStorage();
+      vi.stubGlobal('localStorage', storage);
+      const options = {
+        storage, lockManager, expectedDeployments: input.deployments,
+        expectedSellerIdentity: { sellerKeyId: shared.sellerKeyId },
+      };
+      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('published');
+      const committed = guards.get(snapshotGuard);
+      expect(committed).toMatch(/^0x[0-9a-f]{64}$/);
+      storage.entries.clear();
+      const writes = vi.spyOn(guards, 'set');
+      return { first, second, storage, options, committed, guards, writes };
+    }
+
+    it('allows only explicit validated replay of the exact serialized bytes', async () => {
+      const { first, second, storage, options, committed, guards, writes } = await losePublishedSnapshot();
+      expect(await inspectRecoveryStorageState(storage)).toMatchObject({
+        state: 'storage-unavailable', hasPublishedSnapshot: null, requiresExplicitDiscard: false,
+      });
+      expect(await planHistoricalRescanFromStorage(storage)).toBeUndefined();
+      expect(await createStorageAtomicRestoreAdapter(storage, options.lockManager).compareAndSwapEmpty(first)).toBe(false);
+      const reformatted = first + '\n';
+      expect((await inspectRecoveryBundle(reformatted)).bundleDigest).toBe((await inspectRecoveryBundle(first)).bundleDigest);
+      for (const payload of [second, reformatted]) {
+        expect((await restoreFromRecoveryBundle(payload, options)).receipt).toMatchObject({
+          status: 'refused-occupied', reason: 'cas-conflict',
+        });
+      }
+      expect((await restoreFromRecoveryBundle(first, {
+        ...options, expectedSellerIdentity: { sellerKeyId: 'different' },
+      })).receipt.errorCode).toBe('BUNDLE_IDENTITY_MISMATCH');
+      expect((await restoreFromRecoveryBundle(first, {
+        ...options, expectedDeployments: [{ ...options.expectedDeployments[0]!, deploymentBlock: 5_000_001 }],
+      })).receipt.errorCode).toBe('BUNDLE_DEPLOYMENT_MISMATCH');
+      expect((await restoreFromRecoveryBundle(first, {
+        ...options, validateRestored: () => false,
+      })).receipt.reason).toBe('validator-rejected');
+      expect(storage.entries.size).toBe(0);
+      expect(writes).not.toHaveBeenCalled();
+
+      expect((await restoreFromRecoveryBundle(first, options)).receipt).toMatchObject({
+        status: 'published', publishedAtTarget: 'confirmed', stagingCleaned: true, mergedWithExisting: false,
+        requiresChainReconciliation: true, canSpendWithoutVerification: false,
+      });
+      expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+      expect(storage.getItem(RECOVERY_STAGING_STORAGE_KEY)).toBeNull();
+      expect(guards.get(snapshotGuard)).toBe(committed);
+      expect(writes).not.toHaveBeenCalledWith(snapshotGuard, expect.anything());
+      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('refused-occupied');
+    });
+
+    it.each(['quota error', 'dropped write'])('keeps the digest across a %s and allows an exact retry', async (failure) => {
+      const { first, second, storage, options, committed, guards, writes } = await losePublishedSnapshot();
+      const write = storage.setItem.bind(storage);
+      const observed: (string | undefined)[] = [];
+      storage.setItem = (key, value) => {
+        if (key !== RECOVERY_SNAPSHOT_STORAGE_KEY) return write(key, value);
+        observed.push(guards.get(snapshotGuard));
+        if (failure === 'quota error') throw new DOMException('full', 'QuotaExceededError');
+      };
+      const failed = await restoreFromRecoveryBundle(first, options);
+      expect(observed).toEqual([committed]);
+      expect(failed.receipt).toMatchObject({
+        status: 'ambiguous-outcome', publishedAtTarget: 'unknown', stagingCleaned: true,
+        reason: failure === 'quota error' ? 'cas-error' : 'readback-failed',
+      });
+      expect(storage.entries.size).toBe(0);
+      expect(guards.get(snapshotGuard)).toBe(committed);
+      storage.setItem = write;
+      expect((await restoreFromRecoveryBundle(second, options)).receipt.status).toBe('refused-occupied');
+      expect((await restoreFromRecoveryBundle(first, options)).receipt.status).toBe('published');
+      expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(first);
+      expect(writes).not.toHaveBeenCalledWith(snapshotGuard, expect.anything());
+    });
+
+    it.each(['guard removed', 'target occupied'])('rechecks before replay when staging sees %s', async (change) => {
+      const { first, second, storage, options, guards, writes } = await losePublishedSnapshot();
+      const write = storage.setItem.bind(storage);
+      storage.setItem = (key, value) => {
+        write(key, value);
+        if (key !== RECOVERY_STAGING_STORAGE_KEY) return;
+        if (change === 'guard removed') guards.delete(snapshotGuard);
+        else write(RECOVERY_SNAPSHOT_STORAGE_KEY, second);
+      };
+      expect((await restoreFromRecoveryBundle(first, options)).receipt).toMatchObject({
+        status: 'refused-occupied', reason: 'cas-conflict', stagingCleaned: true,
+      });
+      expect(writes).toHaveBeenCalled();
+      expect(writes).not.toHaveBeenCalledWith(snapshotGuard, expect.anything());
+      expect(storage.getItem(RECOVERY_SNAPSHOT_STORAGE_KEY)).toBe(change === 'guard removed' ? null : second);
+    });
+  });
 
   it('uses a digest guard across stale localStorage views and rolls back a refused write', async () => {
     const { first, second, lockManager, guards } = guardedStorageFixture();
