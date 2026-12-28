@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:50:35Z",
+  "updated_at": "2026-12-28T13:52:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1887,11 +1887,12 @@
         "C3 #1127 isolated fixture reconciliation only in apps/relayer/src/sourceChecks.lag.test.ts and configured-boundary test in apps/web/src/lib/scanClient.criticalPath.test.ts (#380 8152232900, 8152238040). Preserve #1134, #1229, actual time and lag policy.",
         "Transferred S2 apps/web/src/views/Pay{,.settingsSync.test}.tsx (stable review dependencies only) and S3 apps/web/src/lib/scanPrivacy{,.integrity.test}.ts, scanSpam{,.test}.ts and e2e/scan-saved-fields.spec.ts (#380 8151907888, 8152002396, integration copies only).",
         "apps/web/src/views/Settings.tsx (main form readUrls only), lib/settings.ts (blocker recognition only) and views/Settings.blockedSocket.test.tsx. Retain existing hidden blocked RPCs through unrelated saves. #380 8152343588.",
-        "C3-only synthetic finality numbers in packages/ux-vault/src/recovery-bundle.test.ts and apps/web/src/lib/recoveryCoordinator.test.ts from b9adfa1ce. #380 8152367999. Excludes GP-1227-A1 preservation and GP-1227-SELLER file adapter hunks. No production change."
+        "C3-only synthetic finality numbers in packages/ux-vault/src/recovery-bundle.test.ts and apps/web/src/lib/recoveryCoordinator.test.ts from b9adfa1ce. #380 8152367999. Excludes GP-1227-A1 preservation and GP-1227-SELLER file adapter hunks. No production change.",
+        "C3 #1127 integration notes only for docs/chains/{README,ethereum,base,optimism,arbitrum,polygon,bnb,avalanche}.md, docs/user/receive-and-scan.md confirmation table and secondary lag, docs/developer/api/chain-adapters.md depths and packages/chain-adapters/src/logs.test.ts cursor lead only (no HTTP 400 hunks). #380 8152471608."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
       "integration": "Main 21fbcb8a3, ledger 06ff5feee, #1247 df9e1aa2f first, #1252 472cb18f7 held for integrated 35551d4b4 checks. S2 recheck cleared #380 8152143731. C3 testnet candidate separate. Merge only after exact checks, owner holds, review and lock. NO-GO.",
-      "heartbeat_at": "2026-12-28T13:50:35Z"
+      "heartbeat_at": "2026-12-28T13:52:44Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
