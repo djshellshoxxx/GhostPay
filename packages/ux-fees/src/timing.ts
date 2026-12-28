@@ -113,34 +113,47 @@ function lower(c: Confidence): Confidence {
  * @throws {UxFeesError} INVALID_INPUT for empty/oversized/invalid history or bad options.
  */
 export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
-  const h = input.history as unknown;
-  if (!Array.isArray(h) || h.length === 0 || h.length > 5000)
-    return fail('history must have 1..5000 samples');
-  const history = h as readonly unknown[];
-  for (const v of history) bigintIn(v, 'history sample', 1n, 10n ** 18n);
-  const hist = history as readonly bigint[];
-  bigintIn(input.now, 'now');
-  if (input.urgency !== undefined && input.urgency !== 'normal' && input.urgency !== 'urgent')
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return fail('input invalid');
+  const rawHistory = input.history as unknown;
+  if (!Array.isArray(rawHistory)) return fail('history must have 1..5000 samples');
+  const len = rawHistory.length;
+  if (len === 0 || len > 5000) return fail('history must have 1..5000 samples');
+  const hist: bigint[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(rawHistory, i)) return fail('history must be dense');
+    hist.push(bigintIn(rawHistory[i], 'history sample', 1n, 10n ** 18n));
+  }
+  const now = bigintIn(input.now, 'now');
+  const urgency = input.urgency;
+  if (urgency !== undefined && urgency !== 'normal' && urgency !== 'urgent')
     return fail('urgency invalid');
-  if (input.fundingMethod !== undefined && input.fundingMethod !== 'self' && input.fundingMethod !== 'sponsored')
+  const fundingMethod = input.fundingMethod;
+  if (fundingMethod !== undefined && fundingMethod !== 'self' && fundingMethod !== 'sponsored')
     return fail('fundingMethod invalid');
-  if (input.timingJitter !== undefined && typeof input.timingJitter !== 'boolean')
+  const timingJitter = input.timingJitter;
+  if (timingJitter !== undefined && typeof timingJitter !== 'boolean')
     return fail('timingJitter invalid');
-  const minSamples = input.minSamples === undefined ? 24 : intIn(input.minSamples, 'minSamples', 4, 5000);
+  const rawMinSamples = input.minSamples;
+  const minSamples = rawMinSamples === undefined ? 24 : intIn(rawMinSamples, 'minSamples', 4, 5000);
+  const rawMaxAge = input.maxSampleAgeSeconds;
   const maxAge =
-    input.maxSampleAgeSeconds === undefined
-      ? 900n
-      : bigintIn(input.maxSampleAgeSeconds, 'maxSampleAgeSeconds', 1n, 604_800n);
-  if (input.sampleIntervalSeconds !== undefined)
-    intIn(input.sampleIntervalSeconds, 'sampleIntervalSeconds', 1, 86_400);
-  if (input.gasUnits !== undefined) bigintIn(input.gasUnits, 'gasUnits', 1n, 30_000_000n);
-  if (input.valueNative !== undefined) bigintIn(input.valueNative, 'valueNative', 1n);
+    rawMaxAge === undefined ? 900n : bigintIn(rawMaxAge, 'maxSampleAgeSeconds', 1n, 604_800n);
+  const rawInterval = input.sampleIntervalSeconds;
+  const sampleIntervalSeconds =
+    rawInterval === undefined ? undefined : intIn(rawInterval, 'sampleIntervalSeconds', 1, 86_400);
+  const rawGasUnits = input.gasUnits;
+  const gasUnits = rawGasUnits === undefined ? undefined : bigintIn(rawGasUnits, 'gasUnits', 1n, 30_000_000n);
+  const rawValueNative = input.valueNative;
+  const valueNative = rawValueNative === undefined ? undefined : bigintIn(rawValueNative, 'valueNative', 1n);
+  const rawCurrent = input.current;
   const current =
-    input.current === undefined
-      ? (hist[hist.length - 1] as bigint)
-      : bigintIn(input.current, 'current', 1n, 10n ** 18n);
-  if (input.newestSampleAt !== undefined) bigintIn(input.newestSampleAt, 'newestSampleAt');
-  if (input.receivedAt !== undefined) bigintIn(input.receivedAt, 'receivedAt');
+    rawCurrent === undefined
+      ? (hist[len - 1] as bigint)
+      : bigintIn(rawCurrent, 'current', 1n, 10n ** 18n);
+  const rawNewest = input.newestSampleAt;
+  const newestSampleAt = rawNewest === undefined ? undefined : bigintIn(rawNewest, 'newestSampleAt');
+  const rawReceived = input.receivedAt;
+  const receivedAt = rawReceived === undefined ? undefined : bigintIn(rawReceived, 'receivedAt');
 
   const n = hist.length;
   const sorted = [...hist].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -172,16 +185,16 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
     msg('fees.timing.limit.notAPrediction'),
     msg('fees.timing.limit.localHistoryOnly', { samples: n }),
   ];
-  if (input.sampleIntervalSeconds !== undefined) {
+  if (sampleIntervalSeconds !== undefined) {
     limits.push(
-      msg('fees.timing.limit.windowLength', { minutes: Math.round((n * input.sampleIntervalSeconds) / 60) }),
+      msg('fees.timing.limit.windowLength', { minutes: Math.round((n * sampleIntervalSeconds) / 60) }),
     );
   }
 
-  const estimatedFeeNative = input.gasUnits === undefined ? undefined : input.gasUnits * current;
+  const estimatedFeeNative = gasUnits === undefined ? undefined : gasUnits * current;
   const feeBps =
-    estimatedFeeNative !== undefined && input.valueNative !== undefined
-      ? (estimatedFeeNative * 10_000n) / input.valueNative
+    estimatedFeeNative !== undefined && valueNative !== undefined
+      ? (estimatedFeeNative * 10_000n) / valueNative
       : undefined;
 
   // confidence
@@ -191,9 +204,9 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
     limits.push(msg('fees.timing.limit.volatile'));
   }
   const stale =
-    input.newestSampleAt !== undefined &&
-    input.now > input.newestSampleAt &&
-    input.now - input.newestSampleAt > maxAge;
+    newestSampleAt !== undefined &&
+    now > newestSampleAt &&
+    now - newestSampleAt > maxAge;
   if (stale) {
     confidence = lower(confidence);
     limits.push(msg('fees.timing.limit.staleHistory'));
@@ -211,7 +224,7 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
     advice = 'now';
     reasons.push(msg('fees.timing.reason.lowVsRecent', { rankPct: Math.round(rankBps / 100) }));
   } else if (rankBps >= 7500) {
-    if (input.urgency === 'urgent') {
+    if (urgency === 'urgent') {
       reasons.push(msg('fees.timing.reason.highButUrgent', { rankPct: Math.round(rankBps / 100) }));
     } else {
       advice = 'wait';
@@ -220,7 +233,7 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
   } else if (trend === 'rising') {
     advice = 'now';
     reasons.push(msg('fees.timing.reason.risingTrend'));
-  } else if (trend === 'falling' && input.urgency !== 'urgent') {
+  } else if (trend === 'falling' && urgency !== 'urgent') {
     advice = 'wait';
     reasons.push(msg('fees.timing.reason.fallingTrend'));
   } else {
@@ -229,16 +242,13 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
 
   // privacy
   const privacy: MessageRef[] = [msg('fees.timing.privacy.timingLinksAddresses')];
-  const delay =
-    input.receivedAt !== undefined && input.now >= input.receivedAt
-      ? input.now - input.receivedAt
-      : undefined;
+  const delay = receivedAt !== undefined && now >= receivedAt ? now - receivedAt : undefined;
   if (delay !== undefined && delay < RECENT_PRIVACY_WINDOW_SECONDS) {
     privacy.push(msg('fees.timing.privacy.immediateSweepCorrelates', { minutes: Number(delay / 60n) }));
   }
-  if (input.timingJitter === false) privacy.push(msg('fees.timing.privacy.enableJitter'));
-  if (input.fundingMethod === 'self') privacy.push(msg('fees.timing.privacy.selfFundedGasLinks'));
-  if (input.fundingMethod === 'sponsored') privacy.push(msg('fees.timing.privacy.sponsoredRelayerSees'));
+  if (timingJitter === false) privacy.push(msg('fees.timing.privacy.enableJitter'));
+  if (fundingMethod === 'self') privacy.push(msg('fees.timing.privacy.selfFundedGasLinks'));
+  if (fundingMethod === 'sponsored') privacy.push(msg('fees.timing.privacy.sponsoredRelayerSees'));
   if (advice === 'wait') privacy.push(msg('fees.timing.privacy.waitingHelpsButNotGuaranteed'));
   privacy.push(msg('fees.timing.privacy.avoidFixedSchedule'));
 
@@ -256,8 +266,8 @@ export function adviseSweepTiming(input: SweepTimingInput): SweepTimingAdvice {
   };
   if (estimatedFeeNative !== undefined) out.estimatedFeeNative = estimatedFeeNative;
   if (feeBps !== undefined) out.feeBpsOfValue = Number(feeBps);
-  if (advice === 'wait' && input.gasUnits !== undefined && current > percentiles.p25) {
-    out.typicalLowSavingNative = (current - percentiles.p25) * input.gasUnits;
+  if (advice === 'wait' && gasUnits !== undefined && current > percentiles.p25) {
+    out.typicalLowSavingNative = (current - percentiles.p25) * gasUnits;
   }
   return out;
 }
