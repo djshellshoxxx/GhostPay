@@ -564,6 +564,13 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
+        // Another tab can save the first checkpoint after this form rendered without any destinations.
+        // Show the checkpoint and its providers first. Only a fresh Start can authorize that resume.
+        if (!append && savedState !== undefined && !validStart) {
+          setPrivateStatus('interrupted');
+          setAutoRescan(false);
+          return;
+        }
         const resumed = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
         const typedStart = start.trim();
         if (resumed === undefined && typedStart !== '' && !/^\d{1,15}$/.test(typedStart)) {
@@ -1020,7 +1027,7 @@ export function Scan(): ReactNode {
         baseline: app.unsavedRpcBaseline ?? selectedSettings, current: loadEffectiveSettings(),
       }) : [];
 
-  // A labelled list alone would describe Start only as "RPC privacy". Include each role and origin.
+  // Reference the label and items separately so Start announces each role and origin exactly once.
   const contactIds = contacts.map((_, index) => `scan-contact-${String(index)}`);
 
   return (
@@ -1032,11 +1039,14 @@ export function Scan(): ReactNode {
       <Notice kind="warn" title={t('scan.rpcPrivacy.title')}>
         {t('scan.rpcPrivacy.body')}
         {contacts.length > 0 && (
-          <ul id="scan-contacts" data-scan-contacts="list" aria-label={t('scan.rpcPrivacy.title')}>
-            {contacts.map(({ party, origin }, index) => (
-              <li key={party.key} id={contactIds[index]}><strong>{displayMessage(party, t)}:</strong> <bdi dir="ltr">{origin}</bdi></li>
-            ))}
-          </ul>
+          <>
+            <span id="scan-contacts-label" hidden>{t('scan.rpcPrivacy.title')}</span>
+            <ul id="scan-contacts" data-scan-contacts="list" aria-labelledby="scan-contacts-label">
+              {contacts.map(({ party, origin }, index) => (
+                <li key={party.key} id={contactIds[index]}><strong>{displayMessage(party, t)}:</strong> <bdi dir="ltr">{origin}</bdi></li>
+              ))}
+            </ul>
+          </>
         )}
       </Notice>
       {privateMode && <div className="panel" aria-live="polite" aria-atomic="true" data-testid="private-scan-state">
@@ -1119,7 +1129,7 @@ export function Scan(): ReactNode {
         )}
         <div className="actions">
           {/* Keep Start scan focusable while a scan runs (C6 N1); begin() ignores clicks when running. */}
-          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={clearing || !privateReady} aria-disabled={running || undefined} aria-describedby={contacts.length > 0 ? `scan-contacts ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={clearing || !privateReady} aria-disabled={running || undefined} aria-describedby={contacts.length > 0 ? `scan-contacts-label ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
           <button type="button" className="btn" onClick={() => { setAutoRescan(false); abort.current?.abort(); }} disabled={!running}>{t('scan.cancel')}</button>
           {(checkpoint !== undefined || privateFailure !== undefined) && (
             <button type="button" className="btn" onClick={clearCheckpoint} disabled={running || clearing || privateLoading}>
