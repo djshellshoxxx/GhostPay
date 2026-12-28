@@ -8421,3 +8421,7 @@ Acceptance requires disabled token rejection before reads, prompts or sends in b
 ### 2026-12-28 · GP-1228-S1 · independent index and source verification
 
 Session 1, `integration/session1-independent-1228`, base `d7158360e2548b7da4036d2cdb4ce37b772b784b`. S4 handoff via #380 8148097737 and 8148140653. Regenerate only `docs/ai/NAV_INDEX.json` from the assembled tree. Verify package map, strict freshness, targeted navigation checks, privacy retention, pinned actions, translations, transaction review and secret scan. No donor, workflow, release or product-scope change.
+
+### 2026-12-28 · GP-1228-S1 · core buyer library transfer
+
+Session 1 on `integration/session1-buyer-1228` from `19a3a9d00fc695c07ba116c462f76211d45de122`, #380 8155219694, 8155756845. Take only the explicitly transferred library changes and tests from S2 671885ab6, bfaaf7ec0, db584d29d and 126585d5f in `apps/web/src/lib` (payExec, wallet, attemptStatus, duplicateAttemptJournal and matching identity fixtures). Preserve the prior configured token guards and C07 diagnostics. No #1135 reorg component or callback, mixed donors or toolchain. Ensure exact identity, late receipt proof, a single send, live network recheck, and dismissed nonce recovery without disclosure after a network change. Reconcile approved UI copies separately.
