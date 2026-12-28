@@ -88,6 +88,10 @@ async function post(base: string, path: string, body: unknown, fetchFn: FetchFn)
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
       },
       { timeoutMs: TIMEOUT_MS, maxBytes: MAX_RESPONSE },
     );
