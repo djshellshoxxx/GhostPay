@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T11:00:55Z",
+  "updated_at": "2026-12-28T11:46:03Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1849,10 +1849,20 @@
         "apps/web/src/lib/duplicateAttemptJournal.durable.test.ts (fixed UUID fixture)",
         "apps/web/src/views/Pay.tsx (only onResolved and reorg wiring from #1155)",
         "apps/web/src/views/Pay.uxReorg.test.tsx (#1155 reorg wiring)",
-        "apps/web/src/components/WalletAttempts.reorg.test.tsx (chain identity fixture)"
+        "apps/web/src/components/WalletAttempts.reorg.test.tsx (chain identity fixture)",
+        "apps/web/src/lib/{sweep,sweepAttemptJournal,sweepAttemptStore,sweepJournalSalvage}.ts (HD-3/4 rollback and conflicting copies on integration pin only)",
+        "apps/web/src/views/Sweep.tsx (status, relayed hash binding, approved recovery follow-ups and corresponding tests)",
+        "apps/web/src/components/WalletAttempts.tsx (S2 superseded status callback only)",
+        "apps/web/src/lib/{portableSeller,backupInventory}.ts (same-named distinct payment journal selection, #380 8149037269)",
+        "apps/web/e2e/recovery-matrix/{payer,reorg,sweep}.matrix.ts (verify and harden repaired HD cases, no release qualification)",
+        "packages/invoice-schema/src/{envelope,passphrase}.ts (encode-only #906 input rule)",
+        "apps/web/locales/{en,es,ja,ar}.json (HD-12/13 guidance and reconciled security messages)",
+        "docs/ai/NAV_INDEX.json (generated for the integrated pin)",
+        "scripts/agent/nav-index.mjs (web checks after final #1193 handoff)",
+        "apps/web/package.json and package-lock.json (four #1244 development-only bumps)"
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "No activation. NO-GO. Source owners retain active PRs."
+      "integration": "Core handoffs only, source heads kept intact. #380 8148954388 and 8149103197. #1247 tested separately on df9e1aa2f. No activation. NO-GO."
     }
   ],
   "observed_external": [
