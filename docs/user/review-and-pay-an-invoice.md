@@ -20,7 +20,7 @@ The Pay page shows, before anything is sent:
 | Destination | A one-time address derived for this payment. You cannot recognise it; that is normal. |
 | Gross, fee, net | Gross is what you pay. The 0.25 % checkout fee is deducted from it; net reaches the seller. Depending on the seller's setting, the fee is added on top or absorbed. See [Fees](fees.md). |
 | Expiry | Expired invoices are blocked. |
-| Quote source and time | Only for fiat-priced invoices in the full build. ETH/USD and USDC/USD feeds are configured for Sepolia and Base Sepolia; the exact pair, quote freshness and deployment checks must pass. Other pairs can show "no feed", and lean builds use fixed-token invoices. |
+| Quote source and time | Only for fiat-priced invoices in the full build. ETH/USD and USDC/USD feeds are configured for Sepolia and Base Sepolia; the exact pair, quote freshness and deployment checks must pass. Other pairs show "No price feed is configured ...", and lean builds accept only fixed-token invoices. |
 | Signature | "Signature matches key ..." is a consistency check, not seller identity. An *invalid* signature is a hard stop. |
 | Fee recipient and contract addresses | Read from the bundled deployment manifest. The app requires a valid signature from a configured release key and checks deployment data and runtime code against its RPC before payment. Missing or invalid deployment information keeps payment disabled. Compare displayed addresses with a channel you trust; see [deployment verification](../DEPLOYMENT_MANIFEST.md). |
 | "What becomes public" | Payer address, amount, token and time are public on-chain. |
@@ -34,15 +34,20 @@ If anything fails to parse, is too large, or looks tampered with, the app shows 
 
 ## Paying
 
-1. Choose your wallet. The app looks for browser wallets; if none are found, install or unlock one and reload.
-2. For ERC-20 tokens, the wallet may first ask you to approve exactly the gross amount (or to sign a permit message if the token supports it and no buffer is used). Approve only the amount shown.
-3. Confirm the payment in your wallet. The wallet should show the **router contract** address, not the seller's address.
-4. The app compares the transaction your wallet actually sends with the reviewed preview. If your wallet or its provider changes the target, amount or data, the app reports it as a refusal or failure instead of success. If you have not configured your own RPC it says it could not verify.
-5. Save the local receipt if offered. "Included" means the transaction was mined, not that it is final.
+Before you can pay, save an RPC endpoint for the invoice's chain in **Settings**. The app checks the contracts through it.
+
+1. When the review looks right, choose **Continue**. If you ticked the payment delay, the button reads **Start the delay**: wait for the timer, or choose **Send now**.
+2. Under **Wallet**, choose the button that reads **Connect** followed by your wallet's name. The app looks for browser wallets; if none are found, install or unlock one, then open the invoice link again. Reloading the page is not enough, because by default the app removes the invoice from the address bar.
+3. Choose **Prepare payment**. For some ERC-20 tokens the wallet asks you to sign a permit message for exactly the gross amount.
+4. Check the **Final check before your wallet** screen, choose **Send payment in my wallet** and confirm in your wallet. If an approval is needed, the button reads **Approve exactly, then send payment in my wallet**; approve only the amount shown. The wallet should show the **router contract** address, not the seller's address.
+5. The app compares the transaction your wallet actually sends with the reviewed preview. If your wallet or its provider changes the target, amount or data, the app reports it as a refusal or failure instead of success. If it cannot read the transaction through your RPC, it says that it could not verify it.
+6. If offered, choose **Download local receipt**. "Included" means the transaction was mined, not that it is final.
 
 ## After paying
 
 The seller needs their viewing key to see your payment. The seller may ask for your transaction hash; with the transaction hash a seller can confirm the payment in one step. Paying the same invoice twice is possible; the invoice is not single-use on-chain (ADR-0003).
+
+If you reject the payment or a token approval in your wallet, this browser still blocks a second try for the same invoice, so that nobody pays it twice by accident. Check your wallet to be sure nothing was sent, then ask the seller for a new invoice. If you only rejected the connection or a permit message, no payment was requested and you can try again.
 
 ## Things the app cannot protect you from
 

@@ -86,7 +86,7 @@ test('archive and master backup export behind re-authentication; a fresh browser
     await fresh.route('**/*', (route) => (new URL(route.request().url()).origin === ORIGIN ? route.continue() : route.abort()));
     const recovery = await fresh.newPage();
     await recovery.goto('/');
-    expect(await recovery.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, dbs: (await indexedDB.databases()).length })))
+    await expect.poll(() => recovery.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, dbs: (await indexedDB.databases()).length })))
       .toEqual({ local: 0, session: 0, dbs: 0 });
 
     // Wrong passphrase and a tampered ciphertext are refused and show no key.

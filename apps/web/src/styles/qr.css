@@ -34,8 +34,9 @@
   :root { --qr-width: 8px; }
 }
 
+/* These selectors match the specificity of the dark palettes above, which would otherwise keep their colours. */
 @media (forced-colors: active) {
-  :root {
+  :root, :root[data-theme], :root:not([data-theme='light']) {
     --qr-red: CanvasText; --qr-green: CanvasText; --qr-orange: CanvasText;
     --qr-blue: CanvasText; --qr-purple: CanvasText; --qr-yellow: CanvasText;
     --qr-red-on: Canvas; --qr-green-on: Canvas; --qr-orange-on: Canvas;

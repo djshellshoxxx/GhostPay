@@ -5,7 +5,7 @@ GhostPay has three separate public exchange flows. Camera access starts only whe
 | Screen | What is shared | What importing does |
 |---|---|---|
 | Seller keys → Public seller config | Scheme-1 meta-address, invoice-signing **public** key, and configured supported testnet chain IDs | Shows an untrusted preview and compares it with loaded keys. It changes no keys, settings, signer trust, or payment state. |
-| Settings → Transfer nonsecret preferences | Saved delay range, idle-lock timeout, theme and address-bar-clearing preference | Preferences are exported by default. RPC URLs, the relayer URL and pinned signer keys are optional sections that are **not ticked by default**; a ticked section is included in the export, and URL credentials travel with the URL. Shows a review. **Apply imported preferences** saves only the fields you accept. |
+| Settings → Move settings to your other devices | Saved delay range, idle-lock timeout, theme and address-bar-clearing preference | Preferences are exported by default. RPC URLs, the relayer URL and pinned signer keys are optional sections that are **not ticked by default**; a ticked section is included in the export. Session-only endpoints and URLs that look like they contain a provider key are left out, but that check can miss one, so treat the QR as private. Shows a review. **Apply selected settings** saves only the sections you tick. |
 | Public registry → Read a public meta-address QR | A public scheme-1 meta-address | Shows an untrusted preview. Reading or copying it does not publish to the registry or change the meta-address loaded on this device. |
 
 ## Seller public config
