@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:55:22Z",
+  "updated_at": "2026-12-28T14:56:06Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2167,8 +2167,8 @@
         "docs/ai/ACTIVE_WORK.md (this entry only)"
       ],
       "acceptance": "Disable browser spellcheck for all six named textareas. Preserve labels, roles, input, manual selection, proof, disabled states and privacy choices. Focused actual DOM checks on synthetic data. No assertion about remote spelling services. Code-only worker on session3/textarea-attrs-1228.",
-      "integration": "Return additive pin to Session 1 via #380. No new PR, CI or merge lease. SWB-TOR-WEB retains scanner worker messaging.",
-      "heartbeat_at": "2026-12-28T14:50:26Z"
+      "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154263836 at 02632249e6888bf1ae93950b388df85705a5b802, tree 7cd0c49aeabe828fb11a962f9eba322ea5266373 from 687835ba236df01593fd5a8e461070113e69e923. Hold through integration. No pending S3 edits, new PR, CI or merge lease. SWB-TOR-WEB retains the separate scanner worker alert.",
+      "heartbeat_at": "2026-12-28T14:56:06Z"
     }
   ],
   "observed_external": [
