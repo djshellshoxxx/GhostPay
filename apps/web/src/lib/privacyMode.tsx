@@ -46,7 +46,19 @@ function subscribePreference(listener: () => void): () => void {
   preferenceListeners.add(listener);
   const onStorage = (event: StorageEvent): void => { if (event.key === null || event.key === PRIVACY_MODE_KEY) listener(); };
   window.addEventListener('storage', onStorage);
-  return () => { preferenceListeners.delete(listener); window.removeEventListener('storage', onStorage); };
+  // A suspended tab can miss another tab's storage event. Re-read the preference on return.
+  window.addEventListener('pageshow', listener);
+  window.addEventListener('focus', listener);
+  document.addEventListener('visibilitychange', listener);
+  document.addEventListener('resume', listener);
+  return () => {
+    preferenceListeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', listener);
+    window.removeEventListener('focus', listener);
+    document.removeEventListener('visibilitychange', listener);
+    document.removeEventListener('resume', listener);
+  };
 }
 export function usePrivacyModePreference(): boolean {
   return useSyncExternalStore(subscribePreference, readPrivacyMode, () => false);
