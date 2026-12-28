@@ -8605,3 +8605,8 @@ Session 1 on integration/session1-core-1228 at c76261ff6. Follow up #1248 and #1
 
 Codex Session 1 on `integration/s1-sweepcompare-1228` from `99975ac01f6520a7518065e9e4a5a9fcc40b62f7`, assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148692893). Own this additive entry, `apps/web/src/views/Sweep.tsx` and directly related `apps/web/src/views/Sweep*.test.tsx` cases only.
 Acceptance requires #1090 secondary comparison on required Direct while retaining direct-consent gates, required local proxy isolation, duplicate-provider refusal and disclosure. Both relayed deadline notices must preserve valid ISO values and display invalid bounds safely without losing evidence. Run focused single-worker synthetic tests and scoped static checks. No browser build, live calls, deployment or remote writes.
+
+## Session 1 seller vault and ledger recovery guidance (2026-12-28)
+
+Codex Session 1 on `integration/s1-guidance-1228` at base `64de7862131e1e860f09cc6db770c83b9c5b187e`, assigned by [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148910198). Own this additive claim, only `sellerKeys.deleteLoaded` and `ledger.late.persistence` in `apps/web/locales/{ar,en,es,ja}.json`, and focused assertions for these paths in `apps/web/src/views/{SellerKeys,Scan.privateCheckpoint}.test.tsx`.
+Acceptance requires truthful lean controls for #1155 HD-12 and HD-13, verified separate recovery before any wipe or deletion, no assumption that a failed save means unreadable data, translated guidance and preserved existing assertions. Verify with catalog checks and bounded local synthetic tests. No product behavior changes, browser builds or remote writes.
