@@ -14,9 +14,16 @@ import { normalizeSet, setHash } from './validate.js';
  * the abort reason (an `AbortError` when it is not an `Error`) once `signal` aborts, without waiting for a source.
  */
 export function createQuorumSource(sources: readonly PublicLogSource[], k: number): PublicLogSource {
-  requireArg(Number.isInteger(k) && k >= 2 && k <= sources.length, 'k must be between 2 and the number of sources');
+  if (!Array.isArray(sources)) throw new ScanSourceError('INVALID_ARGUMENT', 'sources must be an array');
+  const len = sources.length;
+  const list: PublicLogSource[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(sources, i)) throw new ScanSourceError('INVALID_ARGUMENT', 'sparse sources array');
+    list.push(sources[i]!);
+  }
+  requireArg(Number.isInteger(k) && k >= 2 && k <= list.length, 'k must be between 2 and the number of sources');
   // One source listed twice would answer twice and agree with itself: that is not a quorum.
-  requireArg(new Set(sources).size === sources.length, 'sources must be distinct');
+  requireArg(new Set(list).size === list.length, 'sources must be distinct');
   return {
     kind: 'quorum',
     integrity: 'quorum',
@@ -24,7 +31,7 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
       assertTestnetChainId(req.chainId);
       requireArg(req.fromBlock >= 0n && req.toBlock >= req.fromBlock, 'invalid block range');
       throwIfAborted(signal);
-      const settled = await settleAll(sources, req, signal);
+      const settled = await settleAll(list, req, signal);
       // A cancelled scan never returns a result, even when every source ignored the signal and answered.
       throwIfAborted(signal);
       const ok = settled.filter((s): s is PromiseFulfilledResult<FetchResult> => s.status === 'fulfilled').map((s) => s.value);
@@ -78,14 +85,16 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
  * abort into a transport error must neither hold a cancelled scan open nor turn it into `QUORUM_UNAVAILABLE`.
  */
 function settleAll(sources: readonly PublicLogSource[], req: FetchRequest, signal: AbortSignal | undefined): Promise<PromiseSettledResult<FetchResult>[]> {
-  if (signal === undefined) return Promise.allSettled(sources.map((s) => s.fetch(req)));
+  const call = (s: PublicLogSource): Promise<FetchResult> =>
+    Promise.resolve().then(() => (signal === undefined ? s.fetch(req) : s.fetch(req, signal)));
+  if (signal === undefined) return Promise.allSettled(sources.map(call));
   return new Promise((resolve, reject) => {
     const onAbort = (): void => {
       reject(abortError(signal));
     };
     // Registered before any source sees the signal, so the cancellation wins over a source's own rejection.
     signal.addEventListener('abort', onAbort, { once: true });
-    void Promise.allSettled(sources.map((s) => s.fetch(req, signal))).then((settled) => {
+    void Promise.allSettled(sources.map(call)).then((settled) => {
       signal.removeEventListener('abort', onAbort);
       resolve(settled);
     });
