@@ -1100,6 +1100,64 @@ describe('submitTx compares a transaction that only became visible after it was 
     expect(buildReceipt(ctx, built, res, new Date()).status).toBe('included');
   });
 
+  it.each(['pending', 'reverted'] as const)('uses the current receipt when a late payment is now %s', async (outcome) => {
+    const journal = stubAttemptJournal();
+    const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' });
+    let reads = 0;
+    const rpc = chainSeeing(wallet, (method, params) => {
+      if (method === 'eth_getTransactionByHash') {
+        if (++reads <= 6) return null;
+        const sent = wallet.sent!;
+        const block = outcome === 'pending' ? undefined : checkoutBlock('0x66');
+        return { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'],
+          chainId: '0x14a34', blockNumber: block?.number ?? null, blockHash: block?.hash ?? null };
+      }
+      if (method === 'eth_getTransactionReceipt' && reads > 6) {
+        return outcome === 'pending' ? null : checkoutReceipt(params[0], wallet.sent, '0x0', '0x66');
+      }
+      return undefined;
+    });
+    const rt = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const res = await sendPayment(session, ctx, built, rt, noStatus);
+    expect(buildReceipt(ctx, built, res, new Date()).status).toBe(outcome === 'pending' ? 'unconfirmed' : 'reverted');
+    expect(res.receipt).toEqual(outcome === 'pending' ? undefined : { status: 'reverted', blockNumber: 102n });
+    expect(lookups(rpc)).toBe(7);
+    expect(rpc.calls.filter(({ method }) => method === 'eth_getTransactionReceipt')).toHaveLength(2);
+    expect(JSON.parse(journal.get(ATTEMPT_JOURNAL_KEY) ?? '[]')).toMatchObject([{ kind: 'payment', status: 'submitted', hash: res.hash }]);
+    await expect(sendPayment(session, ctx, built, rt, noStatus)).rejects.toThrow(/previous wallet attempt/);
+    expect(wallet.calls.filter(({ method }) => method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('withholds a late approval when its receipt is no longer canonical, even with a sufficient allowance', async () => {
+    const { ctx, session, wallet } = await setup();
+    let reads = 0;
+    const rpc = chainSeeing(wallet, (method) => {
+      if (method === 'eth_getTransactionByHash' && ++reads <= 6) return null;
+      if (method === 'eth_getBlockByNumber' && reads > 6) return { ...checkoutBlock('0x64'), hash: `0x${'f'.repeat(64)}` };
+      if (method === 'eth_call') return `0x${wallet.sent === undefined ? '0'.repeat(64) : String(wallet.sent['data']).slice(-64)}`;
+      return undefined;
+    });
+    const rt = { rpc, nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toMatchObject({
+      hash: `0x${'9'.repeat(64)}`, outcome: { phase: 'verification-incomplete' },
+      cause: { translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' } },
+    });
+    expect(lookups(rpc)).toBe(7);
+    expect(wallet.calls.filter(({ method }) => method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('keeps the original RPC sequence for a late generic wallet transaction', async () => {
+    const { session, wallet } = await setup();
+    const rpc = lateChain(wallet, 6);
+    const res = await submitTx(session, { to: FAKE_ROUTER, data: '0x', value: 0n }, { rpc, nowSeconds: () => NOW, sleep }, noStatus);
+    expect(res.verification).toBe('verified');
+    expect(rpc.calls.map(({ method }) => method)).toEqual([
+      ...Array<string>(6).fill('eth_getTransactionByHash'), 'eth_getTransactionReceipt', 'eth_getBlockByNumber', 'eth_getTransactionByHash',
+    ]);
+  });
+
   it('delayed visibility, then a different transaction: refused after the broadcast, never reported as included', async () => {
     const mutate = (tx: Record<string, unknown>): Record<string, unknown> => ({ ...tx, data: `${String(tx['data']).slice(0, -2)}ff` });
     const { ctx, session, wallet } = await setup({ token: 'native', tokenAmount: '0.5' }, new MockWallet({ mutateTx: mutate }));

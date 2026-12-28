@@ -229,28 +229,42 @@ export async function submitTx(
     }
     reportTransactionStatus(status, { phase: 'broadcast-attempted', hash, message: { key: 'transaction.status.verifying' } });
     const expected = { from: session.account, to: tx.to, data: tx.data, value: tx.value, chainId: session.chainId };
-    let observed: SeenTx | undefined;
-    const keep = (tx: SeenTx): void => { observed = tx; };
+    const rpc = rt.rpc;
+    const compare = async (): Promise<SubmissionCheck> => {
+      let observed: SeenTx | undefined;
+      const seen = await verifySubmission(rpc, hash, expected, rt.sleep, undefined, (match) => { observed = match; });
+      if (receiptExpectation !== undefined) await assertBuyerChain(rpc, session.chainId);
+      if (observed?.nonce !== undefined) {
+        await saveObservedNonce(session, tx, hash, observed, attempt);
+        // Another tab can hold the journal lock through a network switch.
+        if (receiptExpectation !== undefined) await assertBuyerChain(rpc, session.chainId);
+      }
+      return seen;
+    };
+    const readReceipt = async (attempts?: number): Promise<ReceiptInfo | undefined> => {
+      const receipt = await pollReceipt(rpc, hash, tx.to, rt.sleep, attempts, {
+        expectedFrom: session.account,
+        ...(receiptExpectation ?? {}),
+      });
+      if (receiptExpectation !== undefined) await assertBuyerChain(rpc, session.chainId);
+      return receipt;
+    };
     // The wallet prompt may have outlived the RPC network. Never disclose the hash to a
     // known wrong endpoint or commit a nonce solely on the strength of a cached transaction.
-    if (receiptExpectation !== undefined) await assertBuyerChain(rt.rpc, session.chainId);
-    const seen = await verifySubmission(rt.rpc, hash, expected, rt.sleep, undefined, keep);
-    if (receiptExpectation !== undefined) await assertBuyerChain(rt.rpc, session.chainId);
-    await saveObservedNonce(session, tx, hash, observed, attempt);
+    if (receiptExpectation !== undefined) await assertBuyerChain(rpc, session.chainId);
+    const seen = await compare();
     reportTransactionStatus(status, { phase: 'pending-confirmation', hash, message: { key: 'transaction.phase.pending' } });
-    const receipt = await pollReceipt(rt.rpc, hash, tx.to, rt.sleep, undefined, {
-      expectedFrom: session.account,
-      ...(receiptExpectation ?? {}),
-    });
-    if (receiptExpectation !== undefined) await assertBuyerChain(rt.rpc, session.chainId);
+    const receipt = await readReceipt();
     if (seen === 'verified' || receipt === undefined) return { hash, verification: seen, receipt };
     // L2-F3: the wallet decides when to broadcast and can outwait the first check. A mined transaction is fetched and
     // compared again (a mismatch still throws), so a receipt is never reported without that comparison.
     reportTransactionStatus(status, { phase: 'verification-incomplete', hash, message: { key: 'transaction.status.lateReceipt' } });
-    const late = await verifySubmission(rt.rpc, hash, expected, rt.sleep, undefined, keep);
-    if (receiptExpectation !== undefined) await assertBuyerChain(rt.rpc, session.chainId);
-    await saveObservedNonce(session, tx, hash, observed, attempt);
-    return { hash, verification: late === 'verified' ? 'verified' : 'unverified', receipt };
+    const late = await compare();
+    if (late !== 'verified') return { hash, verification: 'unverified', receipt };
+    // The first receipt can be orphaned while waiting for the exact transaction. Use only
+    // the current, independently validated receipt for standard checkout and allowance changes.
+    const current = receiptExpectation === undefined ? receipt : await readReceipt(1);
+    return { hash, verification: late, receipt: current };
   } catch (e) {
     throw new PostBroadcastError(hash, postBroadcastDetail(e, 'rpc'), e);
   }
