@@ -418,7 +418,7 @@ function run(cmd, args, cwd, env = {}) {
 function vitestResults(root, workspace, files, tmp) {
   const out = join(tmp, `${workspace.replaceAll('/', '_')}.json`);
   const rel = files.map((f) => relative(workspace, f).split(sep).join('/'));
-  const r = run('npx', ['vitest', 'run', ...rel, '--coverage=false', '--reporter=json', `--outputFile=${out}`], join(root, workspace));
+  const r = run('npx', ['--no', '--', 'vitest', 'run', ...rel, '--coverage=false', '--reporter=json', `--outputFile=${out}`], join(root, workspace));
   if (!existsSync(out)) return { results: [], problems: [`vitest produced no report in ${workspace} (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-400)}`], files: 0 };
   let report;
   try {
@@ -473,7 +473,7 @@ function playwrightResults(root, files, tmp) {
   const web = join(root, 'apps', 'web');
   const rel = files.map((f) => relative('apps/web', f).split(sep).join('/'));
   const out = join(tmp, 'playwright.json');
-  const r = run('npx', ['playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', PLAYWRIGHT_JSON_OUTPUT_NAME: out });
+  const r = run('npx', ['--no', '--', 'playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', PLAYWRIGHT_JSON_OUTPUT_NAME: out });
   let report;
   try {
     report = JSON.parse(readFileSync(out, 'utf8'));
