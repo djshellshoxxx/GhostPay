@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:39:50Z",
+  "updated_at": "2026-12-28T14:39:54Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2143,8 +2143,8 @@
         "docs/ai/ACTIVE_WORK.md (this entry only)"
       ],
       "acceptance": "Keep mounted masked content detached on storage removal, clear and missed events. Preserve fresh Off, explicit Off everywhere, denial and invalid fail-closed, unsaved overrides, remount semantics and bounded temporary reveal. Verify the original case then focused checks with synthetic local data only. No broader policy or persistence change.",
-      "integration": "Additive transfer back to S1 at #380 with exact pin and tree. Holds through integration. No PR, CI or merge lease.",
-      "heartbeat_at": "2026-12-28T14:30:18Z"
+      "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153816302 at 65f5d965baef08c31bbf83c9000c0a4a0e199c24, tree c24df8beadddf819dde599cd626ae2bef1da4b56 from #1247 df9e1aa2f0907a52f663f15dde9f19568eb6926b. No pending S3 edits. Hold through integration. No PR, CI or merge lease.",
+      "heartbeat_at": "2026-12-28T14:39:54Z"
     }
   ],
   "observed_external": [
