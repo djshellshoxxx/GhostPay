@@ -1,3 +1,4 @@
+import type { Hex } from '@ghostpay/chain-adapters';
 import { updateSweepSnapshot } from './attemptJournalStorage';
 import { salvageSweepJournal } from './sweepJournalSalvage';
 import type { AttemptLockManager } from './duplicateAttemptJournal';
@@ -5,6 +6,7 @@ import { UserFacingError } from './errors';
 import type { SweepLock } from './sweep';
 import {
   encodeSweepJournal,
+  inspectSweepJournalText,
   isUnresolvedSweepLock,
   MAX_OTHER_HASHES,
   MAX_SWEEP_ATTEMPTS,
@@ -113,6 +115,46 @@ function readRaw(storage: SweepJournalStorage | undefined): string | null {
   try { return storage.getItem(SWEEP_JOURNAL_KEY); } catch { throw new SweepJournalUnavailableError(); }
 }
 
+/** A same-nonce successor can change the primary hash, but must retain the entire replacement history. */
+function coversAttempt(prior: SweepLock, candidate: SweepLock): boolean {
+  if (!sameSweepAttempt(prior, candidate)) return false;
+  // Both records came through the journal codec, which canonicalizes hashes.
+  const hashes = new Set([candidate.expectedHash, ...(candidate.otherHashes ?? [])]);
+  return [prior.expectedHash, ...(prior.otherHashes ?? [])].every((hash) => hash === undefined || hashes.has(hash));
+}
+
+/**
+ * True when a mirror write that appeared while IndexedDB committed is already represented in `records` (a lagging
+ * tab seeing another tab's earlier commit late, HD-5): either the exact serialized snapshot or a strictly earlier
+ * unresolved copy of the same attempt with no extra hashes. Anything else (empty array, foreign keys, different
+ * attempts, conflicting hashes, newer statuses, resolved mismatches, clears or corrupt text) still fails closed.
+ */
+function mirrorAlreadyCovered(
+  currentMirror: string | null,
+  next: string | null,
+  records: readonly SweepLock[],
+): boolean {
+  if (records.length === 0 || currentMirror === null || next === null) return false;
+  if (currentMirror === next) return true;
+  let mirrorLocks: readonly SweepLock[];
+  try {
+    mirrorLocks = parseSweepJournal(currentMirror);
+  } catch {
+    return false;
+  }
+  if (mirrorLocks.length === 0) return false;
+  const byKey = new Map<string, SweepLock>(records.map((r) => [keyOf(r), r]));
+  for (const local of mirrorLocks) {
+    const held = byKey.get(keyOf(local));
+    if (held === undefined) return false;
+    if (sameLock(local, held)) continue;
+    if (!coversAttempt(local, held)) return false;
+    if (!isUnresolvedSweepLock(local)) return false;
+    if (local.status === 'submitted' && held.status === 'unknown-after-handoff') return false;
+  }
+  return true;
+}
+
 /** Older builds write outside the Web Lock. Never replace evidence that changed while IndexedDB committed. */
 function publishSnapshot(
   storage: SweepJournalStorage & Partial<Pick<Storage, 'removeItem'>>,
@@ -120,12 +162,17 @@ function publishSnapshot(
   mirrorRaw: string | null,
   legacyRaw: string | null,
   next: string | null,
+  records: readonly SweepLock[] = [],
 ): void {
   const checkCopies = (mirror: string | null): void => {
     if (readRaw(legacy) !== legacyRaw || readRaw(storage) !== mirror) throw new SweepJournalUnavailableError();
   };
-  checkCopies(mirrorRaw);
-  if (mirrorRaw !== next) {
+  if (readRaw(legacy) !== legacyRaw) throw new SweepJournalUnavailableError();
+  const currentMirror = readRaw(storage);
+  if (currentMirror !== mirrorRaw && !mirrorAlreadyCovered(currentMirror, next, records)) {
+    throw new SweepJournalUnavailableError();
+  }
+  if (currentMirror !== next) {
     if (next === null) {
       if (storage.removeItem === undefined) throw new SweepJournalUnavailableError();
       storage.removeItem(SWEEP_JOURNAL_KEY);
@@ -139,21 +186,40 @@ function publishSnapshot(
   }
 }
 
+function sameDirectNonce(a: SweepLock, b: SweepLock): boolean {
+  return a.order === undefined && b.order === undefined && a.nonce !== undefined && b.nonce === a.nonce;
+}
+
 /**
  * Only a direct lock (an owner nonce, no relayed order) whose handoff outcome is unknown may be replaced, and only with
  * that same nonce. A submitted transaction was accepted by the node, which would refuse a replacement without a fee bump.
  */
 function sameNonceReplacement(existing: SweepLock, next: SweepLock): boolean {
-  return existing.status === 'unknown-after-handoff' && existing.order === undefined && next.order === undefined && existing.nonce !== undefined && next.nonce === existing.nonce;
+  return existing.status === 'unknown-after-handoff' && sameDirectNonce(existing, next);
+}
+
+/** Retains earlier same-nonce hashes, excluding the new primary hash. */
+function mergeOtherHashes(existing: SweepLock, primary: Hex | undefined, additional: readonly Hex[] = []): readonly Hex[] {
+  const seen = new Set<Hex>([
+    ...(existing.otherHashes ?? []),
+    ...(existing.expectedHash === undefined ? [] : [existing.expectedHash]),
+    ...additional,
+  ]);
+  if (primary !== undefined) seen.delete(primary);
+  return [...seen];
+}
+
+function withOtherHashes(lock: SweepLock, otherHashes: readonly Hex[]): SweepLock {
+  const { otherHashes: _prev, ...base } = lock;
+  void _prev;
+  return otherHashes.length === 0 ? base : { ...base, otherHashes };
 }
 
 /** Without the authoritative snapshot, a surviving copy may add evidence but cannot release or downgrade a lock. */
 function preservesPendingEvidence(held: SweepLock, candidate: SweepLock): boolean {
-  if (!isUnresolvedSweepLock(candidate) || !sameSweepAttempt(held, candidate)) return false;
-  if (held.status === 'submitted' && candidate.status !== 'submitted') return false;
-  // Both records came through the journal codec, which canonicalizes hashes.
-  const hashes = new Set([candidate.expectedHash, ...(candidate.otherHashes ?? [])]);
-  return [held.expectedHash, ...(held.otherHashes ?? [])].every((hash) => hash === undefined || hashes.has(hash));
+  return isUnresolvedSweepLock(candidate)
+    && (held.status !== 'submitted' || candidate.status === 'submitted')
+    && coversAttempt(held, candidate);
 }
 
 export function sameLock(a: SweepLock, b: SweepLock): boolean {
@@ -254,7 +320,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     }
     const { records } = updated.result;
     try {
-      publishSnapshot(storage, legacy, mirrorRaw, legacyRaw, mirrorRaw === null && records.length === 0 ? null : updated.snapshot);
+      publishSnapshot(storage, legacy, mirrorRaw, legacyRaw, mirrorRaw === null && records.length === 0 ? null : updated.snapshot, records);
     } catch {
       throw new SweepMirrorWriteError(records);
     }
@@ -331,8 +397,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
 
   /**
    * Advisory reload from the mirror (hydration, `storage` events). A malformed mirror or legacy copy latches (invalid
-   * class). If an unresolved lock is missing or differs in status, hash history or identity, keep it in memory
-   * until an authoritative refresh decides. A mirror discrepancy alone never latches the journal broken.
+   * class). Keep held locks pending until the authority decides. Retain strictly additive same-nonce history
+   * immediately so a second event cannot erase evidence while the authoritative refresh is waiting.
    */
   function loadMirror(): void {
     let mirror: readonly SweepLock[];
@@ -355,7 +421,10 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       const now = seen.get(key);
       if (now === undefined || !sameLock(held, now)) {
         discrepancy = true;
-        seen.set(key, held);
+        const addsHistory = now !== undefined && sameDirectNonce(held, now)
+          && (now.otherHashes?.length ?? 0) > (held.otherHashes?.length ?? 0)
+          && preservesPendingEvidence(held, now);
+        if (!addsHistory) seen.set(key, held);
       }
     }
     apply([...seen.values()]);
@@ -396,13 +465,15 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
             if (existing === undefined || keyOf(replaced) !== key || !sameLock(existing, replaced) || !sameNonceReplacement(existing, proposed)) {
               return { refused: new UserFacingError({ key: 'error.sweepState.replacementChanged' }) };
             }
-            const otherHashes = [...(existing.otherHashes ?? []), ...(existing.expectedHash === undefined ? [] : [existing.expectedHash])].filter((h) => h !== lock.expectedHash);
-            if (otherHashes.length > MAX_OTHER_HASHES) return { refused: new UserFacingError({ key: 'error.sweepState.replacementLimit' }) };
-            const { otherHashes: droppedOtherHashes, ...baseLock } = lock;
-            void droppedOtherHashes;
-            lock = { ...baseLock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
           } else if (existing !== undefined && isUnresolvedSweepLock(existing)) {
             return { refused: new UserFacingError({ key: 'error.sweepState.pending' }) };
+          }
+          // Even a resolved sweep may be reorged out. Keep the earlier hashes when reusing its nonce.
+          if (existing !== undefined && sameDirectNonce(existing, proposed)) {
+            // For an explicit replacement the journal alone supplies the history.
+            const otherHashes = mergeOtherHashes(existing, proposed.expectedHash, replaced === undefined ? proposed.otherHashes : undefined);
+            if (otherHashes.length > MAX_OTHER_HASHES) return { refused: new UserFacingError({ key: 'error.sweepState.replacementLimit' }) };
+            lock = withOtherHashes(proposed, otherHashes);
           }
           if (existing === undefined && draft.size >= MAX_SWEEP_ATTEMPTS && [...draft.values()].every(isUnresolvedSweepLock)) {
             return { refused: new UserFacingError({ key: 'error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck' }) };
@@ -525,7 +596,17 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // Re-read inside the lock. Preserve any readable pending address, including those written by another
           // tab since the user opened recovery. An over-cap pending set aborts before any copy is changed.
           const { result: records, snapshot } = await updateSweepSnapshot((saved) => {
-            const pendingInMemory = gen === generation ? [...memory.values()].filter(isUnresolvedSweepLock) : [];
+            // Only a fully valid authority can confirm that another tab settled this exact history.
+            // A missing lock, a malformed row or a resolution missing a held hash is insufficient.
+            const authority = inspectSweepJournalText(saved);
+            const resolved = new Map<string, SweepLock>();
+            if (authority.status === 'valid') {
+              for (const lock of authority.locks) if (!isUnresolvedSweepLock(lock)) resolved.set(keyOf(lock), lock);
+            }
+            const pendingInMemory = gen === generation ? [...memory.values()].filter((held) => {
+              const settled = resolved.get(keyOf(held));
+              return isUnresolvedSweepLock(held) && (settled === undefined || !coversAttempt(held, settled));
+            }) : [];
             const memoryCopy = pendingInMemory.length === 0 ? null : encodeSweepJournal(pendingInMemory);
             const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy);
             const snapshot = encodeSweepJournal(retained);

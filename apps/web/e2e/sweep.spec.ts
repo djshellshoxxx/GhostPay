@@ -101,7 +101,8 @@ for (const outcome of ['success', 'unknown'] as const) {
     await slowExpect(working).toHaveCount(0);
     const title = outcome === 'success' ? 'Submitted' : 'Outcome unknown';
     await slowExpect(pendingAttempt(page)).toHaveCount(1);
-    await expect(pendingAttempt(page).locator('.notice-title')).toContainText(title);
+    // The same-nonce replacement controls can contain a second, nested gas warning.
+    await expect(pendingAttempt(page).locator(':scope > .notice-title')).toContainText(title);
     const raw = network.state.raws[0];
     if (raw === undefined) throw new Error('Expected actual signed raw transaction');
     const expectedHash = keccak256(raw);
@@ -133,7 +134,7 @@ for (const outcome of ['success', 'unknown'] as const) {
     expect(workers.filter((url) => /\/assets\/scanner\.worker-/.test(url)).length).toBeGreaterThan(scannerWorkersBeforeRescan);
     expect(await readSweepJournal(page)).toEqual(journalBeforeRescan);
     await expect(pendingAttempt(page)).toHaveCount(1);
-    await expect(pendingAttempt(page).locator('.notice-title')).toContainText(title);
+    await expect(pendingAttempt(page).locator(':scope > .notice-title')).toContainText(title);
     await expect(pendingAttempt(page).locator('code')).toHaveText(expectedHash);
     await sweep(page).getByLabel('Destination address (your own wallet)').fill(DESTINATION);
     await expect(sign(page)).toBeDisabled();
