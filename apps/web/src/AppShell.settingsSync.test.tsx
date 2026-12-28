@@ -54,6 +54,84 @@ beforeEach(() => {
 });
 
 describe('settings saved by another tab', () => {
+  it('keeps a silently refused save tab-only and checks the previous route until a storage event arrives', async () => {
+    const opened = shell();
+    const requested: Settings = { ...AFTER, invoiceLinkClipboardDelaySec: 30 };
+    const ignored = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => undefined);
+    try {
+      act(() => { expect(app().updateSettings(requested, () => undefined)).toBe(false); });
+    } finally { ignored.mockRestore(); }
+    expect(stored()).toEqual(BEFORE);
+    expect(app().settings).toEqual(requested);
+    expect(app().savedClipboardDelaySec).toBe(BEFORE.invoiceLinkClipboardDelaySec);
+    expect(app().unsavedRpcBaseline?.rpcUrls).toEqual(BEFORE.rpcUrls);
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    otherTabSaves({ ...BEFORE, rpcUrls: {} }, false);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow(/changed in another tab/);
+    expect(opened()).toEqual([NEW]);
+  });
+
+  it('binds a successful save to the verified record even if another tab replaces it immediately', async () => {
+    const opened = shell();
+    const local = window.localStorage.getItem.bind(window.localStorage);
+    const session = window.sessionStorage.getItem.bind(window.sessionStorage);
+    const race = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (this === window.sessionStorage) return session(key);
+      const value = local(key);
+      if (key === SETTINGS_KEY && value === JSON.stringify(AFTER)) otherTabSaves(BEFORE, false);
+      return value;
+    });
+    try {
+      act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(true); });
+    } finally { race.mockRestore(); }
+    expect(stored()).toEqual(BEFORE);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow(/changed in another tab/);
+    expect(opened()).toEqual([]);
+  });
+
+  it('refuses a partial replacement during readback and declines a stale retry before applying its choices', async () => {
+    const opened = shell();
+    const partial = { ...AFTER, rpcUrlsSecondary: BEFORE.rpcUrlsSecondary };
+    const write = window.localStorage.setItem.bind(window.localStorage);
+    const replaced = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce((key) => {
+      write(key, JSON.stringify(partial));
+    });
+    try {
+      act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(false); });
+    } finally { replaced.mockRestore(); }
+    expect(stored()).toEqual(partial);
+    expect(app().settings).toEqual(AFTER);
+    expect(app().unsavedRpcBaseline?.rpcUrlsSecondary).toEqual(BEFORE.rpcUrlsSecondary);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow(/changed in another tab/);
+    const commit = vi.fn();
+    act(() => { expect(() => app().updateSettings(AFTER, commit)).toThrow(/changed in another tab/); });
+    expect(commit).not.toHaveBeenCalled();
+    expect(app().settings).toEqual(partial);
+    expect(app().unsavedRpcBaseline).toBeUndefined();
+    expect(stored()).toEqual(partial);
+    expect(opened()).toEqual([]);
+  });
+
+  it('does not confirm a new clipboard delay when the write lands but readback fails', () => {
+    shell();
+    const requested: Settings = { ...AFTER, invoiceLinkClipboardDelaySec: 60 };
+    const read = window.localStorage.getItem.bind(window.localStorage);
+    const session = window.sessionStorage.getItem.bind(window.sessionStorage);
+    const denied = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (this === window.sessionStorage) return session(key);
+      const text = read(key);
+      if (key === SETTINGS_KEY && text === JSON.stringify(requested)) throw new Error('readback denied');
+      return text;
+    });
+    try {
+      act(() => { expect(app().updateSettings(requested, () => undefined)).toBe(false); });
+    } finally { denied.mockRestore(); }
+    expect(stored()).toEqual(requested);
+    expect(app().settings).toEqual(requested);
+    expect(app().savedClipboardDelaySec).toBe(BEFORE.invoiceLinkClipboardDelaySec);
+    expect(app().unsavedRpcBaseline?.rpcUrls).toEqual(BEFORE.rpcUrls);
+  });
+
   it('replace the RPC, second RPC, relayer and signer pins used here', async () => {
     const opened = shell();
     await act(async () => { await app().getRpc(CHAIN); await app().getSecondaryRpc(CHAIN); });
@@ -178,6 +256,27 @@ describe('settings saved by another tab', () => {
 // them, but another tab's different endpoint for the same chain wins and the session entry is gone for good.
 describe('settings saved by another tab and this tab\'s session-only endpoints (TM4)', () => {
   const SESSION = 'https://session.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('confirms the stripped record while retaining both tab-only slots and the saved clipboard delay', async () => {
+    const opened = shell();
+    const next: Settings = { ...BEFORE, rpcUrls: { [CHAIN]: SESSION }, invoiceLinkClipboardDelaySec: 30 };
+    try {
+      act(() => {
+        const saved = app().updateSettings(next, () => {
+          setRpcSessionOnly('primary', String(CHAIN), SESSION);
+          setRpcSessionOnly('secondary', String(CHAIN), SECOND);
+        });
+        expect(saved).toBe(true);
+      });
+      expect(stored()).toEqual({ ...next, rpcUrls: {}, rpcUrlsSecondary: {} });
+      expect(app().settings).toEqual(next);
+      expect(app().savedClipboardDelaySec).toBe(30);
+      expect(app().unsavedRpcBaseline).toBeUndefined();
+      await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+      await expect(app().getSecondaryRpc(CHAIN)).resolves.toBeDefined();
+      expect(opened()).toEqual([SESSION, SECOND]);
+    } finally { clearRpcSessionOnly(); }
+  });
+
   it('keeps the session-only endpoint in use, then yields to a different endpoint saved elsewhere', async () => {
     const opened = shell();
     act(() => {
