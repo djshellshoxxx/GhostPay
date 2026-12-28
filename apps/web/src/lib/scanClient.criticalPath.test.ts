@@ -160,6 +160,10 @@ async function openVaultWithVerifiedMatch(seller: ReturnType<typeof makeSeller>,
 }
 
 describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification', () => {
+  // Keep the saved checkpoint anchored at block 2400 and advance both providers by 100 on resume.
+  const initialHead = 2400 + baseChain.finalityDepth;
+  const resumedHead = initialHead + 100;
+
   it('HD-1: rejects with CHAIN_MISMATCH on mid-scan chain switch without calling onReorg, onQuarantine, or invalidating saved ledger records', async () => {
     const seller = makeSeller();
     const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: seller.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
@@ -169,7 +173,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     const initial = await runScan({
       chain: baseChain,
       manifest,
-      client: makeChainRpc({ head: 2500, logs: [payment.log] }),
+      client: makeChainRpc({ head: initialHead, logs: [payment.log] }),
       cursor: { nextBlock: 0n },
       spendingPublicKeyHex: seller.spendingPublicKeyHex,
       keyId: seller.keyId,
@@ -189,7 +193,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     // Second scan resumes from savedCursor, but the RPC has silently switched to Ethereum mainnet (0x1)
     // with foreign block hashes, which causes fetchAnnouncements to observe a hash mismatch at the anchor.
     const switchedRpc = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: foreignHash,
       onMethod: (method) => (method === 'eth_chainId' ? '0x1' : undefined),
@@ -329,7 +333,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     const initial = await runScan({
       chain: baseChain,
       manifest,
-      client: makeChainRpc({ head: 2500, logs: [payment.log] }),
+      client: makeChainRpc({ head: initialHead, logs: [payment.log] }),
       cursor: { nextBlock: 0n },
       spendingPublicKeyHex: seller.spendingPublicKeyHex,
       keyId: seller.keyId,
@@ -345,7 +349,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     // right as onReorg invokes canonicalHash(120n).
     let switched = false;
     const primary = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: (n) => (n >= savedCursor.last!.number || switched ? foreignHash(n) : canonicalHash(n)),
       onMethod: (method) => (method === 'eth_chainId' && switched ? '0x1' : undefined),
@@ -384,7 +388,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     const initial = await runScan({
       chain: baseChain,
       manifest,
-      client: makeChainRpc({ head: 2500, logs: [payment.log] }),
+      client: makeChainRpc({ head: initialHead, logs: [payment.log] }),
       cursor: { nextBlock: 0n },
       spendingPublicKeyHex: seller.spendingPublicKeyHex,
       keyId: seller.keyId,
@@ -398,12 +402,12 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
 
     let secondarySwitched = false;
     const primary = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: (n) => (n >= savedCursor.last!.number ? foreignHash(n) : canonicalHash(n)),
     });
     const secondary = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: (n) => (n >= savedCursor.last!.number ? foreignHash(n) : canonicalHash(n)),
       onMethod: (method) => (method === 'eth_chainId' && secondarySwitched ? '0x1' : undefined),
@@ -443,7 +447,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     const initial = await runScan({
       chain: baseChain,
       manifest,
-      client: makeChainRpc({ head: 2500, logs: [payment.log] }),
+      client: makeChainRpc({ head: initialHead, logs: [payment.log] }),
       cursor: { nextBlock: 0n },
       spendingPublicKeyHex: seller.spendingPublicKeyHex,
       keyId: seller.keyId,
@@ -460,12 +464,12 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     let secondaryBlockReads = 0;
     let secondarySwitched = false;
     const primary = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
     });
     const secondary = makeChainRpc({
-      head: 2600,
+      head: resumedHead,
       logs: [],
       hashOf: (n) => (n >= rollbackHeight ? foreignHash(n) : canonicalHash(n)),
       onMethod: (method, params) => {
@@ -588,6 +592,9 @@ describe('C3: secondary-RPC lag tolerance decoupled from multi-thousand-block L2
 });
 
 describe('Cancellation & incomplete-scan safety', () => {
+  // Both 5000-block page fixtures need the first page fully settled before the interruption.
+  const multiPageHead = 9900 + baseChain.finalityDepth;
+
   it('halts immediately when aborted during post-page eth_chainId verification without saving checkpoints or reporting finished', async () => {
     const seller = makeSeller();
     const ctl = new AbortController();
@@ -648,7 +655,7 @@ describe('Cancellation & incomplete-scan safety', () => {
     const callsAfterAbort: string[] = [];
 
     const rpc = makeChainRpc({
-      head: 10_000,
+      head: multiPageHead,
       logs: [pay1.log, pay2.log],
       onMethod: (method) => {
         if (ctl.signal.aborted) callsAfterAbort.push(method);
@@ -744,7 +751,7 @@ describe('Cancellation & incomplete-scan safety', () => {
 
     // Page 1 succeeds on 84532; before page 2 completes, the provider switches to 0x1.
     const switching = makeChainRpc({
-      head: 10_000,
+      head: multiPageHead,
       logs: [],
       onMethod: (method) => {
         if (method === 'eth_chainId') {
