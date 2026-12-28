@@ -1,3 +1,7 @@
+## Worker W7 — Solana `scanAnnouncements` tweak zeroization (`GP-1227-AG-SOLANA-ZEROIZE`, 2026-12-27)
+
+Worker: W7 (`fix/batch11-solana-zeroize-1227`, PR target `integration/antigravity-batch-11-20261226`). Base SHA: `a6276a5fb252657114f8e883d93246d5aaa07080`. Owned paths: `packages/solana-stealth/src/scan.ts`, `packages/solana-stealth/src/scan.zeroize.test.ts`, `docs/ai/ACTIVE_WORK.md`. Acceptance criteria: `m.tweak` is guaranteed zeroized via `try/finally` on every non-yield exit after `checkAnnouncement` (duplicate, zero credit, or thrown error during key construction, `seen`, `creditsFor`, or payment assembly) while yielded tweaks remain live across normal iteration and early `return()`; regression tests added in `scan.zeroize.test.ts` without touching `scan.test.ts`.
+
 ## Consolidation Batch 11 (2026-12-26, stacked on Batch 10 / #1189)
 
 Worker: Antigravity (`integration/antigravity-batch-11-20261226`). Base: `integration/antigravity-batch-10-20261226` (`0a7afa8b`). Zero new dependencies, zero `package.json`/`package-lock.json` changes, zero edits to stopped products (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`). All donor branches/PR refs preserved intact; no donor PR closed.
