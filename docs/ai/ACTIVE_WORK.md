@@ -8262,3 +8262,6 @@ Worker: Claude Code, lane C5. Branch: `nodata/wizardly-feynman-yj478u`, base mai
 Owned paths: `apps/web/src/lib/wallet.ts` and `wallet.test.ts`, `docs/engineering/SECURITY_FINDINGS.md`, this entry.
 Not touched: contracts, workflows, dependencies, stopped products, and files held by open pull requests or other lanes. Findings in those files are reported to their owners.
 Acceptance: each fix has a test that fails first, each finding has a second reviewer's attempt to refute it, web typecheck, lint and tests pass, no coverage threshold changes. AI-assisted review, not an audit certificate.
+## Settings RPC browser qualification · 2026-12-27
+
+Codex A3 on `test/tor-settings-1227` from #1184 `c42e152df69b68c35837b3c830363451cd2a9360` owns `apps/web/e2e/tor-settings.spec.ts`. Verify the selected pair on a clearnet origin in Tor Browser mode, actual timeout, retry jitter, exhaustion, cancellation and absence of unselected requests using synthetic local fixtures. No live Tor claim.
