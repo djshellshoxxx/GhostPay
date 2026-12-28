@@ -7973,3 +7973,9 @@ Only the optional output guidance in `packages/ops-monitor/README.md`, the exist
 Codex, Session 1 Tor worker on `integration/s1-tor-1228` from #1233 `0b9c94501c52c0584e7078325987a958f312b8a3`. Main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`.
 Integrate #1224 `357b260a227ba446b7e242521201fc2318bd12b4`, #1206 `79efb2451b1bd867518f4d0bfc041897b2016a66` including #1199 `08c9e7c4fcdb230db659d69ce08415c179d5cd61`, then #1197 `6d26c02c9bcac2ae77f7f027b7ce894cce72be77`. Own those donors' changes under `apps/web` to Settings, Scan, Pay, AppShell, settings exchange, RPC timing, scan privacy and downgrade logic, their focused tests, `e2e/tor-settings.spec.ts`, security keys, four catalogs and this additive ledger. Exclude `scanClient.ts` and `sweepJournalSalvage.ts`.
 Acceptance requires blocked legacy choices retained without fallback or export, saved Tor timing and consent checks, preserved scan starts, signer limits and retention controls, accurate range disclosures and all existing assertions. Verify locally with synthetic fixtures. Preserve all source heads and claims. No live traffic, scope changes, deployment or release.
+
+## Keep blocked RPC choices visible on reload (2026-12-27)
+
+Worker Codex A3, branch `fix/settings-retain-rpc-1227` on #1220 `b23ff4552484e3ef0633a8f60a83a9652b9721cd`. Claim `GP-1227-RPC-RESTORE` covers the rejected HTTPS migration in `apps/web/src/lib/settings.ts`, export eligibility in `settingsExchange.ts`, `settings.legacyRpc.test.ts` and this entry. Antigravity W14 owns the transport restriction.
+
+A previously accepted HTTPS I2P RPC must remain unusable without losing the choice, downgrading the second provider, exporting a blocked endpoint or falling back to another route. Check reload, explicit replacement and removal, old WebSocket behavior, UI refusals and build. No I2P support, new endpoints or provider traffic.
