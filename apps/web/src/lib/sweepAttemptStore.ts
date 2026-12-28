@@ -147,11 +147,20 @@ function sameNonceReplacement(existing: SweepLock, next: SweepLock): boolean {
   return existing.status === 'unknown-after-handoff' && existing.order === undefined && next.order === undefined && existing.nonce !== undefined && next.nonce === existing.nonce;
 }
 
+/** Without the authoritative snapshot, a surviving copy may add evidence but cannot release or downgrade a lock. */
+function preservesPendingEvidence(held: SweepLock, candidate: SweepLock): boolean {
+  if (!isUnresolvedSweepLock(candidate) || !sameSweepAttempt(held, candidate)) return false;
+  if (held.status === 'submitted' && candidate.status !== 'submitted') return false;
+  // Both records came through the journal codec, which canonicalizes hashes.
+  const hashes = new Set([candidate.expectedHash, ...(candidate.otherHashes ?? [])]);
+  return [held.expectedHash, ...(held.otherHashes ?? [])].every((hash) => hash === undefined || hashes.has(hash));
+}
+
 export function sameLock(a: SweepLock, b: SweepLock): boolean {
   return a.status === b.status
     && a.nonce === b.nonce
     && a.expectedHash?.toLowerCase() === b.expectedHash?.toLowerCase()
-    && (a.otherHashes ?? []).join().toLowerCase() === (b.otherHashes ?? []).join().toLowerCase()
+    && [...(a.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join() === [...(b.otherHashes ?? [])].map((h) => h.toLowerCase()).sort().join()
     && a.order?.relayer.toLowerCase() === b.order?.relayer.toLowerCase()
     && a.order?.nonce === b.order?.nonce
     && a.order?.deadline === b.order?.deadline;
@@ -231,7 +240,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           for (const [key, held] of memory) {
             if (!isUnresolvedSweepLock(held)) continue;
             const now = draft.get(key);
-            if (now === undefined || !sameSweepAttempt(held, now)) throw new SweepJournalUnavailableError();
+            if (now === undefined || !preservesPendingEvidence(held, now)) throw new SweepJournalUnavailableError();
           }
         }
         const result = op(draft);
@@ -322,9 +331,8 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
 
   /**
    * Advisory reload from the mirror (hydration, `storage` events). A malformed mirror or legacy copy latches (invalid
-   * class). A discrepancy for an unresolved lock this tab holds (missing, back to its predecessor, or another attempt
-   * that is not its same-nonce successor or outcome) never latches and never releases it from memory: memory keeps it
-   * and one authoritative refresh decides.
+   * class). If an unresolved lock is missing or differs in status, hash history or identity, keep it in memory
+   * until an authoritative refresh decides. A mirror discrepancy alone never latches the journal broken.
    */
   function loadMirror(): void {
     let mirror: readonly SweepLock[];
@@ -345,7 +353,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     for (const [key, held] of memory) {
       if (!isUnresolvedSweepLock(held)) continue;
       const now = seen.get(key);
-      if (now === undefined || !sameSweepAttempt(held, now)) {
+      if (now === undefined || !sameLock(held, now)) {
         discrepancy = true;
         seen.set(key, held);
       }
@@ -390,7 +398,9 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
             }
             const otherHashes = [...(existing.otherHashes ?? []), ...(existing.expectedHash === undefined ? [] : [existing.expectedHash])].filter((h) => h !== lock.expectedHash);
             if (otherHashes.length > MAX_OTHER_HASHES) return { refused: new UserFacingError({ key: 'error.sweepState.replacementLimit' }) };
-            lock = { ...lock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
+            const { otherHashes: droppedOtherHashes, ...baseLock } = lock;
+            void droppedOtherHashes;
+            lock = { ...baseLock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
           } else if (existing !== undefined && isUnresolvedSweepLock(existing)) {
             return { refused: new UserFacingError({ key: 'error.sweepState.pending' }) };
           }

@@ -20,6 +20,17 @@ function kindOf(a: Parsed): Kind {
   return kind as Kind;
 }
 
+/**
+ * Reads one input path (`--in`, or a `--frame-file`) of an exchange payload. Only the invoice kind carries an invoice
+ * or payment link (see `payloadOf`: no other kind goes through `parseInvoiceInput`), and a link encrypted without a
+ * passphrase holds its decryption key in the fragment, so `-` is read with the invoice terminal guard: an interactive
+ * terminal is refused before anything is read. Every other kind (receipt, seller, meta, keystore, settings) is a
+ * public or already encrypted payload and keeps the plain `read`. Files and pipes behave exactly as `read` does.
+ */
+function readInput(ctx: Ctx, kind: Kind, path: string): Promise<string> {
+  return kind === 'invoice' ? ctx.invoiceInput(path) : ctx.read(path);
+}
+
 async function payloadOf(kind: Kind, raw: string, ctx: Ctx, a: Parsed): Promise<string> {
   if (raw.length > MAX_PAYLOAD_BYTES || new TextEncoder().encode(raw).byteLength > MAX_PAYLOAD_BYTES)
     throw failError('INVALID_QR_PAYLOAD', 'QR payload exceeds the 32 KiB transfer limit.');
@@ -130,7 +141,7 @@ async function encode(ctx: Ctx, a: Parsed): Promise<number> {
   const frameValue = a.values.get('frame');
   if (frameValue !== undefined && format !== 'multipart') throw usageError('BAD_QR_FORMAT', '--frame applies only to multipart format.');
   if (frameValue !== undefined && !/^[1-9][0-9]?$/.test(frameValue)) throw usageError('BAD_QR_FRAME', 'frame must be the one-based index of an available transfer frame.');
-  const payload = await payloadOf(kind, await ctx.read(requireValue(a, 'in')), ctx, a);
+  const payload = await payloadOf(kind, await readInput(ctx, kind, requireValue(a, 'in')), ctx, a);
   let encoded = payload;
   let frameCount: number | undefined;
   if (format === 'svg') {
@@ -162,13 +173,13 @@ async function decode(ctx: Ctx, a: Parsed): Promise<number> {
   const kind = kindOf(a);
   const additional = a.multi.get('frame-file') ?? [];
   if (additional.length >= MAX_CHUNKS) throw failError('INVALID_QR_TRANSFER', 'a transfer accepts at most 64 frame files.');
-  let text = (await ctx.read(requireValue(a, 'in'))).trim();
+  let text = (await readInput(ctx, kind, requireValue(a, 'in'))).trim();
   if (text.startsWith('<')) text = await decodeSvg(text);
   if (additional.length > 0) {
     const scans: string[] = [];
     appendScans(scans, text);
     for (const path of additional) {
-      const raw = (await ctx.read(path)).trim();
+      const raw = (await readInput(ctx, kind, path)).trim();
       appendScans(scans, raw.startsWith('<') ? await decodeSvg(raw) : raw);
     }
     text = assemble(scans);
@@ -194,9 +205,9 @@ async function decode(ctx: Ctx, a: Parsed): Promise<number> {
 const OPTIONS = { in: 'value', kind: 'value', 'allow-insecure-localhost': 'flag', ...PASSPHRASE_OPTS, ...OUT_OPTS } as const;
 export const qrCommands: readonly Command[] = [
   { path: ['qr', 'encode'], summary: 'encode public payloads, safe preferences or an encrypted seller keystore',
-    usage: 'ghostpay qr encode --kind invoice|receipt|seller|meta|keystore|settings --in FILE|- [--format svg|multipart|text] [--chunk-chars 32..700] [--frame INDEX] [--out FILE] [--force] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--allow-insecure-localhost]\n  Example: ghostpay qr encode --kind receipt --in receipt.json --out receipt.svg\n  Multipart output contains scan texts for up to 64 QR frames. Add --frame 1 to render the first frame as SVG, repeating for each one-based index with identical input and chunk size. Preserve the original digital file. Keystores are structure-checked encrypted envelopes only; use backup verify for authentication. Settings exclude endpoints and trusted keys and are never applied. Passphrase options apply only to protected invoice links.',
+    usage: 'ghostpay qr encode --kind invoice|receipt|seller|meta|keystore|settings --in FILE|- [--format svg|multipart|text] [--chunk-chars 32..700] [--frame INDEX] [--out FILE] [--force] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--allow-insecure-localhost]\n  Example: ghostpay qr encode --kind receipt --in receipt.json --out receipt.svg\n  Multipart output contains scan texts for up to 64 QR frames. Add --frame 1 to render the first frame as SVG, repeating for each one-based index with identical input and chunk size. Preserve the original digital file. Keystores are structure-checked encrypted envelopes only; use backup verify for authentication. Settings exclude endpoints and trusted keys and are never applied. Passphrase options apply only to protected invoice links. With --kind invoice, give a file path from a terminal: "-" is refused because a link may carry its key.',
     opts: { ...OPTIONS, format: 'value', 'chunk-chars': 'value', frame: 'value' }, handler: encode },
   { path: ['qr', 'decode'], summary: 'decode bounded generated SVGs, scanned public text or multipart QR transfers',
-    usage: 'ghostpay qr decode --kind invoice|receipt|seller|meta|keystore|settings --in FILE|- [--frame-file FILE ...] [--out FILE] [--force] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--allow-insecure-localhost]\n  Example: ghostpay qr decode --kind receipt --in receipt.svg --out receipt.json\n  Repeat --frame-file for additional multipart SVGs or scan-text files (up to 64 files total). SVG input must use the inert module-grid format generated by this CLI. PNG/JPEG/camera capture are not accepted; scanned text and GPQ1 chunks are supported. No URLs are opened. Keystore structure is checked without decrypting or authenticating it; run backup verify afterward. Settings are a safe preview and are never applied.',
+    usage: 'ghostpay qr decode --kind invoice|receipt|seller|meta|keystore|settings --in FILE|- [--frame-file FILE ...] [--out FILE] [--force] [--passphrase-file P | --passphrase-env NAME | --passphrase-stdin] [--allow-insecure-localhost]\n  Example: ghostpay qr decode --kind receipt --in receipt.svg --out receipt.json\n  Repeat --frame-file for additional multipart SVGs or scan-text files (up to 64 files total). SVG input must use the inert module-grid format generated by this CLI. PNG/JPEG/camera capture are not accepted; scanned text and GPQ1 chunks are supported. No URLs are opened. Keystore structure is checked without decrypting or authenticating it; run backup verify afterward. Settings are a safe preview and are never applied. With --kind invoice, give a file path from a terminal: "-" is refused because a link may carry its key.',
     opts: { ...OPTIONS, 'frame-file': 'multi' }, handler: decode },
 ];

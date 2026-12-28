@@ -8024,3 +8024,10 @@ Scope clarification after inspecting the active SWB-TOR-RECOVERY v2 claim on #11
 Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
 
 Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
+## claude-web consolidation of safety, recovery and Tor work (2026-12-24)
+
+Worker: Claude Code (claude-web lanes), session `session_01KtKj8iqEwgvybFF4Hzppio`. Branch: `nodata/nice-keller-2nvqsu`, base main `7c72d5dab`. Full ownership table, collisions and hand-offs: `docs/ai/CLAUDE_WEB_MANIFEST_20261224.md`.
+
+Owned paths: the lane table in that manifest (web payment safety and sweep stores, CLI backup, `--out` and stdin handling, the Tor transport and `packages/cli/src/payment-context.ts`, offline recovery tools, backup inventory and vault readers, Sweep disclosure and locale keys, real-chain Anvil tests).
+
+Overlaps with live drafts, resolve at merge: #1100 (`packages/cli/src/payment-context.ts`), #1101 (`tools/offline-recovery/app.ts`, `tools/payment-journal-reader/build.mjs`). No new dependency, contract, backend or stopped product.

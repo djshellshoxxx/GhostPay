@@ -29,7 +29,7 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 | Who | What they learn |
 |---|---|
 | **Scan provider and any second RPC used for the scan** | The connecting IP address, timing, block ranges and requests that can reveal **which payments matched your keys**. The opt-in cover lookups below add receipt queries for other payments. |
-| **Primary RPC in Settings** | The requests sent to it, including the one-time address and any token contract when you choose **Read balance from the Settings RPC** in Sweep. It sees the destination and amount of a direct sweep and every transaction sent through it. Cover lookups do not cover these actions. |
+| **Primary RPC in Settings** | The requests sent to it, including the one-time address and any token contract when you choose **Read balance from the Settings RPC** in Sweep. It sees the destination and amount of a direct sweep and every transaction sent through it. A relayer sweep also reads the GhostPay deployment and the token's permit details from it directly, with the one-time address and the token, even when your scan settings require the private path. Cover lookups do not cover these actions. |
 | **A Bitcoin (Esplora) server** | Every block you scan, each output that matched you (it is asked whether it was spent), and what you broadcast. |
 | **A Solana or TRON node** (experimental) | The balance check for each address that matched you. |
 | **The relayer operator**, if you use one | The one-time address, your destination, token, amount, fee, your internet address (stored only as a short-lived hash for rate limiting) and the timing. It can refuse or delay your request. It cannot change the destination or amount you signed. |

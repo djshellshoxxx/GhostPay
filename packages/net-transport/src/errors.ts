@@ -26,13 +26,22 @@ export class NetTransportError extends Error {
   public readonly code: NetTransportErrorCode;
 
   /**
+   * Raw SOCKS5 reply byte (REP, 0x01..0xFF) the proxy returned to a CONNECT, set only on a
+   * `SOCKS_REPLY` error for a non-zero reply. Absent for handshake violations (wrong version, bad
+   * framing) and for every other code. It is a single byte chosen by the proxy, never caller data.
+   */
+  public readonly socksReply?: number;
+
+  /**
    * @param code Stable code.
    * @param message Fixed text (no caller data).
+   * @param socksReply Raw SOCKS5 CONNECT reply byte for `SOCKS_REPLY` errors.
    */
-  public constructor(code: NetTransportErrorCode, message: string) {
+  public constructor(code: NetTransportErrorCode, message: string, socksReply?: number) {
     super(message);
     this.name = 'NetTransportError';
     this.code = code;
+    if (socksReply !== undefined) this.socksReply = socksReply;
   }
 }
 

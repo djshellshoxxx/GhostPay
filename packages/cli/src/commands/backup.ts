@@ -6,7 +6,7 @@ import { noPositionals, requireValue, type Parsed } from '../args.js';
 import { OUT_OPTS, type Ctx } from '../ctx.js';
 import { failError, usageError } from '../io.js';
 import { readPassphrase, readSecret, secretOpts } from '../secrets.js';
-import { authenticateBackup, keystoreApi, openReconciliation, readBackup, sha256Bytes, sha256Text, tagArchiveApi, withBackupErrors, type AuthenticatedBackup } from '../backup-data.js';
+import { authenticateBackup, keystoreApi, openReconciliation, readBackup, sha256Bytes, sha256Text, tagArchiveApi, verifyAddressBookOutput, verifyKeystoreOutput, verifyTagArchiveOutput, withBackupErrors, type AuthenticatedBackup } from '../backup-data.js';
 import type { Command } from './types.js';
 
 const credentials = { ...secretOpts('passphrase'), ...secretOpts('viewing-key') } as const;
@@ -88,6 +88,7 @@ async function rekey(ctx: Ctx, a: Parsed): Promise<number> {
       try {
         const rekeyed = await keystoreApi.encryptKeystore(secrets, input.envelope.meta, next);
         keystoreApi.validateKeystoreEnvelope(rekeyed);
+        await verifyKeystoreOutput(rekeyed, next, secrets, input.envelope.meta);
         outSha256 = sha256Text(rekeyed);
         await ctx.writeOut(a, rekeyed);
         count = 3;
@@ -96,6 +97,7 @@ async function rekey(ctx: Ctx, a: Parsed): Promise<number> {
       const contents = await tagArchiveApi.decodeArchive(input.bytes, current);
       const rekeyed = await tagArchiveApi.encodeArchive(contents, next);
       tagArchiveApi.inspectArchive(rekeyed);
+      await verifyTagArchiveOutput(rekeyed, next, contents);
       outSha256 = sha256Bytes(rekeyed);
       await ctx.writeBytesOut(a, rekeyed);
       count = contents.records.length;
@@ -105,12 +107,13 @@ async function rekey(ctx: Ctx, a: Parsed): Promise<number> {
       const decoded = await decodeBackup(defaultCryptoDeps(), input.blob, current);
       const encrypted = await createBackup(defaultCryptoDeps(), decoded.book, decoded.sourceProfileId, next, ctx.io.nowSeconds() * 1000);
       parseHeader(defaultCryptoDeps(), encrypted, 'backup');
+      await verifyAddressBookOutput(encrypted, next, decoded);
       const rekeyedText = backupToText(encrypted);
       outSha256 = sha256Text(rekeyedText);
       await ctx.writeOut(a, rekeyedText);
       count = decoded.book.contacts.length;
     }
-    ctx.out({ ok: true, format: input.format, recordCount: count, reencrypted: true, sha256: outSha256, out: outPath }, 'Wrote a newly authenticated encrypted backup using the new passphrase.');
+    ctx.out({ ok: true, format: input.format, recordCount: count, reencrypted: true, sha256: outSha256, out: outPath }, 'Wrote an encrypted backup. The new output was decrypted with the new passphrase and its contents matched the source backup before it was written.');
     return 0;
   });
 }
@@ -139,6 +142,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
       const passphrase = await readPassphrase(ctx, a);
       const text = await keystoreApi.encryptKeystore({ spendingKey, viewingKey, signingKey }, { metaAddress, signer }, passphrase);
       keystoreApi.validateKeystoreEnvelope(text);
+      await verifyKeystoreOutput(text, passphrase, { spendingKey, viewingKey, signingKey }, { metaAddress, signer });
       const outSha256 = sha256Text(text);
       await ctx.writeOut(a, text);
       ctx.out({ ok: true, format: 'seller-keystore', recordCount: 3, sha256: outSha256, out: outPath }, 'Wrote an encrypted seller-key backup. Keep the file and its passphrase separately.');
@@ -160,8 +164,10 @@ async function generate(ctx: Ctx, a: Parsed): Promise<number> {
         metaAddress = encodeMetaAddress(receiving); signer = signerPublicKeyHex(signingKey);
         if (spendHex === viewHex || signer === spendHex || signer === viewHex) throw new Error('reused key');
       } catch { throw failError('KEY_GENERATION_FAILED', 'could not generate three independent seller keys from the secure random source.'); }
-      const text = await keystoreApi.encryptKeystore({ spendingKey: receiving.spendingSecret, viewingKey: receiving.viewingSecret, signingKey }, { metaAddress, signer }, passphrase);
+      const secrets = { spendingKey: receiving.spendingSecret, viewingKey: receiving.viewingSecret, signingKey };
+      const text = await keystoreApi.encryptKeystore(secrets, { metaAddress, signer }, passphrase);
       keystoreApi.validateKeystoreEnvelope(text);
+      await verifyKeystoreOutput(text, passphrase, secrets, { metaAddress, signer });
       const outSha256 = sha256Text(text);
       await ctx.writeOut(a, text);
       ctx.out({ ok: true, schemaVersion: 1, generated: true, format: 'seller-keystore', recordCount: 3,
