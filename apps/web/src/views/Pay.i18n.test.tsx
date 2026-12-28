@@ -143,6 +143,17 @@ describe('Pay localization', () => {
     expect(t('create.qr.multipartNote', { total: 2 })).toContain(left + t('requestFile.summary') + right);
   });
 
+  it('uses reviewed copy for the replacement-invoice warning even when neutral file labels are translated', () => {
+    const key = 'pay.duplicate.newInvoice';
+    vi.spyOn(languages, 'isReviewed').mockReturnValue(false);
+    const { t } = createTranslator('ar', [
+      { locale: 'ar', messages: { ...ar.messages, [key]: 'unreviewed instructions' } },
+      { locale: 'en', messages: en.messages },
+    ]);
+    expect(t(key)).toBe(en.messages[key]);
+    expect(t('requestFile.open')).toBe(ar.messages['requestFile.open']);
+  });
+
   // The scanner disclosure and its Clear button are both neutral keys, so draft locales render them. Two different
   // actions in one control group must never share a label (Arabic "مسح" means both "scan" and "erase").
   it.each([

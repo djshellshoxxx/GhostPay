@@ -1840,6 +1840,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const alreadyRequested = requestedInvoice === parsed.invoice;
   // Wait for the journal read in onSend before suggesting another invoice.
   const grantLostBeforeRetry = phase === 'prepared' && granted === 0n && !paymentMayHaveBeenSent;
+  const newInvoiceHint = grantLostBeforeRetry ? t('pay.duplicate.newInvoice') : undefined;
+  const englishHint = newInvoiceHint !== undefined && newInvoiceHint === SOURCE_TRANSLATOR.t('pay.duplicate.newInvoice');
   const decimals = token?.decimals ?? 18;
   const symbol = token?.symbol ?? '';
   // L2-F4: a fixed token amount is what the payer pays; the fiat total is then only the seller's unchecked statement.
@@ -2137,7 +2139,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
           : <Notice kind="error">
               {displayMessage(error, t)}
-              {grantLostBeforeRetry && <> <span lang="en">If payment is still due, ask the seller for a new invoice.</span></>}
+              {newInvoiceHint !== undefined && <>
+                {' '}<span lang={englishHint ? 'en' : undefined} dir={englishHint ? 'ltr' : undefined}>{newInvoiceHint}</span>
+              </>}
             </Notice>)}
 
       {phase === 'submitted' && broadcast !== undefined && (
