@@ -1,3 +1,4 @@
+import type { CheckoutEvidence } from '../lib/payExec';
 import { LocalActivity } from './LocalActivity';
 import { CHAINS, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -23,7 +24,7 @@ const isAttemptRpcRequired = (msg: DisplayMessage | undefined): boolean =>
   isNeedsRpcMessage(msg) || (typeof msg === 'object' && msg.key === 'walletAttempts.rpcRequired');
 
 type GetRpc = (chainId: number) => Promise<RpcClient | undefined>;
-type OnResolved = (hash: string, outcome: AttemptResolution) => void;
+type OnResolved = (hash: string, outcome: AttemptResolution, evidence?: CheckoutEvidence) => void;
 
 function attemptOutcomeKey(attempt: WalletAttempt): string {
   return `${attempt.id}:${attempt.chainId}:${attempt.account}:${attempt.hash ?? ''}:${(attempt.replacements ?? []).join(',')}`;
@@ -102,7 +103,12 @@ function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
         : await linkReplacement(attempt.id, replacementHash, rpc, { assertCurrent: scope.assertCurrent, reviewed: attempt });
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
-      const next = await resolveAttempt(rpc, record);
+      // Raw evidence stays local to this explicit check. It cannot establish inclusion
+      // until resolveAttempt finishes the canonical, identity and journal checks.
+      let evidence: CheckoutEvidence | undefined;
+      const next = await resolveAttempt(rpc, record, onResolved === undefined || record.kind !== 'payment' ? {} : {
+        onReceipt: (tx, receipt) => { evidence = { tx, receipt }; },
+      });
       scope.assertCurrent();
       // A different tab can link a cancellation while the last RPC read is pending. Check the
       // journal directly, since its storage event can lag this result. Use the resolved record
@@ -112,7 +118,10 @@ function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
       if (latest === undefined || !sameReplacementTarget(latest, record) || attemptOutcomeKey(latest) !== key) return;
       setOutcomeState({ key, resolution: next });
       const resolvedHash = record.hash ?? attempt.hash;
-      if (resolvedHash !== undefined) onResolved?.(resolvedHash, next);
+      if (resolvedHash !== undefined) {
+        if (evidence !== undefined && (next.state === 'confirmed' || next.state === 'reverted')) onResolved?.(resolvedHash, next, evidence);
+        else onResolved?.(resolvedHash, next);
+      }
     } catch (e) {
       if (current(scope)) setError(replacementHash === undefined ? { key: 'walletAttempts.unresolved' } : captureUserMessage(e));
     } finally {
