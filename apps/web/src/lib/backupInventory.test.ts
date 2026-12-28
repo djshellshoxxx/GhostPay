@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { openBackupInventory } from '@ghostpay/ux-vault/portable';
+import {
+  buildInventoryEntry, createBackupInventory, openBackupInventory, sealBackupInventory, type BackupInventoryEntry,
+} from '@ghostpay/ux-vault/portable';
 import { describe, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
 import stealth from '../../../../test-vectors/stealth-export.json';
@@ -136,6 +138,34 @@ describe('inventory of separately saved browser exports', () => {
         .resolves.toMatchObject({ ok: true, status: 'complete' });
     } finally { clearSession(); }
   }, 120_000);
+
+  it('checks optional inventory labels against matching file headers without a loaded seller', async () => {
+    expect(getSessionPublic()).toBeUndefined();
+    const compare = async (file: File, labels: Pick<BackupInventoryEntry, 'kind' | 'metaAddress' | 'chainId'>) => {
+      const entry = buildInventoryEntry({
+        id: '001', filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), ...labels,
+      });
+      const doc = createBackupInventory({ entries: [entry], sessionProfile: 'standard', createdAt: new Date() });
+      const sealed = await sealBackupInventory(doc, { passphrase, N: 1 << 14 });
+      return compareBackupFiles(new File([sealed], 'ghostpay-backup-inventory.json'), [file], passphrase, signal);
+    };
+    const mismatch = {
+      ok: false, status: 'mismatched', blockers: ['meta-address-mismatch'],
+      counts: { matched: 1, missing: 0, tampered: 0, extra: 0 },
+    };
+    const metaAddress = keys.otherSeller.metaAddress;
+    expect.soft(await compare(seller, { kind: 'seller-keystore-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(master, { kind: 'stealth-master-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(historyFile, { kind: 'reconciliation-vault-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(historyFile, { kind: 'reconciliation-vault-v1', chainId: 11155111 }))
+      .toEqual({ ...mismatch, blockers: ['chain-mismatch'] });
+    expect(await compare(historyFile, { kind: 'reconciliation-vault-v1', chainId: history.scope.chainId }))
+      .toMatchObject({ ok: true, status: 'complete', blockers: [] });
+    for (const [file, kind] of [[seller, 'seller-keystore-v1'], [historyFile, 'reconciliation-vault-v1']] as const) {
+      expect(await compare(file, { kind })).toMatchObject({ ok: true, status: 'complete', blockers: [] });
+    }
+    expect(getSessionPublic()).toBeUndefined();
+  });
 
   it('bounds reads and releases each file before reading the next, even if the operation is cancelled', async () => {
     const controller = new AbortController();

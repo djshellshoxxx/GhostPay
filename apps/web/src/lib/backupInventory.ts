@@ -94,6 +94,10 @@ function sellerFileScope() {
     sellers.add(checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey));
     signers.add(session.signerPublicKey);
   }
+  function includeAddress(metaAddress: string): void {
+    const { spendingPublicKey, viewingPublicKey } = decodeMetaAddress(metaAddress);
+    sellers.add(checkpointKeyId(bytesToHex(spendingPublicKey), bytesToHex(viewingPublicKey)));
+  }
   function inspect(kind: BackupInventoryEntry['kind'], bytes: Uint8Array): Pick<BackupInventoryEntry, 'kind' | 'metaAddress' | 'chainId'> {
     if (kind === 'reconciliation-vault-v1') {
       const { chainId, sellerKeyId } = inspectReconciliationEnvelope(decoder.decode(bytes));
@@ -110,11 +114,10 @@ function sellerFileScope() {
     } else if (kind === 'stealth-master-v1') {
       metaAddress = inspectMasterBackup(decoder.decode(bytes)).metaAddress;
     } else return { kind };
-    const { spendingPublicKey, viewingPublicKey } = decodeMetaAddress(metaAddress);
-    sellers.add(checkpointKeyId(bytesToHex(spendingPublicKey), bytesToHex(viewingPublicKey)));
+    includeAddress(metaAddress);
     return { kind, metaAddress };
   }
-  return { inspect, includeSession, conflicts: () => sellers.size > 1 || signers.size > 1 };
+  return { inspect, includeSession, includeAddress, conflicts: () => sellers.size > 1 || signers.size > 1 };
 }
 
 /**
@@ -219,6 +222,11 @@ export async function compareBackupFiles(
   const text = await readFile(inventory, limits.maxFileBytes, signal, (bytes) => decoder.decode(bytes));
   const { document } = await openBackupInventory(text, passphrase);
   const scope = sellerFileScope();
+  // Seller identity is shared across the inventory. Each history can be for a different chain.
+  for (const entry of document.entries) {
+    if (entry.metaAddress !== undefined) scope.includeAddress(entry.metaAddress);
+  }
+  let chainMismatch = false;
   const digests: BackupInventoryFileDigest[] = [];
   for (const file of files) {
     digests.push(await readFile(file, limits.maxArtifactBytes, signal, (bytes) => {
@@ -226,7 +234,10 @@ export async function compareBackupFiles(
       // Only parse authenticated matches. Changed or extra files retain their original diagnostics.
       const matched = document.entries.find(entry => entry.filename === digest.filename &&
         entry.byteLength === digest.byteLength && entry.sha256 === digest.sha256);
-      if (matched) scope.inspect(matched.kind, bytes);
+      if (matched) {
+        const actual = scope.inspect(matched.kind, bytes);
+        if (matched.chainId !== undefined && actual.chainId !== undefined && matched.chainId !== actual.chainId) chainMismatch = true;
+      }
       return digest;
     }));
   }
@@ -243,12 +254,13 @@ export async function compareBackupFiles(
     blocker !== 'missing-sweep-journal');
   const named: BackupCheckBlocker[] = [...blockers];
   if (scope.conflicts() && !named.includes('meta-address-mismatch')) named.push('meta-address-mismatch');
+  if (chainMismatch && !named.includes('chain-mismatch')) named.push('chain-mismatch');
   if (!state.readable) named.push('journal-unreadable');
   if (result.missing.some((entry) => !entry.required)) named.push('missing-file');
   if (result.extra.length > 0) named.push('extra-file');
   const ok = result.ok && named.length === 0;
   let status = result.status;
-  if (status !== 'tampered' && named.includes('meta-address-mismatch')) status = 'mismatched';
+  if (status !== 'tampered' && (named.includes('meta-address-mismatch') || named.includes('chain-mismatch'))) status = 'mismatched';
   if (status === 'complete' && !ok) status = 'incomplete';
   return {
     ok, status,
