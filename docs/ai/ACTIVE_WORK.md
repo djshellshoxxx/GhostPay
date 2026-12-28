@@ -1,3 +1,7 @@
+## Committed invoice and proof preview retention
+
+Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
@@ -7534,7 +7538,3 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
-
-## Committed invoice and proof preview retention
-
-Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
