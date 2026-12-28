@@ -1,10 +1,14 @@
 import { CHAINS, ChainAdapterError, type Hex, type ScanCursor } from '@ghostpay/chain-adapters';
-import { generateKeySet, unsafeRevealSecret } from '@ghostpay/core-crypto';
+import { encodeMetaAddress, generateKeySet, unsafeRevealSecret } from '@ghostpay/core-crypto';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { expect, it, vi } from 'vitest';
+import { makeLog, TOKEN_84532 } from '../test/announcements';
+import { SyntheticChain } from '../test/disclosureChain';
 import { fakeManifest } from '../test/fakeManifest';
 import { InlineWorker } from '../test/inlineWorker';
 import { blockHash, chainWithLogs } from '../test/mockChain';
+import { mockRpc } from '../test/mockRpc';
+import { recordFromObservedMatch } from './reconciliationLedger';
 import { ReconciliationVault } from './reconciliationVault';
 import { checkpointKeyId, runScan } from './scanClient';
 
@@ -28,7 +32,7 @@ function fixture(fork = false) {
   return { params, controller, keys };
 }
 
-it.each(['anchor read', 'chain check'])('quarantines linked evidence when the secondary switches chain during rollback %s', async (step) => {
+async function rollbackFixture() {
   const { params, keys } = fixture(true);
   const data = new Map<string, string>();
   const scope = { chainId: chain.chainId, sellerKeyId: params.keyId };
@@ -43,6 +47,11 @@ it.each(['anchor read', 'chain check'])('quarantines linked evidence when the se
   }, scope, () => undefined);
   const unlock = () => vault.unlock(unsafeRevealSecret(keys.viewingSecret).slice());
   await unlock();
+  return { params, keys, vault, scope, unlock };
+}
+
+it.each(['anchor read', 'chain check'])('quarantines linked evidence when the secondary switches chain during rollback %s', async (step) => {
+  const { params, scope, vault, unlock } = await rollbackFixture();
   const transactionHash = blockHash(123);
   const stealthAddress = `0x${'a'.repeat(40)}`;
   const invoiceDigest = blockHash(456);
@@ -77,6 +86,52 @@ it.each(['anchor read', 'chain check'])('quarantines linked evidence when the se
   vault.lock();
   await unlock();
   expect(await vault.read()).toMatchObject([{ id, invoiceDigest, evidenceStatus: 'unverified-at-scan' }]);
+  vault.lock();
+});
+
+it.each(['anchor read', 'identity check'])('withdraws a confirmed replacement below the old cursor on failed final %s', async (step) => {
+  const { params, keys, vault, unlock } = await rollbackFixture();
+  const { log } = makeLog({
+    announcer: params.manifest.announcer, caller: params.manifest.router, metaAddress: encodeMetaAddress(keys), block: 70, index: 1,
+  });
+  await vault.registerInvoice({
+    version: 1, invoiceDigest: blockHash(456), nonce: 'c'.repeat(32), chainId: chain.chainId, asset: TOKEN_84532.toLowerCase(),
+    expectedNetMinorUnits: '1000000', createdAt: 1_699_999_000, expiresAt: 1_700_000_100, registeredAt: 1_699_999_000_000,
+  });
+  const rpc = new SyntheticChain({ chainId: chain.chainId, head: 100, logs: [log] });
+  const client = mockRpc(chain.chainId, rpc.handler);
+  let observed = false;
+  const secondaryClient = mockRpc(chain.chainId, (method, args) => {
+    // Depth four at head 100 gives checkpoint 97, anchored at 96. Both RPCs agree through observation.
+    if (observed && step === 'anchor read' && method === 'eth_getBlockByNumber' && args[0] === 96n) {
+      throw new ChainAdapterError('CHAIN_MISMATCH', 'secondary changed chain at checkpoint');
+    }
+    if (observed && step === 'identity check' && method === 'eth_chainId') return '0x1';
+    return rpc.handler(method, args);
+  });
+  const onMatch = vi.fn();
+  const onUnresolvedEvidence = vi.fn((from: bigint) => vault.quarantineInvoicePayments(from));
+  await expect(runScan({
+    ...params, client, secondaryClient, onMatch, onUnresolvedEvidence,
+    onPageMatches: async (matches, page) => {
+      expect(params.onReorg).toHaveBeenCalledOnce();
+      expect(page.from).toBe(0n);
+      expect(matches).toMatchObject([{ receipt: 'verified', announcement: { blockNumber: 70n } }]);
+      await vault.observeInvoicePayments(matches.map((m) => recordFromObservedMatch(m, params.keyId)), undefined, page);
+      expect(await vault.read()).toMatchObject([{ blockNumber: '70', evidenceStatus: 'verified-at-scan' }]);
+      observed = true;
+      return true;
+    },
+  })).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+  expect(observed).toBe(true);
+  expect(onMatch).not.toHaveBeenCalled();
+  expect(params.onCheckpoint).not.toHaveBeenCalled();
+  expect(params.checkpoints.save).not.toHaveBeenCalled();
+  expect(params.checkpoints.clear).not.toHaveBeenCalled();
+  expect.soft(onUnresolvedEvidence).toHaveBeenCalledExactlyOnceWith(0n);
+  vault.lock();
+  await unlock();
+  expect(await vault.read()).toMatchObject([{ transactionHash: log.transactionHash, blockNumber: '70', evidenceStatus: 'unverified-at-scan' }]);
   vault.lock();
 });
 

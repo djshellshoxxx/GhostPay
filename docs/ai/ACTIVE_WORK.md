@@ -8864,3 +8864,9 @@ Worker S1 coordinator on `integration/session1-core-1228` from `309bbb7f0ccad4da
 Codex Session 1 on `integration/s1-masking-regression-1228` from `0e02e863b033fdc582e4970e52c4df9414ad6b2f`, per #380 issuecomment-8153185354 and registry `0c08f825b`.
 Own only new `apps/web/src/views/Pay.masking.test.tsx` and this additive claim. Recover the prepared and pending payment masking cases from `74dccc419bf5c82b21875d205ed5a97d0c4e69b6`.
 Acceptance requires the current portal to conceal and restore checkout while preserving a prepared payment or a pending preparation. Hiding and revealing must add no preparation, RPC or wallet call. Keep current disclosure and approval gates and the stale settings refusal. Use isolated mock services, single-worker focused Vitest without coverage, targeted ESLint and diff checks. The coordinator owns combined TypeScript checking. No production edits or remote actions.
+
+## Session 1 rollback quarantine after payment observation (2026-12-28)
+
+Codex S1 rollback worker on `integration/s1-rollback-identity-1228` from `d6b251c5dd37f457363b95895b1e41196b180d2c`. S1 owns the combined rollback boundary following the S2 handoff in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153320674), registry `c78d16294`. Owned paths are this additive entry, `apps/web/src/lib/scanClient.ts` and `apps/web/src/lib/scanClient.quarantine.test.ts` only.
+
+Acceptance requires red then green synthetic runScan cases for a confirmed rollback followed by a final anchor or post-observation identity failure. Withdraw affected replacement evidence below the prior cursor without publishing or saving a checkpoint. Preserve the lower-tip bound, normal pages, cancellation, stored history, replay and checkpoint ownership. Run focused single-worker Vitest, scoped ESLint and diff checks locally. S1 lead handles integrated typecheck and independent review.
