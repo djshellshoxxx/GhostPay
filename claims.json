@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:26:55Z",
+  "updated_at": "2026-12-28T13:28:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1950,6 +1950,27 @@
       "acceptance": "Failing regression then preserve preview and one explicit send without extra reads when only the saved baseline changes. Keep RPC, provider, wallet, connection and consent invalidations and real route changes.",
       "integration": "Additive S2 transfer to Session 1 on #1252, preserve ab2a24a4 and source heads.",
       "heartbeat_at": "2026-12-28T13:26:55Z"
+    },
+    {
+      "id": "GP-1228-S3-FIELDS",
+      "coordinator": "Session 3",
+      "worker": "Session 3 lead and runtime worker",
+      "status": "active",
+      "claimed_at": "2026-12-28T13:28:48Z",
+      "base_sha": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
+      "branch": "transfer/s3-scan-fields-1228",
+      "scope": "Session 1 #380 issuecomment-8151786553, accepted 8151806571. Integration-only unknown saved scan field refusal from #251 correction 325a91566. Lead owns the two validators and focused library tests. Runtime worker session3/saved-fields-browser-1228 only owns the listed focused browser case.",
+      "paths": [
+        "apps/web/src/lib/scanPrivacy.ts (intactScanPrivacy only)",
+        "apps/web/src/lib/scanSpam.ts (intactScanLanes only)",
+        "apps/web/src/lib/scanPrivacy.integrity.test.ts (unknown or omitted saved fields only)",
+        "apps/web/src/lib/scanSpam.test.ts (unknown or omitted saved fields only)",
+        "apps/web/e2e/scan-saved-fields.spec.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1228-S3-FIELDS only)"
+      ],
+      "acceptance": "Reject unknown top-level fields before a scan request. Preserve current nine privacy and four lane fields, legacy omissions, matchCover, storage review and editing, separate permissive sanitizers, disclosure and routing. Check one-sided jitter against current rules.",
+      "integration": "Return an additive pin to Session 1. No PR, source changes, merge or lock.",
+      "heartbeat_at": "2026-12-28T13:28:48Z"
     }
   ],
   "observed_external": [
