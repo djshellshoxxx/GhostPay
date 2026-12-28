@@ -8155,3 +8155,10 @@ Acceptance requires all six control names to match each catalog. Explain that la
 ## Session 1 • carry independent fixes through the split (28 Dec 2026)
 
 Worker S1 coordinator on `integration/session1-independent-1228`, starting `786abb5b09b852602689716c9e63eefec9314ef6`. The 72 exact donor heads are a staging point. Reapply the earlier verified integration repairs from `4ec3e7a0a` to the same paths in the integration copy. My scope here covers the existing net-transport fixes, reservation and restart cases, invoice and vault compatibility, portable seller backup and explicit recovery replay, tag time handling, synthetic Anvil cases, web QR byte-limit regression, static site build checks and script tests. Keep the operator candidate, unrelated RPC and checkout work, and all pending owner decisions separate. Verify targeted behavior, synthetic-only evidence and affected types/builds. Preserve all source branches and every applicable check.
+## Independent tooling integration · 2026-12-28
+
+Worker GP-1228-S1 (Session 1, #380 comment 8153416063) on `integration/s1-independent-tooling-1228` from `786abb5b09b852602689716c9e63eefec9314ef6` in `/tmp/gp/recover`. Local integration copies only.
+
+Scope covers this append, `scripts/agent/nav-index{,.test}.mjs`, `docs/tools/check-links.mjs`, `scripts/tests/check-links.test.mjs`, `tools/portable-hosting-kit/{src/core/zip-writer,test/core/zip.test}.mjs`, `scripts/beta/browser-devnet.sh`, `scripts/devnet/e2e.mjs`, `scripts/integration/run-in-runner.sh`, `scripts/regtest/{e2e.mjs,Dockerfile.bitcoind}` and `scripts/tests/npx-no-install.test.mjs`.
+
+Acceptance requires isolated web test selection, repository-contained link checks, empty ZIP refusal and installed-tool-only runner invocations with HTTPS-only Bitcoin download redirects from the reviewed 4ec3e7a0a stack. Preserve current inputs, browser chain and existing checks. Verify with focused offline Node 22 tests, syntax and diff checks. Leave generated navigation data, other runner owners, workflows, product and release paths untouched. No network, browser or container runs.

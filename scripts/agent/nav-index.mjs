@@ -459,6 +459,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     // Group sibling vitest files by workspace
     const byWs = new Map();
     const nodeTests = [];
+    const webNoCoverage = [];
     for (const t of uniqueDirectTests) {
       if (t.endsWith('.test.mjs')) {
         nodeTests.push(t);
@@ -467,12 +468,19 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
       const ws = repo.workspaces.find((w) => t.startsWith(`${w.location}/`));
       if (ws) {
         const rel = t.slice(ws.location.length + 1);
+        if (ws.location === 'apps/web' && /\.nocov\.test\.tsx?$/.test(rel)) {
+          webNoCoverage.push(rel);
+          continue;
+        }
         if (!byWs.has(ws.location)) byWs.set(ws.location, []);
         byWs.get(ws.location).push(rel);
       }
     }
     for (const [wsLoc, rels] of byWs) {
       recommendedCommands.push(`npm exec -w ${wsLoc} -- vitest run ${rels.join(' ')} --coverage=false`);
+    }
+    if (webNoCoverage.length) {
+      recommendedCommands.push(`npm exec -w apps/web -- vitest run --config vitest.nocov.config.ts ${webNoCoverage.join(' ')} --coverage=false`);
     }
     if (nodeTests.length) {
       recommendedCommands.push(`node --test ${nodeTests.join(' ')}`);
