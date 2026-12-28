@@ -703,7 +703,7 @@ test('detectRecoveryFormat: a payment attempts journal is recognized as a distin
       supported: false,
     });
   }
-  // Journals the app can write are far below the 1 MiB ASCII detection window; a prefix inside it is enough.
+  // The recovery utility recognizes journals through its 1 MiB window. The journal reader has a larger limit.
   const nearWindow = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length));
   assert.equal(nearWindow.byteLength, LIMITS.keypairFileBytes);
   assert.equal(detectRecoveryFormat(nearWindow).format, 'paymentJournal');
@@ -729,12 +729,14 @@ test('detectRecoveryFormat: near-miss journal prefixes stay unknown (no wrong-to
     assert.equal(detected.supported, false, name);
   }
   // A single BOM is accepted for seller keystores only, and the reader refuses a BOM-prefixed journal, so pointing
-  // at the reader would be wrong. Non-ASCII bytes and inputs beyond the ASCII window are never journals either.
+  // at the reader would be wrong. Non-ASCII input stays unknown. The size limit takes precedence over detection.
   const bom = (text) => Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8ToBytes(text)]);
   assert.equal(detectRecoveryFormat(bom(`${JOURNAL_DOMAIN}abcd`)).format, 'unknown');
   assert.equal(detectRecoveryFormat(utf8ToBytes(`${JOURNAL_DOMAIN}ab\u00e9d`)).format, 'unknown');
   const oversize = utf8ToBytes(JOURNAL_DOMAIN + 'a'.repeat(LIMITS.keypairFileBytes - JOURNAL_DOMAIN.length + 1));
-  assert.equal(detectRecoveryFormat(oversize).format, 'unknown');
+  const oversizeDetected = detectRecoveryFormat(oversize);
+  assert.equal(oversizeDetected.format, 'tooLarge');
+  assert.equal(oversizeDetected.supported, false);
 });
 
 test('detectRecoveryFormat: journal prefix parity with apps/web and no regression for the existing JSON formats', () => {
@@ -883,6 +885,21 @@ test('offline builders: both call the shared guard and pin the ES2022 target', (
     assert.match(source, /\btarget:\s*'es2022'/, `${file} must pin build.target to es2022`);
   }
   assert.doesNotMatch(readFileSync(GUARD_PATH, 'utf8'), /^\s*import\b/m, 'the guard must stay dependency free');
+});
+
+test('offline builders: reject flag-like destinations before writing a file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gp-offline-destination-'));
+  try {
+    for (const tool of ['offline-recovery', 'payment-journal-reader']) {
+      const script = resolve(repoRoot, 'tools', tool, 'build.mjs');
+      const run = spawnSync(process.execPath, [script, '--output.html'], { cwd: dir, encoding: 'utf8' });
+      assert.notEqual(run.status, 0, tool);
+      assert.match(run.stderr, /Usage:/, tool);
+      assert.equal(existsSync(join(dir, '--output.html')), false, tool);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('offline builders: built recovery utility and journal reader pass the guard and rebuild byte-identically', async () => {

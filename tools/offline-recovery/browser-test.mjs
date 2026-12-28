@@ -356,6 +356,26 @@ async function runViewportSuite(browser, htmlUrl, fixtures, viewport) {
   assert.equal(await page.locator('[data-inventory-status="verified"]').count(), 4);
   assert.equal(await page.locator('#inventory-add-files').evaluate(input => input.files.length), 0);
   assert.equal(await page.locator('#inventory-backup-files').evaluate(input => input.files.length), 0);
+  // A failed addition must retire the previous verdict without losing the four saved digests.
+  for (const failure of ['unreadable', 'over-limit']) {
+    const busy = await page.locator('#inventory-add-files').evaluate((input, mode) => {
+      const batch = new DataTransfer();
+      const file = new File(['synthetic'], 'extra.json');
+      for (let i = 0; i < (mode === 'over-limit' ? 1024 : 1); i++) batch.items.add(file);
+      input.files = batch.files;
+      if (mode === 'unreadable') input.files[0].arrayBuffer = async () => { throw new Error('read failed'); };
+      input.dispatchEvent(new Event('change'));
+      return input.disabled && document.getElementById('inventory-verify-btn').disabled;
+    }, failure);
+    if (failure === 'unreadable') assert.equal(busy, true, 'Add and Verify must be disabled during a read');
+    await page.waitForSelector('#inventory-add-files:enabled');
+    assert.match(await page.textContent('#status'), failure === 'over-limit' ? /too many files/ : /Could not process/);
+    assert.equal(await page.textContent('#inventory-file-count'), 'Selected files 4');
+    assert.equal(await page.textContent('#inventory-output'), '');
+    await page.click('#inventory-verify-btn');
+    await page.waitForSelector('#inventory-output .banner-ok');
+    assert.equal(await page.locator('[data-inventory-status="verified"]').count(), 4);
+  }
   await page.setInputFiles('#inventory-add-files', fixtures.otherTagsPath);
   await page.click('#inventory-verify-btn');
   await page.waitForSelector('#inventory-output .banner-err');
