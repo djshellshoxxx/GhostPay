@@ -8,17 +8,17 @@
     }
   },
   "enabledPlugins": {
-    "building-secure-contracts@trailofbits": true,
-    "entry-point-analyzer@trailofbits": true,
-    "differential-review@trailofbits": true,
-    "audit-context-building@trailofbits": true,
+    "building-secure-contracts@trailofbits": false,
+    "entry-point-analyzer@trailofbits": false,
+    "differential-review@trailofbits": false,
+    "audit-context-building@trailofbits": false,
     "insecure-defaults@trailofbits": true,
-    "fp-check@trailofbits": true,
-    "static-analysis@trailofbits": true,
-    "dimensional-analysis@trailofbits": true,
+    "fp-check@trailofbits": false,
+    "static-analysis@trailofbits": false,
+    "dimensional-analysis@trailofbits": false,
     "sharp-edges@trailofbits": true,
-    "supply-chain-risk-auditor@trailofbits": true,
-    "agentic-actions-auditor@trailofbits": true,
-    "git-cleanup@trailofbits": true
+    "supply-chain-risk-auditor@trailofbits": false,
+    "agentic-actions-auditor@trailofbits": false,
+    "git-cleanup@trailofbits": false
   }
 }

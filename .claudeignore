@@ -1,0 +1,30 @@
+# Non-destructive Claude Code indexing exclusions for GhostPay.
+# Does NOT remove files or alter build/test inputs; read any excluded path explicitly when needed.
+
+# Build outputs, dependencies, caches, and vendored contract libraries
+node_modules/
+dist/
+coverage/
+.turbo/
+.cache/
+.vendor/
+packages/*/out/
+packages/*/cache/
+packages/contracts/lib/
+packages/pool-contracts/lib/
+packages/payer-hiding-contracts/lib/
+apps/web/playwright-report/
+apps/web/test-results/
+
+# Large historical documentation dumps (~45+ MB) and append-only coordination log (~984 KB)
+docs/consolidation/
+docs/handoffs/
+docs/remote/
+docs/future/
+docs/ai/ACTIVE_WORK.md
+
+# Large generated/data files that bloat default context indexing
+package-lock.json
+THIRD_PARTY.md
+test-vectors/*.json
+apps/web/locales/*.json

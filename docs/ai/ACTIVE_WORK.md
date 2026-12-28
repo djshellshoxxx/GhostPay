@@ -1,3 +1,10 @@
+## Agent long-term context stack, scoped rules & lean plugin defaults (2026-12-28)
+
+Worker: Antigravity (`chore/agent-long-term-context-stack`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+Owned paths: `.claude/settings.json`, `.claudeignore`, `.claude/rules/*.md`, `.claude/skills/ghostpay-session-memory/**`, `.agents/skills/ghostpay-session-memory/**`, `.ai/negative-knowledge.jsonl`, `docs/ai/CURRENT_STATE.md`, `scripts/agent/{negative-knowledge,current-state,context-budget}{,.test}.mjs`, this additive claim.
+Not touched: `AGENTS.md`, `CLAUDE.md`, `docs/ai/WORKFLOW.md`, `scripts/agent/{affected,workspaces,package-map,nav-index,search,find,occupied}.mjs`, production/contract/crypto/privacy/release code, PR `#1193`/`#1163`/`#1161`/`#1171`/`#1094` files.
+Acceptance: `negative-knowledge.mjs --check`, `current-state.mjs --check`, `context-budget.mjs --check`, `node --test scripts/agent/*.test.mjs`, `verify-core-privacy-retention.mjs`, `scan-secrets.sh`, `check-actions-pinned.sh`, and `check-links.mjs` (0 errors in touched/new docs) all pass; zero overlap with open PRs; non-destructive.
+
 ## Require verified inclusion before a checkout reorg test (2026-12-27)
 
 Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
