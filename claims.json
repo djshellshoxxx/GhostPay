@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:16:42Z",
+  "updated_at": "2026-12-28T14:19:01Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2034,8 +2034,8 @@
         "docs/ai/ACTIVE_WORK.md (this entry only)"
       ],
       "acceptance": "Report inactive or blocked secondary and unreachable indexer accurately. Preserve general and reachable warnings, primary handshake disclosure, multi-chain context, language gates, role and export reasons. No changes to route, dispatch, consent, payments, donors or CI. Red and green focused tests with synthetic providers.",
-      "integration": "Return additive source to S1 on #380. No new PR or merge lease.",
-      "heartbeat_at": "2026-12-28T14:11:58Z"
+      "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153241328 at 687835ba236df01593fd5a8e461070113e69e923, tree b293a3054a694751be2be31abb22825067077fd3 from a7a98535ae437950dde07add0caf6c5102d5ba55. S2 split confirmed. Hold through integration. No pending S3 edits, PR or merge lease.",
+      "heartbeat_at": "2026-12-28T14:19:01Z"
     }
   ],
   "observed_external": [
