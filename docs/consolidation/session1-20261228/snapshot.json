@@ -1,26 +1,26 @@
 {
-  "capture": "2026-12-28T15:12:22+00:00",
-  "generated": "2026-12-28T15:12:57+00:00",
+  "capture": "2026-12-28T15:42:27+00:00",
+  "generated": "2026-12-28T15:44:12+00:00",
   "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
-  "main": "7aa81269953cc797db4cc077a4c3b10e10164717",
-  "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
+  "main": "e5f57190127eba5ea1072848a964340fa0269272",
+  "browser": "ad522d96ae1127287e9d5458508ce077c57cf9f8",
   "core": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
   "coreTree": "c7767a6199bb634a6651ff3950d5ec6e1a8cdebc",
   "originalOpen": 155,
   "originalDraft": 64,
   "originalBranches": 1358,
-  "currentOpen": 160,
+  "currentOpen": 159,
   "currentDraft": 64,
-  "currentBranches": 1380,
-  "branchHeadsOutsideMain": 788,
+  "currentBranches": 1381,
+  "branchHeadsOutsideMain": 789,
   "changedBranches": {
     "automation/ghostpay-integration-lock": [
       "c2011fe28ee8dabd5baee0c4b4cbee44bb98c523",
-      "c5cc2f32b145e249a50c29180566022f1cf93191"
+      "dd593fc962c25fe8776195d28b12368d81a3d551"
     ],
     "automation/ghostpay-work-claims": [
       "a371763682755f96c05572a3ed2d90acdf4f60df",
-      "c557a1c30a557de43eef681d250820fa9e9c4036"
+      "04f0395fe12fdea239088b318cd2d692084de319"
     ],
     "chore/session-context-efficiency": [
       "336b16731e5b8db73be59b98991519dbf5eef05f",
@@ -56,29 +56,32 @@
     ],
     "main": [
       "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
-      "7aa81269953cc797db4cc077a4c3b10e10164717"
+      "e5f57190127eba5ea1072848a964340fa0269272"
     ]
   },
   "removedAtSource": {
+    "fix/web-test-prerequisites-1227": "b9b92b7e82e849ef1014cbac051c8beeceb7200c",
     "test/require-checkout-inclusion-1227": "52f7e88144151463c11fedff61c27fca36325717"
   },
   "addedAtSource": {
     "chore/agent-long-term-context-stack": "28549b9bb068b14c2445214bc86618814598d79c",
     "docs/sync-developer-security-index-1228": "3ad8b278bee148736040ebae386e4ac2523457d2",
     "fix/checkout-allowance-disclosure-1228": "99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7",
-    "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
+    "integration/session1-browser-1228": "ad522d96ae1127287e9d5458508ce077c57cf9f8",
     "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
     "integration/session1-core-1228": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
+    "integration/session1-preview-1196-7aa812699": "bc4207c22be9a151aebea8fd55d14b1c461aefda",
     "integration/session1-testnet-1228": "64f7b6fda143246234bb47338fbf8179a6469b9a",
-    "ledger/session1-20261228": "44436b181a49b3ee81f6cf6cfd343af71d3df8bd",
+    "ledger/session1-20261228": "8cc33a320541804f9f0fb3bf6dec4fe1a59702ce",
     "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d",
-    "transfer/s1-core-review-1228": "a7a98535ae437950dde07add0caf6c5102d5ba55",
+    "transfer/s1-core-review-1228": "f76e7b99353d62294dacea86ff040f576945293c",
     "transfer/s1-sweep-recheck-1228": "b651c7ce73041de7ab0efb8ec518bb6b6cfb3e15",
     "transfer/s2-approval-retry-1228": "ab2a24a4a00347ffd0652632799b26237d70a1ac",
     "transfer/s2-buyer-network-1228": "671885ab6367dfbb46469b754546bbb98c876ed4",
     "transfer/s2-checkout-refresh-1228": "d36bef2d8b6b89aeac59c6f327e9cb3612e6e274",
+    "transfer/s2-dismissed-nonce-1228": "126585d5f663804ae098b123aeb324b5b93405d1",
     "transfer/s2-late-hash-1228": "db584d29df2ec67815aadfe5649d3cabaf5ca659",
-    "transfer/s2-late-proof-1228": "b82dade8eee733bd1268dc8dd63627f7061932fe",
+    "transfer/s2-late-proof-1228": "bfaaf7ec0b4ab671ecc0025aee0378428dbcaea9",
     "transfer/s2-scan-identity-1228": "3f2d5dc27bbd7c23989fe3e90ee95a390c53b995",
     "transfer/s2-scan-tail-1228": "429e9a6bc6b53153a7b4f85abc84ba08e9d60d97",
     "transfer/s3-mask-loss-1228": "65f5d965baef08c31bbf83c9000c0a4a0e199c24",
@@ -100,7 +103,7 @@
       1203,
       1201,
       1198,
-      1196
+      1146
     ],
     "core": [
       1252,
@@ -167,7 +170,6 @@
       1151,
       1150,
       1149,
-      1146,
       1145,
       1144,
       1142,
