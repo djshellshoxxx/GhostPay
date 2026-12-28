@@ -3,7 +3,8 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
-import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
+import { CopyButton, Field, Mono, Notice } from '../components/Common';
+import { ProofDownload } from '../components/ProofDownload';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { useWalletDisclosure } from '../components/WalletDisclosure';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
@@ -2078,17 +2079,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           </p>
           <div className="actions">
             <CopyButton text={result.hash} label={t('pay.copyHash')} />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                if (window.confirm(t('pay.receipt.download.confirm'))) {
-                  downloadText('ghostpay-receipt.json', JSON.stringify(proofReceipt, null, 2), 'application/json');
-                }
-              }}
-            >
-              {t('pay.receipt.download')}
-            </button>
+            {proofReceipt !== undefined && <ProofDownload kind="receipt" text={JSON.stringify(proofReceipt, null, 2)} />}
           </div>
           {proofReceipt !== undefined && <PaymentProofQr receipt={proofReceipt} sourceIdentity={proofSource} />}
         </div>

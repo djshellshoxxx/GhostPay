@@ -213,6 +213,19 @@ Worker: Antigravity (W3a). Branch: `fix/rpc-disclosure-cursor-1227`. Base: `orig
 Owned paths: `apps/web/src/test/rpcDisclosure.ts`, `apps/web/src/test/rpcDisclosure.test.ts`, this claim.
 Scope (`W3-IDX` review follow-up): update `instrumentHttpTransport` to accept optional canonical decimal `cursor` (`from < cursor <= to`) on `GET /v1/logs`, reject leading zeros and duplicate/invalid/extra params as `unknown`, report continuation span `to - (cursor ?? from) + 1`, and check `from`, `to`, and `cursor` against the grid for `revealsScanProgress`. Zero dependency or production-code changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
 ## Payment URI unsafe blank characters (GP-1227-AG-PAYMENT-URI, 2026-12-27)
+## Manual selection of a payer proof (2026-12-27)
+
+Codex worker C under GP-1227-C-MANUAL on `fix/proof-manual-copy-1227`, based on #1223 `c5f3ee0221ec2b20022b885903f620292eb5c81b` above #1195. Registry `aaf599417008ff56f4181505edb33d2234dc2913`. Own only `PaymentProofQr` in `apps/web/src/components/PaymentRequestQr.tsx`, its manual selection and retention tests in `PaymentRequestQr*.test.tsx`, and this entry.
+
+The payer can explicitly reveal, select and hide the exact local JSON even if copying, downloading or generating a QR fails. Keep the existing QR and export actions. Changing presentation must preserve the current retention deadline. No automatic reveal, transfer, navigation or request.
+
+## Interrupted local receipt downloads (2026-12-27)
+
+Codex lead under GP-1227-RECEIPT on `fix/payer-receipt-download-1227`, stacked on #1195 `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`. Own the local receipt button and import in `apps/web/src/views/Pay.tsx`, the completed-payment exercise in `Pay.proofReceipt.test.tsx` and the confirmed receipt variant in `apps/web/src/components/ProofDownload.tsx`. Preserve the separate #1155 status rendering and #1170 seller receipt controls.
+
+On a blocked export, show a fixed localizable error. Keep the existing confirmation, filename, exact receipt, proof QR and copy control. A cancelled save issues no download. A permitted retry must not make another wallet call.
+
+## Payer proof download recovery (2026-12-25)
 
 Worker: W5 (`fix/payment-uri-unsafe-spaces-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `packages/payment-uri/src/text.ts`, `packages/payment-uri/src/input-qa.regressions.test.ts` (owns the `checkText` `BUG-URI-03` tests), this claim.

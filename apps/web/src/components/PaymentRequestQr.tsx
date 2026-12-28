@@ -88,7 +88,8 @@ export function PaymentRequestQr(props: PaymentRequestQrProps): ReactNode {
 export function PaymentProofQr(props: { readonly receipt: LocalReceipt; readonly sourceIdentity?: object }): ReactNode {
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
-  const [shown, setShown] = useState(false);
+  const [preview, setPreview] = useState<'hidden' | 'text' | 'qr'>('hidden');
+  const shown = preview !== 'hidden';
   const [showOccurrence, setShowOccurrence] = useState<object | undefined>();
   const [error, setError] = useState<string | undefined>(undefined);
   const sourceIdentity = props.sourceIdentity ?? props.receipt;
@@ -97,32 +98,40 @@ export function PaymentProofQr(props: { readonly receipt: LocalReceipt; readonly
   const retentionIdentity = useMemo(() => shown && props.receipt.status === 'included'
     ? { sourceIdentity, showOccurrence } : undefined, [shown, props.receipt.status, sourceIdentity, showOccurrence]);
   const [proofExpired, setProofExpired] = useState(false);
-  usePresentationRetention(retentionIdentity, (reason) => { setShown(false); setProofExpired(reason === 'expired'); }, 'proof');
+  usePresentationRetention(retentionIdentity, (reason) => { setPreview('hidden'); setProofExpired(reason === 'expired'); }, 'proof');
   const textId = useId();
   const text = JSON.stringify(props.receipt, null, 2);
   const compact = JSON.stringify(props.receipt);
-  const show = (): void => {
-    try {
-      makeQr(compact);
-      setError(undefined);
-      setShowOccurrence({});
-      setProofExpired(false);
-      setShown(true);
-    } catch {
-      setShown(false);
-      setError(t('proof.tooLarge'));
+  const toggle = (mode: 'text' | 'qr'): void => {
+    setError(undefined);
+    if (preview === mode) {
+      setPreview('hidden');
+      return;
     }
+    if (mode === 'qr') {
+      try {
+        makeQr(compact);
+      } catch {
+        setError(t('proof.tooLarge'));
+        return;
+      }
+    }
+    // Switching between text and QR keeps the current preview's cleanup deadline.
+    if (!shown) setShowOccurrence({});
+    setProofExpired(false);
+    setPreview(mode);
   };
   return (
     <section className="payment-proof" aria-label={t('proof.heading')}>
       <h4>{t('proof.heading')}</h4>
       <p className="hint" data-testid="proof-disclaimer">{t('proof.disclaimer')}</p>
       <div className="actions">
-        {shown ? (
-          <button type="button" className="btn" onClick={() => { setShown(false); }}>{t('proof.hide')}</button>
-        ) : (
-          <button type="button" className="btn" onClick={show}>{t('proof.show')}</button>
-        )}
+        <button type="button" className="btn" onClick={() => { toggle('qr'); }}>
+          {preview === 'qr' ? t('proof.hide') : t('proof.show')}
+        </button>
+        <button type="button" className="btn" aria-pressed={preview === 'text'} onClick={() => { toggle('text'); }}>
+          {t('proof.textLabel')}
+        </button>
         <CopyButton text={text} label={t('proof.copy')} />
         <ProofDownload text={text} />
       </div>
@@ -133,7 +142,7 @@ export function PaymentProofQr(props: { readonly receipt: LocalReceipt; readonly
       <MetadataRetentionControls scope="proof" />
       {shown && (
         <>
-          <QrFrame kind={kindForPayload('payment-proof', { unverified: props.receipt.status !== 'included' })} text={compact} caption={t('proof.qrCaption')} />
+          {preview === 'qr' && <QrFrame kind={kindForPayload('payment-proof', { unverified: props.receipt.status !== 'included' })} text={compact} caption={t('proof.qrCaption')} />}
           <label htmlFor={textId}>{t('proof.textLabel')}</label>
           <textarea id={textId} className="mono receipt-json" dir="ltr" readOnly rows={8} value={text} />
         </>
