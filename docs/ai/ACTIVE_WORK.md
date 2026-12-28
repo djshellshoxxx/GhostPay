@@ -1,3 +1,9 @@
+## Portable vault hardening (2026-12-27)
+
+Worker: Antigravity (`fix/ux-vault-portable-hardening-1227`). Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `packages/ux-vault/src/{contacts,merge,reconciliation-amounts,schema,stealth-export-portable,tag-archive-portable,backup-inventory}.ts`, `packages/ux-vault/src/portable-hardening-20261227.test.ts`, this claim.
+Acceptance: (1) `contacts.ts` `normalizeTags` bounds oversized tag arrays (`> MAX_TAGS * 4`) and uses a `Set` to fail fast past `MAX_TAGS`; (2) `merge.ts` fails closed with `LIMIT` instead of silently slicing merged tags at 16 and runs `analyzeCandidate` on `takeIncoming` updates that change `label`, `address`, or `network`; (3) `reconciliation-amounts.ts` snapshots `scope.sellerKeyId`, `scope.chainId`, and `records.length` once and rejects sparse arrays; (4) `schema.ts` rejects sparse `contacts`/`entries` arrays as `CORRUPT`; (5) `stealth-export-portable.ts` snapshots announcement fields once in `buildVerifiedPayment`; (6) `tag-archive-portable.ts` uses dense loops, guards `crypto.getRandomValues`, compares keys element-wise, snapshots AAD synchronously before KDF, enforces `chainId >= 1`, `updatedAt >= createdAt`, `/^[1-9]\d{0,9}$/` history keys, `Number.isSafeInteger(logIndex)`, and distinguishes future integer versions from invalid version fields; (7) `backup-inventory.ts` snapshots `rawEntries.length` and `bytes.byteLength` once; (8) regression tests in `portable-hardening-20261227.test.ts`. Local checks: `scan-secrets.sh`, `check-tx-review-guard.mjs`, `git diff --check`, and Node `stripTypeScriptTypes`; full Vitest/typecheck/lint verified on GitHub Actions.
+
 ## Scan RPC fixture replies on #1134 (2026-12-27)
 
 Codex-20261227 A2 tests, GP-1227-SCAN-TEST on `test/strict-scan-rpc-1227`, based on `ff8813c24412c48113db4aad60f59d0cc6d77c77`.
