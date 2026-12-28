@@ -1,15 +1,3 @@
-## GP-1228-S2-WALLET · Checkout allowance and wallet connection checks (2026-12-28)
-
-Session 2 wallet worker on `fix/checkout-allowance-disclosure-1228`, based on `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. [Shared claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673).
-
-Owned under `apps/web/src/` are `lib/payExec.ts` (payment handoff), `views/Pay.tsx` (Send), `views/Pay.allowance.test.tsx`, `lib/wallet.ts` (connection verification), `lib/wallet.disclosure.test.ts` and this claim. Preserve #1195 wallet cancellation, #1206 RPC consent and #1233 receipt polling work for Session 1 integration.
-
-Acceptance requires a fresh allowance check after the payment disclosure and before journal reservation. Refuse a shortfall or unreviewed increase without handing a payment to the wallet. Refuse a stale account during connection verification. Exercise these boundaries with synthetic providers, retaining the existing approval, permit, native payment and wallet disclosure safeguards.
-
-The [permit handoff extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147332110) covers `lib/wallet.ts` (typed-data signature start), `lib/payExec.ts` (permit preparation) and `lib/payExec.permitJournal.test.ts`. Recheck the invoice journal before requesting a signature. Refuse a duplicate or unreadable journal and release the lock before waiting for the wallet. Leave #1098's token eligibility guard with its existing owner.
-
-The [signed permit extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147514718) continues from `7f31ff901536fd9e619b1f821c8c534e1ca49a5b` in `lib/payExec.ts` and `lib/payExec.permitJournal.test.ts`. Reclassify the signed permit after payment disclosure. A nonce consumed during disclosure must prevent reservation and submission without adding checks to native or ordinary approval payments.
-
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
@@ -997,6 +985,18 @@ package map and this entry. Overlap: #844 and its follow-up touch the same packa
 Acceptance: dormant (not exported, no app import, gate still refuses settlement); unpinned keys refused; one SDK lease
 per unlocked session under seeded stress; negative cases fail closed with fixed messages; per-job transport isolation
 refused, not advertised; honest IMPLEMENTED_UNQUALIFIED/BLOCKED verdict. No network, deployment or testnet action.
+
+## GP-1228-S2-WALLET · Checkout allowance and wallet connection checks (2026-12-28)
+
+Session 2 wallet worker on `fix/checkout-allowance-disclosure-1228`, based on `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. [Shared claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673).
+
+Owned under `apps/web/src/` are `lib/payExec.ts` (payment handoff), `views/Pay.tsx` (Send), `views/Pay.allowance.test.tsx`, `lib/wallet.ts` (connection verification), `lib/wallet.disclosure.test.ts` and this claim. Preserve #1195 wallet cancellation, #1206 RPC consent and #1233 receipt polling work for Session 1 integration.
+
+Acceptance requires a fresh allowance check after the payment disclosure and before journal reservation. Refuse a shortfall or unreviewed increase without handing a payment to the wallet. Refuse a stale account during connection verification. Exercise these boundaries with synthetic providers, retaining the existing approval, permit, native payment and wallet disclosure safeguards.
+
+The [permit handoff extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147332110) covers `lib/wallet.ts` (typed-data signature start), `lib/payExec.ts` (permit preparation) and `lib/payExec.permitJournal.test.ts`. Recheck the invoice journal before requesting a signature. Refuse a duplicate or unreadable journal and release the lock before waiting for the wallet. Leave #1098's token eligibility guard with its existing owner.
+
+The [signed permit extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147514718) continues from `7f31ff901536fd9e619b1f821c8c534e1ca49a5b` in `lib/payExec.ts` and `lib/payExec.permitJournal.test.ts`. Reclassify the signed permit after payment disclosure. A nonce consumed during disclosure must prevent reservation and submission without adding checks to native or ordinary approval payments.
 
 # Permit nonce checkout qualification - 2026-12-04 UTC
 
