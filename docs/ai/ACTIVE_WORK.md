@@ -50,6 +50,13 @@ Shared claim `GP-1228-S3-PRIV` at `69ae527c` covers `apps/web/src/lib/clipboardP
 `apps/web/src/AppShell.clipboardSync.test.tsx` and this additive entry.
 Changing the saved delay in another tab must revoke optional cleanup, including pending comparisons and activation retries.
 Unrelated saves must preserve cleanup. Mandatory checks on Hide and Lock stay intact. Session 1 coordinates integration.
+## GP-1227-C-WORDING — Prior payment warnings (2026-12-27)
+
+Codex C-WORDING on `cleanup/account-warning-catalog-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Registry entry `GP-1227-C-WORDING` at `517b9eb42add783562de3446e91c8b80e4252ed8`.
+
+For #1192 `duet-8b855ae8b3`, own only the usage marker in `apps/web/src/views/Pay.tsx`, matching entries in `apps/web/src/i18n/securityKeys.ts` and the four catalogs in `apps/web/locales/{ar,en,es,ja}.json`. Remove the retired `pay.previous.title`, `pay.previous.body` and `pay.announce.previous` keys.
+
+Verify identical compiled checkout logic, catalog and security checks, and the #665 requirement to show a generic warning while limiting prior hashes to the matching account and chain. The existing integration owner retains the queue.
 
 ## W3-ADDR: address-exact-checksum (2026-12-24)
 
