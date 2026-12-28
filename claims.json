@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:56:06Z",
+  "updated_at": "2026-12-28T15:06:41Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2050,12 +2050,12 @@
     {
       "id": "GP-1228-S2-BUYER-RPC",
       "coordinator": "Session 2",
-      "worker": "S2 lead and account-status worker (session2/buyer-status-1228)",
+      "worker": "S2 lead and account-status worker (session2/buyer-status-1228); isolated session2/nonce-wait-1228 worker owns payExec.nonceWait.test.ts only.",
       "status": "active",
       "claimed_at": "2026-12-28T14:25:49Z",
       "base_sha": "a7a98535ae437950dde07add0caf6c5102d5ba55",
       "branch": "transfer/s2-buyer-network-1228",
-      "scope": "S1 handoffs #380 issuecomment-8153403821 and issuecomment-8153416063 for #1252, integration copy only. Buyer dispatch and transaction evidence, and matching standard receipt evidence at explicit proof upgrade. No change to routing, gates, disclosures, W2, generic history semantics or durable formats. S1 fixture extension #380 issuecomment-8153600472. Explicit fixed-network replies and exact call expectations only for proven failures.",
+      "scope": "S1 handoffs #380 issuecomment-8153403821 and issuecomment-8153416063 for #1252, integration copy only. Buyer dispatch and transaction evidence, and matching standard receipt evidence at explicit proof upgrade. No change to routing, gates, disclosures, W2, generic history semantics or durable formats. S1 fixture extension #380 issuecomment-8153600472. Explicit fixed-network replies and exact call expectations only for proven failures. Additive review #380 issuecomment-8154517637 accepted in issuecomment-8154556485. transfer/s2-late-proof-1228 from 671885ab6367dfbb46469b754546bbb98c876ed4. Standard submit receipt after delayed visibility and live chain across saved nonce. Keep nonstandard flow traffic unchanged.",
       "paths": [
         "apps/web/src/lib/payExec.ts (buyer dispatch, verification and standard receipt expectation)",
         "apps/web/src/lib/wallet.ts (buyer RPC evidence and shared standard receipt validation)",
@@ -2073,7 +2073,7 @@
         "apps/web/src/components/WalletAttempts.test.tsx (static RPC fixture only if needed)",
         "apps/web/src/components/WalletAttempts.privacy.test.tsx (static RPC fixture only if needed)",
         "apps/web/src/components/WalletAttempts.reorg.test.tsx (static RPC fixture only if needed)",
-        "apps/web/src/lib/payExec.test.ts (static RPC fixture only if needed)",
+        "apps/web/src/lib/payExec.test.ts (static RPC replies, late payment, approval and nonstandard controls)",
         "apps/web/src/lib/payExec.acceptance.test.ts (static RPC fixture only if needed)",
         "apps/web/src/lib/payExec.permitJournal.test.ts (static RPC fixture only if needed)",
         "apps/web/src/lib/txGuard.test.ts (static RPC fixture only if needed)",
@@ -2088,11 +2088,12 @@
         "apps/web/src/views/Pay.privacy.test.tsx (static RPC fixture only if needed)",
         "apps/web/src/views/Pay.proofReceipt.test.tsx (static RPC fixture only if needed)",
         "apps/web/src/views/Pay.settingsSync.test.tsx (static RPC fixture only if needed)",
-        "apps/web/src/views/WalletPrivacy.lifecycle.test.tsx (static RPC fixture only if needed)"
+        "apps/web/src/views/WalletPrivacy.lifecycle.test.tsx (static RPC fixture only if needed)",
+        "apps/web/src/lib/payExec.nonceWait.test.ts (isolated delayed nonce storage tests)"
       ],
       "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
-      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. Awaiting integration.",
-      "heartbeat_at": "2026-12-28T14:53:18Z"
+      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. S1 reports local integration in ad2a38904, retains the fixed-network fixture corrections and source pins. Additive review holds open.",
+      "heartbeat_at": "2026-12-28T15:06:41Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
