@@ -695,6 +695,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           >
             {(id, describedBy) => (
               <textarea
+                spellCheck={false}
                 id={id}
                 aria-describedby={describedBy}
                 rows={3}

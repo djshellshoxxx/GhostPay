@@ -398,7 +398,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
           <h5>{t('receipt.bindHeading')}</h5>
           <p className="hint">{t('receipt.bindHint')}</p>
           <Field label={t('receipt.invoiceLink')}>
-            {(id) => <textarea id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible || signingPending} />}
+            {(id) => <textarea spellCheck={false} id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible || signingPending} />}
           </Field>
           <Field label={t('receipt.passphrase')}>
             {(id) => <input id={id} type="password" autoComplete="off" value={invoicePassphrase} onChange={(e) => { invalidateInvoice(); setInvoicePassphrase(e.target.value); }} disabled={!eligible || signingPending} />}
@@ -445,7 +445,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.issued')}</dt><dd>{issueTime(receipt.issuedAt, tr)}</dd>
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
-              <Field label={t('receipt.json')}>{(id) => <textarea id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
+              <Field label={t('receipt.json')}>{(id) => <textarea spellCheck={false} id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
               <div className="actions receipt-actions">
                 <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
                 <button
