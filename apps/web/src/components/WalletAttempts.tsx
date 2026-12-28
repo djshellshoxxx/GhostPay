@@ -89,7 +89,8 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
       scope.assertCurrent();
       if (found === undefined) { setError({ key: 'walletAttempts.rpcRequired' }); return; }
       const rpc = scopeWalletRpc(withSignal(found, scope.rowSignal), scope);
-      const record = replacementHash === undefined ? attempt : await linkReplacement(attempt.id, replacementHash, rpc);
+      const record = replacementHash === undefined ? attempt
+        : await linkReplacement(attempt.id, replacementHash, rpc, { assertCurrent: scope.assertCurrent, reviewed: attempt });
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
       const next = await resolveAttempt(rpc, record);

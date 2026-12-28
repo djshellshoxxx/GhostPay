@@ -846,17 +846,28 @@ export function recordAttemptNonce(
       a.key === identity.key && a.txDigest === identity.txDigest, store);
   }, access);
 }
+// A new nonce or additional links may arrive in another tab. They must still describe
+// the exact action and transaction the user selected, before lookup and under the lock.
+export function sameReplacementTarget(current: WalletAttempt, reviewed: WalletAttempt): boolean {
+  return current.id === reviewed.id && sameAction(current, reviewed) && current.hash === reviewed.hash &&
+    current.txDigest === reviewed.txDigest && (reviewed.nonce === undefined || current.nonce === reviewed.nonce);
+}
+
 /**
  * Appends an already verified replacement hash to a submitted record whose nonce is `nonce` (saving that nonce if it was
  * not yet recorded). Refuses a cleared, unsubmitted or changed record, a different nonce, a duplicate and the bound.
  */
-export function addReplacement(id: string, originalHash: string, nonce: number, replacement: string, storage?: AttemptStorage): WalletAttempt {
+export function addReplacement(
+  id: string, originalHash: string, nonce: number, replacement: string, storage?: AttemptStorage, reviewed?: WalletAttempt,
+): WalletAttempt {
   const store = requiredStorage(storage);
   const records = activeRecords(store);
   const index = records.findIndex((a) => a.id === id);
   const current = index < 0 ? undefined : records[index];
   const hash = replacement.toLowerCase();
-  if (current?.hash === undefined || current.hash !== originalHash.toLowerCase() || (current.nonce !== undefined && current.nonce !== nonce)) {
+  if (current?.hash === undefined || current.hash !== originalHash.toLowerCase() ||
+      (current.nonce !== undefined && current.nonce !== nonce) ||
+      (reviewed !== undefined && !sameReplacementTarget(current, reviewed))) {
     throw new UserFacingError({ key: 'error.attemptStatus.replacementRecordChanged' });
   }
   const existing = current.replacements ?? [];
