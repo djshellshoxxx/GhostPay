@@ -14,15 +14,13 @@ import { normalizeSet, setHash } from './validate.js';
  * the abort reason (an `AbortError` when it is not an `Error`) once `signal` aborts, without waiting for a source.
  */
 export function createQuorumSource(sources: readonly PublicLogSource[], k: number): PublicLogSource {
-  const rawSources: unknown = sources;
-  if (!Array.isArray(rawSources)) throw new ScanSourceError('INVALID_ARGUMENT', 'sources must be an array');
+  const input: unknown = sources;
+  if (!Array.isArray(input)) throw new ScanSourceError('INVALID_ARGUMENT', 'sources must be an array');
   const len = sources.length;
   const list: PublicLogSource[] = [];
   for (let i = 0; i < len; i++) {
     if (!Object.hasOwn(sources, i)) throw new ScanSourceError('INVALID_ARGUMENT', 'sparse sources array');
-    const src = sources[i];
-    if (src === undefined) throw new ScanSourceError('INVALID_ARGUMENT', 'sparse sources array');
-    list.push(src);
+    list.push(sources[i]!);
   }
   requireArg(Number.isInteger(k) && k >= 2 && k <= list.length, 'k must be between 2 and the number of sources');
   // One source listed twice would answer twice and agree with itself: that is not a quorum.

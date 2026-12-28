@@ -6,6 +6,22 @@ import { adviseSweepTiming } from './timing.js';
 const RECIPIENT = '0x1111111111111111111111111111111111111111';
 const ATTACKER = '0x2222222222222222222222222222222222222222';
 const NOW = 1_700_000_000n;
+const quote: ChainFeeQuote = {
+  chainId: 1,
+  name: 'Chain A',
+  nativeSymbol: 'ETH',
+  nativeDecimals: 18,
+  enabled: true,
+  gasUnits: 21_000n,
+  maxFeePerGas: 1_000_000_000n,
+  checkout: 'enforced',
+  checkoutBps: 25,
+  blockTimeMs: 12_000,
+  finalityDepth: 2,
+  quotedAt: NOW,
+};
+const payment = { gross: 1_000_000n, tokenDecimals: 6 };
+const token = { answer: 1n, decimals: 0, asOf: NOW };
 
 describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', () => {
   it('buildFeePrivacyPreview snapshots feeRecipient, routerFeeBps, and guards null nested objects', () => {
@@ -49,68 +65,72 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
 
   it('suggestCheapestChain snapshots quotes once, enforces duplicate exclusion, rejects invalid rates, and bounds supportedChainIds', () => {
     let chainReads = 0;
-    const baseQuote: Omit<ChainFeeQuote, 'chainId' | 'name'> = {
-      nativeSymbol: 'ETH',
-      nativeDecimals: 18,
-      enabled: true,
-      gasUnits: 21_000n,
-      maxFeePerGas: 1_000_000_000n,
-      checkout: 'enforced',
-      checkoutBps: 25,
-      blockTimeMs: 12_000,
-      finalityDepth: 2,
-      quotedAt: NOW,
-    };
     const q1: ChainFeeQuote = {
-      ...baseQuote,
+      ...quote,
       get chainId(): number {
         chainReads++;
         return chainReads === 1 ? 1 : 2;
       },
-      name: 'Chain A',
     };
-    const q2: ChainFeeQuote = { ...baseQuote, chainId: 1, name: 'Chain B' };
-    const dup = suggestCheapestChain([q1, q2], { gross: 1_000_000n, tokenDecimals: 6 }, { now: NOW });
+    const q2: ChainFeeQuote = { ...quote, name: 'Chain B' };
+    const dup = suggestCheapestChain([q1, q2], payment, { now: NOW });
     expect(chainReads).toBe(1);
     expect(dup.status).toBe('none');
     expect(dup.excluded[0]?.reason).toBe('duplicate_chain');
 
     expect(() =>
+      suggestCheapestChain([q2], payment, { now: NOW }, { fiatCurrency: 'bad', native: {}, token }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    expect(() =>
       suggestCheapestChain(
         [q2],
-        { gross: 1_000_000n, tokenDecimals: 6 },
+        payment,
         { now: NOW },
-        { fiatCurrency: 'bad', native: {}, token: { answer: 100_000_000n, decimals: 8, asOf: NOW } },
+        { fiatCurrency: 'USD', native: null as never, token },
       ),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    const atLimit = Array.from({ length: 1024 }, (_, i) => i + 1);
+    expect(suggestCheapestChain([q2], payment, { now: NOW, supportedChainIds: atLimit }).bestChainId).toBe(1);
+    for (const supportedChainIds of [new Array<number>(1), Array<number>(1025).fill(1), [0]]) {
+      expect(() => suggestCheapestChain([q2], payment, { now: NOW, supportedChainIds })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    }
+  });
 
-    let ethRateReads = 0;
-    const ethRate = { answer: 200_000_000_000n, decimals: 8, asOf: NOW };
-    const q3: ChainFeeQuote = { ...baseQuote, chainId: 10, name: 'Chain C', maxFeePerGas: 2_000_000_000n };
-    const priced = suggestCheapestChain(
-      [q2, q3],
-      { gross: 1_000_000n, tokenDecimals: 6 },
+  it('uses one native rate for all quotes with the same symbol', () => {
+    let rateReads = 0;
+    const native = {
+      get ETH() {
+        rateReads++;
+        return { answer: rateReads === 1 ? 2_000n : 1n, decimals: 0, asOf: NOW };
+      },
+    };
+    const quotes = [quote, { ...quote, chainId: 2 }];
+    const result = suggestCheapestChain(
+      quotes,
+      payment,
       { now: NOW },
       {
         fiatCurrency: 'USD',
-        native: {
-          get ETH() {
-            ethRateReads++;
-            return ethRateReads === 1 ? ethRate : { answer: 1n, decimals: 8, asOf: NOW };
-          },
-        },
-        token: { answer: 100_000_000n, decimals: 8, asOf: NOW },
+        token,
+        native,
       },
     );
-    expect(ethRateReads).toBe(1);
-    expect(priced.status).toBe('ok');
-    expect(priced.mode).toBe('fiat');
+    expect(rateReads).toBe(1);
+    expect(result.status).toBe('ok');
+    expect(result.mode).toBe('fiat');
+    expect(result.ranked.map((chain) => chain.networkFiatMicro)).toEqual([42_000n, 42_000n]);
   });
 
   it('adviseSweepTiming snapshots history and valueNative once', () => {
+    let historyReads = 0;
     let valReads = 0;
     const out = adviseSweepTiming({
-      history: [10n, 20n, 30n, 40n],
+      get history() {
+        historyReads++;
+        return [10n, 20n, 30n, 40n];
+      },
       now: NOW,
       gasUnits: 100_000n,
       get valueNative(): bigint {
@@ -118,7 +138,9 @@ describe('ux-fees snapshot and validation hardening regressions (2026-12-27)', (
         return valReads === 1 ? 1_000_000n : 0n;
       },
     });
+    expect(historyReads).toBe(1);
     expect(valReads).toBe(1);
     expect(typeof out.feeBpsOfValue).toBe('number');
+    expect(out.feeBpsOfValue).toBe(40_000);
   });
 });

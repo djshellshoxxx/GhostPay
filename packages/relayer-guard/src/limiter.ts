@@ -546,32 +546,21 @@ export class LossBudget {
   private resolve(sources: readonly ValidatedLossSource[], create: boolean, w: number): Resolved {
     const entries = new Set<Spend>();
     const inserted: (() => void)[] = [];
-    const probeKeySpills = create ? undefined : new Map<string, Spend>();
-    const probeGroupSpills = create ? undefined : new Map<string, Spend>();
     let overflow = false;
     const undo = (): void => {
       for (const remove of inserted) remove();
     };
-    const spillOf = (spills: Map<string, Spend>, probeSpills: Map<string, Spend> | undefined, kind: string): Spend => {
+    // A probe must enforce the same kind limit, including distinct new kinds
+    // in one call, without consuming any persistent overflow slots.
+    const keySpills = create ? this.overflowKeys : new Map(this.overflowKeys);
+    const groupSpills = create ? this.overflowGroups : new Map(this.overflowGroups);
+    const spillOf = (spills: Map<string, Spend>, kind: string): Spend => {
       const existing = spills.get(kind);
       if (existing !== undefined) return existing;
-      if (create) {
-        if (spills.size >= MAX_LOSS_KINDS) {
-          undo();
-          requireConfig(false, 'at most 8 loss source kinds');
-        }
-        const fresh = { window: -1, spent: 0n, lost: 0n };
-        spills.set(kind, fresh);
-        inserted.push(() => spills.delete(kind));
-        return fresh;
-      }
-      const probed = probeSpills!.get(kind);
-      if (probed !== undefined) return probed;
-      if (spills.size + probeSpills!.size >= MAX_LOSS_KINDS) {
-        requireConfig(false, 'at most 8 loss source kinds');
-      }
+      requireConfig(spills.size < MAX_LOSS_KINDS, 'at most 8 loss source kinds');
       const fresh = { window: -1, spent: 0n, lost: 0n };
-      probeSpills!.set(kind, fresh);
+      spills.set(kind, fresh);
+      if (create) inserted.push(() => spills.delete(kind));
       return fresh;
     };
     const pick = (
@@ -579,7 +568,6 @@ export class LossBudget {
       key: string,
       group: string,
       spills: Map<string, Spend>,
-      probeSpills: Map<string, Spend> | undefined,
       kind: string,
       partition: boolean,
     ): Spend => {
@@ -594,12 +582,12 @@ export class LossBudget {
         return fresh;
       }
       overflow = true;
-      return spillOf(spills, probeSpills, kind);
+      return spillOf(spills, kind);
     };
     try {
       for (const src of sources) {
-        entries.add(pick(this.keys, src.key, src.group, this.overflowKeys, probeKeySpills, src.kind, true));
-        entries.add(pick(this.groups, src.group, '', this.overflowGroups, probeGroupSpills, src.kind, false));
+        entries.add(pick(this.keys, src.key, src.group, keySpills, src.kind, true));
+        entries.add(pick(this.groups, src.group, '', groupSpills, src.kind, false));
       }
     } catch (e) {
       undo();

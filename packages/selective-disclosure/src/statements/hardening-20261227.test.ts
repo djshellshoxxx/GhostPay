@@ -116,9 +116,9 @@ describe('selective-disclosure hardening regressions (2026-12-27)', () => {
       },
       chainId: fx.chainId,
       logIndex: fx.logIndex,
-      get txHash(): `0x${string}` {
+      get txHash(): typeof fx.txHash {
         txReads++;
-        return txReads === 1 ? fx.txHash : (`0x${'ff'.repeat(32)}` as const);
+        return txReads === 1 ? fx.txHash : `0x${'ff'.repeat(32)}`;
       },
       context: fx.context,
       ephemeralPublicKey: fx.ephemeralPublicKey,

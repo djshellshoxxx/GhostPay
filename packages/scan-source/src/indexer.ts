@@ -98,6 +98,8 @@ export function createIndexerSource(o: IndexerSourceOptions): PublicLogSource {
     throw new ScanSourceError('INVALID_ARGUMENT', 'malformed indexer url');
   }
   requireArg(base.protocol === 'https:' || base.protocol === 'http:', 'unsupported url scheme');
+  const host = base.hostname.toLowerCase().replace(/\.+$/, '');
+  requireArg(host !== 'i2p' && !host.endsWith('.i2p'), 'unsupported indexer destination');
   let pathname = base.pathname;
   while (pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   const origin = base.origin + pathname;

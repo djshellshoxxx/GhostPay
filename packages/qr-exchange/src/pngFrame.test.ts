@@ -162,4 +162,109 @@ describe('selected PNG screenshot readback', () => {
     );
     await expect(screenshotPngFrame(tallPng, 1, tallHeight, 1, 64)).resolves.toBeUndefined();
   });
+
+  it('rejects zero, negative, non-integer, and oversized dimensions on input and output', async () => {
+    const valid = png(1, 1, Uint8Array.of(0, 10, 20, 30));
+    const invalidDims = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 65_537];
+    for (const bad of invalidDims) {
+      await expect(screenshotPngFrame(valid, bad, 1, 1, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, bad, 1, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, 1, bad, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, 1, 1, bad)).resolves.toBeUndefined();
+    }
+    const frame = await screenshotPngFrame(valid, 1, 1, 1, 1);
+    expect(frame?.width).toBe(1);
+    expect(frame?.height).toBe(1);
+    expect(Array.from(frame?.data ?? [])).toEqual([10, 20, 30, 255]);
+  });
+
+  it('refuses PNGs whose raw scanlines exceed 64 MiB before opening DecompressionStream', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(610, 0);
+    header.writeUInt32BE(65_536, 4);
+    header[8] = 8;
+    header[9] = 6;
+    const oversizedPng = Uint8Array.from(
+      Buffer.concat([
+        Buffer.from('89504e470d0a1a0a', 'hex'),
+        chunk('IHDR', header),
+        chunk('IDAT', deflateSync(new Uint8Array(1))),
+        chunk('IEND', Buffer.alloc(0)),
+      ]),
+    );
+    const decompressor = vi.fn();
+    vi.stubGlobal('DecompressionStream', decompressor);
+    try {
+      await expect(screenshotPngFrame(oversizedPng, 610, 65_536, 16, 64)).resolves.toBeUndefined();
+      expect(decompressor).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('accepts contiguous IDAT chunks with surrounding ancillary chunks and rejects non-contiguous IDAT chunks', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(1, 0);
+    header.writeUInt32BE(1, 4);
+    header[8] = 8;
+    header[9] = 2;
+    const compressed = deflateSync(Uint8Array.of(0, 12, 34, 56));
+    const sig = Buffer.from('89504e470d0a1a0a', 'hex');
+    const ihdr = chunk('IHDR', header);
+    const ancillary = chunk('gpAY', new Uint8Array(4));
+    const iend = chunk('IEND', Buffer.alloc(0));
+
+    const contiguous = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        ancillary,
+        chunk('IDAT', compressed.subarray(0, 2)),
+        chunk('IDAT', Buffer.alloc(0)),
+        chunk('IDAT', compressed.subarray(2)),
+        ancillary,
+        iend,
+      ]),
+    );
+    const frame = await screenshotPngFrame(contiguous, 1, 1, 1, 1);
+    expect(frame?.width).toBe(1);
+    expect(frame?.height).toBe(1);
+    expect(Array.from(frame?.data ?? [])).toEqual([12, 34, 56, 255]);
+
+    const splitByAncillary = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', compressed.subarray(0, 2)),
+        ancillary,
+        chunk('IDAT', compressed.subarray(2)),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(splitByAncillary, 1, 1, 1, 1)).resolves.toBeUndefined();
+
+    const emptyThenSplit = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', Buffer.alloc(0)),
+        ancillary,
+        chunk('IDAT', compressed),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(emptyThenSplit, 1, 1, 1, 1)).resolves.toBeUndefined();
+
+    const trailingEmptyIdat = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', compressed),
+        ancillary,
+        chunk('IDAT', Buffer.alloc(0)),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(trailingEmptyIdat, 1, 1, 1, 1)).resolves.toBeUndefined();
+  });
 });
