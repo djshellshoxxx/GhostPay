@@ -1,6 +1,6 @@
 {
-  "capture": "2026-12-28T14:03:52+00:00",
-  "generated": "2026-12-28T14:05:42+00:00",
+  "capture": "2026-12-28T14:56:44+00:00",
+  "generated": "2026-12-28T14:58:09+00:00",
   "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
   "main": "21fbcb8a3569a985feb45717317bf6e62dafb739",
   "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
@@ -11,8 +11,8 @@
   "originalBranches": 1358,
   "currentOpen": 161,
   "currentDraft": 64,
-  "currentBranches": 1373,
-  "branchHeadsOutsideMain": 781,
+  "currentBranches": 1380,
+  "branchHeadsOutsideMain": 788,
   "changedBranches": {
     "automation/ghostpay-integration-lock": [
       "c2011fe28ee8dabd5baee0c4b4cbee44bb98c523",
@@ -20,7 +20,7 @@
     ],
     "automation/ghostpay-work-claims": [
       "a371763682755f96c05572a3ed2d90acdf4f60df",
-      "77644712433e96a5a4aa7be0e46e3f9305b940b0"
+      "1aa20f089690cf2dd72215b19a58252bc0170a3f"
     ],
     "chore/session-context-efficiency": [
       "336b16731e5b8db73be59b98991519dbf5eef05f",
@@ -70,15 +70,22 @@
     "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
     "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
     "integration/session1-core-1228": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
-    "ledger/session1-20261228": "06ff5feeeb5085875f5a102483ce201985603b9b",
+    "integration/session1-testnet-1228": "64f7b6fda143246234bb47338fbf8179a6469b9a",
+    "ledger/session1-20261228": "c79605a73c10f6ca0e7156ff988c0579905c0f37",
     "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d",
     "transfer/s1-core-review-1228": "a7a98535ae437950dde07add0caf6c5102d5ba55",
     "transfer/s1-sweep-recheck-1228": "b651c7ce73041de7ab0efb8ec518bb6b6cfb3e15",
     "transfer/s2-approval-retry-1228": "ab2a24a4a00347ffd0652632799b26237d70a1ac",
+    "transfer/s2-buyer-network-1228": "671885ab6367dfbb46469b754546bbb98c876ed4",
     "transfer/s2-checkout-refresh-1228": "d36bef2d8b6b89aeac59c6f327e9cb3612e6e274",
-    "transfer/s2-scan-identity-1228": "0403fb2a440f5cdccdf37541562a928ab7f407db",
+    "transfer/s2-late-hash-1228": "db584d29df2ec67815aadfe5649d3cabaf5ca659",
+    "transfer/s2-scan-identity-1228": "3f2d5dc27bbd7c23989fe3e90ee95a390c53b995",
+    "transfer/s2-scan-tail-1228": "429e9a6bc6b53153a7b4f85abc84ba08e9d60d97",
+    "transfer/s3-mask-loss-1228": "65f5d965baef08c31bbf83c9000c0a4a0e199c24",
     "transfer/s3-privacy-settings-1228": "1ae076d8b3748d3328166ad5b519e47cc528552a",
-    "transfer/s3-scan-fields-1228": "fea1ecc588847f6ea50f42ac4dd705f8c30f47b7"
+    "transfer/s3-private-textareas-1228": "02632249e6888bf1ae93950b388df85705a5b802",
+    "transfer/s3-scan-fields-1228": "fea1ecc588847f6ea50f42ac4dd705f8c30f47b7",
+    "transfer/s3-scan-roles-1228": "687835ba236df01593fd5a8e461070113e69e923"
   },
   "candidatesByExactAncestry": {
     "main": [],
