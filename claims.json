@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:32:06Z",
+  "updated_at": "2026-12-28T10:33:13Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1663,10 +1663,14 @@
       "scope": "Continue #1195 from the row cancellation handoff under Session 1 allocation on #380.",
       "paths": [
         "apps/web/src/components/WalletAttempts.tsx (AttemptRow lifetime and status RPC binding only)",
-        "apps/web/src/components/WalletAttempts.rowCancellation.test.tsx"
+        "apps/web/src/components/WalletAttempts.rowCancellation.test.tsx",
+        "apps/web/src/lib/attemptStatus.ts (missing chain evidence and replacement link)",
+        "apps/web/src/lib/attemptStatus.test.ts",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (addReplacement identity check only)"
       ],
-      "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests.",
-      "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics."
+      "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change.",
+      "integration": "#1195, additive ACTIVE_WORK. Session 1 retains integration. Preserve #1135 outcome and #1194 diagnostics.",
+      "heartbeat_at": "2026-12-28T10:33:13Z"
     },
     {
       "id": "GP-1228-S2-GUARDS",
