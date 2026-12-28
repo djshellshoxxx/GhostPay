@@ -8992,3 +8992,7 @@ Session 1 coordinator, `integration/session1-core-1228` base `45ccd7bc3ac2137dfd
 * duplicateAttemptJournal.dismissedNonce.test.ts
 
 A separate browser worker has an isolated read-only copy. Reproduce a missing nonce after dismissal and recover a matching replacement after the original disappears. Require one exact hash and action match, no ambiguous or conflicting nonce writes, no promotion on write and room for every outstanding completion. No changes to RPC access, link verification, migration, admission, dismissal, data formats or earlier transfers. Session 1 owns combined integration and independent review.
+
+### 2026-12-28 · GP-1228-S1 · combined disclosure assertions
+
+S1 on `integration/session1-core-1228`, base `de8fa902ef06f785d817f8a8a442342653844fdf`, #380 comment 8155332821. Own only `apps/web/src/views/Scan.privacy.test.tsx` and `apps/web/e2e/rpc-provider-disclosure.spec.ts`. Preserve rejection of identical endpoints. Require separate, redacted, named roles exactly once for distinct paths on the same origin and both destinations on Start. Preserve browser dismissal and repair checks.
