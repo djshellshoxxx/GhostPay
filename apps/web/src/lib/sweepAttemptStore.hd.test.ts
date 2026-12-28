@@ -394,11 +394,11 @@ describe('HD-3: a verified rollback could not be recorded', () => {
     const unrelated: SweepLock = { ...fresh, owner: OWNER_2 };
     const veto = { ...included, awaitingRecheck: unknown.status };
 
-    async function seedFullJournal(status: 'included' | 'submitted') {
+    async function seedFullJournal(status: 'included' | 'submitted', first = included, secondIncluded = false) {
       const others = Array.from({ length: MAX_SWEEP_ATTEMPTS - 1 }, (_, i): SweepLock => ({
-        ...included, owner: `0x${(i + 1).toString(16).padStart(40, '0')}`, status, expectedHash: H3,
+        ...included, owner: `0x${(i + 1).toString(16).padStart(40, '0')}`, status: secondIncluded && i === 0 ? 'included' : status, expectedHash: H3,
       }));
-      const full = JSON.stringify([included, ...others]);
+      const full = JSON.stringify([first, ...others]);
       await origin.writeSnapshot(full);
       origin.shared.set(SWEEP_JOURNAL_KEY, full);
     }
@@ -539,11 +539,8 @@ describe('HD-3: a verified rollback could not be recorded', () => {
 
     it.each(['available', 'transient failure', 'newer attempt', 'cancelled'])(
       'checks an evicted inclusion across a delivered storage event (%s)', async (mode) => {
-        await seedFullJournal('included');
         const original = { ...included, otherHashes: [H2] };
-        const snapshot = JSON.stringify([original, ...journalRecords(await origin.readSnapshot()).slice(1)]);
-        await origin.writeSnapshot(snapshot);
-        origin.shared.set(SWEEP_JOURNAL_KEY, snapshot);
+        await seedFullJournal('included', original);
         let offline = false;
         const tab = origin.openTab({ locks: () => {
           if (offline) throw new Error('locks unavailable');
@@ -613,88 +610,58 @@ describe('HD-3: a verified rollback could not be recorded', () => {
       await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
     });
 
-    it.each(['refresh', 'discard', 'overflow', 'later nonce', 'during check', 'during outage'])(
+    const successor = { ...included, expectedHash: H2, otherHashes: [H1] };
+    const restored = { ...included, otherHashes: [H2] };
+    const rollback = { ...successor, status: unknown.status };
+
+    /** Lagging tab remembers H1. The active tab checks H2 after the replacement. A peer evicts H2. */
+    async function evictSuccessor(options: { checking?: boolean; overflow?: boolean; twoSlots?: boolean } = {}) {
+      const predecessor = options.overflow === true ? { ...included, otherHashes: [H3, H4, H5] } : included;
+      const lagging = origin.openTab({ lagging: true });
+      await lagging.store.begin(predecessor);
+      await lagging.store.waitForRefresh();
+      expect(lagging.store.get(CHAIN, OWNER)).toEqual(predecessor);
+
+      // With only two resolved rows, restoring H1 makes it the sole remaining eviction candidate.
+      await seedFullJournal(options.twoSlots === true ? 'submitted' : 'included', successor, options.twoSlots);
+      const locks = { blocked: false };
+      const tab = origin.openTab({ locks: () => {
+        if (locks.blocked) throw new Error('temporarily unavailable');
+        return origin.locks;
+      } });
+      const target = tab.store.get(CHAIN, OWNER)!;
+      await tab.store.waitForRefresh();
+      expect(target).toEqual(successor);
+      const release = options.checking === true ? tab.store.holdStatusCheck(target) : undefined;
+      if (release === undefined) {
+        locks.blocked = true;
+        expect(await tab.store.resolve(target, rollback)).toBe('unavailable');
+        locks.blocked = false;
+      }
+      const peer = origin.openTab();
+      await peer.store.begin(unrelated);
+      await tab.store.waitForRefresh();
+      expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(successor);
+      const held = { ...successor, awaitingRecheck: unknown.status };
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(release === undefined ? held : successor);
+      return { lagging, tab, peer, locks, target, held, release };
+    }
+
+    it.each(['refresh', 'during check', 'during outage'])(
       'protects rollback evidence when a lagging tab restores an older inclusion (%s)', async (mode) => {
-        const predecessor = mode === 'overflow' ? { ...included, otherHashes: [H3, H4, H5] } : included;
-        const successor = { ...included, expectedHash: H2, otherHashes: [H1] };
-        const lagging = origin.openTab({ lagging: true });
-        await lagging.store.begin(predecessor);
-        await lagging.store.waitForRefresh();
-        expect(lagging.store.get(CHAIN, OWNER)).toEqual(predecessor);
-
-        // The next tab sees only the newer journal. The first tab's mirror is still cached.
-        await seedFullJournal('included');
-        const full = JSON.stringify([successor, ...journalRecords(await origin.readSnapshot()).slice(1)]);
-        await origin.writeSnapshot(full);
-        origin.shared.set(SWEEP_JOURNAL_KEY, full);
-        let blocked = false;
-        const tab = origin.openTab({ locks: () => {
-          if (blocked) throw new Error('temporarily unavailable');
-          return origin.locks;
-        } });
-        const target = tab.store.get(CHAIN, OWNER)!;
-        await tab.store.waitForRefresh();
-        expect(target).toEqual(successor);
-        const checking = mode === 'during check' || mode === 'during outage';
-        const release = checking ? tab.store.holdStatusCheck(target) : undefined;
-        const rollback = { ...successor, status: unknown.status };
-        if (!checking) {
-          blocked = true;
-          expect(await tab.store.resolve(target, rollback)).toBe('unavailable');
-          blocked = false;
-        }
-        const peer = origin.openTab();
-        await peer.store.begin(unrelated);
-        await tab.store.waitForRefresh();
-        expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(successor);
-        const held = { ...successor, awaitingRecheck: unknown.status };
-        expect(tab.store.get(CHAIN, OWNER)).toEqual(checking ? successor : held);
-
-        if (mode === 'later nonce') {
-          await peer.store.begin(fresh);
-          await tab.store.waitForRefresh();
-        }
-        // Explicit discard can race a reintroduced predecessor before the tab catches up with IDB.
-        if (mode === 'discard' || mode === 'during outage') blocked = true;
+        const { tab, lagging, target, release, locks } = await evictSuccessor({ checking: mode !== 'refresh' });
+        locks.blocked = mode === 'during outage';
         await lagging.store.refresh();
         await tab.store.waitForRefresh();
-        if (checking) {
-          expect(await tab.store.resolve(target, rollback, () => true)).toBe(blocked ? 'unavailable' : 'changed');
-          release?.();
-          blocked = false;
+        if (release !== undefined) {
+          expect(await tab.store.resolve(target, rollback, () => true)).toBe(locks.blocked ? 'unavailable' : 'changed');
+          release();
+          locks.blocked = false;
         }
-        if (mode === 'later nonce') {
-          await tab.store.refresh();
-          expect(tab.store.get(CHAIN, OWNER)).toEqual(fresh);
-          expect(journalRecords(await origin.readSnapshot())).toContainEqual(fresh);
-          return;
-        }
-        if (mode === 'discard') {
-          blocked = false;
-          origin.shared.set(SWEEP_JOURNAL_KEY, 'broken');
-          tab.deliver(SWEEP_JOURNAL_KEY);
-          expect(tab.store.isBroken()).toBe(true);
-          expect(await tab.store.discard()).toEqual({ kept: MAX_SWEEP_ATTEMPTS });
-          const retained = { ...successor, status: unknown.status };
-          expect(tab.store.get(CHAIN, OWNER)).toEqual(retained);
-          expect(journalRecords(await origin.readSnapshot())).toContainEqual(retained);
-          await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
-          return;
-        }
-        const before = await origin.readSnapshot();
         await tab.store.refresh();
-        if (mode === 'overflow') {
-          expect(tab.store.isBroken()).toBe(true);
-          expect(tab.store.get(CHAIN, OWNER)).toEqual(held);
-          expect(await tab.store.discard()).toBeUndefined();
-          expect(await origin.readSnapshot()).toBe(before);
-          await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: INVALID } });
-          return;
-        }
         expect(tab.store.isBroken()).toBe(false);
-        const withHistory = { ...included, otherHashes: [H2] };
-        expect.soft(tab.store.get(CHAIN, OWNER)).toEqual({ ...withHistory, awaitingRecheck: unknown.status });
-        expect.soft(journalRecords(await origin.readSnapshot()).find((item) => item.owner === OWNER)).toEqual(withHistory);
+        expect(tab.store.get(CHAIN, OWNER)).toEqual({ ...restored, awaitingRecheck: unknown.status });
+        expect(journalRecords(await origin.readSnapshot()).find((item) => item.owner === OWNER)).toEqual(restored);
         await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
         const retry = tab.store.get(CHAIN, OWNER)!;
         expect(await tab.store.resolve(retry, successor, () => true)).toBe('recorded');
@@ -702,6 +669,70 @@ describe('HD-3: a verified rollback could not be recorded', () => {
         await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
       },
     );
+
+    it('leaves a later nonce alone when a lagging tab restores its older inclusion', async () => {
+      const { tab, peer, lagging } = await evictSuccessor();
+      await peer.store.begin(fresh);
+      await tab.store.waitForRefresh();
+      await lagging.store.refresh();
+      await tab.store.waitForRefresh();
+      await tab.store.refresh();
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(fresh);
+      expect(journalRecords(await origin.readSnapshot())).toContainEqual(fresh);
+    });
+
+    it('keeps both hashes pending on discard before a held tab can refresh the restored predecessor', async () => {
+      const { tab, lagging, locks } = await evictSuccessor();
+      locks.blocked = true;
+      await lagging.store.refresh();
+      await tab.store.waitForRefresh();
+      locks.blocked = false;
+      origin.shared.set(SWEEP_JOURNAL_KEY, 'broken');
+      tab.deliver(SWEEP_JOURNAL_KEY);
+      expect(tab.store.isBroken()).toBe(true);
+      expect(await tab.store.discard()).toEqual({ kept: MAX_SWEEP_ATTEMPTS });
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(rollback);
+      expect(journalRecords(await origin.readSnapshot())).toContainEqual(rollback);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+    });
+
+    it('refuses an over-cap predecessor without dropping hashes or rewriting storage', async () => {
+      const { tab, lagging, held } = await evictSuccessor({ overflow: true });
+      await lagging.store.refresh();
+      await tab.store.waitForRefresh();
+      const before = await origin.readSnapshot();
+      await tab.store.refresh();
+      expect(tab.store.isBroken()).toBe(true);
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(held);
+      expect(await tab.store.discard()).toBeUndefined();
+      expect(await origin.readSnapshot()).toBe(before);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: INVALID } });
+    });
+
+    it.each(['observed', 'cancelled'])('requires fresh proof after a second eviction during a status check (%s)', async (mode) => {
+      const { tab, lagging, peer, target, release } = await evictSuccessor({ checking: true, twoSlots: true });
+      await lagging.store.refresh();
+      await tab.store.waitForRefresh();
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(restored);
+      const extra = await peer.store.begin({ ...unrelated, owner: RELAYER });
+      await tab.store.waitForRefresh();
+      expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(restored);
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(restored);
+
+      expect(await tab.store.resolve(target, rollback, () => mode === 'observed')).toBe('changed');
+      release!();
+      await peer.store.abandon(extra);
+      await tab.store.waitForRefresh();
+      if (mode === 'cancelled') {
+        expect(tab.store.get(CHAIN, OWNER)).toBeUndefined();
+        return;
+      }
+      const retry = tab.store.get(CHAIN, OWNER)!;
+      expect(retry).toEqual({ ...restored, awaitingRecheck: unknown.status });
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      expect(await tab.store.resolve(retry, successor, () => true)).toBe('recorded');
+      await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
+    });
 
     it('keeps a rollback through a failed lagging mirror write, retry and settlement at capacity', async () => {
       await seedFullJournal('submitted');

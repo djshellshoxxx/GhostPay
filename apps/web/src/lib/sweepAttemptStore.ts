@@ -624,11 +624,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           return 'recorded';
         });
         // At capacity the refreshed journal may already omit the inclusion we just checked.
-        // If the primary changed during the lookup, CAS must fail. Keep a local warning
-        // when the surviving inclusion is for that same nonce, pending a fresh check.
-        if (committed.result === 'unavailable' || (committed.result === 'changed' && checks.get(key)?.target === from &&
-            committed.records.some((a) => keyOf(a) === key && sameInclusion(start, a)))) retainRollback();
+        if (committed.result === 'unavailable') retainRollback();
         apply(committed.records, gen, committed.result === 'recorded' ? key : undefined);
+        // A changed primary fails CAS and can itself be evicted before the check finishes.
+        // Only a check that survived the new snapshot can still veto this nonce.
+        if (committed.result === 'changed' && checks.get(key)?.target === from) retainRollback();
         return committed.result;
       } catch (error) {
         // A failed mirror publish can still apply a committed snapshot which evicted this
