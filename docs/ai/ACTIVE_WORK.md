@@ -202,6 +202,10 @@ Acceptance: (R2) `corroboratedPayment` in `verify.ts` requires `amount` or a non
 Codex A on `fix/ops-w5-scheme-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim `GP-1227-PROBE` covers `packages/ops-monitor/src/w5.ts`, `packages/ops-monitor/src/w456.test.ts`, the W5 note in `packages/ops-monitor/DEVIATIONS.md` and this entry for #1192 (`duet-feaa76fb44`). Independent review against main.
 
 Use the ordinary router's scheme ID 1 in the default filters. Preserve the second default, explicit overrides, thresholds and removed-log handling. Verify the actual indexed topics with a local provider fixture and document the limits of shared-scheme counts. Keep the existing probe read-only and inactive. No live requests, service, CLI, workflow, deployment or contract changes.
+## GP-1227-ALERT · Distinct W4 alert conditions · 2026-12-27
+
+Codex-20261227 worker B owns `packages/ops-monitor/src/{w4.ts,types.ts,output.ts,output.test.ts}` and this entry on `fix/ops-finding-key-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+For #1192 `duet-95c37e9e3e`, keep distinct W4 conditions visible at the same severity for one configured subject. Verify repeat suppression across changing counters, escalation, expiry, bounded state, generic key compatibility and payload privacy with synthetic inputs. Scope ends at the existing local payload builder. No delivery or service changes.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
@@ -7946,3 +7950,8 @@ Acceptance: typecheck, lint, unit, nocov fuzz/stress and per-file coverage pass 
 ## Wallet journal diagnostics · 2026-12-27
 
 Codex A2 on `fix/journal-diagnostics-1227` from #1189 `0a7afa8bf067cb3ee59c9bb3082723f8352e51eb` owns `apps/web/src/lib/duplicateAttemptJournal{,.c07.test}.ts`, `apps/web/src/components/WalletAttempts{,.journalBlocked.test}.tsx` and the matching four catalog entries and security key. Preserve snapshot counts when the dismissed list fails, keep payments blocked and identify the damaged component without exposing data.
+## Document private monitor output files (2026-12-27)
+
+Codex-20261227 coordinator after B, GP-1227-ALERT. Local review branch `local/ops-output-review-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` for `fix/ops-finding-key-1227`.
+
+Only the optional output guidance in `packages/ops-monitor/README.md`, the existing replacement test in `packages/ops-monitor/src/cli.test.ts` and this entry. Document when another account cannot read the replaced file. Verify both writes on POSIX and preserve the private defaults for metrics and alert state. No permission, service, output format or CLI implementation changes.
