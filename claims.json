@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:38:55Z",
+  "updated_at": "2026-12-28T10:42:02Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1426,7 +1426,7 @@
       "id": "GP-1227-N8",
       "coordinator": "Codex-20261227",
       "worker": "A2 verifier",
-      "status": "active",
+      "status": "merged",
       "claimed_at": "2026-12-27T13:06:01Z",
       "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
       "branch": "test/require-checkout-inclusion-1227",
@@ -1438,8 +1438,10 @@
       ],
       "shared_interfaces": "Current trimmed verifier only. #906 output policy and #1138 seller paths, oracle, model and historic records remain separate. Additive ACTIVE_WORK.",
       "acceptance": "Reject the original logged missing-event run. Exercise inclusion, reorg, drop, check and reload on the current test app. Preserve positive-control detection and report actual A1 status.",
-      "integration": "#1225 at 52f7e88144151463c11fedff61c27fca36325717 on main. Awaiting independent approval and hosted qualification. The existing integration owner retains the queue.",
-      "heartbeat_at": "2026-12-27T13:19:57Z"
+      "integration": "PR #1225 landed under generation 100 after review, six focused tests and hosted checks. Verified parents and tree ea46bd40a3d65ea2fc1133d0afc9b8bdffe1b703.",
+      "heartbeat_at": "2026-12-27T13:19:57Z",
+      "merged_at": "2026-12-28T10:42:02Z",
+      "merge_sha": "21fbcb8a3569a985feb45717317bf6e62dafb739"
     },
     {
       "id": "GP-1227-NOWALLET",
@@ -1813,6 +1815,34 @@
       ],
       "acceptance": "Report denied secure-context getter unavailable, retain independent checks and clean up late probes without changing refusal semantics.",
       "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S1",
+      "coordinator": "Session 1",
+      "worker": "Session 1 integration queue",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:42:02Z",
+      "base_sha": "21fbcb8a3569a985feb45717317bf6e62dafb739",
+      "branch": "integration/session1-core-1228",
+      "scope": "Cross-stack composition, post-merge tests and #380 explicit handoffs only. See ledger/session1-20261228 and #380. No source branch transfers.",
+      "paths": [
+        "docs/consolidation/session1-20261228/**",
+        "apps/web/src/lib/scanPrivacy.ts (checkIndexerUrl destination policy only)",
+        "packages/scan-source/src/indexer.ts (destination policy only, unrelated to landed #1095 pagination)",
+        "apps/web/src/lib/scanPrivacy.destination.test.ts",
+        "packages/scan-source/src/indexer.destination.test.ts",
+        "apps/web/src/lib/defaultServices.ts (throwing indexedDB getter only)",
+        "apps/web/src/lib/defaultServices.storage.test.ts",
+        "apps/web/src/lib/sweepJournalSalvage.ts (damaged terminal item)",
+        "apps/web/src/lib/sweepJournalSalvage.freshTab.test.ts",
+        "apps/web/src/lib/scanClient.ts (reorg quarantine on chain mismatch)",
+        "apps/web/src/lib/duplicateAttemptJournal.durable.test.ts (fixed UUID fixture)",
+        "apps/web/src/views/Pay.tsx (only onResolved and reorg wiring from #1155)",
+        "apps/web/src/views/Pay.uxReorg.test.tsx (#1155 reorg wiring)",
+        "apps/web/src/components/WalletAttempts.reorg.test.tsx (chain identity fixture)"
+      ],
+      "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
+      "integration": "No activation. NO-GO. Source owners retain active PRs."
     }
   ],
   "observed_external": [
