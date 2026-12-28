@@ -2,7 +2,7 @@
   "_meta": {
     "locale": "en",
     "status": "source",
-    "note": "Source catalog. Keys marked in docs/design/i18n.md as new were added to demonstrate plurals and number formatting."
+    "note": "Source catalog. See apps/web/src/i18n/message.test.ts for plural and number formatting examples."
   },
   "messages": {
     "app.pagesOriginMismatch": "Payments are disabled because this site does not match the approved hosting origin. Open the approved GhostPay site to use a wallet.",

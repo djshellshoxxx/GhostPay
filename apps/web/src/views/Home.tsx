@@ -9,9 +9,9 @@ import { useApp } from '../state';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 
 /**
- * Task hub (docs/ux/DESIGN_SYSTEM.md, Home). Reading order: the two everyday tasks (get paid, pay), the state of the
- * payment keys and their backup, then the privacy limits, fees and release check. Fees, limits and the release hash stay
- * visible (e2e/app.spec.ts and pages-devnet.spec.ts rely on the hash); only the per-chain addresses sit behind a disclosure.
+ * Home leads with Get paid and Pay, then shows key and backup status (docs/ux/DESIGN_SYSTEM.md#home).
+ * Keep privacy limits, fees and the release check visible. The release hash is used by e2e/app.spec.ts and
+ * e2e/pages-devnet.spec.ts. Only the per-chain addresses sit behind a disclosure.
  */
 export function Home(): ReactNode {
   const app = useApp();
@@ -40,8 +40,8 @@ export function Home(): ReactNode {
     };
   }, [services]);
   const hasKeys = app.session !== undefined;
-  // Exactly one primary action on Home, chosen by state (docs/ux/REQUIREMENTS_MATRIX.md UXR-48): set up keys, fix the
-  // backup, or create an invoice. Pay stays secondary: payers normally arrive on the Pay view through an invoice link.
+  // Setup, backup or invoice creation is primary depending on key status (docs/ux/DESIGN_SYSTEM.md#home, UXR-48).
+  // Pay stays secondary because payers normally open an invoice link directly.
   const receivePrimary = !needsBackupAction(useSetupState());
 
   return (

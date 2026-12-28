@@ -7614,3 +7614,6 @@ Acceptance: a mounted tab reconciles the saved masking preference on page restor
 ## Session 3 · expire temporary reveals at resume (#1242, #286) · 2026-12-28
 
 Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb48ff9d67154142cb8` under GP-1228-S3-MASK and #380. Own `apps/web/src/lib/privacyMode.tsx` (temporary reveal checks), `apps/web/src/lib/privacyMode.resume.test.tsx` and this entry. Recheck elapsed time on resume and visibility return even if the preference has not changed and timers have not fired. Keep the original 30-second deadline and local preference fallback.
+## Codex C · source references · 2026-12-27
+
+Branch `docs/settings-source-references-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, targeting main. Own `docs/ux/DESIGN_SYSTEM.md`, the source note in `apps/web/locales/en.json` and references only in `apps/web/{src/views/Home.tsx,src/components/BackupChecklist.tsx,src/lib/embedHost.ts,e2e/ux-home-layout.spec.ts}`. Resolve #1192 `duet-044662263d` against current files and preserve #1014's design and qualification history on its original branch. No message, runtime, layout, test logic or deployment changes.
