@@ -2140,7 +2140,7 @@
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "No registered invoice matches this payment.",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "Ambiguous invoice match (not confirmed)",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " Ambiguous matches are never confirmed automatically. Candidates:",
-    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". Link one manually only if you know which invoice was paid.",
+    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". Link one manually only if you know which invoice was paid. If a late payment is for an expired invoice and multiple open registrations match, use Remove registration on the other registration first so you can review and accept the late payment.",
     "ledger.ui.exactLocalMatchProposedInvoice": "Exact local match proposed: invoice ",
     "ledger.ui.sameChainAssetAndRouterNetAmountObservedWithinIts": " (same chain, asset and router net amount, observed within its time window). This is a local inference, not payment proof.",
     "ledger.ui.confirmProposedInvoiceMatch": "Confirm proposed invoice match",

@@ -2140,7 +2140,7 @@
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "لا توجد فاتورة مسجّلة تطابق هذه الدفعة.",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "مطابقة فاتورة ملتبسة (غير مؤكدة)",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " لا تُؤكَّد المطابقات الملتبسة تلقائيًا أبدًا. المرشحات:",
-    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". اربط إحداها يدويًا فقط إذا كنت تعرف أي فاتورة دُفعت.",
+    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". اربط إحداها يدويًا فقط إذا كنت تعرف أي فاتورة دُفعت. إذا كانت دفعة متأخرة تخص فاتورة منتهية الصلاحية وتطابقت مع عدة تسجيلات مفتوحة، فاستخدم إزالة التسجيل على التسجيل الآخر أولًا حتى تتمكن من مراجعة الدفعة المتأخرة وقبولها.",
     "ledger.ui.exactLocalMatchProposedInvoice": "مطابقة محلية دقيقة مقترحة: الفاتورة ",
     "ledger.ui.sameChainAssetAndRouterNetAmountObservedWithinIts": " (السلسلة نفسها والأصل نفسه وصافي مبلغ الموجّه نفسه، ورُصدت ضمن فترة صلاحيتها). هذا استنتاج محلي، وليس إثباتًا للدفع.",
     "ledger.ui.confirmProposedInvoiceMatch": "تأكيد مطابقة الفاتورة المقترحة",

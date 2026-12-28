@@ -2140,7 +2140,7 @@
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "Ninguna factura registrada coincide con este pago.",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "Coincidencia de factura ambigua (no confirmada)",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " Las coincidencias ambiguas nunca se confirman automáticamente. Candidatas:",
-    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". Vincula una manualmente solo si sabes qué factura se pagó.",
+    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": ". Vincula una manualmente solo si sabes qué factura se pagó. Si un pago tardío corresponde a una factura vencida y coinciden varios registros abiertos, usa Quitar registro en el otro registro primero para poder revisar y aceptar el pago tardío.",
     "ledger.ui.exactLocalMatchProposedInvoice": "Coincidencia local exacta propuesta: factura ",
     "ledger.ui.sameChainAssetAndRouterNetAmountObservedWithinIts": " (misma cadena, mismo activo y mismo importe neto del router, observado dentro de su periodo de validez). Es una deducción local, no una prueba de pago.",
     "ledger.ui.confirmProposedInvoiceMatch": "Confirmar la coincidencia de factura propuesta",

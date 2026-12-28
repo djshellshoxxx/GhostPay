@@ -62,7 +62,7 @@ it('retires a rejected archive of A without reporting an error for newly signed 
   const second = displayedReceipt();
   vault.lock.mockClear();
   expect(second.signature).not.toBe(first.signature);
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Archive in encrypted vault' }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Waiting for the previous receipt to finish archiving…' }).disabled).toBe(true);
   expect(archiveReceipt).toHaveBeenCalledTimes(1);
 
   await act(() => Promise.resolve(rejectArchiveA(new UserFacingError('The first receipt archive failed.'))));

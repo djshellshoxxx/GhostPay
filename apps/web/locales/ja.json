@@ -2140,7 +2140,7 @@
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "この支払いに一致する登録済み請求書はありません。",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "あいまいな請求書の一致（未確認）",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " あいまいな一致が自動で確認されることはありません。候補:",
-    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": "。どの請求書が支払われたかわかっている場合にのみ、手動でリンクしてください。",
+    "ledger.ui.linkOneManuallyOnlyIfYouKnowWhichInvoiceWas": "。どの請求書が支払われたかわかっている場合にのみ、手動でリンクしてください。遅延した支払いが期限切れの請求書向けで複数の有効な登録が一致する場合は、先に他の登録で「登録を削除」を使用してから、遅延支払いの確認と承認を行ってください。",
     "ledger.ui.exactLocalMatchProposedInvoice": "ローカルで完全一致の候補: 請求書 ",
     "ledger.ui.sameChainAssetAndRouterNetAmountObservedWithinIts": " （チェーン、資産、ルーターの純額が同じで、有効期間内に観測）。これはローカルでの推定であり、支払いの証明ではありません。",
     "ledger.ui.confirmProposedInvoiceMatch": "提案された請求書の一致を確認",
