@@ -48,6 +48,40 @@ async function refusal(bytes: Uint8Array, pass = PASS): Promise<string | undefin
 }
 
 describe('GPA1 archive timestamps', () => {
+  it('only recovers reversed dates through the explicit authenticated GPA1 reader', async () => {
+    const rollback = { ...record, createdAt: Number.MAX_SAFE_INTEGER, updatedAt: 0 };
+    const history = { '84532': 'opaque-encrypted-history' };
+    const bytes = sealed(document({ records: [rollback, record], history }));
+    expect(await refusal(bytes)).toBe(KEYS.invalid);
+    await expect(api.decodeArchiveForRecovery(bytes, PASS)).resolves.toEqual({
+      createdAt: 1, keyVersion: 1, records: [{ ...rollback, updatedAt: rollback.createdAt }, record], history,
+    });
+    expect(await refusal(bytes)).toBe(KEYS.invalid);
+  });
+
+  it('keeps version, authentication, cancellation and schema checks during rollback recovery', async () => {
+    const rollback = { ...record, createdAt: 20, updatedAt: 10 };
+    const doc = document({ records: [rollback] });
+    const bytes = sealed(doc);
+    await expect(api.decodeArchiveForRecovery(bytes, PASS, AbortSignal.abort())).rejects.toMatchObject({ code: 'error.tagArchive.importCancelled' });
+    await expect(api.decodeArchiveForRecovery(bytes, PASS + '!')).rejects.toMatchObject({ code: KEYS.auth });
+    const tampered = bytes.slice();
+    tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 1;
+    await expect(api.decodeArchiveForRecovery(tampered, PASS)).rejects.toMatchObject({ code: KEYS.auth });
+    for (const newer of [sealed(doc, { magic: 'GPA2' }), sealed({ ...doc, version: 2 })]) {
+      await expect(api.decodeArchiveForRecovery(newer, PASS)).rejects.toMatchObject({ code: KEYS.newer });
+    }
+    for (const invalid of [
+      sealed({ ...doc, version: 0 }),
+      sealed({ ...doc, history: { '01': 'opaque' } }),
+      sealed({ ...doc, records: [{ ...rollback, chainId: 0 }] }),
+      sealed({ ...doc, records: [{ ...rollback, payload: { ...record.payload, extra: true } }] }),
+      build(JSON.stringify(doc).replace('"updatedAt":10', '"updatedAt":10,"updatedAt":11')),
+    ]) {
+      await expect(api.decodeArchiveForRecovery(invalid, PASS)).rejects.toMatchObject({ code: KEYS.invalid });
+    }
+  });
+
   it('re-exports authenticated legacy clock rollback records with readable dates, duplicates and history intact', async () => {
     const reversed = { ...record, createdAt: 20, updatedAt: 10 };
     const history = { '84532': 'opaque-encrypted-history' };
@@ -70,7 +104,9 @@ describe('GPA1 archive timestamps', () => {
         { ...good, records: [{ ...record, updatedAt: invalid }] },
       ]) {
         await expect(api.encodeArchive(bad as typeof good, PASS, { N: 1 << 14 })).rejects.toMatchObject({ code: KEYS.invalid });
-        expect(await refusal(sealed({ version: 1, ...bad }))).toBe(KEYS.invalid);
+        const bytes = sealed({ version: 1, ...bad });
+        expect(await refusal(bytes)).toBe(KEYS.invalid);
+        await expect(api.decodeArchiveForRecovery(bytes, PASS)).rejects.toMatchObject({ code: KEYS.invalid });
       }
     }
   });
