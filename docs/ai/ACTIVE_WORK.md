@@ -8819,3 +8819,9 @@ Acceptance requires checking #1127 `05ea6e58d` against configured block times, d
 Codex Session 1 on `integration/s1-testnet-availability-1228` from `4806c14257d1bb05b2e207e50795c077ef2fbd0a`, under #380 S1 preflight ownership and registry `776447124`.
 Own only `packages/contracts/scripts/pre-deploy-check.sh`, `scripts/tests/pre-deploy-terminal-escape.test.mjs` and this entry.
 Acceptance requires truthful failure for unavailable requested chain checks and failed or invalid requested announcer codehash reads. Preserve static-only invocation, existing wrapper and exit conventions, valid results and prior assertions. Use isolated offline PATH shims, focused red/green Node tests, Bash syntax and diff checks. No real operator tools, RPCs, funding, contract or workflow changes.
+
+### Policy fee-token preflight follow-up (2026-12-28)
+
+Codex Session 1 extends the #380 standalone preflight claim on `integration/s1-testnet-availability-1228` at `33fc23fba37e70087f713e43451c6401094c25fe`.
+Own only `packages/contracts/scripts/pre-deploy-check.sh`, `scripts/tests/pre-deploy-terminal-escape.test.mjs` and this entry.
+Reject a failed required fee-token code read even with partial output, before any dry run. Preserve advisory recipient and token metadata behavior. A static router check with an explicit pin must remain usable and disclose that the pin was not verified. Use only isolated offline recording shims, focused red/green tests, Bash syntax and diff checks.
