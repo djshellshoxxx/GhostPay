@@ -8649,3 +8649,9 @@ Acceptance requires distinct stable names for multiple same-named encrypted paye
 Codex Session 1 on `integration/s1-qr-download-1228` from `be8be1f75abd9e41f79c392c48b04836855992a8`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149330850) after the #1251 handoff.
 Own this additive entry and only `apps/web/src/components/QrFrame.tsx` and `QrFrame*.test.tsx` for #1192 row `duet-76cfccffb9`.
 Acceptance requires distinct safe messages for QR generation and blocked SVG downloads, a usable retry, intact visible QR and keyboard access, and no payload or exception in warnings. Preserve export restrictions and prior assertions. Focused synthetic checks with one Vitest worker and scoped lint and types only. No remote writes.
+
+## Session 1 tag archive dates (2026-12-28)
+
+Codex Session 1 on `integration/s1-tag-dates-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149470271) for #1192 `duet-0f59b6bde8` on the #1237 integration copy. Own this additive claim, `packages/ux-vault/src/tag-archive-portable.ts`, `apps/web/src/lib/tags.ts` and directly related existing tag tests only.
+
+Acceptance requires clock rollback coverage, non-regressing tag edits, readable exports and recovery of legitimate legacy archives. Preserve existing trust, vectors, malformed-input refusals, data bounds, duplicates, digests, passphrase handling and encryption. Verify red then green with focused single-worker synthetic tag tests, scoped lint and types, rebuilding only the affected library. Local branch only.
