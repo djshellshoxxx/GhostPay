@@ -34,6 +34,7 @@ export interface SendRecord {
   readonly nonce: number;
   readonly txHash?: Hex;
   readonly reservedWei: bigint;
+  /** Budget day label, adjusted with the budget on a clock correction. */
   readonly reservedDay: number;
   readonly gasPriceWei: bigint;
   readonly status: SendStatus;
@@ -45,6 +46,20 @@ export interface SendRecord {
 export interface ChainState {
   readonly budget: { readonly day: number; readonly spentWei: bigint };
   readonly sends: readonly SendRecord[];
+}
+
+/**
+ * Only reservations against the saved budget move with a clock correction. An unrelated send
+ * already labelled with the destination day must stay outside that budget, even after a restart.
+ * Exchange those two day labels on a correction. On a normal rollover nothing carries forward.
+ */
+function sendsForDay(c: ChainState, day: number, correcting = false): readonly SendRecord[] {
+  if (day === c.budget.day) return c.sends;
+  return c.sends.map((s) => {
+    if (correcting && s.reservedDay === c.budget.day) return { ...s, reservedDay: day };
+    if (s.reservedDay === day) return { ...s, reservedDay: c.budget.day };
+    return s;
+  });
 }
 
 /** Raised for an unreadable, corrupt or unwritable state file. Messages name the problem, never file contents. */
@@ -334,7 +349,11 @@ export class StateJournal {
   public setBudget(chainId: number, day: number, spentWei: bigint): void {
     const c = this.chain(chainId);
     if (c.budget.day === day && c.budget.spentWei === spentWei && !this.dirtyFlag) return;
-    this.apply(chainId, { budget: { day, spentWei }, sends: c.sends });
+    // DailyBudget carries all spending through a far-future correction. A reset or a short
+    // balance cannot establish which outstanding reservations are still charged.
+    const reserved = c.sends.reduce((sum, s) => s.reservedDay === c.budget.day ? sum + s.reservedWei : sum, 0n);
+    const correcting = c.budget.day > day + 1 && spentWei === c.budget.spentWei && spentWei >= reserved;
+    this.apply(chainId, { budget: { day, spentWei }, sends: sendsForDay(c, day, correcting) });
   }
 
   /**
@@ -347,7 +366,7 @@ export class StateJournal {
     const c = this.chain(chainId);
     if (c.sends.length >= MAX_SENDS_PER_CHAIN) throw new StateError('too many unsettled transactions');
     const id = randomBytes(8).toString('hex');
-    this.writeThrough(chainId, { budget, sends: [...c.sends, { ...rec, id, createdAtMs: this.now() }] });
+    this.writeThrough(chainId, { budget, sends: [...sendsForDay(c, budget.day), { ...rec, id, createdAtMs: this.now() }] });
     return id;
   }
 
@@ -372,7 +391,7 @@ export class StateJournal {
    */
   public removeSend(chainId: number, id: string, budget?: { day: number; spentWei: bigint }): void {
     const c = this.chain(chainId);
-    const sends = c.sends.filter((s) => s.id !== id);
+    const sends = sendsForDay(c, budget?.day ?? c.budget.day).filter((s) => s.id !== id);
     if (sends.length === c.sends.length && budget === undefined) return;
     this.apply(chainId, { budget: budget ?? c.budget, sends });
   }

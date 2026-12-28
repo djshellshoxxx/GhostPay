@@ -8662,3 +8662,9 @@ Own only this entry and the combined `apps/web/scripts/test-recovery-tabs.mjs`. 
 Codex Session 1 on `integration/s1-tag-dates-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8149470271) for #1192 `duet-0f59b6bde8` on the #1237 integration copy. Own this additive claim, `packages/ux-vault/src/tag-archive-portable.ts`, `apps/web/src/lib/tags.ts` and directly related existing tag tests only.
 
 Acceptance requires clock rollback coverage, non-regressing tag edits, readable exports and recovery of legitimate legacy archives. Preserve existing trust, vectors, malformed-input refusals, data bounds, duplicates, digests, passphrase handling and encryption. Verify red then green with focused single-worker synthetic tag tests, scoped lint and types, rebuilding only the affected library. Local branch only.
+
+## Session 1 · relayer reservation day across restarts · 2026-12-28
+
+Codex Session 1 on `integration/s1-reservation-day-1228` from `47b403379a5c927d03a9289ccfba5674034bd28e`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8149470271) for #1192 row `duet-cc9e86999d` on the isolated #1236 integration copy.
+Own this additive entry, `apps/relayer/src/{budget,stateStore,service}.ts` and focused cases in `apps/relayer/src/restart.test.ts` only.
+Acceptance requires a synthetic regression across two restarts and a save. Retain reserved amounts, release only the eligible unused portion once on settlement and preserve the day bounds, journal compatibility and existing service scope. Offline single-worker focused tests and scoped lint and types only. No network, broadcasts, API, permission or activation changes.
