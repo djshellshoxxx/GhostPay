@@ -38,7 +38,7 @@ async function openCheckout(ready = Promise.resolve()) {
   const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5', encrypt: false });
   const wallet = new MockWallet();
   const rpc = withManifestChain(mockRpc(84532, (method) =>
-    method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'));
+    method === 'eth_chainId' ? '0x14a34' : method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'));
   const request = vi.spyOn(rpc, 'request');
   const createRpc = vi.fn(async () => { await ready; return rpc; });
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
