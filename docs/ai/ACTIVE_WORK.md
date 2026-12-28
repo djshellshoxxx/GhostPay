@@ -8,6 +8,8 @@ Acceptance requires a fresh allowance check after the payment disclosure and bef
 
 The [permit handoff extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147332110) covers `lib/wallet.ts` (typed-data signature start), `lib/payExec.ts` (permit preparation) and `lib/payExec.permitJournal.test.ts`. Recheck the invoice journal before requesting a signature. Refuse a duplicate or unreadable journal and release the lock before waiting for the wallet. Leave #1098's token eligibility guard with its existing owner.
 
+The [signed permit extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147514718) continues from `7f31ff901536fd9e619b1f821c8c534e1ca49a5b` in `lib/payExec.ts` and `lib/payExec.permitJournal.test.ts`. Reclassify the signed permit after payment disclosure. A nonce consumed during disclosure must prevent reservation and submission without adding checks to native or ordinary approval payments.
+
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
