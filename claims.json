@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:28:48Z",
+  "updated_at": "2026-12-28T13:31:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1948,8 +1948,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-1228-S2-REFRESH entry only)"
       ],
       "acceptance": "Failing regression then preserve preview and one explicit send without extra reads when only the saved baseline changes. Keep RPC, provider, wallet, connection and consent invalidations and real route changes.",
-      "integration": "Additive S2 transfer to Session 1 on #1252, preserve ab2a24a4 and source heads.",
-      "heartbeat_at": "2026-12-28T13:26:55Z"
+      "integration": "Ready for Session 1 on #1252 only. Additive transfer d36bef2d8b6b89aeac59c6f327e9cb3612e6e274 from 472cb18f7. Preserved ab2a24a4 and original source heads.",
+      "heartbeat_at": "2026-12-28T13:31:18Z"
     },
     {
       "id": "GP-1228-S3-FIELDS",
