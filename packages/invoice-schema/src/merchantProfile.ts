@@ -44,6 +44,7 @@ const HEX_SIG = /^[0-9a-f]{128}$/;
 const SIGNER = /^0[23][0-9a-f]{64}$/;
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+const LONE_SURROGATE = /\p{Cs}/u;
 const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 
 /** merchantId: lowercase base32 (no padding) of the first 10 bytes of keccak256(compressed signer key). 16 chars. */
@@ -107,7 +108,7 @@ function parseShape(raw: unknown): MerchantProfile | undefined {
   const { v, merchantId, name, signer, chains, tokens, templates, origins, allowAmount, exp, sig } = raw;
   if (v !== 1 || !str(sig, HEX_SIG) || !str(signer, SIGNER) || !int(exp, 1, 4_102_444_800)) return undefined;
   if (typeof merchantId !== 'string' || merchantId !== merchantIdFor(signer)) return undefined;
-  if (typeof name !== 'string' || name.length < 1 || name.length > 64 || FORBIDDEN.test(name) || name !== name.normalize('NFC') || name !== name.trim()) return undefined;
+  if (typeof name !== 'string' || name.length < 1 || name.length > 64 || LONE_SURROGATE.test(name) || FORBIDDEN.test(name) || name !== name.normalize('NFC') || name !== name.trim()) return undefined;
   const chainItems = snapshotArray(chains, 1, 8);
   if (chainItems === undefined || !chainItems.every((c) => int(c, 1, 2 ** 32 - 1))) return undefined;
   const tokenItems = snapshotArray(tokens, 1, 8);
