@@ -8791,3 +8791,8 @@ Reproduce a lost checkout when a peer saves a delay already active in this tab. 
 ### 2026-12-28 · GP-1228-S1 · verify quote admission when the reply arrives
 
 Session 1 on integration/s1-next-1252-1228 at 6351ea94b0d910fe10d499c5dd34af6d6eaadb0f, #380 8151896735. Own the clock argument at the existing getSweepQuote call in apps/web/src/views/Sweep.tsx and a delayed-reply regression in Sweep.quoteLifecycle.test.tsx. Preserve the original request, signing, fee and review logic. A quote received at the 30-second refusal boundary must offer only a retry. One second beyond it, the original non-signing review remains available.
+## Stored WebSocket secondary blocker (2026-12-28)
+
+Codex Session 1 on `integration/s1-socket-blocker-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151988637), scoped recovery from `39fc1c08248007df61c31b8db35e5a196a7b49ab`.
+Own only stored ws/wss secondary handling in `apps/web/src/lib/settings.ts`, new `apps/web/src/lib/settings.blockedSocket.test.ts` and this additive entry.
+Acceptance requires preserving trimmed legacy choices of any supported length and retaining unsafe entries as an inert, non-disclosing blocker through reload and unrelated saves. Verify no session fallback or export, explicit replacement and removal, and existing HTTPS/I2P behavior with focused synthetic red/green tests and scoped lint. Preserve primary handling, UI, consent, transport, all other owners and prior assertions. No new WebSocket support, live traffic or publication.
