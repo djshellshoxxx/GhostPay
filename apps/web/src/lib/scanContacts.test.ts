@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findChain } from '@ghostpay/chain-adapters';
+import { onionHostFor } from '../test/torqaKit';
 import { DEFAULT_SCAN_PRIVACY, planScan, type ScanPrivacySettings } from './scanPrivacy';
 import { scanContacts } from './scanContacts';
 
@@ -56,6 +57,27 @@ describe('scanContacts (P14: name each provider Start scan contacts)', () => {
       'scanPrivacy.disclosure.rpcParty https://scan.example',
       'scanPrivacy.disclosure.secondParty https://scan.example',
     ]);
+  });
+
+  it('compares only the saved slots the plan uses and never discloses a replacement before the tab adopts it', () => {
+    const baseline = urls('https://old.example', 'https://same.example');
+    const current = urls('https://new.example', 'https://same.example');
+    const selected = urls('https://session.example', 'https://same.example');
+    const custom = planScan({ ...DIRECT, endpoints: { '84532': 'https://scan.example' } }, chain);
+    expect(scanContacts(planScan(DIRECT, chain), selected, 84532, { baseline, current })).toEqual([]);
+    expect(scanContacts(custom, selected, 84532, { baseline, current }).map((c) => c.origin)).toEqual(['https://scan.example', 'https://same.example']);
+    expect(scanContacts(custom, selected, 84532, { baseline, current: urls() })).toEqual([]);
+    const proxy = planScan({ ...DIRECT, transport: 'local-proxy', requireProxy: true, endpoints: { '84532': 'http://localhost:8545' } }, chain);
+    expect(scanContacts(proxy, selected, 84532, { baseline, current: urls() }).map((c) => c.origin)).toEqual(['http://localhost:8545']);
+  });
+
+  it('names an HTTP onion RPC only when the page and plan permit that transport', () => {
+    const onion = 'http://' + onionHostFor(new Uint8Array(32).fill(8));
+    const tor: ScanPrivacySettings = { ...DIRECT, transport: 'tor-browser' };
+    const configured = urls(`${onion}/v2/private?token=hidden`, 'https://second.example');
+    expect(scanContacts(planScan(tor, chain, { allowOnionHttp: false }), configured, 84532)).toEqual([]);
+    expect(scanContacts(planScan(tor, chain, { allowOnionHttp: true }), configured, 84532).map((c) => c.origin))
+      .toEqual([onion, 'https://second.example']);
   });
 
   it('names only the proxy and loopback indexer on a required local path without a Settings RPC', () => {

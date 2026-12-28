@@ -104,6 +104,7 @@ describe('Scan privacy (spec 10)', () => {
     const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
     await user.type(screen.getByLabelText('Start block'), '100');
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       rpcUrls: role === 'primary' ? {} : { '84532': 'https://rpc.test' },
       rpcUrlsSecondary: role === 'secondary' ? {} : { '84532': 'https://rpc2.test' },
@@ -111,6 +112,7 @@ describe('Scan privacy (spec 10)', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(createRpc).not.toHaveBeenCalled();
     expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+    expectNoContacts();
   });
 
   it('rechecks both endpoints after the primary opens and before the second handshake', async () => {
@@ -162,6 +164,7 @@ describe('Scan privacy (spec 10)', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
     expect(opened).toEqual(['https://session.test/']);
+    expectNoContacts();
   });
 
   it('checks the Settings route again before a handshake retry', async () => {
@@ -454,9 +457,13 @@ describe('Scan privacy (spec 10)', () => {
     } }));
     await user.type(screen.getByLabelText('Start block'), '0');
     bothRpcs();
+    // Before the storage event arrives a form edit can re-render the stale selection.
+    await user.clear(screen.getByLabelText('Start block'));
+    expectNoContacts();
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Scan stopped: the scan privacy settings or an RPC/);
     expect(opened).toEqual([]);
+    expectNoContacts();
   });
 
   it('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted (bug hunt #3)', async () => {

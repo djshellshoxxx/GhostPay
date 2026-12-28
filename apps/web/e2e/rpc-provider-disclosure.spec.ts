@@ -155,3 +155,18 @@ test(`P14: a blocked scan names no provider and sends nothing, even after Start 
   await expect(scan.getByRole('alert')).toContainText('Scan blocked: "Require the private path" is on, but the scan transport is Direct.');
   expect(origins).toEqual([]);
 });
+
+test(`P14: withdraw stale providers when a saved route changes before a storage event (${PROFILE})`, async ({ page, context }) => {
+  const { origins } = await recordEgress(context);
+  const { scan, start } = await openScan(page);
+  const contacts = scan.locator('[data-scan-contacts="list"]');
+  await expect(contacts).toContainText(RPC2);
+  // A same-document removal simulates the interval before the peer tab's storage event.
+  await page.evaluate(() => { localStorage.removeItem('ghostpay.settings.v1'); });
+  await scan.getByLabel('Start block', { exact: true }).fill('1');
+  await expect(contacts).toHaveCount(0);
+  await expect(start).not.toHaveAttribute('aria-describedby', /scan-contact/);
+  await start.click();
+  await expect(scan.getByRole('alert')).toContainText('Scan stopped: the scan privacy settings or an RPC this scan uses changed');
+  expect(origins).toEqual([]);
+});

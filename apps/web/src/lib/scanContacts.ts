@@ -10,14 +10,28 @@ export interface ScanContact {
   readonly origin: string;
 }
 
+type ScanContactUrls = Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>;
+
 /**
  * Show the origins reachable from Start scan, without opening a client. The active tab's
  * settings can include a session-only RPC or differ from storage after a rejected save.
  * Compare full URLs before redacting paths and queries, which can contain provider keys.
  */
-export function scanContacts(plan: ScanPlan, urls: Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>, chainId: number): ScanContact[] {
+export function scanContacts(
+  plan: ScanPlan,
+  urls: ScanContactUrls,
+  chainId: number,
+  saved?: { readonly baseline: ScanContactUrls; readonly current: ScanContactUrls },
+): ScanContact[] {
   if (plan.kind !== 'ready') return [];
   const id = String(chainId);
+  // Start refuses a changed saved route even before its storage event arrives. Compare only
+  // slots this path uses. The saved snapshot is a guard, never an alternative destination.
+  if (saved !== undefined) {
+    const { current, baseline } = saved;
+    if (plan.endpoint === undefined && current.rpcUrls[id] !== baseline.rpcUrls[id]) return [];
+    if (plan.useSecondary && current.rpcUrlsSecondary[id] !== baseline.rpcUrlsSecondary[id]) return [];
+  }
   const primary = plan.endpoint ?? urls.rpcUrls[id];
   const secondary = plan.useSecondary ? urls.rpcUrlsSecondary[id] : undefined;
   if (primary === undefined || sameRpcUrl(primary, secondary)) return [];

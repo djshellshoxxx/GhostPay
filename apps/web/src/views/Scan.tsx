@@ -999,7 +999,9 @@ export function Scan(): ReactNode {
   const validStart = (resume && checkpoint !== undefined) || /^\d{0,15}$/.test(start.trim());
   const contacts = configuredChain !== undefined && manifest?.status === 'loaded' && privateReady && !clearing &&
     scanLanes.unreadable !== true && validStart
-    ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId) : [];
+    ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId, {
+        baseline: app.unsavedRpcBaseline ?? selectedSettings, current: loadEffectiveSettings(),
+      }) : [];
 
   // A labelled list alone would describe Start only as "RPC privacy". Include each role and origin.
   const contactIds = contacts.map((_, index) => `scan-contact-${String(index)}`);
