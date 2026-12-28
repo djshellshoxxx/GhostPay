@@ -154,6 +154,53 @@ describe('Pay localization', () => {
     expect(t('requestFile.open')).toBe(ar.messages['requestFile.open']);
   });
 
+  it('marks the duplicate payment instruction as English LTR in an Arabic checkout without asking the wallet again', async ({ onTestFinished }) => {
+    const root = document.documentElement;
+    for (const name of ['lang', 'dir']) {
+      const previous = root.getAttribute(name);
+      onTestFinished(() => {
+        if (previous === null) root.removeAttribute(name);
+        else root.setAttribute(name, previous);
+      });
+    }
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    setHash(fragment);
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const wallet = new MockWallet({ rejectSend: true });
+    const services = makeServices({
+      loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x'))),
+      discoverWallets: () => Promise.resolve([{ id: 'test', name: 'Locale Wallet', kind: 'injected', provider: wallet }]),
+    });
+    vi.spyOn(languages, 'isReviewed').mockReturnValue(false);
+    renderWith(<I18nProvider initialPreference="ar" target={root} onIssue={() => undefined}><AppLean /></I18nProvider>, services);
+    const user = userEvent.setup();
+    await waitFor(() => { expect(root.lang).toBe('ar'); });
+    await user.click(await screen.findByRole('button', { name: en.messages['pay.continue'] }));
+    await user.click(await screen.findByRole('button', { name: ar.messages['pay.connect'].replace('{name}', 'Locale Wallet') }));
+    await user.click(await screen.findByRole('button', { name: en.messages['pay.prepare'] }));
+    const send = await screen.findByRole('button', { name: en.messages['pay.final.send'] });
+    await user.click(send);
+    const first = await screen.findByRole('alert');
+    expect(first.textContent).toMatch(/rejected the request/i);
+    const instruction = en.messages['pay.duplicate.newInvoice'];
+    expect(first.textContent).not.toContain(instruction);
+    expect(wallet.calls.filter(({ method }) => method === 'eth_sendTransaction')).toHaveLength(1);
+    const calls = wallet.calls.length;
+
+    await user.click(send);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('unknown outcome and may already have been submitted');
+    expect(alert.textContent).toContain('Check your wallet and the chain');
+    expect(alert.textContent).toContain('A previous wallet attempt for this action already exists');
+    const hint = within(alert).getByText(instruction);
+    expect(root.lang).toBe('ar');
+    expect(root.dir).toBe('rtl');
+    expect(hint.getAttribute('lang')).toBe('en');
+    expect(hint.getAttribute('dir')).toBe('ltr');
+    expect(wallet.calls).toHaveLength(calls);
+  });
+
   // The scanner disclosure and its Clear button are both neutral keys, so draft locales render them. Two different
   // actions in one control group must never share a label (Arabic "مسح" means both "scan" and "erase").
   it.each([
