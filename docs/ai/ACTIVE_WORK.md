@@ -8686,3 +8686,7 @@ Acceptance requires matching the dated C3 evidence and checklist depths, preserv
 ### Session 1 · C3 synthetic scan finality · 2026-12-28
 Codex Session 1 on `integration/s1-finality-1127-1228` from `4ca1302f03b1a8b2dba296a51762af72255a1e91`, assigned in #380 comment 8150665443. Own this additive claim and only the C3 synthetic finality inputs and relevant coverage in `apps/web/src/lib/scanClient.criticalPath.test.ts` and `apps/web/src/lib/scanClient.privacyReorg.test.ts`.
 Acceptance requires restoring the six affected cases with configured depth wherever feasible, documenting any fixed synthetic window, and covering the configured boundary. Preserve #1229 chain identity mocks, overrides, controls, assertions and production code. Review related fixture assumptions and run focused synthetic checks at nice 10 with one worker. No external traffic, qualification or remote writes.
+
+### Session 1 · C3 transfer-estimate scan fixture · 2026-12-28
+Codex Session 1 on `integration/s1-finality-1127-1228` from `f1f642809998f687d4314881e5b70559d3290f6f`, cleared by Session 3 in #380 comment 8151208383. Own this additive entry and only the `MOCK_HEAD` import and transfer-estimate fixture head in `apps/web/src/views/Scan.privacy.test.tsx`.
+Acceptance requires both keep and revoke cases to pass at the configured Base Sepolia depth with all controls intact. Use one low-priority Vitest worker, compare P14 `1ae076d8b` read-only and check related fixtures statically. No P14, production, deployment or remote changes.
