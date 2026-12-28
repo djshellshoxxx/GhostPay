@@ -64,6 +64,8 @@ async function fetchTx(rpc: RpcClient, hash: string): Promise<Observed | undefin
 interface Receipt { readonly status: 'confirmed' | 'reverted'; readonly blockNumber: bigint; readonly blockHash: Hex }
 interface ResolutionOptions {
   readonly access?: JournalAccess;
+  /** A different tab may have superseded the reviewed row during the last header read. */
+  readonly stillCurrent?: () => boolean;
   /** Inspect the original receipt synchronously. Only the final resolution establishes canonical inclusion. */
   readonly onReceipt?: (tx: SeenTx, receipt: unknown) => void;
 }
@@ -223,11 +225,13 @@ export async function resolveAttempt(rpc: RpcClient, attempt: WalletAttempt, opt
       if (field !== undefined) return { state: 'mismatch', field };
     }
     const result = await resolveSubmitted(rpc, attempt, hash, tx, opts.onReceipt);
+    if (opts.stillCurrent?.() === false) return { state: 'rpc-error' };
     // Receipt, head, canonical header and account reads may all have crossed a network change.
     await requireLiveChain(rpc, attempt.chainId);
     if (tx !== undefined && attempt.nonce === undefined) {
       // Best effort only. Waiting for the journal lock may outlive the provider's network.
       try { await recordAttemptNonce(hash, tx.nonceNumber, attempt, opts.access); } catch { /* The result stands on its own. */ }
+      if (opts.stillCurrent?.() === false) return { state: 'rpc-error' };
       await requireLiveChain(rpc, attempt.chainId);
     }
     return result;

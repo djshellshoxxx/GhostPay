@@ -103,19 +103,24 @@ function AttemptRow({ attempt, getRpc, t, capture, onResolved }: {
         : await linkReplacement(attempt.id, replacementHash, rpc, { assertCurrent: scope.assertCurrent, reviewed: attempt });
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
-      // Raw evidence stays local to this explicit check. It cannot establish inclusion
-      // until resolveAttempt finishes the canonical, identity and journal checks.
+      // Another tab can link a cancellation while a header is pending. Check the journal
+      // before a final probe and again before publication, even if the storage event lags.
+      const key = attemptOutcomeKey(record);
+      const stillCurrent = (): boolean => {
+        const latest = readAttempts().find((entry) => entry.id === record.id);
+        return latest !== undefined && sameReplacementTarget(latest, record) && attemptOutcomeKey(latest) === key;
+      };
+      // Raw evidence stays local to this explicit check. Only a completed original resolution
+      // can be passed back to the checkout, never a replacement or a partial result.
       let evidence: CheckoutEvidence | undefined;
-      const next = await resolveAttempt(rpc, record, onResolved === undefined || record.kind !== 'payment' ? {} : {
-        onReceipt: (tx, receipt) => { evidence = { tx, receipt }; },
+      const next = await resolveAttempt(rpc, record, {
+        stillCurrent,
+        onReceipt: (tx, receipt) => {
+          if (onResolved !== undefined && record.kind === 'payment') evidence = { tx, receipt };
+        },
       });
       scope.assertCurrent();
-      // A different tab can link a cancellation while the last RPC read is pending. Check the
-      // journal directly, since its storage event can lag this result. Use the resolved record
-      // so a replacement linked by this very check remains current.
-      const latest = readAttempts().find((entry) => entry.id === record.id);
-      const key = attemptOutcomeKey(record);
-      if (latest === undefined || !sameReplacementTarget(latest, record) || attemptOutcomeKey(latest) !== key) return;
+      if (!stillCurrent()) return;
       setOutcomeState({ key, resolution: next });
       const resolvedHash = record.hash ?? attempt.hash;
       if (resolvedHash !== undefined) {
