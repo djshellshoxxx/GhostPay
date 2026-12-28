@@ -515,8 +515,9 @@ export function createResilientTorFetch(
     const deadline = policy.now() + timeoutMs;
     let lastErr: unknown;
     let lastRes: Response | undefined;
+    const isAborted = (): boolean => signal?.aborted === true;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      if (signal?.aborted === true) throw new DOMException('request aborted', 'AbortError');
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
       const remaining = remainingBudgetMs(timeoutMs, deadline, policy.now);
       if (remaining <= 0) break;
       if (attempt > 0) factory.rotateCircuit(purpose);
@@ -533,7 +534,7 @@ export function createResilientTorFetch(
         continue;
       }
       const err = outcome.err;
-      if (signal?.aborted === true) throw new DOMException('request aborted', 'AbortError');
+      if (isAborted()) throw new DOMException('request aborted', 'AbortError');
       lastErr = err;
       lastRes = undefined;
       if (outcome.timedOut || attempt + 1 >= maxAttempts || !isTorRetryableError(err)) throw err;
