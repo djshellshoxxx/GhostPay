@@ -1,26 +1,26 @@
 {
-  "capture": "2026-12-28T14:56:44+00:00",
-  "generated": "2026-12-28T14:58:09+00:00",
+  "capture": "2026-12-28T15:12:22+00:00",
+  "generated": "2026-12-28T15:12:57+00:00",
   "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
-  "main": "21fbcb8a3569a985feb45717317bf6e62dafb739",
+  "main": "7aa81269953cc797db4cc077a4c3b10e10164717",
   "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
   "core": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
   "coreTree": "c7767a6199bb634a6651ff3950d5ec6e1a8cdebc",
   "originalOpen": 155,
   "originalDraft": 64,
   "originalBranches": 1358,
-  "currentOpen": 161,
+  "currentOpen": 160,
   "currentDraft": 64,
   "currentBranches": 1380,
   "branchHeadsOutsideMain": 788,
   "changedBranches": {
     "automation/ghostpay-integration-lock": [
       "c2011fe28ee8dabd5baee0c4b4cbee44bb98c523",
-      "686117a3ddde04ce16c2b25a11db9aec70f0faa0"
+      "c5cc2f32b145e249a50c29180566022f1cf93191"
     ],
     "automation/ghostpay-work-claims": [
       "a371763682755f96c05572a3ed2d90acdf4f60df",
-      "1aa20f089690cf2dd72215b19a58252bc0170a3f"
+      "c557a1c30a557de43eef681d250820fa9e9c4036"
     ],
     "chore/session-context-efficiency": [
       "336b16731e5b8db73be59b98991519dbf5eef05f",
@@ -56,7 +56,7 @@
     ],
     "main": [
       "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
-      "21fbcb8a3569a985feb45717317bf6e62dafb739"
+      "7aa81269953cc797db4cc077a4c3b10e10164717"
     ]
   },
   "removedAtSource": {
@@ -66,12 +66,11 @@
     "chore/agent-long-term-context-stack": "28549b9bb068b14c2445214bc86618814598d79c",
     "docs/sync-developer-security-index-1228": "3ad8b278bee148736040ebae386e4ac2523457d2",
     "fix/checkout-allowance-disclosure-1228": "99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7",
-    "fix/supporting-ux-a11y-mobile-1228": "85dab0269b60da0a55dea6b89782f1a32d4e9d59",
     "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
     "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
     "integration/session1-core-1228": "472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a",
     "integration/session1-testnet-1228": "64f7b6fda143246234bb47338fbf8179a6469b9a",
-    "ledger/session1-20261228": "c79605a73c10f6ca0e7156ff988c0579905c0f37",
+    "ledger/session1-20261228": "44436b181a49b3ee81f6cf6cfd343af71d3df8bd",
     "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d",
     "transfer/s1-core-review-1228": "a7a98535ae437950dde07add0caf6c5102d5ba55",
     "transfer/s1-sweep-recheck-1228": "b651c7ce73041de7ab0efb8ec518bb6b6cfb3e15",
@@ -79,6 +78,7 @@
     "transfer/s2-buyer-network-1228": "671885ab6367dfbb46469b754546bbb98c876ed4",
     "transfer/s2-checkout-refresh-1228": "d36bef2d8b6b89aeac59c6f327e9cb3612e6e274",
     "transfer/s2-late-hash-1228": "db584d29df2ec67815aadfe5649d3cabaf5ca659",
+    "transfer/s2-late-proof-1228": "b82dade8eee733bd1268dc8dd63627f7061932fe",
     "transfer/s2-scan-identity-1228": "3f2d5dc27bbd7c23989fe3e90ee95a390c53b995",
     "transfer/s2-scan-tail-1228": "429e9a6bc6b53153a7b4f85abc84ba08e9d60d97",
     "transfer/s3-mask-loss-1228": "65f5d965baef08c31bbf83c9000c0a4a0e199c24",
@@ -104,7 +104,6 @@
     ],
     "core": [
       1252,
-      1251,
       1248,
       1246,
       1241,
