@@ -45,6 +45,9 @@ test.describe('help without JavaScript', () => {
     await expect(master).toContainText('new invoice-signing key');
     await expect(master).toContainText('Keep the encrypted keystore');
     await expect(master).toContainText('Implemented');
+    await expect(master.getByRole('cell').nth(0)).toContainText('Spending and viewing keys. Loading the file generates a new invoice-signing key');
+    await expect(master.getByRole('cell').nth(1)).toContainText('Your previous invoice-signing key');
+    await expect(master.getByRole('cell').nth(2)).toHaveText('Implemented both builds');
     const section = page.locator('#keys-backups').locator('..');
     await expect(section).toContainText('Recover from a file');
     await expect(section).toContainText('Only a seller keystore restores your original invoice-signing key');
@@ -58,6 +61,7 @@ test.describe('help without JavaScript', () => {
     await page.getByRole('link', { name: 'how idle lock protects your only copy' }).press('Enter');
     await expect(page.locator('#idle-lock')).toBeFocused();
     await expect(page.locator('#idle-lock')).toContainText('keys stay in memory for recovery');
+    await expect(page.locator('#idle-lock')).toContainText('Without a verified external copy, your keys stay in memory for recovery');
   });
 
   test('the Pay file guide matches the request picker and file limit', async ({ page }) => {
