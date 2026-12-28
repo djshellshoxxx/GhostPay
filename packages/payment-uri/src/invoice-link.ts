@@ -45,6 +45,21 @@ export interface InvoiceLinkOptions {
  */
 export function parseInvoiceLink(link: string, opts: InvoiceLinkOptions = {}): InvoiceLink {
   if (typeof link !== 'string') return fail('INVALID_INPUT');
+  if (typeof opts !== 'object' || opts === null || Array.isArray(opts)) return fail('INVALID_INPUT');
+  const rawAllowedHosts = opts.allowedHosts;
+  const allowLocalDev = opts.allowLocalDev;
+  let allowedHosts: string[] | undefined;
+  if (rawAllowedHosts !== undefined) {
+    if (!Array.isArray(rawAllowedHosts)) return fail('INVALID_INPUT');
+    const len = rawAllowedHosts.length;
+    allowedHosts = [];
+    for (let i = 0; i < len; i++) {
+      if (!Object.hasOwn(rawAllowedHosts, i)) return fail('INVALID_INPUT');
+      const entry: unknown = rawAllowedHosts[i];
+      if (typeof entry !== 'string') return fail('INVALID_INPUT');
+      allowedHosts.push(entry);
+    }
+  }
   if (link.length > MAX_INVOICE_LINK_LENGTH) return fail('TOO_LONG');
   const m = LINK.exec(link);
   if (!m) return fail('INVALID_LINK');
@@ -53,7 +68,7 @@ export function parseInvoiceLink(link: string, opts: InvoiceLinkOptions = {}): I
   const port = m[3];
   const path = m[4] ?? '';
   const payload = m[5]!;
-  const dev = opts.allowLocalDev === true;
+  const dev = allowLocalDev === true;
   const local = host === 'localhost' || host === '127.0.0.1';
   if (IPV4_LAST_LABEL.test(host) && !(dev && host === '127.0.0.1')) return fail('INVALID_LINK');
   if (local && !dev) return fail('INVALID_LINK');
@@ -66,7 +81,7 @@ export function parseInvoiceLink(link: string, opts: InvoiceLinkOptions = {}): I
   // A browser removes `.` segments and resolves `..` before loading, so the path shown here would not be the path
   // fetched. `includes('..')` also covers `..` segments; the split catches a lone `.` segment (`/./pay`, `/pay/.`).
   if (path.includes('..') || path.split('/').includes('.')) return fail('INVALID_LINK');
-  if (opts.allowedHosts !== undefined && !opts.allowedHosts.includes(host)) return fail('INVALID_LINK');
+  if (allowedHosts !== undefined && !allowedHosts.includes(host)) return fail('INVALID_LINK');
   if (payload.length % 4 === 1) return fail('INVALID_LINK');
   // WHATWG origin serialisation omits the scheme's default port, so `https://host:443` and `https://host` are one
   // origin. Keeping `:443` here would make a comparison with `location.origin` fail for the same site.
@@ -87,6 +102,9 @@ export function buildInvoiceLink(
   path = '/pay',
   opts: InvoiceLinkOptions = {},
 ): string {
+  if (typeof origin !== 'string' || typeof path !== 'string') return fail('INVALID_LINK');
+  if (!/^https?:\/\/[A-Za-z0-9.-]+(?::[1-9][0-9]{0,4})?$/i.test(origin)) return fail('INVALID_LINK');
+  if (path !== '' && !path.startsWith('/')) return fail('INVALID_LINK');
   if (typeof fragment !== 'string' || !fragment.startsWith(INVOICE_FRAGMENT_PREFIX))
     return fail('INVALID_LINK');
   const link = `${origin}${path}${fragment}`;

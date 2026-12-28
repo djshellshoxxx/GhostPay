@@ -299,22 +299,35 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     } catch {
       return fail(aborted() ? new SdkAbortedError() : new SdkNetworkError());
     }
-    const res = typeof rawRes === 'object' && rawRes !== null ? (rawRes as FetchReply) : undefined;
-    if (aborted() || !res || !Number.isInteger(res.status) || res.status < 100 || res.status > 599 ||
-        typeof res.ok !== 'boolean' || typeof res.text !== 'function') {
-      void discard(res?.body);
+    const rawReply = typeof rawRes === 'object' && rawRes !== null ? (rawRes as FetchReply) : undefined;
+    const status = rawReply?.status;
+    const ok = rawReply?.ok;
+    const textFn = rawReply?.text;
+    const replyBody = rawReply?.body;
+    const replyHeaders = rawReply?.headers;
+    if (aborted() || !rawReply || !Number.isInteger(status) || (status as number) < 100 || (status as number) > 599 ||
+        typeof ok !== 'boolean' || typeof textFn !== 'function') {
+      void discard(replyBody);
       return fail(aborted() ? new SdkAbortedError() : new SdkResponseError());
     }
+    const statusCode = status as number;
     const at = nowMs();
     const elapsed = nowMs() - started;
-    emitter.emit({ type: 'http.response', at, route, status: res.status, durationMs: Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0 });
-    if (aborted() || !res.ok || res.status < 200 || res.status >= 300) {
-      void discard(res.body);
+    emitter.emit({ type: 'http.response', at, route, status: statusCode, durationMs: Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0 });
+    if (aborted() || !ok || statusCode < 200 || statusCode >= 300) {
+      void discard(replyBody);
       if (aborted()) return fail(new SdkAbortedError());
-      throw new SdkHttpError(res.status);
+      throw new SdkHttpError(statusCode);
     }
+    const snapshotReply: FetchReply = {
+      status: statusCode,
+      ok,
+      text: () => Reflect.apply(textFn, rawReply, []),
+      ...(replyBody === undefined ? {} : { body: replyBody }),
+      ...(replyHeaders === undefined ? {} : { headers: replyHeaders }),
+    };
     try {
-      const text = await readResponse(res, signal);
+      const text = await readResponse(snapshotReply, signal);
       if (aborted()) throw new SdkAbortedError();
       return parse(parseStrictJson(text));
     } catch {
