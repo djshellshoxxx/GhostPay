@@ -1,3 +1,9 @@
+## Align offline-recovery GPA1 validation with tag-archive-portable.ts (2026-12-28)
+
+Worker: Antigravity (`fix/offline-recovery-gpa-parity-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `tools/offline-recovery/crypto-core.ts`).
+Owned paths: `tools/offline-recovery/crypto-core.ts`, `tools/offline-recovery/test.mjs`, and this additive claim. Zero overlap with `#1255`–`#1264`.
+Acceptance: `parseGpaHeader` reports `GPA2`–`GPA9` as `unsupportedVersion` before size/layout checks; `decryptTagArchive` checks `version` before exact v1 keys (treating `version > 1` as `unsupportedVersion` and `< 1`/non-integer as `invalidFile`), rejects `records[].chainId < 1`, and enforces `/^[1-9]\d{0,9}$/` for `history` keys. Historical reversed record timestamps (`updatedAt < createdAt`) remain unchanged for recovery compatibility.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.

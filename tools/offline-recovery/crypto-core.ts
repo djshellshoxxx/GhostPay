@@ -1481,6 +1481,18 @@ function parseGpaHeader(bytes: Uint8Array): {
   readonly aad: Uint8Array;
 } {
   if (!(bytes instanceof Uint8Array)) fail('invalidFile');
+  // Report newer GPA2-GPA9 headers before size/layout checks, matching tag-archive-portable.ts.
+  if (
+    bytes.byteLength >= 4
+    && bytes[0] === 0x47
+    && bytes[1] === 0x50
+    && bytes[2] === 0x41
+    && bytes[3] !== undefined
+    && bytes[3] >= 0x32
+    && bytes[3] <= 0x39
+  ) {
+    fail('unsupportedVersion');
+  }
   if (bytes.byteLength > LIMITS.tagArchiveBytes) fail('tooLarge');
   if (bytes.byteLength < GPA_HEADER_BYTES + GPA_IV_BYTES + TAG_BYTES) fail('invalidFile');
   if (
@@ -1571,14 +1583,14 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     } catch {
       fail('invalidFile');
     }
-    const doc = exactObject(
-      parseStrictJson(text, { maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 }),
-      ['version', 'createdAt', 'keyVersion', 'records', 'history'],
-      'invalidFile',
-    );
-    const ver = doc['version'];
-    if (typeof ver === 'number' && Number.isSafeInteger(ver) && ver !== 1) fail('unsupportedVersion');
+    const parsed = parseStrictJson(text, { maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 });
+    if (!isRecord(parsed)) fail('invalidFile');
+    // Check authenticated version before exact v1 keys: later versions may change the schema.
+    const ver = parsed['version'];
+    if (typeof ver !== 'number' || !Number.isSafeInteger(ver)) fail('invalidFile');
+    if (ver > 1) fail('unsupportedVersion');
     if (ver !== 1) fail('invalidFile');
+    const doc = exactObject(parsed, ['version', 'createdAt', 'keyVersion', 'records', 'history'], 'invalidFile');
     const createdAt = integer(doc['createdAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile');
     const keyVersion = integer(doc['keyVersion'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile');
     const list = doc['records'];
@@ -1586,7 +1598,7 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     const records: TagSnapshotEntry[] = list.map((item) => {
       const e = exactObject(item, ['chainId', 'createdAt', 'updatedAt', 'payload'], 'invalidFile');
       return {
-        chainId: integer(e['chainId'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
+        chainId: integer(e['chainId'], 1, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         createdAt: integer(e['createdAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         updatedAt: integer(e['updatedAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         payload: validateTagPayload(e['payload']),
@@ -1596,7 +1608,7 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     if (!isRecord(rawHistory)) fail('invalidFile');
     const history: Record<string, string> = {};
     for (const [k, v] of Object.entries(rawHistory)) {
-      if (!/^\d{1,10}$/.test(k) || typeof v !== 'string') fail('invalidFile');
+      if (!/^[1-9]\d{0,9}$/.test(k) || typeof v !== 'string') fail('invalidFile');
       history[k] = v;
     }
     return {
