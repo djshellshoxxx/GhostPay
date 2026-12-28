@@ -10,13 +10,13 @@ the operators docs; this page explains the machinery for developers. Evidence le
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | PR, push to `main`, manual | `typescript` (Foundry 1.8.5, `npm ci --ignore-scripts`, `build:libs`, contract artifacts for anvil, typecheck, lint, `npm test` with `REQUIRE_ANVIL=1`, web build, `npm audit --omit=dev --audit-level=high`); `e2e` (Playwright Chromium); `contracts` (`forge fmt --check`, `build --sizes`, `test`, `snapshot --check`, coverage + lcov artifact, NatSpec, Slither); `secrets-and-egress` (`scan-secrets.sh`, `check-actions-pinned.sh`) |
+| `ci.yml` | PR, push to `main`, manual | `typescript` gate aggregating parallel `ts-typecheck`, `ts-lint`, `ts-check` (`npm ci --ignore-scripts`, `build:libs`, web build, `npm audit --omit=dev --audit-level=high`), sharded `ts-test` (with Foundry 1.8.5 and `REQUIRE_ANVIL=1`), and `ts-test-relayer`; `e2e` (Playwright Chromium `full` + `lean`); `contracts` (`forge fmt --check`, `build --sizes`, `test`, `snapshot --check`, coverage + lcov artifact, NatSpec, Slither); `secrets-and-egress` (`scan-secrets.sh`, `check-actions-pinned.sh`, `check-tx-origin.sh`) |
 | `nightly.yml` | 03:17 UTC, manual | `forge test --fuzz-runs 100000`, Slither, dependency audit (+ `npm audit signatures`), `repro-check.sh --head` |
 | `contract-analysis.yml` | contract PRs, called by nightly and release | Echidna and Mythril on the requested commit; uploads per-analyzer metadata and report evidence |
 | `release.yml` | tag `v*` | `verify` -> `contract-analysis` (reusable workflow on the tagged commit) -> `build` (needs both; re-checks analyzer evidence for the tagged commit; environment `release`, manual approval) -> `draft-release` (environment `release`); ends at a **draft** GitHub release; the `publish-static` job is a disabled stub (`if: false`) |
 
 All actions are pinned to full SHAs; permissions are least-privilege per job; no job receives deployment, RPC, pinning or signing
-secrets. CI rewrites the sandbox `solc` line of `foundry.toml` with `sed` before any `forge` command.
+secrets. `packages/contracts/foundry.toml` already commits the portable `solc_version = "0.8.28"` setting directly.
 
 ## 2. The deterministic web build
 
@@ -122,8 +122,7 @@ while `package-lock.json` resolves more than one viem version. Refresh the regis
 Nothing has been deployed. The procedure (full text: `docs/operators/deployment-runbook.md`; mainnets are blocked until an
 independent audit and the chain-enablement checklist):
 
-1. Clean checkout of the exact commit to be recorded; `forge build`, `forge test`, `forge fmt --check` with a local
-   `solc_version = "0.8.28"` edit (do not commit it).
+1. Clean checkout of the exact commit to be recorded; `forge build`, `forge test`, `forge fmt --check` (`packages/contracts/foundry.toml` already pins `solc_version = "0.8.28"`).
 2. `FEE_RECIPIENT=<hardware wallet or multisig> scripts/pre-deploy-check.sh router` (prints the effective configuration,
    never broadcasts), then
    `FEE_RECIPIENT=<...> forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --account <keystore>` (or `--ledger`).
@@ -151,5 +150,5 @@ independent audit and the chain-enablement checklist):
 6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
    keep the old router; the router holds nothing, stray funds are unrecoverable).
 
-Open gaps (not faked): deployment smoke script and testnet job, maintained offline manifest-signing tool/ceremony, fork tests, Mythril and mutation testing,
-a published signing-key fingerprint, relayer Docker image build/attestation, CODEOWNERS and CodeQL.
+Open gaps (not faked): deployment smoke script and testnet job, maintained offline manifest-signing tool/ceremony, fork tests, mutation testing,
+a published signing-key fingerprint, relayer Docker image build/attestation, and CodeQL.

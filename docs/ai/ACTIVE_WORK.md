@@ -288,6 +288,11 @@ Acceptance: (1) `limiter.ts` keeps `allowsAll()` read-only and allocates overflo
 Worker: Antigravity Session 4 (`fix/supporting-ux-a11y-mobile-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
 Owned paths: `apps/web/public/help.css`, `apps/web/src/components/{WalletAttemptsBackup,Common,QrFrame,StealthExportPayment,StealthExportRecovery,ReconciliationLedger}.tsx`, `apps/web/src/features/registry/RegistryView.tsx`, `apps/web/src/views/Sweep.tsx`, new `apps/web/src/components/supportingA11yMobile.test.tsx`, and this additive claim. Zero `locales/*.json` edits; zero overlap with Batch 7–12 (`#1233`), `#1203`, Session 2, or Session 3.
 Acceptance: restore summary chevrons in `help.css`; wrap `WalletAttemptsBackup` inputs in `Field`; add polite live region to `CopyButton` without hijacking `role="status"`; apply `.check` and modal `role="status"` in `QrFrame`; restore focus and handle `Escape` in `StealthExportPayment`/`StealthExportRecovery` confirmation groups; replace nonexistent `.kv` with `.details`, add `.check`, and wrap wallet buttons in `.actions` in `RegistryView`; add `aria-busy`, live status region, and `.actions` spacing in `Sweep`; wrap legacy plaintext buttons in `.actions` in `ReconciliationLedger`.
+## Developer, security, and user-guide documentation sync (2026-12-28)
+
+Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+Owned paths: `docs/developer/{byte-layouts,release-and-repro,architecture,security-model,adr-guide}.md`, `SECURITY.md`, `docs/user/README.md`, `README.md` (single `FEEDS` line), and this additive claim. Deliberately excludes `docs/developer/ci.md` and `docs/INDEX.md` (touched by Batch 12 `#1233`) and `docs/developer/{README,extending,local-setup,testing,api/*}.md` (`#1161`).
+Acceptance: docs-only sync with current code (quote token v2, keystore KDF cap `2^18` & min passphrase 14, compiled manifests + `verifyObjectManifestSignature` + `verifyManifestOnChain`, Sepolia/Base Sepolia testnet `FEEDS`, ADR-0016..0030 numbering, 4 missing `docs/user/` links, dead `docs/remote/*` cleanup); zero broken links on touched docs, `verify-core-privacy-retention.mjs` and `scan-secrets.sh` pass.
 
 ## Require verified inclusion before a checkout reorg test (2026-12-27)
 
