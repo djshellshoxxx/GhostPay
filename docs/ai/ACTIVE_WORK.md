@@ -8755,3 +8755,9 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+
+## Stored WebSocket secondary blocker (2026-12-28)
+
+Codex Session 1 on `integration/s1-socket-blocker-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, per [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151988637), scoped recovery from `39fc1c08248007df61c31b8db35e5a196a7b49ab`.
+Own only stored ws/wss secondary handling in `apps/web/src/lib/settings.ts`, new `apps/web/src/lib/settings.blockedSocket.test.ts` and this additive entry.
+Acceptance requires preserving trimmed legacy choices of any supported length and retaining unsafe entries as an inert, non-disclosing blocker through reload and unrelated saves. Verify no session fallback or export, explicit replacement and removal, and existing HTTPS/I2P behavior with focused synthetic red/green tests and scoped lint. Preserve primary handling, UI, consent, transport, all other owners and prior assertions. No new WebSocket support, live traffic or publication.
