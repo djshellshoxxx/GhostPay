@@ -184,6 +184,7 @@ describe('supported scan privacy copy follows the current locale without replay'
     expect(await screen.findByText(translated['scanPrivacy.blocked.requirePrivatePath'])).toBeTruthy();
     expect(screen.getByText('RPC de escaneo:').parentElement?.textContent).toContain('su dirección IP; anuncios y ventanas de 1000 bloques.');
     expect(screen.queryByText('Segundo RPC:')).toBeNull();
+    expect(document.querySelector('[data-scan-contacts="list"]')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Start block').value).toBe('100');
     expect(settingsBytes()).toEqual(saved);
     await user.click(screen.getByRole('button', { name: 'Test English' }));
@@ -250,7 +251,10 @@ describe('supported scan privacy copy follows the current locale without replay'
     expect(checkpoints.length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Test Spanish' }));
     expect(await screen.findByText('ES conjunto: bajo; 7d 1; 30d 1; cobertura parcial.')).toBeTruthy();
-    expect(screen.getByText('RPC de escaneo:')).toBeTruthy();
+    const details = within(document.querySelector('section[aria-labelledby="scan-h"] details') as HTMLElement);
+    expect(details.getByText('RPC de escaneo:')).toBeTruthy();
+    const contacts = within(document.querySelector('[data-scan-contacts="list"]') as HTMLElement);
+    expect(contacts.getByText('RPC de escaneo:').parentElement?.textContent).toContain('https://rpc.test');
     await user.click(screen.getByRole('button', { name: 'Test English' }));
     expect(await screen.findByText(source)).toBeTruthy();
     expect(rpc.calls).toEqual(calls);

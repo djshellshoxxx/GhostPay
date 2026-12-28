@@ -226,6 +226,11 @@ describe('indexer completion retains the source and its omission limit (P14 F3)'
   it('discloses an empty result that omitted a real payment within genuine headers, with the details closed', async () => {
     const f = fixture({ omit: true });
     const user = await openScan(f);
+    const contacts = within(within(scanRegion()).getByRole('list', { name: 'RPC privacy' }));
+    expect(contacts.getByText('https://indexer.test')).toBeTruthy();
+    expect(contacts.getByText('https://rpc.test')).toBeTruthy();
+    expect(f.fetchFn).not.toHaveBeenCalled();
+    expect(f.createRpc).not.toHaveBeenCalled();
     const done = await startAndFinish(f, user);
     expect(done.textContent).toContain('Finished. 0 announcements checked, 0 payments found.');
     expect(done.textContent).toContain('Started at block 1000.');
@@ -286,7 +291,11 @@ describe('indexer completion retains the source and its omission limit (P14 F3)'
     act(() => { saveSource(source === 'indexer' ? 'rpc' : 'indexer'); });
     // A form edit re-renders the current settings disclosure, but does not authorize another scan.
     await user.type(screen.getByLabelText('Start block'), '1');
-    expect(screen.queryByText('Indexer operator:') !== null).toBe(source === 'rpc');
+    const details = within(scanRegion().querySelector('details') as HTMLElement);
+    expect(details.queryByText('Indexer operator:') !== null).toBe(source === 'rpc');
+    const contacts = within(within(scanRegion()).getByRole('list', { name: 'RPC privacy' }));
+    expect(contacts.queryByText('https://indexer.test') !== null).toBe(source === 'rpc');
+    expect(contacts.getByText('https://rpc.test')).toBeTruthy();
     expect(done.textContent).toBe(original);
     expect(liveText()).toBe(announcement);
     expect.soft(done.textContent?.includes(CAVEAT)).toBe(source === 'indexer');
