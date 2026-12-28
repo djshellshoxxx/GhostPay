@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "336b16731e5b8db73be59b98991519dbf5eef05f",
+  "sourceCommit": "9ce55594ff02c96ee3c8d0ed54141845ca1d4f6c",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 71,
