@@ -8807,3 +8807,9 @@ Acceptance requires exact donor labels, distinct Arabic actions, matching multip
 Codex Session 1 on `integration/s1-disabled-chain-settings-1228` from `5416689a9d4b1c08c89670caf2d316717c675c9d`, per #380 8152343588 and claim `e65dfc866`.
 Own only the main form's `save/readUrls` in `apps/web/src/views/Settings.tsx`, blocker recognition in `apps/web/src/lib/settings.ts` if needed, `apps/web/src/views/Settings.blockedSocket.test.tsx` and this entry.
 Acceptance requires preserving only identical previously sanitized blockers with no Settings row or enabled route. Validate visible, changed and invalid endpoints as usual. Cover unrelated saves, repair, session-only retention and I2P with focused red/green tests and lint. Preserve all existing claims, transport, disclosures and chain scope.
+
+## RPC-only settings import and unsaved drafts (2026-12-28)
+
+Codex Session 1 on `integration/s1-settings-rpcdrafts-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, per #380 8152689084 and registry `92b0a5677`.
+Own only the RPC-only import regression from `82ab06f1b` in `apps/web/src/views/Settings.partialImportDrafts.test.tsx` and this entry.
+Acceptance requires explicit trust before applying the primary RPC, no early persistence of unrelated drafts, and a later Save that retains both the import and the edits. Preserve secondary and session-only safeguards, existing tests and all prior claims. Run the focused file and scoped lint. No production changes.
