@@ -1,8 +1,8 @@
 import type { Hex } from '@ghostpay/chain-adapters';
 import type { SweepLock } from './sweep';
 import {
-  encodeSweepJournal, isUnresolvedSweepLock, MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, parseSweepJournal, sameSweepAttempt, sweepAttemptKey,
-  SweepJournalUnavailableError,
+  encodeSweepJournal, isUnresolvedSweepLock, MAX_SWEEP_ATTEMPTS, parseSweepJournal, retainSweepHistory, sameDirectNonce,
+  sameSweepAttempt, sweepAttemptKey, SweepJournalUnavailableError,
 } from './sweepAttemptJournal';
 
 /** Larger than the journal cap on purpose: an oversized journal is salvaged, never trusted whole. */
@@ -82,18 +82,8 @@ function combinePending(first: SweepLock, next: SweepLock): SweepLock {
     if (primary.expectedHash !== undefined) throw new SweepJournalUnavailableError();
     return { ...primary, expectedHash: secondary.expectedHash.toLowerCase() as Hex };
   }
-  if (primary.nonce !== secondary.nonce || primary.expectedHash === undefined || secondary.expectedHash === undefined) {
-    throw new SweepJournalUnavailableError();
-  }
-  const primaryHash = primary.expectedHash.toLowerCase() as Hex;
-  const hashes = new Set<Hex>([
-    ...(primary.otherHashes ?? []).map((h) => h.toLowerCase() as Hex),
-    secondary.expectedHash.toLowerCase() as Hex,
-    ...(secondary.otherHashes ?? []).map((h) => h.toLowerCase() as Hex),
-  ]);
-  hashes.delete(primaryHash);
-  if (hashes.size > MAX_OTHER_HASHES) throw new SweepJournalUnavailableError();
-  return hashes.size === 0 ? primary : { ...primary, otherHashes: [...hashes] };
+  if (!sameDirectNonce(primary, secondary)) throw new SweepJournalUnavailableError();
+  return retainSweepHistory(primary, secondary);
 }
 
 /**
@@ -103,6 +93,7 @@ function combinePending(first: SweepLock, next: SweepLock): SweepLock {
  */
 export function salvageSweepJournal(...copies: readonly (string | null)[]): readonly SweepLock[] {
   const kept = new Map<string, SweepLock>();
+  const resolvedDirect: SweepLock[] = [];
   for (const raw of copies) {
     if (raw === null) continue;
     if (raw.length > MAX_SALVAGE_BYTES) throw new SweepJournalUnavailableError();
@@ -111,9 +102,16 @@ export function salvageSweepJournal(...copies: readonly (string | null)[]): read
       if (lock === undefined) continue;
       const key = sweepAttemptKey(lock.chainId, lock.owner);
       const have = kept.get(key);
+      if (lock.nonce !== undefined && !isUnresolvedSweepLock(lock)) resolvedDirect.push(lock);
       if (have === undefined || (!isUnresolvedSweepLock(have) && isUnresolvedSweepLock(lock))) kept.set(key, lock);
       else if (isUnresolvedSweepLock(have) && isUnresolvedSweepLock(lock)) kept.set(key, combinePending(have, lock));
     }
+  }
+  // Choose the pending lock first. An older resolution for another nonce can precede both copies we need.
+  for (const other of resolvedDirect) {
+    const key = sweepAttemptKey(other.chainId, other.owner);
+    const chosen = kept.get(key);
+    if (chosen !== undefined && chosen !== other) kept.set(key, retainSweepHistory(chosen, other));
   }
   // Over the journal cap, the oldest resolved locks make room: they guard nothing. An unresolved lock is never dropped
   // to fit; when the pending ones alone exceed the cap, the writer refuses them and the discard fails closed.

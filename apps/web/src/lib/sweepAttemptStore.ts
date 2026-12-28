@@ -13,6 +13,8 @@ import {
   parseSweepJournal,
   readSweepAttempts,
   reconcileSweepJournals,
+  retainSweepHistory,
+  sameDirectNonce,
   sameSweepAttempt,
   SWEEP_JOURNAL_KEY,
   SWEEP_JOURNAL_LOCK,
@@ -184,10 +186,6 @@ function publishSnapshot(
     legacy.removeItem(SWEEP_JOURNAL_KEY);
     if (readRaw(legacy) !== null || readRaw(storage) !== next) throw new SweepJournalUnavailableError();
   }
-}
-
-function sameDirectNonce(a: SweepLock, b: SweepLock): boolean {
-  return a.order === undefined && b.order === undefined && a.nonce !== undefined && b.nonce === a.nonce;
 }
 
 /**
@@ -511,7 +509,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           const current = draft.get(key);
           if (current === undefined || !sameLock(current, start) || stillCurrent?.() === false) return 'changed';
           draft.delete(key);
-          draft.set(key, outcome);
+          draft.set(key, retainSweepHistory(outcome, current));
           return 'recorded';
         });
         apply(committed.records, gen);
@@ -608,7 +606,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
               return isUnresolvedSweepLock(held) && (settled === undefined || !coversAttempt(held, settled));
             }) : [];
             const memoryCopy = pendingInMemory.length === 0 ? null : encodeSweepJournal(pendingInMemory);
-            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy);
+            const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy).map((lock) => {
+              // A resolved memory entry may supply missing hashes, but must never recreate a discarded lock.
+              const held = gen === generation ? memory.get(keyOf(lock)) : undefined;
+              return held === undefined || isUnresolvedSweepLock(held) ? lock : retainSweepHistory(lock, held);
+            });
             const snapshot = encodeSweepJournal(retained);
             return { result: parseSweepJournal(snapshot), snapshot };
           });
