@@ -1,6 +1,6 @@
 {
-  "capture": "2026-12-28T12:22:14+00:00",
-  "generated": "2026-12-28T12:23:31+00:00",
+  "capture": "2026-12-28T12:53:02+00:00",
+  "generated": "2026-12-28T12:56:45+00:00",
   "initialMain": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
   "main": "21fbcb8a3569a985feb45717317bf6e62dafb739",
   "browser": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
@@ -11,8 +11,8 @@
   "originalBranches": 1358,
   "currentOpen": 161,
   "currentDraft": 64,
-  "currentBranches": 1366,
-  "branchHeadsOutsideMain": 774,
+  "currentBranches": 1368,
+  "branchHeadsOutsideMain": 776,
   "changedBranches": {
     "automation/ghostpay-integration-lock": [
       "c2011fe28ee8dabd5baee0c4b4cbee44bb98c523",
@@ -20,7 +20,7 @@
     ],
     "automation/ghostpay-work-claims": [
       "a371763682755f96c05572a3ed2d90acdf4f60df",
-      "5271a3592bd588f27e33539050a61d3498348105"
+      "b6fcbcf8df153685d2f5e5bdc5beab6fcabb166c"
     ],
     "chore/session-context-efficiency": [
       "336b16731e5b8db73be59b98991519dbf5eef05f",
@@ -70,8 +70,10 @@
     "integration/session1-browser-1228": "df9e1aa2f0907a52f663f15dde9f19568eb6926b",
     "integration/session1-ci-1234": "24dd26e4c819e335c5d9ff5a0ec64aae0cba8317",
     "integration/session1-core-1228": "bd453a805021747fa913ef4baa325692dea91091",
-    "ledger/session1-20261228": "aabc62162659c9bbaebb0f7bf8a682ffe8b80daa",
-    "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d"
+    "ledger/session1-20261228": "f652e5e44135067460d81091aadf96062f4c5e8b",
+    "session3/features-20261228": "87a333b5eb300d7a2fe1fe889a904e31b2be6f0d",
+    "transfer/s2-approval-retry-1228": "ab2a24a4a00347ffd0652632799b26237d70a1ac",
+    "transfer/s3-privacy-settings-1228": "bb59272a1be7108f933e80b018c86f83e12d554c"
   },
   "candidatesByExactAncestry": {
     "main": [],
