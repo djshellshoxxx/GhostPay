@@ -1,4 +1,4 @@
-import { CHAINS, type RpcClient } from '@ghostpay/chain-adapters';
+import { CHAINS, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
 import {
@@ -57,22 +57,29 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
   const [replacement, setReplacement] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
-  const mounted = useRef(false);
-  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const lease = (): WalletPrivacyScope => {
+  // Clearing a single record removes its row without invalidating the wallet or its shared RPC.
+  const lifetime = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => { lifetime.current = null; controller.abort(); };
+  }, []);
+  const lease = (): WalletPrivacyScope & { readonly rowSignal: AbortSignal } => {
     const scope = capture();
+    const rowSignal = lifetime.current?.signal;
+    if (rowSignal === undefined) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
     const assertCurrent = (): void => {
       scope.assertCurrent();
-      if (!mounted.current) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
+      if (rowSignal.aborted) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
     };
     assertCurrent();
-    return { signal: scope.signal, assertCurrent };
+    return { signal: scope.signal, assertCurrent, rowSignal };
   };
   const current = (scope: WalletPrivacyScope | undefined): boolean => {
-    try { scope?.assertCurrent(); return mounted.current && scope !== undefined; } catch { return false; }
+    try { scope?.assertCurrent(); return scope !== undefined; } catch { return false; }
   };
   const check = async (replacementHash?: string): Promise<void> => {
-    let scope: WalletPrivacyScope | undefined;
+    let scope: ReturnType<typeof lease> | undefined;
     try {
       scope = lease();
       setBusy(true);
@@ -81,7 +88,7 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
       const found = await getRpc?.(attempt.chainId);
       scope.assertCurrent();
       if (found === undefined) { setError({ key: 'walletAttempts.rpcRequired' }); return; }
-      const rpc = scopeWalletRpc(found, scope);
+      const rpc = scopeWalletRpc(withSignal(found, scope.rowSignal), scope);
       const record = replacementHash === undefined ? attempt : await linkReplacement(attempt.id, replacementHash, rpc);
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
