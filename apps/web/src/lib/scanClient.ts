@@ -377,12 +377,12 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   };
   // Losing either provider prevents corroboration. A reachable lower tip can
   // still revoke confirmation depth behind the cursor, even before a log read.
-  const quarantineUnresolvedPage = async (secondaryHead?: bigint): Promise<void> => {
+  const quarantineUnresolvedPage = async (secondaryHead?: bigint, primaryHead?: bigint): Promise<void> => {
     if (p.onUnresolvedEvidence === undefined || p.signal.aborted) return;
     let from = cursor.nextBlock;
     if (cursor.last !== undefined) {
       if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
-      try { from = uncertainFrom(from, await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
+      try { from = uncertainFrom(from, primaryHead ?? await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
     }
     if (!p.signal.aborted) await p.onUnresolvedEvidence(from);
   };
@@ -484,8 +484,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
-      await assertServesChain(fetchClient, p.chain.chainId).catch((cause: unknown) => {
+      await assertServesChain(fetchClient, p.chain.chainId).catch(async (cause: unknown) => {
         if ((p.signal.aborted && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) || isAbortedError(cause)) throw ABORTED;
+        // Quarantine the incremental range without querying a provider whose identity just failed.
+        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head);
         throw cause;
       });
       if (p.signal.aborted) break;
@@ -987,7 +989,11 @@ async function confirmRollback(p: ScanParams, client: RpcClient, secondary: RpcC
     if (p.signal.aborted) return [];
     return [];
   } catch (cause) {
-    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') throw cause;
+    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') {
+      // The fork is unresolved. Withdraw invoice evidence without invalidating the saved observations.
+      if (!p.signal.aborted) await p.onUnresolvedEvidence?.(rolledBackTo);
+      throw cause;
+    }
     // A provider can abort independently. Only cancellation of this scan stops corroboration.
     if (p.signal.aborted) return [];
     return [{ kind: 'secondary_error', ref: rolledBackTo.toString() }];
