@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:31:16Z",
+  "updated_at": "2026-12-28T10:31:23Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1699,10 +1699,14 @@
         "apps/web/src/lib/wallet.disclosure.test.ts",
         "apps/web/src/lib/payExec.ts (sendPayment allowance only, outside #1133 permit eligibility)",
         "apps/web/src/views/Pay.tsx (onSend allowance only)",
-        "apps/web/src/views/Pay.allowance.test.tsx"
+        "apps/web/src/views/Pay.allowance.test.tsx",
+        "apps/web/src/lib/wallet.ts (signTypedDataViaWallet permit handoff)",
+        "apps/web/src/lib/payExec.ts (preparePayment final permit signature admission only)",
+        "apps/web/src/lib/payExec.permitJournal.test.ts"
       ],
-      "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests.",
-      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration."
+      "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt.",
+      "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration.",
+      "heartbeat_at": "2026-12-28T10:31:23Z"
     },
     {
       "id": "GP-1228-S3-PRIV",
