@@ -1,21 +1,3 @@
-## Payer proof download recovery (2026-12-25)
-
-Worker: Codex Session C, payment. Branch `feature/complete-payment-proof-download`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
-Owned paths: new `apps/web/src/components/ProofDownload.tsx`, only the payer proof download button and imports of `PaymentRequestQr.tsx`, `PaymentRequestQr.test.tsx`, this claim. No edits to the Tor W1 textarea, Pay view or seller receipt panel (#1156).
-Acceptance: blocked proof downloads report a fixed action without exposing identifiers. Keep the existing copy and QR alternatives and retry the same local file. Clear stale errors on successful retry or a changed proof. Run focused tests, web typecheck, lint and build.
-
-## Stop payer RPC reads when wallet authority ends (2026-12-25)
-
-Worker: Codex Session C, payment. Branch `feature/complete-payment-interruption`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
-Owned paths: `apps/web/src/lib/useWalletPrivacy.ts`, `apps/web/src/lib/useWalletPrivacy.test.tsx`, this claim.
-Acceptance: a revoked Pay or wallet-attempt scope cancels active RPC reads and retry backoff. Per-request cancellation remains usable and a fresh scope can check again. Preserve signing and journal evidence. Verify focused tests, web typecheck, lint and build.
-
-## Recover payment cancellation and proof retry on current main (2026-12-27)
-
-Worker: Codex B, branch `fix/payment-interruption-proof-1227`. Base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
-Owned paths: integration of #1166 (`69636ab387b7e017427628718a1c97d261d82c6a`) in `apps/web/src/lib/useWalletPrivacy.{ts,test.tsx}`, #1167 (`f0d523b064c01d269e3131693ddd86eef66d1d7b`) in `apps/web/src/components/{PaymentRequestQr,PaymentRequestQr.test,ProofDownload}.tsx`, and additive claims here. Preserve both donor branches and #1155's separate Pay view.
-Acceptance: canceled payment reads cannot retry, a fresh scope can query, and blocked proof downloads keep copy, QR, and safe retry. Verify targeted tests, lint, build, translations, and payment guards. No signing, journal, chain or deployment changes.
-
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
 Worker: Antigravity Team 6 (`integration/antigravity-batch-6-20261225`). Base: `origin/main` `35071c230cb864f19aaf614d417c34ca58a18fbd`. Zero new deps, zero `package.json`/`package-lock.json` changes, zero stopped-product (`STOP_WORK_20261125.md`) or paused/canceled/frozen cryptography (`OWNER_SCOPE_20261215_PPV2_HOLD.md`) edits, all donor refs preserved intact, local branch only (not pushed; no PR closed).
@@ -7053,6 +7035,69 @@ Invoice lane also owns `apps/web/src/lib/invoiceDraft{,.c01.test}.ts` from #886 
 
 Recover #770 (`0a158a51`) keyboard handling in the owned CreateInvoice view and test only. Focus the added or surviving line item in both itemized and minimal modes.
 
+## Payer proof download recovery (2026-12-25)
+
+Worker: Codex Session C, payment. Branch `feature/complete-payment-proof-download`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: new `apps/web/src/components/ProofDownload.tsx`, only the payer proof download button and imports of `PaymentRequestQr.tsx`, `PaymentRequestQr.test.tsx`, this claim. No edits to the Tor W1 textarea, Pay view or seller receipt panel (#1156).
+Acceptance: blocked proof downloads report a fixed action without exposing identifiers. Keep the existing copy and QR alternatives and retry the same local file. Clear stale errors on successful retry or a changed proof. Run focused tests, web typecheck, lint and build.
+
+## Stop payer RPC reads when wallet authority ends (2026-12-25)
+
+Worker: Codex Session C, payment. Branch `feature/complete-payment-interruption`. Base `origin/main` `b5fb316329c1958c8f77c4c75b6e1a35c885e847`.
+Owned paths: `apps/web/src/lib/useWalletPrivacy.ts`, `apps/web/src/lib/useWalletPrivacy.test.tsx`, this claim.
+Acceptance: a revoked Pay or wallet-attempt scope cancels active RPC reads and retry backoff. Per-request cancellation remains usable and a fresh scope can check again. Preserve signing and journal evidence. Verify focused tests, web typecheck, lint and build.
+
+## Recover payment cancellation and proof retry on current main (2026-12-27)
+
+Worker: Codex B, branch `fix/payment-interruption-proof-1227`. Base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: integration of #1166 (`69636ab387b7e017427628718a1c97d261d82c6a`) in `apps/web/src/lib/useWalletPrivacy.{ts,test.tsx}`, #1167 (`f0d523b064c01d269e3131693ddd86eef66d1d7b`) in `apps/web/src/components/{PaymentRequestQr,PaymentRequestQr.test,ProofDownload}.tsx`, and additive claims here. Preserve both donor branches and #1155's separate Pay view.
+Acceptance: canceled payment reads cannot retry, a fresh scope can query, and blocked proof downloads keep copy, QR, and safe retry. Verify targeted tests, lint, build, translations, and payment guards. No signing, journal, chain or deployment changes.
+
+## Session 2 · stop status retries for a removed attempt · 2026-12-28
+
+Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`.
+[Assignment and scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147248440), GP-1228-S2-ROW.
+Continue the [row cancellation patch](https://github.com/djshellshoxxx/GhostPay/pull/1195#issuecomment-8136826031) in
+`apps/web/src/components/WalletAttempts.tsx` (AttemptRow lifetime and status RPC binding),
+`apps/web/src/components/WalletAttempts.rowCancellation.test.tsx` and this entry.
+Clearing A during backoff must abort A before retry, keep B usable on the same client and make no wallet requests.
+Preserve #1135 outcome binding and #1194 journal diagnostics in Session 1's integration.
+
+### Session 2 · replacement verification on #1195 · 2026-12-28
+
+Session 2 payment, `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`,
+[GP-1228-S2-ROW extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147375526).
+Own `apps/web/src/lib/attemptStatus{,.test}.ts`, `apps/web/src/lib/duplicateAttemptJournal.ts` (addReplacement only),
+`apps/web/src/components/WalletAttempts.tsx` (AttemptRow verification) and this entry.
+Require live chain agreement for transactions missing a chain ID. Reject links if authority expires or the
+journal identity changes while waiting for verification. Preserve valid same-account replacements.
+
+## Session 2 · wallet export after payment dismissal · 2026-12-28
+
+Session 2 journal worker, local `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`.
+[Assignment GP-1228-S2-GUARDS](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673).
+Own `apps/web/src/components/WalletAttempts.tsx` (history visibility and empty state),
+`apps/web/src/components/WalletAttempts.dismissed.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (import notification only) and this entry.
+The Pay recovery connection must stay available for dismissed-only evidence after clearing, reload or restore.
+Keep counts and details private, export only the connected account and chain, preserve duplicate guards and avoid automatic wallet or RPC calls.
+
+### Session 2 · missing transaction checks · 2026-12-28
+
+Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `30b74620c26e6e86950f20568bc2c38c38ce3b7b`.
+[Follow-up to GP-1228-S2-ROW](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147466177).
+Own `apps/web/src/lib/attemptStatus{,.test}.ts`, the consumed-nonce mock in
+`apps/web/src/lib/duplicateAttemptJournal.c07.test.ts` and this entry. Require a live chain match
+before querying the account nonce when the original transaction is missing.
+
+## Session 2 · dismissed payment visibility on tab resume · 2026-12-28
+
+Session 2 journal worker on `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `fcfaacc7e6be297f0410b6b3f47a8e62a859e59a`.
+[GP-1228-S2-GUARDS extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147466177).
+Own `apps/web/src/components/WalletAttempts.tsx` (backup visibility and empty state), `apps/web/src/components/WalletAttempts.dismissed.test.tsx`,
+`apps/web/src/lib/duplicateAttemptJournal.ts` (optional owner presence in read-only diagnostics) and this entry.
+Pay must detect dismissed-only restores from another tab on focus or pageshow, disregard outdated reads, and report an empty wallet only after a complete owner-scoped check.
+Preserve the unscoped diagnostics and independent #1194 and #1205 changes. No new storage keys, wallet or RPC requests.
+
 ## 2026-12-20 • C07 durable attempts and wallet evidence
 
 Codex pay worker on `mission/pay`, base #1032 `11c368763e49c9d1298aab388e433ff5baf5c3db` (main `d428dffc57472149bf64bfced016965a972e3b7a`). Isolated ports from #908 and relevant #886 fixes, no source PR writes. Own `apps/web/src/lib/{attemptJournal*,duplicateAttemptJournal*,wallet.ts,wallet.test.ts,walletJournal*,wallet.finalAccount*,walletReceipt*,attemptStatus*}`, `apps/web/src/components/WalletAttempts*` and focused tests. Sweep worker takes the shared storage module after initial #908 port. Wallet authorization worker retains payExec, Pay and catalog ownership. Acceptance requires fail-closed duplicate prevention with recovery, account-scoped visible evidence, truthful reversal/replacement states and no new network or wallet request without consent.
@@ -7552,48 +7597,3 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
-
-## Session 2 · stop status retries for a removed attempt · 2026-12-28
-
-Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`.
-[Assignment and scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147248440), GP-1228-S2-ROW.
-Continue the [row cancellation patch](https://github.com/djshellshoxxx/GhostPay/pull/1195#issuecomment-8136826031) in
-`apps/web/src/components/WalletAttempts.tsx` (AttemptRow lifetime and status RPC binding),
-`apps/web/src/components/WalletAttempts.rowCancellation.test.tsx` and this entry.
-Clearing A during backoff must abort A before retry, keep B usable on the same client and make no wallet requests.
-Preserve #1135 outcome binding and #1194 journal diagnostics in Session 1's integration.
-
-### Session 2 · replacement verification on #1195 · 2026-12-28
-
-Session 2 payment, `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`,
-[GP-1228-S2-ROW extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147375526).
-Own `apps/web/src/lib/attemptStatus{,.test}.ts`, `apps/web/src/lib/duplicateAttemptJournal.ts` (addReplacement only),
-`apps/web/src/components/WalletAttempts.tsx` (AttemptRow verification) and this entry.
-Require live chain agreement for transactions missing a chain ID. Reject links if authority expires or the
-journal identity changes while waiting for verification. Preserve valid same-account replacements.
-
-## Session 2 · wallet export after payment dismissal · 2026-12-28
-
-Session 2 journal worker, local `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`.
-[Assignment GP-1228-S2-GUARDS](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673).
-Own `apps/web/src/components/WalletAttempts.tsx` (history visibility and empty state),
-`apps/web/src/components/WalletAttempts.dismissed.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (import notification only) and this entry.
-The Pay recovery connection must stay available for dismissed-only evidence after clearing, reload or restore.
-Keep counts and details private, export only the connected account and chain, preserve duplicate guards and avoid automatic wallet or RPC calls.
-
-### Session 2 · missing transaction checks · 2026-12-28
-
-Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `30b74620c26e6e86950f20568bc2c38c38ce3b7b`.
-[Follow-up to GP-1228-S2-ROW](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147466177).
-Own `apps/web/src/lib/attemptStatus{,.test}.ts`, the consumed-nonce mock in
-`apps/web/src/lib/duplicateAttemptJournal.c07.test.ts` and this entry. Require a live chain match
-before querying the account nonce when the original transaction is missing.
-
-## Session 2 · dismissed payment visibility on tab resume · 2026-12-28
-
-Session 2 journal worker on `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `fcfaacc7e6be297f0410b6b3f47a8e62a859e59a`.
-[GP-1228-S2-GUARDS extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147466177).
-Own `apps/web/src/components/WalletAttempts.tsx` (backup visibility and empty state), `apps/web/src/components/WalletAttempts.dismissed.test.tsx`,
-`apps/web/src/lib/duplicateAttemptJournal.ts` (optional owner presence in read-only diagnostics) and this entry.
-Pay must detect dismissed-only restores from another tab on focus or pageshow, disregard outdated reads, and report an empty wallet only after a complete owner-scoped check.
-Preserve the unscoped diagnostics and independent #1194 and #1205 changes. No new storage keys, wallet or RPC requests.
