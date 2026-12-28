@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:53:18Z",
+  "updated_at": "2026-12-28T14:55:22Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1903,11 +1903,14 @@
         "integration/session1-independent-1228 from df9e1aa2f, only cross-stack conflicts outside #1134/35/37/39, #1070, #1103 and pending decisions. S2 retains the buyer evidence, guarded dismissed identity and private tail from #380 8153403821 / 8153416063. No changes to shared donor PR branches.",
         "S2 db584d29d and 429e9a6bc transferred, #380 8153721745 and 8153799140. Integration copy only apps/web/src/lib/{duplicateAttemptJournal{,.lateOverlap.test},scanClient{,.savedTail.test}}.ts. S1 owns apps/web/src/views/Scan.tsx setNotRechecked count with the existing onCheckpoint missing ID predicate and a new Scan.savedTailCount.test.tsx. No other Scan hunks.",
         "S3 owns privacyMode.tsx, privacyMode.resume.test.tsx and dedicated mask loss control on an isolated transfer from df9e1aa2f. S1 only reconciles after explicit transfer per #380 8153530197.",
-        "Independent candidate #380 8153416063, approved donor copies only. Carry reviewed integration repairs to identical paths in packages, cli, existing relayer reservation and restart, browser receipt and tag backup, verification of static builds, local synthetic tests, script and tooling. No workflow, protected paths, approval or donor changes."
+        "Independent candidate #380 8153416063, approved donor copies only. Carry reviewed integration repairs to identical paths in packages, cli, existing relayer reservation and restart, browser receipt and tag backup, verification of static builds, local synthetic tests, script and tooling. No workflow, protected paths, approval or donor changes.",
+        "S3 privacyMode mask loss 65f5d965b #380 8153816302 accepted for #1247 and combined integration. Keep fresh Off and explicit Off. Pending S3 six spellCheck field handoff #380 8154101492 remains separate.",
+        "Poincare owns TagArchive.atomicity.test.tsx fixture timing only on an isolated local copy of 9a6933305 per #380 8154199515. No production changes.",
+        "S2 buyer identity 671885ab6 #380 8154200498 accepted at ad2a38904. Combined integration only. S1 owns Base Sepolia eth_chainId responder in apps/web/src/components/NeedsRpcNotice.test.tsx, views/Pay.i18n.test.tsx, views/Pay.masking.test.tsx per #380 8154236306. No change to assertions or production policy."
       ],
       "acceptance": "Preserve source claims, enforce chain/network and recovery gates, synthetic regressions and exact-tree green checks prior to merge.",
-      "integration": "Main 21fbcb8a3. #1196 b9b92b7e8 first, #1247 df9e1aa2f held for S3. Trial 72 independent heads in 786abb5b0, #1252 472cb18f7 held. Local S2/S3 1808e6605, C3 0d4ea18b2. Source decisions, exact checks, review and lease. NO-GO.",
-      "heartbeat_at": "2026-12-28T14:39:50Z"
+      "integration": "Main 21fbcb8a3. #1196 b9b92b7e8 first, #1247 df9e1aa2f with next e5e77a681, 72 independent heads at 7f0a03411. #1252 472cb18f7 held. S2/S3 ad2a38904 local, C3 0d4ea18b2 isolated. Source decisions, exact checks, review and lease. NO-GO.",
+      "heartbeat_at": "2026-12-28T14:55:22Z"
     },
     {
       "id": "GP-1228-S2-GRANT",
