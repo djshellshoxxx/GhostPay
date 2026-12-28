@@ -2146,6 +2146,7 @@ export const SECURITY_KEY_GROUPS = {
     'walletAttempts.unsaved',
     'walletAttempts.blocked',
     'walletAttempts.diagnose',
+    'walletAttempts.dismissedInvalid',
     'walletAttempts.diagnostic',
     'walletAttempts.copy.absent',
     'walletAttempts.copy.readable',
