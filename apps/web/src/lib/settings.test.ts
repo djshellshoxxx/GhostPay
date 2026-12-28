@@ -83,9 +83,31 @@ describe('sanitizeSettings', () => {
 });
 
 describe('persistence', () => {
+  const storageFor = (store: Map<string, string>) => ({
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+  });
+
+  it.each(['ignored', 'missing', 'rewritten', 'unreadable'])('refuses to confirm a write when the record is %s', (failure) => {
+    let text: string | null = JSON.stringify(DEFAULT_SETTINGS);
+    const storage = {
+      setItem: (_key: string, value: string) => {
+        if (failure === 'ignored') return;
+        text = failure === 'missing' ? null : failure === 'rewritten' ? value + ' ' : value;
+      },
+      getItem: () => {
+        if (failure === 'unreadable') throw new Error('blocked');
+        return text;
+      },
+    };
+    const next = { ...DEFAULT_SETTINGS, theme: 'light' as const };
+    expect(saveSettings(next, storage)).toBe(false);
+    if (failure === 'rewritten') expect(loadSettings(storage)).toEqual(next);
+  });
+
   it('round-trips and survives storage failures', () => {
     const store = new Map<string, string>();
-    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const storage = storageFor(store);
     const s = { ...DEFAULT_SETTINGS, theme: 'light' as const };
     expect(saveSettings(s, storage)).toBe(true);
     expect(store.has(SETTINGS_KEY)).toBe(true);
@@ -93,19 +115,19 @@ describe('persistence', () => {
     expect(loadSettings({ getItem: () => 'not json' })).toEqual(DEFAULT_SETTINGS);
     expect(loadSettings({ getItem: () => { throw new Error('blocked'); } })).toEqual(DEFAULT_SETTINGS);
     expect(loadSettings({ getItem: () => null })).toEqual(DEFAULT_SETTINGS);
-    expect(saveSettings(s, { setItem: () => { throw new Error('full'); } })).toBe(false);
+    expect(saveSettings(s, { ...storage, setItem: () => { throw new Error('full'); } })).toBe(false);
   });
   it('refuses to persist a signer list that would be truncated on reload', () => {
     const pinnedSigners = Array.from({ length: 51 }, (_, i) => `02${i.toString(16).padStart(64, '0')}`);
     const store = new Map([[SETTINGS_KEY, 'previous']]);
-    expect(saveSettings({ ...DEFAULT_SETTINGS, pinnedSigners }, { setItem: (key, value) => { store.set(key, value); } })).toBe(false);
+    expect(saveSettings({ ...DEFAULT_SETTINGS, pinnedSigners }, storageFor(store))).toBe(false);
     expect(store.get(SETTINGS_KEY)).toBe('previous');
   });
   it('never stores key material fields', () => {
     expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['autoClearFragment', 'delayMaxSec', 'delayMinSec', 'invoiceLinkClipboardDelaySec', 'lockTimeoutMin', 'pinnedSigners', 'relayerUrl', 'rpcUrls', 'rpcUrlsSecondary', 'theme']);
     const store = new Map<string, string>();
     const settingsWithExtraFields = { ...DEFAULT_SETTINGS, theme: 'dark' as const, spendingKey: 'secret-spend', viewingKey: 'secret-view', passphrase: 'secret-password' };
-    expect(saveSettings(settingsWithExtraFields, { setItem: (key, value) => { store.set(key, value); } })).toBe(true);
+    expect(saveSettings(settingsWithExtraFields, storageFor(store))).toBe(true);
     const saved = store.get(SETTINGS_KEY)!;
     expect(saved).not.toMatch(/spendingKey|viewingKey|passphrase|secret-/);
     expect(JSON.parse(saved)).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' });
@@ -113,7 +135,7 @@ describe('persistence', () => {
   it('does not execute a supplied serialization hook when persisting preferences', () => {
     const store = new Map<string, string>();
     const settingsWithHook = { ...DEFAULT_SETTINGS, toJSON: () => ({ privateKey: 'accidental-secret' }) };
-    expect(saveSettings(settingsWithHook, { setItem: (key, value) => { store.set(key, value); } })).toBe(true);
+    expect(saveSettings(settingsWithHook, storageFor(store))).toBe(true);
     expect(JSON.parse(store.get(SETTINGS_KEY)!)).toEqual(DEFAULT_SETTINGS);
   });
 });
