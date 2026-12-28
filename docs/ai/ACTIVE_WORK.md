@@ -8803,3 +8803,8 @@ Acceptance requires a local prerequisite rebuild, a reproduced stale fixture fai
 Codex Session 1 on `integration/session1-testnet-1228`, base `ab4751916479a1ae9b36841d370131385d045615`. #380 handoff 8152367999 and registry 2c54586b0.
 Only the existing Base Sepolia and Sepolia margin and floor expectations from b9adfa1ce in `packages/ux-vault/src/recovery-bundle.test.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts` plus this entry.
 Preserve deployment clamps, checkpoint authority and file bounds. Reproduce the old failures, verify exact 10,000 and 128 margins with corrected floors and retain all recovery assertions. No runtime, activation, contract or release change.
+
+### Session 1 · C3 scan cursor timing · 2026-12-28
+
+Codex Session 1 on `integration/session1-testnet-1228`, base `0875c8c87dc9fe11620daf560976c01ad7ef9763`. #380 8152471608 and claim 869d81e0c.
+Own the cursor timing case only in `packages/chain-adapters/src/logs.test.ts` and this entry. Verify the configured Base Sepolia five-minute lead limit at 1,500 and 1,501 blocks, keeping the synthetic two-second control and fallback. No HTTP range, runtime or network changes.

@@ -1,5 +1,6 @@
 import { encodeAbiParameters, getAddress } from 'viem/utils';
 import { describe, expect, it } from 'vitest';
+import { findChain } from './config/chains.js';
 import { ChainAdapterError } from './errors.js';
 import { FAKE, SEPOLIA, payment, recipient } from './fixtures.testutil.js';
 import { ANNOUNCEMENT_TOPIC, fetchAnnouncements, isLogLimitError, isLogSizeError, isSupportedBlockHeight, MAX_PLAUSIBLE_HEAD, validateAnnouncementLog, type ScanCursor } from './logs.js';
@@ -425,10 +426,27 @@ describe('fetchAnnouncements', () => {
       const c = await client(chain);
       await expect(fetchWith(c, { nextBlock: 31n, last: { number: 30n, hash: bh(30) } })).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
     });
+    it('enforces the five-minute cursor lead on Base Sepolia at 200 ms per block', async () => {
+      const base = findChain(84532)!;
+      expect(base).toMatchObject({ blockTimeMs: 200, finalityDepth: 10_000 });
+      const transport = fakeTransport((method, params) => {
+        if (method === 'eth_chainId') return '0x14a34';
+        if (method === 'eth_blockNumber') return '0x64';
+        if (method === 'eth_getBlockByNumber') return { number: params[0], hash: bh(100), parentHash: bh(99), timestamp: '0xc8' };
+        throw new Error('Unexpected request: ' + method);
+      });
+      const rpc = await createClient(base, 'https://rpc.example.test', { transport, sleep: noSleep, retries: 0 });
+      const fetchFrom = (nextBlock: bigint) => fetchAnnouncements({ chain: base, client: rpc, announcer: ANN, cursor: { nextBlock } });
+      // nextBlock is one past the last scanned height. The reported head is 100.
+      const boundary = await fetchFrom(1_601n);
+      expect(boundary.announcements).toEqual([]);
+      expect(boundary.cursor.nextBlock).toBe(1_601n);
+      await expect(fetchFrom(1_602n)).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
+    });
     it('bounds cursor-ahead-of-head tolerance by time (~5 min) even when finalityDepth is very large (rollup L1 finality)', async () => {
       const chain = mkChain({ head: 100 });
       const c = await client(chain);
-      // Rollup-scale finalityDepth (e.g. Base Sepolia 10,000 blocks @ 2 s = ~33 min): 5 min = 150 blocks.
+      // A synthetic two-second rollup permits a five-minute lead of 150 blocks.
       const rollup = { ...SEPOLIA, getLogsMaxRange: 10, finalityDepth: 10_000, blockTimeMs: 2_000 };
       const ok = await fetchAnnouncements({ chain: rollup, client: c, announcer: ANN, cursor: { nextBlock: 251n } });
       expect(ok.announcements).toHaveLength(0);
