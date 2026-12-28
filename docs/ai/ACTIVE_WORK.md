@@ -8616,3 +8616,8 @@ Session 1 on integration/session1-core-1228 after 64de78621, follow-up from #380
 
 ### Session 1 · legacy relayed sweep rollback · 2026-12-28
 Session 1 on integration/session1-core-1228 from efc13ba4f, assigned on #380 issuecomment-8148954388. Own apps/web/src/lib/sweep.ts, views/Sweep.tsx and their reorg, recovery UX and quote lifecycle cases. A previously included hash-only relayed attempt without a canonical successful receipt must re-lock signing on an explicit missing or reverted result. Never offer direct replacement without the original nonce. Do not retain stale submission success over a checked outcome or another attempt. Preserve hash evidence. Journal merging is independently assigned.
+## Session 1 · New invoice link passphrase validation · 2026-12-28
+
+Codex Session 1 on `integration/s1-link-input-1228` from `64de7862131e1e860f09cc6db770c83b9c5b187e`, main reviewed at `21fbcb8a3569a985feb45717317bf6e62dafb739`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148910198).
+Own this additive entry and the #1152 / C1 #906 port from `5b1da5475` in `packages/invoice-schema/{src/envelope.ts,src/passphrase.ts,src/passphrase.test.ts,README.md,DEVIATIONS.md}` only.
+Acceptance requires at least ten Unicode code points both as entered and after NFKC for new passphrase-protected links. Preserve historical decoding, ordinary link behavior, wire format, algorithms, parameters and prior assertions. Verify with focused single-worker tests, package typecheck, lint and build. Local only.
