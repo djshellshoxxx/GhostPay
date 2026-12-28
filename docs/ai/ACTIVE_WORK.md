@@ -7098,6 +7098,15 @@ Own `apps/web/src/components/WalletAttempts.tsx` (backup visibility and empty st
 Pay must detect dismissed-only restores from another tab on focus or pageshow, disregard outdated reads, and report an empty wallet only after a complete owner-scoped check.
 Preserve the unscoped diagnostics and independent #1194 and #1205 changes. No new storage keys, wallet or RPC requests.
 
+### Session 2 · recover active attempts on tab resume · 2026-12-28
+
+Session 2 journal worker on `session2/payment` for #1195 `fix/payment-interruption-proof-1227`, base `d9955b67860085f96ae835eebf1c3e26c5a21767`.
+[GP-1228-S2-GUARDS follow-up](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147852384), claim `aa329696`.
+Own `apps/web/src/components/WalletAttempts.tsx` (resuming backup visibility and account history),
+`apps/web/src/components/WalletAttempts.dismissed.test.tsx` and this entry.
+Recover committed active attempts when another tab loses its mirror. Keep dismissed guards hidden on resume,
+diagnostics read-only and status rows restricted to the connected owner. No automatic wallet or RPC requests.
+
 ## 2026-12-20 • C07 durable attempts and wallet evidence
 
 Codex pay worker on `mission/pay`, base #1032 `11c368763e49c9d1298aab388e433ff5baf5c3db` (main `d428dffc57472149bf64bfced016965a972e3b7a`). Isolated ports from #908 and relevant #886 fixes, no source PR writes. Own `apps/web/src/lib/{attemptJournal*,duplicateAttemptJournal*,wallet.ts,wallet.test.ts,walletJournal*,wallet.finalAccount*,walletReceipt*,attemptStatus*}`, `apps/web/src/components/WalletAttempts*` and focused tests. Sweep worker takes the shared storage module after initial #908 port. Wallet authorization worker retains payExec, Pay and catalog ownership. Acceptance requires fail-closed duplicate prevention with recovery, account-scoped visible evidence, truthful reversal/replacement states and no new network or wallet request without consent.
