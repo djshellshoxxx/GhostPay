@@ -8425,3 +8425,9 @@ Session 1, `integration/session1-independent-1228`, base `d7158360e2548b7da4036d
 ### 2026-12-28 · GP-1228-S1 · core buyer library transfer
 
 Session 1 on `integration/session1-buyer-1228` from `19a3a9d00fc695c07ba116c462f76211d45de122`, #380 8155219694, 8155756845. Take only the explicitly transferred library changes and tests from S2 671885ab6, bfaaf7ec0, db584d29d and 126585d5f in `apps/web/src/lib` (payExec, wallet, attemptStatus, duplicateAttemptJournal and matching identity fixtures). Preserve the prior configured token guards and C07 diagnostics. No #1135 reorg component or callback, mixed donors or toolchain. Ensure exact identity, late receipt proof, a single send, live network recheck, and dismissed nonce recovery without disclosure after a network change. Reconcile approved UI copies separately.
+
+## GP-1228-S1 · Buyer wallet status identity · 2026-12-28
+
+Fermat, Session 1, on `integration/s1-buyer-status-1228` from `0e06f685308c6613dfa72ef19b3ab9262d0b5728` in `/tmp/gp/review`. Assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8155756845) under the [S2 transfer](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8155219694). Own this entry, `apps/web/src/components/WalletAttempts.tsx`, `WalletAttempts.test.tsx`, `WalletAttempts.privacy.test.tsx` and focused current-record cases within `WalletAttempts*.test.tsx` only.
+
+Adapt the eligible current-record check and explicit network fixtures from `a7a98535a..671885ab6` to the buyer library. Suppress late probes and results after the checked record changes, including linked replacements. Keep valid checks, #1195 cancellation, existing wording, damaged-dismissal diagnostics and every earlier assertion. No extra RPC calls, held #1135 callback, reorg files, mixed #1098, Pay, library or donor edits. Verify with focused Node 22 synthetic Vitest cases on one worker and scoped ESLint.
