@@ -16,13 +16,13 @@
  */
 import { findChain } from '@ghostpay/chain-adapters';
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { MessageKey } from '../i18n/catalog';
+import { FallbackSpan, SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { subscribeAppLock } from '../lib/appLock';
 import { safeText } from '../lib/displayText';
 import { usePrivacy } from '../lib/privacyMode';
 import {
   ACTIVITY_STATUSES,
-  describeAmount,
-  describeFee,
   formatActivityTime,
   type ActivityDirection,
   type ActivityKind,
@@ -30,7 +30,6 @@ import {
   type ActivityRow,
   type ActivityStatus,
   type ActivityVerification,
-  type AmountDisplay,
   type AssetResolver,
   type AttemptResolutionTag,
   type ExactAmountFields,
@@ -102,76 +101,86 @@ export interface ActivityHistoryProps {
 }
 
 interface StatusPresentation {
-  readonly label: string;
+  readonly label: MessageKey;
   readonly tone: 'ok' | 'warn' | 'neutral';
 }
 
 const STATUS_PRESENTATION: Readonly<Record<ActivityStatus, StatusPresentation>> = {
-  submitted: { label: 'Submitted (unobserved)', tone: 'neutral' },
-  pending: { label: 'Pending confirmation', tone: 'warn' },
-  observed: { label: 'Observed at scan', tone: 'neutral' },
-  unverified: { label: 'Unverified observation', tone: 'warn' },
-  confirmed: { label: 'Confirmed on chain', tone: 'ok' },
-  finalized: { label: 'Finalized (verified)', tone: 'ok' },
-  failed: { label: 'Failed (reverted)', tone: 'warn' },
-  unknown: { label: 'Status unknown', tone: 'warn' },
-  'needs-reconciliation': { label: 'Needs reconciliation', tone: 'warn' },
+  submitted: { label: 'activityHistory.status.submitted', tone: 'neutral' },
+  pending: { label: 'activityHistory.status.pending', tone: 'warn' },
+  observed: { label: 'activityHistory.status.observed', tone: 'neutral' },
+  unverified: { label: 'activityHistory.status.unverified', tone: 'warn' },
+  confirmed: { label: 'activityHistory.status.confirmed', tone: 'ok' },
+  finalized: { label: 'activityHistory.status.finalized', tone: 'ok' },
+  failed: { label: 'activityHistory.status.failed', tone: 'warn' },
+  unknown: { label: 'activityHistory.status.unknown', tone: 'warn' },
+  'needs-reconciliation': { label: 'activityHistory.status.reconcile', tone: 'warn' },
 };
 
-const VERIFICATION_LABELS: Readonly<Record<ActivityVerification, string>> = {
-  'verified-at-scan': 'Verified at scan',
-  'pending-at-scan': 'Pending at scan',
-  'unverified-at-scan': 'Unverified at scan — re-scan before relying on it',
-  'invalidated-after-reorg': 'Invalidated after reorg — re-verify before relying on it',
-  none: '',
+const VERIFICATION_LABELS: Readonly<Record<ActivityVerification, MessageKey | undefined>> = {
+  'verified-at-scan': 'activityHistory.verified',
+  'pending-at-scan': 'activityHistory.pending',
+  'unverified-at-scan': 'activityHistory.unverified',
+  'invalidated-after-reorg': 'activityHistory.invalidated',
+  none: undefined,
 };
 
-const RESOLUTION_LABELS: Readonly<Record<AttemptResolutionTag, string>> = {
-  unresolved: 'Not checked on RPC',
-  'no-hash': 'No transaction hash returned by wallet',
-  'not-found': 'Not found on RPC (outcome uncertain)',
-  pending: 'Visible on RPC, awaiting confirmation',
-  confirmed: 'Canonical receipt observed on RPC',
-  reverted: 'Canonical receipt reverted on chain',
-  mismatch: 'RPC transaction differs from recorded call',
-  replaced: 'Replaced by another transaction on this nonce',
-  'nonce-consumed': 'Account nonce consumed without known replacement',
-  'rpc-error': 'RPC check unavailable (outcome uncertain)',
-  invalid: 'RPC resolution answer unusable (outcome uncertain)',
-  ignored: 'Resolution contradicted attempt record (outcome uncertain)',
+const RESOLUTION_LABELS: Readonly<Record<AttemptResolutionTag, MessageKey>> = {
+  unresolved: 'activityHistory.rpc.unresolved',
+  'no-hash': 'activityHistory.rpc.noHash',
+  'not-found': 'activityHistory.rpc.notFound',
+  pending: 'activityHistory.rpc.pending',
+  confirmed: 'activityHistory.rpc.confirmed',
+  reverted: 'activityHistory.rpc.reverted',
+  mismatch: 'activityHistory.rpc.mismatch',
+  replaced: 'activityHistory.rpc.replaced',
+  'nonce-consumed': 'activityHistory.rpc.consumed',
+  'rpc-error': 'activityHistory.rpc.error',
+  invalid: 'activityHistory.rpc.invalid',
+  ignored: 'activityHistory.rpc.ignored',
 };
 
-const KIND_LABELS: Readonly<Record<ActivityKind, string>> = {
-  payment: 'payment',
-  approval: 'approval',
-  registry: 'registry update',
-  transaction: 'transaction',
+// Translate complete row headings so a locale can change word order without touching values.
+const ENTRY_LABELS: Record<ActivityDirection, Record<ActivityKind, MessageKey>> = {
+  incoming: {
+    payment: 'activityHistory.entry.incoming.payment',
+    approval: 'activityHistory.entry.incoming.approval',
+    registry: 'activityHistory.entry.incoming.registry',
+    transaction: 'activityHistory.entry.incoming.transaction',
+  },
+  outgoing: {
+    payment: 'activityHistory.entry.outgoing.payment',
+    approval: 'activityHistory.entry.outgoing.approval',
+    registry: 'activityHistory.entry.outgoing.registry',
+    transaction: 'activityHistory.entry.outgoing.transaction',
+  },
 };
 
-const PRIVACY_MODE_LABELS: Readonly<Record<ActivityPrivacyMode, string>> = {
-  stealth: 'Stealth address',
-  standard: 'Standard address',
-  unknown: 'Not recorded',
+const PRIVACY_MODE_LABELS: Readonly<Record<ActivityPrivacyMode, MessageKey>> = {
+  stealth: 'activityHistory.privacy.stealth',
+  standard: 'activityHistory.privacy.standard',
+  unknown: 'activityHistory.privacy.unknown',
 };
 
-const QUERY_ISSUE_MESSAGES: Readonly<Record<QueryIssue, string>> = {
-  'invalid-query': 'One or more activity filter values are invalid. Reset filters to view history.',
-  'text-too-long': 'Search text exceeds the maximum allowed length. Enter a shorter transaction hash or invoice digest.',
-  'invalid-date-range': 'The selected date range is invalid.',
-  'invalid-options': 'Activity display options are invalid.',
-  'invalid-rows': 'Activity entries could not be validated.',
-  'input-too-large': 'Activity history exceeds the maximum supported size for a single query.',
+const QUERY_ISSUE_MESSAGES: Readonly<Record<QueryIssue, MessageKey>> = {
+  'invalid-query': 'activityHistory.query.invalid',
+  'text-too-long': 'activityHistory.query.tooLong',
+  'invalid-date-range': 'activityHistory.query.date',
+  'invalid-options': 'activityHistory.query.options',
+  'invalid-rows': 'activityHistory.query.rows',
+  'input-too-large': 'activityHistory.query.size',
 };
 
-function statusDetailText(row: ActivityRow): string {
+function statusDetail(row: ActivityRow): ReactNode {
   if (row.statusSource.kind === 'reconciliation-evidence') {
-    const base = VERIFICATION_LABELS[row.verification];
-    return row.provenance === 'imported-history' ? `${base} (imported history)` : base;
+    const evidence = VERIFICATION_LABELS[row.verification];
+    return <>
+      {evidence && <FallbackSpan id={evidence} />}
+      {row.provenance === 'imported-history' && <> <FallbackSpan id="activityHistory.imported" /></>}
+    </>;
   }
-  if (row.statusSource.reorged) {
-    return 'Reorged — earlier receipt block is no longer canonical';
-  }
-  return RESOLUTION_LABELS[row.statusSource.resolution];
+  const id = row.statusSource.reorged ? 'activityHistory.reorged' : RESOLUTION_LABELS[row.statusSource.resolution];
+  return <FallbackSpan id={id} />;
 }
 
 function lookupMemo(memos: ActivityMemoSource | undefined, row: ActivityRow): string | undefined {
@@ -208,7 +217,7 @@ function IsolatedMemo({ raw }: { readonly raw: string }): ReactNode {
         ))}
       </span>
       {sanitized.flagged && (
-        <span className="hint"> Special or mixed-script characters made visible.</span>
+        <span className="hint"> <FallbackSpan id="activityHistory.characters" /></span>
       )}
     </>
   );
@@ -216,36 +225,31 @@ function IsolatedMemo({ raw }: { readonly raw: string }): ReactNode {
 
 function ExactValueDisplay({
   value,
-  display,
   rowSummaryId,
   exactExpanded,
   onToggleExact,
-  buttonLabel,
-  exactPrefix,
+  label,
 }: {
   readonly value: ExactAmountFields;
-  readonly display: AmountDisplay;
   readonly rowSummaryId: string;
   readonly exactExpanded: boolean;
   readonly onToggleExact: () => void;
-  readonly buttonLabel: string;
-  readonly exactPrefix: string;
+  readonly label: 'activityHistory.exactAmount' | 'activityHistory.exactFee';
 }): ReactNode {
   const exactBtnId = useId();
   const tiny = value.compact.startsWith('<');
-  const approximate = !display.masked && display.isLossy && !tiny;
-  const isLossy = !display.masked && display.isLossy;
+  const isLossy = value.compactIsLossy;
+  const approximate = isLossy && !tiny;
   return (
     <div>
       <span>
-        {approximate ? '≈ ' : ''}
-        <span dir="ltr">{value.compact}</span>{' '}
+        <span dir="ltr">{approximate ? '≈ ' : ''}{value.compact}</span>{' '}
         <bdi dir="auto">{value.symbol}</bdi>
       </span>
       {value.symbolFlagged && (
         <>
           {' '}
-          <span className="status-badge" data-tone="warn">Untrusted symbol</span>
+          <span className="status-badge" data-tone="warn"><FallbackSpan id="activityHistory.symbol" /></span>
         </>
       )}
       {isLossy && (
@@ -258,13 +262,13 @@ function ExactValueDisplay({
             aria-labelledby={`${exactBtnId} ${rowSummaryId}`}
             onClick={onToggleExact}
           >
-            {buttonLabel}
+            <FallbackSpan id={label} />
           </button>
         </div>
       )}
       {isLossy && exactExpanded && (
         <p className="hint">
-          {exactPrefix}: <Mono>{value.exact}</Mono> <bdi dir="auto">{value.symbol}</bdi>
+          <FallbackSpan id={label} />: <Mono>{value.exact}</Mono> <bdi dir="auto">{value.symbol}</bdi>
         </p>
       )}
     </div>
@@ -282,18 +286,14 @@ function AmountCell({
   readonly exactExpanded: boolean;
   readonly onToggleExact: () => void;
 }): ReactNode {
-  const display = describeAmount(row.amount, { masked: false });
-
   if (row.amount.kind === 'exact') {
     return (
       <ExactValueDisplay
         value={row.amount}
-        display={display}
         rowSummaryId={rowSummaryId}
         exactExpanded={exactExpanded}
         onToggleExact={onToggleExact}
-        buttonLabel="Exact amount"
-        exactPrefix="Exact amount"
+        label="activityHistory.exactAmount"
       />
     );
   }
@@ -301,12 +301,12 @@ function AmountCell({
   if (row.amount.kind === 'unknown-asset') {
     return (
       <span>
-        <Mono>{row.amount.raw}</Mono> base units (asset not recognised)
+        <Mono>{row.amount.raw}</Mono> <FallbackSpan id="activityHistory.unknownAsset" />
       </span>
     );
   }
 
-  return <span>{display.text}</span>;
+  return <FallbackSpan id="activityHistory.amountMissing" />;
 }
 
 function FeeCell({
@@ -320,21 +320,18 @@ function FeeCell({
   readonly exactExpanded: boolean;
   readonly onToggleExact: () => void;
 }): ReactNode {
-  const display = describeFee(row.fee, { masked: false });
   if (row.fee.kind === 'exact') {
     return (
       <ExactValueDisplay
         value={row.fee}
-        display={display}
         rowSummaryId={rowSummaryId}
         exactExpanded={exactExpanded}
         onToggleExact={onToggleExact}
-        buttonLabel="Exact fee"
-        exactPrefix="Exact fee"
+        label="activityHistory.exactFee"
       />
     );
   }
-  return <span>{display.text}</span>;
+  return <FallbackSpan id={row.fee.kind === 'not-applicable' ? 'activityHistory.noFee' : 'activityHistory.feeMissing'} />;
 }
 
 function ActivityRowItem({
@@ -359,31 +356,30 @@ function ActivityRowItem({
   readonly onToggleFeeExact: () => void;
 }): ReactNode {
   const summaryId = useId();
-  const directionLabel = row.direction === 'incoming' ? 'Incoming' : 'Outgoing';
-  const kindLabel = KIND_LABELS[row.kind];
+  const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const statusInfo = STATUS_PRESENTATION[row.status];
-  const detail = statusDetailText(row);
   const timeDisplay = formatActivityTime(row.time, {
     ...(locale === undefined ? {} : { locale }),
     ...(timeZone === undefined ? {} : { timeZone }),
   });
-  const chainLabel = findChain(row.chainId)?.name ?? `Chain ${String(row.chainId)}`;
+  const chainLabel = findChain(row.chainId)?.name ??
+    <FallbackSpan id="activityHistory.chain" values={{ id: String(row.chainId) }} />;
 
   return (
     <li className="card">
       <article aria-labelledby={summaryId}>
         <div className="status-line">
           <strong id={summaryId}>
-            Entry {String(position)} — {directionLabel} {kindLabel}
+            <FallbackSpan id={ENTRY_LABELS[row.direction][row.kind]} values={{ position: String(position) }} />
           </strong>
           <span className="status-badge" data-tone={statusInfo.tone}>
-            {statusInfo.label}
+            <FallbackSpan id={statusInfo.label} />
           </span>
         </div>
         <dl className="details">
-          <dt>Verification</dt>
-          <dd>{detail}</dd>
-          <dt>Amount</dt>
+          <dt>{t('activityHistory.verification')}</dt>
+          <dd>{statusDetail(row)}</dd>
+          <dt><FallbackSpan id="activityHistory.amount" /></dt>
           <dd>
             <AmountCell
               row={row}
@@ -392,7 +388,7 @@ function ActivityRowItem({
               onToggleExact={onToggleExact}
             />
           </dd>
-          <dt>Fee</dt>
+          <dt><FallbackSpan id="activityHistory.fee" /></dt>
           <dd>
             <FeeCell
               row={row}
@@ -401,24 +397,24 @@ function ActivityRowItem({
               onToggleExact={onToggleFeeExact}
             />
           </dd>
-          <dt>Time</dt>
+          <dt>{t('activityHistory.time')}</dt>
           <dd>
             {row.time.kind === 'unknown' ? (
-              <span>{timeDisplay.clockLabel}</span>
+              <FallbackSpan id="activityHistory.clock.unknown" />
             ) : (
               <span>
                 <span dir="ltr">{timeDisplay.text}</span>{' '}
-                <span className="hint">({timeDisplay.clockLabel})</span>
+                <span className="hint">(<FallbackSpan id={row.time.kind === 'block' ? 'activityHistory.clock.block' : 'activityHistory.clock.recorded'} />)</span>
               </span>
             )}
           </dd>
-          <dt>Network</dt>
-          <dd>{chainLabel}</dd>
-          <dt>Privacy mode</dt>
-          <dd>{PRIVACY_MODE_LABELS[row.privacyMode]}</dd>
+          <dt>{t('activityHistory.network')}</dt>
+          <dd><bdi>{chainLabel}</bdi></dd>
+          <dt>{t('activityHistory.privacy')}</dt>
+          <dd><FallbackSpan id={PRIVACY_MODE_LABELS[row.privacyMode]} /></dd>
           {row.txRef !== undefined && (
             <>
-              <dt>Transaction reference</dt>
+              <dt>{t('activityHistory.txRef')}</dt>
               <dd>
                 <Mono>{row.txRef}</Mono>
               </dd>
@@ -426,7 +422,7 @@ function ActivityRowItem({
           )}
           {row.invoiceRef !== undefined && (
             <>
-              <dt>Invoice reference</dt>
+              <dt>{t('activityHistory.invoiceRef')}</dt>
               <dd>
                 <Mono>{row.invoiceRef}</Mono>
               </dd>
@@ -434,7 +430,7 @@ function ActivityRowItem({
           )}
           {memo !== undefined && (
             <>
-              <dt>Memo</dt>
+              <dt>{t('activityHistory.memo')}</dt>
               <dd>
                 <IsolatedMemo raw={memo} />
               </dd>
@@ -448,7 +444,9 @@ function ActivityRowItem({
 
 export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
   const privacy = usePrivacy();
-  const heading = props.heading ?? 'Activity history';
+  const i18n = useI18nOptional();
+  const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const heading = props.heading ?? t('activityHistory.title');
   const effectiveMasked = privacy.masked || props.masked === true;
 
   const [direction, setDirection] = useState<ActivityDirection | 'all'>(props.initialQuery?.direction ?? 'all');
@@ -650,6 +648,10 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
 
   const hasInteractiveFilters =
     direction !== 'all' || status !== 'all' || sort !== 'newest-first' || search !== '';
+  // Leave invalid initial values for the existing query refusal and Reset filters.
+  const selectedLanguage = status !== 'all' && ACTIVITY_STATUSES.includes(status)
+    ? i18n?.fallbackLangProps(STATUS_PRESENTATION[status].label)
+    : undefined;
   const diagnostics = visibleState.diagnostics;
   const invalidRecordCount = diagnostics.incomingInvalid + diagnostics.outgoingInvalid;
   const hasInvalidInputs =
@@ -660,18 +662,18 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     queryResult.excludedOtherClock > 0;
 
   const liveSummary = isLocked
-    ? 'Activity history is locked.'
+    ? t('activityHistory.live.locked')
     : loading
-      ? 'Loading activity history.'
+      ? t('activityHistory.live.loading')
       : loadFailed
-        ? 'Activity history could not be loaded.'
+        ? t('activityHistory.live.failed')
         : queryResult.issue !== null
-          ? 'Activity query could not be run.'
+          ? t('activityHistory.live.query')
           : queryResult.emptyKind === 'empty-history'
-            ? 'No activity recorded.'
+            ? t('activityHistory.live.empty')
             : queryResult.emptyKind === 'no-matches'
-              ? 'No matching activity entries.'
-              : 'Activity history ready.';
+              ? t('activityHistory.live.noMatches')
+              : t('activityHistory.live.ready');
 
   const toggleExact = (rowId: string): void => {
     setExpandedExactIds((prev) => {
@@ -694,11 +696,11 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
       <h2>{heading}</h2>
       {effectiveMasked && (
         <div>
-          <p className="hint">Activity details are hidden while privacy mode is on.</p>
+          <p className="hint"><FallbackSpan id="activityHistory.hidden" /></p>
           {privacy.enabled && privacy.masked && props.masked !== true && (
             <div className="actions">
               <button type="button" className="btn" onClick={privacy.reveal}>
-                Reveal activity details
+                <FallbackSpan id="activityHistory.reveal" />
               </button>
             </div>
           )}
@@ -712,11 +714,11 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
           </p>
 
           {isLocked ? (
-            <p className="hint">Activity history is locked or no active account scope is selected.</p>
+            <p className="hint">{t('activityHistory.locked')}</p>
           ) : (
             <>
-              <div className="row" role="group" aria-label="Activity filters">
-                <Field label="Direction">
+              <div className="row" role="group" aria-label={t('activityHistory.filters')}>
+                <Field label={t('activityHistory.direction')}>
                   {(id, describedBy) => (
                     <select
                       id={id}
@@ -726,34 +728,37 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
                         setDirection(event.target.value as ActivityDirection | 'all');
                       }}
                     >
-                      <option value="all">All</option>
-                      <option value="incoming">Incoming</option>
-                      <option value="outgoing">Outgoing</option>
+                      <option value="all">{t('activityHistory.all')}</option>
+                      <option value="incoming">{t('activityHistory.incoming')}</option>
+                      <option value="outgoing">{t('activityHistory.outgoing')}</option>
                     </select>
                   )}
                 </Field>
 
-                <Field label="Status">
+                <Field label={t('activityHistory.status')}>
                   {(id, describedBy) => (
                     <select
                       id={id}
                       aria-describedby={describedBy}
                       value={status}
+                      {...selectedLanguage}
                       onChange={(event) => {
                         setStatus(event.target.value as ActivityStatus | 'all');
                       }}
                     >
-                      <option value="all">All statuses</option>
+                      <option value="all" lang={i18n?.locale} dir={i18n?.dir}>
+                        {t('activityHistory.allStatuses')}
+                      </option>
                       {ACTIVITY_STATUSES.map((code) => (
-                        <option key={code} value={code}>
-                          {STATUS_PRESENTATION[code].label}
+                        <option key={code} value={code} {...i18n?.fallbackLangProps(STATUS_PRESENTATION[code].label)}>
+                          {t(STATUS_PRESENTATION[code].label)}
                         </option>
                       ))}
                     </select>
                   )}
                 </Field>
 
-                <Field label="Sort order">
+                <Field label={t('activityHistory.sort')}>
                   {(id, describedBy) => (
                     <select
                       id={id}
@@ -763,15 +768,15 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
                         setSort(event.target.value as 'newest-first' | 'oldest-first');
                       }}
                     >
-                      <option value="newest-first">Newest first</option>
-                      <option value="oldest-first">Oldest first</option>
+                      <option value="newest-first">{t('activityHistory.newest')}</option>
+                      <option value="oldest-first">{t('activityHistory.oldest')}</option>
                     </select>
                   )}
                 </Field>
 
                 <Field
-                  label="Search by transaction hash or invoice digest"
-                  hint="Matches a hex substring (with or without 0x)."
+                  label={t('activityHistory.search')}
+                  hint={t('activityHistory.searchHint')}
                 >
                   {(id, describedBy) => (
                     <input
@@ -793,81 +798,81 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
               {hasInteractiveFilters && (
                 <div className="actions">
                   <button type="button" className="btn" onClick={resetFilters}>
-                    Reset filters
+                    {t('activityHistory.reset')}
                   </button>
                 </div>
               )}
 
               {loadFailed && (
-                <Notice kind="error" title="Unable to load activity">
-                  Local activity data could not be loaded for this scope.
+                <Notice kind="error" title={t('activityHistory.loadTitle')}>
+                  <FallbackSpan id="activityHistory.loadError" />
                 </Notice>
               )}
 
               {queryResult.issue !== null && (
-                <Notice kind="error" title="Query refused">
-                  {QUERY_ISSUE_MESSAGES[queryResult.issue]}
+                <Notice kind="error" title={t('activityHistory.queryTitle')}>
+                  <FallbackSpan id={QUERY_ISSUE_MESSAGES[queryResult.issue]} />
                 </Notice>
               )}
 
               {hasInvalidInputs && (
-                <Notice kind="warn" title="Unreadable or invalid records skipped">
+                <Notice kind="warn" title={t('activityHistory.skippedTitle')}>
                   {invalidRecordCount > 0
-                    ? `${String(invalidRecordCount)} local record(s) failed validation and were omitted. Source records were not modified.`
-                    : 'An activity input list was malformed and could not be read.'}
+                    ? <FallbackSpan id="activityHistory.omitted" values={{ count: String(invalidRecordCount) }} />
+                    : <FallbackSpan id="activityHistory.malformed" />}
                 </Notice>
               )}
 
               {diagnostics.snapshotRowLimitExceeded && (
-                <Notice kind="warn" title="Activity snapshot limit exceeded">
-                  Local records exceeded the maximum snapshot bound for one view.
+                <Notice kind="warn" title={t('activityHistory.sizeTitle')}>
+                  <FallbackSpan id="activityHistory.tooLarge" />
                 </Notice>
               )}
 
               {queryResult.truncated && (
-                <Notice kind="info" title="List truncated">
-                  Showing {String(queryResult.rows.length)} of {String(queryResult.matchedCount)} matching entries (
-                  {String(queryResult.truncatedCount)} omitted by display limit).
+                <Notice kind="info" title={t('activityHistory.truncatedTitle')}>
+                  <FallbackSpan id="activityHistory.truncated" values={{
+                    shown: String(queryResult.rows.length),
+                    matched: String(queryResult.matchedCount),
+                    omitted: String(queryResult.truncatedCount),
+                  }} />
                 </Notice>
               )}
 
               {hasExclusions && (
-                <Notice kind="info" title="Entries excluded by missing metadata">
+                <Notice kind="info" title={t('activityHistory.excludedTitle')}>
                   <ul>
                     {queryResult.excludedUnknownAsset > 0 && (
                       <li>
-                        {String(queryResult.excludedUnknownAsset)} matching entries have no recorded asset and were
-                        excluded by the asset filter.
+                        <FallbackSpan id="activityHistory.excludedAsset" values={{ count: String(queryResult.excludedUnknownAsset) }} />
                       </li>
                     )}
                     {queryResult.excludedUnknownTime > 0 && (
                       <li>
-                        {String(queryResult.excludedUnknownTime)} matching entries have no recorded time and were
-                        excluded by the date range filter.
+                        <FallbackSpan id="activityHistory.excludedTime" values={{ count: String(queryResult.excludedUnknownTime) }} />
                       </li>
                     )}
                     {queryResult.excludedOtherClock > 0 && (
                       <li>
-                        {String(queryResult.excludedOtherClock)} matching entries use a different clock and were
-                        excluded by the date clock filter.
+                        <FallbackSpan id="activityHistory.excludedClock" values={{ count: String(queryResult.excludedOtherClock) }} />
                       </li>
                     )}
                   </ul>
                 </Notice>
               )}
 
-              {loading && <p className="hint">Loading activity entries…</p>}
+              {loading && <p className="hint">{t('activityHistory.loading')}</p>}
 
               {!loading && queryResult.issue === null && queryResult.emptyKind === 'empty-history' && (
-                <p className="hint">No activity recorded for this scope yet.</p>
+                <p className="hint">{t('activityHistory.empty')}</p>
               )}
 
               {!loading && queryResult.issue === null && queryResult.emptyKind === 'no-matches' && (
-                <p className="hint">No activity entries match the current filters.</p>
+                <p className="hint">{t('activityHistory.noMatches')}</p>
               )}
 
               {queryResult.rows.length > 0 && (
-                <ul className="matches" aria-label="Activity entries">
+                <ul className="matches" aria-label={t('activityHistory.entries')}>
                   {queryResult.rows.map((row, index) => (
                     <ActivityRowItem
                       key={row.id}
@@ -895,3 +900,27 @@ export function ActivityHistory(props: ActivityHistoryProps): ReactNode {
     </section>
   );
 }
+
+// i18n-use: activityHistory.hidden activityHistory.reveal activityHistory.status.submitted
+// i18n-use: activityHistory.status.pending activityHistory.status.observed activityHistory.status.unverified
+// i18n-use: activityHistory.status.confirmed activityHistory.status.finalized activityHistory.status.failed
+// i18n-use: activityHistory.status.unknown activityHistory.status.reconcile activityHistory.verified
+// i18n-use: activityHistory.pending activityHistory.unverified activityHistory.invalidated
+// i18n-use: activityHistory.imported activityHistory.reorged activityHistory.rpc.unresolved
+// i18n-use: activityHistory.rpc.noHash activityHistory.rpc.notFound activityHistory.rpc.pending
+// i18n-use: activityHistory.rpc.confirmed activityHistory.rpc.reverted activityHistory.rpc.mismatch
+// i18n-use: activityHistory.rpc.replaced activityHistory.rpc.consumed activityHistory.rpc.error
+// i18n-use: activityHistory.rpc.invalid activityHistory.rpc.ignored activityHistory.privacy.stealth
+// i18n-use: activityHistory.privacy.standard activityHistory.privacy.unknown activityHistory.query.invalid
+// i18n-use: activityHistory.query.tooLong activityHistory.query.date activityHistory.query.options
+// i18n-use: activityHistory.query.rows activityHistory.query.size activityHistory.characters
+// i18n-use: activityHistory.symbol activityHistory.exactAmount activityHistory.exactFee
+// i18n-use: activityHistory.unknownAsset activityHistory.amountMissing activityHistory.feeMissing
+// i18n-use: activityHistory.noFee activityHistory.clock.block activityHistory.clock.recorded
+// i18n-use: activityHistory.clock.unknown activityHistory.loadError activityHistory.omitted
+// i18n-use: activityHistory.malformed activityHistory.tooLarge activityHistory.truncated
+// i18n-use: activityHistory.excludedAsset activityHistory.excludedTime activityHistory.excludedClock
+// i18n-use: activityHistory.entry.incoming.payment activityHistory.entry.incoming.approval activityHistory.entry.incoming.registry
+// i18n-use: activityHistory.entry.incoming.transaction activityHistory.entry.outgoing.payment activityHistory.entry.outgoing.approval
+// i18n-use: activityHistory.entry.outgoing.registry activityHistory.entry.outgoing.transaction
+// i18n-use: activityHistory.amount activityHistory.fee activityHistory.chain
