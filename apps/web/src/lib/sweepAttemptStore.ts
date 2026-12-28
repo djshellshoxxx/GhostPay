@@ -74,7 +74,7 @@ export interface SweepAttemptStore {
    * that a mirror failure after the commit keeps the durable lock and latches the journal broken.
    */
   begin(attempt: SweepLock, replaces?: SweepLock): Promise<SweepLock>;
-  /** Compare-and-swap outcome: `next` replaces the stored lock only while it is still `from`. Never throws. */
+  /** CAS against `from`, or a fresh rollback check on this tab's exact evicted inclusion. Never throws. */
   resolve(from: SweepLock, next: SweepLock, stillCurrent?: () => boolean): Promise<SweepResolveOutcome>;
   /**
    * Releases a lock this execution committed but never handed off (SI-P1-d i): by compare-and-swap, restores `previous`
@@ -265,7 +265,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     notify();
   };
 
-  /** Replaces memory with `records`; unchanged entries keep their identity for `useSyncExternalStore`. */
+  /** Replace the journal view, keeping unrecorded rollbacks and stable identities for `useSyncExternalStore`. */
   function apply(records: readonly SweepLock[], gen = generation, verifiedKey?: string): void {
     if (gen !== generation) return;
     const next = new Map<string, SweepAttemptView>();
@@ -277,6 +277,24 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         next.set(key, sameLock(prev, a) ? prev : { ...a, awaitingRecheck: prev.awaitingRecheck });
       } else {
         next.set(key, prev !== undefined && prev.awaitingRecheck === undefined && sameLock(prev, a) ? prev : a);
+      }
+    }
+    // The on-disk inclusion is eligible for eviction. Its absence is not a new chain observation.
+    // Retain only the local veto here. Never copy a missing row back to disk during refresh or admission.
+    for (const [key, held] of memory) {
+      if (held.awaitingRecheck !== undefined && !next.has(key)) next.set(key, held);
+    }
+    // Only inclusions can become warnings. Bound this cache to the current journal plus one
+    // journal of displaced inclusions, trimming oldest ordinary inclusions first, never vetoes.
+    const inclusionLimit = 2 * MAX_SWEEP_ATTEMPTS;
+    if (next.size > inclusionLimit) {
+      const inclusions = [...next].filter(([, view]) => view.status === 'included');
+      let excess = inclusions.length - inclusionLimit;
+      for (const [key, view] of inclusions) {
+        if (excess <= 0) break;
+        if (view.awaitingRecheck !== undefined) continue;
+        next.delete(key);
+        excess--;
       }
     }
     const changed = next.size !== memory.size || [...next].some(([key, a]) => memory.get(key) !== a);
@@ -520,25 +538,41 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       }
       const key = keyOf(start);
       if (keyOf(outcome) !== key) return 'changed';
+      const rollback = start.status === 'included' && (outcome.status === 'submitted' || outcome.status === 'unknown-after-handoff')
+        ? outcome.status : undefined;
+      const retainRollback = (): void => {
+        const held = memory.get(key);
+        if (gen === generation && rollback !== undefined && held !== undefined && sameLock(held, start) && held.awaitingRecheck !== rollback) {
+          // Leave the durable CAS target unchanged. Only a fresh, committed check can confirm it.
+          memory.set(key, { ...held, awaitingRecheck: rollback });
+          notify();
+        }
+      };
       try {
         const committed = await withJournal((draft): SweepResolveOutcome => {
           const current = draft.get(key);
-          if (current === undefined || !sameLock(current, start) || stillCurrent?.() === false) return 'changed';
+          if (current === undefined) {
+            // Eviction can race the first rollback check or its retry. Only a live check on the
+            // exact view and hash set can fill the empty slot. Existing rows always require CAS.
+            const held = memory.get(key);
+            if (held === undefined || held !== from || (rollback === undefined && held.awaitingRecheck === undefined) ||
+                !coversAttempt(start, outcome) || !coversAttempt(outcome, start) || stillCurrent?.() !== true) return 'changed';
+          } else if (!sameLock(current, start) || stillCurrent?.() === false) return 'changed';
+          // A stale mirror may still contribute the old inclusion on top of a full pending snapshot.
+          // The codec would evict the confirmed result itself, or reject an additional pending lock.
+          if (start.status === 'included' && draft.size >= MAX_SWEEP_ATTEMPTS &&
+              [...draft.values()].filter(isUnresolvedSweepLock).length >= MAX_SWEEP_ATTEMPTS) return 'unavailable';
           draft.delete(key);
-          draft.set(key, retainSweepHistory(outcome, current));
+          draft.set(key, retainSweepHistory(outcome, current ?? start));
           return 'recorded';
         });
+        // At capacity the refreshed journal may already omit the inclusion we just checked.
+        if (committed.result === 'unavailable') retainRollback();
         apply(committed.records, gen, committed.result === 'recorded' ? key : undefined);
         return committed.result;
       } catch (error) {
         failed(error, gen);
-        const held = memory.get(key);
-        if (gen === generation && held !== undefined && sameLock(held, start) && start.status === 'included' &&
-            (outcome.status === 'submitted' || outcome.status === 'unknown-after-handoff')) {
-          // The durable CAS target must stay unchanged so a later, explicit recheck can settle it.
-          memory.set(key, { ...held, awaitingRecheck: outcome.status });
-          notify();
-        }
+        retainRollback();
         return 'unavailable';
       }
     },

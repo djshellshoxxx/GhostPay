@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reconcileSweepLock, type SweepLock } from './sweep';
-import { MAX_OTHER_HASHES, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
+import { MAX_OTHER_HASHES, MAX_SWEEP_ATTEMPTS, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
 import { mockRpc } from '../test/mockRpc';
 import { createSweepOrigin, journalRecords, type SweepOrigin } from '../test/sweepTabs';
 
@@ -388,6 +388,174 @@ describe('HD-3: a verified rollback could not be recorded', () => {
     expect(await tab.store.resolve(included, included)).toBe('recorded');
     expect(tab.store.get(CHAIN, OWNER)).toEqual(included);
     expect(await tab.store.begin(fresh)).toEqual(fresh);
+  });
+
+  describe('journal capacity during an unrecorded rollback', () => {
+    const unrelated: SweepLock = { ...fresh, owner: OWNER_2 };
+    const veto = { ...included, awaitingRecheck: unknown.status };
+
+    async function seedFullJournal(status: 'included' | 'submitted') {
+      const others = Array.from({ length: MAX_SWEEP_ATTEMPTS - 1 }, (_, i): SweepLock => ({
+        ...included, owner: `0x${(i + 1).toString(16).padStart(40, '0')}`, status, expectedHash: H3,
+      }));
+      const full = JSON.stringify([included, ...others]);
+      await origin.writeSnapshot(full);
+      origin.shared.set(SWEEP_JOURNAL_KEY, full);
+    }
+
+    async function fullJournal(status: 'included' | 'submitted' = 'included') {
+      const tab = await interrupted();
+      await seedFullJournal(status);
+      await tab.store.refresh();
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(veto);
+      return tab;
+    }
+
+    it('keeps the observed veto across unrelated admission and ordinary refresh', async () => {
+      const tab = await fullJournal();
+      expect(await tab.store.begin(unrelated)).toEqual(unrelated);
+      expect(journalRecords(await origin.readSnapshot())).toHaveLength(MAX_SWEEP_ATTEMPTS);
+      await tab.store.refresh();
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(veto);
+      expect(tab.store.get(CHAIN, OWNER_2)).toEqual(unrelated);
+      expect(tab.store.isBroken()).toBe(false);
+    });
+
+    it.each(['missing', 'full', 'cancelled', 'superseded'])('handles eviction during the first outstanding check (%s)', async (mode) => {
+      await seedFullJournal(mode === 'full' ? 'submitted' : 'included');
+      const peer = origin.openTab();
+      const tab = origin.openTab({ dropEvents: true });
+      const target = tab.store.get(CHAIN, OWNER)!;
+      await tab.store.waitForRefresh();
+      expect(target).toEqual(included);
+      // The check started with no veto. By the time the RPC answers only this tab remembers the row.
+      await peer.store.begin(unrelated);
+      expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(included);
+      expect(journalRecords(tab.storage.getItem(SWEEP_JOURNAL_KEY))).not.toContainEqual(included);
+      if (mode === 'superseded') await peer.store.begin(fresh);
+      expect(tab.store.get(CHAIN, OWNER)).toBe(target);
+      const before = await origin.readSnapshot();
+      const result = await tab.store.resolve(target, unknown, () => mode !== 'cancelled');
+      if (mode === 'cancelled' || mode === 'superseded') {
+        expect(result).toBe('changed');
+        expect(await origin.readSnapshot()).toBe(before);
+        expect(tab.store.get(CHAIN, OWNER)).toEqual(mode === 'superseded' ? fresh : undefined);
+        return;
+      }
+      expect(result).toBe(mode === 'full' ? 'unavailable' : 'recorded');
+      await tab.store.refresh();
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(mode === 'full' ? veto : unknown);
+      expect(tab.store.get(CHAIN, OWNER_2)).toEqual(unrelated);
+      expect(tab.store.isBroken()).toBe(false);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      if (mode === 'full') expect(await origin.readSnapshot()).toBe(before);
+      else expect(journalRecords(await origin.readSnapshot())).toContainEqual(unknown);
+    });
+
+    it.each([included, unknown])('accepts a fresh $status check after another tab evicts the old inclusion', async (outcome) => {
+      const tab = await fullJournal();
+      await origin.openTab().store.begin(unrelated);
+      await tab.store.waitForRefresh();
+      const evicted = journalRecords(await origin.readSnapshot());
+      expect(evicted).toHaveLength(MAX_SWEEP_ATTEMPTS);
+      expect(evicted).not.toContainEqual(included);
+      expect(evicted).toContainEqual(unrelated);
+      tab.deliver(SWEEP_JOURNAL_KEY);
+      await tab.store.waitForRefresh();
+      const held = tab.store.get(CHAIN, OWNER)!;
+      expect(held).toEqual(veto);
+      expect(await tab.store.resolve(included, outcome, () => true)).toBe('changed');
+      expect(await tab.store.resolve(held, fresh, () => true)).toBe('changed');
+      expect(await tab.store.resolve(held, outcome, () => false)).toBe('changed');
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(veto);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      expect(journalRecords(await origin.readSnapshot())).toEqual(evicted);
+      expect(await tab.store.resolve(held, outcome, () => true)).toBe('recorded');
+      const records = journalRecords(await origin.readSnapshot());
+      expect(records).toHaveLength(MAX_SWEEP_ATTEMPTS);
+      expect(records).toContainEqual(outcome);
+      expect(records).toContainEqual(unrelated);
+      expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual(records);
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(outcome);
+      if (outcome.status === 'included') expect(await tab.store.begin(fresh)).toEqual(fresh);
+      else await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+    });
+
+    it('does not overwrite a newer authoritative attempt when a delayed check returns after eviction', async () => {
+      const tab = await fullJournal();
+      const peer = origin.openTab();
+      await peer.store.begin(unrelated);
+      await tab.store.waitForRefresh();
+      const held = tab.store.get(CHAIN, OWNER)!;
+      expect(held).toEqual(veto);
+      const newer = { ...fresh, status: 'submitted' } as const;
+      await peer.store.begin(newer);
+      expect(await tab.store.resolve(held, included, () => true)).toBe('changed');
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(newer);
+      expect(journalRecords(await origin.readSnapshot())).toContainEqual(newer);
+    });
+
+    it.each(['current', 'stale'])('cannot evict the recheck result or another pending lock with a %s mirror', async (mirror) => {
+      const tab = await fullJournal('submitted');
+      const peer = origin.openTab();
+      await peer.store.begin(unrelated);
+      await tab.store.waitForRefresh();
+      const full = await origin.readSnapshot();
+      const held = tab.store.get(CHAIN, OWNER)!;
+      expect(held).toEqual(veto);
+      for (const outcome of [included, unknown]) {
+        if (mirror === 'stale') origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([included]));
+        expect(await tab.store.resolve(held, outcome, () => true)).toBe('unavailable');
+        expect(await origin.readSnapshot()).toBe(full);
+        expect(origin.shared.get(SWEEP_JOURNAL_KEY)).toBe(full);
+        expect(tab.store.isBroken()).toBe(false);
+        expect(tab.store.get(CHAIN, OWNER)).toEqual(veto);
+      }
+      await peer.store.abandon(unrelated);
+      await tab.store.waitForRefresh();
+      expect(await tab.store.resolve(held, unknown, () => true)).toBe('recorded');
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(unknown);
+    });
+
+    it('keeps a rollback first observed through a lagging mirror when no pending slot remains', async () => {
+      await seedFullJournal('submitted');
+      const peer = origin.openTab();
+      const lagging = origin.openTab({ lagging: true });
+      const held = lagging.store.get(CHAIN, OWNER)!;
+      await lagging.store.waitForRefresh();
+      expect(held).toEqual(included);
+      await peer.store.begin(unrelated);
+      const full = await origin.readSnapshot();
+      expect(journalRecords(full)).not.toContainEqual(included);
+      expect(await lagging.store.resolve(held, unknown, () => true)).toBe('unavailable');
+      expect(lagging.store.isBroken()).toBe(false);
+      expect(lagging.store.get(CHAIN, OWNER)).toEqual(veto);
+      expect(await origin.readSnapshot()).toBe(full);
+      await peer.store.abandon(unrelated);
+      await lagging.store.refresh();
+      await expect(lagging.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+    });
+
+    it('salvages an evicted rollback as pending on explicit discard of a damaged mirror', async () => {
+      const tab = await fullJournal();
+      await origin.openTab().store.begin(unrelated);
+      await tab.store.waitForRefresh();
+      expect(journalRecords(await origin.readSnapshot())).not.toContainEqual(included);
+      origin.shared.set(SWEEP_JOURNAL_KEY, 'damaged');
+      tab.deliver(SWEEP_JOURNAL_KEY);
+      expect(tab.store.isBroken()).toBe(true);
+      expect(await tab.store.discard()).toEqual({ kept: MAX_SWEEP_ATTEMPTS });
+      expect(tab.store.isBroken()).toBe(false);
+      expect(tab.store.get(CHAIN, OWNER)).toEqual(unknown);
+      const records = journalRecords(await origin.readSnapshot());
+      expect(records).toContainEqual(unknown);
+      expect(records).toContainEqual(unrelated);
+      expect(journalRecords(origin.shared.get(SWEEP_JOURNAL_KEY))).toEqual(records);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      expect(await tab.store.resolve(unknown, included)).toBe('recorded');
+      expect(await tab.store.begin(fresh)).toEqual(fresh);
+    });
   });
 
   it('does not keep the refusal on a newer attempt or overwrite it on a delayed recheck', async () => {
