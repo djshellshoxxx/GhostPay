@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T14:39:54Z",
+  "updated_at": "2026-12-28T14:50:26Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2145,6 +2145,27 @@
       "acceptance": "Keep mounted masked content detached on storage removal, clear and missed events. Preserve fresh Off, explicit Off everywhere, denial and invalid fail-closed, unsaved overrides, remount semantics and bounded temporary reveal. Verify the original case then focused checks with synthetic local data only. No broader policy or persistence change.",
       "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153816302 at 65f5d965baef08c31bbf83c9000c0a4a0e199c24, tree c24df8beadddf819dde599cd626ae2bef1da4b56 from #1247 df9e1aa2f0907a52f663f15dde9f19568eb6926b. No pending S3 edits. Hold through integration. No PR, CI or merge lease.",
       "heartbeat_at": "2026-12-28T14:39:54Z"
+    },
+    {
+      "id": "GP-1228-S3-TEXTAREA",
+      "coordinator": "Session 3",
+      "worker": "Session 3 lead and isolated BSB-03 attribute worker",
+      "status": "active",
+      "claimed_at": "2026-12-28T14:50:26Z",
+      "base_sha": "687835ba236df01593fd5a8e461070113e69e923",
+      "branch": "transfer/s3-private-textareas-1228",
+      "scope": "Integration copy only, #380 S1 handoff 8154085882, S2 explicit split 8154076467 and S3 acceptance 8154101492. Port only six private textarea spellCheck attributes from ac44c7595. No edits to donor, non-lean, scan behavior, consent, clipboard, proof or payment paths.",
+      "paths": [
+        "apps/web/src/views/CreateInvoice.tsx (only memo and generated link textarea attributes at 415,478)",
+        "apps/web/src/components/ReceiptPanel.tsx (only invoice and receipt textarea attributes at 401,448)",
+        "apps/web/src/components/PaymentRequestQr.tsx (only receipt textarea attribute at 147)",
+        "apps/web/src/components/ReconciliationLedger.tsx (only encrypted backup textarea attribute at 724)",
+        "apps/web/src/privateTextareas.test.tsx (dedicated regression only, lead)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "Disable browser spellcheck for all six named textareas. Preserve labels, roles, input, manual selection, proof, disabled states and privacy choices. Focused actual DOM checks on synthetic data. No assertion about remote spelling services. Code-only worker on session3/textarea-attrs-1228.",
+      "integration": "Return additive pin to Session 1 via #380. No new PR, CI or merge lease. SWB-TOR-WEB retains scanner worker messaging.",
+      "heartbeat_at": "2026-12-28T14:50:26Z"
     }
   ],
   "observed_external": [
