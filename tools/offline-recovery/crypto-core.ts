@@ -480,6 +480,7 @@ export type DetectedFormatKind =
   | 'tagArchive'
   | 'backupInventory'
   | 'unsupported'
+  | 'tooLarge'
   | 'unknown';
 
 export interface DetectedRecoveryFormat {
@@ -2045,7 +2046,15 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
   const hasBom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const view = hasBom ? bytes.subarray(3) : bytes;
 
-  if (view.byteLength <= LIMITS.keypairFileBytes) {
+  if (view.byteLength > LIMITS.keypairFileBytes) {
+    return {
+      format: 'tooLarge',
+      label: 'File exceeds non-archive backup size limit (1 MiB)',
+      encrypted: false,
+      supported: false,
+    };
+  }
+  {
     let asciiOnly = true;
     for (let i = 0; i < view.byteLength; i++) {
       const b = view[i];
