@@ -506,6 +506,9 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
   }, () => {
     if (rt.nowSeconds() >= deadline) throw new PermitRejectedError('expired');
+  }, (store) => {
+    // A different tab may have submitted this invoice while the permit disclosure was open.
+    if (paymentAttemptRecorded(ctx.review.invoice, store)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
   });
   assertCurrent?.();
   // The wallet may have held the request open: re-read the clock before using the signature.

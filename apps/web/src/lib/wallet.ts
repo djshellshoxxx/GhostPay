@@ -670,6 +670,7 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
 /** `eth_signTypedData_v4`; the caller verifies the recovered signer. */
 export async function signTypedDataViaWallet(
   s: WalletSession, typedDataJson: string, assertCurrent?: () => void, beforeSignatureRequest?: () => void,
+  checkJournal?: (storage: AttemptStorage) => void,
 ): Promise<Hex> {
   assertPagesWalletOrigin();
   const disclose = s.disclosure;
@@ -682,9 +683,23 @@ export async function signTypedDataViaWallet(
     check();
     await recheckWallet(s, check);
     check();
-    // A permit deadline applies to starting the prompt. The caller separately evaluates late responses.
-    beforeSignatureRequest?.();
-    const sig = await call(s.wallet.provider, 'eth_signTypedData_v4', (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson]);
+    const params = (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson];
+    let pending: Promise<unknown> | undefined;
+    const start = (): void => {
+      if (authority.signal.aborted || pending !== undefined) throw new UserFacingError({ key: 'wallet.disclosure.cancelled' });
+      check();
+      // The deadline applies at prompt start, including time spent waiting for another tab.
+      beforeSignatureRequest?.();
+      pending = call(s.wallet.provider, 'eth_signTypedData_v4', params);
+      pending.catch(() => undefined);
+    };
+    if (checkJournal !== undefined && browserAttemptStorage() !== undefined) {
+      // No transaction is being submitted. Check committed evidence and start the signature in the same
+      // lock, without creating an attempt or keeping another tab waiting for the wallet's answer.
+      await withAttemptJournal(checkJournal, {}, start);
+    } else start();
+    if (pending === undefined) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
+    const sig = await pending;
     // The approval was used by the request it named; the wallet account and network must still be the reviewed ones.
     authority.assert();
     if (typeof sig !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(sig)) throw new UserFacingError({ key: 'error.wallet.theWalletReturnedAnInvalidSignature' });
