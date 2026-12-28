@@ -97,7 +97,9 @@ describe('private scan under a flood of public claims', () => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false), { timeout: 240_000 });
     // The 10,000-claim page commits: the durable cursor moves past it (a clean per-run limit stop may follow).
     expect(screen.queryByText(/observation safety limit/)).toBeNull();
-    const advanced = screen.getByTestId('private-scan-state').textContent?.match(/Last durably completed block: (\d+)/);
+    // The following paragraph starts with a count. Reading the whole panel joins those digits to the block.
+    const advanced = within(screen.getByTestId('private-scan-state'))
+      .getByText(/^Last durably completed block:/, { selector: 'p' }).textContent?.match(/: (\d+)$/);
     expect(Number(advanced?.[1])).toBeGreaterThan(1009);
     if (screen.queryAllByText(payment.stealthAddress).length === 0) {
       await user.click(screen.getByRole('button', { name: 'Start scan' }));

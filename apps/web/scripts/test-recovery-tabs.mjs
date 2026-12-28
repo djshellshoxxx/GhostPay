@@ -46,10 +46,11 @@ try {
       return recovery.exportPortableRecoveryBundle({ deployments, keystoreText }).bundleJson;
     }, { manifest, keystoreText: await encryptedFixture() });
   }));
-  const restore = (index, password) => tabs[index].evaluate(async ({ json, password }) => {
+  const restore = (index, password, json = inputs[index]) => tabs[index].evaluate(async ({ json, password }) => {
     const result = await recovery.restoreFromRecoveryBundle(json, { storage: localStorage, keystorePassphrase: password });
-    return { status: result.receipt.status, verified: result.keystorePassphraseVerified };
-  }, { json: inputs[index], password });
+    const { status, requiresChainReconciliation, canSpendWithoutVerification } = result.receipt;
+    return { status, verified: result.keystorePassphraseVerified, requiresChainReconciliation, canSpendWithoutVerification };
+  }, { json, password });
   const read = (tab) => tab.evaluate(() => [
     localStorage.getItem(recovery.RECOVERY_SNAPSHOT_STORAGE_KEY),
     localStorage.getItem(recovery.RECOVERY_STAGING_STORAGE_KEY),
@@ -89,6 +90,20 @@ try {
   assert.deepEqual(stale, { published: false, attemptedOverwrite: false });
   assert.deepEqual(await read(loser), [inputs[winner], null]);
 
+  // A surviving IndexedDB commitment must prevent substitution after localStorage loss.
+  const lost = await tabs[winner].evaluate(async () => {
+    localStorage.removeItem(recovery.RECOVERY_SNAPSHOT_STORAGE_KEY);
+    return (await recovery.inspectRecoveryStorageState(localStorage)).state;
+  });
+  assert.equal(lost, 'storage-unavailable');
+  assert.equal((await restore(winner, passphrase, inputs[1 - winner])).status, 'refused-occupied');
+  assert.equal((await restore(winner, 'incorrect-credential')).status, 'refused-invalid');
+  for (const tab of tabs) assert.deepEqual(await read(tab), [null, null]);
+  assert.deepEqual(await restore(winner, passphrase), {
+    status: 'published', verified: true, requiresChainReconciliation: true, canSpendWithoutVerification: false,
+  });
+  for (const tab of tabs) assert.deepEqual(await read(tab), [inputs[winner], null]);
+
   // A new tab must not erase a prior interrupted operation or authorize replacing the published copy.
   await tabs[0].evaluate(() => recovery.createStorageAtomicRestoreAdapter(localStorage).writeStaging('interrupted', 'synthetic'));
   await tabs[0].close();
@@ -111,7 +126,7 @@ try {
   assert.equal(await tabs[1].evaluate(async () => (await recovery.discardInterruptedStaging(localStorage)).cleared), true);
   assert.deepEqual(await read(tabs[1]), [inputs[winner], null]);
   assert.equal(unexpected, 0);
-  console.log('PASS', browser.version(), 'wrong passphrase, concurrent publication, stale cache, missing locks, interrupted staging, explicit discard, zero unexpected requests');
+  console.log('PASS', browser.version(), 'wrong passphrase, concurrent publication, stale cache, committed snapshot replay, missing locks, interrupted staging, explicit discard, zero unexpected requests');
 } finally {
   await browser.close();
 }

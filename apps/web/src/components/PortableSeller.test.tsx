@@ -47,7 +47,11 @@ it('saves a selected keystore file with its BOM and loads the seller in a fresh 
   let loaded: ReturnType<typeof importKeystore> | undefined;
   await choose(new BrowserFile([bundle], 'bundle.json'), (text, password) => { loaded = importKeystore(text, password); });
   fireEvent.change(await screen.findByLabelText('Inventory passphrase'), { target: { value: passphrase } });
+  // Observe the real verification, including full-cost decryption under V8 coverage.
+  const preview = vi.spyOn(portable, 'previewSellerBundle');
   fireEvent.click(screen.getByRole('button', { name: 'Verify inventory and preview' }));
+  expect(preview).toHaveBeenCalledOnce();
+  await act(async () => { await preview.mock.results[0]!.value; });
   const password = await screen.findByLabelText('Original keystore passphrase', {}, { timeout: 10_000 });
   const guidance = screen.getByRole('note').textContent;
   expect(guidance).toContain('Save any history and wallet attempts before loading keys');
@@ -70,7 +74,7 @@ it('saves a selected keystore file with its BOM and loads the seller in a fresh 
     expect(screen.getByLabelText('Recovery bundle file')).toBeTruthy();
     expect(getSessionPublic()).toMatchObject({ metaAddress: keys.seller.metaAddress, signerPublicKey: keys.seller.signer });
   } finally { clearSession(); }
-}, 60_000);
+}, 120_000);
 
 it('declines an inventory-free file before asking for a credential, without requiring any deployment', async () => {
   await choose(new BrowserFile([json], 'private.json'));
@@ -99,12 +103,19 @@ it('withholds a temporary bundle when payment records become unreadable during v
     for (const label of ['Inventory passphrase', 'Repeat inventory passphrase']) {
       fireEvent.change(screen.getByLabelText(label), { target: { value: passphrase } });
     }
+    const pack = vi.spyOn(portable, 'packageSellerFiles');
     fireEvent.click(screen.getByRole('button', { name: 'Download recovery bundle' }));
+    expect(pack).toHaveBeenCalledOnce();
+    await act(async () => {
+      await expect(pack.mock.results[0]!.value).rejects.toMatchObject({
+        translation: { key: 'backupInventory.journalRequired' },
+      });
+    });
     const outcome = await screen.findByText(/Unresolved wallet attempts exist or cannot be read|Download started/, {}, { timeout: 30_000 });
     expect(outcome.textContent).toContain('Unresolved wallet attempts');
     expect(save).not.toHaveBeenCalled();
   } finally { localStorage.removeItem(ATTEMPT_JOURNAL_KEY); }
-});
+}, 120_000);
 
 it('retires an in-flight file read and wipes its bytes on app lock', async () => {
   const file = new BrowserFile([json], 'bundle.json');
