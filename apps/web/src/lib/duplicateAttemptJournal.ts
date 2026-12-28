@@ -853,17 +853,34 @@ export function clearAttemptLocked(key: string, confirmed: boolean, access?: Jou
 }
 /**
  * Saves the account nonce observed on an RPC for a returned hash. Set once: a different nonce for the same hash refuses.
- * A hash with no record (cleared meanwhile) is ignored.
+ * A hash with no remaining record is ignored. Dismissed payments retain their evidence.
  */
 function recordNonce(hash: string, nonce: number, matches: (attempt: WalletAttempt) => boolean, storage: AttemptStorage): void {
   const store = requiredStorage(storage);
   if (typeof hash !== 'string' || !Number.isSafeInteger(nonce) || nonce < 0) return fail();
   const normalized = hash.toLowerCase();
-  const records = activeRecords(store);
+  const active = activeRecords(store);
+  const dismissed = dismissedPayments.get(store) ?? [];
+  // A payment can be dismissed while the wallet or RPC is answering. Resolve one
+  // identity across both lists, including any stale copy of that same ID.
+  const records = dismissed.length ? mergeRecords(active, dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS) : active;
   const matching = records.filter((a) => a.hash === normalized && matches(a));
-  if (!matching.some((a) => a.nonce !== nonce)) return;
-  if (matching.length !== 1 || matching[0]?.nonce !== undefined) return fail();
-  const next = records.map((a) => a === matching[0] ? { ...a, nonce } : a);
+  const [target] = matching;
+  if (target === undefined) return;
+  if (matching.length !== 1) return fail();
+  if (target.nonce === nonce) return;
+  if (target.nonce !== undefined) return fail();
+  const updated = { ...target, nonce };
+  const replace = (a: WalletAttempt): WalletAttempt => a.id === updated.id ? updated : a;
+  if (!active.some((a) => a.id === updated.id)) {
+    // Preserve dismissal and the reserved space for every other late wallet hash.
+    if (!validAttempt(updated)) return fail();
+    const guards = dismissed.map(replace);
+    assertGuardCapacity(guards);
+    dismissedPayments.set(store, guards);
+    return;
+  }
+  const next = active.map(replace);
   if (!next.every(validAttempt)) return fail();
   assertCompletionCapacity(next);
   write(next, store);

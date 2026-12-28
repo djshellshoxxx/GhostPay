@@ -8983,3 +8983,12 @@ Session 1 coordinator on `integration/session1-core-1228`, base `7afa2ef0bec9654
 ### 2026-12-28 · GP-1228-S1 · cross-tab contact disclosure on combined scan
 
 Session 1 coordinator, `integration/session1-core-1228` base `45ccd7bc3ac2137dfd29c8fb69b4aa9d28bef8f9`. #380 comment 8154840823. Adapt only the private resume disclosure check in `apps/web/src/views/Scan.tsx` and new `apps/web/src/views/Scan.contactResume.test.tsx` from 49d0527da. Preserve valid empty start for automatic first block, explicit starts, replays, cancellation, withholding, manifest and RPC behavior. Require a fresh explicit Start if a newly loaded checkpoint would contact a provider absent from the displayed invalid form.
+
+### GP-1228-S2-LATE-HASH · nonce on a dismissed submission · 2026-12-28
+
+[Session 1 extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154978300) and [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154998176) for #1252. Registry e29c85e1d0098d79ca3c2d1f8c19a57d4f7b0db9. Session 2 lead on transfer/s2-dismissed-nonce-1228 from db584d29df2ec67815aadfe5649d3cabaf5ca659 owns only this entry and the following files under apps/web/src/lib.
+
+* duplicateAttemptJournal.ts, solely recordNonce
+* duplicateAttemptJournal.dismissedNonce.test.ts
+
+A separate browser worker has an isolated read-only copy. Reproduce a missing nonce after dismissal and recover a matching replacement after the original disappears. Require one exact hash and action match, no ambiguous or conflicting nonce writes, no promotion on write and room for every outstanding completion. No changes to RPC access, link verification, migration, admission, dismissal, data formats or earlier transfers. Session 1 owns combined integration and independent review.
