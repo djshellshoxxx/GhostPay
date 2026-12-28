@@ -14,11 +14,13 @@ import { makeServices, renderApp } from '../test/render';
 beforeEach(() => { clearSession(); localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { cleanup(); clearSession(); vi.restoreAllMocks(); });
 
-async function openTaggedPayment() {
+async function openTaggedPayment(withSecond = false) {
   const session = generateSession();
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
   const mine = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: session.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER, amount: 2_500_000n });
-  const rpc = chainWithLogs(84532, 500, [mine.log]);
+  const logs = [mine.log];
+  if (withSecond) logs.push(makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: session.metaAddress, block: 125, index: 0, caller: FAKE_ROUTER }).log);
+  const rpc = chainWithLogs(84532, 500, logs);
   const store = new MemoryTagStore();
   const vault = new TagVault(store);
   const tag: TagPayload = { stealthAddress: mine.stealthAddress, announcementId: `${mine.log.transactionHash}:0`, logIndex: 0, clientLabel: 'Persisted private client' };
@@ -56,6 +58,27 @@ describe('Scan tag presentation access intervals', () => {
     await screen.findByText('Persisted private client', { selector: 'strong' });
     expect(screen.getByLabelText<HTMLInputElement>('Client tag (stored encrypted on this device)').value).toBe('');
     expect(await store.getSnapshot()).toEqual(ciphertext);
+  });
+
+  it.each(['lock', 'leave', 'still current'] as const)('dispatches no obsolete address reads after an unreadable tag (%s)', async (action) => {
+    const { user, vault, tag } = await openTaggedPayment(true);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    // A parent render can replace the matches array before the read settles. Block every read of
+    // the first address and count dispatches to the second address across all obsolete effects.
+    const find = vi.spyOn(vault, 'find').mockImplementation(async (_chain, address) => {
+      if (address !== tag.stealthAddress) return undefined;
+      await pending;
+      throw new Error('unreadable tag');
+    });
+    await unlock(user);
+    await waitFor(() => expect(find).toHaveBeenCalledWith(84532, tag.stealthAddress));
+    const laterReads = () => find.mock.calls.filter(([, address]) => address !== tag.stealthAddress);
+    expect(laterReads()).toHaveLength(0);
+    if (action === 'lock') await user.click(screen.getByRole('button', { name: 'Lock tags' }));
+    if (action === 'leave') await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
+    await act(async () => { release(); await pending; });
+    expect(laterReads()).toHaveLength(action === 'still current' ? 1 : 0);
   });
 
   it.each(['find', 'list'] as const)('does not repaint an obsolete %s read after a new access interval is opened', async (kind) => {
