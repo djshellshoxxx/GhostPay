@@ -7089,6 +7089,10 @@ Own `apps/web/src/lib/attemptStatus{,.test}.ts`, the consumed-nonce mock in
 `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts` and this entry. Require a live chain match
 before querying the account nonce when the original transaction is missing.
 
+### Session 2 · active journal readback · 2026-12-28
+
+On #1195 `fix/payment-interruption-proof-1227` at `bbea181f5dcc471e7663ff3c4e55839e74ef3a2b`, the [Session 2 coordinator](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147930447) owns only the read-only diagnostic in `apps/web/src/lib/duplicateAttemptJournal.ts` on `session2/mirror` and this entry. The journal worker retains `WalletAttempts.tsx` and `WalletAttempts.dismissed.test.tsx` in `session2/payment`. On resume, detect snapshot evidence missing from the active mirror even when a transaction hash arrived without a change in record count. Preserve privacy, reject conflicts and avoid a write from diagnostics.
+
 ## Session 2 · dismissed payment visibility on tab resume · 2026-12-28
 
 Session 2 journal worker on `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `fcfaacc7e6be297f0410b6b3f47a8e62a859e59a`.
