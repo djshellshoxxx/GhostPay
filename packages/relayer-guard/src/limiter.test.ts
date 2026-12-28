@@ -282,7 +282,9 @@ describe('LossBudget (S3-06)', () => {
     expect(b.reserveAll(sweep(2), 50n)).toBeNull(); // each kind's overflow already holds 60
     r?.release();
     expect(b.reserveAll(sweep(3), 100n)).not.toBeNull();
-    for (let i = 0; i < 5; i++) b.allowsAll([{ key: `k${String(i)}`, kind: `kind${String(i)}` }]); // 8 kinds with '', dst, net
+    for (let i = 0; i < 6; i++) {
+      expect(b.reserveAll([{ key: `k${String(i)}`, kind: `kind${String(i)}` }], 0n)).not.toBeNull(); // 8 overflow kinds with dst, net
+    }
     expect(() => b.allowsAll([{ key: 'k', kind: 'one-too-many' }])).toThrow(GuardError);
   });
 
