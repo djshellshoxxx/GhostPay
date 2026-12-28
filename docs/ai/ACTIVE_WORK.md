@@ -7552,3 +7552,13 @@ Worker: Claude Code, session `session_01KtKj8mNp46M7sR7JXZza18`, claim `C4` on `
 Owned paths: `apps/web/e2e/recovery-matrix/**` (new, own Playwright config and runner), `packages/ux-vault/src/reconciliation-portable.ts` and its new `reconciliation-*` tests, `apps/web/src/lib/sweep.ts` and `sweep.test.ts`, one limit in `reconciliationVault.invoices.test.ts`, the matching and late-payment paragraphs of ADR-0026, `docs/audits/payment-recovery-qualification-20261224.md`, this entry. The claim lists the wider file set reserved for fixes.
 Not touched: Pay, Scan and Sweep views, AppShell, locales, existing e2e specs, `browser-devnet.sh`, contracts, workflows, dependencies, and every file held by #1078, #1087, #1097, #1098 and #1101.
 Acceptance: one command reruns the matrix on local chains and the built Pages site; each case has a recorded result and a skipped case fails the run; each fix has a test that failed first; REC-P1-04 and REC-P1-07 evidence sits in the new audit file. Local chains and synthetic keys only.
+
+## Session 2 · stop status retries for a removed attempt · 2026-12-28
+
+Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `73c2ea4544638c8cf4ea8d7e4472ae0edb93ae1c`.
+[Assignment and scope](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147248440), GP-1228-S2-ROW.
+Continue the [row cancellation patch](https://github.com/djshellshoxxx/GhostPay/pull/1195#issuecomment-8136826031) in
+`apps/web/src/components/WalletAttempts.tsx` (AttemptRow lifetime and status RPC binding),
+`apps/web/src/components/WalletAttempts.rowCancellation.test.tsx` and this entry.
+Clearing A during backoff must abort A before retry, keep B usable on the same client and make no wallet requests.
+Preserve #1135 outcome binding and #1194 journal diagnostics in Session 1's integration.
