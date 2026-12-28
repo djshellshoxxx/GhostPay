@@ -7565,3 +7565,5 @@ Require an observed interruption during the log read, the original unverified li
 
 Codex C on `test/device-compatibility-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `tools/device-compatibility/test_check.py` and this claim under GP-1227-C-DEVICE.
 Adapt the regression tests from `8e0332cc6a72e540f373871f36a8e722723188e6` to the current top-level tab. Exercise passing, missing and unsuccessful browser checks with local synthetic inputs. No workflow, app or device qualification changes.
+
+Session 1 on `integration/session1-browser-1228` above `3a05dd9d6` takes the explicit #380 Session 3 handoff for #1242, #1243 and #1245 as well as the earlier UI and verifier scope. Keep #1195 and descendants in the payment integration while Session 2 finishes its own branch. Include the #1234 browser regression separately from the workflow change. Recheck combined synthetic browser, type, unit and CI results.
