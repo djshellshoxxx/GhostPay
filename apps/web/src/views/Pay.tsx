@@ -154,6 +154,17 @@ function refusedAfterEarlierRequest(error: unknown): MessageDescriptor {
   return { key: 'transaction.walletUnknown', values: { diagnostic: { key: detail } } };
 }
 
+type CheckoutError = string | (MessageDescriptor & { readonly duplicatePayment?: true });
+
+// Approval and revoke attempts share the same diagnostic. Only a payment guard warrants invoice guidance.
+// Carry that fact on the displayed message so a later error cannot inherit it.
+function paymentRefusal(message: DisplayMessage, cause: unknown): CheckoutError {
+  if (typeof message === 'string' || !(cause instanceof UserFacingError) || cause.translation?.key !== DUPLICATE_ATTEMPT_MESSAGE) {
+    return message;
+  }
+  return { ...message, duplicatePayment: true };
+}
+
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
 function isOfflineRefusal(error: unknown): boolean {
   return error instanceof UserFacingError && error.translation?.key === 'pay.offlineCheck';
@@ -253,7 +264,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [builtForContext, setBuiltForContext] = useState<PayContext | undefined>(undefined);
   const [resultForContext, setResultForContext] = useState<PayContext | undefined>(undefined);
   const [status, setStatus] = useState<DisplayMessage>('');
-  const [error, setError] = useState<DisplayMessage | undefined>(undefined);
+  const [error, setError] = useState<CheckoutError | undefined>(undefined);
   const [postApprovalRpcError, setPostApprovalRpcError] = useState<{ readonly forError: DisplayMessage; readonly reason: MessageDescriptor } | undefined>(undefined);
   const [result, setResult] = useState<SubmitResult | undefined>(undefined);
   const [boundReceipt, setBoundReceipt] = useState<BoundReceipt | undefined>(undefined);
@@ -1362,7 +1373,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         // Nothing was sent by preparing: after a connection loss the chain is checked again before another try.
         if (connection.lost() && !handedOff) { returnToReview(); return; }
         if (e instanceof PermitRejectedError) setPermitDeclined(true);
-        if (!(e instanceof Error && e.message === 'buffer')) setError(captureUserMessage(e));
+        if (!(e instanceof Error && e.message === 'buffer')) setError(paymentRefusal(captureUserMessage(e), e));
         setPhase('ready');
       } finally {
         if (preparingRevision.current === opRevision) preparing.current = false;
@@ -1585,6 +1596,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           returnToReview();
           return;
         }
+        // At approval time, only a positive journal read identifies an existing payment.
+        const paymentGuard = !journalUnreadable && (stage === 'payment' || (!paymentWalletRequested && earlierRequest));
         const priorAttemptUnknown = earlierRequest || (journalUnreadable && !isJournalUnavailableError(e));
         if (priorAttemptUnknown) {
           paymentWalletRequested = true;
@@ -1631,10 +1644,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             setPhase('submitted');
             return;
           }
-        } else if (priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
-          setError(refusedAfterEarlierRequest(e));
         } else {
-          setError(captureUserMessage(e));
+          const message = priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)
+            ? refusedAfterEarlierRequest(e)
+            : captureUserMessage(e);
+          setError(paymentGuard ? paymentRefusal(message, e) : message);
         }
         // Deadline or rejected permit: prepare again. Buffer: back to the review, where the buffer is quoted afresh.
         setPhase(stale ? (e.kind === 'buffer' ? 'review' : 'ready') : permitFailed ? 'ready' : 'prepared');
@@ -1840,7 +1854,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const alreadyRequested = requestedInvoice === parsed.invoice;
   // Wait for the journal read in onSend before suggesting another invoice.
   const grantLostBeforeRetry = phase === 'prepared' && granted === 0n && !paymentMayHaveBeenSent;
-  const newInvoiceHint = grantLostBeforeRetry ? t('pay.duplicate.newInvoice') : undefined;
+  const duplicatePayment = typeof error === 'object' && error.duplicatePayment === true;
+  const newInvoiceHint = grantLostBeforeRetry || duplicatePayment ? t('pay.duplicate.newInvoice') : undefined;
   const englishHint = newInvoiceHint !== undefined && newInvoiceHint === SOURCE_TRANSLATOR.t('pay.duplicate.newInvoice');
   const decimals = token?.decimals ?? 18;
   const symbol = token?.symbol ?? '';

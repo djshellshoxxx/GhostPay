@@ -479,6 +479,7 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
 
     await user.click(screen.getByRole('button', { name: APPROVE }));
     await screen.findByText(/previous wallet attempt for this action already exists/i, undefined, { timeout: 5000 });
+    expect(document.body.textContent).not.toMatch(/ask the seller for a new invoice/i);
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   }, 30_000);
 });

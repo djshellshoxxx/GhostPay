@@ -741,12 +741,14 @@ describe('Pay: sending', () => {
     expect(screen.getByRole('button', { name: 'Send payment in my wallet' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/previous wallet attempt/);
+    expect(screen.getByRole('alert').textContent).toContain('If you still need to pay, ask the seller for a new invoice.');
     expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     try {
       await user.click(screen.getByRole('button', { name: 'Clear this attempt after checking my wallet' }));
       await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
       expect((await screen.findByRole('alert')).textContent).toMatch(/previous wallet attempt/);
+      expect(screen.getByRole('alert').textContent).toContain('If you still need to pay, ask the seller for a new invoice.');
       expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
     } finally { confirm.mockRestore(); }
   });

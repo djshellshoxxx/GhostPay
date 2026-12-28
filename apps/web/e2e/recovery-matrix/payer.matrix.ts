@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { openFresh } from '../helpers';
 import { createPagesInvoice } from '../devnet/pages';
 import { nav, reviewToFinalCheck, scan, scanMatches } from '../devnet/ui';
-import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, openDefect, test, type Chain, type ChainPayment, type Matrix, type MatrixNetwork, type MatrixWallet } from './fixtures';
+import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, test, type Chain, type ChainPayment, type Matrix, type MatrixNetwork, type MatrixWallet } from './fixtures';
 
 /* The payer's side of an interrupted payment: before the wallet, while it asks, after it broadcast, after inclusion. */
 
@@ -276,8 +276,7 @@ test('[P2b] a wallet request that died with the tab sends nothing; the invoice s
   const journal = await openHistory(page, wallet);
   await expectUnknownRow(journal);
   await expectSecondPaymentRefused(page, link, matrix, wallet, WALLET_UNKNOWN + DUPLICATE);
-  openDefect('HD-11', 'the refused payer is not told that a new invoice from the seller is the way on',
-    !/new invoice/i.test(await page.getByRole('alert').filter({ hasText: DUPLICATE }).innerText()));
+  await expect(page.getByRole('alert').filter({ hasText: DUPLICATE })).toContainText('If you still need to pay, ask the seller for a new invoice.');
   // The payer checked the wallet and clears the attempt: that hides it but does not reopen the invoice.
   page.once('dialog', (dialog) => { void dialog.accept(); });
   await journal.getByRole('button', { name: 'Clear this attempt after checking my wallet' }).click();
