@@ -77,6 +77,11 @@ Known minor follow-ups noted from read-only review (not changed here):
 - `apps/relayer/src/sourceChecks.ts`: `DEFAULT_MAX_LAG_MS = 180_000` tightens Ethereum L1 lag from 64 blocks to 15 blocks (fail-closed `503`); verify operationally.
 - `apps/web/src/test/mockRpc.ts`: default `eth_chainId` fallback may mask tests intentionally returning `undefined` or throwing `unexpected` for `eth_chainId`.
 Local verification: `bash scripts/scan-secrets.sh`, `node scripts/check-tx-review-guard.mjs`, `node scripts/i18n/check.mjs` (4 catalogs, 0 errors, 1381 warnings), and `git diff --check integration/antigravity-batch-7-20261226` PASS. Vitest, `tsc`, ESLint, `npm run build`, and Playwright run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
+## CLI backup WEAK_PASSWORD mapping, inspectBackup cap, and readSecretFile platform consistency (2026-12-27)
+
+Worker: Antigravity W12 (`GP-1227-AG-CLI-BACKUP`). Branch: `fix/batch7-cli-backup-weakpass-1227`. Base: `origin/integration/antigravity-batch-7-20261226` `4963cc3ea613e0d1c71b4c6a1a3dc72e25f8117d`.
+Owned paths: `packages/cli/src/backup-data.ts`, `packages/cli/src/backup-data.test.ts`, `packages/cli/src/node-io.ts`, `packages/cli/src/node-io-regression.test.ts`, this entry.
+Acceptance: (1) map `VaultError('WEAK_PASSWORD')` in `withBackupErrors` to `usageError('BAD_PASSPHRASE', 'the passphrase does not satisfy the existing backup strength policy.')` (exit 2) matching `PortableVaultError` strength-policy handling; (2) enforce `MAX_BINARY_BYTES` (20 MiB) at the top of `inspectBackup` before `GPVT`/`GPA1`/`GPA*` prefix handling so direct callers receive `BACKUP_TOO_LARGE`; (3) use injectable `platform !== 'win32'` at `node-io.ts:35` consistently with line 27; (4) add focused regression tests in `backup-data.test.ts` and `node-io-regression.test.ts`. Local checks (Node `v22.23.5`, `node_modules` absent): `node --experimental-transform-types` runtime assertions (with dependency stubs), `node --experimental-strip-types --check`, `bash scripts/scan-secrets.sh`, and `git diff --check` passed; Vitest/tsc/eslint run on hosted CI.
 
 ## Consolidation Batch 7 (2026-12-26)
 

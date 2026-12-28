@@ -4,7 +4,7 @@ import { backupFromText, decodeBackup, defaultCryptoDeps, parseHeader, VaultErro
 import { createKeystoreApi, createReconciliationApi, createTagArchiveApi, PortableVaultError, type KeystoreFile, type ReconciliationScope, type ReconciliationVaultHandle, type ReconciliationVaultStore, type ArchiveContents } from '@ghostpay/ux-vault/portable';
 import type { Parsed } from './args.js';
 import type { Ctx } from './ctx.js';
-import { CliError, failError, usageError } from './io.js';
+import { CliError, failError, MAX_BINARY_BYTES, usageError } from './io.js';
 import { readPassphrase, readSecret } from './secrets.js';
 
 export const keystoreApi = createKeystoreApi();
@@ -27,6 +27,7 @@ export type BackupInput =
 /** File names and embedded fields never become output paths; only explicit CLI arguments do. */
 export function inspectBackup(bytes: Uint8Array): BackupInput {
   if (!(bytes instanceof Uint8Array)) throw failError('BACKUP_INVALID', 'the backup is not valid UTF-8 or a supported binary archive.');
+  if (bytes.byteLength > MAX_BINARY_BYTES) throw failError('BACKUP_TOO_LARGE', 'encrypted backup exceeds the format limit.');
   const prefix = new TextDecoder().decode(bytes.subarray(0, 5));
   if (/^GPA[0-9]/.test(prefix) && !prefix.startsWith('GPA1')) throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'unsupported tag archive version.');
   if (prefix.startsWith('GPVT')) { parseHeader(defaultCryptoDeps(), bytes, 'backup'); return { format: 'address-book', bytes, blob: bytes }; }
@@ -93,6 +94,7 @@ export function withBackupErrors<T>(task: () => Promise<T>): Promise<T> {
     if (error instanceof VaultError) {
       if (error.code === 'DECRYPT_FAILED') throw failError('BACKUP_AUTHENTICATION_FAILED', 'backup authentication failed: wrong credentials or modified data.');
       if (error.code === 'UNSUPPORTED_VERSION') throw new CliError('unsupported', 'BACKUP_UNSUPPORTED_VERSION', 'this backup requires an unsupported version.');
+      if (error.code === 'WEAK_PASSWORD') throw usageError('BAD_PASSPHRASE', 'the passphrase does not satisfy the existing backup strength policy.');
       throw failError('BACKUP_INVALID', 'the address-book backup failed validation.');
     }
     throw error;
