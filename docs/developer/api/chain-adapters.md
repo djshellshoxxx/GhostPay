@@ -79,8 +79,13 @@ Today: seven testnets are enabled (Ethereum Sepolia `11155111`, Base Sepolia `84
 Sepolia `421614`, Polygon Amoy `80002`, BNB Smart Chain Testnet `97`, Avalanche Fuji `43113`); seven mainnets are listed
 with `enabled: false` (Ethereum `1`, Base `8453`, OP Mainnet `10`, Arbitrum One `42161`, Polygon PoS `137`, BNB Smart
 Chain `56`, Avalanche C-Chain `43114`). `TOKENS` holds nine Circle testnet entries — six USDC and three EURC (6
-decimals, `permit: true`, `blacklistCapable: true`). `finalityDepth`, `getLogsMaxRange` (1000) and `blockTimeMs` are
-conservative engineering defaults pending full provider verification (`TODO-VERIFY.md`). To change either table follow
+decimals, `permit: true`, `blacklistCapable: true`).
+
+The [2026-12-24 evidence](../../chains/EVIDENCE-2026-12-24.md) covers the seven testnet `finalityDepth` values.
+A payment reaches the configured depth when `head - block + 1 >= finalityDepth`. Reassess the depth and nominal
+`blockTimeMs` together when block production changes. The `getLogsMaxRange` default of 1,000 blocks still needs
+verification with each provider. Mainnet parameters remain unverified defaults
+([TODO-VERIFY.md](../../../packages/chain-adapters/TODO-VERIFY.md)). To change either table follow
 [extending.md](../extending.md) and `docs/operators/chain-enablement-checklist.md`.
 
 ## Fees (`fees.ts`)

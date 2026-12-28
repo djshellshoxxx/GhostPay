@@ -23,4 +23,4 @@ None. Chainlink feed addresses/heartbeats unverified (docs.chain.link unreachabl
 
 ## Parameters
 
-`finalityDepth`, `getLogsMaxRange`, `blockTimeMs` are conservative defaults, not provider-verified.
+On Arbitrum Sepolia, GhostPay uses a `finalityDepth` of 14,400 blocks and a nominal `blockTimeMs` of 250 ms. See the [2026-12-24 testnet depth evidence](EVIDENCE-2026-12-24.md). The `getLogsMaxRange` default of 1,000 blocks remains unverified. Mainnet parameters remain unverified defaults.

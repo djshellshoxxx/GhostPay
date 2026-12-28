@@ -23,4 +23,4 @@ None. Chainlink feed addresses/heartbeats unverified (docs.chain.link unreachabl
 
 ## Parameters
 
-`finalityDepth`, `getLogsMaxRange`, `blockTimeMs` are conservative defaults, not provider-verified.
+On Polygon Amoy, GhostPay uses a `finalityDepth` of 128 blocks and a nominal `blockTimeMs` of 1,000 ms. See the [2026-12-24 testnet depth evidence](EVIDENCE-2026-12-24.md). The `getLogsMaxRange` default of 1,000 blocks remains unverified. Mainnet parameters remain unverified defaults.

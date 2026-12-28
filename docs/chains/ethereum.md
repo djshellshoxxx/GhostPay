@@ -31,4 +31,4 @@ Heartbeat is source metadata, not a freshness guarantee: `readPrice` still requi
 
 ## Parameters
 
-`finalityDepth`, `getLogsMaxRange`, `blockTimeMs` are conservative defaults, not provider-verified.
+On Ethereum Sepolia, GhostPay uses a `finalityDepth` of 128 blocks and a nominal `blockTimeMs` of 12,000 ms. See the [2026-12-24 testnet depth evidence](EVIDENCE-2026-12-24.md). The `getLogsMaxRange` default of 1,000 blocks remains unverified. Mainnet parameters remain unverified defaults.
