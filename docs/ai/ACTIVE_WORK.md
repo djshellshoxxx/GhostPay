@@ -182,6 +182,11 @@ Session 4 follow-up (2026-12-28, S1 handoff `#380` comment `8148140653`, base `5
 - Own the pin validation/count and scan window display in `apps/web/src/views/Settings.tsx`, disclosure in `views/Scan.tsx`, the matching `lib/{settings,scanPrivacy,privacyDowngrade}.ts` code and focused tests under `apps/web/src`, and the localized pin error under `apps/web/locales` and its `apps/web/src/i18n/securityKeys.ts` classification. Leave RPC routing, Tor selection (#1184/#1188), and scan lifecycle (#1168) to their owners.
 - Follow-up on the same paths and scan disclosure locale keys. With fixed windows off, distinguish indexer padding from exact secondary RPC ranges and verify both requests using the local test doubles.
 - Reject excess distinct signer keys before any save, preserve trusted keys across reload, and match displayed windows and downgrade prompts to actual chain limits. Verify with synthetic browser fixtures and focused regressions.
+## GP-1227-AG-DISCLOSURE: rpcDisclosure /v1/logs cursor support (2026-12-27)
+
+Worker: Antigravity (W3a). Branch: `fix/rpc-disclosure-cursor-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Owned paths: `apps/web/src/test/rpcDisclosure.ts`, `apps/web/src/test/rpcDisclosure.test.ts`, this claim.
+Scope (`W3-IDX` review follow-up): update `instrumentHttpTransport` to accept optional canonical decimal `cursor` (`from < cursor <= to`) on `GET /v1/logs`, reject leading zeros and duplicate/invalid/extra params as `unknown`, report continuation span `to - (cursor ?? from) + 1`, and check `from`, `to`, and `cursor` against the grid for `revealsScanProgress`. Zero dependency or production-code changes; Vitest/typecheck/lint run on hosted CI (`node_modules` unavailable offline).
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
