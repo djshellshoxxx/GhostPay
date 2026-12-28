@@ -333,6 +333,12 @@ Worker: Antigravity. Branch `fix/antigravity-ux-links-redact-and-hasown`. Base: 
 Owned paths: `packages/ux-links/src/{uri,validate,hardening.regressions.test}.ts`, this claim.
 Acceptance: `redactUri` strips URL authority userinfo credentials in linear time and redacts percent-encoded, bracketed, and semicolon-delimited secret query parameters while preserving existing redaction behavior; `snapshotFields` uses `Object.hasOwn` so prototype properties are never inherited. All hosted CI checks green.
 
+## W3-TOOLS: agent-occupancy-tool (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/agent-occupancy-tool`. Base: `origin/main` `a9a42a256`. Registry entry `W3-TOOLS` in `claims.json` on `automation/ghostpay-work-claims`.
+Scope: New utility scripts/agent/occupied.mjs: which live branches hold which paths. local-ci.sh runs the same script tests as ci.yml.
+Owned paths: `scripts/agent/occupied.mjs`, `scripts/agent/occupied.test.mjs`, `scripts/dev/local-ci.sh`, `scripts/dev/README.md`, `scripts/tests/local-ci.test.mjs`, this claim.
+Acceptance: Reads Git objects only (no fetch, no network, no ref change); behavioural tests in temporary repositories.
 ## Pay: no direct Settings RPC contact behind a required private path (2026-12-24)
 
 Worker: Claude Code. Branch `claude/pay-private-path`. Base: `origin/main` `a9a42a256`.
