@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T13:31:18Z",
+  "updated_at": "2026-12-28T13:35:15Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1969,8 +1969,8 @@
         "docs/ai/ACTIVE_WORK.md (GP-1228-S3-FIELDS only)"
       ],
       "acceptance": "Reject unknown top-level fields before a scan request. Preserve current nine privacy and four lane fields, legacy omissions, matchCover, storage review and editing, separate permissive sanitizers, disclosure and routing. Check one-sided jitter against current rules.",
-      "integration": "Return an additive pin to Session 1. No PR, source changes, merge or lock.",
-      "heartbeat_at": "2026-12-28T13:28:48Z"
+      "integration": "Transferred to Session 1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8152002396 at fea1ecc588847f6ea50f42ac4dd705f8c30f47b7, tree 0d05621f0d4d290ea11a170b0c7bd52e9fe528dd from 472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a. Hold through integration. No outstanding S3 edits or merge lease.",
+      "heartbeat_at": "2026-12-28T13:35:15Z"
     }
   ],
   "observed_external": [
