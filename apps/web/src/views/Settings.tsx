@@ -766,6 +766,25 @@ function ScanPrivacySection(): ReactNode {
     setMessage({ kind: 'warn', text: { key: 'settings.downgrade.cancelled' } });
   };
 
+  // Settings previews all visible chains, including session-only choices. A saved blocker stops
+  // its own chain before the indexer, unless the private path skips the secondary altogether.
+  const providers = services.chains.map(({ chainId }) => {
+    const id = String(chainId);
+    const secondary = app.settings.rpcUrlsSecondary[id];
+    return {
+      secondary,
+      blocked: secondary !== undefined && storedRpcBlocker(secondary, true) !== undefined,
+      indexer: cfg.indexerUrls[id]?.trim(),
+    };
+  });
+  const indexers = providers.filter((p) => p.indexer);
+  const disclosure = describeScanDisclosureMessages(cfg, {
+    chains: services.chains,
+    hasSecondary: providers.some((p) => p.secondary && !p.blocked),
+    // Keep the warning while the user is choosing the first indexer.
+    hasIndexer: indexers.length === 0 || (cfg.requireProxy && cfg.transport === 'local-proxy') || indexers.some((p) => !p.blocked),
+  });
+
   return (
     <form onSubmit={onSave} onChange={validation.clear} className="stack" noValidate>
       <fieldset>
@@ -834,7 +853,7 @@ function ScanPrivacySection(): ReactNode {
         {savedDirectBlock && directScanBlocked(cfg) &&
           <Notice kind="warn">{t('scanPrivacy.blocked.requirePrivatePath')}</Notice>}
         <ul>
-          {describeScanDisclosureMessages(cfg, { chains: services.chains, hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
+          {disclosure.map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {lanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}
