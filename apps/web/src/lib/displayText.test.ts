@@ -29,6 +29,24 @@ describe('safeText (S3-12)', () => {
     expect(safeText(input)).toEqual({ text, flagged: true });
   });
 
+  it('marks Latin words that mix in Armenian, Cherokee, Coptic, Lisu or Canadian Syllabics letters, also on a refused line', () => {
+    expect(safeText('pay \u0585al now')).toEqual({ text: 'pay ⚠\u0585al now', flagged: true });
+    expect(safeText('pay \u0585al \u0007')).toEqual({ text: 'pay ⚠\u0585al ⟦U+0007⟧', flagged: true });
+    expect(safeText('\u13AAlice \uA4EEmazon')).toEqual({ text: '⚠\u13AAlice ⚠\uA4EEmazon', flagged: true });
+    expect(safeText('\u2C82ob \u0007')).toEqual({ text: '⚠\u2C82ob ⟦U+0007⟧', flagged: true });
+    expect(safeText('\u1455ash \u0007')).toEqual({ text: '⚠\u1455ash ⟦U+0007⟧', flagged: true });
+    // Pure scripts and CJK beside Latin are not look-alike mixes.
+    expect(safeText('\u0562\u0561\u0580\u0565\u0582 Pay \u5317\u4EAC')).toEqual({ text: '\u0562\u0561\u0580\u0565\u0582 Pay \u5317\u4EAC', flagged: false });
+  });
+
+  it.each([
+    ['a noncharacter', 'a\uFFFEb', 'a⟦U+FFFE⟧b'],
+    ['a noncharacter in a supplementary plane', 'a\u{10FFFF}b', 'a⟦U+10FFFF⟧b'],
+    ['U+2800 blank Braille', 'pay\u2800now', 'pay⟦U+2800⟧now'],
+  ])('shows %s as a visible code-point marker instead of an invisible or blank glyph', (_name, input, text) => {
+    expect(safeText(input)).toEqual({ text, flagged: true });
+  });
+
   it('marks no word of a refused line for the letters of its code-point markers alone', () => {
     expect(safeText('Привет\u202E мир \u200Bαβ')).toEqual({ text: 'Привет⟦U+202E⟧ мир ⟦U+200B⟧αβ', flagged: true });
   });
