@@ -217,21 +217,45 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
+// A rejected secondary must survive another save without retaining unsafe text or naming an origin.
+const REJECTED_SECOND_RPC = 'rejected-websocket-second-rpc';
+
+function storedSocketSecondary(raw: string): string | undefined {
+  const value = raw.trim();
+  if (value === REJECTED_SECOND_RPC) return value;
+  // Recognize the scheme even if controls split it. Never show the repaired spelling as a choice.
+  const stripped = raw.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '');
+  if (!/^wss?:/i.test(stripped.trim())) return undefined;
+  // URL can turn a path into a host and report an empty fragment as no hash.
+  if (stripped !== raw || !/^wss?:\/\/[^/\\?#]/i.test(value) || value.includes('#')) return REJECTED_SECOND_RPC;
+  try {
+    const u = new URL(value);
+    return !u.hostname || u.username || u.password ? REJECTED_SECOND_RPC : value;
+  } catch {
+    return REJECTED_SECOND_RPC;
+  }
+}
+
 /**
  * Keep formerly valid choices blocked until the user repairs or removes them. Dropping one can
  * substitute a session-only provider or silently disable the second provider's cross-check.
  * This never authorizes a connection. Both opening and editing the route still validate it.
  */
-function keepBlockedRpc(v: string, secondary: boolean): boolean {
+function keepBlockedI2pRpc(v: string): boolean {
   try {
     const u = new URL(v.trim());
-    if (u.protocol === 'wss:' || u.protocol === 'ws:') return secondary;
     if (u.protocol !== 'https:' || u.username || u.password || u.hash) return false;
     const host = u.hostname.replace(/\.+$/, '');
     return host === 'i2p' || host.endsWith('.i2p');
   } catch {
     return false;
   }
+}
+
+/** The inert value retained on load for a rejected endpoint, if any. */
+export function storedRpcBlocker(value: string, secondary: boolean): string | undefined {
+  const socket = secondary ? storedSocketSecondary(value) : undefined;
+  return socket ?? (keepBlockedI2pRpc(value) ? value.trim() : undefined);
 }
 
 function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
@@ -242,7 +266,8 @@ function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidat
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        if (keepBlockedRpc(v, secondary)) out[k] = v.trim();
+        const blocker = storedRpcBlocker(v, secondary);
+        if (blocker !== undefined) out[k] = blocker;
       }
     }
   }
