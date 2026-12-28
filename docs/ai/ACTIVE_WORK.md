@@ -8236,3 +8236,8 @@ Acceptance requires public DOM tests with existing synthetic fixtures for #1251 
 ## 2026-12-28 · GP-1228-S1 · developer guidance after #1248
 
 Session 1 coordinator on `integration/session1-independent-1228`, base `3a1ecb797ed726d4469842ef2b6a0ae694735c5e`, #380 comment 8155075966. Own only `docs/developer/api/chain-adapters.md`, `docs/developer/local-setup.md`, `docs/developer/release-and-repro.md` and this entry. Reconcile the API guide from f22e18e66 with actual testnet tables, quote support, deployment readback, the bundled-manifest requirement and the existing smoke script. Validate names, counts and paths without contacting an RPC. No change to release authority, deployment or operator scripts.
+## Session 1 private checkpoint contact disclosure · 28 December 2026
+
+S1 Ramanujan on `integration/s1-independent-contact-1228` from `fa24805c635cfc812b6e4671e27382f5035e259f` under [#380 handoff 8154840823](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154840823). Own this additive entry, only the provider disclosure check after the private checkpoint load in `apps/web/src/views/Scan.tsx`, and new `apps/web/src/views/Scan.contactResume.test.tsx`.
+
+Acceptance requires reproducing a first checkpoint arriving after a blank or invalid start showed no contacts. No provider opens until the checkpoint and providers have been shown and the user explicitly starts again. Preserve cancellation and automatic rescan controls, valid starts, existing checkpoint behavior, input and storage policy, routes and all other owner work. Use synthetic offline cases, focused single-worker Node 22 tests, scoped lint and diff checks. Local commits only.
