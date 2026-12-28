@@ -1,7 +1,7 @@
 import { invoiceDigest } from '@ghostpay/invoice-schema';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { encodeAbiParameters } from 'viem/utils';
-import { ChainAdapterError, classifyPermit, type Address, type BuiltPayment, type Hex, type PermitState, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, classifyPermit, eip712DomainSeparator, type Address, type BuiltPayment, type Hex, type PermitState, type PermitTypedData, type RpcClient } from '@ghostpay/chain-adapters';
 import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
@@ -24,7 +24,7 @@ import {
   type BufferQuote,
   type PayContext,
 } from './pay';
-import { DUPLICATE_ATTEMPT_MESSAGE, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, type AttemptStorage } from './duplicateAttemptJournal';
+import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, type AttemptStorage } from './duplicateAttemptJournal';
 import {
   WalletBroadcastError,
   pollReceipt,
@@ -83,7 +83,7 @@ export class PostBroadcastError extends TransactionOutcomeError {
   }
 }
 
-/** A signed permit the pre-flight (spec 04) refused. Nothing was sent; the UI must not downgrade or retry it silently. */
+/** A permit the pre-flight (spec 04) refused. The UI must not downgrade or retry it silently. */
 export class PermitRejectedError extends UserFacingError {
   public constructor(public readonly state: Exclude<PermitState, 'ok_to_permit'> | 'partial_allowance') {
     super(state === 'partial_allowance' ? { key: 'pay.error.reviewChanged' } : permitStateDescriptor(state));
@@ -346,7 +346,7 @@ export async function classifyPayerPermit(ctx: PayContext, session: WalletSessio
   assertWalletChainMatches(session, ctx, rt);
   const token = ctx.review.token;
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
-  if (token === undefined || token.address === 'native') return 'unsupported_token';
+  if (token === undefined || token.address === 'native' || token.config?.permit !== true) return 'unsupported_token';
   const have = await readAllowance(rt.rpc, token.address, session.account, ctx.manifest.router);
   if (have >= ctx.request.grossAmount) return 'already_allowed';
   if (have > 0n) return 'partial_allowance';
@@ -455,6 +455,22 @@ interface PreparedPermitMeta {
 
 const preparedPermits = new WeakMap<BuiltPayment, PreparedPermitMeta>();
 
+/** Check the exact typed data the payer reviewed. Never rebuild it silently after disclosure. */
+async function assertLivePermitTerms(td: PermitTypedData, reader: ReturnType<typeof checkoutPermitReader>, check: () => void): Promise<void> {
+  const token = td.domain.verifyingContract;
+  const { owner, spender, value, nonce } = td.message;
+  const have = await reader.allowance(token, owner, spender);
+  check();
+  if (have >= value) throw new PermitRejectedError('already_allowed');
+  const separator = await reader.domainSeparator(token);
+  check();
+  if (separator.toLowerCase() !== eip712DomainSeparator(td.domain).toLowerCase()) throw new PermitRejectedError('unsupported_token');
+  const liveNonce = await reader.nonce(token, owner);
+  check();
+  if (liveNonce > nonce) throw new PermitRejectedError('nonce_consumed');
+  if (liveNonce !== nonce) throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+}
+
 export interface PrepareOptions {
   readonly usePermit: boolean;
   readonly buffer?: BufferQuote;
@@ -473,6 +489,7 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     return buildFinal(ctx, { nowSeconds: now, ...(opts.buffer === undefined ? {} : { buffer: opts.buffer }) });
   }
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
+  if (token.config?.permit !== true) throw new PermitRejectedError('unsupported_token');
   // One deadline for the signed permit and the router calldata, bounded by invoice/fiat validity (never clamped later).
   const deadline = boundedDeadline(ctx.review.invoice, now);
   const td = await buildPermit(rt.rpc, {
@@ -501,12 +518,18 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
   );
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.permit', values: { amount: formatUnits(ctx.request.grossAmount, token.decimals), symbol: token.symbol } } });
   assertCurrent?.();
+  const reader = checkoutPermitReader(rt.rpc, ctx.request.grossAmount);
   const sig = await signTypedDataViaWallet(session, typedDataJson(td), () => {
     assertCurrent?.();
     assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
   }, () => {
     if (rt.nowSeconds() >= deadline) throw new PermitRejectedError('expired');
-  });
+  }, (store) => {
+    assertPermitPaymentAdmission({
+      key: paymentAttemptKey(ctx.chain.chainId, bytesToHex(invoiceDigest(ctx.review.invoice))),
+      chainId: ctx.chain.chainId, account: session.account,
+    }, store);
+  }, (check) => assertLivePermitTerms(td, reader, check));
   assertCurrent?.();
   // The wallet may have held the request open: re-read the clock before using the signature.
   assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
@@ -525,7 +548,7 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
       signed: { nonce: td.message.nonce, deadline: BigInt(deadline), signature: sig },
       now: BigInt(rt.nowSeconds()),
     },
-    checkoutPermitReader(rt.rpc, ctx.request.grossAmount),
+    reader,
   );
   assertCurrent?.();
   if (state === 'already_allowed') {
@@ -549,7 +572,10 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
 }
 
 /** Final gate and send. The assertion runs on exactly the object that is passed to the wallet. */
-export async function sendPayment(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn, assertCurrent?: () => void, onWalletRequest?: () => void): Promise<SubmitResult> {
+export async function sendPayment(
+  session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, status: StatusFn,
+  assertCurrent?: () => void, onWalletRequest?: () => void, recheckAllowance?: () => Promise<void>,
+): Promise<SubmitResult> {
   // One clock reading per check, so the validity checks in it cannot disagree with each other.
   const guard = (now = rt.nowSeconds()): void => {
     assertCurrent?.();
@@ -563,6 +589,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
   guard(first);
   // Independent decode of the exact calldata + allowlist/fee/deadline policy before the wallet is asked.
   guardRouterPayment(built.tx, built.preview, ctx.manifest, first);
+  let beforeAttemptReservation = recheckAllowance;
   if (built.preview.method === 'payERC20WithPermit') {
     const permitMeta = preparedPermits.get(built);
     const tokenAddr = ctx.review.token?.address;
@@ -581,26 +608,18 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
     if (rt.rpc === undefined) {
       throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
     }
-    const permitState = await classifyPermit(
-      {
-        token: permitMeta.token,
-        permitCapable: permitMeta.permitCapable,
-        owner: permitMeta.owner,
-        spender: permitMeta.spender,
-        value: permitMeta.value,
-        domain: permitMeta.domain,
-        signed: permitMeta.signed,
-        now: BigInt(rt.nowSeconds()),
-      },
-      checkoutPermitReader(rt.rpc, ctx.request.grossAmount),
-    );
-    guard();
-    if (permitState === 'expired') {
-      throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
-    }
-    if (permitState !== 'ok_to_permit') {
-      throw new PermitRejectedError(permitState);
-    }
+    // A signed nonce can be consumed while the payment disclosure is open. Use the same live
+    // classification before showing it and after consent, before the payment journal is reserved.
+    const reader = checkoutPermitReader(rt.rpc, ctx.request.grossAmount);
+    beforeAttemptReservation = async () => {
+      const permitState = await classifyPermit({ ...permitMeta, now: BigInt(rt.nowSeconds()) }, reader);
+      guard();
+      if (permitState === 'expired') {
+        throw new PreparedPaymentStaleError('deadline', { key: 'error.payExec.thePreparedPaymentHasExpiredReviewAgain' });
+      }
+      if (permitState !== 'ok_to_permit') throw new PermitRejectedError(permitState);
+    };
+    await beforeAttemptReservation();
   }
   await assertBufferStillSufficient(built, rt.rpc);
   guard();
@@ -616,6 +635,7 @@ export async function sendPayment(session: WalletSession, ctx: PayContext, built
   return submitTx(session, { to: built.tx.to, data: built.tx.data, value: built.tx.value }, rt, report, guard, undefined, {
     kind: 'payment',
     scope: bytesToHex(invoiceDigest(ctx.review.invoice)),
+    ...(beforeAttemptReservation === undefined ? {} : { beforeAttemptReservation }),
     ...(onWalletRequest === undefined ? {} : { onWalletRequest }),
   }, {
     expectedAnnouncer: ctx.manifest.announcer,

@@ -305,6 +305,58 @@ describe('Sweep relayed signing context', () => {
     expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
   });
 
+  it('shows a late relay hash only for its own order without overriding the checked result', async () => {
+    const m = mount();
+    await reviewedQuote(m);
+    const response = deferred<string>();
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
+      return response.promise;
+    });
+    fireEvent.click(screen.getByRole('button', { name: SIGN }));
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)?.status).toBe('unknown-after-handoff'); });
+    const checked = { chainId: CHAIN, owner: OWNER, order: ORDER, status: 'included' } as const;
+    vi.spyOn(sweepLib, 'reconcileSweepLock').mockResolvedValueOnce(checked);
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    await screen.findByText('Order executed on chain');
+    await act(async () => { response.resolve(HASH); await Promise.resolve(); });
+    expect(await screen.findByText(HASH)).toBeTruthy();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    expect(screen.getByText('Order executed on chain')).toBeTruthy();
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(checked);
+    await act(async () => {
+      await beginSweepAttempt({ chainId: CHAIN, owner: OWNER, order: { ...ORDER, nonce: 2n }, status: 'unknown-after-handoff' });
+    });
+    expect(screen.getByText('Outcome unknown')).toBeTruthy();
+    expect(screen.queryByText(HASH)).toBeNull();
+    expect(screen.queryByText('Submitted')).toBeNull();
+  });
+
+  it('withdraws submission success after the relayed order is checked and later reorged', async () => {
+    const m = mount();
+    await reviewedQuote(m);
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
+      return HASH;
+    });
+    fireEvent.click(screen.getByRole('button', { name: SIGN }));
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)?.status).toBe('submitted'); });
+    const recorded = { chainId: CHAIN, owner: OWNER, order: ORDER, expectedHash: HASH } as const;
+    const check = vi.spyOn(sweepLib, 'reconcileSweepLock')
+      .mockResolvedValueOnce({ ...recorded, status: 'included' })
+      .mockResolvedValueOnce({ ...recorded, status: 'unknown-after-handoff' });
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Order executed on chain')).toBeTruthy();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+    expect(screen.queryByText('Order executed on chain')).toBeNull();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    expect(screen.getByText(HASH)).toBeTruthy();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual({ ...recorded, status: 'unknown-after-handoff' });
+  });
+
   it.each(['submitted', 'unknown-after-handoff'] as const)('retains %s evidence when the recipient changes after handoff', async (outcome) => {
     const m = mount();
     await reviewedQuote(m);

@@ -131,7 +131,7 @@ export async function runOne({ name, artifact, bg, lean, runDir, pw, log = conso
     const pre = hits(C.RPC_HOST) + rpc.state.received;
     await P.fill(C.RPC_LABEL, `https://${C.RPC_HOST}`); await sleep(2500);
     const typed = hits(C.RPC_HOST) + rpc.state.received;
-    await P.fill(C.RPC_LABEL, 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await sleep(1500);
+    await P.fill(C.RPC_LABEL, 'http://example.onion/rpc'); await P.click('Test primary RPC for Base Sepolia'); await sleep(1500);
     const httpRejected = (await P.mainText()).includes('RPC URL rejected'); const afterHttp = hits('example.onion');
     await P.fill(C.RPC_LABEL, `https://${C.RPC_HOST}`);
     consentMark = so.records.length;

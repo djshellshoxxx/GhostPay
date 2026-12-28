@@ -102,6 +102,22 @@ describe('native language picker', () => {
     expect(select.hasAttribute('disabled')).toBe(false);
   });
 
+  it('keeps Automatic for this page and warns until a later choice is saved when removal is ignored', async () => {
+    localStorage.setItem(LOCALE_STORAGE_KEY, 'ja');
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => undefined);
+    render(<I18nProvider languages={['en']} onIssue={silent}><LanguagePicker allowPseudo={false} /></I18nProvider>);
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: '言語' });
+    fireEvent.change(select, { target: { value: 'auto' } });
+    expect(select.value).toBe('auto');
+    expect(document.documentElement.lang).toBe('en');
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('ja');
+    const warning = screen.getByText(SOURCE_TRANSLATOR.t('i18n.picker.notPersisted'));
+    expect(select.getAttribute('aria-describedby')?.split(' ')).toContain(warning.id);
+    fireEvent.change(select, { target: { value: 'en' } });
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+    expect(warning.isConnected).toBe(false);
+  });
+
   it('explains when a storage failure leaves the choice local to the current page', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     render(<I18nProvider initialPreference="en" onIssue={silent}><LanguagePicker allowPseudo={false} /></I18nProvider>);

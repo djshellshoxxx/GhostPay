@@ -187,13 +187,13 @@ function cheapCharacters(chars: readonly string[]): (number | undefined)[] {
  * characters a guesser's rules produce cheaply (common words, the app name, years, keyboard walks, sequences and
  * repeats) only earn the bits `cheapCharacters` gives them. It rejects the obvious and is shown as an estimate.
  */
-function passphraseStrength(pass: string): PassphraseStrength {
-  if (typeof pass !== 'string') return { score: 0, label: 'too short', bits: 0 };
-  // Rate the same characters that derive() uses; compatibility spellings must not
-  // disguise common words or inflate the effective length of a backup password.
-  pass = pass.normalize('NFKC');
+function passphraseStrength(raw: string): PassphraseStrength {
+  if (typeof raw !== 'string') return { score: 0, label: 'too short', bits: 0 };
+  // Check patterns in the same NFKC form used by derive(), but count at most the code points entered.
+  const pass = raw.normalize('NFKC');
   const chars = Array.from(pass);
-  if (chars.length < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
+  const length = raw === pass ? chars.length : Math.min(Array.from(raw).length, chars.length);
+  if (length < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
   let pool = 0;
   if (/[a-z]/.test(pass)) pool += 26;
   if (/[A-Z]/.test(pass)) pool += 26;
@@ -203,7 +203,10 @@ function passphraseStrength(pass: string): PassphraseStrength {
   const free = chars.filter((_, i) => cheap[i] === undefined);
   const distinct = new Set(free).size;
   const effective = distinct + (free.length - distinct) * 0.25;
-  const bits = Math.max(0, Math.round(effective * Math.log2(Math.max(pool, 2)) + cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0)));
+  // Discount both parts of the estimate proportionally when normalization expanded the input.
+  const scale = length / chars.length;
+  const ruleBits = cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0);
+  const bits = Math.max(0, Math.round((effective * Math.log2(Math.max(pool, 2)) + ruleBits) * scale));
   if (bits < 45) return { score: 1, label: 'weak', bits };
   if (bits < 60) return { score: 2, label: 'fair', bits };
   if (bits < 80) return { score: 3, label: 'good', bits };
@@ -213,10 +216,9 @@ function passphraseStrength(pass: string): PassphraseStrength {
 
 /** Public diagnostics only: never retain the candidate passphrase in the descriptor. */
 function passphraseProblemMessage(pass: string): MessageDescriptor | undefined {
-  if (typeof pass !== 'string') return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
-  pass = pass.normalize('NFKC');
-  if (Array.from(pass).length < MIN_PASSPHRASE) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
-  if (passphraseStrength(pass).score < 2) return { key: 'error.keystore.passphraseWeak' };
+  const { score } = passphraseStrength(pass);
+  if (score === 0) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
+  if (score < 2) return { key: 'error.keystore.passphraseWeak' };
   return undefined;
 }
 

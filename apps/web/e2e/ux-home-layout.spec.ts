@@ -3,8 +3,8 @@ import { auditAccessibility, retainAccessibilityAudit } from './accessibility-au
 import { generateKeys } from './helpers';
 
 /*
- * Design-system qualification for the shell and the Home task hub (docs/ux/DESIGN_SYSTEM.md, docs/ux/QUALIFICATION.md).
- * Chromium only: the widths are viewport emulation, not real devices, and axe is automated checking, not an AT review.
+ * Design-system qualification for the shell and the Home task hub (docs/ux/DESIGN_SYSTEM.md#qualification).
+ * These tests use Chromium viewport emulation and automated axe checks. Physical devices and assistive technology need separate review.
  */
 const WIDTHS = [320, 375, 390, 768, 1024, 1440, 1920] as const;
 // CI runs both build profiles. The lean (Pages) shell has 9 destinations; the full shell adds the BTC, Solana and TRON
@@ -110,11 +110,13 @@ test('reduced motion removes transitions and the pressed offset', async ({ page 
 });
 
 test('scheme colours survive the build, chevrons add nothing to names and the testnet badge is in the banner', async ({ page }) => {
+  // Remove button hover fade timing flake (notably in WebKit) without altering the computed light-dark() colour tokens.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openHome(page, 'light', 1024);
   const badge = page.getByRole('banner').getByText('Testnet only', { exact: true });
   await expect(badge).toBeVisible();
   // Scheme colours must survive the production CSS build (a bundled light-dark() once resolved to nothing).
-  expect(await badge.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 244, 214)');
+  await expect.poll(() => badge.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 244, 214)');
   const primary = page.getByRole('main').getByRole('button', { name: 'Set up payment keys' });
   await primary.hover();
   await expect.poll(() => primary.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(0, 74, 93)');

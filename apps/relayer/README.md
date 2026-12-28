@@ -121,8 +121,11 @@ Optional source checks:
   same finalized block number, hash, parent hash and timestamp. A mismatch returns `503 rpc_disagree`; missing
   headers, unavailable sources or tip lag greater than the configured chain finality depth return `503 rpc_unavailable`.
   This is canonical-header agreement, not agreement about every contract read or a guarantee that no reorganization follows.
-- `nativeUsdFeed: { "maxAgeSeconds": 300 }` explicitly selects the existing native-symbol/USD entry from the
-  chain-adapters registry. Remove `nativeUsdPrice` when selecting this mode. Missing registry entries fail startup;
+- `nativeUsdFeed: { "maxAgeSeconds": 1500 }` explicitly selects the existing native-symbol/USD entry from the
+  chain-adapters registry. Size `maxAgeSeconds` to `heartbeat + 300`: `3900` for Ethereum Sepolia's 1-hour ETH/USD
+  heartbeat (`3600` s) and `1500` for Base Sepolia's 20-minute ETH/USD heartbeat (`1200` s). Setting a value below the
+  feed heartbeat (for example `300`) causes routine `503 price_stale` refusals (~90% of the time on Ethereum Sepolia
+  and ~38% on Base Sepolia). Remove `nativeUsdPrice` when selecting this mode. Missing registry entries fail startup;
   no address is inferred and no feed is activated by default. `maxAgeSeconds` must be an integer in `1..604800`.
   Each conversion validates current round data and configured decimals, rejects future timestamps, and rounds token
   cost up with bigint arithmetic. Invalid or unavailable reads return `503 price_unavailable`; observed stale rounds

@@ -209,11 +209,12 @@ function firstAccount(v: unknown): Address {
   return toAccount(v[0]);
 }
 
-async function readChainId(p: Eip1193Provider, assertCurrent?: () => void): Promise<number> {
+async function readChainId(p: Eip1193Provider, assertCurrent?: () => void, onChainRead?: () => void): Promise<number> {
   assertCurrent?.();
   let id: bigint;
   try {
     const answer = await call(p, 'eth_chainId');
+    onChainRead?.();
     assertCurrent?.();
     id = parseQuantity(answer);
   } catch (e) {
@@ -250,10 +251,11 @@ export async function connectWallet(
   const provider = wallet.provider;
   let approval: WalletDisclosureApproval | undefined;
   let changed = false;
-  // While a disclosed wallet call and the reads that verify its outcome run, account and network events are
-  // expected (granting access announces the account, the approved switch announces its chain); the reads below
-  // check the actual state. Outside these windows any event refuses: it falls between an approval and its request.
-  let expectingEvents = false;
+  // A delayed grant announcement must be verified before using the account for a switch.
+  // After eth_chainId answers, any further event invalidates the connection readback.
+  let expectingEvents: 'grant' | 'grant-readback' | 'switch' | undefined;
+  let verifyBeforeSwitch = false;
+  const onChainRead = (): void => { expectingEvents = undefined; };
   const check = (): void => {
     assertCurrent?.();
     if (changed || signal?.aborted === true || wallet.provider !== provider) {
@@ -263,24 +265,31 @@ export async function connectWallet(
   };
   // Browser wallets must remain observable; request-only synthetic/non-browser adapters retain explicit opt-in.
   const stop = disclosure === undefined && wallet.requireLifecycleEvents !== true ? (): void => undefined : observeWalletLifecycle(provider, (event) => {
-    if (event === 'disconnect' || !expectingEvents) changed = true;
+    if (event === 'disconnect' || expectingEvents === undefined) changed = true;
+    else if (expectingEvents === 'grant-readback' && event === 'accountsChanged') verifyBeforeSwitch = true;
   }, wallet.requireLifecycleEvents);
   try {
     check();
     if (disclosure !== undefined) approval = await reviewWalletRequest(provider, disclosure, prepareWalletConnection(expectedChainId).disclosure, check, signal);
     check();
-    expectingEvents = true;
+    expectingEvents = 'grant';
     const requested = firstAccount(await call(provider, 'eth_requestAccounts'));
     // The approval was used by the request it named; an expiry afterwards cannot take back access already granted.
     approval = undefined;
     check();
+    expectingEvents = 'grant-readback';
     const listed = firstAccount(await call(provider, 'eth_accounts'));
     check();
     if (requested !== listed) throw new UserFacingError({ key: 'error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue' });
-    let chainId = await readChainId(provider, check);
+    const verifyAccount = async (): Promise<void> => {
+      const account = firstAccount(await call(provider, 'eth_accounts'));
+      check();
+      if (account !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
+    };
+    let chainId = await readChainId(provider, check, onChainRead);
     check();
-    expectingEvents = false;
     if (chainId !== expectedChainId) {
+      if (verifyBeforeSwitch) await verifyAccount();
       let switchParams: unknown[] = [{ chainId: `0x${expectedChainId.toString(16)}` }];
       if (disclosure !== undefined) {
         // A network switch needs its own approval; the account-access approval cannot authorize it.
@@ -290,24 +299,22 @@ export async function connectWallet(
       }
       check();
       try {
-        expectingEvents = true;
+        expectingEvents = 'switch';
         await call(provider, 'wallet_switchEthereumChain', switchParams);
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
       }
       approval = undefined;
-      chainId = await readChainId(provider, check);
+      chainId = await readChainId(provider, check, onChainRead);
       check();
       if (chainId !== expectedChainId) {
         throw new UserFacingError({ key: 'error.wallet.invoiceChainMismatch', values: { chain: String(chainId), expected: String(expectedChainId) } });
       }
-      if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
-        // A disclosed switch was reviewed for this account: confirm the wallet still reports it afterwards.
-        const finalAccount = firstAccount(await call(provider, 'eth_accounts'));
-        check();
-        if (finalAccount !== requested) throw new UserFacingError({ key: 'error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain' });
-      }
-      expectingEvents = false;
+    }
+    if (disclosure !== undefined || wallet.requireLifecycleEvents === true) {
+      // Even without a switch, an account can change silently while the network is being verified.
+      await verifyAccount();
+      check();
     }
     return { wallet, account: requested, chainId, ...(disclosure === undefined ? {} : { disclosure }) };
   } finally { stop(); }
@@ -671,6 +678,8 @@ export async function sendViaWallet(s: WalletSession, tx: TxRequest, assertCurre
 /** `eth_signTypedData_v4`; the caller verifies the recovered signer. */
 export async function signTypedDataViaWallet(
   s: WalletSession, typedDataJson: string, assertCurrent?: () => void, beforeSignatureRequest?: () => void,
+  checkJournal?: (storage: AttemptStorage) => void,
+  recheckTerms?: (check: () => void) => Promise<void>,
 ): Promise<Hex> {
   assertPagesWalletOrigin();
   const disclose = s.disclosure;
@@ -683,9 +692,31 @@ export async function signTypedDataViaWallet(
     check();
     await recheckWallet(s, check);
     check();
-    // A permit deadline applies to starting the prompt. The caller separately evaluates late responses.
-    beforeSignatureRequest?.();
-    const sig = await call(s.wallet.provider, 'eth_signTypedData_v4', (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson]);
+    if (recheckTerms !== undefined) {
+      // Token reads can outlive the reviewed account or network. Keep all RPC work outside the journal lock.
+      beforeSignatureRequest?.();
+      await recheckTerms(check);
+      check();
+      await recheckWallet(s, check);
+      check();
+    }
+    const params = (disclosed === undefined ? undefined : walletRequestParams(disclosed)) ?? [s.account, typedDataJson];
+    let pending: Promise<unknown> | undefined;
+    const start = (): void => {
+      if (authority.signal.aborted || pending !== undefined) throw new UserFacingError({ key: 'wallet.disclosure.cancelled' });
+      check();
+      // The deadline applies at prompt start, including time spent waiting for another tab.
+      beforeSignatureRequest?.();
+      pending = call(s.wallet.provider, 'eth_signTypedData_v4', params);
+      pending.catch(() => undefined);
+    };
+    if (checkJournal !== undefined && browserAttemptStorage() !== undefined) {
+      // No transaction is being submitted. Check committed evidence and start the signature in the same
+      // lock, without creating an attempt or keeping another tab waiting for the wallet's answer.
+      await withAttemptJournal(checkJournal, {}, start);
+    } else start();
+    if (pending === undefined) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
+    const sig = await pending;
     // The approval was used by the request it named; the wallet account and network must still be the reviewed ones.
     authority.assert();
     if (typeof sig !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(sig)) throw new UserFacingError({ key: 'error.wallet.theWalletReturnedAnInvalidSignature' });
@@ -871,6 +902,12 @@ export async function pollReceipt(
       }
       if (blockHash !== undefined) {
         const block = await rpc.request('eth_getBlockByNumber', [`0x${blockNumber.toString(16)}`, false]);
+        // A load-balanced RPC can serve the receipt from one backend and the block from another that is still behind.
+        // Without the block the receipt proves nothing yet, so both are read again; the last attempt still refuses.
+        if (block === null && i + 1 < attempts) {
+          await sleep(2000);
+          continue;
+        }
         if (block === null || typeof block !== 'object' || Array.isArray(block)) {
           throw new UserFacingError({ key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' });
         }

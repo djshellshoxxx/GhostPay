@@ -36,8 +36,29 @@ cd "$ROOT"  # the inline node modules below import ./scripts/pages/verify-pages-
 out="${1:-}"
 [ "$#" -eq 1 ] && [[ "$out" = /* ]] || die "usage: build-pages.sh /absolute/new/output/dir"
 [ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
-case "$out/" in "$ROOT/apps/web/"*) die "output must not be inside apps/web" ;; esac
 command -v node >/dev/null || die "node not found"
+resolved_out="$(node --input-type=module - "$out" "$ROOT" <<'NODE'
+import { existsSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+const real = (target) => {
+  let cur = resolve(target);
+  const tail = [];
+  while (!existsSync(cur)) {
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    tail.unshift(basename(cur));
+    cur = parent;
+  }
+  return join(realpathSync(cur), ...tail);
+};
+const outPath = real(process.argv[2]);
+const webRoot = join(real(process.argv[3]), 'apps', 'web');
+if (outPath === webRoot || outPath.startsWith(`${webRoot}/`)) process.exit(1);
+process.stdout.write(outPath);
+NODE
+)" || die "output must not be inside apps/web"
+out="$resolved_out"
+[ ! -e "$out" ] && [ ! -L "$out" ] || die "output path already exists: $out"
 # NO_COLOR/FORCE_COLOR: Playwright's webServer exports FORCE_COLOR=1, which makes `node -p` print ANSI escapes.
 [ "$(NO_COLOR=1 FORCE_COLOR=0 node -p 'Number(process.versions.node.split(".")[0])')" -ge 22 ] || die "node >= 22 required"
 [ -d "$ROOT/node_modules" ] || die "run 'npm ci --ignore-scripts' and 'npm run build:libs' first"
@@ -122,7 +143,7 @@ if ! (
     GHOSTPAY_PAGES_DEV="$dev" \
     GHOSTPAY_DEPLOYMENTS_DIR="$deployments" \
     GP_COMMIT="$commit" SOURCE_DATE_EPOCH="$epoch" \
-    bash -c 'npx tsc -p tsconfig.json --noEmit && npx vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
+    bash -c 'npx --no -- tsc -p tsconfig.json --noEmit && npx --no -- vite build --outDir "$0" --emptyOutDir && node e2e/devnet/scan-dist.mjs "$0"' "$work/dist"
 ) >"$log" 2>&1; then
   tail -n 60 "$log" >&2
   die "web build failed"
@@ -156,7 +177,7 @@ const devNote = dev === '1' ? '<strong>Development build</strong> (not a release
 const sharedNote = shared === '1'
   ? ' This web address is shared with every other GitHub Pages site of the same account, which can read this site\'s browser storage and control its pages: use it only for testing and never load keys that hold real funds.'
   : '';
-const banner = `<p class="gp-pages-mirror" role="note" id="gp-pages-mirror"><strong>GitHub Pages mirror.</strong> ${devNote}${state}${sharedNote} This host cannot send security headers (no clickjacking protection). Before trusting it, compare the served files with the published SHA256SUMS: <a href="https://github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md" rel="noopener noreferrer">how to verify</a>.</p>`;
+const banner = `<aside class="gp-pages-mirror" aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p><strong>GitHub Pages mirror.</strong> ${devNote}${state}${sharedNote} This host cannot send security headers (no clickjacking protection). Before trusting it, compare the served files with the published SHA256SUMS: <a href="https://github.com/djshellshoxxx/GhostPay/blob/main/docs/pages/README.md" rel="noopener noreferrer">how to verify</a>.</p></aside>`;
 let html = readFileSync(indexPath, 'utf8');
 if (!/<body[^>]*>/.test(html) || !html.includes('</head>')) throw new Error('index.html has no <head>/<body> to label');
 html = html.replace('</head>', '    <link rel="stylesheet" href="./pages-mirror.css" />\n  </head>').replace(/<body([^>]*)>/, (m) => `${m}\n    ${banner}`);

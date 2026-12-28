@@ -16,7 +16,10 @@ export function useInvoicePreviewRetention(identity: object | undefined, clear: 
 /** The current presentation identity is the sole cleanup capability; no durable record handle enters the hook. */
 export function usePresentationRetention(identity: object | undefined, clear: (reason: RetentionReason) => void, scope: RetentionScope): void {
   const latest = useRef({ identity, clear, scope });
-  latest.current = { identity, clear, scope };
+  // A suspended render must not replace the cleanup target of the still-visible preview.
+  useLayoutEffect(() => {
+    latest.current = { identity, clear, scope };
+  }, [identity, clear, scope]);
   const hasClear = typeof clear === 'function';
   useLayoutEffect(() => {
     if (identity === undefined || identity === null || typeof identity !== 'object' || !hasClear || !isRetentionScope(scope)) return;

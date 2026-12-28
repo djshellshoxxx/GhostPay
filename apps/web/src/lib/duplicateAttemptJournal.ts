@@ -122,10 +122,18 @@ export function browserAttemptLocks(bounded = true): AttemptLockManager {
       // sent yet, but never indefinitely: refuse with the typed journal error instead (JRNL-L1).
       let signal: AbortSignal | undefined;
       if (bounded) { try { signal = AbortSignal.timeout(LOCK_WAIT_MS); } catch { signal = undefined; } }
+      let acquired = false;
       try {
-        return await manager.request(name, signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal }, callback);
+        return await manager.request(
+          name,
+          signal === undefined ? { mode: 'exclusive' } : { mode: 'exclusive', signal },
+          () => {
+            acquired = true;
+            return callback();
+          },
+        );
       } catch (e) {
-        if (signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
+        if (!acquired && signal?.aborted === true) throw new UserFacingError({ key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' });
         throw e;
       }
     },
@@ -689,6 +697,16 @@ export function assertAttemptAdmission(input: AttemptInput, storage?: AttemptSto
   prepareAdmission(input, readAttempts(storage), () => '00000000-0000-4000-8000-000000000000');
 }
 
+/** Inside the browser journal lock, budget the future payment without reserving an attempt.
+ * Dismissed guards block repeats but occupy no active slots. The calldata digest has fixed width,
+ * even though its value is unknown until the permit is signed. Neither placeholder is stored.
+ */
+export function assertPermitPaymentAdmission(input: Pick<AttemptInput, 'key' | 'chainId' | 'account'>, storage: AttemptStorage): void {
+  const dismissed = dismissedPayments.get(storage) ?? fail();
+  if (dismissed.some((record) => record.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  prepareAdmission({ ...input, kind: 'payment', txDigest: `0x${'0'.repeat(64)}` }, activeRecords(storage), () => '00000000-0000-4000-8000-000000000000');
+}
+
 /**
  * Negative-only admission with one narrow exception: migrate a valid legacy-only browser duplicate before
  * refusing it, since closing its tab would otherwise discard the evidence. Explicit stores, already-visible
@@ -846,17 +864,28 @@ export function recordAttemptNonce(
       a.key === identity.key && a.txDigest === identity.txDigest, store);
   }, access);
 }
+// A new nonce or additional links may arrive in another tab. They must still describe
+// the exact action and transaction the user selected, before lookup and under the lock.
+export function sameReplacementTarget(current: WalletAttempt, reviewed: WalletAttempt): boolean {
+  return current.id === reviewed.id && sameAction(current, reviewed) && current.hash === reviewed.hash &&
+    current.txDigest === reviewed.txDigest && (reviewed.nonce === undefined || current.nonce === reviewed.nonce);
+}
+
 /**
  * Appends an already verified replacement hash to a submitted record whose nonce is `nonce` (saving that nonce if it was
  * not yet recorded). Refuses a cleared, unsubmitted or changed record, a different nonce, a duplicate and the bound.
  */
-export function addReplacement(id: string, originalHash: string, nonce: number, replacement: string, storage?: AttemptStorage): WalletAttempt {
+export function addReplacement(
+  id: string, originalHash: string, nonce: number, replacement: string, storage?: AttemptStorage, reviewed?: WalletAttempt,
+): WalletAttempt {
   const store = requiredStorage(storage);
   const records = activeRecords(store);
   const index = records.findIndex((a) => a.id === id);
   const current = index < 0 ? undefined : records[index];
   const hash = replacement.toLowerCase();
-  if (current?.hash === undefined || current.hash !== originalHash.toLowerCase() || (current.nonce !== undefined && current.nonce !== nonce)) {
+  if (current?.hash === undefined || current.hash !== originalHash.toLowerCase() ||
+      (current.nonce !== undefined && current.nonce !== nonce) ||
+      (reviewed !== undefined && !sameReplacementTarget(current, reviewed))) {
     throw new UserFacingError({ key: 'error.attemptStatus.replacementRecordChanged' });
   }
   const existing = current.replacements ?? [];
@@ -929,6 +958,8 @@ export async function importAttemptJournal(file: string | Blob, passphrase: stri
       dismissedPayments.set(store, retainPayments(dismissedPayments.get(store) ?? fail(), dismissed));
       write(combined, store);
     }, { lockHeld: true }, undefined, { importing: true });
+    // New guards can leave the active mirror unchanged, even when the file repeats active records.
+    if (dismissed.length > 0) notifyAttempts();
   });
 }
 
@@ -942,7 +973,14 @@ export interface AttemptJournalDiagnostic {
   readonly snapshot: JournalCopyStatus;
   readonly snapshotRecords?: number;
   readonly dismissedPayments?: number;
+  readonly dismissedInvalid?: true;
   readonly legacy: JournalCopyStatus;
+  /** Only for a requested account and chain, and only when every copy could be combined. */
+  readonly ownerHasAttempts?: boolean;
+  /** An active payment was present in the complete union. Dismissed payments do not count. */
+  readonly activePayment?: true;
+  /** A complete snapshot adds active evidence to the mirror, including a late hash for an existing row. */
+  readonly activeMirrorBehind?: true;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
 }
@@ -971,10 +1009,18 @@ function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
  * Non-destructive QA-I1 diagnostic of the durable journal copies. Acquires no lock, writes/migrates nothing,
  * does not create the IndexedDB database, and returns only statuses and counts. Never unblocks a send.
  */
-export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
+export async function diagnoseAttemptJournal(
+  owner?: Pick<WalletAttempt, 'account' | 'chainId'>,
+): Promise<AttemptJournalDiagnostic> {
+  const account = owner?.account.toLowerCase();
+  const chainId = owner?.chainId;
+  let ownerHasAttempts: boolean | undefined;
+  let activePayment = false;
+  let activeMirrorBehind = false;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
+  let dismissedInvalid = false;
   let dismissed: readonly WalletAttempt[] = [];
   try {
     if (typeof indexedDB === 'undefined') snapshot = { status: 'unavailable' };
@@ -982,19 +1028,29 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const copies = await readJournalCopies();
       snapshot = copies.snapshot === undefined ? { status: 'absent' }
         : copies.snapshot === null ? { status: 'invalid' } : classifyCopy(copies.snapshot);
-      dismissed = parseDismissed(copies.dismissed);
+      try {
+        dismissed = parseDismissed(copies.dismissed);
+      } catch {
+        dismissedInvalid = true;
+      }
     }
   } catch {
     snapshot = { status: 'unavailable' };
   }
   const copies = [mirror, snapshot, legacy];
-  let complete = copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
+  let complete = !dismissedInvalid && copies.every((copy) => copy.status === 'absent' || copy.status === 'readable');
   if (complete) {
     try {
-      const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
+      const local = mirror.records ?? [];
+      const combined = mergeRecords(local, snapshot.records ?? []);
+      // Compare the merged evidence, so a different record order alone never requests a repair.
+      activeMirrorBehind = JSON.stringify(combined) !== JSON.stringify(local);
+      const stored = mergeRecords(combined, legacy.records ?? []);
       const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
       const finalUnion = mergeRecords(stored, partition.retained);
-      mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+      const evidence = mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+      if (owner !== undefined) ownerHasAttempts = evidence.some((a) => a.account === account && a.chainId === chainId);
+      activePayment = finalUnion.some((attempt) => attempt.kind === 'payment');
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||
@@ -1008,13 +1064,17 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
     }
   }
   return {
+    ...(complete && ownerHasAttempts !== undefined ? { ownerHasAttempts } : {}),
+    ...(complete && activeMirrorBehind ? { activeMirrorBehind: true } : {}),
     mirror: mirror.status,
     ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),
+    ...(dismissedInvalid ? { dismissedInvalid: true } : {}),
     ...(dismissed.length ? { dismissedPayments: dismissed.length } : {}),
     snapshot: snapshot.status,
     ...(snapshot.records === undefined ? {} : { snapshotRecords: snapshot.records.length }),
     legacy: legacy.status,
+    ...(complete && activePayment ? { activePayment: true } : {}),
     complete,
   };
 }

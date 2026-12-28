@@ -2,6 +2,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell, CORE_ORDER } from './AppShell';
+import { openSecondaryReadback } from './lib/manifest';
 import { DEFAULT_SCAN_PRIVACY, SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { DEFAULT_SCAN_LANES, SCAN_LANES_KEY } from './lib/scanSpam';
 import { clearSession } from './lib/session';
@@ -54,6 +55,49 @@ beforeEach(() => {
 });
 
 describe('settings saved by another tab', () => {
+  it.each([SECOND, 'https://SECOND.example:443'])('refuses a secondary matching the current primary %s even with a cached client', async (primary) => {
+    const opened = shell();
+    const retained = app().getSecondaryRpc;
+    otherTabSaves({ ...BEFORE, rpcUrls: { [CHAIN]: primary } });
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    await expect(openSecondaryReadback(() => retained(CHAIN))).resolves.toEqual({ kind: 'unavailable' });
+    await expect(app().getSecondaryRpc(CHAIN)).rejects.toThrow();
+    expect(opened()).toEqual([SECOND]);
+  });
+
+  it('keeps a silently refused save tab-only and checks the previous route until a storage event arrives', async () => {
+    const opened = shell();
+    const ignored = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => undefined);
+    try {
+      act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(false); });
+    } finally { ignored.mockRestore(); }
+    expect(stored()).toEqual(BEFORE);
+    expect(app().settings).toEqual(AFTER);
+    expect(app().unsavedRpcBaseline?.rpcUrls).toEqual(BEFORE.rpcUrls);
+    await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
+    otherTabSaves({ ...BEFORE, rpcUrls: {} }, false);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow(/changed in another tab/);
+    expect(opened()).toEqual([NEW]);
+  });
+
+  it('binds a successful save to the verified record even if another tab replaces it immediately', async () => {
+    const opened = shell();
+    const local = window.localStorage.getItem.bind(window.localStorage);
+    const session = window.sessionStorage.getItem.bind(window.sessionStorage);
+    const race = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      if (this === window.sessionStorage) return session(key);
+      const value = local(key);
+      if (key === SETTINGS_KEY && value === JSON.stringify(AFTER)) otherTabSaves(BEFORE, false);
+      return value;
+    });
+    try {
+      act(() => { expect(app().updateSettings(AFTER, () => undefined)).toBe(true); });
+    } finally { race.mockRestore(); }
+    expect(stored()).toEqual(BEFORE);
+    await expect(app().getRpc(CHAIN)).rejects.toThrow(/changed in another tab/);
+    expect(opened()).toEqual([]);
+  });
+
   it('replace the RPC, second RPC, relayer and signer pins used here', async () => {
     const opened = shell();
     await act(async () => { await app().getRpc(CHAIN); await app().getSecondaryRpc(CHAIN); });
@@ -178,6 +222,21 @@ describe('settings saved by another tab', () => {
 // them, but another tab's different endpoint for the same chain wins and the session entry is gone for good.
 describe('settings saved by another tab and this tab\'s session-only endpoints (TM4)', () => {
   const SESSION = 'https://session.example/v2/AbCdEf0123456789AbCdEf0123456789';
+  it('rejects a matching session-only secondary even though its slot was stripped from the verified record', async () => {
+    const opened = shell();
+    try {
+      act(() => {
+        const saved = app().updateSettings({ ...BEFORE, rpcUrlsSecondary: { [CHAIN]: OLD } }, () => {
+          setRpcSessionOnly('secondary', String(CHAIN), OLD);
+        });
+        expect(saved).toBe(true);
+      });
+      expect(stored().rpcUrlsSecondary).toEqual({});
+      expect(app().unsavedRpcBaseline).toBeUndefined();
+      await expect(app().getSecondaryRpc(CHAIN)).rejects.toThrow();
+      expect(opened()).toEqual([]);
+    } finally { clearRpcSessionOnly(); }
+  });
   it('keeps the session-only endpoint in use, then yields to a different endpoint saved elsewhere', async () => {
     const opened = shell();
     act(() => {

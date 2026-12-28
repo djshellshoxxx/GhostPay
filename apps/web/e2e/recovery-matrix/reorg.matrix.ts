@@ -8,7 +8,7 @@ import { createPagesInvoice } from '../devnet/pages';
 import { keysView, nav, receiptPanel, reviewToFinalCheck, scanMatches, sweepView } from '../devnet/ui';
 import { VAULT_PASS, saveVault } from '../stealthExportFixtures';
 import { reviewSweep } from '../sweep-review';
-import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, openDefect, test, type Chain, type MatrixNetwork, MatrixWallet, type Profile } from './fixtures';
+import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, test, type Chain, type MatrixNetwork, MatrixWallet, type Profile } from './fixtures';
 
 /*
  * R cases: the payment a payer sent is not the transaction that ends up on the chain, or it leaves the chain after it
@@ -554,9 +554,8 @@ test('[R3b] the payment of another invoice took the nonce: only that invoice is 
 });
 
 /** The checkout tab that sent the payment stays open: does it still say "included" after its own status check found nothing? */
-async function reportStaleCheckout(page: Page): Promise<void> {
-  openDefect('HD-6', 'the open checkout tab still says that a reorged payment is included in its old block',
-    await page.getByText(/^Status: included in block/).count() > 0);
+async function expectInclusionWithdrawn(page: Page): Promise<void> {
+  await expect(page.getByText(/^Status: included in block/)).toHaveCount(0);
 }
 
 test('[R4a] payment reorged out before it was final: the saved attempt and the seller ledger withdraw it, and a new invoice paid with the freed nonce makes the old payment impossible', async ({ matrix }) => {
@@ -593,7 +592,7 @@ test('[R4a] payment reorged out before it was final: the saved attempt and the s
   expect(await balances(chain, [ACCOUNTS.payer, stealth, chain.state.feeRecipient])).toEqual([payerBefore, 0n, feeBefore]);
 
   await checkStatus(attempts(page), UNKNOWN);
-  await reportStaleCheckout(page);
+  await expectInclusionWithdrawn(page);
   const journal = await committedJournal(page);
   await payer.kill();
   const wallet2 = matrix.wallet(ACCOUNTS.payer);
@@ -671,7 +670,7 @@ test('[R4b] final payment, linked and with a signed receipt, reorged out for goo
   await expect(sweepView(seller).getByRole('button', { name: 'Review direct sweep', exact: true })).toBeDisabled();
   expect([net.sentRaw, net.withheldRaw]).toEqual([[], []]);
   await checkStatus(attempts(page), UNKNOWN);
-  await reportStaleCheckout(page);
+  await expectInclusionWithdrawn(page);
   await expectSecondSendRefused(chain, page, wallet, invoice);
 
   await scan(seller, true);
@@ -827,7 +826,7 @@ test('[R5b] final linked payment reorged out, then broadcast again: unknown whil
   expect(await chain.payments()).toEqual([]);
   expect(await balances(chain, [ACCOUNTS.payer, stealth, chain.state.feeRecipient])).toEqual([payerBefore, 0n, feeBefore]);
   await checkStatus(attempts(page), UNKNOWN);
-  await reportStaleCheckout(page);
+  await expectInclusionWithdrawn(page);
   await scan(seller, true);
   await expectNoPayment(seller);
   await expectInvalidated(seller, records(seller), invoice);

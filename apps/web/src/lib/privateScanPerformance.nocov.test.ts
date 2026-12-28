@@ -106,6 +106,7 @@ function fixtureClient(head: bigint, rows: readonly FixtureLog[]) {
   });
   const transfers = rows.filter((row) => row.router).map(transfer);
   return mockRpc(chain.chainId, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const block = BigInt(params[0] as string | number | bigint);

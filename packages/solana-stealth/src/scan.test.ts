@@ -3,12 +3,18 @@ import { base58 } from '@scure/base';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Address } from '@solana/kit';
 import { createSolanaAdapter, SOLANA_FEES, solanaChainId } from './adapter.js';
-import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo } from './announcement.js';
+import { ANNOUNCEMENT_PREFIX, encodeAnnouncementMemo, MAX_ANNOUNCEMENT_MEMO_LEN } from './announcement.js';
 import type { SolanaStealthError } from './errors.js';
 import { findAssociatedTokenAddress } from './instructions.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
-import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
+import {
+  MEMO_PROGRAM,
+  MEMO_PROGRAM_V1,
+  SCANNED_MEMO_PROGRAMS,
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+} from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
 import {
   creditsFor,
@@ -370,6 +376,46 @@ describe('Solana adapter scan over mock RPC', () => {
     expect(memosOf(tx)[0]?.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
     const k = encodeAnnouncementMemo(alice.viewPublicKey, 1);
     expect(k.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
+  });
+
+  it('caps memo payload length and instruction count in memosOf before base58 decoding', async () => {
+    const { txs } = await fixtureChain();
+    const recs = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n }));
+    const firstRec = recs[0];
+    expect(firstRec).toBeDefined();
+    if (firstRec === undefined) throw new Error('expected an announcement record');
+    const tx = firstRec.tx;
+    const validIx = tx.instructions.find((ix) => {
+      const p = tx.accountKeys[ix.programIdIndex];
+      return p !== undefined && SCANNED_MEMO_PROGRAMS.some((id) => id === p);
+    });
+    expect(validIx).toBeDefined();
+    if (validIx === undefined) throw new Error('expected a valid memo instruction');
+    const maxMemoDataChars = Math.ceil(MAX_ANNOUNCEMENT_MEMO_LEN * 1.3658);
+    const maxUtf8MemoBytes = new Uint8Array(MAX_ANNOUNCEMENT_MEMO_LEN);
+    for (let i = 0; i + 4 <= MAX_ANNOUNCEMENT_MEMO_LEN; i += 4) {
+      maxUtf8MemoBytes.set([0xf4, 0x8f, 0xbf, 0xbf], i);
+    }
+    const maxBytesIx = { ...validIx, data: base58.encode(maxUtf8MemoBytes) };
+    expect(maxBytesIx.data).toHaveLength(maxMemoDataChars);
+    const overBytesIx = {
+      ...validIx,
+      data: base58.encode(utf8ToBytes('a'.repeat(MAX_ANNOUNCEMENT_MEMO_LEN + 1))),
+    };
+    expect(overBytesIx.data).toHaveLength(maxMemoDataChars + 1);
+    const justOverChars = { ...validIx, data: '1'.repeat(maxMemoDataChars + 1) };
+    const oversized = { ...validIx, data: '1'.repeat(40_000) };
+    const validMemos = memosOf({ ...tx, instructions: [validIx] });
+    expect(validMemos).toHaveLength(1);
+    expect(memosOf({ ...tx, instructions: [oversized, justOverChars, overBytesIx, validIx] })).toEqual(
+      validMemos,
+    );
+    expect(memosOf({ ...tx, instructions: [maxBytesIx] })).toHaveLength(1);
+    const atCap = Array.from({ length: 64 }, () => validIx);
+    expect(memosOf({ ...tx, instructions: atCap })).toHaveLength(64);
+    expect(memosOf({ ...tx, instructions: [oversized, ...atCap] })).toHaveLength(64);
+    expect(memosOf({ ...tx, instructions: Array.from({ length: 65 }, () => validIx) })).toHaveLength(64);
+    expect(memosOf({ ...tx, instructions: Array.from({ length: 70 }, () => validIx) })).toHaveLength(64);
   });
 });
 

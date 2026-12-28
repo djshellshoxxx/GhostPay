@@ -185,6 +185,7 @@ export function guardPermit(
     { kind: 'permit_sig', ...expected },
     reviewPolicy(manifest, expected.chainId),
     now,
+    { paymentGross: expected.value },
   );
 }
 

@@ -21,7 +21,10 @@ function safeStorage(): Storage | undefined {
 }
 
 function makeStore(): TagStore {
-  return typeof indexedDB === 'undefined' ? new MemoryTagStore() : new IdbTagStore();
+  // Probing the value can throw in a restricted browser. Defer access to
+  // IdbTagStore so denial fails the vault operation, not app startup, and
+  // can't be mistaken for a new, empty in-memory profile.
+  return 'indexedDB' in globalThis ? new IdbTagStore() : new MemoryTagStore();
 }
 
 /** Default app policy: same-origin deployments need a signature from a key compiled into this bundle. */
@@ -50,7 +53,8 @@ export function createDefaultServices(): Services {
     privateScanStore: new IdbReconciliationVaultStore(),
     vault: new TagVault(makeStore()),
     baseUrl: () => `${window.location.origin}${window.location.pathname}`,
-    chains: CHAINS.filter((c) => c.enabled),
+    // Views open on the first chain: list those with a bundled manifest first (the sort keeps the rest in order).
+    chains: CHAINS.filter((c) => c.enabled).sort((a, b) => Number(Object.hasOwn(BUNDLED_MANIFESTS, b.chainId)) - Number(Object.hasOwn(BUNDLED_MANIFESTS, a.chainId))),
   };
 }
 

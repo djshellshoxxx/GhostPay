@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppLean } from '../AppLean';
 import * as scanClient from '../lib/scanClient';
 import * as browserChecks from '../lib/browserChecks';
 import * as reconciliationVault from '../lib/reconciliationVault';
@@ -11,12 +12,12 @@ import { PrivateScanVault } from '../lib/privateScanStore';
 import type { ReconciliationVaultStore } from '../lib/reconciliationVault';
 import type { Services } from '../lib/services';
 import { SETTINGS_KEY } from '../lib/settings';
-import { FAKE_ANNOUNCER } from '../test/fakeManifest';
+import { FAKE_ANNOUNCER, FAKE_ROUTER } from '../test/fakeManifest';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
 import { chainWithLogs } from '../test/mockChain';
-import { makeServices, renderApp } from '../test/render';
+import { makeServices, renderApp, renderWith } from '../test/render';
 import { AUTO_RESCAN_MAX_MS } from './Scan';
 
 const scalar = (value: number): string => value.toString(16).padStart(64, '0');
@@ -53,12 +54,20 @@ function setup(custody: 'imported' | 'sole-copy' = 'imported') {
   return { pub, mine, saved, services, legacy };
 }
 
+function waitForScanReady(): Promise<void> {
+  return waitFor(() => {
+    const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+    expect(start.disabled).toBe(false);
+    expect(start.getAttribute('aria-disabled')).toBeNull();
+  });
+}
+
 async function open(services: Services, ready = true) {
   const user = userEvent.setup();
   const view = renderApp(services);
   await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
   await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
-  if (ready) await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+  if (ready) await waitForScanReady();
   return { user, view };
 }
 
@@ -209,10 +218,36 @@ describe('private seller checkpoint UI', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://next.test/' } }));
     act(() => { window.dispatchEvent(new StorageEvent('storage', { key: SETTINGS_KEY })); });
     await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitForScanReady();
     expect(screen.queryByText(s.mine.stealthAddress)).toBeNull();
     expect(screen.queryByLabelText('Resume from checkpoint')).toBeNull();
     expect(createRpc).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '100'])('keeps a saved start of %s on a blank rescan, including payments before the current router', async (block) => {
+    const s = setup();
+    const receipt = vi.fn(() => ({ status: '0x1', contractAddress: FAKE_ROUTER, blockNumber: '0x100' }));
+    const rpc = chainWithLogs(84532, 500, [s.mine.log], (method) => method === 'eth_getTransactionReceipt' ? receipt() : undefined);
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const { user } = await open({ ...s.services, createRpc: () => Promise.resolve(withManifestChain(rpc)) });
+    const field = screen.getByLabelText<HTMLInputElement>('Start block');
+    expect(field.value).toBe('');
+    await user.type(field, block);
+    const scan = async () => {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+      expect(screen.getByText(s.mine.stealthAddress)).toBeTruthy();
+    };
+    await scan();
+    expect(runner.mock.calls[0]?.[0].cursor.nextBlock).toBe(BigInt(block));
+    await user.clear(field);
+    await scan();
+    expect(runner.mock.calls[1]?.[0].cursor.nextBlock).toBeGreaterThan(120n);
+    await user.click(screen.getByLabelText('Resume from checkpoint'));
+    await scan();
+    expect(runner.mock.calls[2]?.[0].cursor.nextBlock).toBe(BigInt(block));
+    expect(screen.getByText(/where your saved scan history starts/).textContent).toContain(`block ${block},`);
+    expect(receipt).not.toHaveBeenCalled();
   });
 
   it('prefills the authenticated earlier start on a fresh page only when requested, without contacting a provider', async () => {
@@ -241,11 +276,15 @@ describe('private seller checkpoint UI', () => {
   it('keeps the completed checkpoint behind a failed durable write and reports a fixed recoverable failure', async () => {
     const s = setup();
     const { user } = await open(s.services);
+    const automatic = screen.getByLabelText<HTMLInputElement>('Keep checking for new payments while this page is open');
+    await user.click(automatic);
     s.saved.fail();
     await user.clear(screen.getByLabelText('Start block'));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     const alert = await screen.findByRole('alert');
+    expect(automatic.checked).toBe(false);
+    expect(screen.getByText(/Automatic checking stopped/)).toBeTruthy();
     expect(alert.textContent).toMatch(/saved|storage|checkpoint/i);
     expect(alert.textContent).not.toContain('synthetic private RPC diagnostic');
     expect(screen.queryByText(/Finished\./)).toBeNull();
@@ -264,7 +303,7 @@ describe('private seller checkpoint UI', () => {
       await waitFor(() => expect(s.saved.waiting()).toBe(true));
       act(() => { clearSession(false); importSession(KEYS); });
       release();
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      await waitForScanReady();
       expect([...s.saved.data.values()].filter((text) => text.includes('ciphertext'))).toHaveLength(0);
       expect(screen.queryByText(/Finished\./)).toBeNull();
       expect(screen.queryByText(s.mine.stealthAddress)).toBeNull();
@@ -297,7 +336,10 @@ describe('private seller checkpoint UI', () => {
     const openLedger = vi.spyOn(reconciliationVault, 'createCurrentReconciliationVault')
       .mockRejectedValue(new Error('untrusted storage diagnostic'));
     await user.click(start);
-    await screen.findByText(/Payment observations could not be saved/);
+    const failed = await screen.findByText(/Payment observations could not be saved/);
+    expect(failed.textContent).toContain('Review the scan results and resolve storage before relying on them.');
+    expect(failed.textContent).toContain('If the ledger is locked');
+    expect(screen.queryByRole('group', { name: 'Encrypted reconciliation data cannot be opened' })).toBeNull();
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
     expect(openLedger).toHaveBeenCalled();
     expect([...s.saved.data.entries()]).toEqual(before);
@@ -311,6 +353,28 @@ describe('private seller checkpoint UI', () => {
     await user.click(start);
     await screen.findByText(/Finished\./);
     expect(screen.getByTestId('payment-details')).toBeTruthy();
+  });
+
+  it('HD-13: lean Scan names the unlock control and keeps unreadable ledger data until a saved export is checked', async () => {
+    const s = setup();
+    const storage = reconciliationVault.IdbReconciliationVaultStore.prototype;
+    vi.spyOn(storage, 'read').mockResolvedValue('{"format":"ghostpay-reconciliation","truncated');
+    const write = vi.spyOn(storage, 'compareAndSwap');
+    const user = userEvent.setup();
+    renderWith(<AppLean />, s.services);
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
+    await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    await waitForScanReady();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    const failed = await screen.findByText(/Payment observations could not be saved/);
+    const unlock = 'Unlock encrypted reconciliation vault';
+    expect(failed.closest('[role="alert"]')?.textContent).toContain(unlock);
+    expect(failed.textContent).toMatch(/If .*cannot be opened.*export.*Check the saved copy.*discard/);
+    await user.click(screen.getByRole('button', { name: unlock }));
+    const panel = within(await screen.findByRole('group', { name: 'Encrypted reconciliation data cannot be opened' }));
+    expect(panel.getByRole('button', { name: 'Export the stored text unchanged' })).toBeTruthy();
+    expect(panel.getByRole<HTMLButtonElement>('button', { name: 'Discard the unreadable data' }).disabled).toBe(true);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('withholds earlier payment actions throughout replay and a failed journal commit', async () => {
@@ -354,7 +418,7 @@ describe('private seller checkpoint UI', () => {
     expect(alert.textContent).not.toContain('do-not-echo');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(true);
     await second.user.click(screen.getByRole('button', { name: 'Clear saved scan history' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitForScanReady();
     expect(s.saved.data.get(key!)).not.toContain('do-not-echo');
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Finished\./);
@@ -395,7 +459,7 @@ describe('private seller checkpoint UI', () => {
       });
       release();
       s.saved.setGate(undefined);
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      await waitForScanReady();
       expect([...s.saved.data.values()].filter((text) => text.includes('ciphertext'))).toHaveLength(0);
       expect(screen.queryByText(/Finished\./)).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
@@ -415,7 +479,7 @@ describe('private seller checkpoint UI', () => {
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       release();
       await screen.findByText(/Paused\. Resume from the last durably saved checkpoint/);
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      await waitForScanReady();
       expect([...s.saved.data.values()].filter((text) => text.includes('ciphertext'))).toHaveLength(0);
       expect(screen.queryByText(/Finished\./)).toBeNull();
     } finally { release(); }
@@ -467,7 +531,7 @@ describe('private seller checkpoint UI', () => {
       expect(automatic.checked).toBe(false);
       // The presentation boundary replaces its guarded writers, so Scan reloads the durable journal instead of
       // retaining the cancelled view's transient status. No page has committed in either held stage.
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      await waitForScanReady();
       expect(screen.getByTestId('private-scan-state').textContent).toMatch(/Not started\./);
       await act(async () => {
         release();
@@ -510,7 +574,7 @@ describe('private seller checkpoint UI', () => {
       expect(runner).toHaveBeenCalledTimes(1);
       expect(getSessionPublic()).toBe(retainedSession);
     } finally { vi.useRealTimers(); }
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitForScanReady();
     expect(screen.getByTestId('private-scan-state').textContent).toMatch(/1 saved payment observations/);
     expect([...s.saved.data.entries()]).toEqual(before);
     expect(automatic.checked).toBe(false);
@@ -546,7 +610,7 @@ describe('private seller checkpoint UI', () => {
     try {
       await waitFor(() => expect(opening).toBe(true));
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+      await waitForScanReady();
       expect(screen.getByText(/Paused\. Resume from the last durably saved checkpoint/)).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Start scan' }));
       await screen.findByText(/Finished\./);
@@ -603,11 +667,13 @@ describe('private seller checkpoint UI', () => {
     const second = await open(services);
     expect(await screen.findByText(/1 saved payment observation/)).toBeTruthy();
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    // Start scan stays focusable while replay runs. Wait for the history result before checking the provider.
+    expect(await screen.findByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
+    await waitForScanReady();
     expect(refusals).toBe(1);
-    await screen.findByText(/Finished\./);
-    expect(screen.getByText(later.stealthAddress)).toBeTruthy();
     expect(screen.getByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
+    expect(screen.queryByText(/Finished\.|Scan finished\.|Completed through block/)).toBeNull();
+    expect(screen.getByText(later.stealthAddress)).toBeTruthy();
     // The unreplayed observation is still in saved history (not dropped), next to the new one.
     second.view.unmount();
     await open(services);
@@ -666,7 +732,7 @@ describe('private seller checkpoint UI', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/another tab|changed in another/i);
     await user.click(screen.getByRole('button', { name: 'Reload saved scan history' }));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitForScanReady();
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Finished\./);
     expect(screen.getByText(s.mine.stealthAddress)).toBeTruthy();

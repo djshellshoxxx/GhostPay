@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { encodeMetaAddress, generateKeySet } from '@ghostpay/core-crypto';
-import { createClient, validateRpcUrl } from '@ghostpay/chain-adapters';
+import { encodeMetaAddress, generateKeySet, parseMetadata } from '@ghostpay/core-crypto';
+import { createClient, ghostPayRouterAbi, grossForNet, validateRpcUrl, type Address, type Hex, type RpcLog } from '@ghostpay/chain-adapters';
 import userEvent from '@testing-library/user-event';
+import { decodeAbiParameters, encodeFunctionData } from 'viem/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, generateSession } from '../lib/session';
 import { SOURCE_TRANSLATOR } from '../i18n/context';
@@ -26,6 +27,13 @@ async function openScan(services: Services): Promise<ReturnType<typeof userEvent
   return user;
 }
 
+const contacts = () => within(screen.getByRole('list', { name: 'RPC privacy' }));
+const disclosure = () => within(document.querySelector('section[aria-labelledby="scan-h"] details') as HTMLElement);
+const expectNoContacts = (): void => {
+  expect(screen.queryByRole('list', { name: 'RPC privacy' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start scan' }).hasAttribute('aria-describedby')).toBe(false);
+};
+
 const bothRpcs = (): void => { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } })); };
 
 beforeEach(() => {
@@ -35,6 +43,32 @@ beforeEach(() => {
 });
 
 describe('Scan privacy (spec 10)', () => {
+  it.each(['missing manifest', 'missing primary', 'unreadable lanes'] as const)('names no destinations for a %s', async (reason) => {
+    generateSession();
+    if (reason !== 'missing primary') bothRpcs();
+    if (reason === 'unreadable lanes') window.localStorage.setItem(SCAN_LANES_KEY, '{broken');
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    await openScan(makeServices({ ...(reason === 'missing manifest' ? {} : { loadManifest: loaded }), createRpc, fetchFn }));
+    expectNoContacts();
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the destinations while the start block is invalid, without opening either RPC', async () => {
+    generateSession();
+    bothRpcs();
+    const createRpc = vi.fn<Services['createRpc']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    const input = screen.getByLabelText('Start block');
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
+    await user.type(input, 'not-a-block');
+    expectNoContacts();
+    await user.clear(input);
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
+    expect(createRpc).not.toHaveBeenCalled();
+  });
+
   it('opens neither provider when saved transport choices disagree', async () => {
     generateSession();
     bothRpcs();
@@ -42,6 +76,7 @@ describe('Scan privacy (spec 10)', () => {
     const createRpc = vi.fn<Services['createRpc']>();
     const fetchFn = vi.fn<Services['fetchFn']>();
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    expectNoContacts();
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Scan blocked: .*could not be read exactly as saved/);
@@ -69,6 +104,7 @@ describe('Scan privacy (spec 10)', () => {
     const createRpc = vi.fn<Services['createRpc']>(() => Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))));
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
     await user.type(screen.getByLabelText('Start block'), '100');
+    expect(contacts().getAllByRole('listitem')).toHaveLength(2);
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       rpcUrls: role === 'primary' ? {} : { '84532': 'https://rpc.test' },
       rpcUrlsSecondary: role === 'secondary' ? {} : { '84532': 'https://rpc2.test' },
@@ -76,6 +112,7 @@ describe('Scan privacy (spec 10)', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(createRpc).not.toHaveBeenCalled();
     expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
+    expectNoContacts();
   });
 
   it('rechecks both endpoints after the primary opens and before the second handshake', async () => {
@@ -116,6 +153,9 @@ describe('Scan privacy (spec 10)', () => {
     } finally { refusal.mockRestore(); }
     await user.click(nav.getByRole('button', { name: 'Scan and receive' }));
     await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    expect(contacts().getByText('https://session.test')).toBeTruthy();
+    expect(contacts().queryByText('https://old.test')).toBeNull();
+    expect(opened).toEqual([]);
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/Finished\./)).toBeTruthy();
@@ -124,6 +164,7 @@ describe('Scan privacy (spec 10)', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/Scan stopped: the scan privacy settings or an RPC this scan uses changed/)).toBeTruthy();
     expect(opened).toEqual(['https://session.test/']);
+    expectNoContacts();
   });
 
   it('checks the Settings route again before a handshake retry', async () => {
@@ -145,7 +186,9 @@ describe('Scan privacy (spec 10)', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 2500, []);
     await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
-    expect(screen.getByText(/Scan RPC/)).toBeTruthy();
+    expect(disclosure().getByText(/Scan RPC/)).toBeTruthy();
+    expect(contacts().getByText('https://rpc.test')).toBeTruthy();
+    expect(rpc.calls).toHaveLength(0);
     expect(screen.queryByText(/about half of the other router payments each scan reads are looked up/)).toBeNull();
   });
 
@@ -196,8 +239,43 @@ describe('Scan privacy (spec 10)', () => {
     const seller = generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     window.localStorage.setItem(SCAN_LANES_KEY, JSON.stringify({ privacySetTransfers: true }));
-    const payment = makeLog({ announcer: FAKE_ANNOUNCER, caller: FAKE_ROUTER, metaAddress: seller.metaAddress, block: 120, index: 0 });
-    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log]));
+    const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+    const payer = '0x2222222222222222222222222222222222222222' as Address;
+    const payment = makeLog({ announcer: FAKE_ANNOUNCER, caller: FAKE_ROUTER, metaAddress: seller.metaAddress, block: 120, index: 100 });
+    const [ephemeral, metadata] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], payment.log.data as Hex);
+    const parsed = parseMetadata(metadata);
+    if (parsed.kind !== 'erc20') throw new Error('expected ERC-20 fixture');
+    const transfer: RpcLog = {
+      address: parsed.token.toLowerCase(),
+      blockNumber: payment.log.blockNumber,
+      blockHash: payment.log.blockHash,
+      ...(payment.log.transactionHash === undefined ? {} : { transactionHash: payment.log.transactionHash }),
+      logIndex: '0x63',
+      topics: [TRANSFER_TOPIC, `0x${payer.slice(2).padStart(64, '0')}`, payment.log.topics[2]!],
+      data: `0x${parsed.netAmount.toString(16).padStart(64, '0')}`,
+    };
+    const txHash = payment.log.transactionHash?.toLowerCase();
+    const base = withManifestChain(chainWithLogs(84532, 500, [payment.log], (method, params) => {
+      if (method !== 'eth_getTransactionReceipt' && method !== 'eth_getTransactionByHash') return undefined;
+      if (txHash === undefined || String(params[0]).toLowerCase() !== txHash) return undefined;
+      const common = { to: FAKE_ROUTER, from: payer, blockHash: payment.log.blockHash, blockNumber: payment.log.blockNumber };
+      if (method === 'eth_getTransactionReceipt') {
+        return { ...common, status: '0x1', transactionHash: payment.log.transactionHash, logs: [transfer, payment.log] };
+      }
+      if (method === 'eth_getTransactionByHash') {
+        return {
+          ...common,
+          hash: payment.log.transactionHash,
+          value: '0x0',
+          input: encodeFunctionData({
+            abi: ghostPayRouterAbi,
+            functionName: 'payERC20',
+            args: [parsed.token, payment.stealthAddress as Address, grossForNet(parsed.netAmount), parsed.netAmount, 9999999999n, ephemeral, metadata],
+          }),
+        };
+      }
+      return undefined;
+    }));
     let tokenReads = 0;
     const client: typeof base = { ...base, getLogs: async (filter) => {
       if (filter.address.toLowerCase() === TOKEN_84532.toLowerCase() && filter.topics.length === 1) {
@@ -241,7 +319,9 @@ describe('Scan privacy (spec 10)', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 2500, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
-    expect(screen.getByText(/Scan RPC/)).toBeTruthy();
+    expect(disclosure().getByText(/Scan RPC/)).toBeTruthy();
+    expect(contacts().getByText('https://rpc.test')).toBeTruthy();
+    expect(rpc.calls).toHaveLength(0);
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
@@ -250,13 +330,68 @@ describe('Scan privacy (spec 10)', () => {
     for (const c of scans) expect((c.params[0] as { fromBlock: bigint }).fromBlock % 1000n).toBe(0n);
   });
 
+  it.each(['Settings RPC', 'custom endpoint'])('blocks a secondary matching the effective %s before opening either client', async (source) => {
+    generateSession();
+    const custom = source === 'custom endpoint';
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      rpcUrls: { '84532': 'https://rpc.test/' },
+      rpcUrlsSecondary: { '84532': custom ? 'https://SCAN.test:443' : 'https://RPC.test:443' },
+    }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({
+      transport: 'tor-browser', endpoints: custom ? { '84532': 'https://scan.test/' } : {},
+    }));
+    const createRpc = vi.fn<Services['createRpc']>();
+    const fetchFn = vi.fn<Services['fetchFn']>();
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc, fetchFn }));
+    expectNoContacts();
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/)).toBeTruthy();
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Finished\./)).toBeNull();
+  });
+
+  it.each(['tor-browser', 'local-proxy'] as const)('ignores duplicate URLs outside the selected %s path', async (transport) => {
+    generateSession();
+    // Tor uses an independent scan endpoint. A required proxy uses neither Settings RPC.
+    const requireProxy = transport === 'local-proxy';
+    const url = 'https://localhost/';
+    const scanUrl = requireProxy ? url : 'https://scan.test/';
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': url }, rpcUrlsSecondary: { '84532': url } }));
+    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport, requireProxy, endpoints: { '84532': scanUrl } }));
+    const primary = withManifestChain(chainWithLogs(84532, 500, []));
+    const secondary = chainWithLogs(84532, 500, []);
+    const createRpc = vi.fn<Services['createRpc']>().mockResolvedValue(withManifestChain(secondary));
+    const user = await openScan(makeServices({
+      loadManifest: loaded, createRpc,
+      fetchFn: async (endpoint, init) => {
+        expect(endpoint).toBe(scanUrl);
+        if (typeof init.body !== 'string') throw new Error('Expected an RPC request');
+        const { id, method, params } = JSON.parse(init.body) as { id: number; method: string; params: unknown[] };
+        const result = await primary.request(method, params);
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }));
+      },
+    }));
+    expect(contacts().getAllByRole('listitem').map((li) => li.textContent)).toEqual(requireProxy
+      ? ['Your local proxy: https://localhost'] : ['Scan RPC: https://scan.test', 'Second RPC: https://localhost']);
+    expect(createRpc).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Start block'), '100');
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(/Finished\./)).toBeTruthy();
+    expect(createRpc.mock.calls.map(([, endpoint]) => endpoint)).toEqual(requireProxy ? [] : [url]);
+    expect(secondary.calls.some((call) => call.method === 'eth_getLogs')).toBe(!requireProxy);
+  });
+
   it('queries the second RPC in the same aligned windows, never from the exact checkpoint (L3-F5)', async () => {
     generateSession();
     bothRpcs();
     const primary = chainWithLogs(84532, 2500, []);
     const secondary = chainWithLogs(84532, 2500, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_c, url) => Promise.resolve(withManifestChain(new URL(url).host === 'rpc2.test' ? secondary : primary)) }));
-    expect(screen.getByText(/Second RPC/)).toBeTruthy();
+    expect(disclosure().getByText(/Second RPC/)).toBeTruthy();
+    expect(contacts().getByText('https://rpc2.test')).toBeTruthy();
+    expect(secondary.calls).toHaveLength(0);
     await user.type(screen.getByLabelText('Start block'), '1234');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => { expect(screen.getByText(/Finished\./)).toBeTruthy(); });
@@ -322,9 +457,13 @@ describe('Scan privacy (spec 10)', () => {
     } }));
     await user.type(screen.getByLabelText('Start block'), '0');
     bothRpcs();
+    // Before the storage event arrives a form edit can re-render the stale selection.
+    await user.clear(screen.getByLabelText('Start block'));
+    expectNoContacts();
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Scan stopped: the scan privacy settings or an RPC/);
     expect(opened).toEqual([]);
+    expectNoContacts();
   });
 
   it('blocks, scanning nothing, when a stored second RPC is a WebSocket URL an earlier version accepted (bug hunt #3)', async () => {
@@ -337,6 +476,8 @@ describe('Scan privacy (spec 10)', () => {
       return withManifestChain(primary);
     });
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    expect(contacts().getByText('https://rpc.test')).toBeTruthy();
+    expect(contacts().getAllByRole('listitem')).toHaveLength(1);
     await user.type(screen.getByLabelText('Start block'), '0');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await screen.findByText(/Scan blocked: the second RPC configured for this chain could not be used/);
@@ -350,6 +491,7 @@ describe('Scan privacy (spec 10)', () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'direct', requireProxy: true }));
     const created: string[] = [];
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_c, url) => { created.push(url); return Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))); } }));
+    expectNoContacts();
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/Require the private path/)).toBeTruthy();
@@ -367,6 +509,9 @@ describe('Scan privacy (spec 10)', () => {
       createRpc: (_c, url) => { created.push(url); return Promise.resolve(withManifestChain(chainWithLogs(84532, 500, []))); },
       fetchFn: (url) => { fetched.push(url); return Promise.reject(new Error('connection refused')); },
     }));
+    expect(contacts().getByText('http://127.0.0.1:8545')).toBeTruthy();
+    expect(contacts().getAllByRole('listitem')).toHaveLength(1);
+    expect(fetched).toEqual([]);
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect(await screen.findByText(/did not fall back/)).toBeTruthy();

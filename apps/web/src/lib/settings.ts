@@ -1,6 +1,6 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
 import { isValidV3OnionHost } from '@ghostpay/net-transport/browser';
-import { validateSettingsDelayRange } from '@ghostpay/qr-exchange';
+import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS, validateSettingsDelayRange } from '@ghostpay/qr-exchange';
 import { UserFacingError } from './errors';
 
 export const INVOICE_LINK_CLIPBOARD_DELAYS_SEC = [30, 60] as const;
@@ -84,6 +84,46 @@ export function checkRpcUrl(raw: string, opts?: OnionUrlValidationOptions): stri
   }
 }
 
+function canonicalizeRpcUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed === '') return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * True when two configured RPC URLs resolve to the same endpoint after canonicalization (trim, lowercase scheme/host
+ * including `.onion`, default `:443`/`:80` ports, root trailing slash). Returns false for undefined/empty strings and
+ * keeps distinct paths, queries, and non-default ports separate. Never throws on malformed input.
+ */
+export function sameRpcUrl(a: string | undefined, b: string | undefined): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ca = canonicalizeRpcUrl(a);
+  const cb = canonicalizeRpcUrl(b);
+  return ca !== '' && cb !== '' && ca === cb;
+}
+
+/**
+ * True only when both primary and secondary RPC endpoints are non-empty and canonicalize to distinct URLs (C5-NET-1).
+ * Distinct URLs do not prove distinct operators, but identical URLs are guaranteed not to be independent.
+ */
+export function areIndependentRpcUrls(primary: string | undefined, secondary: string | undefined): boolean {
+  if (typeof primary !== 'string' || typeof secondary !== 'string') return false;
+  const ca = canonicalizeRpcUrl(primary);
+  const cb = canonicalizeRpcUrl(secondary);
+  return ca !== '' && cb !== '' && ca !== cb;
+}
+
+/** True when a chain's secondary RPC duplicates its primary RPC after URL canonicalization (C5-NET-1). */
+export function hasDuplicateSecondaryRpc(settings: Settings, chainId: string): boolean {
+  return sameRpcUrl(settings.rpcUrls[chainId], settings.rpcUrlsSecondary[chainId]);
+}
+
 // TM4 (salvaged from PR #222 72c4b533 and PR #249 221cfa0d): credential-looking endpoints and session-only retention.
 const SECRET_QUERY_NAME = /^(?:key|apikey|api[-_]?key|token|access[-_]?token|auth|authorization|secret|password|passwd|jwt|sig|signature|project[-_]?id)$/i;
 const SECRET_PATH_CONTEXT = /^(?:v[0-9]+|key|keys|token|apikey|api[-_]?key|auth|rpc|api)$/i;
@@ -154,7 +194,7 @@ export function retainSessionOnlyFor(saved: Settings): void {
     const [slot, chainId] = key.split(':') as [RpcSlot, string];
     const current = (slot === 'primary' ? saved.rpcUrls : saved.rpcUrlsSecondary)[chainId];
     let same: boolean;
-    try { same = current !== undefined && current !== '' && checkRpcUrl(current) === url; } catch { same = false; }
+    try { same = current !== undefined && current !== '' && sameRpcUrl(checkRpcUrl(current), url); } catch { same = false; }
     if (!same) sessionOnly.delete(key);
   }
 }
@@ -167,7 +207,7 @@ export function pruneSessionOnlyAgainst(stored: Settings): void {
   for (const [key, url] of [...sessionOnly]) {
     const [slot, chainId] = key.split(':') as [RpcSlot, string];
     const other = (slot === 'primary' ? stored.rpcUrls : stored.rpcUrlsSecondary)[chainId];
-    if (other !== undefined && other !== '' && other !== url) sessionOnly.delete(key);
+    if (other !== undefined && other !== '' && !sameRpcUrl(other, url)) sessionOnly.delete(key);
   }
 }
 
@@ -217,22 +257,24 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
-/** A stored WebSocket RPC URL: accepted by earlier versions, refused now that only https is (bug hunt 2026-12-03 #3). */
-function isStoredWebSocketUrl(v: string): boolean {
+/**
+ * Keep formerly valid choices blocked until the user repairs or removes them. Dropping one can
+ * substitute a session-only provider or silently disable the second provider's cross-check.
+ * This never authorizes a connection. Both opening and editing the route still validate it.
+ */
+function keepBlockedRpc(v: string, secondary: boolean): boolean {
   try {
     const u = new URL(v.trim());
-    return u.protocol === 'wss:' || u.protocol === 'ws:';
+    if (u.protocol === 'wss:' || u.protocol === 'ws:') return secondary;
+    if (u.protocol !== 'https:' || u.username || u.password || u.hash) return false;
+    const host = u.hostname.replace(/\.+$/, '');
+    return host === 'i2p' || host.endsWith('.i2p');
   } catch {
     return false;
   }
 }
 
-/**
- * `keepRejectedWebSocket`: a stored second RPC is a user-chosen cross-check. A `wss:`/`ws:` entry saved by an earlier
- * version is kept as given (unusable), so opening it fails and Scan blocks until the user fixes or removes
- * it, instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error.
- */
-function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: OnionUrlValidationOptions): Record<string, string> {
+function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -240,8 +282,7 @@ function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: Onio
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        if (keepRejectedWebSocket && isStoredWebSocketUrl(v)) out[k] = v.trim();
-        /* otherwise drop the invalid entry */
+        if (keepBlockedRpc(v, secondary)) out[k] = v.trim();
       }
     }
   }
@@ -279,7 +320,7 @@ export function sanitizeSettings(raw: unknown, opts?: OnionUrlValidationOptions)
   const t = o['theme'];
   const theme = t === 'light' || t === 'dark' || t === 'system' ? t : DEFAULT_SETTINGS.theme;
   const pins = Array.isArray(o['pinnedSigners'])
-    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, 50)
+    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, MAX_DEVICE_SETTINGS_PINNED_SIGNERS)
     : [];
   return {
     rpcUrls,
@@ -332,21 +373,30 @@ export function mergeSettings(current: Settings, next: Settings): Settings {
   return changed ? (out as unknown as Settings) : current;
 }
 
-/** Saves only validated non-secret preferences. Returns false when storage is unavailable. */
-export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | undefined = safeLocalStorage()): boolean {
+type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** Return the exact persisted version for this tab's change checks, or undefined if the write could not be verified. */
+export function saveSettingsAndReadBack(s: Settings, storage: SettingsStorage | undefined = safeLocalStorage()): string | undefined {
   try {
-    if (storage === undefined) return false;
+    // Read old snapshots defensively, but never report a truncated signer list as a successful save.
+    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return undefined;
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
     const clean = sanitizeSettings(s);
     // TM4: a session-only endpoint never reaches storage; every other endpoint is saved as before.
     const strip = (slot: RpcSlot, map: Readonly<Record<string, string>>): Record<string, string> =>
       Object.fromEntries(Object.entries(map).filter(([k, v]) => !isRpcSessionOnly(slot, k, v)));
-    storage.setItem(SETTINGS_KEY, JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) }));
-    return true;
+    const text = JSON.stringify({ ...clean, rpcUrls: strip('primary', clean.rpcUrls), rpcUrlsSecondary: strip('secondary', clean.rpcUrlsSecondary) });
+    storage.setItem(SETTINGS_KEY, text);
+    return storage.getItem(SETTINGS_KEY) === text ? text : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** A silent refusal, a competing write or an unreadable result is not a confirmed save. */
+export function saveSettings(s: Settings, storage?: SettingsStorage): boolean {
+  return saveSettingsAndReadBack(s, storage) !== undefined;
 }
 
 function safeLocalStorage(): Storage | undefined {

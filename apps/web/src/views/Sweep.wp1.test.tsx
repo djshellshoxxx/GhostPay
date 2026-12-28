@@ -51,11 +51,12 @@ afterEach(() => {
   installTestLocks();
 });
 
-function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fetchFn?: Services['fetchFn'] } = {}) {
+function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly receiptReverted?: () => boolean; readonly fetchFn?: Services['fetchFn'] } = {}) {
   const pub = generateSession();
   const derived = deriveStealthPayment(pub.metaAddress);
   const owner = derived.stealthAddress;
   const raws: `0x${string}`[] = [];
+  const transactionLookups: unknown[] = [];
   const block = { number: '0x64', hash: `0x${'f1'.repeat(32)}` };
   const inner: RpcClient = {
     chainId: CHAIN,
@@ -71,10 +72,13 @@ function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fet
           return Promise.resolve(keccak256(raw));
         }
         case 'eth_getBlockByNumber': return Promise.resolve(params[0] === block.number ? block : null);
+        case 'eth_getTransactionByHash':
+          transactionLookups.push(params[0]);
+          return Promise.resolve(null);
         case 'eth_getTransactionReceipt': {
           const last = raws.at(-1);
           if (opts.receiptOk?.() === true && last !== undefined && keccak256(last) === params[0]) {
-            return Promise.resolve({ transactionHash: params[0], status: '0x1', blockNumber: block.number, blockHash: block.hash });
+            return Promise.resolve({ transactionHash: params[0], status: opts.receiptReverted?.() === true ? '0x0' : '0x1', blockNumber: block.number, blockHash: block.hash });
           }
           return Promise.resolve(null);
         }
@@ -148,7 +152,7 @@ function mountRealSweep(opts: { readonly receiptOk?: () => boolean; readonly fet
       </AppContext.Provider>
     </ServicesContext.Provider>,
   );
-  return { owner, raws };
+  return { owner, raws, transactionLookups };
 }
 
 async function holdSweepLock(): Promise<{
@@ -246,6 +250,90 @@ describe('Sweep view FABLE-P1 integration (real sweep.ts + state.tsx)', () => {
     expect(lock.grants()).toBeGreaterThanOrEqual(2);
     expect(posted).toEqual(['https://relay.test/v1/quote']);
     expect(isSweepJournalBroken()).toBe(false);
+  });
+
+  it.each([
+    ['direct', 'Sign and broadcast directly', 'missing'],
+    ['direct', 'Sign and broadcast directly', 'reverted'],
+    ['relay', 'Sign and submit to relayer', 'included'],
+  ] as const)('HD-3: blocks %s signing after an orphaned inclusion cannot be recorded, then retries with fresh evidence (%s, %s)', async (mode, sign, retry) => {
+    const user = userEvent.setup();
+    let mined = false;
+    let reverted = false;
+    const receiptOk = vi.fn(() => mined);
+    const posted: string[] = [];
+    const { owner, raws, transactionLookups } = mountRealSweep({ receiptOk, receiptReverted: () => reverted, fetchFn: (url) => {
+      posted.push(url);
+      return Promise.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_120, quoteToken: 'tok' })));
+    } });
+    const button = (name: string): HTMLButtonElement => screen.getByRole('button', { name });
+    const warning = /status was checked, but the result could not be recorded/i;
+    await user.click(await screen.findByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('5 USDC');
+    await user.click(screen.getByLabelText(/Directly/));
+    fireEvent.change(screen.getByLabelText('Destination address (your own wallet)'), { target: { value: DEST } });
+    await user.click(button('Review direct sweep'));
+    await screen.findByRole('region', { name: 'Review direct sweep' });
+    await user.click(button('Sign and broadcast directly'));
+    await screen.findByText('Submitted');
+    expect(raws).toHaveLength(1);
+    const hash = keccak256(raws[0]!);
+    mined = true;
+    await user.click(button('Check status'));
+    await screen.findByText('Included on chain');
+    const included = { chainId: CHAIN, owner, nonce: 0, expectedHash: hash, status: 'included' };
+    expect(getSweepAttempt(CHAIN, owner)).toEqual(included);
+
+    // Arm a fresh review or quote first so an absent prerequisite cannot explain a disabled button.
+    if (mode === 'direct') {
+      await user.click(button('Review direct sweep'));
+      await screen.findByRole('region', { name: 'Review direct sweep' });
+    } else {
+      await user.click(screen.getByLabelText(/Through the relayer/));
+      await user.click(button('Get relayer quote'));
+      await screen.findByText(/Relayer fee:/);
+    }
+    expect(button(sign).disabled).toBe(false);
+    reverted = retry === 'reverted';
+    mined = reverted;
+    removeTestLocks();
+    await user.click(button('Check status'));
+    const note = await screen.findByText(warning);
+    expect(note.textContent).not.toMatch(/nothing was sent/i);
+    expect(transactionLookups).toEqual(reverted ? [] : [hash]);
+    expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([included]);
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(screen.getByText(hash)).toBeTruthy();
+    expect.soft(screen.queryByText('Included on chain'), 'orphaned success').toBeNull();
+    expect.soft(button(sign).disabled, sign).toBe(true);
+    if (mode === 'direct') expect.soft(button('Review direct sweep').disabled, 'fresh direct review').toBe(true);
+    expect(screen.queryByRole('button', { name: /Review replacement|Sign a replacement/ })).toBeNull();
+
+    installTestLocks();
+    reverted = false;
+    mined = retry !== 'missing';
+    receiptOk.mockClear();
+    await user.click(button('Check status'));
+    await waitFor(() => {
+      expect(receiptOk).toHaveBeenCalled();
+      expect(button('Check status').disabled).toBe(false);
+      expect(screen.queryByText(warning)).toBeNull();
+    });
+    if (retry === 'missing') {
+      expect(screen.getByText('Outcome unknown')).toBeTruthy();
+      expect(getSweepAttempt(CHAIN, owner)).toEqual({ ...included, status: 'unknown-after-handoff' });
+      expect(button('Review direct sweep').disabled).toBe(true);
+      expect(button('Review replacement').disabled).toBe(false);
+    } else {
+      expect(screen.getByText('Included on chain')).toBeTruthy();
+      expect(getSweepAttempt(CHAIN, owner)).toEqual(included);
+      await user.click(screen.getByLabelText(/Directly/));
+      expect(button('Review direct sweep').disabled).toBe(false);
+    }
+    expect(isSweepJournalBroken()).toBe(false);
+    expect(screen.getByText(hash)).toBeTruthy();
+    expect(raws).toHaveLength(1);
+    expect(posted).toEqual(mode === 'relay' ? ['https://relay.test/v1/quote'] : []);
   });
 
   it('Check status when Web Locks are unavailable shows checkNotRecorded without claiming nothing was sent or latching broken (R2)', async () => {

@@ -91,7 +91,8 @@ export function browserCheckEnvironment(): BrowserCheckEnvironment {
     const manager = window.navigator?.locks as LockManager | null | undefined;
     if (manager !== null && manager !== undefined && typeof manager.request === 'function') locks = manager;
   } catch { /* Web Locks access can be denied. */ }
-  const secureContext: unknown = window.isSecureContext;
+  let secureContext: unknown;
+  try { secureContext = window.isSecureContext; } catch { /* A restricted browser may withhold this flag. */ }
 
   return {
     ...(typeof secureContext === 'boolean' ? { secureContext } : {}),
@@ -262,17 +263,21 @@ export async function indexedDbRefused(env: BrowserCheckEnvironment = browserChe
   } catch (error) {
     return error instanceof DOMException && REFUSAL_ERRORS.has(error.name);
   }
+  let deletion: Promise<boolean> | undefined;
   const outcome = await withDeadline(new Promise<'opened' | 'refused' | 'error'>((resolve) => {
-    request.onsuccess = () => { try { request.result.close(); } catch { /* closed below by delete */ } resolve('opened'); };
+    request.onsuccess = () => {
+      // The open can still create a database after the deadline. Clean up on success even if the caller has left.
+      try { request.result.close(); } catch { /* Still request deletion. */ }
+      try { deletion = settled(factory.deleteDatabase(name)).catch(() => false); } catch { /* Best effort. */ }
+      resolve('opened');
+    };
     request.onerror = () => {
       let refused = false;
       try { refused = REFUSAL_ERRORS.has(request.error?.name ?? ''); } catch { /* unknown: not a refusal */ }
       resolve(refused ? 'refused' : 'error');
     };
   }), 'error' as const);
-  if (outcome === 'opened') {
-    try { await withDeadline(settled(factory.deleteDatabase(name)), false); } catch { /* best effort cleanup of the empty probe */ }
-  }
+  if (deletion !== undefined) await withDeadline(deletion, false);
   return outcome === 'refused';
 }
 

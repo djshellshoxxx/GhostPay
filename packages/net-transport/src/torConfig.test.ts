@@ -118,6 +118,8 @@ describe('M1: Tor configuration schema and environment parser', () => {
     expect(() => parseTorConfig({ enabled: true, isolate: 'bogus' })).toThrow(NetTransportError);
     expect(() => parseTorEnv({ GHOSTPAY_TOR_ENABLED: 'maybe' })).toThrow(NetTransportError);
     expect(() => parseTorEnv({ GHOSTPAY_TOR_ENABLED: '1', GHOSTPAY_TOR_RETRIES: '-1' })).toThrow(NetTransportError);
+    expect(() => parseTorEnv({ GHOSTPAY_TOR_PROXY: '   ' })).toThrow(NetTransportError);
+    expect(parseTorEnv({ GHOSTPAY_TOR_PROXY: '' }).enabled).toBe(false);
   });
 });
 

@@ -10,7 +10,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { encodeFunctionResult, keccak256, toBytes } from 'viem';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER, FAKE_SWEEP_RELAYER } from '../src/test/fakeManifest';
 import { checkoutReceipt } from '../src/test/checkoutReceipt';
-import { ORIGIN, createInvoice, generateKeys, openFresh } from './helpers';
+import { ORIGIN, createInvoice, generateKeys, isKnownWebKitSelectCspMessage, openFresh } from './helpers';
 import { approveWalletDisclosures, shownWalletDisclosures } from './walletDisclosure';
 
 const RPC_PRIMARY = 'https://rpc.c06.e2e.test';
@@ -243,7 +243,7 @@ async function installC06Wallet(page: Page, sim: C06Sim): Promise<{ errors: stri
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      if (/Content Security Policy|CSP/i.test(text)) cspViolations.push(text);
+      if (/Content Security Policy|CSP/i.test(text) && !isKnownWebKitSelectCspMessage(page, text)) cspViolations.push(text);
     }
   });
   await approveWalletDisclosures(page);
