@@ -8801,3 +8801,9 @@ Acceptance requires preserving trimmed legacy choices of any supported length an
 Codex Session 1 on `integration/s1-neutral-payment-labels-1228` from `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, per #380 comments 8152036786 and 8152189999.
 Own only `requestFile.{download,summary,label,reading,reviewAria,reviewHeading,open,clear}` from #722 `fa3134f5bb125a51bb9aeb3e0ce0f2ddaf105916` and the matching quoted control label in `create.qr.multipartNote` in `apps/web/locales/{es,ja,ar}.json`, isolated regressions in `apps/web/src/views/Pay.i18n.test.tsx` and this entry.
 Acceptance requires exact donor labels, distinct Arabic actions, matching multipart quotations per `122ca29d7`, focused red/green tests, catalog checks and targeted lint. Preserve all other text, controls, security classifications, review status and prior claims.
+
+## Retain hidden blocked RPC choices during Settings saves (2026-12-28)
+
+Codex Session 1 on `integration/s1-disabled-chain-settings-1228` from `5416689a9d4b1c08c89670caf2d316717c675c9d`, per #380 8152343588 and claim `e65dfc866`.
+Own only the main form's `save/readUrls` in `apps/web/src/views/Settings.tsx`, blocker recognition in `apps/web/src/lib/settings.ts` if needed, `apps/web/src/views/Settings.blockedSocket.test.tsx` and this entry.
+Acceptance requires preserving only identical previously sanitized blockers with no Settings row or enabled route. Validate visible, changed and invalid endpoints as usual. Cover unrelated saves, repair, session-only retention and I2P with focused red/green tests and lint. Preserve all existing claims, transport, disclosures and chain scope.
