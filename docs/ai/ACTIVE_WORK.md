@@ -8394,3 +8394,7 @@ The coordinator also owns the second-session setup in `apps/web/src/views/Scan.c
 Codex coordinator with C, GP-1227-A-TIMING and GP-1227-START. Branch fix/tor-rpc-timing-1227 at ab11f45d604ceaf0c4264fd2cfbe74328fda309d.
 Own only the wait for compare-and-swap in apps/web/src/views/Scan.startBlock.test.tsx. The one-off confirmation miss occurred on a local combined tree with the same test. In a controlled reproduction, releasing a paused writer let the confirmation wait expire before the commit.
 Require a delayed real write to complete before checking the same confirmation and start-block assertions. Keep pending edits, cancellation checks, action order, runtime, timeouts and gates unchanged. No injected delay in the submitted tests. Run the scan and C01 regressions and lint.
+
+### 2026-12-28 · GP-1228-S1 · buyer selectors
+
+Session 1 on `integration/session1-buyer-1228`, base `bbcb36d44142a40e8ce38ea6a3d378131a7ab3c0`, #380 comment 8155569269. Recover only the tested exact primary RPC and failed copy assertions from 8a57cdf74, 96e159e3c and 88ce27165 in `apps/web/src/AppShell.rpcTiming.test.tsx`, `apps/web/e2e/tor-settings.spec.ts`, and `apps/web/src/components/PaymentRequestQr.test.tsx`. Assert both button and live region, and preserve primary route, retry and privacy checks.
