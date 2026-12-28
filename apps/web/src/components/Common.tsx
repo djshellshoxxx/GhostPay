@@ -68,31 +68,35 @@ export function CopyButton(props: {
     setResult(undefined);
     return () => { attempt.current += 1; };
   }, [props.text]);
+  const feedback = state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : '';
   return (
-    <button
-      type="button"
-      id={props.id}
-      aria-labelledby={props.ariaLabelledBy}
-      className="btn"
-      onClick={() => {
-        const text = props.text;
-        const request = ++attempt.current;
-        const finish = (state: 'copied' | 'failed'): void => {
-          if (request === attempt.current && currentText.current === text) setResult({ text, state });
-        };
-        void (async () => {
-          try {
-            await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delay,
-              () => request === attempt.current && currentText.current === text);
-            finish('copied');
-          } catch {
-            finish('failed');
-          }
-        })();
-      }}
-    >
-      {state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : props.label}
-    </button>
+    <>
+      <button
+        type="button"
+        id={props.id}
+        aria-labelledby={props.ariaLabelledBy}
+        className="btn"
+        onClick={() => {
+          const text = props.text;
+          const request = ++attempt.current;
+          const finish = (state: 'copied' | 'failed'): void => {
+            if (request === attempt.current && currentText.current === text) setResult({ text, state });
+          };
+          void (async () => {
+            try {
+              await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delay,
+                () => request === attempt.current && currentText.current === text);
+              finish('copied');
+            } catch {
+              finish('failed');
+            }
+          })();
+        }}
+      >
+        {feedback || props.label}
+      </button>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{feedback}</span>
+    </>
   );
 }
 
