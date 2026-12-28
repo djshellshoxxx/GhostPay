@@ -8425,3 +8425,9 @@ Session 1, `integration/session1-independent-1228`, base `d7158360e2548b7da4036d
 ### 2026-12-28 · GP-1228-S1 · core buyer library transfer
 
 Session 1 on `integration/session1-buyer-1228` from `19a3a9d00fc695c07ba116c462f76211d45de122`, #380 8155219694, 8155756845. Take only the explicitly transferred library changes and tests from S2 671885ab6, bfaaf7ec0, db584d29d and 126585d5f in `apps/web/src/lib` (payExec, wallet, attemptStatus, duplicateAttemptJournal and matching identity fixtures). Preserve the prior configured token guards and C07 diagnostics. No #1135 reorg component or callback, mixed donors or toolchain. Ensure exact identity, late receipt proof, a single send, live network recheck, and dismissed nonce recovery without disclosure after a network change. Reconcile approved UI copies separately.
+
+## GP-1228-S1 · Independent buyer checkout views · 2026-12-28
+
+Poincare, Session 1, on `integration/s1-buyer-views-1228` at `0e06f685308c6613dfa72ef19b3ab9262d0b5728` in `/tmp/gp/recover`, #380 handoffs 8155756845 and 8155219694. Own this append and only the approved S2 view changes from `bd453a805..ab2a24a4a` and `a7a98535a..671885ab6` in `apps/web/src/views/Pay.tsx`, `Pay.test.tsx`, `Pay.{allowance,c06Acceptance,journalUnreadable,offlineHandoff,offlineRevocation,privacy,proofReceipt,settingsSync}.test.tsx` and `WalletPrivacy.lifecycle.test.tsx`.
+
+Acceptance requires retaining depleted approvals, correct interruption and proof checks on the explicit network, the joined d36bef2d8 adaptation, all eligible assertions and call counts, wallet and RPC consent, and manual proof selection and copying. Keep #1135 callbacks and Pay.uxReorg, #1139 routing, other held work, components, libraries and donor branches untouched. Verify focused synthetic Node 22 tests with one worker, scoped lint and diff checks. No browser, remote, release or scope changes.
