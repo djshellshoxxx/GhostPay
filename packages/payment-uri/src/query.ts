@@ -87,10 +87,11 @@ export function parseQuery(q: string, opts: QueryOptions): QueryParam[] {
   if (typeof foldKeys !== 'boolean') return fail('INVALID_INPUT');
   let repeatableHas: ((key: string) => boolean) | undefined;
   if (repeatable !== undefined) {
-    if (typeof repeatable !== 'object' || repeatable === null || typeof repeatable.has !== 'function') {
+    if (typeof repeatable !== 'object' || repeatable === null) {
       return fail('INVALID_INPUT');
     }
-    const hasFn = repeatable.has;
+    const hasFn = Reflect.get(repeatable, 'has');
+    if (typeof hasFn !== 'function') return fail('INVALID_INPUT');
     repeatableHas = (key: string): boolean => Boolean(Reflect.apply(hasFn, repeatable, [key]));
   }
   if (q.length > MAX_URI_LENGTH) return fail('TOO_LONG');

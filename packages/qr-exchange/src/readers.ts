@@ -296,10 +296,14 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
   // undefined means this PNG encoding needs the browser. null means a frame decoded but held no readable QR.
   let readPng: (() => Promise<string | null | undefined>) | undefined;
-  const rawSlice = source.slice;
+  let slice: ImageFileLike['slice'];
+  try {
+    slice = source.slice?.bind(source);
+  } catch {
+    throw new QrExchangeError('SCAN_FAILED');
+  }
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
-  if (typeof rawSlice === 'function') {
-    const slice = rawSlice.bind(source);
+  if (typeof slice === 'function') {
     let header: Uint8Array<ArrayBuffer>;
     try {
       header = new Uint8Array(await slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());

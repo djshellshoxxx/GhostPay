@@ -5,18 +5,18 @@ import {
   parseFragment,
   validateInvoice,
 } from './index.js';
-import { sampleInvoice, sampleSigned } from './fixtures.testutil.js';
+import { sampleInvoice, sampleSigned, seededRng } from './fixtures.testutil.js';
 
 describe('invoice-schema hardening regressions (2026-12-27)', () => {
   it('encodeFragment reads options.rng once', async () => {
     const signed = sampleSigned();
     let rngReads = 0;
-    const rng = (n: number): Uint8Array => new Uint8Array(n).fill(0x42);
+    const rng = seededRng('first read');
     const opts = {
       encrypt: true,
-      get rng(): (n: number) => Uint8Array {
+      get rng() {
         rngReads++;
-        return rngReads === 1 ? rng : (n: number) => new Uint8Array(n).fill(0x99);
+        return rngReads === 1 ? rng : seededRng('subsequent read');
       },
     };
     const frag = await encodeFragment(signed, opts);

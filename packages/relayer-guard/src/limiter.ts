@@ -550,20 +550,18 @@ export class LossBudget {
     const undo = (): void => {
       for (const remove of inserted) remove();
     };
+    // A probe must enforce the same kind limit, including distinct new kinds
+    // in one call, without consuming any persistent overflow slots.
+    const keySpills = create ? this.overflowKeys : new Map(this.overflowKeys);
+    const groupSpills = create ? this.overflowGroups : new Map(this.overflowGroups);
     const spillOf = (spills: Map<string, Spend>, kind: string): Spend => {
       const existing = spills.get(kind);
       if (existing !== undefined) return existing;
-      if (create) {
-        if (spills.size >= MAX_LOSS_KINDS) {
-          undo();
-          requireConfig(false, 'at most 8 loss source kinds');
-        }
-        const fresh = { window: -1, spent: 0n, lost: 0n };
-        spills.set(kind, fresh);
-        inserted.push(() => spills.delete(kind));
-        return fresh;
-      }
-      return { window: -1, spent: 0n, lost: 0n };
+      requireConfig(spills.size < MAX_LOSS_KINDS, 'at most 8 loss source kinds');
+      const fresh = { window: -1, spent: 0n, lost: 0n };
+      spills.set(kind, fresh);
+      if (create) inserted.push(() => spills.delete(kind));
+      return fresh;
     };
     const pick = (
       table: BoundedTable<Spend, number>,
@@ -588,8 +586,8 @@ export class LossBudget {
     };
     try {
       for (const src of sources) {
-        entries.add(pick(this.keys, src.key, src.group, this.overflowKeys, src.kind, true));
-        entries.add(pick(this.groups, src.group, '', this.overflowGroups, src.kind, false));
+        entries.add(pick(this.keys, src.key, src.group, keySpills, src.kind, true));
+        entries.add(pick(this.groups, src.group, '', groupSpills, src.kind, false));
       }
     } catch (e) {
       undo();

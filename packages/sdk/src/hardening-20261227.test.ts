@@ -22,6 +22,24 @@ describe('sdk hardening regressions (2026-12-27)', () => {
     expect(client.listenerErrors()).toBe(0);
   });
 
+  it('sanitizes throwing reply accessors and discards the captured body', async () => {
+    let cancelled = false;
+    const api = createMerchantApi({
+      baseUrl: 'https://m.example.test',
+      apiKey: undefined,
+      fetch: () => Promise.resolve({
+        body: new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } }),
+        get status(): number { throw new Error('private'); },
+        ok: true,
+        text: () => Promise.resolve(''),
+      }),
+      nowMs: () => 1000,
+      emitter: new TypedEmitter(),
+    });
+    await expect(api.health()).rejects.toMatchObject({ code: 'RESPONSE', message: 'unexpected merchant API response' });
+    expect(cancelled).toBe(true);
+  });
+
   it('merchant API snapshots FetchReply fields once', async () => {
     const events: SdkEvent[] = [];
     const emitter = new TypedEmitter();
@@ -38,6 +56,7 @@ describe('sdk hardening regressions (2026-12-27)', () => {
     const api = createMerchantApi({
       baseUrl: 'https://m.example.test',
       fetch: () => Promise.resolve(reply),
+      apiKey: undefined,
       nowMs: () => 1000,
       emitter,
     });

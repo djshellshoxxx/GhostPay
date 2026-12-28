@@ -8,7 +8,7 @@ interface FetchReply {
   readonly ok: boolean;
   readonly headers?: Pick<Headers, 'get'>;
   readonly body?: ReadableStream<Uint8Array> | null;
-  text(): Promise<string>;
+  readonly text: () => Promise<string>;
 }
 
 /** Native fetch responses support incremental reads. Text-only injected adapters must bound their own reads. */
@@ -300,17 +300,27 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
       return fail(aborted() ? new SdkAbortedError() : new SdkNetworkError());
     }
     const rawReply = typeof rawRes === 'object' && rawRes !== null ? (rawRes as FetchReply) : undefined;
-    const status = rawReply?.status;
-    const ok = rawReply?.ok;
-    const textFn = rawReply?.text;
-    const replyBody = rawReply?.body;
-    const replyHeaders = rawReply?.headers;
-    if (aborted() || !rawReply || !Number.isInteger(status) || (status as number) < 100 || (status as number) > 599 ||
-        typeof ok !== 'boolean' || typeof textFn !== 'function') {
+    let replyBody: FetchReply['body'];
+    let replyHeaders: FetchReply['headers'];
+    let statusCode: number;
+    let ok: boolean;
+    let text: FetchReply['text'];
+    try {
+      if (!rawReply) throw new SdkResponseError();
+      replyBody = rawReply.body;
+      statusCode = rawReply.status;
+      ok = rawReply.ok;
+      text = rawReply.text;
+      replyHeaders = rawReply.headers;
+    } catch {
       void discard(replyBody);
       return fail(aborted() ? new SdkAbortedError() : new SdkResponseError());
     }
-    const statusCode = status as number;
+    if (aborted() || !Number.isInteger(statusCode) || statusCode < 100 || statusCode > 599 ||
+        typeof ok !== 'boolean' || typeof text !== 'function') {
+      void discard(replyBody);
+      return fail(aborted() ? new SdkAbortedError() : new SdkResponseError());
+    }
     const at = nowMs();
     const elapsed = nowMs() - started;
     emitter.emit({ type: 'http.response', at, route, status: statusCode, durationMs: Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0 });
@@ -322,7 +332,7 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     const snapshotReply: FetchReply = {
       status: statusCode,
       ok,
-      text: () => Reflect.apply(textFn, rawReply, []),
+      text: () => Reflect.apply(text, rawReply, []),
       ...(replyBody === undefined ? {} : { body: replyBody }),
       ...(replyHeaders === undefined ? {} : { headers: replyHeaders }),
     };
