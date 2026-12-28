@@ -8613,3 +8613,7 @@ Session 1 on integration/s1-webdeps-1228 from c76261ff6 owns only apps/web/packa
 
 ### Session 1 · recovery-file classification vectors · 2026-12-28
 Session 1 on integration/session1-core-1228 after 64de78621, follow-up from #380 issuecomment-8148910198. Recover the unmodified #773 classification cases from 638e19870 in apps/web/src/lib/recoveryFile.fuzz.test.ts. Compare classification source and run deterministic edge cases. Leave the property checks to required CI. No new fuzz campaigns.
+
+### Session 1 · Same-nonce sweep journal history · 2026-12-28
+Codex Session 1 on `integration/s1-mergehistory-1228` from `efc13ba4f9547783d80949ce9c87c65ae51aeb10`, assigned in [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148954388). Own this entry, `apps/web/src/lib/{sweepAttemptJournal,sweepAttemptStore,sweepJournalSalvage}.ts` and their focused tests only.
+Acceptance requires preserving all recorded direct sweep hashes for the same chain, owner and nonce across snapshot and mirror reconciliation in both orders and recovery with malformed storage. Refuse unrepresentable histories before writing. Preserve existing admission, status and relayed order safeguards. Run focused synthetic tests with one worker, web typecheck and scoped lint. Leave sweep.ts, views and other workers' paths untouched. No remote writes, deployment or discretionary stress runs.
