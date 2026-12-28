@@ -8385,6 +8385,16 @@ Worker: Codex. Branch: fix/privacy-mask-resume-dec27. Base: b07732f0455ed2d4960c
 Owned paths: apps/web/src/lib/privacyMode.tsx (preference subscription only) and apps/web/src/lib/privacyMode.resume.test.tsx.
 Acceptance: a mounted tab reconciles the saved masking preference on page restore or return to visibility after a missed storage event. A local unsaved choice retains precedence.
 
+## GP-1228-S3-MASKLOSS · keep an active mask through loss of the saved choice · 2026-12-28
+
+[Session 1 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153530197), [acceptance](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8153551030) and [shared reservation](https://github.com/djshellshoxxx/GhostPay/blob/d7e27eae2475aaa11ae3f205333b2708af0c30e0/claims.json). Isolated integration copy of #1247 at `df9e1aa2f0907a52f663f15dde9f19568eb6926b`. Main `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+
+- Session 3 lead on `transfer/s3-mask-loss-1228` owns only the mounted preference in apps/web/src/lib/privacyMode.tsx and this entry.
+- Preference test worker on `session3/maskloss-unit-1228` owns only apps/web/src/lib/privacyMode.resume.test.tsx.
+- Browser test worker on `session3/maskloss-browser-1228` owns only apps/web/e2e/privacy-mask-loss.spec.ts. Both start at this reservation on the same base.
+
+Keep an already masked tab hidden when the key disappears or site storage clears, including missed events on return. Preserve fresh-start Off, explicit local and peer Off, unreadable and malformed values failing closed, local overrides and the existing reveal deadline. Exercise all refresh events, mounted consumers, remounts and a real two-tab synthetic draft. Keep existing assertions and use the saved Off value for explicit disablement. No new persistence, shared policy, payment, donor, CI or release changes. Transfer the tested commit and tree to Session 1.
+
 ## Session 3 · expire temporary reveals at resume (#1242, #286) · 2026-12-28
 
 Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb48ff9d67154142cb8` under GP-1228-S3-MASK and #380. Own `apps/web/src/lib/privacyMode.tsx` (temporary reveal checks), `apps/web/src/lib/privacyMode.resume.test.tsx` and this entry. Recheck elapsed time on resume and visibility return even if the preference has not changed and timers have not fired. Keep the original 30-second deadline and local preference fallback.
@@ -8907,3 +8917,6 @@ Worker S1 on `integration/session1-core-1228` from `1808e6605a6137216cd48e420ab0
 ## Session 1 • protect the mounted mask and quorum input (28 Dec 2026)
 
 Worker S1 coordinator on `integration/session1-core-1228` from `aa56543cb2073b87356cab9ba53a37aab3190166`. #380 handoff 8153912074. Preserve S3 mounted mask changes from `65f5d965b`, the quoted RPC check at `4871a77a3`, and restore #1239 rejection of an explicit undefined source. Scope is the browser copy `e5e77a681` and packages/scan-source/src/quorum.ts plus quorum.input.test.ts from `21862cbf2`. Verify the exact blobs, single reads, pre-dispatch refusal and zero regressions in affected privacy and source tests. Independent branch and original heads remain separate.
+## Session 1 • browser follow-up (28 Dec 2026)
+
+Worker Session 1 coordinator on `integration/session1-browser-1228`, quote check `4871a77a3f6e93dbf3777c7c80aaea012f30bc64` from #1247. Accept #380 handoff 8153816302 at `65f5d965b`. Combine only the existing mounted privacy preference, resume regression cases and new browser storage-loss case with quote readiness. Preserve explicit Off, first visit, failed-save precedence, caller consent and the entire quote notice assertion. Verify combined quote, visibility and masked-draft cases, web types and build. Recheck the exact merge preview and hosted gates before integration.
