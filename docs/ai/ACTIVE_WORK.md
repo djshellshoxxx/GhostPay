@@ -7540,3 +7540,7 @@ Acceptance: one command reruns the matrix on local chains and the built Pages si
 Worker: Codex. Branch: fix/privacy-mask-resume-dec27. Base: b07732f0455ed2d4960c511c3b62a9592fdfc2cd.
 Owned paths: apps/web/src/lib/privacyMode.tsx (preference subscription only) and apps/web/src/lib/privacyMode.resume.test.tsx.
 Acceptance: a mounted tab reconciles the saved masking preference on page restore or return to visibility after a missed storage event. A local unsaved choice retains precedence.
+
+## Session 3 · expire temporary reveals at resume (#1242, #286) · 2026-12-28
+
+Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb48ff9d67154142cb8` under GP-1228-S3-MASK and #380. Own `apps/web/src/lib/privacyMode.tsx` (temporary reveal checks), `apps/web/src/lib/privacyMode.resume.test.tsx` and this entry. Recheck elapsed time on resume and visibility return even if the preference has not changed and timers have not fired. Keep the original 30-second deadline and local preference fallback.
