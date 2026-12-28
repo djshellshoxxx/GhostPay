@@ -294,7 +294,7 @@ export function redactUri(uri: string): string {
   if (typeof uri !== 'string') return '';
   // Redact authority userinfo before fragment stripping so `%23` inside a password does not leak the prefix.
   const withoutAuth = redactAuthorityUserinfo(uri);
-  const fragIdx = withoutAuth.search(/#|%23|%2523/i);
+  const fragIdx = withoutAuth.search(/#|%(?:25){0,4}23/i);
   const stripped = fragIdx === -1 ? withoutAuth : `${withoutAuth.slice(0, fragIdx)}#[redacted]`;
   return redactQuerySecrets(stripped);
 }
