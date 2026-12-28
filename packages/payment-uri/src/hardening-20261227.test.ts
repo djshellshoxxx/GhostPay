@@ -66,7 +66,9 @@ describe('payment-uri hardening regressions (2026-12-27)', () => {
     expect(() =>
       parseQuery('a=1', { foldKeys: true, repeatable: true as unknown as ReadonlySet<string> }),
     ).toThrowError(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
 
+  it('binds the repeatable receiver for folded keys and reads its method once', () => {
     let hasReads = 0;
     const allowed = new Set(['tag']);
     const repeatable = {
