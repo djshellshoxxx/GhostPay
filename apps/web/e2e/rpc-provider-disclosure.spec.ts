@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { FAKE_ANNOUNCER, FAKE_FEE_RECIPIENT, FAKE_ROUTER } from '../src/test/fakeManifest';
-import { CORS, FAKE_CODE, mockNetwork, RPC, SEL, word } from './flowMocks';
+import { CORS, FAKE_CODE, MOCK_HEAD, mockNetwork, RPC, SEL, word } from './flowMocks';
 import { generateKeys, ORIGIN } from './helpers';
 
 // P14 RPC provider disclosure (core-privacy retention, conversational P14). Runs under both build profiles:
@@ -34,7 +34,7 @@ async function mockSecondRpc(context: BrowserContext): Promise<void> {
     const result = ((): unknown => {
       switch (body.method) {
         case 'eth_chainId': return '0x14a34';
-        case 'eth_blockNumber': return '0x1f4';
+        case 'eth_blockNumber': return `0x${MOCK_HEAD.toString(16)}`;
         case 'eth_getCode': return FAKE_CODE[String(body.params[0]).toLowerCase()] ?? '0x';
         case 'eth_call': {
           const { to, data } = body.params[0] as { to: string; data: string };
