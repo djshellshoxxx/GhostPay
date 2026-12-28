@@ -7561,3 +7561,7 @@ Codex worker B extends #1196 on `fix/web-test-prerequisites-1227` at `c5c6ee597c
 Worker Codex A, branch `local/verify-reservation-1227`, base #1227 `6050a52e8bd60dfe0462fcc6dadf6a0bde3db397`, claim `GP-1227-M12` extended at registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry and only `verification/independent-beta/harness/{seller-run,seller-scenarios,seller,rpc,reservation,reservation.test}.mjs` for M11 and M15.
 
 Require an observed interruption during the log read, the original unverified link, a distinct verified second payment while the original receipt is withheld, and agreement after a healthy rescan. Reject missing preconditions. Preserve #665 SI11 and SA8 judgments, the existing numeric outage in other scenarios and #1138’s separate finality work. Run isolated negative controls and the unchanged verifier suites, then exercise both scenarios on the local W5 build. No product or deployment changes.
+## Compatibility lab browser self-checks (2026-12-27)
+
+Codex C on `test/device-compatibility-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `tools/device-compatibility/test_check.py` and this claim under GP-1227-C-DEVICE.
+Adapt the regression tests from `8e0332cc6a72e540f373871f36a8e722723188e6` to the current top-level tab. Exercise passing, missing and unsuccessful browser checks with local synthetic inputs. No workflow, app or device qualification changes.
