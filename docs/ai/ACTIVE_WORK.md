@@ -261,6 +261,11 @@ Acceptance: (1) `limiter.ts` keeps `allowsAll()` read-only and allocates overflo
 Codex A2 verifier on `test/require-checkout-inclusion-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, claim `GP-1227-N8`. Own the N8 prerequisite and model selection in `verification/independent-beta/harness/{run,scenarios}.mjs`, new `inclusion{,.test}.mjs` there and this additive entry.
 
 A mined transaction without an announcement left checkout unverified. Require the displayed block to match the synthetic payment, its removal and drop, and a manual check of the same attempt before reload. Keep #665's oracle, A1, control expectations and output isolation unchanged. Check the original missing-event case, targeted Chromium traces and independent self-tests. No production, #906 output, #1138 seller or historical run changes. Route to the existing integration coordinator.
+## Require observed deletion and restore in M12 (2026-12-27)
+
+Codex A1 verifier on `test/verify-m12-recovery-1227`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, work claim `GP-1227-M12`. Own only the M12 seller backup exercise in `verification/independent-beta/harness/{seller,seller-run,seller-scenarios}.mjs` and focused `restore*.mjs` checks.
+
+A confirmation and a button click do not prove any records changed. Verify one historical observation, deletion to zero, reimport of one observation and fresh reads. Reject missing transitions and keep the existing seller oracle, #665 policy, controls, product and private trace handling intact. Review through the existing integration owner.
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
@@ -271,6 +276,45 @@ Incorporated via `git merge --no-ff` (16/16 candidates; zero skipped; `docs/ai/A
 - Excluded by design (overlap with active peers): `#1110` (superseded by `#1126`), `#1098`/`#1100`/`#1101` (overlap `#1108`).
 - Follow-ups & integration verification fixes committed on top: `1f01cd1e` (`#1127` follow-ups in `packages/chain-adapters/src/logs.ts`: Tatum `-16412` and Nodies `-32001` range-limit codes + 300s time-bounded cursor-ahead-of-head cap `min(finalityDepth, ceil(300s / blockTimeMs))` with failing-first tests in `logs.test.ts` and `DEVIATIONS.md` update); `aa72a1cf` (resolved offline-authored regressions surfaced by local verification: removed 2 unnecessary casts in `packages/invoice-schema/src/merchantProfile.ts` from `#1116`, aligned 2 synthetic `startedAt <= updatedAt` staleness fixtures in `packages/chain-adapters/src/{quote,quote.guards}.test.ts` for `#1115`, restored `head=1` truncation round-trip in `packages/ux-receipts/src/{address.ts,core.test.ts}` from `#1113`, imported/typed `vi` spy in `apps/web/src/lib/privateScanStore.test.ts` from `#1118`, fixed `exactOptionalPropertyTypes` and redundant cast in `apps/web/src/lib/txGuard.test.ts` from `#1111`).
 Local verification: all library workspaces + `@ghostpay/web` built (`scan-bundle.mjs` 22 files passed); full `typecheck` PASS on all 12 touched workspaces; full `lint` PASS on all 11 touched library workspaces; targeted `eslint` PASS on all 34 touched `apps/web/src/**` files (full `npm -w @ghostpay/web run lint` hit the 10-min command timeout under shared-VM load); Vitest PASS on all 11 touched libraries (`core-crypto` 14/14 113/113, `invoice-schema` 21/21 920/920, `chain-adapters` 37/37 768 passed / 23 anvil-skipped, `ux-vault` 34/34 926/926, `ux-receipts` 15/15 258/258, `tx-review` 10/10 200/200, `payment-uri` 20/20 328/328, `sdk` 12/12 123/123, `scan-source` 16/16 228/228, `light-indexer` 12/12 90 passed / 3 anvil-skipped, `address-safety` 8/8 139/139), `@ghostpay/web` targeted 43/43 files 901/901 tests (incl. all `#1080` `duplicateAttemptJournal*`, `attemptJournal.vectors`, `WalletAttemptsBackup`, `scanClient`, `sweepAttemptJournal*`, `keyVault*`, `privateScanStore`, `scannerCore`, `settingsExchange*`, `attemptStatus`, `txGuard*`), and `apps/relayer/src/feedPricing.test.ts` 10/10; `generate-attempt-journal.mjs --check`, `generate-backup-inventory.mjs --check`, `scan-secrets.sh`, `check-tx-review-guard.mjs`, `check-actions-pinned.sh` (129/129), and `git diff --check origin/main` all PASS.
+
+## GP-1228-S3-ONLINE — browser connectivity on startup and resume (2026-12-28)
+
+Session 3 runtime worker on `session3/runtime-1228`, based on `origin/main` at `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Shared claim `GP-1228-S3-ONLINE`.
+
+Owned files are `apps/web/src/lib/browserOnline.ts`, `apps/web/src/lib/browserOnline.test.tsx` and this entry. The app must still render if reading the browser's online status throws. In that case connectivity must be treated as unavailable. Refresh the local indicator after a suspended tab resumes without relying on a missed network event. Preserve normal online and offline behavior, remove listeners on unmount, and make no requests or automatic retries.
+
+## Session 3 · restricted browser language settings and implementation audit · 2026-12-28
+
+Worker Session 3 on `session3/features-20261228`, main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Claim GP-1228-S3-LANG in the shared registry at `69ae527c` and [#380](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147320612).
+Own `apps/web/src/i18n/{storage.ts,storage.test.ts,LanguagePicker.test.tsx}`, `docs/handoffs/SESSION3_FEATURES_20261228.md` and this entry. Settings must warn when a write or Automatic reset silently fails, keep the selected language for this page, and remove the warning after a verified save. Preserve English security fallbacks. No edits to other sessions' work. Session 1 holds integration.
+
+## GP-1228-S3-CHECKS — Restricted browser diagnostics (2026-12-28)
+
+Session 3 browser worker on `session3/tor-1228` owns `apps/web/src/lib/browserChecks.ts`,
+`apps/web/src/lib/browserChecks.test.ts` and this entry. Base main is `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Shared reservation `1eccb4e3` follows the completed digest deadline work in #767.
+Acceptance requires a denied secure-context getter to leave the other checks running and a late temporary
+IndexedDB probe to close and request deletion without changing the timeout result or storage refusal policy.
+
+Both regressions failed before the fix. All 52 targeted checks across three Vitest files, changed-file lint,
+lean build, 20-file bundle scan and secret scan passed. With the getter denied at startup and on focus,
+local Chromium reported one unavailable capability and four passes. All five passed after a normal resume.
+No page errors, external requests or leftover probe databases were observed. Native Tor remains unqualified.
+
+## GP-1228-S3-PRIV — Cross-tab clipboard cleanup (2026-12-28)
+
+Session 3 privacy worker on `session3/privacy-1228`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
+Shared claim `GP-1228-S3-PRIV` at `69ae527c` covers `apps/web/src/lib/clipboardPrivacy.ts`,
+`apps/web/src/AppShell.clipboardSync.test.tsx` and this additive entry.
+Changing the saved delay in another tab must revoke optional cleanup, including pending comparisons and activation retries.
+Unrelated saves must preserve cleanup. Mandatory checks on Hide and Lock stay intact. Session 1 coordinates integration.
+## GP-1227-C-WORDING — Prior payment warnings (2026-12-27)
+
+Codex C-WORDING on `cleanup/account-warning-catalog-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Registry entry `GP-1227-C-WORDING` at `517b9eb42add783562de3446e91c8b80e4252ed8`.
+
+For #1192 `duet-8b855ae8b3`, own only the usage marker in `apps/web/src/views/Pay.tsx`, matching entries in `apps/web/src/i18n/securityKeys.ts` and the four catalogs in `apps/web/locales/{ar,en,es,ja}.json`. Remove the retired `pay.previous.title`, `pay.previous.body` and `pay.announce.previous` keys.
+
+Verify identical compiled checkout logic, catalog and security checks, and the #665 requirement to show a generic warning while limiting prior hashes to the matching account and chain. The existing integration owner retains the queue.
 
 ## W3-ADDR: address-exact-checksum (2026-12-24)
 
@@ -362,6 +406,11 @@ Acceptance: the new test fails on the old code; the output directory itself stay
 Worker: Antigravity Team 4 (`feat/antigravity-activity-history-wiring`). Base: `origin/main` `35071c23` + merged `origin/pr-1131` `47685cfa` (preserving all `#1131` commits and files intact).
 Owned paths: new `apps/web/src/lib/activity/index.ts`, new `apps/web/src/lib/activityAdapter.ts`, new `apps/web/src/lib/activityAdapter.test.ts`, new `apps/web/src/components/ActivityHistory.tsx`, new `apps/web/src/components/ActivityHistory.test.tsx`, new `apps/web/src/components/ActivityHistory.a11y.test.tsx`, and this additive `docs/ai/ACTIVE_WORK.md` entry. Untouched: `Scan.tsx`, `Pay.tsx`, `Sweep.tsx`, `AppShell.tsx`, `ReconciliationLedger.tsx`, `apps/web/locales/*.json`, `securityKeys.ts`, `package.json`, lockfiles, and all existing `#1131` files.
 Acceptance: strictly individual privacy-preserving payment & wallet-attempt activity boundary (zero stopped F04 merchant dashboard analytics, totals/KPIs, charts, or CSV exports); fail-closed `activityAdapter.ts` merging incoming `ReconciliationRecord[]` and outgoing `WalletAttempt[]` (+ optional `AttemptResolution`) via `#1131` mappers, enforcing `scope.ts` generation & account-isolation guards on account/chain switching and vault lock, tracking invalid/out-of-scope counts transparently, never fabricating `finalized` or displaying `submitted`/`pending`/`unknown` as paid/confirmed; accessible `ActivityHistory.tsx` wrapped in `SensitiveContent` with zero digits/addresses/hashes/amounts/memos in DOM, attributes, accessibility tree, or live regions when masked, deliberate reveal via `PrivacyMode`, `<bdi dir="auto">` isolation + untrusted-symbol warning on untrusted symbols/memos, explicit exact-amount disclosure on lossy compact amounts, visible malformed query refusal and "not recorded" (never zero) outgoing states, zero network egress or plaintext storage; 100% coverage preserved on `src/lib/activity/`, plus passing Vitest, typecheck, lint, web build, `scripts/scan-secrets.sh`, and `git diff --check`.
+## Committed invoice and proof preview retention
+
+Worker Codex carryforward, branch `fix/committed-preview-retention-dec27`, base `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Own `apps/web/src/lib/useInvoicePreviewRetention.ts` and its new focused regression suite `apps/web/src/lib/useInvoicePreviewRetention.test.tsx`. For #287, exercise manual cleanup and expiry of the displayed preview during a suspended React transition. Cleanup must invoke only the currently committed callback, and a replaced preview must require a fresh cleanup plan. This scope covers disposable presentations.
+
+Session 3 continues this assignment under GP-1228-S3-PREVIEW at `f2fa3e66e9967733ef41d2370bfe44e7ce06e135`. Keep the claim separate from the #1225 entry on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. No application change in the ledger move.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -8020,6 +8069,9 @@ Review order is #1185 → #1187 → #1188 → #1189 → #1190 → #1233 as a sin
 Session 2 retains wallet, payment and recovery implementation including #1195 and #1205. Session 3 retains feature and privacy wiring including #1242 and #1243. Session 4 retains Antigravity sources, tooling and efficiency work. Please append SHA-pinned changes and handoffs here before transferring active paths. Session 1 will review isolated combinations without writing to other sessions’ branches.
 
 Session 1 package repair on `49acc91e2` owns isolated integration of #1238 and #1239 including the affected SDK, invoice, URI, disclosure, QR, scan, indexer and guard fixtures. Acceptance requires runnable regressions, type checks and lint without weakening assertions.
+## Session 1 · payment, privacy and recovery checks · 2026-12-28
+
+Worker Session 1, `integration/session1-payments-1228` on main `21fbcb8a3569a985feb45717317bf6e62dafb739`. Ownership is limited to integrating #1195 → #1223 → #1228 and the #1195 row cancellation handoff, #1226 wallet and scan copy, #1198 home and backup references, #1208 obsolete messages, #1203 seller download, #1242/#1243 masking and retention, #1201 device tests, #1227 verifier and #1196 web build prerequisites. Preserve the original claims and functional assertions. Acceptance requires focused synthetic regressions, local build, review and hosted checks on the resulting tree. No release authorization.
 ## Web test prerequisites · 2026-12-27
 
 Codex C build on `fix/web-test-prerequisites-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `apps/web/package.json` and its workspace entry in `package-lock.json`. Require the targeted web build to include the existing local guard and receipt libraries used by tests without adding runtime dependencies.
@@ -8063,3 +8115,42 @@ Codex on `integration/s1-review-1228` from #1233 `0b9c94501c52c0584e7078325987a9
 - #1187 · `scanClient.ts` and new `scanClient.quarantine.test.ts`. Quarantine uncertain invoice evidence when chain verification fails during scanning or rollback. Propagate the chain error without committing the page, invalidating history or advancing a checkpoint. Preserve cancellation and historical replay behavior.
 
 Run focused synthetic regressions before and after each repair. Leave the store and existing tests unchanged for the separate #1235 and #1229 integrations. No network, release or workflow changes.
+## Prove the M11 and M15 seller reservation before judging a competing payment (2026-12-27)
+
+Worker Codex A, branch `local/verify-reservation-1227`, base #1227 `6050a52e8bd60dfe0462fcc6dadf6a0bde3db397`, claim `GP-1227-M12` extended at registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry and only `verification/independent-beta/harness/{seller-run,seller-scenarios,seller,rpc,reservation,reservation.test}.mjs` for M11 and M15.
+
+Require an observed interruption during the log read, the original unverified link, a distinct verified second payment while the original receipt is withheld, and agreement after a healthy rescan. Reject missing preconditions. Preserve #665 SI11 and SA8 judgments, the existing numeric outage in other scenarios and #1138’s separate finality work. Run isolated negative controls and the unchanged verifier suites, then exercise both scenarios on the local W5 build. No product or deployment changes.
+## Compatibility lab browser self-checks (2026-12-27)
+
+Codex C on `test/device-compatibility-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns `tools/device-compatibility/test_check.py` and this claim under GP-1227-C-DEVICE.
+Adapt the regression tests from `8e0332cc6a72e540f373871f36a8e722723188e6` to the current top-level tab. Exercise passing, missing and unsuccessful browser checks with local synthetic inputs. No workflow, app or device qualification changes.
+
+Session 1 on `integration/session1-browser-1228` above `3a05dd9d6` takes the explicit #380 Session 3 handoff for #1242, #1243 and #1245 as well as the earlier UI and verifier scope. Keep #1195 and descendants in the payment integration while Session 2 finishes its own branch. Include the #1234 browser regression separately from the workflow change. Recheck combined synthetic browser, type, unit and CI results.
+## Refresh global masking when a tab returns (issue #286)
+
+Worker: Codex. Branch: fix/privacy-mask-resume-dec27. Base: b07732f0455ed2d4960c511c3b62a9592fdfc2cd.
+Owned paths: apps/web/src/lib/privacyMode.tsx (preference subscription only) and apps/web/src/lib/privacyMode.resume.test.tsx.
+Acceptance: a mounted tab reconciles the saved masking preference on page restore or return to visibility after a missed storage event. A local unsaved choice retains precedence.
+
+## Session 3 · expire temporary reveals at resume (#1242, #286) · 2026-12-28
+
+Session 3 continues `fix/privacy-mask-resume-dec27` at `d83067e44b1a018dcdee9fb48ff9d67154142cb8` under GP-1228-S3-MASK and #380. Own `apps/web/src/lib/privacyMode.tsx` (temporary reveal checks), `apps/web/src/lib/privacyMode.resume.test.tsx` and this entry. Recheck elapsed time on resume and visibility return even if the preference has not changed and timers have not fired. Keep the original 30-second deadline and local preference fallback.
+## Codex C · source references · 2026-12-27
+
+Branch `docs/settings-source-references-1227` on main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, targeting main. Own `docs/ux/DESIGN_SYSTEM.md`, the source note in `apps/web/locales/en.json` and references only in `apps/web/{src/views/Home.tsx,src/components/BackupChecklist.tsx,src/lib/embedHost.ts,e2e/ux-home-layout.spec.ts}`. Resolve #1192 `duet-044662263d` against current files and preserve #1014's design and qualification history on its original branch. No message, runtime, layout, test logic or deployment changes.
+## Public seller file download recovery (2026-12-27)
+
+Codex C, `fix/public-config-download-1227` on `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Only the existing public file download and focused regression in `apps/web/src/views/SellerPairing{,.test}.tsx`. A blocked local download must give a retryable, fixed error while preserving the displayed public text, QR and copy controls. Keep import, sessions, key storage and QR generation unchanged. Retain #906's separate tip wrapper if composed. No device synchronization.
+## GP-1227-NOWALLET — wallet lookup guidance (2026-12-27)
+
+Codex worker C holds this claim on `fix/wallet-lookup-guidance-1227` from `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`, registered at `5b69e79455343ea1b757c70a562804296d5ea081`.
+
+Scope covers only `pay.noWallet` in the four web catalogs, the existing missing-wallet case in `apps/web/src/views/Pay.test.tsx` and the new `apps/web/src/components/WalletAttempts.lookup.test.tsx`. Reconcile W4 and #1155 wording at this key. SWB-TOR-WEB retains notices and handoff, W3-PAY-REREAD retains pasted input and GP-1227-A2 retains diagnostics.
+
+Verify that both paths recommend a trusted wallet, that only checkout calls for the original private invoice link and that a journal lookup can retry without a payment or a journal change. Runtime logic stays unchanged. The coordinator retains integration.
+
+### Browser lifetime follow-up for GP-1227-NOWALLET (2026-12-27)
+
+Codex coordinator continues the same branch at `55fb27ff6cfc4267bfbf75eb5692e9ce2fe9c1bc` under registry `2728dde79b03f046eb5aaa0cb77e4619d318d195`. This separate commit owns only `scan.checkpoint.privacy` in the four catalogs, one new case in `apps/web/src/i18n/privacyWording.test.ts` and this note.
+
+Real Firefox private storage retained an encrypted checkpoint through reload and lost it after full close. Describe this limit and fresh recovery. Preserve encryption, the separate refusal warning, translation review, scan behavior and storage logic.

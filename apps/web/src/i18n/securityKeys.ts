@@ -507,7 +507,6 @@ export const SECURITY_KEY_GROUPS = {
     'pay.announce.cancelled',
     'pay.announce.connected',
     'pay.announce.prepared',
-    'pay.announce.previous',
     'pay.announce.submitted',
     'pay.announce.approvalUnverified',
     'pay.announce.paymentUnverified',
@@ -1753,8 +1752,6 @@ export const SECURITY_KEY_GROUPS = {
     'policy.account.execution',
   ],
   payReviewAndOutcomes: [
-    'pay.previous.title',
-    'pay.previous.body',
     'pay.alreadyRequested.title',
     'pay.alreadyRequested.body',
     'pay.rejected.title',

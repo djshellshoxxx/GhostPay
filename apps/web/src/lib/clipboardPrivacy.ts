@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { loadSettings, SETTINGS_KEY, settingsFromText } from './settings';
 
 /** Browser read and write are separate operations. Check the text immediately before requesting a clear. */
 export interface ClipboardPort {
@@ -54,6 +55,24 @@ export function cancelClipboardCleanup(): void {
   timer = undefined;
   deferredCleanup = undefined;
   disarmCleanupActivation();
+}
+
+// Other tabs' saves can arrive after navigation or in a batch. A change followed by a restore still revokes the copy.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || (event.key === SETTINGS_KEY &&
+      settingsFromText(event.oldValue).invoiceLinkClipboardDelaySec !== settingsFromText(event.newValue).invoiceLinkClipboardDelaySec)) {
+      cancelClipboardCleanup();
+    }
+  });
+}
+
+interface CleanupPreference { readonly revision: number; readonly savedDelay: number }
+
+// Recheck even if the storage event is still queued. Compare storage to its own snapshot, since a failed save can
+// leave a deliberately different delay active for this tab.
+function stillEnabled(preference: CleanupPreference): boolean {
+  return preference.revision === revision && preference.savedDelay === loadSettings().invoiceLinkClipboardDelaySec;
 }
 
 /** Escape and standalone modifier keys do not grant browser user activation (HTML §6.4.3), so wait for the real key. */
@@ -246,7 +265,8 @@ export async function copyClipboardText(
   options: { readonly recovery?: boolean } = {},
 ): Promise<void> {
   const generation = ++nextCopy;
-  const copyRevision = revision;
+  const preference = value !== '' && Number.isSafeInteger(clearAfterMs) && clearAfterMs >= 1_000 && clearAfterMs <= MAX_CLIPBOARD_CLEAR_MS
+    ? { revision, savedDelay: loadSettings().invoiceLinkClipboardDelaySec } : undefined;
   pendingWrites.add(generation);
   try {
     // A native copy or clear cannot be withdrawn. Only dispatch the latest still-mounted queued request.
@@ -265,12 +285,14 @@ export async function copyClipboardText(
     // The newest successful copy replaced whatever was there: only a backup it wrote itself remains tracked.
     const entry = options.recovery === true && value ? { generation, clipboard, length: value.length, digest, activationRetried: false } : undefined;
     settleRecovery(entry);
-    const timed = copyRevision === revision && value !== '' && Number.isSafeInteger(clearAfterMs) && clearAfterMs >= 1_000 && clearAfterMs <= MAX_CLIPBOARD_CLEAR_MS;
     if (entry === undefined) {
-      if (timed) scheduleCleanup(generation, copyRevision, clipboard, clearAfterMs, value.length, digest);
+      if (preference && stillEnabled(preference)) scheduleCleanup(generation, preference, clipboard, clearAfterMs, value.length, digest);
       return;
     }
-    if (timed) timer = setTimeout(() => { timer = undefined; if (recovery === entry) void runRecoveryCheck(entry); }, clearAfterMs);
+    if (preference && stillEnabled(preference)) timer = setTimeout(() => {
+      timer = undefined;
+      if (recovery === entry && stillEnabled(preference)) void runRecoveryCheck(entry);
+    }, clearAfterMs);
     // Hidden, locked or left while this write was pending: check this late copy, never a newer one.
     if (!current()) void runRecoveryCheck(entry);
   } finally {
@@ -286,9 +308,9 @@ export async function copyClipboardText(
   }
 }
 
-function scheduleCleanup(generation: number, copyRevision: number, clipboard: ClipboardPort, delay: number, length: number, digest: string): void {
+function scheduleCleanup(generation: number, preference: CleanupPreference, clipboard: ClipboardPort, delay: number, length: number, digest: string): void {
   function canClear(): boolean {
-    if (copyRevision !== revision || generation !== latestSuccessfulCopy) return false;
+    if (generation !== latestSuccessfulCopy || !stillEnabled(preference)) return false;
     if (hasNewerPending(generation)) {
       // A success supersedes this timer. A rejection retries it and rechecks the actual text.
       deferredCleanup = clearIfUnchanged;
@@ -302,7 +324,7 @@ function scheduleCleanup(generation: number, copyRevision: number, clipboard: Cl
     // Denied or unavailable clipboard access leaves the user's copy alone.
     const outcome = await clearIfStillCopied(clipboard, length, digest, canClear);
     // A refused check (the tab was unfocused when the timer fired) is repeated once, at the next user activation.
-    if (outcome === 'unverified' && !retried && copyRevision === revision && generation === latestSuccessfulCopy) {
+    if (outcome === 'unverified' && !retried && generation === latestSuccessfulCopy && stillEnabled(preference)) {
       retried = true;
       armCleanupActivation(clearIfUnchanged);
     }
