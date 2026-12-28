@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T12:48:41Z",
+  "updated_at": "2026-12-28T12:51:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1895,8 +1895,8 @@
         "apps/web/src/views/Pay.test.tsx (buffered re-prepare after confirmed approval only)"
       ],
       "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement. Keep a confirmed grant and hash on re-prepare, positive allowances revocable and uncertain submissions uncertain.",
-      "integration": "First transfer ec702671a7d0590f63003738daa521423c57ff52 verified by Session 1. Narrow follow-up on this branch for #1252. Donor branches unchanged.",
-      "heartbeat_at": "2026-12-28T12:46:19Z"
+      "integration": "Ready for Session 1 on #1252 only. Additive transfer ab2a24a4a00347ffd0652632799b26237d70a1ac includes 3a6a5ac9, ec702671 and buffered re-prepare. No edits to the donor branches.",
+      "heartbeat_at": "2026-12-28T12:51:57Z"
     },
     {
       "id": "GP-1228-S3-SCAN",
