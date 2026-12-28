@@ -1,6 +1,6 @@
 import { validateRpcUrl } from '@ghostpay/chain-adapters';
 import { isValidV3OnionHost } from '@ghostpay/net-transport/browser';
-import { validateSettingsDelayRange } from '@ghostpay/qr-exchange';
+import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS, validateSettingsDelayRange } from '@ghostpay/qr-exchange';
 import { UserFacingError } from './errors';
 
 export const INVOICE_LINK_CLIPBOARD_DELAYS_SEC = [30, 60] as const;
@@ -257,22 +257,24 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
   }
 }
 
-/** A stored WebSocket RPC URL: accepted by earlier versions, refused now that only https is (bug hunt 2026-12-03 #3). */
-function isStoredWebSocketUrl(v: string): boolean {
+/**
+ * Keep formerly valid choices blocked until the user repairs or removes them. Dropping one can
+ * substitute a session-only provider or silently disable the second provider's cross-check.
+ * This never authorizes a connection. Both opening and editing the route still validate it.
+ */
+function keepBlockedRpc(v: string, secondary: boolean): boolean {
   try {
     const u = new URL(v.trim());
-    return u.protocol === 'wss:' || u.protocol === 'ws:';
+    if (u.protocol === 'wss:' || u.protocol === 'ws:') return secondary;
+    if (u.protocol !== 'https:' || u.username || u.password || u.hash) return false;
+    const host = u.hostname.replace(/\.+$/, '');
+    return host === 'i2p' || host.endsWith('.i2p');
   } catch {
     return false;
   }
 }
 
-/**
- * `keepRejectedWebSocket`: a stored second RPC is a user-chosen cross-check. A `wss:`/`ws:` entry saved by an earlier
- * version is kept as given (unusable), so opening it fails and Scan blocks until the user fixes or removes
- * it, instead of silently falling back to one provider. Saving Settings re-validates it and shows the RPC URL error.
- */
-function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: OnionUrlValidationOptions): Record<string, string> {
+function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -280,8 +282,7 @@ function sanitizeRpcMap(raw: unknown, keepRejectedWebSocket = false, opts?: Onio
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        if (keepRejectedWebSocket && isStoredWebSocketUrl(v)) out[k] = v.trim();
-        /* otherwise drop the invalid entry */
+        if (keepBlockedRpc(v, secondary)) out[k] = v.trim();
       }
     }
   }
@@ -319,7 +320,7 @@ export function sanitizeSettings(raw: unknown, opts?: OnionUrlValidationOptions)
   const t = o['theme'];
   const theme = t === 'light' || t === 'dark' || t === 'system' ? t : DEFAULT_SETTINGS.theme;
   const pins = Array.isArray(o['pinnedSigners'])
-    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, 50)
+    ? (o['pinnedSigners'] as unknown[]).filter((p): p is string => typeof p === 'string' && /^(?:02|03)[0-9a-f]{64}$/.test(p)).slice(0, MAX_DEVICE_SETTINGS_PINNED_SIGNERS)
     : [];
   return {
     rpcUrls,
@@ -375,7 +376,8 @@ export function mergeSettings(current: Settings, next: Settings): Settings {
 /** Saves only validated non-secret preferences. Returns false when storage is unavailable. */
 export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | undefined = safeLocalStorage()): boolean {
   try {
-    if (storage === undefined) return false;
+    // Read old snapshots defensively, but never report a truncated signer list as a successful save.
+    if (storage === undefined || s.pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) return false;
     // Structural typing permits callers to carry extra fields. Never persist those fields or their
     // toJSON hooks: this storage boundary is deliberately separate from encrypted key backups.
     const clean = sanitizeSettings(s);

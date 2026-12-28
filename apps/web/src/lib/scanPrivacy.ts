@@ -12,6 +12,7 @@
  */
 import {
   ANNOUNCEMENT_TOPIC,
+  CHAINS,
   ChainAdapterError,
   createClient,
   fetchTransport as settingsTransport,
@@ -264,6 +265,24 @@ export function applyParanoidPreset(s: ScanPrivacySettings): ScanPrivacySettings
   return { ...s, requireProxy: true, windowBlocks: s.windowBlocks > 0 ? s.windowBlocks : 1000, jitterMinMs: 500, jitterMaxMs: 3000 };
 }
 
+export type ScanWindowChain = Pick<ChainConfig, 'getLogsMaxRange'>;
+
+function effectiveWindow(blocks: number, chain: ScanWindowChain): number {
+  return blocks <= 0 ? 0 : Math.min(blocks, chain.getLogsMaxRange);
+}
+
+const enabledChains = CHAINS.filter((chain) => chain.enabled);
+
+/** Scan uses one chain. Settings covers every enabled chain, whose range limits can differ. */
+export function scanWindowRange(blocks: number, chains: readonly ScanWindowChain[] = enabledChains, source: ScanLogSource = 'rpc'): { max: number; label: string } {
+  // With fixed windows off, createIndexerScanClient still rounds outwards to the chain grid.
+  const sizes = (chains.length === 0 ? enabledChains : chains).map((chain) =>
+    source === 'indexer' && blocks === 0 ? chain.getLogsMaxRange : effectiveWindow(blocks, chain));
+  const min = Math.min(...sizes);
+  const max = Math.max(...sizes);
+  return { max, label: min === max ? String(max) : `${String(min)}–${String(max)}` };
+}
+
 export interface WindowPolicy {
   readonly windowBlocks: number;
   readonly jitterMs: readonly [number, number];
@@ -328,7 +347,7 @@ export function planScan(s: ScanPrivacySettings, chain: ChainConfig, opts?: Onio
     if (raw === undefined || raw === '') return blockedPlan({ key: 'scanPrivacy.blocked.indexerMissing' });
     try { indexerUrl = checkIndexerUrl(raw, s.transport, { allowOnionHttp }); } catch (e) { return blockedPlan(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'scanPrivacy.blocked.indexerRejected' }); }
   }
-  const windowBlocks = s.windowBlocks <= 0 ? 0 : Math.min(s.windowBlocks, chain.getLogsMaxRange);
+  const windowBlocks = effectiveWindow(s.windowBlocks, chain);
   const torResilient = s.transport === 'tor-browser' || allowOnionHttp;
   return {
     kind: 'ready',
@@ -353,12 +372,19 @@ export interface DisclosureMessageRow {
   readonly learns: MessageDescriptor;
 }
 
+interface DisclosureOptions {
+  readonly hasSecondary: boolean;
+  readonly chains?: readonly ScanWindowChain[];
+}
+
 /** Public message data only: callers translate at render time, without reopening or replanning a scan. */
-export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { readonly hasSecondary: boolean }): DisclosureMessageRow[] {
+export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: DisclosureOptions): DisclosureMessageRow[] {
   const rows: DisclosureMessageRow[] = [];
   if (s.unreadable === true) rows.push({ party: { key: 'scanPrivacy.disclosure.unreadableParty' }, learns: { key: 'scanPrivacy.disclosure.unreadable' } });
+  const { label: blocks } = scanWindowRange(s.windowBlocks, o.chains, s.source);
   const windows: MessageDescriptor = s.windowBlocks > 0
-    ? { key: 'scanPrivacy.disclosure.windowsFixed', values: { blocks: String(s.windowBlocks) } }
+    ? { key: 'scanPrivacy.disclosure.windowsFixed', values: { blocks } }
+    : s.source === 'indexer' ? { key: 'scanPrivacy.disclosure.indexerGrid', values: { blocks } }
     : { key: 'scanPrivacy.disclosure.windowsExact' };
   const ip: MessageDescriptor = { key: s.transport === 'direct' ? 'scanPrivacy.disclosure.ipDirect' : s.transport === 'tor-browser' ? 'scanPrivacy.disclosure.ipTorBrowser' : 'scanPrivacy.disclosure.ipProxyExit' };
   const logs: MessageDescriptor = s.source === 'indexer'
@@ -372,7 +398,7 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { read
   if (s.transport === 'tor-browser') rows.push({ party: { key: 'scanPrivacy.disclosure.torExitParty' }, learns: { key: 'scanPrivacy.disclosure.torExit', values: { notice: { key: 'scanPrivacy.disclosure.torBrowserNotice' } } } });
   if (o.hasSecondary && !privatePathForbidsDirect(s)) {
     const secondWindows: MessageDescriptor = s.windowBlocks > 0
-      ? { key: 'scanPrivacy.disclosure.secondWindowsFixed', values: { blocks: String(s.windowBlocks) } }
+      ? { key: 'scanPrivacy.disclosure.secondWindowsFixed', values: { blocks } }
       : { key: 'scanPrivacy.disclosure.secondWindowsExact' };
     const secondIp: MessageDescriptor = s.transport === 'local-proxy' ? { key: 'scanPrivacy.disclosure.secondDirectIp' } : ip;
     rows.push({ party: { key: 'scanPrivacy.disclosure.secondParty' }, learns: { key: 'scanPrivacy.disclosure.second', values: { ip: secondIp, windows: secondWindows } } });
@@ -389,10 +415,13 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: { read
 }
 
 /** Source-English compatibility disclosure (spec 10 section 2); UI uses describeScanDisclosureMessages. */
-export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly hasSecondary: boolean }): DisclosureRow[] {
+export function describeScanDisclosure(s: ScanPrivacySettings, o: DisclosureOptions): DisclosureRow[] {
   const rows: DisclosureRow[] = [];
   if (s.unreadable === true) rows.push({ party: 'Saved scan privacy settings', learns: UNREADABLE_TEXT });
-  const windows = s.windowBlocks > 0 ? `fixed ${String(s.windowBlocks)}-block windows (coarse, but they still show roughly how far you have scanned)` : 'the exact block ranges you scan';
+  const { label: blocks } = scanWindowRange(s.windowBlocks, o.chains, s.source);
+  const windows = s.windowBlocks > 0 ? `fixed ${blocks}-block windows (coarse, but they still show roughly how far you have scanned)`
+    : s.source === 'indexer' ? `block ranges rounded out to a ${blocks}-block grid even with fixed scan windows off`
+    : 'the exact block ranges you scan';
   const ip = s.transport === 'direct' ? 'your IP address' : s.transport === 'tor-browser' ? 'your IP address unless you really opened this page in Tor Browser' : 'the IP address of your proxy\'s exit, not yours, if your proxy really forwards over Tor';
   const logsFrom = s.source === 'indexer' ? 'block hashes for the scanned windows and announcement blocks' : `that you read GhostPay announcements, ${windows}, and when`;
   // Windows cover only the eth_getLogs ranges: block reads at the checkpoint, window ends and page ends are exact.
@@ -404,7 +433,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: { readonly has
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });
   if (s.transport === 'tor-browser') rows.push({ party: 'Tor exit', learns: `The destination host, not the TLS content. ${TOR_BROWSER_NOTICE}` });
   if (o.hasSecondary && !privatePathForbidsDirect(s)) {
-    const secondWindows = s.windowBlocks > 0 ? `the same fixed ${String(s.windowBlocks)}-block windows` : 'the same exact block ranges';
+    const secondWindows = s.windowBlocks > 0 ? `the same fixed ${blocks}-block windows` : 'the exact block ranges you scan';
     rows.push({ party: 'Second RPC', learns: `${s.transport === 'local-proxy' ? 'Your IP address (it is contacted directly, not through the proxy)' : ip}; ${secondWindows} for announcements, the same block reads (so it also learns exactly how far you have scanned) and the same verification requests.` });
   }
   const sweepHow = 'but only when you press "Read balance from the Settings RPC" in Sweep';
@@ -528,7 +557,7 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
   const [jMin, jMax] = o.policy.jitterMs;
   if (!Number.isSafeInteger(o.policy.windowBlocks) || o.policy.windowBlocks < 0) throw new RangeError('windowBlocks');
   randomDelayMs(jMin, jMax, { getRandomValues: (a) => a }); // validates the range without drawing randomness
-  const W = Math.min(o.policy.windowBlocks, o.chain.getLogsMaxRange);
+  const W = effectiveWindow(o.policy.windowBlocks, o.chain);
   let head: bigint | undefined;
   let networkRequests = 0;
   const depth = BigInt(o.chain.finalityDepth);
@@ -958,4 +987,4 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
 
 // i18n-use: scanPrivacy.blocked.settingsUnreadable scanPrivacy.blocked.routeChanged scanPrivacy.disclosure.unreadableParty scanPrivacy.disclosure.unreadable scanPrivacy.disclosure.walletParty scanPrivacy.disclosure.wallet
 // i18n-use: scanPrivacy.blocked.requirePrivatePath scanPrivacy.blocked.proxyEndpoint scanPrivacy.blocked.indexerChain scanPrivacy.blocked.indexerMissing scanPrivacy.blocked.endpointRejected scanPrivacy.blocked.indexerRejected
-// i18n-use: scanPrivacy.disclosure.windowsFixed scanPrivacy.disclosure.windowsExact scanPrivacy.disclosure.ipDirect scanPrivacy.disclosure.ipTorBrowser scanPrivacy.disclosure.ipProxyExit scanPrivacy.disclosure.logsIndexer scanPrivacy.disclosure.logsRpc scanPrivacy.disclosure.rpcParty scanPrivacy.disclosure.rpc scanPrivacy.disclosure.indexerParty scanPrivacy.disclosure.indexer scanPrivacy.disclosure.proxyParty scanPrivacy.disclosure.proxy scanPrivacy.disclosure.torExitParty scanPrivacy.disclosure.torExit scanPrivacy.disclosure.torBrowserNotice scanPrivacy.disclosure.secondParty scanPrivacy.disclosure.secondWindowsFixed scanPrivacy.disclosure.secondWindowsExact scanPrivacy.disclosure.secondDirectIp scanPrivacy.disclosure.second scanPrivacy.disclosure.sweepParty scanPrivacy.disclosure.sweepAuto scanPrivacy.disclosure.sweepOnRequest scanPrivacy.disclosure.everyoneParty scanPrivacy.disclosure.everyone scanPrivacy.disclosure.everyonePrivate scanPrivacy.disclosure.firstUseNotice
+// i18n-use: scanPrivacy.disclosure.windowsFixed scanPrivacy.disclosure.indexerGrid scanPrivacy.disclosure.windowsExact scanPrivacy.disclosure.ipDirect scanPrivacy.disclosure.ipTorBrowser scanPrivacy.disclosure.ipProxyExit scanPrivacy.disclosure.logsIndexer scanPrivacy.disclosure.logsRpc scanPrivacy.disclosure.rpcParty scanPrivacy.disclosure.rpc scanPrivacy.disclosure.indexerParty scanPrivacy.disclosure.indexer scanPrivacy.disclosure.proxyParty scanPrivacy.disclosure.proxy scanPrivacy.disclosure.torExitParty scanPrivacy.disclosure.torExit scanPrivacy.disclosure.torBrowserNotice scanPrivacy.disclosure.secondParty scanPrivacy.disclosure.secondWindowsFixed scanPrivacy.disclosure.secondWindowsExact scanPrivacy.disclosure.secondDirectIp scanPrivacy.disclosure.second scanPrivacy.disclosure.sweepParty scanPrivacy.disclosure.sweepAuto scanPrivacy.disclosure.sweepOnRequest scanPrivacy.disclosure.everyoneParty scanPrivacy.disclosure.everyone scanPrivacy.disclosure.everyonePrivate scanPrivacy.disclosure.firstUseNotice

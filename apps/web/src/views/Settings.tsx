@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
@@ -16,6 +17,7 @@ import { clipboardDowngrades, downgradeIdentity, preferenceDowngrades, scanPriva
 import { displayMessage, captureUserMessage, type DisplayMessage, UserFacingError } from '../lib/errors';
 import { checkDelayRange, checkRelayerUrl, checkRpcUrl, INVOICE_LINK_CLIPBOARD_DELAYS_SEC, invoiceLinkClipboardDelay, isRpcSessionOnly, rpcUrlLooksSecret, setRpcSessionOnly, type RpcSlot, type Settings as SettingsData } from '../lib/settings';
 import { SCAN_PRIVACY_KEY, applyParanoidPreset, browserStorage, checkIndexerUrl, checkScanEndpoint, describeScanDisclosureMessages, loadScanPrivacy, saveScanPrivacy, type ScanPrivacySettings, type ScanTransportKind } from '../lib/scanPrivacy';
+import { sameRpcSelection, savedRpcSelection, settingsRpcOptions } from '../lib/rpcTiming';
 import { MAX_FLOOD_PER_BLOCK, PRIVACY_TRANSFER_WINDOW_BLOCKS, SCAN_LANES_KEY, loadScanLanes, saveScanLanes, type ScanLaneSettings } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
 import { useApp } from '../state';
@@ -94,6 +96,7 @@ export function Settings(): ReactNode {
   const [clipboardDelaySec, setClipboardDelaySec] = useState(s.invoiceLinkClipboardDelaySec);
   const [autoClear, setAutoClear] = useState(s.autoClearFragment);
   const [pins, setPins] = useState(s.pinnedSigners.join('\n'));
+  const pinnedSigners = useMemo(() => [...new Set(pins.split('\n').map((line) => line.trim().toLowerCase()).filter(Boolean))], [pins]);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   const [checks, setChecks] = useState<Record<string, DisplayMessage>>({});
   // A save that would lower a protection waits here for an explicit confirmation (no silent downgrades).
@@ -189,8 +192,11 @@ export function Settings(): ReactNode {
       field = 'lock';
       const lockTimeoutMin = lock;
       if (!Number.isInteger(lockTimeoutMin) || lockTimeoutMin < 1 || lockTimeoutMin > 240) throw new UserFacingError({ key: 'settings.error.lock' });
-      const pinnedSigners = pins.split('\n').map((line) => line.trim().toLowerCase()).filter(Boolean);
+      // i18n-use: settings.error.pins settings.error.pinLimit
       field = 'pins';
+      if (pinnedSigners.length > MAX_DEVICE_SETTINGS_PINNED_SIGNERS) {
+        throw new UserFacingError({ key: 'settings.error.pinLimit', values: { limit: String(MAX_DEVICE_SETTINGS_PINNED_SIGNERS) } });
+      }
       if (pinnedSigners.some((pin) => !/^(?:02|03)[0-9a-f]{64}$/.test(pin))) throw new UserFacingError({ key: 'settings.error.pins' });
       field = '';
       const next: SettingsData = {
@@ -272,7 +278,9 @@ export function Settings(): ReactNode {
       };
       report({ key: 'settings.rpc.checking' });
       try {
-        await services.createRpc(chain, checkRpcUrl(url), { openSignal: controller.signal });
+        const selection = savedRpcSelection();
+        await services.createRpc(chain, checkRpcUrl(url), settingsRpcOptions(selection, controller.signal));
+        if (!sameRpcSelection(selection)) { report({ key: 'settings.changedElsewhere' }); return; }
         report({ key: 'settings.rpc.connected' });
       } catch (err) {
         report(err instanceof Error && err.name === 'ChainAdapterError' ? { key: 'settings.rpc.failed' } : captureUserMessage(err));
@@ -381,7 +389,7 @@ export function Settings(): ReactNode {
           <Field error={validation.fieldError('pins')} label={t('settings.pins.label')} hint={t('settings.pins.hint')}>
             {(id, d) => <textarea id={id} {...validation.control('pins')} aria-describedby={d} rows={3} spellCheck={false} value={pins} onChange={(e) => { setPins(e.target.value); }} />}
           </Field>
-          <p className="hint">{t('settings.pins.count', { count: pins.split('\n').filter((line) => line.trim() !== '').length })}</p>
+          <p className="hint">{t('settings.pins.count', { count: pinnedSigners.length })}</p>
         </fieldset>
         {downgrade !== undefined && <DowngradeConfirm list={downgrade.list} t={t} onConfirm={confirmDowngrade} onCancel={cancelDowngrade} />}
         <button ref={saveButton} type="submit" className="btn btn-primary">{t('settings.save')}</button>
@@ -700,7 +708,7 @@ function ScanPrivacySection(): ReactNode {
       const next = { ...cfg, endpoints, indexerUrls };
       // The stored values match what this form was filled from (checked above): compare against them.
       const before = loadScanPrivacy(browserStorage());
-      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes);
+      const weaker = scanPrivacyDowngrades(before, next, loadScanLanes(browserStorage()), lanes, services.chains);
       if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
         setMessage(undefined);
         setDowngrade({ list: weaker, before, revision });
@@ -751,6 +759,7 @@ function ScanPrivacySection(): ReactNode {
         <p className="hint">
           {t('settings.scanPrivacy.hint')}
         </p>
+        <p className="hint">{t('settings.scanPrivacy.rpcTiming')}</p>
         <Field label={t('settings.scanPrivacy.transport')}>
           {(id) => (
             <select id={id} value={cfg.transport} onChange={(e) => { set({ transport: e.target.value as ScanTransportKind }); }}>
@@ -810,7 +819,7 @@ function ScanPrivacySection(): ReactNode {
         <p className="hint">{t('settings.scanLanes.matchCoverHint')}</p>
         <h3>{t('settings.scanPrivacy.learnsHeading')}</h3>
         <ul>
-          {describeScanDisclosureMessages(cfg, { hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
+          {describeScanDisclosureMessages(cfg, { chains: services.chains, hasSecondary: Object.values(app.settings.rpcUrlsSecondary).some((u) => u !== '') }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {lanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}
