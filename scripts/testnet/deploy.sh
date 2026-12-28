@@ -80,10 +80,19 @@ if [[ "$mode" == rehearse ]]; then
   port="${REHEARSE_PORT:-18546}"
   [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) || die "REHEARSE_PORT must be a valid TCP port (1..65535)"
   tmp="$(mktemp -d)"
+  # Both Forge calls change directory. Keep their records in this rehearsal even with a relative TMPDIR.
+  [[ "$tmp" == /* ]] || tmp="$PWD/$tmp"
+  apid=
+  cleanup() {
+    if [[ -n "$apid" ]]; then kill "$apid" 2>/dev/null || true; fi
+    rm -rf -- "$tmp"
+  }
+  trap cleanup EXIT
+  export FOUNDRY_BROADCAST="$tmp/broadcast"
+  export FOUNDRY_CACHE_PATH="$tmp/cache"
+  mkdir -p "$FOUNDRY_BROADCAST" "$FOUNDRY_CACHE_PATH"
   anvil --host 127.0.0.1 --port "$port" --chain-id "$chain_id" --silent >"$tmp/anvil.log" 2>&1 &
   apid=$!
-  cleanup() { kill "$apid" 2>/dev/null || true; find "$BROADCAST_DIR" -maxdepth 1 -type f -delete 2>/dev/null || true; rm -rf "$CONTRACTS/cache/Deploy.s.sol/$chain_id/run-latest.json" "$tmp"; }
-  trap cleanup EXIT
   local_rpc="http://127.0.0.1:$port"
   for _ in $(seq 1 50); do cast chain-id --rpc-url "$local_rpc" >/dev/null 2>&1 && break; sleep 0.2; done
   [[ "$(cast chain-id --rpc-url "$local_rpc")" == "$chain_id" ]] || die "local anvil did not come up with chain id $chain_id"
@@ -91,7 +100,7 @@ if [[ "$mode" == rehearse ]]; then
   # Same flags a real run uses, only the signer (public dev key) and RPC differ.
   (cd "$CONTRACTS" && ${rehearse_env_cmd[@]+"${rehearse_env_cmd[@]}"} forge script script/Deploy.s.sol --rpc-url "$local_rpc" --broadcast --slow --private-key "$DEV_KEY" ${gas_args[@]+"${gas_args[@]}"})
   out="$tmp/$chain_id.json"
-  node "$ROOT/scripts/testnet/make-manifest.mjs" --rpc "$local_rpc" --broadcast "$BROADCAST_DIR/run-latest.json" --out "$out"
+  node "$ROOT/scripts/testnet/make-manifest.mjs" --rpc "$local_rpc" --broadcast "$FOUNDRY_BROADCAST/Deploy.s.sol/$chain_id/run-latest.json" --out "$out"
   ROUTER="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).router)' "$out")"
   RELAYER="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).sweepRelayer)' "$out")"
   (cd "$CONTRACTS" && ROUTER="$ROUTER" SWEEP_RELAYER="$RELAYER" forge script script/SmokeSepolia.s.sol --rpc-url "$local_rpc")

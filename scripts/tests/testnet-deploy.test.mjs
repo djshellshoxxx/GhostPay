@@ -2,7 +2,7 @@
 // Uses isolated temp repo trees with recording forge/cast/anvil shims on PATH.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -35,6 +35,8 @@ function runDeploy(args, env = {}, opts = {}) {
   const contractsDir = join(root, 'packages/contracts');
   const contractsScripts = join(contractsDir, 'scripts');
   const announcerDir = join(contractsDir, 'out/ERC5564Announcer.sol');
+  const scratch = join(root, 'temporary files');
+  mkdirSync(scratch, { recursive: true });
   mkdirSync(binDir, { recursive: true });
   mkdirSync(scriptsTestnet, { recursive: true });
   mkdirSync(contractsScripts, { recursive: true });
@@ -52,9 +54,15 @@ function runDeploy(args, env = {}, opts = {}) {
   }
 
   const forgeLog = join(root, 'forge.log');
+  const pathsLog = join(root, 'foundry-paths.log');
   const castLog = join(root, 'cast.log');
   const precheckLog = join(root, 'precheck.log');
   const chainIdAnswer = String(opts.chainId ?? '11155111');
+  for (const [path, contents] of Object.entries(opts.existing ?? {})) {
+    const file = join(contractsDir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, contents);
+  }
 
   // Stub pre-deploy-check.sh records env and exits 0 unless configured to fail.
   writeFileSync(
@@ -67,13 +75,17 @@ exit ${opts.precheckExit ?? 0}
   );
   chmodSync(join(contractsScripts, 'pre-deploy-check.sh'), 0o755);
 
-  // Stub make-manifest.mjs writes a minimal manifest JSON to --out.
+  // The manifest must consume the deployment just written by the forge shim.
   writeFileSync(
     join(scriptsTestnet, 'make-manifest.mjs'),
-    `import { writeFileSync } from 'node:fs';
+    `import { readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const outIdx = args.indexOf('--out');
 if (outIdx === -1 || !args[outIdx + 1]) process.exit(2);
+const input = args.indexOf('--broadcast');
+if (input === -1 || readFileSync(args[input + 1], 'utf8') !== '{"transactions":[]}') process.exit(3);
+const exitCode = ${opts.manifestExit ?? 0};
+if (exitCode) process.exit(exitCode);
 writeFileSync(args[outIdx + 1], JSON.stringify({
   router: '0x3333333333333333333333333333333333333333',
   sweepRelayer: '0x4444444444444444444444444444444444444444',
@@ -87,9 +99,16 @@ writeFileSync(args[outIdx + 1], JSON.stringify({
     `#!/usr/bin/env bash
 set -euo pipefail
 printf 'ARGS=%s | EXPECTED_ANNOUNCER_CODEHASH=%s\\n' "$*" "\${EXPECTED_ANNOUNCER_CODEHASH-<UNSET>}" >> "${forgeLog}"
+broadcast="\${FOUNDRY_BROADCAST:-$PWD/broadcast}"
+cache="\${FOUNDRY_CACHE_PATH:-$PWD/cache}"
+printf '%s\\t%s\\n' "$broadcast" "$cache" >> "${pathsLog}"
 if [[ "$*" == *"--broadcast"* ]]; then
-  mkdir -p "broadcast/Deploy.s.sol/${chainIdAnswer}"
-  printf '{"transactions":[]}' > "broadcast/Deploy.s.sol/${chainIdAnswer}/run-latest.json"
+  mkdir -p "$broadcast/Deploy.s.sol/${chainIdAnswer}" "$cache/Deploy.s.sol/${chainIdAnswer}"
+  printf '{"transactions":[]}' > "$broadcast/Deploy.s.sol/${chainIdAnswer}/run-latest.json"
+  printf 'new cache' > "$cache/Deploy.s.sol/${chainIdAnswer}/run-latest.json"
+  exit ${opts.deployExit ?? 0}
+elif [[ "$*" == *"SmokeSepolia.s.sol"* ]]; then
+  exit ${opts.smokeExit ?? 0}
 fi
 `,
   );
@@ -112,16 +131,17 @@ fi
   writeFileSync(
     join(binDir, 'anvil'),
     `#!/usr/bin/env bash
-trap 'exit 0' TERM INT
-sleep 30
+exec sleep 30
 `,
   );
   chmodSync(join(binDir, 'anvil'), 0o755);
 
   const res = spawnSync('bash', [join(scriptsTestnet, 'deploy.sh'), ...args], {
+    cwd: root,
     env: {
       PATH: `${binDir}:${process.env.PATH ?? '/usr/bin:/bin'}`,
       HOME: process.env.HOME ?? '/tmp',
+      TMPDIR: scratch,
       ...env,
     },
     encoding: 'utf8',
@@ -131,6 +151,9 @@ sleep 30
   return {
     ...res,
     root,
+    scratch,
+    contractsDir,
+    foundryPaths: readLines(pathsLog).map(line => line.split('\t')),
     forgeCalls: readLines(forgeLog),
     castCalls: readLines(castLog),
     precheckCalls: readLines(precheckLog),
@@ -332,4 +355,52 @@ test('rehearse rejects malformed REHEARSE_ANNOUNCER_RUNTIME_HEX fail-closed', ()
     assert.match(r.stderr, /REHEARSE_ANNOUNCER_RUNTIME_HEX/);
     assert.equal(r.forgeCalls.length, 0);
   }
+});
+
+const history = {
+  'broadcast/Deploy.s.sol/84532/run-123.json': 'earlier deployment',
+  'cache/Deploy.s.sol/84532/run-123.json': 'earlier cache',
+  'cache/Deploy.s.sol/84532/run-latest.json': 'saved cache',
+};
+
+function checkExistingFiles(dir, expected) {
+  const actual = {};
+  for (const path of Object.keys(expected)) {
+    const file = join(dir, path);
+    actual[path] = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  }
+  assert.deepEqual(actual, expected);
+}
+
+for (const [stage, failure, status, calls] of [
+  ['success', {}, 0, 2],
+  ['deploy failure', { deployExit: 7 }, 7, 1],
+  ['manifest failure', { manifestExit: 8 }, 8, 1],
+  ['smoke failure', { smokeExit: 9 }, 9, 2],
+]) {
+  test(`rehearse preserves broadcast and cache history on ${stage}`, () => {
+    // The driver and the two Forge calls have different working directories.
+    const r = runDeploy(['base-sepolia', 'rehearse'], { FEE_RECIPIENT, TMPDIR: 'temporary files' }, {
+      chainId: 84532, existing: history, ...failure,
+    });
+    assert.equal(r.status, status, r.stderr);
+    checkExistingFiles(r.contractsDir, history);
+    assert.equal(existsSync(join(r.contractsDir, 'broadcast/Deploy.s.sol/84532/run-latest.json')), false);
+    assert.equal(r.foundryPaths.length, calls);
+    const tmp = dirname(r.foundryPaths[0][0]);
+    assert.equal(dirname(tmp), r.scratch);
+    for (const paths of r.foundryPaths) assert.deepEqual(paths, [join(tmp, 'broadcast'), join(tmp, 'cache')]);
+    assert.deepEqual(readdirSync(r.scratch), []);
+  });
+}
+
+test('rehearse refuses an existing run-latest.json before touching Foundry or prior records', () => {
+  const existing = { ...history, 'broadcast/Deploy.s.sol/84532/run-latest.json': 'pending review' };
+  const r = runDeploy(['base-sepolia', 'rehearse'], { FEE_RECIPIENT }, { chainId: 84532, existing });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /REFUSED:.*run-latest\.json exists/);
+  assert.deepEqual(r.forgeCalls, []);
+  assert.deepEqual(r.castCalls, []);
+  checkExistingFiles(r.contractsDir, existing);
+  assert.deepEqual(readdirSync(r.scratch), []);
 });
