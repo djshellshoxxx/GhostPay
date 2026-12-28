@@ -910,8 +910,9 @@ class ReconciliationVault {
     private readonly now: () => number = () => Date.now(),
     signerPublicKey?: string,
   ) {
-    assertScope(scope);
-    this.scope = Object.freeze({ ...scope });
+    const frozenScope = Object.freeze({ ...scope });
+    assertScope(frozenScope);
+    this.scope = frozenScope;
     this.signerPublicKey = signerPublicKey === undefined ? undefined : assertSignerPublicKey(signerPublicKey);
   }
   private guard(revision = this.revision): void {
@@ -1464,8 +1465,10 @@ class ReconciliationVault {
         : assertSignerPublicKey(expectedSignerPublicKey);
     if (this.signerPublicKey !== undefined && boundSigner !== this.signerPublicKey)
       fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
-    if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
-    const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
+    if (!object(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+    const snapshot: SignedReceipt = { ...receipt };
+    if (!verifyReceipt(snapshot)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+    const entry = validateArchivedReceipt({ receipt: snapshot, archivedAt }, this.scope);
     if (boundSigner !== undefined && entry.receipt.signerPublicKey !== boundSigner)
       fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     await this.change((document) => {
@@ -1721,8 +1724,18 @@ function recordFromVerifiedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (!object(match) || match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
-  return recordFromObservedMatch(match, sellerKeyId, invoiceDigest, recordedAt);
+  if (!object(match)) return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  const copyPlain = <T>(value: T): T =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : value;
+  const rawAnnouncement = match.announcement;
+  const rawMetadata = match.metadata;
+  const snapshot: VerifiedReconciliationMatch = {
+    ...match,
+    announcement: copyPlain(rawAnnouncement),
+    metadata: copyPlain(rawMetadata),
+  };
+  if (snapshot.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  return recordFromObservedMatch(snapshot, sellerKeyId, invoiceDigest, recordedAt);
 }
 
 function recordFromObservedMatch(

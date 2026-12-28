@@ -345,7 +345,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     for (const [key, held] of memory) {
       if (!isUnresolvedSweepLock(held)) continue;
       const now = seen.get(key);
-      if (now === undefined || !sameSweepAttempt(held, now)) {
+      if (now === undefined || !sameLock(held, now)) {
         discrepancy = true;
         seen.set(key, held);
       }
@@ -390,7 +390,9 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
             }
             const otherHashes = [...(existing.otherHashes ?? []), ...(existing.expectedHash === undefined ? [] : [existing.expectedHash])].filter((h) => h !== lock.expectedHash);
             if (otherHashes.length > MAX_OTHER_HASHES) return { refused: new UserFacingError({ key: 'error.sweepState.replacementLimit' }) };
-            lock = { ...lock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
+            const { otherHashes: droppedOtherHashes, ...baseLock } = lock;
+            void droppedOtherHashes;
+            lock = { ...baseLock, ...(otherHashes.length === 0 ? {} : { otherHashes }) };
           } else if (existing !== undefined && isUnresolvedSweepLock(existing)) {
             return { refused: new UserFacingError({ key: 'error.sweepState.pending' }) };
           }
