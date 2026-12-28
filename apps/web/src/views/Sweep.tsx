@@ -92,7 +92,14 @@ function SweepPanel(): ReactNode {
     if (!routeCurrent() || loadSettings().relayerUrl !== relayerAtOpen) throw new UserFacingError({ key: 'sweep.routeChanged' });
   };
   const balanceOperation = useRef(0);
-  const checkOperation = useRef(0);
+  // A provider may never answer. Retire this operation and its local admission hold
+  // together, without allowing an obsolete response to release a later check.
+  const activeCheck = useRef<{ release: () => void } | undefined>(undefined);
+  const cancelStatusCheck = useCallback((): void => {
+    const check = activeCheck.current;
+    activeCheck.current = undefined;
+    check?.release();
+  }, []);
   // `asked`: this review context has had a read request (so an empty balance means "unknown", not "not read yet");
   // `noRpc`: the last request found no RPC for the chain and sent nothing.
   const [balanceAsked, setBalanceAsked] = useState(false);
@@ -163,7 +170,7 @@ function SweepPanel(): ReactNode {
   useEffect(() => subscribeAppLock(() => {
     setVaultPass('');
     balanceOperation.current += 1;
-    checkOperation.current += 1;
+    cancelStatusCheck();
     setChecking(false);
     setCheckNote(undefined);
     setBalance(undefined);
@@ -171,7 +178,7 @@ function SweepPanel(): ReactNode {
     setBalanceNoRpc(false);
     setQuote(undefined);
     setDirectReview(undefined);
-  }), []);
+  }), [cancelStatusCheck]);
 
   const meta = sel?.match.metadata;
   const tokenAddr: Address | 'native' | undefined = meta === undefined ? undefined : meta.kind === 'native' ? 'native' : meta.token;
@@ -199,8 +206,8 @@ function SweepPanel(): ReactNode {
     setCheckNote(undefined);
     setQuote(undefined);
     setDirectReview(undefined);
-    return () => { balanceOperation.current += 1; checkOperation.current += 1; };
-  }, [balanceScope]);
+    return () => { balanceOperation.current += 1; cancelStatusCheck(); };
+  }, [balanceScope, cancelStatusCheck]);
 
   useEffect(() => {
     setQuote(undefined);
@@ -596,19 +603,19 @@ function SweepPanel(): ReactNode {
   };
 
   const onCheckStatus = (): void => {
-    if (attempt === undefined) return;
+    if (attempt === undefined || activeCheck.current !== undefined) return;
     if (!routeCurrent()) {
       setCheckNote(noteFor(attempt, { key: 'sweep.routeChanged' }));
       return;
     }
-    const checkId = ++checkOperation.current;
     const targetAttempt = attempt;
     const unchangedSession = captureSessionVersionGuard();
+    const check = { release: holdSweepStatusCheck(targetAttempt) };
+    activeCheck.current = check;
     const currentCheck = (): boolean => {
-      if (checkOperation.current !== checkId) return false;
+      if (activeCheck.current !== check) return false;
       try { unchangedSession(); return true; } catch { return false; }
     };
-    const release = holdSweepStatusCheck(targetAttempt);
     setChecking(true);
     setCheckNote(undefined);
     void (async () => {
@@ -637,12 +644,11 @@ function SweepPanel(): ReactNode {
           setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
-        if (targetAttempt.awaitingRecheck === undefined && next.status === targetAttempt.status && next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
-          if (targetAttempt.status === 'included') {
-            setError((current) => (isOutcomeUnknownError(current) ? undefined : current));
-          } else {
-            setCheckNote(noteFor(targetAttempt, pendingNote));
-          }
+        // Even a matching receipt must be compared with the current authority. A
+        // different same-nonce hash may have become primary during this lookup.
+        if (targetAttempt.status !== 'included' && next.status === targetAttempt.status &&
+            next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
+          setCheckNote(noteFor(targetAttempt, pendingNote));
           return;
         }
         const recorded = await resolveSweepAttempt(targetAttempt, next, stillCurrent);
@@ -667,8 +673,10 @@ function SweepPanel(): ReactNode {
             e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' }));
         }
       } finally {
-        release();
-        if (checkOperation.current === checkId) setChecking(false);
+        if (activeCheck.current === check) {
+          cancelStatusCheck();
+          setChecking(false);
+        }
       }
     })();
   };

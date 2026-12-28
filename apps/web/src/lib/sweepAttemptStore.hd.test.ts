@@ -670,6 +670,69 @@ describe('HD-3: a verified rollback could not be recorded', () => {
       },
     );
 
+    it.each(['available', 'storage outage', 'cancelled'])(
+      'does not certify a restored predecessor from the successor receipt (%s)', async (mode) => {
+        const { tab, lagging, target, release, locks } = await evictSuccessor({ checking: true });
+        await lagging.store.refresh();
+        await tab.store.waitForRefresh();
+        expect(tab.store.get(CHAIN, OWNER)).toEqual(restored);
+        locks.blocked = mode === 'storage outage';
+        // H2 was confirmed. The authority now names H1. No H1 receipt was checked.
+        expect(await tab.store.resolve(target, target, () => mode !== 'cancelled'))
+          .toBe(locks.blocked ? 'unavailable' : 'changed');
+        release!();
+        locks.blocked = false;
+        await tab.store.refresh();
+        expect(journalRecords(await origin.readSnapshot()).find((item) => item.owner === OWNER)).toEqual(restored);
+        expect(tab.store.isBroken()).toBe(false);
+        if (mode === 'cancelled') {
+          expect(tab.store.get(CHAIN, OWNER)).toEqual(restored);
+          return;
+        }
+        const retry = tab.store.get(CHAIN, OWNER)!;
+        expect(retry).toEqual({ ...restored, awaitingRecheck: unknown.status });
+        await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+        expect(await tab.store.resolve(retry, successor, () => true)).toBe('recorded');
+        expect(tab.store.get(CHAIN, OWNER)).toEqual(successor);
+        await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
+      },
+    );
+
+    it('retains the recheck when the new primary arrives in a failed mirror write', async () => {
+      const { tab, lagging, target, release, locks } = await evictSuccessor({ checking: true });
+      locks.blocked = true;
+      await lagging.store.refresh();
+      await tab.store.waitForRefresh();
+      expect(tab.store.get(CHAIN, OWNER)).toBe(target);
+      locks.blocked = false;
+      const blocked = vi.spyOn(tab.storage, 'setItem').mockImplementation(() => { throw new Error('mirror refused'); });
+      expect(await tab.store.resolve(target, target, () => true)).toBe('unavailable');
+      release!();
+      expect(blocked).toHaveBeenCalled();
+      expect(tab.store.problem()).toBe('write-failed');
+      expect(tab.store.get(CHAIN, OWNER)).toEqual({ ...restored, awaitingRecheck: unknown.status });
+      blocked.mockRestore();
+      expect(await tab.store.retryRead()).toBe(true);
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      const retry = tab.store.get(CHAIN, OWNER)!;
+      expect(await tab.store.resolve(retry, successor, () => true)).toBe('recorded');
+      await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
+    });
+
+    it('keeps the second live check held when the first confirms the same inclusion', async () => {
+      const tab = origin.openTab();
+      await tab.store.begin(included);
+      const target = tab.store.get(CHAIN, OWNER)!;
+      const first = tab.store.holdStatusCheck(target);
+      const second = tab.store.holdStatusCheck(target);
+      expect(await tab.store.resolve(target, target, () => true)).toBe('recorded');
+      first();
+      first();
+      await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+      second();
+      await expect(tab.store.begin(fresh)).resolves.toEqual(fresh);
+    });
+
     it('leaves a later nonce alone when a lagging tab restores its older inclusion', async () => {
       const { tab, peer, lagging } = await evictSuccessor();
       await peer.store.begin(fresh);

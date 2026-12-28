@@ -8755,3 +8755,7 @@ Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fb
 Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
 Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
 Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
+
+### 2026-12-28 · GP-1228-S1 · cancel stale status checks and bind confirmation to the checked hash
+
+Session 1 on `integration/s1-sweep-recheck-1228`, base `472cb18f7a8bd2661bd04c2c503f0f1f8bebb95a`, #380 8151739994 and 8151764745. Own `apps/web/src/views/Sweep.tsx`, `lib/sweepAttemptStore.ts` and `lib/sweepAttemptStore.hd.test.ts` on the integration copy. Preserve the current authoritative record and all same-nonce hashes. A stale confirmation of a different primary must never clear admission. Require a current recheck. Cancellation releases only the obsolete operation, even when the RPC does not settle. Separate S1 reviewer owns the two UI regressions in Sweep.recoveryUx.test.tsx. No donor changes or real funds.
