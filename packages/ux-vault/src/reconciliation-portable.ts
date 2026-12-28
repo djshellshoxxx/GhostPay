@@ -910,6 +910,7 @@ class ReconciliationVault {
     private readonly now: () => number = () => Date.now(),
     signerPublicKey?: string,
   ) {
+    if (!object(scope)) fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
     const frozenScope = Object.freeze({ ...scope });
     assertScope(frozenScope);
     this.scope = frozenScope;
@@ -1725,16 +1726,13 @@ function recordFromVerifiedMatch(
   recordedAt = Date.now(),
 ): ReconciliationRecord {
   if (!object(match)) return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
-  const copyPlain = <T>(value: T): T =>
-    typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : value;
-  const rawAnnouncement = match.announcement;
-  const rawMetadata = match.metadata;
-  const snapshot: VerifiedReconciliationMatch = {
-    ...match,
-    announcement: copyPlain(rawAnnouncement),
-    metadata: copyPlain(rawMetadata),
-  };
-  if (snapshot.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  const snapshot = { ...match };
+  // Check the original objects before spreading them strips their prototypes.
+  if (snapshot.receipt !== 'verified' || !object(snapshot.announcement) || !object(snapshot.metadata)) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
+  snapshot.announcement = { ...snapshot.announcement };
+  snapshot.metadata = { ...snapshot.metadata };
   return recordFromObservedMatch(snapshot, sellerKeyId, invoiceDigest, recordedAt);
 }
 
