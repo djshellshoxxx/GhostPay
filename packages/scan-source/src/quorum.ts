@@ -20,7 +20,9 @@ export function createQuorumSource(sources: readonly PublicLogSource[], k: numbe
   const list: PublicLogSource[] = [];
   for (let i = 0; i < len; i++) {
     if (!Object.hasOwn(sources, i)) throw new ScanSourceError('INVALID_ARGUMENT', 'sparse sources array');
-    list.push(sources[i]!);
+    const src = sources[i];
+    if (src === undefined) throw new ScanSourceError('INVALID_ARGUMENT', 'sparse sources array');
+    list.push(src);
   }
   requireArg(Number.isInteger(k) && k >= 2 && k <= list.length, 'k must be between 2 and the number of sources');
   // One source listed twice would answer twice and agree with itself: that is not a quorum.
