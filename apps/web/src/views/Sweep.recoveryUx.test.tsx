@@ -8,7 +8,7 @@ import { ServicesContext } from '../lib/services';
 import { clearSession, generateSession } from '../lib/session';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
-import { AppContext, beginSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, type AppState } from '../state';
+import { AppContext, beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, type AppState } from '../state';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { makeServices } from '../test/render';
 import { Sweep } from './Sweep';
@@ -124,6 +124,32 @@ afterEach(() => {
   cleanup();
   clearSession();
   setKeyVaultStoreForTests(undefined);
+});
+
+describe.each(['unknown-after-handoff', 'refused'] as const)('Sweep relayed deadline for %s', (status) => {
+  it.each([
+    [1_700_000_000, '2023-11-14T22:13:20.000Z'],
+    [8_640_000_000_000, '+275760-09-13T00:00:00.000Z'],
+    [8_640_000_000_001, 'invalid time'],
+    [Number.MAX_SAFE_INTEGER, 'invalid time'],
+  ] as const)('renders %s seconds without changing the recorded outcome', async (deadline, display) => {
+    const lock = await beginSweepAttempt({
+      chainId: CHAIN, owner: OWNER, expectedHash: HASH_1, status,
+      order: { relayer: DEST, nonce: 7n, deadline },
+    });
+    const m = mountSweep();
+    const unknown = status === 'unknown-after-handoff';
+    const notice = screen.getByText(unknown ? 'Outcome unknown' : 'Relayer refused the order').closest('[role="note"]');
+    expect(notice?.textContent).toContain(unknown ? `It can execute until ${display}.` : `the signed order stays valid until ${display}.`);
+    expect(notice?.textContent).toContain(HASH_1);
+    expect(notice?.textContent).toContain('reported by the relayer, not verified');
+    expect(screen.queryByRole('button', { name: 'Check status' }) !== null).toBe(unknown);
+    expect(m.calls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+    await screen.findByText('0.5 ETH');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' }).disabled).toBe(unknown);
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(lock);
+  });
 });
 
 describe('Sweep recovery & UX fixes (HD-3, HD-7, HD-8, S1, S2, S3)', () => {
