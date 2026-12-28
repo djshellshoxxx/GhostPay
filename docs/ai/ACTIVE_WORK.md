@@ -1,3 +1,9 @@
+## Enforce upfront length caps in SDK URL and invoice-link helpers (2026-12-28)
+
+Worker: Antigravity (`fix/sdk-link-url-length-caps-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/sdk/src/builder.ts`, `packages/sdk/src/security.hardening.test.ts`, and this additive claim. Zero overlap with `#1254`–`#1261`.
+Acceptance: `normalizeHttpUrl` rejects strings longer than `2_048` UTF-16 units and `extractInvoiceFragment` rejects strings longer than `22_200` UTF-16 units (matching `packages/payment-uri/src/invoice-link.ts:6`) before `trim()`, `hasControlChar()`, `indexOf()`, `slice()`, authority regex, or `new URL()`.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
