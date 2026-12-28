@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { loadSettings, SETTINGS_KEY, settingsFromText } from './settings';
+import { SETTINGS_KEY, settingsFromText, storedSettingsText } from './settings';
 
 /** Browser read and write are separate operations. Check the text immediately before requesting a clear. */
 export interface ClipboardPort {
@@ -57,22 +57,30 @@ export function cancelClipboardCleanup(): void {
   disarmCleanupActivation();
 }
 
-// Other tabs' saves can arrive after navigation or in a batch. A change followed by a restore still revokes the copy.
+// Inspect the event as well as current storage. A change or deletion followed by a restore still revokes the copy
+// and any tab-only choice, even when both events arrive together.
+export function resetsClipboardPreference(event: StorageEvent): boolean {
+  return event.key === null || (event.key === SETTINGS_KEY && (
+    (event.oldValue !== null && event.newValue === null) ||
+    settingsFromText(event.oldValue).invoiceLinkClipboardDelaySec !== settingsFromText(event.newValue).invoiceLinkClipboardDelaySec
+  ));
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key === null || (event.key === SETTINGS_KEY &&
-      settingsFromText(event.oldValue).invoiceLinkClipboardDelaySec !== settingsFromText(event.newValue).invoiceLinkClipboardDelaySec)) {
-      cancelClipboardCleanup();
-    }
+    if (resetsClipboardPreference(event)) cancelClipboardCleanup();
   });
 }
 
-interface CleanupPreference { readonly revision: number; readonly savedDelay: number }
+interface CleanupPreference { readonly revision: number; readonly savedDelay: number; readonly hadSettings: boolean }
 
 // Recheck even if the storage event is still queued. Compare storage to its own snapshot, since a failed save can
 // leave a deliberately different delay active for this tab.
 function stillEnabled(preference: CleanupPreference): boolean {
-  return preference.revision === revision && preference.savedDelay === loadSettings().invoiceLinkClipboardDelaySec;
+  if (preference.revision !== revision) return false;
+  const stored = storedSettingsText();
+  // Removing an explicit Off record also revokes a tab-only timer, even though the default is Off.
+  return (!preference.hadSettings || stored != null) && preference.savedDelay === settingsFromText(stored).invoiceLinkClipboardDelaySec;
 }
 
 /** Escape and standalone modifier keys do not grant browser user activation (HTML §6.4.3), so wait for the real key. */
@@ -269,9 +277,15 @@ export async function copyClipboardText(
   if (value !== '' && Number.isSafeInteger(clearAfterMs) && clearAfterMs >= 1_000 && clearAfterMs <= MAX_CLIPBOARD_CLEAR_MS) {
     // A missed storage event can leave a stale delay on the button before this click. Compare the two
     // saved choices, so a deliberate tab-only override still works. Copy and backup hiding are independent.
-    const savedDelay = loadSettings().invoiceLinkClipboardDelaySec;
-    if (options.expectedSavedDelay === undefined || options.expectedSavedDelay === savedDelay) {
-      preference = { revision, savedDelay };
+    const stored = storedSettingsText();
+    const savedDelay = settingsFromText(stored).invoiceLinkClipboardDelaySec;
+    // Standalone callers omit the field. The app passes undefined when no record existed. In that case a
+    // first save at the default Off is unrelated, but a new nonzero delay requires the tab to refresh.
+    const matches = options.expectedSavedDelay === undefined
+      ? !Object.hasOwn(options, 'expectedSavedDelay') || savedDelay === 0
+      : stored != null && options.expectedSavedDelay === savedDelay;
+    if (matches) {
+      preference = { revision, savedDelay, hadSettings: stored != null };
     }
   }
   pendingWrites.add(generation);
