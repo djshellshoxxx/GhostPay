@@ -7562,3 +7562,12 @@ Continue the [row cancellation patch](https://github.com/djshellshoxxx/GhostPay/
 `apps/web/src/components/WalletAttempts.rowCancellation.test.tsx` and this entry.
 Clearing A during backoff must abort A before retry, keep B usable on the same client and make no wallet requests.
 Preserve #1135 outcome binding and #1194 journal diagnostics in Session 1's integration.
+
+### Session 2 · replacement verification on #1195 · 2026-12-28
+
+Session 2 payment, `fix/payment-interruption-proof-1227`, base `a881d12dc53307558cb264004d39792ab329aec7`,
+[GP-1228-S2-ROW extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147375526).
+Own `apps/web/src/lib/attemptStatus{,.test}.ts`, `apps/web/src/lib/duplicateAttemptJournal.ts` (addReplacement only),
+`apps/web/src/components/WalletAttempts.tsx` (AttemptRow verification) and this entry.
+Require live chain agreement for transactions missing a chain ID. Reject links if authority expires or the
+journal identity changes while waiting for verification. Preserve valid same-account replacements.
