@@ -1,9 +1,102 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { CORS } from './flowMocks';
-import { generateKeys } from './helpers';
+import { createInvoice, generateKeys, openFresh } from './helpers';
 
 // Ordinary Chromium on a clearnet origin. Neither the .example endpoints nor a Tor network is contacted.
 const endpoints = ['https://first.example/', 'https://second.example/'] as const;
+
+// Home re-fetches its own entry for the build fingerprint. Allow only static site assets.
+function isStaticAsset(url: URL, method: string, baseURL: string | undefined): boolean {
+  return url.origin === baseURL && method === 'GET' && !url.search &&
+    (['/', '/appearance.css', '/cdl-mark.svg', '/favicon.svg'].includes(url.pathname) ||
+      /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/.test(url.pathname));
+}
+
+async function saveTorPreferences(page: Page, scanEndpoint?: string): Promise<void> {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Base Sepolia RPC URL', { exact: true }).fill(endpoints[0]);
+  await page.getByLabel('Base Sepolia second RPC URL (optional)').fill(endpoints[1]);
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
+  await page.getByLabel('Scan transport').selectOption('tor-browser');
+  if (scanEndpoint !== undefined) await page.getByLabel('Base Sepolia scan endpoint', { exact: true }).fill(scanEndpoint);
+  await page.getByRole('button', { name: 'Save scan privacy' }).click();
+  await expect(page.getByText('Scan privacy settings saved. They apply to the next scan.')).toBeVisible();
+}
+
+test('Tor timing on checkout and the Settings test never redirects a failed read to another provider', async ({ context, page, baseURL }) => {
+  const reads: string[] = [];
+  const unexpected: string[] = [];
+  await context.routeWebSocket('**/*', (socket) => { unexpected.push('websocket'); return socket.close(); });
+  await context.route('**/*', (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (isStaticAsset(url, req.method(), baseURL)) return route.continue();
+    if (url.href === endpoints[0]) {
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      if (req.method() === 'POST') {
+        reads.push((req.postDataJSON() as { method: string }).method);
+        return route.fulfill({ status: 503, headers: CORS, body: 'private provider details' });
+      }
+    }
+    unexpected.push(req.resourceType());
+    return route.abort();
+  });
+  await page.goto('/');
+  await generateKeys(page);
+  const link = await createInvoice(page);
+  await saveTorPreferences(page, 'https://scan-only.example/');
+  expect(reads).toEqual([]);
+  await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
+  await expect(page.getByRole('status', { name: 'Test Base Sepolia' })).toContainText('Failed:');
+  expect(reads).toEqual(Array<string>(4).fill('eth_chainId'));
+  await openFresh(page, link);
+  await expect(page.getByRole('heading', { name: 'Review payment' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry chain verification' })).toBeVisible();
+  expect(reads).toEqual(Array<string>(8).fill('eth_chainId'));
+  await expect(page.locator('body')).not.toContainText('private provider details');
+  expect(unexpected).toEqual([]);
+});
+
+test('a private-path requirement saved in another tab stops an in-flight checkout from retrying', async ({ context, page, baseURL }) => {
+  const requests: string[] = [];
+  let pending: Route | undefined;
+  await context.routeWebSocket('**/*', (socket) => { requests.push('websocket'); return socket.close(); });
+  await context.route('**/*', (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (isStaticAsset(url, req.method(), baseURL)) return route.continue();
+    if (url.href === endpoints[0]) {
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      if (req.method() === 'POST') {
+        requests.push((req.postDataJSON() as { method: string }).method);
+        if (!pending) { pending = route; return; }
+        return route.fulfill({ status: 503, headers: CORS });
+      }
+    }
+    requests.push(req.resourceType());
+    return route.abort();
+  });
+  await page.goto('/');
+  await generateKeys(page);
+  const link = await createInvoice(page);
+  await saveTorPreferences(page);
+  const checkout = await context.newPage();
+  await checkout.goto(link);
+  await expect.poll(() => requests).toEqual(['eth_chainId']);
+  await page.getByLabel('Scan transport').selectOption('local-proxy');
+  await page.getByLabel('Base Sepolia scan endpoint', { exact: true }).fill('http://127.0.0.1:1/');
+  await page.getByLabel('Require the private path').check();
+  await page.getByRole('button', { name: 'Save scan privacy' }).click();
+  await expect(checkout.getByRole('button', { name: 'Use the Settings RPC for this invoice' })).toBeVisible();
+  if (!pending) throw new Error('Expected the checkout chain check to be in flight');
+  await pending.fulfill({ status: 503, headers: CORS });
+  await checkout.bringToFront();
+  // Even the longest first Tor retry delay (500 ms) has elapsed.
+  await checkout.waitForTimeout(750);
+  await expect(checkout.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+  expect(requests).toEqual(['eth_chainId']);
+});
 
 for (const target of [0, 1]) {
   test(`Tor Browser scan preference applies to Settings RPC ${target + 1} through exhaustion and cancellation`, async ({ context, page, baseURL }, testInfo) => {
@@ -18,10 +111,7 @@ for (const target of [0, 1]) {
     await context.route('**/*', async (route) => {
       const req = route.request();
       const url = new URL(req.url());
-      // Home re-fetches its own JS entry for the build fingerprint. Only allow static site assets.
-      if (url.origin === baseURL && req.method() === 'GET' && !url.search &&
-        (['/', '/appearance.css', '/cdl-mark.svg', '/favicon.svg'].includes(url.pathname) ||
-          /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/.test(url.pathname))) return route.continue();
+      if (isStaticAsset(url, req.method(), baseURL)) return route.continue();
       const endpoint = endpoints.findIndex((endpointUrl) => endpointUrl === url.href);
       if (endpoint >= 0 && req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       if (endpoint < 0 || req.method() !== 'POST') {
@@ -44,14 +134,7 @@ for (const target of [0, 1]) {
     await page.goto('/');
     await generateKeys(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await nav.getByRole('button', { name: 'Settings' }).click();
-    await page.getByLabel('Base Sepolia RPC URL', { exact: true }).fill(endpoints[0]);
-    await page.getByLabel('Base Sepolia second RPC URL (optional)').fill(endpoints[1]);
-    await page.getByRole('button', { name: 'Save settings' }).click();
-    await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
-    await page.getByLabel('Scan transport').selectOption('tor-browser');
-    await page.getByRole('button', { name: 'Save scan privacy' }).click();
-    await expect(page.getByText('Scan privacy settings saved. They apply to the next scan.')).toBeVisible();
+    await saveTorPreferences(page);
     await nav.getByRole('button', { name: 'Scan and receive' }).click();
     await page.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
     await page.getByLabel('Start block').fill('0');

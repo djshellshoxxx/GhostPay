@@ -8354,3 +8354,27 @@ Acceptance: each fix has a test that fails first, each finding has a second revi
 ## Settings RPC browser qualification · 2026-12-27
 
 Codex A3 on `test/tor-settings-1227` from #1184 `c42e152df69b68c35837b3c830363451cd2a9360` owns `apps/web/e2e/tor-settings.spec.ts`. Verify the selected pair on a clearnet origin in Tor Browser mode, actual timeout, retry jitter, exhaustion, cancellation and absence of unselected requests using synthetic local fixtures. No live Tor claim.
+
+## Saved Tor timing for Settings clients (2026-12-27)
+
+Codex A, `fix/tor-rpc-timing-1227` on #1199 `08c9e7c4fcdb230db659d69ce08415c179d5cd61` with #1184's client options. Owns only the RPC cache timing in `apps/web/src/AppShell.tsx`, Settings RPC test timing and disclosure in `apps/web/src/views/Settings.tsx`, related timing keys in the four catalogs and securityKeys, `src/lib/rpcTiming*.ts`, `src/AppShell.rpcTiming.test.tsx` and new coverage in `e2e/tor-settings.spec.ts` under apps/web. Accept when primary, secondary and explicit Settings checks use current saved read timing on next open, existing route consent and scan proxy separation hold, and cancellation, cache invalidation and no fallback are covered. Keep all endpoint choices and broadcast restrictions intact. Synthetic tests only.
+
+Review follow-up on the same files. Recheck saved provider consent at the transport boundary during retries and chain checks, abort obsolete RPC openings, and never discard a transaction response after it has been sent. Keep Scan and the guarded signing paths separate. Verify with controlled network responses and a changed stored endpoint.
+Scope also includes the secondary eligibility regression in `apps/web/src/views/Pay.privacy.test.tsx`. A change from a one-provider exception to two-provider verification must revoke the prior checkout review even while a storage event is queued. No changes to Pay's signing or manifest code.
+Integrate only the existing SWB-TOR-WEB-20261225 approval expiry code from #1133 `1070d76a27057754ca6f46034de2f5df5e73b527` (`c080a0f4b`, `ff60c40e1`, also preserved by #1155). Use the unmodified directRoute, directNeedsClick, storage listener, held/allowDirect refresh and related tests with their imports in `apps/web/src/views/Pay.tsx` and `Pay.privacy.test.tsx`. Existing owner retains those blocks. No checkout policy, provider list, signing or wallet code from the wider stack.
+
+### Pending wallet requests · 2026-12-27
+
+Codex C on `fix/tor-rpc-timing-1227`, #1206 `f810bba1f47052394c1a0f0c719c01156d5911b7` on #1199 `08c9e7c4fcdb230db659d69ce08415c179d5cd61`. Claim `GP-1227-A-TIMING` at `794d014a33a03c7e32a209c4fb92d46145c8024b`. Limit changes to the existing `assertSameSettings` wallet guard in `apps/web/src/views/Pay.tsx`, the saved selection’s read status in `apps/web/src/lib/rpcTiming.ts` and related regression tests in `Pay.privacy.test.tsx`. Recheck saved RPC selection and consent before dispatch when another tab’s storage event is queued. Preserve theme-only changes and replies from requests already sent. Leave the checkout network gate, consent UI, other owners’ blocks and routing policy unchanged. Use synthetic providers and focused local checks.
+
+## Preserve a seller's chosen scan start block · 2026-12-27
+
+Codex coordinator and worker A on `fix/scan-start-pending-1227`, base main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`. Registry GP-1227-START. Own only the start field state and resets in `apps/web/src/views/Scan.tsx` (coordinator), new `apps/web/src/views/Scan.startBlock.test.tsx` (A) and this entry. Compare the relevant typed-input changes from #1084 `a5d5163a0df48590b84909a56445c61b93b4dcab`. Keep the donor, its deployment default, unrelated scan changes and #1206 intact. A delayed manifest must not replace what a seller typed. Invalid input must retain an accessible refusal without opening a scan. A valid start wins when beginning a manual scan. Preserve the existing default, chain and seller isolation and all stored checkpoint, provider, finality and timing rules. Verify on synthetic local inputs and emulated iPad.
+
+The coordinator also owns the second-session setup in `apps/web/src/views/Scan.c01Race.test.tsx`. Require a fresh non-private field and type the start explicitly before scan two. Preserve both scan counts, the delayed response and all running and cancellation checks. The post-start focus work in #1155 stays separate. Submit this main-based correction alongside #1206 after checking that branch with the same delayed input. Keep the RPC timing changes intact.
+
+## Scan history confirmation after a delayed write · 2026-12-27
+
+Codex coordinator with C, GP-1227-A-TIMING and GP-1227-START. Branch fix/tor-rpc-timing-1227 at ab11f45d604ceaf0c4264fd2cfbe74328fda309d.
+Own only the wait for compare-and-swap in apps/web/src/views/Scan.startBlock.test.tsx. The one-off confirmation miss occurred on a local combined tree with the same test. In a controlled reproduction, releasing a paused writer let the confirmation wait expire before the commit.
+Require a delayed real write to complete before checking the same confirmation and start-block assertions. Keep pending edits, cancellation checks, action order, runtime, timeouts and gates unchanged. No injected delay in the submitted tests. Run the scan and C01 regressions and lint.
