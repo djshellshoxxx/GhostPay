@@ -119,23 +119,23 @@ while `package-lock.json` resolves more than one viem version. Refresh the regis
 
 ## 6. Deploying contracts
 
-Nothing has been deployed. The procedure (full text: `docs/operators/deployment-runbook.md`; mainnets are blocked until an
-independent audit and the chain-enablement checklist):
+This testnet candidate ships no signed deployments. Keep payments and mainnet disabled.
+Use the [deployment runbook](../operators/deployment-runbook.md) and the
+[guarded testnet procedure](../operators/testnet-runbook.md). Skip experimental policy contracts.
+A client chain entry grants no deployment authority.
 
-1. Clean checkout of the exact commit to be recorded; `forge build`, `forge test`, `forge fmt --check` (`packages/contracts/foundry.toml` already pins `solc_version = "0.8.28"`).
-2. `FEE_RECIPIENT=<hardware wallet or multisig> scripts/pre-deploy-check.sh router` (prints the effective configuration,
-   never broadcasts), then
-   `FEE_RECIPIENT=<...> forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --account <keystore>` (or `--ledger`).
-   Policy contracts: `pre-deploy-check.sh policy` then `DeployPolicy.s.sol`; then `DeployPolicyRouter.s.sol` with
-   `POLICY_FACTORY`. Sign with a keystore or hardware wallet, never a raw key on the command line.
-3. Verify sources on the explorer; read back with a *different* RPC:
-   `cast call <router> "FEE_RECIPIENT()(address)"`, `"FEE_BPS()(uint256)"`, `"ANNOUNCER()(address)"`, and
-   `cast codehash <addr>` for every contract.
-4. From the repository root, use `scripts/testnet/make-manifest.mjs` to generate the **unsigned**
-   `deployments/<chainId>.json`. It checks the schema and the chain adapter rules. Independently verify the
-   exact deployment transactions, recipient, `feeBps == 25`, checksummed and distinct role addresses and runtime bytecode hashes including
-   immutables. Check the compiler version with commit, 40-hex source revision, date and any policy fields.
-   Keep this unsigned file out of the web app.
+1. Start with a clean checkout of the recorded commit. In `packages/contracts`, run `forge build`,
+   `forge test` and `forge fmt --check`. The project pins Solidity 0.8.28.
+2. Confirm testnet custody, an approved fee recipient distinct from the deployer, the canonical announcer
+   and independent provider evidence. Follow the testnet runbook to simulate from the repository root.
+   Check the printed chain and configuration. Never put a raw key on the command line.
+3. Only an explicitly authorized operator may broadcast through the guarded driver. It checks the chain,
+   runs preflight and uses `scripts/testnet/make-manifest.mjs` to generate the **unsigned**
+   `deployments/<chainId>.json` before the read-only smoke check. Keep this unsigned file out of the web app.
+4. Review the schema and chain adapter results. Verify the published sources and read back the deployment
+   through an independent RPC. Compare the exact transactions, recipient, `feeBps == 25`, canonical announcer,
+   checksummed and distinct role addresses, and runtime bytecode hashes including immutables. Check the
+   compiler version with commit, 40-hex source revision and date.
 5. Only for an owner-approved testnet enabled in the client with the canonical announcer, follow the
    [offline signing procedure](../DEPLOYMENT_MANIFEST.md#offline-testnet-signing) on a private copy.
    Verify the compact low-s `r || s` signature of `manifestDigest(validatedManifest)` against the independently
@@ -160,8 +160,8 @@ independent audit and the chain-enablement checklist):
    The web build bundles these manifests. It fetches no deployment files at startup. The relayer and ops
    monitor use the same structured digest and key allowlist. Keep mainnet disabled. Require the chain checklist
    and signer compatibility review before changing any enablement flags.
-6. A replaced router follows the migration procedure in the runbook (new router, new manifest, new signed release; old clients
-   keep the old router; the router holds nothing, stray funds are unrecoverable).
+6. Follow the migration runbook to replace a router. A replacement needs a new manifest and signed release.
+   Existing clients keep the previous router. The router holds no funds and stray transfers are unrecoverable.
 
 The testnet driver runs `packages/contracts/script/SmokeSepolia.s.sol`. A local rehearsal supplies no
 public-chain deployment evidence. Owner approval, public readback and a verified signing-key fingerprint
