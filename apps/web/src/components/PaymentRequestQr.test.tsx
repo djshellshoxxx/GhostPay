@@ -92,8 +92,11 @@ describe('PaymentProofQr', () => {
     try {
       const { container } = render(<PaymentProofQr receipt={RECEIPT} />);
       const expected = JSON.stringify(RECEIPT, null, 2);
-      fireEvent.click(screen.getByRole('button', { name: 'Copy proof JSON' }));
-      expect(await screen.findByText('Copy failed: select the text manually')).toBeTruthy();
+      const copy = screen.getByRole('button', { name: 'Copy proof JSON' });
+      fireEvent.click(copy);
+      const failure = 'Copy failed: select the text manually';
+      expect(await screen.findByRole('button', { name: failure })).toBe(copy);
+      expect(screen.getByText(failure, { selector: '[aria-live="polite"][aria-atomic="true"]' })).toBeTruthy();
       expect(download).not.toHaveBeenCalled();
       expect(proofText()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Download proof JSON' }));

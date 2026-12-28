@@ -47,8 +47,8 @@ test('Tor timing on checkout and the Settings test never redirects a failed read
   const link = await createInvoice(page);
   await saveTorPreferences(page, 'https://scan-only.example/');
   expect(reads).toEqual([]);
-  await page.getByRole('button', { name: 'Test Base Sepolia' }).click();
-  await expect(page.getByRole('status', { name: 'Test Base Sepolia' })).toContainText('Failed:');
+  await page.getByRole('button', { name: 'Test primary RPC for Base Sepolia', exact: true }).click();
+  await expect(page.getByRole('status', { name: 'Test primary RPC for Base Sepolia', exact: true })).toContainText('Failed:');
   expect(reads).toEqual(Array<string>(4).fill('eth_chainId'));
   await openFresh(page, link);
   await expect(page.getByRole('heading', { name: 'Review payment' })).toBeVisible();

@@ -177,7 +177,7 @@ describe('saved Tor Browser timing outside Scan', () => {
     expect(createRpc).not.toHaveBeenCalled();
     const pending = pendingRead();
     createRpc.mockReturnValueOnce(pending.promise);
-    fireEvent.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     const [, url, options] = createRpc.mock.calls[0]!;
     expect(url).toBe(FIRST);
     expect(timing(options)).toEqual(TOR);
