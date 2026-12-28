@@ -541,17 +541,34 @@ export function instrumentHttpTransport<T extends HttpTransportLike>(inner: T, r
         const keys = [...u.searchParams.keys()].sort().join(',');
         const dec = (k: string): bigint | undefined => {
           const v = u.searchParams.get(k);
-          return v !== null && /^\d{1,18}$/.test(v) ? BigInt(v) : undefined;
+          return v !== null && /^(?:0|[1-9]\d{0,17})$/.test(v) ? BigInt(v) : undefined;
         };
         const from = dec('from');
         const to = dec('to');
         const decimalRest = dec('chainId') !== undefined && dec('pageSize') !== undefined;
-        if (known && decimalRest && keys === 'chainId,from,pageSize,to' && from !== undefined && to !== undefined && to >= from) {
+        const hasCursor = keys === 'chainId,cursor,from,pageSize,to';
+        const cursor = hasCursor ? dec('cursor') : undefined;
+        const validKeys = keys === 'chainId,from,pageSize,to' || hasCursor;
+        if (
+          known &&
+          decimalRest &&
+          validKeys &&
+          from !== undefined &&
+          to !== undefined &&
+          to >= from &&
+          (!hasCursor || (cursor !== undefined && cursor > from && cursor <= to))
+        ) {
           method = 'HTTP GET /v1/logs';
+          // A continuation page queries cursor..to (spec: coverage.fromBlock = cursor ?? from).
+          // Also check cursor against the grid so an unaligned continuation bound still flags revealsScanProgress.
+          const pageFrom = cursor ?? from;
           done = rec.begin('http', role, method, [], 0, {
             classes: ['public-block-range'],
-            blockRangeSize: Number(to - from + 1n),
-            revealsScanProgress: rec.state.revealsPosition(from, 'lower') || rec.state.revealsPosition(to, 'upper'),
+            blockRangeSize: Number(to - pageFrom + 1n),
+            revealsScanProgress:
+              rec.state.revealsPosition(from, 'lower') ||
+              rec.state.revealsPosition(to, 'upper') ||
+              (cursor !== undefined && rec.state.revealsPosition(cursor, 'lower')),
           });
         }
       } catch {
