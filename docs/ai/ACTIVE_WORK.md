@@ -8572,3 +8572,6 @@ Acceptance requires rejecting a duplicate effective primary or custom scan RPC w
 
 ### Session 1 · browser guidance and documentation verification · 2026-12-28
 Session 1 on integration/session1-core-1228 at 1a89379327990a2e3ddb9ca70dc91692a16f3f1d accepts #1193 b612ed91245ec5f107290f241248908afc9f5172 via #380. Cover the additional experience fixture in scripts/agent/nav-index.mjs and its test. Regenerate docs/ai/NAV_INDEX.json on the final source graph. Correct wiring notes in packages/relayer-guard/DEVIATIONS.md and historical links only in docs/handoffs/P13_TFHE_QA_20261208.md and packages/pool-prover/{README,DEVIATIONS}.md. Verify agent tests and all links. No protocol, release or qualification changes.
+
+### Session 1 · static Pages guards and recovery regressions · 2026-12-28
+Session 1 on integration/session1-core-1228 at 10c38dfb7. Port the scripts/pages output and CLI guards and mirror landmark from #1156 and #1159. Reconcile apps/web/e2e/recovery-matrix/{fixtures,payer.matrix}.ts finality and duplicate guidance, and confirm existing help and privacy pages. Preserve current release exclusions, local-only reader instructions and static deployment. Check the Pages tools, local lean build and focused recovery behavior. No deployment or workflow changes.

@@ -324,7 +324,7 @@ export function verifySite(siteDir, leanReport, o = {}) {
   if (!files.includes('.nojekyll')) problems.push('.nojekyll missing (Jekyll would drop files that start with _)');
   if (!files.includes('build-info.json')) problems.push('build-info.json missing');
   // ADR-0015 item 5: a GitHub Pages instance must say it is a mirror and what it can and cannot do.
-  if (files.includes('index.html') && !/<p class="gp-pages-mirror" role="note" id="gp-pages-mirror">/.test(readFileSync(join(root, 'index.html'), 'utf8'))) {
+  if (files.includes('index.html') && !/<aside class="gp-pages-mirror" aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p>/.test(readFileSync(join(root, 'index.html'), 'utf8'))) {
     problems.push('index.html: GitHub Pages mirror banner missing');
   }
   for (const rel of files) {
@@ -367,12 +367,19 @@ export function sha256sums(siteDir, files) {
 const isMain = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMain) {
   const [site, reportPath, ...rest] = process.argv.slice(2);
-  if (site === undefined || reportPath === undefined) {
-    console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <sha>]');
+  let expectCommit;
+  let badArgs = site === undefined || reportPath === undefined || site === '' || reportPath === '';
+  if (!badArgs && rest.length > 0) {
+    if (rest.length === 2 && rest[0] === '--expect-commit' && /^[0-9a-f]{40}$/.test(rest[1] ?? '')) {
+      expectCommit = rest[1];
+    } else {
+      badArgs = true;
+    }
+  }
+  if (badArgs) {
+    console.error('usage: verify-pages-site.mjs <site dir> <lean report json> [--expect-commit <40-hex sha>]');
     process.exit(2);
   }
-  const i = rest.indexOf('--expect-commit');
-  const expectCommit = i >= 0 ? rest[i + 1] : undefined;
   let report;
   try {
     report = JSON.parse(readFileSync(reportPath, 'utf8'));
