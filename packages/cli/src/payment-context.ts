@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  ChainAdapterError, MAX_MANIFEST_BYTES, createClient, findChain, manifestDigest, validateManifest,
+  ChainAdapterError, MAX_MANIFEST_BYTES, RpcHttpError, createClient, findChain, manifestDigest, validateManifest,
   validateRpcUrl, verifyDeployment, verifyObjectManifestSignature,
   type ChainConfig, type DeploymentManifest, type ManifestSignatureResult, type RpcClient, type RpcTransport,
 } from '@ghostpay/chain-adapters';
@@ -83,6 +83,9 @@ export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): 
     : parseIntOption(timeoutFlag, 'tor-timeout-ms', 1_000, 120_000);
   const connectTimeoutMs = Math.min(envCfg.connectTimeoutMs, requestTimeoutMs);
   const enabled = flagEnabled || envCfg.enabled;
+  if (!enabled && (isolateFlag !== undefined || timeoutFlag !== undefined || a.flags.has('tor-allow-non-loopback-proxy'))) {
+    throw usageError('TOR_NOT_ENABLED', '--tor-isolate, --tor-timeout-ms and --tor-allow-non-loopback-proxy need --tor, --tor-proxy or GHOSTPAY_TOR_ENABLED=1; refusing a direct connection.');
+  }
   const envStrictSet = ctx.io.env['GHOSTPAY_TOR_STRICT'] !== undefined && ctx.io.env['GHOSTPAY_TOR_STRICT'].trim() !== '';
   const strict = a.flags.has('tor-strict')
     ? true
@@ -266,7 +269,17 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
         return text;
       } catch (e) {
         stats.transportFailures++;
-        if (e instanceof NetTransportError) throw e;
+        if (e instanceof ChainAdapterError && (e.code === 'RESPONSE_TOO_LARGE' || e.code === 'ABORTED')) throw e;
+        if (e instanceof RpcHttpError) throw e;
+        if (e instanceof NetTransportError) {
+          if (['PROXY_LOCAL_DNS', 'PROXY_URL', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(e.code)) {
+            throw new ChainAdapterError('RPC_URL_REJECTED', 'Tor transport configuration rejected');
+          }
+          throw new ChainAdapterError('RPC_FAILURE', 'bounded RPC request failed');
+        }
+        if (e instanceof DOMException && e.name === 'AbortError') {
+          throw new ChainAdapterError('ABORTED', 'bounded RPC request aborted');
+        }
         throw new ChainAdapterError('RPC_FAILURE', 'bounded RPC request failed');
       } finally {
         reservedBytes -= allowance;
