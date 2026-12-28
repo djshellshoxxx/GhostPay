@@ -8813,3 +8813,8 @@ Acceptance requires preserving only identical previously sanitized blockers with
 Codex Session 1 on `integration/s1-settings-rpcdrafts-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, per #380 8152689084 and registry `92b0a5677`.
 Own only the RPC-only import regression from `82ab06f1b` in `apps/web/src/views/Settings.partialImportDrafts.test.tsx` and this entry.
 Acceptance requires explicit trust before applying the primary RPC, no early persistence of unrelated drafts, and a later Save that retains both the import and the edits. Preserve secondary and session-only safeguards, existing tests and all prior claims. Run the focused file and scoped lint. No production changes.
+### 2026-12-28 · GP-1228-S1 · SecretBox resource cleanup
+
+Codex Session 1 on `integration/s1-cleanup-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, #380 issuecomment-8152580745 and claim `f78bb230c`. Source `89fa82faf`.
+Own only `wipe`, `rejectIfThenable` and missing randomness handling in `packages/secret-box/src/secretBox.ts`, new `packages/secret-box/src/cleanup.test.ts`, the relevant limitation in `packages/secret-box/DEVIATIONS.md` if needed and this additive entry.
+Acceptance requires fill-first cleanup across all siblings with the first error preserved, truthful best-effort handling of detached buffers, and accurate detection for attached empty buffers and out-of-bounds views without user getters. Preserve #914 single-read and typed errors, handle already-running cross-realm promise rejections without starting lazy thenables, and report a missing random source as INVALID_INPUT. Use controlled synthetic red/green tests, package typecheck, lint and build. No #1098 traversal, algorithm, API, unrelated package, qualification or remote changes.
