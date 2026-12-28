@@ -710,6 +710,13 @@ export function Scan(): ReactNode {
         const observations = (matches: readonly ScanMatch[]) => matches
           .filter((match) => match.viaRouter && match.metadata !== undefined && match.announcement.transactionHash !== undefined)
           .map((match) => recordFromObservedMatch(match, keyId));
+        // A block may contain both a rediscovered payment and a missing one. Count only
+        // the historical observations we carry forward without a fresh match.
+        const unrechecked = (blocks: readonly bigint[], matches: readonly ScanMatch[]) => {
+          const pending = new Set(blocks);
+          const seen = new Set(matches.map((m) => m.announcement.id));
+          return (savedState?.matches ?? []).filter((m) => pending.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+        };
         let caughtUp = false;
         let persistenceIssue = false;
         const res = await runScan({
@@ -739,9 +746,7 @@ export function Scan(): ReactNode {
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
               // Saved observations of blocks this run could not re-check stay in the journal unchanged (still unverified,
               // never treated as freshly checked), ahead of this run's observations.
-              const unreplayedSet = new Set(unreplayedBlocks);
-              const seen = new Set(matches.map((m) => m.announcement.id));
-              const carried = (savedState?.matches ?? []).filter((m) => unreplayedSet.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+              const carried = unrechecked(unreplayedBlocks, matches);
               // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
               const next: PrivateScanState = fitPrivateScanState({
                 cursor: nextCursor, matches: [...carried, ...matches], startBlock: historyStart,
@@ -892,9 +897,8 @@ export function Scan(): ReactNode {
         setPrivacyNote(res.telemetry?.anonymity);
         publishRouterOnly(res.routerOnlyBlocks ?? []);
         if (res.secondaryLag !== undefined) setLagNote(msg('scan.lag', { secondary: res.secondaryLag.secondaryHead.toString(), behind: (res.secondaryLag.head - res.secondaryLag.secondaryHead).toString(), head: res.secondaryLag.head.toString() }));
-        if ((res.unreplayedBlocks?.length ?? 0) > 0) {
-          const blocks = new Set(res.unreplayedBlocks);
-          setNotRechecked((savedState?.matches ?? []).filter((m) => blocks.has(m.announcement.blockNumber)).length);
+        if (res.unreplayedBlocks?.length) {
+          setNotRechecked(unrechecked(res.unreplayedBlocks, res.matches).length);
         }
         if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
         if (privateMode) setPrivateStatus(outcome.status === 'cancelled' ? 'paused'
