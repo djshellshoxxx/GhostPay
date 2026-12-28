@@ -8518,3 +8518,10 @@ Acceptance criteria:
 ### Session 1 offline reader scope extension (2026-12-28)
 
 Session 1 on `integration/s1-tools-1228` from `1ad6444ae8ce3de637d98e9d774b2a82080b311e`, continuing at `aa2d18d9c`. Include only the tools changes from #1108 `b74c9345d3ff3adc7441396b59f04941fc8ac0a3`, including `tools/offline-bundle-guard.mjs` alongside the two reader directories. Keep #1101's destination guard and selection behavior, #1144's two JSON budgets, #1233's restricted reader and the shared offline checks. Port reader tests without publishing, workflow or qualification changes. Session 1 coordinator retains the later #1108 merge.
+## claude-web consolidation of safety, recovery and Tor work (2026-12-24)
+
+Worker: Claude Code (claude-web lanes), session `session_01KtKj8iqEwgvybFF4Hzppio`. Branch: `nodata/nice-keller-2nvqsu`, base main `7c72d5dab`. Full ownership table, collisions and hand-offs: `docs/ai/CLAUDE_WEB_MANIFEST_20261224.md`.
+
+Owned paths: the lane table in that manifest (web payment safety and sweep stores, CLI backup, `--out` and stdin handling, the Tor transport and `packages/cli/src/payment-context.ts`, offline recovery tools, backup inventory and vault readers, Sweep disclosure and locale keys, real-chain Anvil tests).
+
+Overlaps with live drafts, resolve at merge: #1100 (`packages/cli/src/payment-context.ts`), #1101 (`tools/offline-recovery/app.ts`, `tools/payment-journal-reader/build.mjs`). No new dependency, contract, backend or stopped product.

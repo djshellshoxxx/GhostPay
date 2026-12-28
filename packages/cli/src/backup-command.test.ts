@@ -17,11 +17,19 @@ describe('backup operator commands', () => {
   });
 });
 
-import { beforeAll } from 'vitest';
+import { afterEach, beforeAll, vi } from 'vitest';
 import { createKeystoreApi, createTagArchiveApi, createReconciliationApi } from '@ghostpay/ux-vault/portable';
 import { backupFromText, backupToText, createBackup, decodeBackup, defaultCryptoDeps } from '@ghostpay/ux-vault';
 import { KEY_HEX, allOutput } from './fixtures.testutil.js';
-import { MemoryReconciliationStore } from './backup-data.js';
+import { MemoryReconciliationStore, tagArchiveApi } from './backup-data.js';
+
+// Passes everything through; rekey tests replace only createBackup to inject a divergent address-book output.
+vi.mock('@ghostpay/ux-vault', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@ghostpay/ux-vault')>();
+  return { ...actual, createBackup: vi.fn(actual.createBackup) };
+});
+const realCreateBackup = vi.mocked(createBackup).getMockImplementation() as typeof createBackup;
+afterEach(() => { vi.restoreAllMocks(); vi.mocked(createBackup).mockImplementation(realCreateBackup); });
 const PASS = 'birch-velvet-otter-copper-archer-quartz';
 const OTHER = 'larch-silver-ocean-butter-lantern-thrush';
 const STORE_KEYS = { spendingKey: Uint8Array.from(Buffer.from('00'.repeat(31) + '01', 'hex')), viewingKey: Uint8Array.from(Buffer.from('00'.repeat(31) + '02', 'hex')), signingKey: Uint8Array.from(Buffer.from(KEY_HEX, 'hex')) };
@@ -218,4 +226,48 @@ it('keeps in-memory vault compare-and-swap transactional when a guard fails or a
   expect(await store.read('scope')).toBe('old');
   expect(() => store.compareAndSwap('scope', 'old', 'new', () => { throw new Error('cancelled'); })).toThrow('cancelled');
   expect(await store.read('scope')).toBe('old');
+});
+
+describe('rekey decrypts the new output with the new passphrase and compares its contents before writing', () => {
+  const rekey = ['backup', 'rekey', '--in', 'backup', '--passphrase-file', 'pass', '--new-passphrase-file', 'next', '--out', 'new', '--json'];
+  const contact = { id: '12'.repeat(16), label: 'PRIVATE CONTACT', address: '0xabc', network: 'eth', tags: [], note: '', createdAt: 1, updatedAt: 1 };
+  const refused = (io: ReturnType<typeof makeIo>): void => {
+    expect(JSON.parse(io.err.join(''))).toMatchObject({ error: { code: 'BACKUP_OUTPUT_UNVERIFIED' } });
+    for (const secret of [PASS, OTHER, KEY_HEX, 'PRIVATE LABEL', 'PRIVATE CONTACT', 'encrypted nested history']) expect(allOutput(io)).not.toContain(secret);
+  };
+
+  it('refuses a tag archive that re-encodes with the same record count but different contents', async () => {
+    const codec = createTagArchiveApi();
+    const entry = { chainId: 8453, createdAt: 1, updatedAt: 1, payload: { stealthAddress: '0x' + 'ab'.repeat(20), announcementId: '0x' + 'cd'.repeat(32) + ':1', logIndex: 1, clientLabel: 'PRIVATE LABEL' } };
+    const source = await codec.encodeArchive({ createdAt: 1, keyVersion: 1, records: [entry], history: { '8453': 'encrypted nested history' } }, PASS, { N: 16384 });
+    const real = tagArchiveApi.encodeArchive;
+    vi.spyOn(tagArchiveApi, 'encodeArchive').mockImplementation((contents, ...rest) => real({ ...contents, history: {} }, ...rest));
+    const writes = new Map<string, Uint8Array>();
+    const io = Object.assign(makeIo(defaults()), { readBinaryFile: () => Promise.resolve(source), writeBinaryFile: (p: string, b: Uint8Array) => { writes.set(p, b.slice()); return Promise.resolve(); } });
+    expect(await run(rekey, io)).toBe(1);
+    refused(io); expect(writes.size).toBe(0);
+  });
+
+  it('refuses an address book that re-encrypts with the same contact count but different contacts', async () => {
+    const source = backupToText(await createBackup(defaultCryptoDeps(), { contacts: [contact] }, 'ab'.repeat(16), PASS, 10));
+    vi.mocked(createBackup).mockImplementation((deps, _book, profile, password, at) => realCreateBackup(deps, { contacts: [{ ...contact, label: 'ANOTHER LABEL' }] }, profile, password, at));
+    const io = makeIo({ ...defaults(), backup: source });
+    expect(await run(rekey, io)).toBe(1);
+    refused(io); expect(io.files.has('new')).toBe(false);
+  });
+
+  it('states in the success text that the new output was decrypted with the new passphrase', async () => {
+    const io = makeIo(defaults());
+    expect(await run(rekey.filter(arg => arg !== '--json'), io)).toBe(0);
+    expect(io.out.join('')).toMatch(/decrypted with the new passphrase/);
+    expect(io.out.join('')).not.toMatch(/newly authenticated/);
+    expect(allOutput(io)).not.toContain(OTHER);
+  });
+
+  it('still refuses to rekey over its own input so the original stays until the new copy is verified', async () => {
+    const io = makeIo(defaults());
+    expect(await run(['backup', 'rekey', '--in', 'backup', '--passphrase-file', 'pass', '--new-passphrase-file', 'next', '--out', 'backup', '--force', '--json'], io)).toBe(2);
+    expect(JSON.parse(io.err.join(''))).toMatchObject({ error: { code: 'OVERWRITE_REFUSED' } });
+    expect(io.files.get('backup')).toBe(encrypted);
+  });
 });

@@ -19,11 +19,14 @@ const OUT = process.env['ERC20_QUAL_ARTIFACTS'] ?? resolve(import.meta.dirname, 
 const ART = {
   router: 'GhostPayRouter', announcer: 'ERC5564Announcer', mock: 'MockERC20', feeOnTransfer: 'FeeOnTransferToken', permit: 'PermitToken',
 } as const;
+const SWEEP_RELAYER_ART = 'GhostPaySweepRelayer';
 const artifactPath = (name: string): string => resolve(OUT, `${name}.sol/${name}.json`);
 
 /** True when anvil runs and every compiled artifact exists. A skip is not a pass: CI sets REQUIRE_ANVIL=1. */
 export const erc20AnvilAvailable: boolean = spawnSync(ANVIL, ['--version'], { stdio: 'ignore' }).status === 0
   && Object.values(ART).every((name) => existsSync(artifactPath(name)));
+/** As {@link erc20AnvilAvailable}, and the GhostPaySweepRelayer artifact exists: what `startLocalChain({ sweepRelayer: true })` needs. */
+export const erc20SweepRelayerAvailable: boolean = erc20AnvilAvailable && existsSync(artifactPath(SWEEP_RELAYER_ART));
 export const erc20AnvilRequired: boolean = process.env['REQUIRE_ANVIL'] === '1';
 
 /** Distinct, obviously synthetic keys (repeated bytes). Never used anywhere but a disposable anvil. */
@@ -33,9 +36,11 @@ export const KEYS = {
   payer2: `0x${'a2'.repeat(32)}`,
   payer3: `0x${'a3'.repeat(32)}`,
   attacker: `0x${'e1'.repeat(32)}`,
+  /** The hot key of a played relayer service (relayed sweep qualification); it gets native funds from the test, not from `fund`. */
+  relayer: `0x${'b1'.repeat(32)}`,
 } as const satisfies Record<string, Hex>;
 export const FEE_RECIPIENT: Address = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
-/** Never deployed here: relayed sweeps are out of scope for this qualification. */
+/** The manifest's sweep relayer unless `sweepRelayer: true` deploys the real contract: then relayed sweeps go nowhere. */
 const PLACEHOLDER_RELAYER: Address = '0x0000000000000000000000000000000000000c33';
 /** OP Stack GasPriceOracle predeploy (Base Sepolia is an OP chain). */
 const OP_ORACLE: Address = '0x420000000000000000000000000000000000000F';
@@ -115,6 +120,11 @@ export interface LocalChainOptions {
   readonly token?: TokenKind;
   /** Accounts that get native funds and 1e12 units of every test token. */
   readonly fund?: readonly Hex[];
+  /**
+   * Deploys the real compiled GhostPaySweepRelayer (packages/contracts/out, no constructor arguments) and puts its address
+   * in the manifest instead of the placeholder. Off by default: every other address and behaviour is unchanged.
+   */
+  readonly sweepRelayer?: boolean;
 }
 
 /**
@@ -185,10 +195,12 @@ async function startLocalChainOnce(options: LocalChainOptions, holder: { proc?: 
       if (options.token === 'permit') await rawRequest('anvil_setStorageAt', [aliased, '0x3', `0x${Buffer.from('PermitToken').toString('hex').padEnd(62, '0')}16`]);
     }
     const rogueToken = await deploy(ART.mock, ['ROGUE', 'ROGUE', 6]);
+    // Deployed last, so no address above moves whether or not the relayer is requested.
+    const sweepRelayer = options.sweepRelayer === true ? await deploy(SWEEP_RELAYER_ART) : PLACEHOLDER_RELAYER;
     if (chain.opStack === true) await rawRequest('anvil_setCode', [OP_ORACLE, ZERO_ORACLE_CODE]);
 
     const manifest = loadDeployment(JSON.stringify({
-      chainId, announcer, router, sweepRelayer: PLACEHOLDER_RELAYER, feeRecipient: FEE_RECIPIENT, feeBps: 25,
+      chainId, announcer, router, sweepRelayer, feeRecipient: FEE_RECIPIENT, feeBps: 25,
       deployTx: { router: `0x${'a'.repeat(64)}`, sweepRelayer: `0x${'b'.repeat(64)}` },
       solcVersion: '0.8.28+commit.7893614a', commit: 'c'.repeat(40),
       bytecodeHashes: { router: `0x${'d'.repeat(64)}`, sweepRelayer: `0x${'e'.repeat(64)}` },

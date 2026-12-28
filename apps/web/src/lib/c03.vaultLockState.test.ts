@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type AppLockReason, notifyAppLock, subscribeAppLock } from './appLock';
 import { IdbTagStore } from './idbStore';
 
 interface FakeTxOptions {
@@ -251,4 +252,150 @@ describe('C03 IdbTagStore revision, record shape, and handle-close hardening', (
       expect(batchMock.abortCalls).toHaveLength(1);
     },
   );
+});
+
+describe('C03 appLock broadcast validation and re-entrancy bounds', () => {
+  it('rejects non-function listeners with TypeError at subscribe time', () => {
+    expect(() => subscribeAppLock(null as unknown as (r: AppLockReason) => void)).toThrow(TypeError);
+  });
+
+  // Moved from 'throws TypeError on an invalid reason' (WF-1): the broadcast is the fail-closed lock path, so an unknown
+  // reason must still lock every subscriber, with the safest known reason, instead of throwing before any view locks.
+  it.each(['timeout', '', undefined, null, 42, {}, 'IDLE'])(
+    'locks every subscriber with the fallback reason manual for the invalid reason %j, without throwing',
+    (bad) => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const offFirst = subscribeAppLock(first);
+      const offSecond = subscribeAppLock(second);
+      try {
+        expect(() => {
+          notifyAppLock(bad as AppLockReason);
+        }).not.toThrow();
+        expect(first).toHaveBeenCalledTimes(1);
+        expect(first).toHaveBeenCalledWith('manual');
+        expect(second).toHaveBeenCalledTimes(1);
+        expect(second).toHaveBeenCalledWith('manual');
+      } finally {
+        offFirst();
+        offSecond();
+      }
+    },
+  );
+
+  it('keeps the reason of a valid broadcast unchanged', () => {
+    const seen = vi.fn();
+    const off = subscribeAppLock(seen);
+    try {
+      notifyAppLock('idle');
+      notifyAppLock('manual');
+      expect(seen.mock.calls).toEqual([['idle'], ['manual']]);
+    } finally {
+      off();
+    }
+  });
+
+  it('locks the replacement of a listener that was swapped during the same broadcast', () => {
+    const calls: string[] = [];
+    let offOld: () => void = () => undefined;
+    let offReplacement: () => void = () => undefined;
+    // A synchronous effect re-run: the old subscription is dropped and a new one made while the lock is running.
+    const offSwapper = subscribeAppLock(() => {
+      calls.push('swapper');
+      offOld();
+      offReplacement = subscribeAppLock((reason) => {
+        calls.push(`replacement:${reason}`);
+      });
+    });
+    offOld = subscribeAppLock(() => {
+      calls.push('old');
+    });
+    try {
+      notifyAppLock('manual');
+      expect(calls).toEqual(['swapper', 'replacement:manual']);
+    } finally {
+      offSwapper();
+      offOld();
+      offReplacement();
+    }
+  });
+
+  it('calls a listener that re-subscribes itself during a broadcast only once', () => {
+    const self = vi.fn();
+    let off: () => void = () => undefined;
+    const resubscribe = (reason: AppLockReason): void => {
+      self(reason);
+      off();
+      off = subscribeAppLock(resubscribe);
+    };
+    off = subscribeAppLock(resubscribe);
+    try {
+      notifyAppLock('idle');
+      expect(self).toHaveBeenCalledTimes(1);
+    } finally {
+      off();
+    }
+  });
+
+  it('terminates when every listener subscribes a fresh one, still locking all earlier subscribers', () => {
+    const early = vi.fn();
+    const offs: Array<() => void> = [];
+    let created = 0;
+    const spawn = (): void => {
+      created += 1;
+      offs.push(subscribeAppLock(() => { spawn(); }));
+    };
+    offs.push(subscribeAppLock(early));
+    offs.push(subscribeAppLock(spawn));
+    try {
+      expect(() => {
+        notifyAppLock('idle');
+      }).not.toThrow();
+      expect(early).toHaveBeenCalledTimes(1);
+      expect(created).toBeGreaterThanOrEqual(2);
+      expect(created).toBeLessThanOrEqual(16);
+    } finally {
+      for (const off of offs) off();
+    }
+  });
+
+  it('skips a listener unsubscribed earlier during the same notifyAppLock broadcast', () => {
+    const called: string[] = [];
+    let offB: () => void = () => undefined;
+    const offA = subscribeAppLock(() => {
+      called.push('a');
+      offB();
+    });
+    offB = subscribeAppLock(() => {
+      called.push('b');
+    });
+    try {
+      notifyAppLock('manual');
+      expect(called).toEqual(['a']);
+    } finally {
+      offA();
+      offB();
+    }
+  });
+
+  it('bounds re-entrant notifyAppLock calls without throwing RangeError while still locking subscribers', () => {
+    let calls = 0;
+    const secondary = vi.fn();
+    const offRecursive = subscribeAppLock(() => {
+      calls += 1;
+      notifyAppLock('idle');
+    });
+    const offSecondary = subscribeAppLock(secondary);
+    try {
+      expect(() => {
+        notifyAppLock('idle');
+      }).not.toThrow();
+      expect(calls).toBeGreaterThanOrEqual(1);
+      expect(calls).toBeLessThanOrEqual(8);
+      expect(secondary).toHaveBeenCalledTimes(calls);
+    } finally {
+      offRecursive();
+      offSecondary();
+    }
+  });
 });
