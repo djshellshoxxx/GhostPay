@@ -8823,3 +8823,8 @@ Acceptance requires fill-first cleanup across all siblings with the first error 
 
 Codex Session 1 on `integration/session1-core-1228` at `7a8d281ced0641ddf1918ddf5046d2d1a75074e3`. #380 8152580745.
 Own only `packages/secret-box/src/cleanup.test.ts` and `packages/secret-box/DEVIATIONS.md` plus this claim. Follow independent review of d87663d14 with a plain cross-realm promise control for each synchronous API. Distinguish a detached buffer from a failed wipe. Keep all prior errors, single-read assertions and the #1098 traversal.
+## Exact QR byte capacity controls (2026-12-28)
+
+Codex Session 1 on `integration/s1-qr-byte-cap-1228` from `a7a98535ae437950dde07add0caf6c5102d5ba55`, per #380 8152827594 and registry `d9d6e923b`.
+Own only `apps/web/src/lib/qr.test.ts`, `packages/qr-exchange/src/generate.test.ts` and this additive claim. Recover the focused controls from `cc09a8e38` at `555db5c6f`.
+Acceptance requires real version-40 ASCII and UTF-8 round trips at the supported L 2953 and M 2331 byte caps and refusal one byte over before encoding, with positive spy controls. Preserve existing assertions and runtime behavior. Run only the two focused files, targeted lint and diff checks.
