@@ -8232,3 +8232,7 @@ Acceptance requires the exact sanitized record after stripping session-only endp
 Poincare, Session 1, on `integration/s1-export-focus-1228` in `/tmp/gp/recover` from `841284dba036d649e777b0a3d2bb9a3d485daf69` per #380 comment 8154637803. Own only this append and new `apps/web/src/components/StealthExport.focus.test.tsx`.
 
 Acceptance requires public DOM tests with existing synthetic fixtures for #1251 Escape cancellation and focus return in StealthExportPayment and StealthExportRecovery, including the selected recovery entry and master replacement. Keep production, existing tests and cryptographic implementation unchanged. Run the new file on Node 22 with one worker and coverage disabled, plus scoped lint and a scoped type check if feasible. Local commits only.
+
+## 2026-12-28 · GP-1228-S1 · developer guidance after #1248
+
+Session 1 coordinator on `integration/session1-independent-1228`, base `3a1ecb797ed726d4469842ef2b6a0ae694735c5e`, #380 comment 8155075966. Own only `docs/developer/api/chain-adapters.md`, `docs/developer/local-setup.md`, `docs/developer/release-and-repro.md` and this entry. Reconcile the API guide from f22e18e66 with actual testnet tables, quote support, deployment readback, the bundled-manifest requirement and the existing smoke script. Validate names, counts and paths without contacting an RPC. No change to release authority, deployment or operator scripts.
