@@ -8719,3 +8719,8 @@ Reproduce cancellation of the payment disclosure after an exact approval and ext
 ### Session 1 · Unverified scan privacy save · 28 December 2026
 Codex S1 on `integration/s1-followup-1252-1228` from `7c11655cc2cca0327698d91d49bd99ecd7726ea4`. [Claim](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151046303). Own `settings.scanPrivacy.refused` in `apps/web/locales/{en,es,ja,ar}.json` and the exact warning in `apps/web/src/views/Settings.downgrade.test.tsx` after the completed bb59272a1 transfer.
 Check both ignored writes and a real write with a denied first read. Warn without claiming that nothing was stored. Preserve retries, all downgrade checks, the sensitive translation key and the S3 provider display handoff.
+## Session 1 · vault and backup passphrase length · 2026-12-28
+
+Codex Session 1 on `integration/s1-vault-length-1228` from #1252 `bd453a805021747fa913ef4baa325692dea91091`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/issues/380#issuecomment-8150809153). Reviewed main `21fbcb8a3569a985feb45717317bf6e62dafb739`. Own this additive claim and only `packages/ux-vault/src/{envelope.ts,keystore-portable.ts,passphrase-typed-length.test.ts}` for the input validation and strength changes from `57b46b77ee78eb488182137962f0d1cc1e57584a`.
+
+Acceptance requires both entered and NFKC code point minimums on creation, matching strength and error feedback without credit for expansion, and unchanged unlock, import, limits, diagnostics, formats and derivation parameters. Verify with focused synthetic red and green tests, typecheck, lint and build locally. Report external caller gaps separately.
