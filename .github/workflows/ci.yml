@@ -119,7 +119,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.group == 'confidential-contracts' && 60 || 30 }}
+    # Web runs both the coverage and separate no-coverage suites in this job.
+    timeout-minutes: ${{ (matrix.group == 'confidential-contracts' || matrix.group == 'web') && 60 || 30 }}
     permissions:
       contents: read
     strategy:
