@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
-import { openBackupInventory } from '@ghostpay/ux-vault/portable';
+import {
+  buildInventoryEntry, createBackupInventory, openBackupInventory, sealBackupInventory, type BackupInventoryEntry,
+} from '@ghostpay/ux-vault/portable';
 import { describe, expect, it, vi } from 'vitest';
 import keys from '../../../../test-vectors/seller-keystore-v1.json';
 import stealth from '../../../../test-vectors/stealth-export.json';
@@ -13,6 +15,7 @@ import {
 } from './backupInventory';
 import { sealJournal } from './attemptJournalPortable';
 import { MAX_KEYSTORE_BYTES } from './keystore';
+import { clearSession, getSessionBackup, getSessionPublic, importSession } from './session';
 
 const passphrase = 'cobalt lantern cedar harbor';
 const seller = new File([keys.files.valid.text], 'ghostpay-keystore.json');
@@ -105,6 +108,71 @@ describe('inventory of separately saved browser exports', () => {
     });
   });
 
+  it('rejects matching bytes from a different history owner or a previous invoice signer', async () => {
+    const saved = async (file: File) => new File(
+      [await createSavedInventory([file], 'standard', passphrase, signal)], 'ghostpay-backup-inventory.json',
+    );
+    const historyInventory = await saved(historyFile);
+    const keyInventory = await saved(seller);
+    const paymentKeys = { spendingKeyHex: keys.seller.spendingPrivateKey, viewingKeyHex: keys.seller.viewingPrivateKey };
+    try {
+      // Recovering payment keys alone can leave the same address with a new invoice signer.
+      const loaded = importSession({ ...paymentKeys, signingKeyHex: keys.otherSeller.signingPrivateKey });
+      expect(loaded.metaAddress).toBe(keys.seller.metaAddress);
+      expect(loaded.signerPublicKey).not.toBe(keys.seller.signer);
+      const before = getSessionBackup();
+      for (const [inventory, file] of [[historyInventory, historyFile], [keyInventory, seller]] as const) {
+        const result = await compareBackupFiles(inventory, [file], passphrase, signal);
+        expect.soft(result).toEqual({
+          ok: false, status: 'mismatched', blockers: ['meta-address-mismatch'],
+          counts: { matched: 1, missing: 0, tampered: 0, extra: 0 },
+        });
+      }
+      expect(getSessionPublic()).toBe(loaded);
+      expect(getSessionBackup()).toEqual(before);
+      const changed = new File(['damaged'], historyFile.name);
+      await expect(compareBackupFiles(historyInventory, [changed], passphrase, signal))
+        .resolves.toMatchObject({ status: 'tampered', blockers: ['tampered-artifact'] });
+      importSession({ ...paymentKeys, signingKeyHex: keys.seller.signingPrivateKey });
+      await expect(compareBackupFiles(keyInventory, [seller], passphrase, signal))
+        .resolves.toMatchObject({ ok: true, status: 'complete' });
+    } finally { clearSession(); }
+  }, 120_000);
+
+  it('checks optional inventory labels against matching file headers without a loaded seller', async () => {
+    expect(getSessionPublic()).toBeUndefined();
+    const compare = async (file: File, labels: Pick<BackupInventoryEntry, 'kind' | 'metaAddress' | 'chainId'>) => {
+      const entry = buildInventoryEntry({
+        id: '001', filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()), ...labels,
+      });
+      const doc = createBackupInventory({ entries: [entry], sessionProfile: 'standard', createdAt: new Date() });
+      const sealed = await sealBackupInventory(doc, { passphrase, N: 1 << 14 });
+      return compareBackupFiles(new File([sealed], 'ghostpay-backup-inventory.json'), [file], passphrase, signal);
+    };
+    const mismatch = {
+      ok: false, status: 'mismatched', blockers: ['meta-address-mismatch'],
+      counts: { matched: 1, missing: 0, tampered: 0, extra: 0 },
+    };
+    const metaAddress = keys.otherSeller.metaAddress;
+    expect.soft(await compare(seller, { kind: 'seller-keystore-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(master, { kind: 'stealth-master-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(historyFile, { kind: 'reconciliation-vault-v1', metaAddress })).toEqual(mismatch);
+    expect.soft(await compare(historyFile, { kind: 'reconciliation-vault-v1', chainId: 11155111 }))
+      .toEqual({ ...mismatch, blockers: ['chain-mismatch'] });
+    expect(await compare(historyFile, { kind: 'reconciliation-vault-v1', chainId: history.scope.chainId }))
+      .toMatchObject({ ok: true, status: 'complete', blockers: [] });
+    const paymentKeys = new File([stealth.files.single.text], 'ghostpay-stealth-keypair.json');
+    for (const [file, kind] of [[publicFile, 'stealth-public-v1'], [paymentKeys, 'stealth-keypair-v1']] as const) {
+      expect.soft(await compare(file, { kind, chainId: 84532 }))
+        .toEqual({ ...mismatch, blockers: ['chain-mismatch'] });
+      expect(await compare(file, { kind, chainId: 11155111 })).toMatchObject({ ok: true, status: 'complete' });
+    }
+    for (const [file, kind] of [[seller, 'seller-keystore-v1'], [historyFile, 'reconciliation-vault-v1']] as const) {
+      expect(await compare(file, { kind })).toMatchObject({ ok: true, status: 'complete', blockers: [] });
+    }
+    expect(getSessionPublic()).toBeUndefined();
+  });
+
   it('bounds reads and releases each file before reading the next, even if the operation is cancelled', async () => {
     const controller = new AbortController();
     const owned = utf8ToBytes(keys.files.valid.text);
@@ -134,6 +202,20 @@ describe('payment journal blocker, structured verification result and failure me
     new File([await sealJournal(passphrase, () => Promise.resolve('[[],[]]'))], 'ghostpay-wallet-attempts.txt');
   const sealed = async (files: readonly File[], profile: 'standard' | 'tor-ephemeral' = 'standard'): Promise<File> =>
     new File([await createSavedInventory(files, profile, passphrase, signal, journalState(true, false))], 'ghostpay-backup-inventory.json');
+
+  it('does not count another file as a payment journal just because the inventory authenticates its bytes', async () => {
+    const file = new File([stealth.files.public.text], 'ghostpay-wallet-attempts.txt');
+    const entry = buildInventoryEntry({
+      id: '001', kind: 'payment-journal-v1', filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()),
+    });
+    const doc = createBackupInventory({ entries: [entry], sessionProfile: 'standard', createdAt: new Date() });
+    const inventory = new File([await sealBackupInventory(doc, { passphrase, N: 1 << 14 })], 'ghostpay-backup-inventory.json');
+    const check = (selected: File) => compareBackupFiles(inventory, [selected], passphrase, signal, journalState(true, true));
+    await expect(check(new File(['changed'], file.name))).resolves.toMatchObject({
+      ok: false, status: 'tampered', blockers: ['tampered-artifact', 'missing-payment-journal'],
+    });
+    await expect(check(file)).rejects.toThrow(/invalid journal backup/i);
+  });
 
   it('reports missing-payment-journal only when unresolved payments exist and no matching journal file is selected', async () => {
     const journal = await wallet();
@@ -193,6 +275,15 @@ describe('payment journal blocker, structured verification result and failure me
     expect(await refuse([seller], 'standard', journalState(true, true))).toBeUndefined();
     expect(createFailureMessage(new Error('disk'))).toEqual({ key: 'backupInventory.createFailed' });
   }, 120_000);
+
+  it('withholds a temporary inventory when a payment appears during sealing', async () => {
+    const probe = vi.fn<PaymentJournalProbe>()
+      .mockResolvedValueOnce({ readable: true, unresolved: false })
+      .mockResolvedValue({ readable: true, unresolved: true });
+    const result = await createSavedInventory([seller], 'tor-ephemeral', passphrase, signal, probe)
+      .then(() => 'exported', (error: unknown) => createFailureMessage(error).key);
+    expect(result).toBe('backupInventory.journalRequired');
+  });
 
   it('names a newer version or an oversized file when the inventory header is refused, and keeps the generic text otherwise', async () => {
     const failure = async (file: File): Promise<unknown> => {

@@ -198,6 +198,52 @@ A previously accepted HTTPS I2P RPC must remain unusable without losing the choi
 Worker: Antigravity (W14, `GP-1227-AG-RPC-I2P`). Branch: `fix/chain-adapters-i2p-isolation-1227`. Base: `origin/main` `b07732f0455ed2d4960c511c3b62a9592fdfc2cd`.
 Owned paths: `packages/chain-adapters/src/rpc.ts`, `packages/chain-adapters/src/rpc.i2p.test.ts`, this claim.
 Acceptance: Unconditionally reject bare `i2p` and `*.i2p` RPC destinations (any scheme, casing, trailing dots, or `UrlOptions`) in `validateRpcUrl` with fixed-form `RPC_URL_REJECTED` error (`i2p destinations are not supported`, never echoing the URL), matching W9's `isI2pHost` normalization and `rpcUrlTransportAgreement` (no RPC transport routes `.i2p` safely). Zero callers in `apps/` or `packages/` expect `.i2p` RPC URLs. Non-TLD hosts (e.g. `https://i2p.example.test/`) stay accepted. Regression tests in `packages/chain-adapters/src/rpc.i2p.test.ts`. `node_modules` unavailable locally; runtime assertions verified via `node --experimental-strip-types` with module hook stubs; full Vitest/`tsc`/ESLint run on hosted CI.
+## Seller inventory consistency and late payment checks (2026-12-28)
+
+Session 2 recovery worker on `session2/recovery` for #1205 `fix/portable-seller-1227`, starting at `174fa660bcf92e8ff62dc98562567f24e34a9769`. [GP-1227-SELLER continuation](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147259553). Own only this entry, `apps/web/src/lib/{backupInventory,backupInventory.test,portableSeller}.ts` and `apps/web/src/components/PortableSeller.test.tsx`.
+
+Reject mismatched public seller identifiers in matching saved histories and keystores, preserving file mismatch reports and separate keystore verification. Recheck for active or unreadable payments after sealing and after portable bundle verification before releasing temporary exports without a journal. Use focused synthetic regressions. Preserve storage, session keys and the #1204 staged restore boundary.
+
+Independent review follow-up from `ce96c69c22ad22fc5b73665b1a4ab757f63b26c6` on the same #1205 branch. Session 2 recovery owns only this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. Check optional inventory seller and history chain labels against matching public file headers even without a session. Preserve unlabeled files, exact digest checks, and status precedence.
+
+[Session 2 inventory review](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147776074) on the same #1205 branch at `cefdb8ce28ed213498980cb5de68a173a0330476`, limited to this entry and `apps/web/src/lib/backupInventory{,.test}.ts`. A digest match alone must not turn a different file into a payment journal. Compare the chain of matched payment key and public record headers with any supplied label. Keep failure diagnostics for changed files and the separate requirement to verify encrypted contents.
+
+## Preserve active payment evidence during backup inspection (2026-12-27)
+
+Codex lead on `fix/portable-seller-1227`, from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. Under GP-1227-SELLER, own only the read-only active-payment flag in `apps/web/src/lib/duplicateAttemptJournal.ts` and `apps/web/src/lib/backupInventory{,.journalRace.test}.ts`. The separate #1194 dismissal diagnosis stays with GP-1227-A2.
+
+Acceptance requires that a replaced database payment, a cleared mirror or legacy copy, and a payment appearing during the read cannot certify a clear journal or allow an incomplete temporary backup. Keep approval-only and dismissed-only cases clear. Expose no identifiers and make no writes during inspection.
+
+On the same branch from `931178456`, the lead owns the selected-file case in `apps/web/e2e/portable-seller.spec.ts` and adoption of the file adapter in `backupInventory.ts`. The one-mark file must still open and the independent inventory must match only the original bytes.
+
+## Recover the portable seller entry point on the staged restore branch (2026-12-27)
+
+Worker Codex B, branch `fix/portable-seller-1227`. Base #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Integrate only #1164 `e77da10bf74729dd1871e06c13ea4b7c1ff20897` and its #1108 inventory prerequisite, preserving both donor branches. Reconcile with the recovery worker's staged-restore fixes before final verification.
+Owned paths in `apps/web`: `src/components/{BackupInventory,PortableSeller}*`, `src/lib/{backupInventory,portableSeller,downloadNames}*`, `src/views/SellerKeys.tsx` (mount only), `src/i18n/securityKeys.ts`, `locales/{ar,en,es,ja}.json` (inventory and portable strings only), `e2e/portable-seller.spec.ts`. Add this claim to `docs/ai/ACTIVE_WORK.md`.
+Acceptance: signed testnet binding on creation, no external service, verified inventory before empty-session key import, explicit missing artifacts, original encrypted file extraction, interruptible operations, no persistent overwrite. Verify focused unit suites, local offline Chromium journey, lean build, lint, catalogs and payment guards.
+
+## Selected seller keystore file compatibility · 2026-12-27
+
+Codex A for GP-1227-SELLER on `local/seller-file-1227` from #1205 `9d9cef3e539bc9fbc69028a015f0947924f91e8f`. This follow-up owns only `packages/ux-vault/src/recovery-bundle{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts`, `apps/web/src/components/PortableSeller{,.test}.tsx` and this claim. The integration lead owns journal changes separately.
+
+Accept one leading UTF-8 byte-order mark on a selected keystore file up to 8192 physical bytes. Preserve the entire file for inventory verification and download, keep the v1 text parser strict, and test identity checks, passphrase proof and fresh-session loading. Target the existing #1205 stack.
+
+## Portable recovery preservation and qualification · 2026-12-27
+
+Codex Swarm A on `fix/recovery-preservation-1227` from #1186 `44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46`. Owns `packages/ux-vault/src/{recovery-bundle,staged-restore}{,.test}.ts`, `apps/web/src/lib/recoveryCoordinator{,.test}.ts`, `apps/web/scripts/test-recovery-tabs.mjs` and this claim. Target the #1186 stack with the original branches preserved.
+
+Acceptance for the #1192 recovery reports covers creation/verification agreement for journal duplicates, preservation of both input bundles before staged publication, safe inspection of unavailable storage or unsupported deployments, and a definitive failure only on confirmed unchanged quota failures. Verify using synthetic fixtures and targeted library/web checks. Native Chromium qualification also checks that a competing tab cannot overwrite the winner using stale localStorage, and missing Web Locks cannot permit publication or staging cleanup. Browser storage publication alone does not activate seller keys, ledgers or payment journals in the app. No stopped products or protocol changes.
+
+## Portable recovery bundle & staged restore hardening (2026-12-26, #1172 follow-up)
+
+Worker: Antigravity (`fix/hardening-1172-staged-restore`). Base: `pr/1172` (`aeebb7315b0ec8164eecd7e1d7d76e8f84cfbb32`, reconciled from `#1136`). Zero new dependencies, zero stopped-product or paused/canceled/frozen crypto changes.
+Owned paths: `packages/ux-vault/src/{staged-restore,staged-restore.test,recovery-bundle,recovery-bundle.test}.ts`, `apps/web/src/lib/{recoveryCoordinator,recoveryCoordinator.test}.ts`, this claim.
+Fixes all High/Medium and key Low findings from the 2026-12-26 read-only security review of `#1172`:
+- `packages/ux-vault/src/staged-restore.ts`: unique CSPRNG-suffixed `stagingId` per attempt; refuse dirty staging unless `allowStaleStagingCleanup: true`; full `verifyOptions` snapshotting inside `try/catch` (assigning frozen `allowedChainIds`, `expectedSellerIdentity`, `expectedDeployments`, `verifiedCheckpoints`); enforce full 5-field `identitiesEqual` and `preservesArtifacts` (completeness, keystore, inventory, ledger chains, attempt journals) on merge; refuse `BUNDLE_ARTIFACT_INVALID`/`BUNDLE_DIGEST_MISMATCH` when `looksLikeRecoveryBundle(current)` is true.
+- `packages/ux-vault/src/recovery-bundle.ts`: use `Object.hasOwn(bundleOrVerified, 'bundle')` in `computeReconstructionPlan`; reject duplicate `payerAttemptJournals` filenames or digests structurally even without `inventoryPassphrase`.
+- `apps/web/src/lib/recoveryCoordinator.ts`: serialize all 7 adapter methods under lock in `createStorageAtomicRestoreAdapter`; fall back to `globalThis.navigator.locks` when `lockManager` is omitted; parse staging markers with `parseStrictJson`; distinguish `unsupported-version` (`requiresExplicitDiscard: false`); forward `allowStaleStagingCleanup`; clear `keystorePassphraseVerified` and omit uncommitted `lastView` summaries unless `receipt.status === 'published'`.
+Note (owner scope check): `DEFAULT_ALLOWED_RECOVERY_CHAIN_IDS` still lists all `CHAINS` (including 7 disabled mainnets for potential offline legacy recovery); left unchanged pending explicit owner confirmation.
+Verification: `bash scripts/scan-secrets.sh` and `git diff --check pr/1172` PASS locally; Vitest/tsc/eslint/build run on hosted CI (`registry.npmjs.org` unreachable locally: `EAI_AGAIN`).
 
 ## Consolidation Batch 6 (Team 6 — Missions L + K, 2026-12-25)
 
@@ -426,12 +472,23 @@ Owned paths: `packages/scan-source/src/indexer.ts`, `packages/scan-source/src/in
 Acceptance: First request URL byte-identical; total byte budget across pages; at most 64 pages; continuity, reorg and cross-check run on the joined window; a bad next, gap or fork fails closed; one block over the server cap still fails closed.
 Follow-up found in review, outside the owned paths and not changed here: `instrumentHttpTransport` in `apps/web/src/test/rpcDisclosure.ts` accepts only the query keys `chainId,from,pageSize,to`, so it would class a continuation request as unknown. It should also accept an optional decimal `cursor` with `from < cursor <= to`.
 
+## Portable recovery protocol & atomic cross-origin restore (2026-12-25)
+
+Worker: Antigravity Team 3 (Missions A + F). Branch: `feat/antigravity-portable-recovery-bundle`. Base: `origin/main` `35071c23`.
+Owned paths: new `packages/ux-vault/src/recovery-bundle.ts`, `packages/ux-vault/src/recovery-bundle.test.ts`, `packages/ux-vault/src/staged-restore.ts`, `packages/ux-vault/src/staged-restore.test.ts`, additive exports in `packages/ux-vault/src/portable.ts` and `packages/ux-vault/src/index.ts`, new `apps/web/src/lib/recoveryCoordinator.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts`, this claim.
+Acceptance: versioned (`ghostpay-recovery-bundle` v1) origin-independent recovery bundle & cross-origin verifier binding verified seller identity, canonical deployments, authenticated `ghostpay-backup-inventory-v1`, encrypted keystore/ledgers/attempt journals with fail-closed future-version refusal, completeness verdicts, and historical rescan plans; atomic staged restore CAS engine with read-only validation, occupied-target/interrupted-restore protection, and `requiresChainReconciliation: true` / `canSpendWithoutVerification: false` receipts; web recovery coordinator with zero network egress and zero plaintext secret persistence; zero new dependencies; build, Vitest (meeting coverage thresholds), typecheck, lint, secret scan, and `git diff --check` green.
+
 ## W3-RESTORE-LIMIT: restore-combined-limit (2026-12-24)
 
 Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/restore-combined-limit`. Base: `origin/main` `7c72d5dab`. Registry entry `W3-RESTORE-LIMIT` in `claims.json` on `automation/ghostpay-work-claims`.
 Scope: Restoring a wallet-attempt backup that does not fit in one journal together with the local attempts names that limit. Before, the message told the user to retry and check the passphrase and storage.
 Owned paths: `apps/web/src/components/WalletAttemptsBackup.tsx`, `apps/web/src/components/WalletAttemptsBackup.test.tsx`, this claim.
 Acceptance: 100 restored plus 29 different local attempts shows the combined-limit message and leaves the local journal unchanged; every other failure keeps its message.
+
+## Portable backup compatibility with Batch 6 (2026-12-25)
+
+Worker: Codex integration coordinator, branch `fix/portable-1136-on-batch6`, base `d5a4e72b0ea3641bf791a96d5a14cb2b34e6e0cc`.
+Owned paths: reconcile this ledger for the owner-approved #1136 head `693ce8f17765176276158e32e0f99a8e3840a45e`. Preserve all eight source and test files byte for byte. Require staged restore, backup and coordinator checks on the combined code and green hosted CI.
 
 ## W3-LOGS: getlogs-http-400 (2026-12-24)
 
@@ -8078,3 +8135,14 @@ Acceptance: typecheck, lint, unit, nocov fuzz/stress and per-file coverage pass 
 ## Incomplete scans and automatic checking · 2026-12-27
 
 Codex A scan on `fix/scan-outcome-1227` from main `b07732f0455ed2d4960c511c3b62a9592fdfc2cd` owns the #1168 delta only (`fc7f71d75..410fe32db`) under apps/web in src/lib/scanOutcome.ts, src/views/Scan.tsx (completion, auto-check notice and revoked tag lookup), Scan outcome and tag tests, and e2e/core-journey.spec.ts (saved replay outcome). Preserve verified discoveries, stop automatic retries on incomplete scans, notify the user, and allow a fresh scan. No #1152 stack import or network behavior change.
+## Portable seller file recovery guidance · 2026-12-27
+
+Codex C on `fix/portable-seller-1227` from #1205 `2249fe8072d7841f46e200c5f61cee2ab838372a` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.intro` and `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and the corresponding assertions in `apps/web/src/components/PortableSeller.test.tsx`.
+
+Acceptance requires guidance that applies when creating or opening a bundle, explains how to reopen a cleared preview and save files before loading keys, names both separate import destinations and describes a manual scan from block 0 with checkpoint resume off. Retain the wallet check, original files and passphrase guidance, tab-only key import, IN-3 review policy and existing authority boundaries.
+
+## Portable seller rescan controls · 2026-12-27
+
+Codex C on `local/precise-seller-1227` from #1205 `be995564c72b116e32d02b7fb6bf085f6d1374d2` under GP-1227-SELLER, registry `c3dec464483ba985ac486d4b057e827f0b9fbd44`. Own this entry, only `portableSeller.next` in `apps/web/locales/{en,ar,es,ja}.json`, and its guidance assertions in `apps/web/src/components/PortableSeller.test.tsx`.
+
+Acceptance requires all six control names to match each catalog. Explain that labels can differ by language. For each network, uncheck Resume from checkpoint if shown, set Start block to 0 and rescan. Retain the save-first, separate import and wallet guidance, existing IN-3 gates and current key-loading behavior.
