@@ -998,6 +998,8 @@ The [permit handoff extension](https://github.com/djshellshoxxx/GhostPay/pull/38
 
 The [signed permit extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147514718) continues from `7f31ff901536fd9e619b1f821c8c534e1ca49a5b` in `lib/payExec.ts` and `lib/payExec.permitJournal.test.ts`. Reclassify the signed permit after payment disclosure. A nonce consumed during disclosure must prevent reservation and submission without adding checks to native or ordinary approval payments.
 
+[Focused review follow-up](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147662023) on #1246 at `f2894c7fd8a7a4441307b16a23c72c359f19f5cc`. The Session 2 recovery worker owns `views/Pay.tsx` and `views/Pay.allowance.test.tsx` on `session2/grant` for confirmed approvals revoked while paying. Retain evidence and avoid a blocked retry. The wallet worker owns permit signing in `lib/payExec.ts`, `lib/payExec.permitJournal.test.ts` and `lib/wallet.ts` on the carrier. Use existing journal admission in `lib/duplicateAttemptJournal.ts` to reject an already full active history without conflating dismissed guards. Revalidate permit terms before prompting. The connection worker owns `connectWallet` in `lib/wallet.ts` and `lib/wallet.disclosure.test.ts` on `session2/connect` to prevent network switches after stale account events. Preserve branch scope, storage limits and provider disclosures.
+
 # Permit nonce checkout qualification - 2026-12-04 UTC
 
 Worker: Codex integration coordinator, with independent payment review. Carrier: `integration/permit-nonce-qualification-20261204`, based on main `7567d0f32f1d8f1a7fe9fe65ae7366fb27539e83`.
