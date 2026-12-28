@@ -945,6 +945,8 @@ export interface AttemptJournalDiagnostic {
   readonly snapshotRecords?: number;
   readonly dismissedPayments?: number;
   readonly legacy: JournalCopyStatus;
+  /** Only for a requested account and chain, and only when every copy could be combined. */
+  readonly ownerHasAttempts?: boolean;
   /** True only when all copies are absent/readable and their merged union + unsaved hashes fit within stored bounds. */
   readonly complete: boolean;
 }
@@ -973,7 +975,12 @@ function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
  * Non-destructive QA-I1 diagnostic of the durable journal copies. Acquires no lock, writes/migrates nothing,
  * does not create the IndexedDB database, and returns only statuses and counts. Never unblocks a send.
  */
-export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic> {
+export async function diagnoseAttemptJournal(
+  owner?: Pick<WalletAttempt, 'account' | 'chainId'>,
+): Promise<AttemptJournalDiagnostic> {
+  const account = owner?.account.toLowerCase();
+  const chainId = owner?.chainId;
+  let ownerHasAttempts: boolean | undefined;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
@@ -996,7 +1003,8 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
       const stored = copies.reduce<readonly WalletAttempt[]>((union, copy) => mergeRecords(union, copy.records ?? []), []);
       const partition = partitionReturned(stored, dismissed, readReturnedAttempts());
       const finalUnion = mergeRecords(stored, partition.retained);
-      mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+      const evidence = mergeRecords(finalUnion, partition.dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS);
+      if (owner !== undefined) ownerHasAttempts = evidence.some((a) => a.account === account && a.chainId === chainId);
       const finalRaw = JSON.stringify(finalUnion);
       if (
         finalUnion.length > MAX_ATTEMPTS ||
@@ -1010,6 +1018,7 @@ export async function diagnoseAttemptJournal(): Promise<AttemptJournalDiagnostic
     }
   }
   return {
+    ...(complete && ownerHasAttempts !== undefined ? { ownerHasAttempts } : {}),
     mirror: mirror.status,
     ...(mirror.rawChars === undefined ? {} : { mirrorChars: mirror.rawChars }),
     ...(mirror.records === undefined ? {} : { mirrorRecords: mirror.records.length }),

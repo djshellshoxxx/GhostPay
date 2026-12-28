@@ -235,7 +235,8 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const [hasEntries, setHasEntries] = useState(false);
-  const [hasDismissed, setHasDismissed] = useState<boolean>();
+  const [hasDismissed, setHasDismissed] = useState(false);
+  const [emptyWalletGeneration, setEmptyWalletGeneration] = useState<number>();
   // This failure belongs to local storage. Connecting or changing a wallet cannot clear it.
   const [journalError, setJournalError] = useState<DisplayMessage>();
   // In-memory returned hashes are evidence for this tab only; their details stay behind the owner connection.
@@ -262,6 +263,7 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
     let revision = 0;
     const refresh = (changed: boolean): void => {
       const current = ++revision;
+      setEmptyWalletGeneration(undefined);
       try {
         const active = readAttempts();
         setHasEntries(active.length > 0);
@@ -272,26 +274,38 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
           active.some((a) => a.account === wallet.account.toLowerCase() && a.chainId === wallet.chainId);
         if (allowBackup && !visible) {
           // Keep an existing recovery connection available while rechecking. Never reuse a negative result.
-          setHasDismissed((previous) => previous || undefined);
-          void diagnoseAttemptJournal().then((copies) => {
-            if (current === revision) setHasDismissed(copies.complete ? (copies.dismissedPayments ?? 0) > 0 : undefined);
-          }).catch(() => { if (current === revision) setHasDismissed(undefined); });
-        } else setHasDismissed(undefined);
-      } catch (e) { setHasEntries(true); setHasDismissed(undefined); setJournalError(captureUserMessage(e)); }
+          void diagnoseAttemptJournal(wallet).then((copies) => {
+            if (current !== revision) return;
+            setHasDismissed(copies.complete && (copies.dismissedPayments ?? 0) > 0);
+            if (copies.complete && copies.ownerHasAttempts === false) setEmptyWalletGeneration(owner.generation);
+          }).catch(() => { if (current === revision) setHasDismissed(false); });
+        } else setHasDismissed(false);
+      } catch (e) { setHasEntries(true); setHasDismissed(false); setJournalError(captureUserMessage(e)); }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
     const unsubscribe = subscribeAttempts(() => { refresh(true); });
-    refresh(false);
-    return () => { revision++; unsubscribe(); };
-  }, [allowBackup, wallet]);
+    // A guard-only restore in another tab does not change localStorage or emit a storage event.
+    const resume = (): void => { refresh(false); };
+    if (allowBackup) {
+      window.addEventListener('focus', resume);
+      window.addEventListener('pageshow', resume);
+    }
+    resume();
+    return () => {
+      revision++;
+      unsubscribe();
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+    };
+  }, [allowBackup, wallet, owner.generation]);
   useEffect(() => {
     let mounted = true;
     alive.current = true;
     void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setJournalError(captureUserMessage(e)); });
     return () => { mounted = false; alive.current = false; };
   }, []);
-  const showHistory = hasEntries || (allowBackup && hasDismissed === true) || error !== undefined || journalError !== undefined;
+  const showHistory = hasEntries || (allowBackup && hasDismissed) || error !== undefined || journalError !== undefined;
   if (!allowBackup && !showHistory) return null;
   const blocked = typeof journalError === 'object' && (journalError.key === 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' ||
     journalError.key === 'error.duplicateAttemptJournal.combinedOverLimit');
@@ -330,7 +344,7 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
       </>}
       {wallet !== undefined
         ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture}
-            canReportEmpty={!allowBackup || hasDismissed === false} />
+            canReportEmpty={!allowBackup || emptyWalletGeneration === owner.generation} />
         : <>
           <p>{t('walletAttempts.connectToReveal')}</p>
           {services !== undefined && <>
