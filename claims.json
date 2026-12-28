@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T15:28:08Z",
+  "updated_at": "2026-12-28T15:29:47Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1672,8 +1672,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.c07.test.ts (consumed nonce RPC fixture only)"
       ],
       "acceptance": "Removing one row stops its in-flight retries without canceling other rows or sending wallet requests. Verify live chain for a transaction omitting chainId and refuse to save a replacement after loss of authority or identity change. Require a live chain before consuming nonce evidence in absence of the transaction.",
-      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. Retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804",
-      "heartbeat_at": "2026-12-28T11:00:55Z"
+      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. On the full #1252 integration retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804 S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S2-GUARDS",
@@ -1692,8 +1692,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.ts (read-only activeMirrorBehind result in diagnoseAttemptJournal only)"
       ],
       "acceptance": "Restore owner export for dismissed-only journal evidence. Preserve duplicate, privacy and approval gates with focused synthetic tests. Recheck on tab focus and distinguish absent owner evidence. Preserve access to committed wallet history after cross-tab mirror loss on resume.",
-      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. Retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804",
-      "heartbeat_at": "2026-12-28T11:00:55Z"
+      "integration": "#1195 b701148873cd47cc5fdb348f4485d199f16b2439 ready for Session 1. On the full #1252 integration retain #1135, #1155 reorg wiring and #1194 diagnostics. https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8148034804 S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S2-WALLET",
@@ -1719,8 +1719,8 @@
         "apps/web/src/views/Pay.test.tsx (ERC-2612 nonce table only, preserve existing cases and add pre-sign post-disclosure read)"
       ],
       "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests. Refuse an already recorded payment before initiating its permit signature after disclosure, without holding a lock through a wallet prompt. Recheck a signed permit after the payment disclosure before dispatch. Reject stale terms and full active history before permit prompt, preserve confirmed grant evidence on external revocation, no stale account switch.",
-      "integration": "Ready at #1246 99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7 for Session 1. Keep eligibility from #1098 and #1133.",
-      "heartbeat_at": "2026-12-28T11:00:55Z"
+      "integration": "Ready at #1246 99b7f1ca24ac46f6f1b796fb0496baa0e350a2c7 for Session 1. Keep eligibility from #1098 and #1133. S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S3-PRIV",
@@ -1934,8 +1934,8 @@
         "apps/web/src/views/Pay.test.tsx (buffered re-prepare after confirmed approval only)"
       ],
       "acceptance": "Failing retry regression first, preserve grant hash and reviewChanged notice, block misleading new approval, retain M09 LOW-2 and ordinary external allowance behavior. No journal, disclosure or generation changes. Keep an already requested public payment closed if the provider emits a synchronous account event. Preserve provider ordering, private checkout clearing, forget and invoice replacement. Keep a confirmed grant and hash on re-prepare, positive allowances revocable and uncertain submissions uncertain.",
-      "integration": "Ready for Session 1 on #1252 only. Additive transfer ab2a24a4a00347ffd0652632799b26237d70a1ac includes 3a6a5ac9, ec702671 and buffered re-prepare. No edits to the donor branches.",
-      "heartbeat_at": "2026-12-28T12:51:57Z"
+      "integration": "Ready for Session 1 on #1252. Additive transfer ab2a24a4a00347ffd0652632799b26237d70a1ac includes 3a6a5ac9, ec702671 and buffered re-prepare. No edits to the donor branches. S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S3-SCAN",
@@ -2095,8 +2095,8 @@
         "apps/web/src/lib/payExec.nonceWait.test.ts (isolated delayed nonce storage tests)"
       ],
       "acceptance": "Refuse changed networks, preserve returned hashes, current-scope cancellation, signed data, retry, no duplicate submission. Maintain existing status and proof semantics. Canonical sender, router and reviewed ERC-5564 evidence for standard proof upgrades, including explicit retry.",
-      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. S1 reports local integration in ad2a38904, retains the fixed-network fixture corrections and source pins. Follow-up transfer/s2-late-proof-1228 bfaaf7ec0b4ab671ecc0025aee0378428dbcaea9 tree f626a64df7b3dc67caa9c23e1b685a3b2b834c97 resolves both 8154517637 reproductions, including a mined-then-removed payment in local Chromium. S1 review and combined checks pending.",
-      "heartbeat_at": "2026-12-28T15:12:37Z"
+      "integration": "Tested transfer 671885ab6367dfbb46469b754546bbb98c876ed4 tree 6efe05e66ba08acb3ff39953cdc804e58d2510a2 for Session 1 on #380. Integration copy only, no donor edits or new PR. S1 reports local integration in ad2a38904, retains the fixed-network fixture corrections and source pins. Follow-up transfer/s2-late-proof-1228 bfaaf7ec0b4ab671ecc0025aee0378428dbcaea9 tree f626a64df7b3dc67caa9c23e1b685a3b2b834c97 resolves both 8154517637 reproductions, including a mined-then-removed payment in local Chromium. S1 review and combined checks pending. S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S2-LATE-HASH",
@@ -2115,8 +2115,8 @@
         "apps/web/src/lib/duplicateAttemptJournal.dismissedNonce.test.ts"
       ],
       "acceptance": "Durably retain a returned hash when the same dismissed ID remains in a stale mirror. Preserve conflicting and unrelated evidence, no silent loss or readmission. Preserve nonce for an unambiguous exact match on a dismissed submitted payment. No promotion or lost completion room. Link the matching same-nonce replacement after normal recovery when the original is unavailable.",
-      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Ancestor of S1 review copy 211043c93. For S1 review, transfer/s2-dismissed-nonce-1228 126585d5f663804ae098b123aeb324b5b93405d1 tree 16c0299be25ef1e22795b3ced1852a89cc606ab8, including two-tab Chromium plus local Anvil red to green. Preserves guarded nonce zero and links the genuine cancellation after original disappears. S1 owns final join.",
-      "heartbeat_at": "2026-12-28T15:28:08Z"
+      "integration": "Tested transfer db584d29df2ec67815aadfe5649d3cabaf5ca659 tree 3a8274da92108eb4bc094a838917b8d5060752e6 for Session 1 on #380. Integration copy only, no donor edits or new PR. Ancestor of S1 review copy 211043c93. For S1 review, transfer/s2-dismissed-nonce-1228 126585d5f663804ae098b123aeb324b5b93405d1 tree 16c0299be25ef1e22795b3ced1852a89cc606ab8, including two-tab Chromium plus local Anvil red to green. Preserves guarded nonce zero and links the genuine cancellation after original disappears. S1 owns final join. S1 may also adapt these S2 corrections on the independent buyer copy after 915f566cf per #380 issuecomment-8155171880 and issuecomment-8155219694. No held ancestry, source edits, CLI or toolchain. Check the onResolved dependency before the proof hunk.",
+      "heartbeat_at": "2026-12-28T15:29:47Z"
     },
     {
       "id": "GP-1228-S2-SCAN-TAIL",
