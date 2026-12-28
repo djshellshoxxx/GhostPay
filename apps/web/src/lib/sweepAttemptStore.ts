@@ -124,6 +124,11 @@ function readRaw(storage: SweepJournalStorage | undefined): string | null {
   try { return storage.getItem(SWEEP_JOURNAL_KEY); } catch { throw new SweepJournalUnavailableError(); }
 }
 
+/** A lagging mirror may reintroduce a predecessor that never knew the later primary hash. */
+function sameInclusion(held: SweepLock, candidate: SweepLock): boolean {
+  return candidate.status === 'included' && (sameDirectNonce(held, candidate) || sameSweepAttempt(held, candidate));
+}
+
 /** A same-nonce successor can change the primary hash, but must retain the entire replacement history. */
 function coversAttempt(prior: SweepLock, candidate: SweepLock): boolean {
   if (!sameSweepAttempt(prior, candidate)) return false;
@@ -277,7 +282,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       const key = keyOf(a);
       const prev = memory.get(key);
       // Reading the same old inclusion from disk cannot confirm it. A fresh, committed check can.
-      if (prev?.awaitingRecheck !== undefined && key !== verifiedKey && a.status === 'included' && sameSweepAttempt(prev, a)) {
+      if (prev?.awaitingRecheck !== undefined && key !== verifiedKey && sameInclusion(prev, a)) {
         next.set(key, sameLock(prev, a) ? prev : { ...a, awaitingRecheck: prev.awaitingRecheck });
       } else {
         next.set(key, prev !== undefined && prev.awaitingRecheck === undefined && sameLock(prev, a) ? prev : a);
@@ -343,6 +348,14 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
               throw new SweepJournalUnavailableError();
             }
           }
+        }
+        // A cached predecessor may be the only row that survived eviction. Retain all known
+        // same-nonce hashes before CAS or admission. Never add an absent key, transfer a veto
+        // to another nonce, or truncate an over-cap history to make it fit.
+        for (const [key, held] of memory) {
+          if (held.awaitingRecheck === undefined && !checks.has(held)) continue;
+          const now = draft.get(key);
+          if (now !== undefined && sameDirectNonce(held, now)) draft.set(key, retainSweepHistory(now, held));
         }
         const result = op(draft);
         const snapshot = encodeSweepJournal([...draft.values()]);
@@ -693,7 +706,7 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
             const pendingInMemory: SweepLock[] = [];
             if (gen === generation) for (const held of memory.values()) {
               const settled = resolved.get(keyOf(held));
-              if (held.awaitingRecheck !== undefined && (settled === undefined || (settled.status === 'included' && sameSweepAttempt(held, settled)))) {
+              if (held.awaitingRecheck !== undefined && (settled === undefined || sameInclusion(held, settled))) {
                 pendingInMemory.push({ ...held, status: held.awaitingRecheck });
               } else if (isUnresolvedSweepLock(held) && (settled === undefined || !coversAttempt(held, settled))) {
                 pendingInMemory.push(held);
