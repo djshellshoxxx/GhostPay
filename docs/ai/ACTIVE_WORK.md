@@ -7588,3 +7588,12 @@ Session 2 payment, #1195 `fix/payment-interruption-proof-1227`, base `30b74620c2
 Own `apps/web/src/lib/attemptStatus{,.test}.ts`, the consumed-nonce mock in
 `apps/web/src/lib/duplicateAttemptJournal.c07.test.ts` and this entry. Require a live chain match
 before querying the account nonce when the original transaction is missing.
+
+## Session 2 · dismissed payment visibility on tab resume · 2026-12-28
+
+Session 2 journal worker on `session2/guards` for #1195 `fix/payment-interruption-proof-1227`, base `fcfaacc7e6be297f0410b6b3f47a8e62a859e59a`.
+[GP-1228-S2-GUARDS extension](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147466177).
+Own `apps/web/src/components/WalletAttempts.tsx` (backup visibility and empty state), `apps/web/src/components/WalletAttempts.dismissed.test.tsx`,
+`apps/web/src/lib/duplicateAttemptJournal.ts` (optional owner presence in read-only diagnostics) and this entry.
+Pay must detect dismissed-only restores from another tab on focus or pageshow, disregard outdated reads, and report an empty wallet only after a complete owner-scoped check.
+Preserve the unscoped diagnostics and independent #1194 and #1205 changes. No new storage keys, wallet or RPC requests.

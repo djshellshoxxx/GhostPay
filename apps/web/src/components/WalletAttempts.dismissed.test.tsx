@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { encodeGuards } from '../lib/attemptJournalGuards';
 import { openJournalBackup, sealJournal } from '../lib/attemptJournalPortable';
+import { enablePaymentGuards, updateJournalSnapshot } from '../lib/attemptJournalStorage';
+import * as journal from '../lib/duplicateAttemptJournal';
 import {
   beginAttempt, clearAttemptLocked, DUPLICATE_ATTEMPT_MESSAGE, importAttemptJournal,
   MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, migrateBrowserAttempts, parseAttemptJournalBackup, readAttempts,
@@ -31,6 +33,47 @@ function payment(n: number): WalletAttempt {
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); });
+
+async function restoreInAnotherTab(rows: WalletAttempt[]): Promise<void> {
+  // The other tab commits only IndexedDB. No localStorage change or same-tab journal event.
+  await enablePaymentGuards();
+  await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]', dismissed: encodeGuards(rows) }));
+}
+
+it.each(['focus', 'pageshow'])('finds newly restored guards on %s and ignores a late empty read', async (event) => {
+  const before = await journal.diagnoseAttemptJournal();
+  let finish!: (value: journal.AttemptJournalDiagnostic) => void;
+  const held = new Promise<journal.AttemptJournalDiagnostic>((resolve) => { finish = resolve; });
+  vi.spyOn(journal, 'diagnoseAttemptJournal').mockReturnValueOnce(held);
+  const discoverWallets = vi.fn(() => Promise.resolve([]));
+  renderWith(<WalletAttempts allowBackup />, makeServices({ discoverWallets }));
+  await act(async () => { await withAttemptJournal(readAttempts); });
+  await restoreInAnotherTab([payment(1)]);
+  expect(screen.queryByRole('button', find)).toBeNull();
+  fireEvent(window, new Event(event));
+  await screen.findByRole('button', find);
+  await act(async () => { finish(before); await held; });
+  expect(screen.getByRole('button', find)).toBeTruthy();
+  expect(discoverWallets).not.toHaveBeenCalled();
+  expect(readAttempts()).toHaveLength(0);
+  expect(document.body.textContent).not.toContain(account);
+});
+
+it('reports an empty connected wallet when all guards belong to another account or chain', async () => {
+  const another = `0x${'2'.repeat(40)}` as const;
+  const guards = Array.from({ length: 128 }, (_, i) => ({
+    ...payment(i + 1), ...(i % 2 === 0 ? { account: another } : { chainId: 11155111 }),
+  }));
+  await restoreInAnotherTab(guards);
+  const provider = new MockWallet({ account, chainId });
+  const wallet = { account, chainId, wallet: { id: 'fixture', name: 'Test wallet', kind: 'injected' as const, provider } };
+  renderWith(<WalletAttempts allowBackup wallet={wallet} />);
+  expect(await screen.findByText(/No recorded attempts for this connected account and chain/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain(another);
+  expect(document.body.textContent).not.toContain(payment(1).key);
+  expect(provider.calls).toEqual([]);
+  expect(await journal.diagnoseAttemptJournal()).not.toHaveProperty('ownerHasAttempts');
+});
 
 it('keeps the history connection after the last active payment is dismissed', async () => {
   const record = await withAttemptJournal((store) => beginAttempt({ account, chainId, key: payment(1).key, kind: 'payment' }, store));
