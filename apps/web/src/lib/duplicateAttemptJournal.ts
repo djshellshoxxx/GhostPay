@@ -697,6 +697,16 @@ export function assertAttemptAdmission(input: AttemptInput, storage?: AttemptSto
   prepareAdmission(input, readAttempts(storage), () => '00000000-0000-4000-8000-000000000000');
 }
 
+/** Inside the browser journal lock, budget the future payment without reserving an attempt.
+ * Dismissed guards block repeats but occupy no active slots. The calldata digest has fixed width,
+ * even though its value is unknown until the permit is signed. Neither placeholder is stored.
+ */
+export function assertPermitPaymentAdmission(input: Pick<AttemptInput, 'key' | 'chainId' | 'account'>, storage: AttemptStorage): void {
+  const dismissed = dismissedPayments.get(storage) ?? fail();
+  if (dismissed.some((record) => record.key === input.key)) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+  prepareAdmission({ ...input, kind: 'payment', txDigest: `0x${'0'.repeat(64)}` }, activeRecords(storage), () => '00000000-0000-4000-8000-000000000000');
+}
+
 /**
  * Negative-only admission with one narrow exception: migrate a valid legacy-only browser duplicate before
  * refusing it, since closing its tab would otherwise discard the evidence. Explicit stores, already-visible

@@ -321,7 +321,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [approvalHash, setApprovalHash] = useState<string | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
-  /** Set once the wallet broadcast but verification failed: terminal, Send is never offered again. */
+  /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
   const [broadcast, setBroadcast] = useState<string | undefined>(undefined);
   const [broadcastKind, setBroadcastKind] = useState<'approval' | 'payment'>('payment');
   // A public reconnect reason can outlive a cleared private invoice without retaining its contents or an outcome claim.
@@ -1524,7 +1524,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             }
             return;
           }
-        } else if (approval !== undefined) {
+        }
+        // Check existing allowances before disclosure. After disclosure check again, including a grant just
+        // confirmed above, before reserving the payment or handing its calldata to the wallet.
+        const recheckAllowance = approval === undefined ? undefined : async (disclosure: 'before' | 'after'): Promise<void> => {
           const live = await revalidateAllowance(ctx, wallet, approval, rt);
           preSignGuard();
           if (live.state === 'excessive' && live.have > (actualAllowance ?? approval.have)) {
@@ -1541,16 +1544,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             });
           }
           if (live.state === 'zero') {
-            actualAllowance = undefined;
-            approvalBroadcastHash = undefined;
-            if (isCurrent()) {
-              setApproval({ ...approval, have: 0n, required: true });
-              setGranted(undefined);
-              setApprovalHash(undefined);
+            // A confirmed grant that disappeared during payment disclosure is still on record.
+            // Only a verified revoke can start a new approval generation for this invoice.
+            if (disclosure === 'after' && actualAllowance !== undefined && approvalBroadcastHash !== undefined) {
+              actualAllowance = 0n;
+            } else {
+              actualAllowance = undefined;
+              approvalBroadcastHash = undefined;
+              if (isCurrent()) {
+                setApproval({ ...approval, have: 0n, required: true });
+                setGranted(undefined);
+                setApprovalHash(undefined);
+              }
             }
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
-        }
+        };
+        if (stage === 'payment' && recheckAllowance !== undefined) await recheckAllowance('before');
         stage = 'payment';
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
           paymentWalletRequested = true;
@@ -1559,7 +1569,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           // Synchronous: a wallet event in the same tick must still see that this public invoice reached the wallet.
           if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
           if (isCurrent()) setPaymentMayHaveBeenSent(true);
-        });
+        }, recheckAllowance === undefined ? undefined : () => recheckAllowance('after'));
         if (!isCurrent()) return;
         setResult(res);
         setResultForContext(ctx);
@@ -1640,6 +1650,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setError(outcome.message);
           setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: outcome.message, reason: rpcReason });
           announce({ key: earlierRequest || journalUnreadable ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
+          if (actualAllowance === 0n && approvalBroadcastHash !== undefined) {
+            pendingFocus.current = 'submitted';
+            setGranted(0n);
+            setBroadcast(approvalBroadcastHash);
+            setBroadcastKind('approval');
+            setPhase('submitted');
+            return;
+          }
         } else if (priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
           setError(refusedAfterEarlierRequest(e));
         } else {
@@ -2220,7 +2238,16 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
       {phase === 'submitted' && broadcast !== undefined && (
         <section className="panel" aria-labelledby="pay-submitted-h">
-          <h3 id="pay-submitted-h" ref={submittedHeadingRef} tabIndex={-1}>{broadcastKind === 'approval' ? t('pay.sent.approvalTitle') : t('pay.sent.paymentTitle')}</h3>
+          <h3 id="pay-submitted-h" ref={submittedHeadingRef} tabIndex={-1}>
+            {broadcastKind !== 'approval' ? t('pay.sent.paymentTitle')
+              : granted === 0n ? t('pay.approval.confirmedTitle') : t('pay.sent.approvalTitle')}
+          </h3>
+          {broadcastKind === 'approval' && granted === 0n && (
+            <dl className="details">
+              <dt>{t('pay.approval.before')}</dt>
+              <dd>{formatUnits(granted, decimals)} {symbol}</dd>
+            </dl>
+          )}
           <p>{rich('pay.sent.body', { kind: broadcastKind, hash: broadcast }, monoTag('hash'))}</p>
           <div className="actions">
             <CopyButton text={broadcast} label={t('pay.copyHash')} />
