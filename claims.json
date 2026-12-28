@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T10:30:01Z",
+  "updated_at": "2026-12-28T10:30:35Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -1703,6 +1703,72 @@
       ],
       "acceptance": "Reject stale accounts during connection and stale ERC-20 allowance after disclosure before payment handoff. Preserve duplicate, privacy and approval gates with focused synthetic tests.",
       "integration": "https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8147293673. Session 1 retains integration."
+    },
+    {
+      "id": "GP-1228-S3-PRIV",
+      "coordinator": "Session 3",
+      "worker": "Session 3 session3/privacy-1228",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:35Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "session3/privacy-1228",
+      "scope": "Cancel obsolete optional clipboard cleanup after a different tab changes the saved delay. No wallet or recovery edits.",
+      "paths": [
+        "apps/web/src/lib/clipboardPrivacy.ts",
+        "apps/web/src/AppShell.clipboardSync.test.tsx"
+      ],
+      "acceptance": "Off or changed delays revoke timed cleanup and activation retry. Unchanged choices and mandatory cleanup remain intact.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S3-LANG",
+      "coordinator": "Session 3",
+      "worker": "Session 3 session3/features-20261228",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:35Z",
+      "base_sha": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+      "branch": "session3/features-20261228",
+      "scope": "Settings language persistence in restricted browsers and feature disposition record",
+      "paths": [
+        "apps/web/src/i18n/storage.ts",
+        "apps/web/src/i18n/storage.test.ts",
+        "apps/web/src/i18n/LanguagePicker.test.tsx",
+        "docs/handoffs/SESSION3_FEATURES_20261228.md"
+      ],
+      "acceptance": "Verify silent refusal and failed removal are announced without losing current choice. Hand off exact sources.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S3-MASK",
+      "coordinator": "Session 3",
+      "worker": "Session 3 fix/privacy-mask-resume-dec27",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:35Z",
+      "base_sha": "d83067e44b1a018dcdee9fb48ff9d67154142cb8",
+      "branch": "fix/privacy-mask-resume-dec27",
+      "scope": "Session 1 assigned #1242 resume preference wiring",
+      "paths": [
+        "apps/web/src/lib/privacyMode.tsx",
+        "apps/web/src/lib/privacyMode.resume.test.tsx"
+      ],
+      "acceptance": "Preserve fail-safe resume masking and deliberate reveal.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
+    },
+    {
+      "id": "GP-1228-S3-PREVIEW",
+      "coordinator": "Session 3",
+      "worker": "Session 3 fix/committed-preview-retention-dec27",
+      "status": "active",
+      "claimed_at": "2026-12-28T10:30:35Z",
+      "base_sha": "f2fa3e66e9967733ef41d2370bfe44e7ce06e135",
+      "branch": "fix/committed-preview-retention-dec27",
+      "scope": "Session 1 assigned #1243 retention registration",
+      "paths": [
+        "apps/web/src/lib/useInvoicePreviewRetention.ts",
+        "apps/web/src/lib/useInvoicePreviewRetention.test.tsx"
+      ],
+      "acceptance": "Verify committed previews are cleared through retention controls.",
+      "integration": "Additive ACTIVE_WORK on task branch. Session 1 retains integration via #380."
     }
   ],
   "observed_external": [
