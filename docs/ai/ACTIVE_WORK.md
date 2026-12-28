@@ -8750,3 +8750,8 @@ Session 1 on `integration/s1-web-ci-1228`, base `6a7cc24458f31a82a2a7e4641a2f407
 ### 2026-12-28 · GP-1228-S1 · portable seller UI completion
 
 Session 1 on `integration/s1-web-ci-1228`, base `9cb1191e005249e3ddd975d1abdc4fbba0171c17`, S2 handoff #380 8151486113. Own only the two integration waits in `apps/web/src/components/PortableSeller.test.tsx`. Observe both real operations and the reason for the refused save. Preserve the UI deadlines, production parameters, session isolation, byte checks and no-download assertion. Match the existing BackupInventory case budget for real operations under V8.
+## Integration-only payment test waits (2026-12-28)
+
+Codex Session 1 on `integration/s1-payment-waits-1228` from `8759e39becd88674ca8d34020714d9facce76217`, per [#380 handoff](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8151376740).
+Own only the two submission waits in `apps/web/src/features/policy/{PolicyReceive.regression,PolicyView}.test.tsx`, the first enabled Continue wait in `apps/web/src/views/Pay.revokeReapprove.test.ts`, and this additive entry.
+Acceptance requires retaining the sequence, wallet checks, assertions and other deadlines, with focused one-worker Vitest cases, scoped ESLint and diff checks. No runtime, global timeout, qualification or workflow changes.
