@@ -1395,14 +1395,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           );
           generation = readApprovalGeneration(genKey);
         }
+        // A fresh quote does not reset the previous grant. Positive remainders stay revocable,
+        // while zero must retain the confirmed hash and prevent another approval.
+        const remaining = hasConfirmedApproval ? plan?.have : undefined;
         setApproval(plan === undefined ? undefined : {
           ...plan,
           wallet,
           invoice,
           ...(generation === undefined ? {} : { generation }),
         });
-        // The current allowance can be smaller than the original grant; any positive remainder stays revocable.
-        const remaining = hasConfirmedApproval && plan !== undefined && plan.have > 0n ? plan.have : undefined;
         setGranted(remaining);
         if (remaining === undefined) {
           setApprovalHash(undefined);
@@ -1424,6 +1425,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         pendingFocus.current = 'final';
         setPhase('prepared');
         announce({ key: 'pay.announce.prepared' });
+        if (remaining === 0n) {
+          // Show the non-actionable preview before the journal read. A connection loss
+          // during that read must not bring back a stale positive allowance or Revoke.
+          // Another tab may have used the grant since the old quote expired.
+          let uncertain = paymentMayHaveBeenSent;
+          try {
+            uncertain ||= await withAttemptJournal(store => paymentAttemptRecorded(invoice, store));
+          } catch { uncertain = true; }
+          if (!isCurrent()) return;
+          if (uncertain) {
+            if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+            setPaymentMayHaveBeenSent(true);
+            setError(refusedAfterEarlierRequest(undefined));
+          } else {
+            setError({ key: 'pay.error.reviewChanged' });
+          }
+        }
       } catch (e) {
         if (!isCurrent()) return;
         setStatus('');
