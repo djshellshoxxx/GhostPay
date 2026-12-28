@@ -1,3 +1,9 @@
+## Fix reconciliation-portable tombstone overflow and mergeImport double-link (2026-12-28)
+
+Worker: Antigravity (`fix/reconciliation-tombstone-overflow-and-doublelink-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, new `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, and this additive claim. Zero overlap with `#1255`, `#1256`, `#1257`, `#1258`, or active `GP-1228` claims.
+Acceptance: (1) When `observeInvoicePayments` or `mergeImport` truncates `tombstones` at `MAX_RECONCILIATION_RECORDS` (2,000), extend `invalidatedFrom`/`invalidatedAt` via `mergeCutoffs` to cover every evicted tombstone (conservative `from: 0n, at: null` if a dropped ID has no record supplying its block height; `recordedAt + 1` or `null` so strict `<` in `covers()` matches even when the clock does not advance), preventing reorged payments from resurrecting across `clearRecords()` + restore or cross-vault merges. (2) Exclude `invalidated-after-reorg` and unlinked entries from `linkedThere` in `mergeImport` so an invalidated backup copy cannot unlock `heldHere` and double-link one invoice to two active `live-scan` payments while preserving multi-payment restores.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
