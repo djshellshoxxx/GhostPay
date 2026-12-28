@@ -27,7 +27,7 @@ export async function screenshotPngFrame(bytes: Uint8Array<ArrayBuffer>, width: 
       view.getUint32(16) !== width || view.getUint32(20) !== height || bytes[24] !== 8 ||
       bytes[26] !== 0 || bytes[27] !== 0 || bytes[28] !== 0) return undefined;
   const channels = bytes[25] === 2 ? 3 : bytes[25] === 6 ? 4 : 0;
-  if (width > 65_536 || !channels || typeof DecompressionStream === 'undefined') return undefined;
+  if (width > 65_536 || height > 65_536 || !channels || typeof DecompressionStream === 'undefined') return undefined;
   if (crc32Bytes(bytes.subarray(12, 29)) !== view.getUint32(29)) return undefined;
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let pos = 33, chunks = 0, ended = false;
@@ -45,44 +45,48 @@ export async function screenshotPngFrame(bytes: Uint8Array<ArrayBuffer>, width: 
   const stride = width * channels;
   let row = new Uint8Array(stride + 1), previous = new Uint8Array(stride + 1);
   const data = new Uint8ClampedArray(outWidth * outHeight * 4);
-  const reader = new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
-  let y = 0, offset = 0, targetY = 0;
   try {
-    while (!signal?.aborted) {
-      const { done, value } = await reader.read();
-      if (done) return y === height && offset === 0 && targetY === outHeight ? { data, width: outWidth, height: outHeight } : undefined;
-      let start = 0;
-      while (start < value.length) {
-        if (y >= height) return undefined;
-        const count = Math.min(row.length - offset, value.length - start);
-        row.set(value.subarray(start, start + count), offset);
-        start += count; offset += count;
-        if (offset !== row.length) continue;
-        const filter = row[0]!;
-        if (filter > 4) return undefined;
-        for (let i = 1; filter && i <= stride; i++) {
-          const a = i > channels ? row[i - channels]! : 0, b = previous[i]!;
-          const c = i > channels ? previous[i - channels]! : 0;
-          const prediction = filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >>> 1 : paeth(a, b, c);
-          row[i] = row[i]! + prediction;
-        }
-        if (targetY < outHeight && y === Math.floor((targetY + 0.5) * height / outHeight)) {
-          for (let x = 0; x < outWidth; x++) {
-            const s = 1 + Math.floor((x + 0.5) * width / outWidth) * channels;
-            const d = (targetY * outWidth + x) * 4;
-            const alpha = channels === 4 ? row[s + 3]! / 255 : 1;
-            for (let k = 0; k < 3; k++) data[d + k] = row[s + k]! * alpha + 255 * (1 - alpha);
-            data[d + 3] = 255;
+    const reader = new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+    let y = 0, offset = 0, targetY = 0;
+    try {
+      while (!signal?.aborted) {
+        const { done, value } = await reader.read();
+        if (done) return y === height && offset === 0 && targetY === outHeight ? { data, width: outWidth, height: outHeight } : undefined;
+        let start = 0;
+        while (start < value.length) {
+          if (signal?.aborted || y >= height) return undefined;
+          const count = Math.min(row.length - offset, value.length - start);
+          row.set(value.subarray(start, start + count), offset);
+          start += count; offset += count;
+          if (offset !== row.length) continue;
+          const filter = row[0]!;
+          if (filter > 4) return undefined;
+          for (let i = 1; filter && i <= stride; i++) {
+            const a = i > channels ? row[i - channels]! : 0, b = previous[i]!;
+            const c = i > channels ? previous[i - channels]! : 0;
+            const prediction = filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >>> 1 : paeth(a, b, c);
+            row[i] = row[i]! + prediction;
           }
-          targetY++;
+          if (targetY < outHeight && y === Math.floor((targetY + 0.5) * height / outHeight)) {
+            for (let x = 0; x < outWidth; x++) {
+              const s = 1 + Math.floor((x + 0.5) * width / outWidth) * channels;
+              const d = (targetY * outWidth + x) * 4;
+              const alpha = channels === 4 ? row[s + 3]! / 255 : 1;
+              for (let k = 0; k < 3; k++) data[d + k] = row[s + k]! * alpha + 255 * (1 - alpha);
+              data[d + 3] = 255;
+            }
+            targetY++;
+          }
+          [row, previous] = [previous, row];
+          offset = 0; y++;
         }
-        [row, previous] = [previous, row];
-        offset = 0; y++;
       }
+      return undefined;
+    } finally {
+      await reader.cancel().catch(() => undefined);
+      reader.releaseLock();
     }
+  } catch {
     return undefined;
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
   }
 }
