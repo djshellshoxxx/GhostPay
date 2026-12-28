@@ -12,6 +12,7 @@ import {
   checkFreshness,
   checkNavIndex,
   checksForFiles,
+  classifyBrowserSpec,
   querySubsystems,
   serializeIndex,
 } from './nav-index.mjs';
@@ -126,11 +127,27 @@ test('checksForFiles returns targeted checks for UI, RPC, and docs-only changes'
   const uiPlan = checksForFiles(['apps/web/src/components/NeedsRpcNotice.tsx'], { root: ROOT, index });
   assert.equal(uiPlan.docsOnly, false);
   assert.deepEqual(uiPlan.directWorkspaces, ['apps/web']);
+  assert.deepEqual(uiPlan.browserSpecs, []);
   assert.ok(uiPlan.siblingTests.includes('apps/web/src/components/NeedsRpcNotice.test.tsx'));
   assert.ok(
     uiPlan.recommendedCommands.includes('npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false'),
   );
-  assert.ok(!uiPlan.recommendedCommands.some((c) => c.includes('npx --prefix')));
+  assert.ok(
+    uiPlan.recommendedCommands.includes(
+      'node scripts/agent/affected.mjs --files apps/web/src/components/NeedsRpcNotice.tsx --run --checks typecheck,lint,test',
+    ),
+  );
+  assert.ok(!uiPlan.recommendedCommands.some((c) => c.includes('npx --prefix') || c.includes('playwright test')));
+
+  const directUnitPlan = checksForFiles(['apps/web/src/components/NeedsRpcNotice.test.tsx'], { root: ROOT, index });
+  assert.deepEqual(directUnitPlan.browserSpecs, []);
+  assert.deepEqual(directUnitPlan.siblingTests, ['apps/web/src/components/NeedsRpcNotice.test.tsx']);
+  assert.ok(
+    directUnitPlan.recommendedCommands.includes(
+      'npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false',
+    ),
+  );
+  assert.ok(!directUnitPlan.recommendedCommands.some((c) => c.includes('playwright test')));
 
   const rpcPlan = checksForFiles(['packages/chain-adapters/src/logs.ts'], { root: ROOT, index });
   assert.deepEqual(rpcPlan.directWorkspaces, ['packages/chain-adapters']);
@@ -148,17 +165,132 @@ test('checksForFiles returns targeted checks for UI, RPC, and docs-only changes'
   const docsPlan = checksForFiles(['docs/ai/SESSION_START.md'], { root: ROOT, index });
   assert.equal(docsPlan.docsOnly, true);
   assert.deepEqual(docsPlan.affectedWorkspaces, []);
+  assert.deepEqual(docsPlan.browserSpecs, []);
   assert.ok(docsPlan.extraChecks.includes('node docs/tools/check-links.mjs'));
   assert.ok(docsPlan.extraChecks.includes('bash scripts/scan-secrets.sh'));
 });
 
-test('CLI --check, --freshness, and --query execute cleanly', () => {
+test('checksForFiles routes Playwright browser specs to Playwright commands and keeps unit tests on Vitest', () => {
+  const index = JSON.parse(readFileSync(join(ROOT, 'docs/ai/NAV_INDEX.json'), 'utf8'));
+
+  // 1. Standard mocked Playwright specs -> npm exec -w apps/web -- playwright test ..., never Vitest.
+  const singleSpec = checksForFiles(['apps/web/e2e/app.spec.ts'], { root: ROOT, index });
+  assert.deepEqual(singleSpec.browserSpecs, ['apps/web/e2e/app.spec.ts']);
+  assert.deepEqual(singleSpec.siblingTests, []);
+  assert.ok(singleSpec.recommendedCommands.includes('npm exec -w apps/web -- playwright test e2e/app.spec.ts'));
+  assert.ok(
+    singleSpec.recommendedCommands.includes(
+      'node scripts/agent/affected.mjs --files apps/web/e2e/app.spec.ts --run --checks typecheck,lint',
+    ),
+  );
+  assert.ok(!singleSpec.recommendedCommands.some((c) => c.includes('vitest run')));
+  assert.ok(singleSpec.notes.some((n) => /never Vitest/i.test(n)));
+
+  // 2. Multiple standard specs (including device specs) group cleanly into one Playwright command.
+  const multiSpec = checksForFiles(['apps/web/e2e/devices.spec.ts', 'apps/web/e2e/app.spec.ts'], { root: ROOT, index });
+  assert.deepEqual(multiSpec.browserSpecs, ['apps/web/e2e/app.spec.ts', 'apps/web/e2e/devices.spec.ts']);
+  assert.ok(
+    multiSpec.recommendedCommands.includes('npm exec -w apps/web -- playwright test e2e/app.spec.ts e2e/devices.spec.ts'),
+  );
+  assert.ok(!multiSpec.recommendedCommands.some((c) => c.includes('vitest run')));
+
+  // 3. Mixed browser spec + UI source file -> Playwright for spec, Vitest for unit sibling, full affected checks.
+  const mixed = checksForFiles(['apps/web/e2e/app.spec.ts', 'apps/web/src/components/NeedsRpcNotice.tsx'], {
+    root: ROOT,
+    index,
+  });
+  assert.deepEqual(mixed.browserSpecs, ['apps/web/e2e/app.spec.ts']);
+  assert.deepEqual(mixed.siblingTests, ['apps/web/src/components/NeedsRpcNotice.test.tsx']);
+  assert.ok(
+    mixed.recommendedCommands.includes(
+      'npm exec -w apps/web -- vitest run src/components/NeedsRpcNotice.test.tsx --coverage=false',
+    ),
+  );
+  assert.ok(mixed.recommendedCommands.includes('npm exec -w apps/web -- playwright test e2e/app.spec.ts'));
+  assert.ok(
+    mixed.recommendedCommands.includes(
+      'node scripts/agent/affected.mjs --files apps/web/e2e/app.spec.ts,apps/web/src/components/NeedsRpcNotice.tsx --run --checks typecheck,lint,test',
+    ),
+  );
+
+  // 4. Real-chain devnet / pages-devnet / ERC-20 / recovery-matrix specs (ignored by default playwright.config.ts).
+  const devnet = checksForFiles(['apps/web/e2e/devnet-journey.spec.ts'], { root: ROOT, index });
+  assert.deepEqual(devnet.browserSpecs, ['apps/web/e2e/devnet-journey.spec.ts']);
+  assert.ok(devnet.recommendedCommands.includes('bash scripts/beta/browser-devnet.sh'));
+  assert.ok(!devnet.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
+  assert.ok(devnet.notes.some((n) => /Foundry/i.test(n)));
+
+  const pagesDevnet = checksForFiles(['apps/web/e2e/pages-devnet.spec.ts', 'apps/web/e2e/replacement-recovery.pages-devnet.spec.ts'], {
+    root: ROOT,
+    index,
+  });
+  assert.ok(pagesDevnet.recommendedCommands.includes('BROWSER_DEVNET_MODE=pages bash scripts/beta/browser-devnet.sh'));
+  assert.ok(!pagesDevnet.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
+
+  const erc20Devnet = checksForFiles(['apps/web/e2e/erc20-pages-devnet.spec.ts'], { root: ROOT, index });
+  assert.ok(
+    erc20Devnet.recommendedCommands.includes(
+      'BROWSER_DEVNET_MODE=pages GHOSTPAY_PAGES_ERC20=plain bash scripts/beta/browser-devnet.sh',
+    ),
+  );
+  assert.ok(
+    erc20Devnet.recommendedCommands.includes(
+      'BROWSER_DEVNET_MODE=pages GHOSTPAY_PAGES_ERC20=permit bash scripts/beta/browser-devnet.sh',
+    ),
+  );
+  assert.ok(!erc20Devnet.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
+
+  const matrix = checksForFiles(['apps/web/e2e/recovery-matrix/expiry.matrix.ts'], { root: ROOT, index });
+  assert.deepEqual(matrix.browserSpecs, ['apps/web/e2e/recovery-matrix/expiry.matrix.ts']);
+  assert.ok(matrix.recommendedCommands.includes('bash apps/web/e2e/recovery-matrix/run.sh expiry.matrix.ts'));
+  assert.ok(!matrix.recommendedCommands.some((c) => c.includes('vitest run') || c.includes('playwright test')));
+
+  // 5. Shared e2e helper (imported by apps/web unit tests) keeps Vitest affected checks and is not a browser spec.
+  const helper = checksForFiles(['apps/web/e2e/prepare-manifest.mjs'], { root: ROOT, index });
+  assert.deepEqual(helper.browserSpecs, []);
+  assert.ok(
+    helper.recommendedCommands.includes(
+      'node scripts/agent/affected.mjs --files apps/web/e2e/prepare-manifest.mjs --run --checks typecheck,lint,test',
+    ),
+  );
+
+  // 6. Non-existent Playwright spec path never falls through to Vitest.
+  const missingSpec = checksForFiles(['apps/web/e2e/nonexistent-spec.spec.ts'], { root: ROOT, index });
+  assert.deepEqual(missingSpec.browserSpecs, []);
+  assert.deepEqual(missingSpec.siblingTests, []);
+  assert.ok(!missingSpec.recommendedCommands.some((c) => c.includes('vitest run')));
+
+  // 7. Non-Playwright workspace .spec.ts is not misclassified as a browser spec.
+  const syntheticRepo = {
+    workspaces: [{ location: 'packages/foo', deps: ['vitest'], scripts: ['test'] }],
+  };
+  assert.equal(classifyBrowserSpec('packages/foo/e2e/bar.spec.ts', syntheticRepo), null);
+});
+
+test('CLI --check, --freshness, --query, and --checks-for execute cleanly', () => {
   const checkOut = execFileSync('node', [SCRIPT, '--check'], { cwd: ROOT, encoding: 'utf8' });
   assert.match(checkOut, /NAV_INDEX\.json is current and valid/);
 
   const queryOut = execFileSync('node', [SCRIPT, '--query', 'recovery', '--json'], { cwd: ROOT, encoding: 'utf8' });
   const parsed = JSON.parse(queryOut);
   assert.equal(parsed.matches[0].id, 'recovery');
+
+  const checksJson = JSON.parse(
+    execFileSync('node', [SCRIPT, '--checks-for', 'apps/web/e2e/app.spec.ts', '--json'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    }),
+  );
+  assert.deepEqual(checksJson.browserSpecs, ['apps/web/e2e/app.spec.ts']);
+  assert.ok(checksJson.recommendedCommands.includes('npm exec -w apps/web -- playwright test e2e/app.spec.ts'));
+  assert.ok(!checksJson.recommendedCommands.some((c) => c.includes('vitest run')));
+
+  const checksText = execFileSync('node', [SCRIPT, '--checks-for', 'apps/web/e2e/app.spec.ts'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(checksText, /Browser specs: apps\/web\/e2e\/app\.spec\.ts/);
+  assert.match(checksText, /\$ npm exec -w apps\/web -- playwright test e2e\/app\.spec\.ts/);
 
   const fresh = checkFreshness({ root: ROOT });
   assert.ok(typeof fresh.head === 'string' && fresh.head.length === 40);
