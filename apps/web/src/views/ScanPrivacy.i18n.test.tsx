@@ -107,6 +107,25 @@ async function openScan(services: Services): Promise<ReturnType<typeof userEvent
 }
 
 describe('supported scan privacy copy follows the current locale without replay', () => {
+  it('explains the blocked Direct route in Settings and restores the second provider when Tor is selected', async () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrlsSecondary: { '84532': 'https://secondary.test' } }));
+    localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'direct', requireProxy: true }));
+    const saved = settingsBytes();
+    const user = userEvent.setup();
+    mount(makeServices());
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Settings' }));
+    const section = within(screen.getByRole('group', { name: 'Scan privacy' }));
+    const reason = 'scanPrivacy.blocked.requirePrivatePath';
+    expect(section.queryByText('Second RPC:')).toBeNull();
+    expect(section.getByText(SOURCE_TRANSLATOR.t(reason))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Test Spanish' }));
+    expect(await section.findByText(translated[reason])).toBeTruthy();
+    await user.selectOptions(section.getByLabelText('Scan transport'), 'tor-browser');
+    expect(section.queryByText(translated[reason])).toBeNull();
+    expect(section.getByText('Segundo RPC:')).toBeTruthy();
+    expect(settingsBytes()).toEqual(saved);
+  });
+
   it('updates Settings party names and nested disclosures while preserving unsaved fields and stored settings, without contacting either endpoint', async () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrlsSecondary: { '84532': 'https://secondary.test' } }));
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'direct', windowBlocks: 1000 }));
@@ -164,6 +183,7 @@ describe('supported scan privacy copy follows the current locale without replay'
     await user.click(screen.getByRole('button', { name: 'Test Spanish' }));
     expect(await screen.findByText(translated['scanPrivacy.blocked.requirePrivatePath'])).toBeTruthy();
     expect(screen.getByText('RPC de escaneo:').parentElement?.textContent).toContain('su dirección IP; anuncios y ventanas de 1000 bloques.');
+    expect(screen.queryByText('Segundo RPC:')).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Start block').value).toBe('100');
     expect(settingsBytes()).toEqual(saved);
     await user.click(screen.getByRole('button', { name: 'Test English' }));

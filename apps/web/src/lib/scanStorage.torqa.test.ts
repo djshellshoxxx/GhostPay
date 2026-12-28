@@ -59,9 +59,9 @@ function runTabs(ops: readonly Op[], load: Loader = loadScanPrivacy): { violatio
   for (const op of ops) {
     if (op.t === 'save') {
       const ok = saveScanPrivacy(storageOf(op.tab, op.quota), op.s);
-      if (ok === op.quota) violations.push('save result does not match quota state');
-      if (ok) model = { kind: 'valid', s: sanitizeScanPrivacy(op.s) };
-      // A refused save leaves whatever was there, whatever its state.
+      // A successful write is visible to the other tab even when the writer cannot verify it.
+      if (ok !== (!op.quota && !denied[op.tab])) violations.push('save result does not match write and readback access');
+      if (!op.quota) model = { kind: 'valid', s: sanitizeScanPrivacy(op.s) };
     } else if (op.t === 'corrupt') { map.set(SCAN_PRIVACY_KEY, op.text); model = { kind: 'corrupt' }; }
     else if (op.t === 'remove') { map.delete(SCAN_PRIVACY_KEY); model = { kind: 'none' }; }
     else if (op.t === 'deny') denied[op.tab] = !denied[op.tab];
@@ -72,6 +72,14 @@ function runTabs(ops: readonly Op[], load: Loader = loadScanPrivacy): { violatio
 }
 
 describe('two tabs sharing scan-privacy storage with quota failures, corruption, denial and event floods', () => {
+  it('does not claim success when the writing tab cannot verify a stored preference', () => {
+    expect(runTabs([
+      { t: 'deny', tab: 0 },
+      { t: 'save', tab: 0, s: { ...DEFAULT_SCAN_PRIVACY, requireProxy: true }, quota: false },
+      { t: 'deny', tab: 0 },
+    ]).violations).toEqual([]);
+  });
+
   it('every read matches the last stored value or fails closed; a refused save changes nothing; no fallback to direct', async () => {
     let reads = 0;
     await checkAsync({ area: AREA, property: 'two-tab-storage', campaign: 'storage-session', baseRuns: 200, seedOffset: 90 }, fc.array(opArb, { minLength: 1, maxLength: 20 }), (ops) => {
