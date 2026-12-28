@@ -128,7 +128,8 @@ function SweepPanel(): ReactNode {
   const journalProblem = useSweepJournalProblem();
   const [discardStep, setDiscardStep] = useState<'idle' | 'confirm' | 'failed'>('idle');
   const discarding = useRef(false);
-  const signingLocked = journalBroken || (attempt !== undefined && isUnresolvedAttempt(attempt));
+  const awaitingRecheck = attempt?.awaitingRecheck !== undefined;
+  const signingLocked = journalBroken || awaitingRecheck || (attempt !== undefined && isUnresolvedAttempt(attempt));
   const [checking, setChecking] = useState(false);
   const [checkNote, setCheckNote] = useState<BoundCheckNote | undefined>(undefined);
   const directBalanceReasonId = useId();
@@ -518,7 +519,7 @@ function SweepPanel(): ReactNode {
   const assertNoUnresolvedAttempt = (): void => {
     if (isSweepJournalBroken()) throw new SweepJournalUnavailableError();
     const current = getSweepAttempt(chainId, target.owner);
-    if (current !== undefined && isUnresolvedAttempt(current)) {
+    if (current !== undefined && (current.awaitingRecheck !== undefined || isUnresolvedAttempt(current))) {
       throw new UserFacingError({ key: 'sweep.pendingBlocksSigning' });
     }
   };
@@ -634,7 +635,7 @@ function SweepPanel(): ReactNode {
           setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
-        if (next.status === targetAttempt.status && next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
+        if (targetAttempt.awaitingRecheck === undefined && next.status === targetAttempt.status && next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
           if (targetAttempt.status === 'included') {
             setError((current) => (isOutcomeUnknownError(current) ? undefined : current));
           } else {
@@ -797,8 +798,8 @@ function SweepPanel(): ReactNode {
       {attempt !== undefined && (
         <div ref={attemptNoticeRef} tabIndex={-1}>
           <Notice
-            kind={attempt.status === 'submitted' || attempt.status === 'included' ? 'ok' : 'warn'}
-            title={t(attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
+            kind={!awaitingRecheck && (attempt.status === 'submitted' || attempt.status === 'included') ? 'ok' : 'warn'}
+            title={t(awaitingRecheck ? 'sweep.attempt.unknown' : attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
           >
             {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
               ? t(attempt.nonce === undefined ? 'sweep.pendingBlocksSigning' : 'sweep.attempt.unknownDirect')
@@ -829,7 +830,7 @@ function SweepPanel(): ReactNode {
                 {directControls(true)}
               </>
             )}
-            <p className="hint" role="status" aria-live="polite">{activeCheckNote === undefined ? '' : displayMessage(activeCheckNote, t)}</p>
+            <p className="hint" role="status" aria-live="polite">{activeCheckNote !== undefined ? displayMessage(activeCheckNote, t) : awaitingRecheck ? t('sweep.note.checkNotRecorded') : ''}</p>
           </Notice>
         </div>
       )}

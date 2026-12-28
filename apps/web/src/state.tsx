@@ -4,7 +4,7 @@ import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
 import { browserSweepStorage, legacySweepStorage } from './lib/sweepAttemptJournal';
 import { browserAttemptLocks } from './lib/duplicateAttemptJournal';
-import { createSweepAttemptStore, type SweepResolveOutcome } from './lib/sweepAttemptStore';
+import { createSweepAttemptStore, type SweepAttemptView, type SweepResolveOutcome } from './lib/sweepAttemptStore';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -143,7 +143,7 @@ export function abandonSweepAttempt(lock: SweepLock, previous?: SweepLock): Prom
   return sweepStore.abandon(lock, previous);
 }
 
-export function getSweepAttempt(chainId: number, owner: string): SweepLock | undefined {
+export function getSweepAttempt(chainId: number, owner: string): SweepAttemptView | undefined {
   return sweepStore.get(chainId, owner);
 }
 
@@ -155,7 +155,7 @@ export function isSweepJournalBroken(): boolean {
 const subscribeSweepAttempts = (listener: () => void): (() => void) => sweepStore.subscribe(listener);
 
 /** The latest sweep attempt from this stealth address, if any. */
-export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepLock | undefined {
+export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepAttemptView | undefined {
   return useSyncExternalStore(
     subscribeSweepAttempts,
     () => (chainId === undefined || owner === undefined ? undefined : getSweepAttempt(chainId, owner)),

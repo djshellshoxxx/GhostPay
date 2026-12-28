@@ -357,3 +357,67 @@ describe('HD-5: concurrent sweep with lagged mirror arrival', () => {
     expect(loser.legacy.getItem(SWEEP_JOURNAL_KEY)).toBe(legacyPending);
   });
 });
+
+describe('HD-3: a verified rollback could not be recorded', () => {
+  const included: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 0, expectedHash: H1, status: 'included' };
+  const unknown: SweepLock = { ...included, status: 'unknown-after-handoff' };
+  const fresh: SweepLock = { ...unknown, nonce: 1, expectedHash: H2 };
+
+  async function interrupted() {
+    let unavailable = false;
+    const tab = origin.openTab({ locks: () => {
+      if (unavailable) throw new Error('temporary failure');
+      return origin.locks;
+    } });
+    await tab.store.begin(included);
+    unavailable = true;
+    expect(await tab.store.resolve(included, unknown)).toBe('unavailable');
+    expect(tab.store.isBroken()).toBe(false);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([included]);
+    unavailable = false;
+    return tab;
+  }
+
+  it('blocks admission after Web Locks recover, including after a refresh, until fresh proof is recorded', async () => {
+    const tab = await interrupted();
+    tab.deliver(SWEEP_JOURNAL_KEY);
+    await tab.store.refresh();
+    await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+    await expect(tab.store.begin({ ...fresh, owner: OWNER_2 })).resolves.toMatchObject({ owner: OWNER_2 });
+    await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+    expect(await tab.store.resolve(included, included)).toBe('recorded');
+    expect(tab.store.get(CHAIN, OWNER)).toEqual(included);
+    expect(await tab.store.begin(fresh)).toEqual(fresh);
+  });
+
+  it('does not keep the refusal on a newer attempt or overwrite it on a delayed recheck', async () => {
+    const tab = await interrupted();
+    const newer = { ...fresh, status: 'submitted' } as const;
+    await origin.writeSnapshot(JSON.stringify([newer]));
+    origin.shared.set(SWEEP_JOURNAL_KEY, JSON.stringify([newer]));
+    expect(await tab.store.resolve(included, unknown)).toBe('changed');
+    expect(tab.store.get(CHAIN, OWNER)).toEqual(newer);
+    expect(journalRecords(await origin.readSnapshot())).toEqual([newer]);
+  });
+
+  it('does not release the observed rollback when both storage copies disappear', async () => {
+    const tab = await interrupted();
+    origin.shared.clear();
+    vi.stubGlobal('indexedDB', createSweepOrigin().indexedDB);
+    await tab.store.refresh();
+    expect(tab.store.isBroken()).toBe(true);
+    await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: INVALID } });
+    expect(await tab.store.discard()).toEqual({ kept: 1 });
+    expect(tab.store.get(CHAIN, OWNER)).toEqual(unknown);
+  });
+
+  it('keeps an unrecorded rollback when a damaged mirror requires explicit salvage', async () => {
+    const tab = await interrupted();
+    origin.shared.set(SWEEP_JOURNAL_KEY, 'damaged');
+    tab.deliver(SWEEP_JOURNAL_KEY);
+    expect(tab.store.isBroken()).toBe(true);
+    expect(await tab.store.discard()).toEqual({ kept: 1 });
+    expect(journalRecords(await origin.readSnapshot())).toEqual([unknown]);
+    await expect(tab.store.begin(fresh)).rejects.toMatchObject({ translation: { key: PENDING } });
+  });
+});

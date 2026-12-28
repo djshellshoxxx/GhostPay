@@ -61,6 +61,11 @@ type JournalProblem = 'unreadable' | 'write-failed';
 
 export type SweepResolveOutcome = 'recorded' | 'changed' | 'unavailable';
 
+/** An observed rollback that could not be committed vetoes signing in this tab. Never serialize the marker. */
+export interface SweepAttemptView extends SweepLock {
+  readonly awaitingRecheck?: 'submitted' | 'unknown-after-handoff';
+}
+
 export interface SweepAttemptStore {
   /**
    * Admits a sweep: commits `attempt` (projected onto the lock fields) to the authoritative snapshot and resolves only
@@ -80,7 +85,7 @@ export interface SweepAttemptStore {
   /** Unconditional per-key write under the lock (tests and tooling only; no production caller). Fails like every operation. */
   record(attempt: SweepLock): Promise<void>;
   /** Advisory view of the lock for (chain, owner). */
-  get(chainId: number, owner: string): SweepLock | undefined;
+  get(chainId: number, owner: string): SweepAttemptView | undefined;
   isBroken(): boolean;
   subscribe(listener: () => void): () => void;
   problem(): JournalProblem | undefined;
@@ -231,7 +236,7 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
 }
 
 export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemptStore {
-  const memory = new Map<string, SweepLock>();
+  const memory = new Map<string, SweepAttemptView>();
   const listeners = new Set<() => void>();
   let hydrated = false;
   let problem: JournalProblem | undefined;
@@ -261,13 +266,18 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   };
 
   /** Replaces memory with `records`; unchanged entries keep their identity for `useSyncExternalStore`. */
-  function apply(records: readonly SweepLock[], gen = generation): void {
+  function apply(records: readonly SweepLock[], gen = generation, verifiedKey?: string): void {
     if (gen !== generation) return;
-    const next = new Map<string, SweepLock>();
+    const next = new Map<string, SweepAttemptView>();
     for (const a of records) {
       const key = keyOf(a);
       const prev = memory.get(key);
-      next.set(key, prev !== undefined && sameLock(prev, a) ? prev : a);
+      // Reading the same old inclusion from disk cannot confirm it. A fresh, committed check can.
+      if (prev?.awaitingRecheck !== undefined && key !== verifiedKey && a.status === 'included' && sameSweepAttempt(prev, a)) {
+        next.set(key, sameLock(prev, a) ? prev : { ...a, awaitingRecheck: prev.awaitingRecheck });
+      } else {
+        next.set(key, prev !== undefined && prev.awaitingRecheck === undefined && sameLock(prev, a) ? prev : a);
+      }
     }
     const changed = next.size !== memory.size || [...next].some(([key, a]) => memory.get(key) !== a);
     if (!changed) return;
@@ -302,9 +312,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         // A dropped database and stale browser mirror must never turn a known pending lock into a free slot.
         if (saved === undefined) {
           for (const [key, held] of memory) {
-            if (!isUnresolvedSweepLock(held)) continue;
+            if (!isUnresolvedSweepLock(held) && held.awaitingRecheck === undefined) continue;
             const now = draft.get(key);
-            if (now === undefined || !preservesPendingEvidence(held, now)) throw new SweepJournalUnavailableError();
+            if (now === undefined || !(held.awaitingRecheck === undefined ? preservesPendingEvidence(held, now) : sameLock(held, now))) {
+              throw new SweepJournalUnavailableError();
+            }
           }
         }
         const result = op(draft);
@@ -415,11 +427,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
     for (const a of [...mirror, ...legacyLocks]) if (!seen.has(keyOf(a))) seen.set(keyOf(a), a);
     let discrepancy = false;
     for (const [key, held] of memory) {
-      if (!isUnresolvedSweepLock(held)) continue;
+      if (!isUnresolvedSweepLock(held) && held.awaitingRecheck === undefined) continue;
       const now = seen.get(key);
       if (now === undefined || !sameLock(held, now)) {
         discrepancy = true;
-        const addsHistory = now !== undefined && sameDirectNonce(held, now)
+        const addsHistory = held.awaitingRecheck === undefined && now !== undefined && sameDirectNonce(held, now)
           && (now.otherHashes?.length ?? 0) > (held.otherHashes?.length ?? 0)
           && preservesPendingEvidence(held, now);
         if (!addsHistory) seen.set(key, held);
@@ -456,7 +468,11 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           // A concurrent refresh could have latched a failure while this call waited for the lock.
           if (gen !== generation) throw new SweepJournalStoreUnreachableError();
           if (problem !== undefined) return { refused: new SweepJournalUnavailableError() };
-          // Decided on the authoritative snapshot only, never on the mirror or memory (SI-P1-a).
+          // A rollback this tab observed but could not save can only refuse, never grant, admission.
+          if (memory.get(key)?.awaitingRecheck !== undefined) {
+            return { refused: new UserFacingError({ key: 'error.sweepState.pending' }) };
+          }
+          // Admission requires the authoritative snapshot, never the mirror or memory (SI-P1-a).
           const existing = draft.get(key);
           let lock = proposed;
           if (replaced !== undefined) {
@@ -512,10 +528,17 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
           draft.set(key, retainSweepHistory(outcome, current));
           return 'recorded';
         });
-        apply(committed.records, gen);
+        apply(committed.records, gen, committed.result === 'recorded' ? key : undefined);
         return committed.result;
       } catch (error) {
         failed(error, gen);
+        const held = memory.get(key);
+        if (gen === generation && held !== undefined && sameLock(held, start) && start.status === 'included' &&
+            (outcome.status === 'submitted' || outcome.status === 'unknown-after-handoff')) {
+          // The durable CAS target must stay unchanged so a later, explicit recheck can settle it.
+          memory.set(key, { ...held, awaitingRecheck: outcome.status });
+          notify();
+        }
         return 'unavailable';
       }
     },
@@ -601,10 +624,15 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
             if (authority.status === 'valid') {
               for (const lock of authority.locks) if (!isUnresolvedSweepLock(lock)) resolved.set(keyOf(lock), lock);
             }
-            const pendingInMemory = gen === generation ? [...memory.values()].filter((held) => {
+            const pendingInMemory: SweepLock[] = [];
+            if (gen === generation) for (const held of memory.values()) {
               const settled = resolved.get(keyOf(held));
-              return isUnresolvedSweepLock(held) && (settled === undefined || !coversAttempt(held, settled));
-            }) : [];
+              if (held.awaitingRecheck !== undefined && (settled === undefined || (settled.status === 'included' && sameSweepAttempt(held, settled)))) {
+                pendingInMemory.push({ ...held, status: held.awaitingRecheck });
+              } else if (isUnresolvedSweepLock(held) && (settled === undefined || !coversAttempt(held, settled))) {
+                pendingInMemory.push(held);
+              }
+            }
             const memoryCopy = pendingInMemory.length === 0 ? null : encodeSweepJournal(pendingInMemory);
             const retained = salvageSweepJournal(typeof saved === 'string' ? saved : null, mirror, previous, memoryCopy).map((lock) => {
               // A resolved memory entry may supply missing hashes, but must never recreate a discarded lock.
