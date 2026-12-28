@@ -1,5 +1,5 @@
 import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
@@ -49,6 +49,7 @@ import {
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
 import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
+import type { AttemptResolution } from '../lib/attemptStatus';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
 import { DUPLICATE_ATTEMPT_MESSAGE, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 import type { MessageKey } from '../i18n/catalog';
@@ -154,6 +155,14 @@ function refusedAfterEarlierRequest(error: unknown): MessageDescriptor {
   return { key: 'transaction.walletUnknown', values: { diagnostic: { key: detail } } };
 }
 
+// After a lost wallet response the same duplicate refusal is nested in the unknown-outcome warning.
+function isDuplicateRefusal(error: DisplayMessage): boolean {
+  if (typeof error === 'string') return false;
+  if (error.key === DUPLICATE_ATTEMPT_MESSAGE) return true;
+  const detail = error.key === 'transaction.walletUnknown' ? error.values?.['diagnostic'] : undefined;
+  return typeof detail === 'object' && 'key' in detail && detail.key === DUPLICATE_ATTEMPT_MESSAGE;
+}
+
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
 function isOfflineRefusal(error: unknown): boolean {
   return error instanceof UserFacingError && error.translation?.key === 'pay.offlineCheck';
@@ -170,6 +179,40 @@ function supportsInvoice(invoice: ParsedInvoice['invoice'], supportedOnly: boole
 /** A private checkout is erased when its view is revoked or replaced: nothing of that invoice may be kept after it. */
 function privateCheckout(parsed: ParsedInvoice): boolean {
   return parsed.encrypted || parsed.passphraseProtected;
+}
+
+function isRpcFailureMessage(message: DisplayMessage): boolean {
+  return typeof message === 'object' && message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE';
+}
+
+function attemptResolutionText(outcome: AttemptResolution, finalityDepth: number, t: Translator['t']): string {
+  switch (outcome.state) {
+    case 'confirmed':
+      return outcome.confirmations < BigInt(finalityDepth)
+        ? t('walletAttempts.included')
+        : t('walletAttempts.confirmed');
+    case 'reverted':
+      return t('walletAttempts.reverted');
+    case 'replaced': {
+      const observed = outcome.outcome;
+      const resultText = observed.state === 'pending' ? t('walletAttempts.pending')
+        : observed.state === 'reverted' ? t('walletAttempts.reverted')
+        : observed.confirmations < BigInt(finalityDepth) ? t('walletAttempts.included')
+        : t('walletAttempts.confirmed');
+      if (outcome.kind === 'different-call') return t('walletAttempts.replacedDifferent', { result: resultText });
+      return t('walletAttempts.replaced', { result: resultText });
+    }
+    case 'pending':
+      return outcome.reorged ? t('walletAttempts.unresolved') : t('walletAttempts.pending');
+    case 'mismatch':
+      return t('walletAttempts.mismatch');
+    case 'nonce-consumed':
+      return t('walletAttempts.nonceConsumed');
+    case 'no-hash':
+    case 'not-found':
+    case 'rpc-error':
+      return t('walletAttempts.unresolved');
+  }
 }
 
 /** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */
@@ -256,6 +299,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
   const [postApprovalRpcError, setPostApprovalRpcError] = useState<{ readonly forError: DisplayMessage; readonly reason: MessageDescriptor } | undefined>(undefined);
   const [result, setResult] = useState<SubmitResult | undefined>(undefined);
+  const [resolvedAttempt, setResolvedAttempt] = useState<{ readonly hash: string; readonly outcome: AttemptResolution } | undefined>(undefined);
+  const walletHeadingRef = useRef<HTMLHeadingElement>(null);
+  const finalHeadingRef = useRef<HTMLHeadingElement>(null);
+  const submittedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const doneHeadingRef = useRef<HTMLHeadingElement>(null);
+  const rejectedRef = useRef<HTMLDivElement>(null);
+  const reviewAlertRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<'wallet' | 'final' | 'submitted' | 'done' | undefined>(undefined);
   const [boundReceipt, setBoundReceipt] = useState<BoundReceipt | undefined>(undefined);
   const [receiptTrustedKey, setReceiptTrustedKey] = useState('');
   const [receiptError, setReceiptError] = useState<DisplayMessage | undefined>(undefined);
@@ -403,6 +455,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setBuiltForContext(undefined);
     setResultForContext(undefined);
     setResult(undefined);
+    setResolvedAttempt(undefined);
+    pendingFocus.current = undefined;
     setPaymentMayHaveBeenSent(false);
     setBroadcast(undefined);
     setBroadcastKind('payment');
@@ -532,6 +586,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setSchedule(undefined);
     // Outcomes are retained at the wallet/journal boundary even when a hash arrives after this view is revoked.
     setResult(undefined);
+    setResolvedAttempt(undefined);
+    pendingFocus.current = undefined;
     setResultForContext(undefined);
     setBroadcast(undefined);
     setPaymentMayHaveBeenSent(false);
@@ -1141,6 +1197,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             setError({ key: 'pay.error.reviewChanged' });
             return;
           }
+          pendingFocus.current = 'wallet';
           setPhase('ready');
         } finally {
           if (mounted.current && continuingRevision.current === opRevision) setContinuing(false);
@@ -1202,6 +1259,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if ((parsed?.encrypted === true || parsed?.passphraseProtected === true) && window.location.hash === fragment) {
           clearFragment(window.location, window.history);
         }
+        pendingFocus.current = 'wallet';
         setWallet(s);
         setStatus('');
         announce({ key: 'pay.announce.connected' });
@@ -1329,6 +1387,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setBuiltFor(invoice);
         setBuiltForContext(ctx);
         setStatus(alreadyAllowedFallback ? { key: 'pay.permit.alreadyAllowed' } : '');
+        pendingFocus.current = 'final';
         setPhase('prepared');
         announce({ key: 'pay.announce.prepared' });
       } catch (e) {
@@ -1460,6 +1519,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             // The user consented to an exact grant. Show the excess and let them revoke or explicitly continue.
             if (isCurrent()) {
               setStatus('');
+              pendingFocus.current = 'final';
               setPhase('prepared');
             }
             return;
@@ -1503,6 +1563,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (!isCurrent()) return;
         setResult(res);
         setResultForContext(ctx);
+        pendingFocus.current = 'done';
         setPhase('done');
         setStatus('');
         // Delivery to an embedding page cannot reverse a returned submission or re-enable the send controls.
@@ -1521,6 +1582,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setBroadcast(e.hash);
           setBroadcastKind(stage);
           setError(captureUserMessage(e));
+          pendingFocus.current = 'submitted';
           setPhase('submitted');
           announce({ key: stage === 'approval' ? 'pay.announce.approvalUnverified' : 'pay.announce.paymentUnverified' });
           return;
@@ -1654,6 +1716,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setBroadcast(e.hash);
           setBroadcastKind('approval');
           setError(captureUserMessage(e));
+          pendingFocus.current = 'submitted';
           setPhase('submitted');
           announce({ key: 'pay.announce.approvalUnverified' });
           return;
@@ -1696,6 +1759,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setResultForContext(undefined);
     setWallet(undefined);
     setResult(undefined);
+    setResolvedAttempt(undefined);
+    pendingFocus.current = undefined;
     setPaymentMayHaveBeenSent(false);
     setBroadcast(undefined);
     setBroadcastKind('payment');
@@ -1707,6 +1772,26 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setBufferQuote(undefined);
     setPhase('input');
   };
+
+  const onAttemptResolved = useCallback((hash: string, outcome: AttemptResolution): void => {
+    const normalizedHash = hash.toLowerCase();
+    const current = latest.current.result;
+    if (current === undefined || current.hash.toLowerCase() !== normalizedHash) return;
+    setResolvedAttempt({ hash: normalizedHash, outcome });
+    setResult((prev) => {
+      if (prev === undefined || prev.hash.toLowerCase() !== normalizedHash) return prev;
+      if (outcome.state === 'confirmed') {
+        if (prev.receipt?.status === 'success' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
+        return { ...prev, receipt: { status: 'success', blockNumber: outcome.blockNumber } };
+      }
+      if (outcome.state === 'reverted') {
+        if (prev.receipt?.status === 'reverted' && prev.receipt.blockNumber === outcome.blockNumber) return prev;
+        return { ...prev, receipt: { status: 'reverted', blockNumber: outcome.blockNumber } };
+      }
+      if (prev.receipt === undefined) return prev;
+      return { ...prev, receipt: undefined };
+    });
+  }, []);
 
   const allowDirect = (): void => {
     if (parsed === undefined) return;
@@ -1722,14 +1807,56 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const walletChangeNotice = showWalletChangeNotice && <Notice kind="error">{t('error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview')}</Notice>;
   const buildRejection = parsed !== undefined && !supportsInvoice(parsed.invoice, supportedOnly) ? SUPPORTED_INVOICE_ERROR : undefined;
   const inputRejection = buildRejection ?? rejected;
+  const invalidSignature = parsed !== undefined && review !== undefined && buildRejection === undefined && parsed.trust === 'invalid-signature';
+
+  useEffect(() => {
+    if (inputRejection === undefined) return;
+    rejectedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [inputRejection]);
+
+  useEffect(() => {
+    if (!invalidSignature) return;
+    reviewAlertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [parsed, invalidSignature]);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === undefined) return;
+    const node = target === 'wallet' ? (phase === 'ready' ? walletHeadingRef.current : null)
+      : target === 'final' ? (phase === 'prepared' ? finalHeadingRef.current : null)
+      : target === 'submitted' ? (phase === 'submitted' ? submittedHeadingRef.current : null)
+      : (phase === 'done' ? doneHeadingRef.current : null);
+    if (node === null) {
+      if ((target === 'wallet' && phase === 'ready') || (target === 'final' && phase === 'prepared')
+        || (target === 'submitted' && phase === 'submitted') || (target === 'done' && phase === 'done')) {
+        pendingFocus.current = undefined;
+      }
+      return;
+    }
+    pendingFocus.current = undefined;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView?.({ block: 'nearest' });
+  }, [phase, wallet, built, result, broadcast]);
+
+  useEffect(() => {
+    if (error === undefined) return;
+    const node = errorRef.current;
+    if (node === null) return;
+    const active = document.activeElement;
+    const lost = active === null || active === document.body || active === document.documentElement
+      || active.id === 'main' || active === document.querySelector('main h2');
+    if (lost) node.focus({ preventScroll: true });
+    node.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+
   if (parsed === undefined || review === undefined || buildRejection !== undefined) {
     return (
       <section aria-labelledby="pay-h">
         <h2 id="pay-h">{t('pay.title.input')}</h2>
         <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} />
         {walletChangeNotice}
-        {inputRejection !== undefined && <Notice kind="error" title={t('pay.rejected.title')}>{displayMessage(inputRejection, t)}{` ${inputRejection === SUPPORTED_INVOICE_ERROR ? t('pay.rejected.controlsUnavailable') : t('pay.rejected.nothingSent')}`}</Notice>}
-        {fragment !== undefined && inputRejection === undefined && <p role="status">{t('pay.reading')}</p>}
+        {inputRejection !== undefined && <div ref={rejectedRef}><Notice kind="error" title={t('pay.rejected.title')}>{displayMessage(inputRejection, t)}{` ${inputRejection === SUPPORTED_INVOICE_ERROR ? t('pay.rejected.controlsUnavailable') : t('pay.rejected.nothingSent')}`}</Notice></div>}
+        {fragment !== undefined && inputRejection === undefined && !needsPassphrase && <p role="status">{t('pay.reading')}</p>}
         {needsPassphrase && (
           <form onSubmit={onUnlock} className="stack">
             <Notice kind="warn" title={t('pay.passphrase.title')}>
@@ -1798,12 +1925,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   return (
     <section aria-labelledby="pay-h">
       <h2 id="pay-h">{t('pay.title.review')}</h2>
-      <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} />
+      <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} onResolved={onAttemptResolved} />
       {walletChangeNotice}
 
-      <Notice kind={signer.kind === 'invalid-signature' ? 'error' : signer.kind === 'trusted-seller' ? 'ok' : 'warn'} title={t('pay.signature')}>
-        {displayMessage(signer.message, t)}
-      </Notice>
+      <div ref={reviewAlertRef}>
+        <Notice kind={signer.kind === 'invalid-signature' ? 'error' : signer.kind === 'trusted-seller' ? 'ok' : 'warn'} title={t('pay.signature')}>
+          {displayMessage(signer.message, t)}
+        </Notice>
+      </div>
       {review.blockers.filter((b) => b !== review.trust.text).length > 0 && (
         <Notice kind="error" title={t('pay.cannotProceed')}>
           <ul>
@@ -1815,7 +1944,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
       {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
-        : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
+        : <Notice kind="error">{displayMessage(ctxError, t)}{isRpcFailureMessage(ctxError) ? ` ${t('manifest.readback.rpcUnreadable')}` : ''}{' '}{ctxRetry}</Notice>)}
       {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && held && (
         <Notice kind="warn">
           {t('pay.direct.warning')}
@@ -2030,8 +2159,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       {alreadyRequested && <Notice kind="warn" title={t('pay.alreadyRequested.title')}>{t('pay.alreadyRequested.body')}</Notice>}
 
       {ready && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && (
-        <div className="panel">
-          <h3>{t('pay.wallet')}</h3>
+        <section className="panel" aria-labelledby="pay-wallet-h">
+          <h3 id="pay-wallet-h" ref={walletHeadingRef} tabIndex={-1}>{t('pay.wallet')}</h3>
           {wallet === undefined ? (
             <>
               {wallets === undefined && <p>{t('pay.lookingWallets')}</p>}
@@ -2060,7 +2189,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               {t('pay.prepare')}
             </button>
           )}
-        </div>
+        </section>
       )}
 
       {built === undefined && granted !== undefined && approval !== undefined && ctx !== undefined && wallet !== undefined && phase !== 'done' && phase !== 'submitted' && (
@@ -2072,52 +2201,75 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {built !== undefined && builtFor === parsed.invoice && builtForContext === ctx && phase !== 'done' && phase !== 'submitted' && ctx !== undefined && (
-        <FinalPreview notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} mustRevoke={mustRevoke} approvalHash={approvalHash} onRevoke={onRevoke} />
+        <FinalPreview headingRef={finalHeadingRef} notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} mustRevoke={mustRevoke} approvalHash={approvalHash} onRevoke={onRevoke} />
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
-      {error !== undefined && (isNeedsRpcMessage(error)
-        ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
-        : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
-          ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
-          : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+      {error !== undefined && (
+        <div ref={errorRef} tabIndex={-1}>
+          {isNeedsRpcMessage(error)
+            ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
+            : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
+              ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
+              : <Notice kind="error">
+                  {displayMessage(error, t)}
+                  {isDuplicateRefusal(error) && <>{' '}{t('pay.duplicate.newInvoice')}</>}
+                </Notice>}
+        </div>
+      )}
 
       {phase === 'submitted' && broadcast !== undefined && (
-        <div className="panel">
-          <h3>{broadcastKind === 'approval' ? t('pay.sent.approvalTitle') : t('pay.sent.paymentTitle')}</h3>
+        <section className="panel" aria-labelledby="pay-submitted-h">
+          <h3 id="pay-submitted-h" ref={submittedHeadingRef} tabIndex={-1}>{broadcastKind === 'approval' ? t('pay.sent.approvalTitle') : t('pay.sent.paymentTitle')}</h3>
           <p>{rich('pay.sent.body', { kind: broadcastKind, hash: broadcast }, monoTag('hash'))}</p>
           <div className="actions">
             <CopyButton text={broadcast} label={t('pay.copyHash')} />
           </div>
-        </div>
+        </section>
       )}
 
-      {phase === 'done' && result !== undefined && ctx !== undefined && built !== undefined && (
-        <div className="panel">
-          <h3>{t('pay.done.heading')}</h3>
-          <p>{rich('pay.done.hash', { hash: result.hash }, monoTag('hash'))}</p>
-          <p>
-            {result.verification === 'verified' && t('pay.verify.verified')}
-            {result.verification === 'not-visible-yet' && t('pay.verify.notVisible')}
-            {result.verification === 'unverified' && t('pay.verify.unverified')}
-            {result.verification === 'no-rpc' && t('pay.verify.noRpc')}
-          </p>
-          <p>
-            {result.receipt === undefined
-              ? t('pay.status.pending')
-              : result.verification !== 'verified'
-                ? t('pay.status.unverified', { block: result.receipt.blockNumber.toString() })
-                : result.receipt.status === 'success'
-                  ? t('pay.status.included', { block: result.receipt.blockNumber.toString() })
-                  : t('pay.status.reverted')}
-          </p>
-          <div className="actions">
-            <CopyButton text={result.hash} label={t('pay.copyHash')} />
-            {proofReceipt !== undefined && <ProofDownload kind="receipt" text={JSON.stringify(proofReceipt, null, 2)} />}
-          </div>
-          {proofReceipt !== undefined && <PaymentProofQr receipt={proofReceipt} sourceIdentity={proofSource} />}
-        </div>
-      )}
+      {phase === 'done' && result !== undefined && ctx !== undefined && built !== undefined && (() => {
+        const activeResolution = resolvedAttempt !== undefined && resolvedAttempt.hash === result.hash.toLowerCase()
+          ? resolvedAttempt.outcome
+          : undefined;
+        const supersededByResolution = activeResolution !== undefined
+          && activeResolution.state !== 'confirmed'
+          && activeResolution.state !== 'reverted';
+        return (
+          <section className="panel" aria-labelledby="pay-done-h">
+            <h3 id="pay-done-h" ref={doneHeadingRef} tabIndex={-1}>{t('pay.done.heading')}</h3>
+            <p>{rich('pay.done.hash', { hash: result.hash }, monoTag('hash'))}</p>
+            {supersededByResolution ? (
+              activeResolution.state === 'mismatch'
+                ? <Notice kind="error">{attemptResolutionText(activeResolution, ctx.chain.finalityDepth, t)}</Notice>
+                : <p>{attemptResolutionText(activeResolution, ctx.chain.finalityDepth, t)}</p>
+            ) : (
+              <>
+                <p>
+                  {result.verification === 'verified' && t('pay.verify.verified')}
+                  {result.verification === 'not-visible-yet' && t('pay.verify.notVisible')}
+                  {result.verification === 'unverified' && t('pay.verify.unverified')}
+                  {result.verification === 'no-rpc' && t('pay.verify.noRpc')}
+                </p>
+                <p>
+                  {result.receipt === undefined
+                    ? t('pay.status.pending')
+                    : result.verification !== 'verified'
+                      ? t('pay.status.unverified', { block: result.receipt.blockNumber.toString() })
+                      : result.receipt.status === 'success'
+                        ? t('pay.status.included', { block: result.receipt.blockNumber.toString() })
+                        : t('pay.status.reverted')}
+                </p>
+              </>
+            )}
+            <div className="actions">
+              <CopyButton text={result.hash} label={t('pay.copyHash')} />
+              {proofReceipt !== undefined && <ProofDownload kind="receipt" text={JSON.stringify(proofReceipt, null, 2)} />}
+            </div>
+            {proofReceipt !== undefined && <PaymentProofQr receipt={proofReceipt} sourceIdentity={proofSource} />}
+          </section>
+        );
+      })()}
 
       <div className="actions">
         {phase === 'review' && (
@@ -2139,6 +2291,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 }
 
 function FinalPreview(props: {
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly notice: DestinationNotice | 'wallet-changed' | undefined;
   readonly built: BuiltPayment;
   readonly ctx: PayContext;
@@ -2161,8 +2314,8 @@ function FinalPreview(props: {
   const sym = tk?.symbol ?? '';
   const revokePromptAmount = props.granted ?? (props.approval !== undefined && (props.mustRevoke || props.approval.have > props.approval.need) ? props.approval.have : undefined);
   return (
-    <div className="panel" aria-labelledby="final-h">
-      <h3 id="final-h">{t('pay.final.heading')}</h3>
+    <section className="panel" aria-labelledby="final-h">
+      <h3 id="final-h" ref={props.headingRef} tabIndex={-1}>{t('pay.final.heading')}</h3>
       <p>{t('pay.final.intro')}</p>
       <DestinationReuseNotice notice={props.notice} />
       <dl className="details">
@@ -2217,7 +2370,7 @@ function FinalPreview(props: {
           {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
         </button>
       )}
-    </div>
+    </section>
   );
 }
 

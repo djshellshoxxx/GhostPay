@@ -234,6 +234,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const rpc = mockRpc(1, (method) => {
       if (mode === 'rpc-error') throw new Error('upstream node timeout');
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           return mode === 'included'
             ? { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK }

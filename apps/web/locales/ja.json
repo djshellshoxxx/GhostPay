@@ -1127,6 +1127,7 @@
     "pay.copyHash": "ハッシュをコピー",
     "pay.alreadyRequested.title": "Payment already requested",
     "pay.alreadyRequested.body": "A payment request for this invoice may already have reached a wallet from this tab, so it is not offered again. Check your wallet. Connect the relevant account and chain under wallet attempts to review the outcome.",
+    "pay.duplicate.newInvoice": "If you still need to pay, ask the seller for a new invoice.",
     "pay.rejected.title": "請求書は拒否されました",
     "pay.rejected.controlsUnavailable": "支払い操作は引き続き利用できません。",
     "pay.rejected.nothingSent": "何も表示も送信もされていません。",
