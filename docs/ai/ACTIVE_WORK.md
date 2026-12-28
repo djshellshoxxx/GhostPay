@@ -8453,3 +8453,9 @@ Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa185522
 ### 2026-12-28 · GP-1228-S1 · buyer provider fixture and navigation tooling
 
 Session 1 on `integration/session1-buyer-1228` from `b144e5800ef14f574aefa66b11ccb666449a3e4b`, #380 8156170283 and 8148445915. Restore the exact c646ce8e2 Base Sepolia reply in `apps/web/src/components/NeedsRpcNotice.test.tsx` after the S2 network checks. Transfer only the remaining 10c38dfb7 experience routing in `scripts/agent/nav-index.mjs` and `scripts/agent/nav-index.test.mjs` with the identical #1169 fixture now available. Regenerate `docs/ai/NAV_INDEX.json` after joining the buyer sources. Keep production checks, isolated web routing, original lookup counts and manual confirmation.
+
+## GP-1228-S1 · Buyer reconciliation dates and late decisions · 2026-12-28
+
+Ramanujan, Session 1, on `integration/s1-buyer-dates-1228` from `74e71d89db2b50485b23c493bb33f3a66062c6fa`, [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156170283). Own this append and only the five date displays and late-decision prompt with their P12F-019 and HD-9 cases in `apps/web/src/components/ReconciliationLedger.tsx` and `apps/web/src/components/ReconciliationLedger.invoices.test.tsx` from `b566e91c109bddf4ce509acfac7dcbda7f1a24f8`.
+
+Acceptance requires safe rendering of out-of-range dates with the existing formatIsoMillis, a usable receipt archive, one fresh late decision without a contradictory rescan prompt, and the prompt when no decision is available. Preserve #1251 mobile controls, spellcheck settings, all existing assertions and claims. Leave #1137 activity, S2 callbacks and routing separate. Verify focused synthetic cases on Node 22 with one worker, scoped lint and diff checks.
