@@ -685,6 +685,20 @@ describe('verifyPaymentByTxHash', () => {
     const res = await verifyPaymentByTxHash(input(await node({ claim: mine, receipt: receiptFor([mine]), transferLogs: [transferLog(mine)] }), TX.toUpperCase().replace('0X', '0x')));
     expect(res).toHaveLength(1);
   });
+  it('refuses a matching receipt block hash from the wrong height before checking announcements', async () => {
+    const claim = make().claim;
+    const reader = await node({ claim, receipt: receiptFor([claim]), transferLogs: [transferLog(claim)] });
+    const reads: bigint[] = [];
+    const client: RpcClient = { ...reader, getBlock: async (height) => {
+      reads.push(height);
+      const block = await reader.getBlock(height);
+      return block === null ? null : { ...block, number: height + 1n };
+    } };
+    await expect(verifyPaymentByTxHash(input(client))).rejects.toMatchObject({
+      code: 'PAYMENT_UNVERIFIED', message: 'PAYMENT_UNVERIFIED: receipt block is not canonical',
+    });
+    expect(reads).toEqual([100n]);
+  });
   it('requires the receipt and its announcements to bind to the requested canonical transaction', async () => {
     const mine = make().claim;
     const valid = receiptFor([mine]) as { logs: Record<string, unknown>[] };
