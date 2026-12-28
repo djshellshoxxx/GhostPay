@@ -434,8 +434,8 @@ describe('portable recovery bundle v1', () => {
     expect(verified.bundleDigest).toBe(fx.created.bundleDigest);
     expect(Object.isFrozen(verified)).toBe(true);
 
-    // Base Sepolia finalityDepth=100; checkpoint=10_000_050 clamps safely to deploymentBlock=10_000_000.
-    // Ethereum Sepolia finalityDepth=64; checkpoint=5_001_500 -> safe floor = 5_001_436.
+    // Base Sepolia finalityDepth=10_000; checkpoint=10_000_050 clamps safely to deploymentBlock=10_000_000.
+    // Ethereum Sepolia finalityDepth=128; checkpoint=5_001_500 -> safe floor = 5_001_372.
     expect(verified.reconstructionPlans).toEqual([
       {
         chainId: BASE_SEPOLIA_CHAIN_ID,
@@ -444,7 +444,7 @@ describe('portable recovery bundle v1', () => {
         deploymentBlock: 10_000_000,
         startBlock: 10_000_000,
         checkpointBlock: 10_000_050,
-        finalityMargin: 100,
+        finalityMargin: 10_000,
         hasReconciliationLedger: true,
         requiresFullChainRescan: false,
         reason: 'checkpoint-floor-with-finality-margin',
@@ -455,9 +455,9 @@ describe('portable recovery bundle v1', () => {
         announcer: CANONICAL_RECOVERY_ANNOUNCER,
         router: ROUTER_SEPOLIA,
         deploymentBlock: 5_000_000,
-        startBlock: 5_001_436,
+        startBlock: 5_001_372,
         checkpointBlock: 5_001_500,
-        finalityMargin: 64,
+        finalityMargin: 128,
         hasReconciliationLedger: true,
         requiresFullChainRescan: false,
         reason: 'checkpoint-floor-with-finality-margin',
@@ -511,7 +511,7 @@ describe('portable recovery bundle v1', () => {
         deploymentBlock: 6_123_456,
         startBlock: 6_123_456,
         checkpointBlock: null,
-        finalityMargin: 64,
+        finalityMargin: 128,
         hasReconciliationLedger: false,
         requiresFullChainRescan: true,
         reason: 'missing-reconciliation-ledger',
@@ -636,7 +636,7 @@ describe('portable recovery bundle v1', () => {
     });
     const sepolia = conservative.find((p) => p.chainId === SEPOLIA_CHAIN_ID);
     expect(sepolia?.checkpointBlock).toBe(5_000_500);
-    expect(sepolia?.startBlock).toBe(5_000_500 - 64);
+    expect(sepolia?.startBlock).toBe(5_000_500 - 128);
 
     // Checkpoint override below deploymentBlock falls back safely to missing-checkpoint full rescan
     const staleOverride = computeReconstructionPlan(verified.bundle, {
@@ -657,7 +657,7 @@ describe('portable recovery bundle v1', () => {
     const fromOverrideOnly = computeReconstructionPlan(noEmbeddedCp.document, {
       verifiedCheckpoints: { [SEPOLIA_CHAIN_ID]: 5_000_200 },
     });
-    expect(fromOverrideOnly[0]?.startBlock).toBe(5_000_200 - 64);
+    expect(fromOverrideOnly[0]?.startBlock).toBe(5_000_200 - 128);
     expect(fromOverrideOnly[0]?.requiresFullChainRescan).toBe(false);
 
     // Invalid verifiedCheckpoints options rejected fail-closed

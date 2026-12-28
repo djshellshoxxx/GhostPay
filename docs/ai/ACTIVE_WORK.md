@@ -8797,3 +8797,9 @@ Acceptance requires both keep and revoke cases to pass at the configured Base Se
 Codex Session 1 on `integration/s1-c3-lag-fixtures-1228` from `5614f21e8aebb64ec258bbf5d7eb871ca3933973`, #380 issuecomments 8152232900 and 8152238040. Historical #1134 source `299cb9c72`.
 Own only `apps/relayer/src/sourceChecks.lag.test.ts`, `apps/web/src/lib/scanClient.criticalPath.test.ts` and this additive entry. Check configured Base Sepolia at 200 ms per block with 900 and 901 blocks of lag in both directions. Preserve the web scanner's directional reporting, relayer symmetry, synthetic two-second controls and #1229 chain identity coverage. No runtime policy changes.
 Acceptance requires a local prerequisite rebuild, a reproduced stale fixture failure, focused synthetic one-worker green tests, scoped lint and diff checks. No live services, qualification or remote actions.
+
+### Session 1 · #1127 recovery finality expectations · 2026-12-28
+
+Codex Session 1 on `integration/session1-testnet-1228`, base `ab4751916479a1ae9b36841d370131385d045615`. #380 handoff 8152367999 and registry 2c54586b0.
+Only the existing Base Sepolia and Sepolia margin and floor expectations from b9adfa1ce in `packages/ux-vault/src/recovery-bundle.test.ts` and `apps/web/src/lib/recoveryCoordinator.test.ts` plus this entry.
+Preserve deployment clamps, checkpoint authority and file bounds. Reproduce the old failures, verify exact 10,000 and 128 margins with corrected floors and retain all recovery assertions. No runtime, activation, contract or release change.
