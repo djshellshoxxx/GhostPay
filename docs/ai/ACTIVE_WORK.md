@@ -558,6 +558,11 @@ Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/cli-business-answ
 Scope: `batch preview` reports a zero amount instead of leaving the row out when `--min` is 0; a batch accepts the 10,000 rows that `--max-recipients` allows, within the unchanged 1 MiB file limit; `merchant refunds status` tells a nonce that is not reached yet from a consumed one; a JSON syntax error is no longer reported as a rejected invoice.
 Owned paths: `packages/merchant-billing/src/payouts{,.test}.ts`, `packages/cli/src/commands/{batch,merchant-refund}.ts`, `packages/cli/src/run.ts` (JSON branch of `describe`), `packages/cli/src/merchant-refund.test.ts`, new `packages/cli/src/batch-and-json-errors.test.ts`, three sentences in `packages/cli/README.md`, this claim.
 Acceptance: a regression test per behavior that fails on the old code; preview hashes of files without a zero amount unchanged; exit codes unchanged.
+## Invoice schema passphrase tests: 120s timeout on multi-scrypt cases (2026-12-25)
+
+Worker: Antigravity. Branch `test/antigravity-passphrase-timeout`. Base: `origin/main` `35071c230`.
+Owned paths: `packages/invoice-schema/src/passphrase.test.ts`, this claim.
+Acceptance: raise Vitest timeout from default 60s to 120s on the three sequential multi-scrypt tests (`tampering any authenticated field`, `authentic but malformed plaintext`, `random ciphertext bytes`) so busy CI runners under V8 coverage do not flake; zero assertions weakened, zero production code or dependency changes.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -8996,3 +9001,7 @@ A separate browser worker has an isolated read-only copy. Reproduce a missing no
 ### 2026-12-28 · GP-1228-S1 · combined disclosure assertions
 
 S1 on `integration/session1-core-1228`, base `de8fa902ef06f785d817f8a8a442342653844fdf`, #380 comment 8155332821. Own only `apps/web/src/views/Scan.privacy.test.tsx` and `apps/web/e2e/rpc-provider-disclosure.spec.ts`. Preserve rejection of identical endpoints. Require separate, redacted, named roles exactly once for distinct paths on the same origin and both destinations on Start. Preserve browser dismissal and repair checks.
+
+### 2026-12-28 · GP-1228-S1 · #1146 integration in #1247
+
+Session 1, branch `integration/session1-browser-1228`, base `e5e77a6816be486cf47f0c2a4fff7889b854ca15`, #380 comment 8155332821. Carry existing #1146 b85bcb082 and resolve only the ownership log. Main 7aa812699 job 161821679959 timed out at `packages/invoice-schema/src/passphrase.test.ts:330`. Verify the three existing time limits are the entire effective test diff, keep identical inputs, cost and assertions, and run the affected non-fuzz test. Merge the live main after the #1196 decision and recheck the reviewed browser changes. NO-GO remains.
