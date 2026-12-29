@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:02:35Z",
+  "updated_at": "2026-12-29T12:02:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2259,7 +2259,7 @@
       "id": "GP-1229-S2-PAYPORT",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/checkout-approval-evidence-1229",
       "scope": "Port checkout fixes that live only in held #1252 and f76e7b993 (transfer/s2-approval-retry-1228 ab2a24a4a, transfer/s2-checkout-refresh-1228 d36bef2d8) onto the #1254 stack without the held #1135 change.",
@@ -2271,7 +2271,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T12:02:38Z",
+      "integration": "PR #1287 at 199d1c8a5: Pay.tsx is free; S2 needs onDirectConsent and the client build around lines 642-662 later for #1090"
     },
     {
       "id": "GP-1229-S2-SWEEPFEE",
