@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T14:05:00Z",
+  "updated_at": "2026-12-29T14:25:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3192,17 +3192,33 @@
     {
       "coordinator": "Session 6",
       "claimed_at": "2026-12-29T14:05:00Z",
-      "heartbeat_at": "2026-12-29T14:05:00Z",
+      "heartbeat_at": "2026-12-29T14:25:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "id": "GP-1229-S6-SMALLFIXES",
       "status": "in_progress",
       "worker": "S6 worker",
       "branch": "claude/s6-small-fixes-1229",
-      "scope": "Discovery K6 (empty Relayer URL export section checkable/exported as \"\"), K8 (dev CSP regex in vite.config.ts misses multiline meta; separate hunk from S2-CITIME), K11 (stale CORE_BETA tracker/audit-24 lines for items now fixed/automated).",
+      "scope": "Discovery K6 (empty Relayer URL export section checkable/exported as \"\"), K8 (dev CSP regex in vite.config.ts misses multiline meta; separate hunk from S2-CITIME), K11 (stale CORE_BETA tracker/audit-24 lines for items now fixed/automated). K6 dropped: empty-relayer export is intentional (documented+tested clear-relayer).",
       "paths": [
-        "apps/web/src/lib/settingsExchange.ts",
         "apps/web/vite.config.ts",
         "docs/"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T14:25:00Z",
+      "heartbeat_at": "2026-12-29T14:25:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-PAYAUDITFIX",
+      "status": "in_progress",
+      "worker": "S6 worker (s6-pay-resume)",
+      "branch": "claude/s6-pay-resume-1229",
+      "scope": "Fix S6 payer-flow audit Low findings (/workspace/s6/audits/bug-payment.md): F1 classifyPayerPermit maps RPC errors to unsupported_token; F2 late-broadcast receipt re-read uses 1 attempt (null-block retry needs >=2); F4 reverted payment lacks new-invoice hint; F3 guidance only.",
+      "paths": [
+        "apps/web/src/lib/payExec.ts",
+        "apps/web/src/lib/wallet.ts",
+        "apps/web/src/pages/Pay.tsx",
+        "apps/web/src/i18n/"
       ]
     }
   ],
