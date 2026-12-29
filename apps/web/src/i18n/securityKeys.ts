@@ -1356,6 +1356,7 @@ export const SECURITY_KEY_GROUPS = {
     'settings.outside.title',
     'settings.outside.body',
     'settings.scanPrivacy.hint',
+    'settings.scanPrivacy.rpcTiming',
     'settings.scanPrivacy.requireProxy',
     'settings.scanPrivacy.sourceIndexer',
     'settings.scanPrivacy.windowHint',
@@ -1803,6 +1804,7 @@ export const SECURITY_KEY_GROUPS = {
   payReviewAndOutcomes: [
     'pay.alreadyRequested.title',
     'pay.alreadyRequested.body',
+    'pay.duplicate.newInvoice',
     'pay.rejected.title',
     'pay.rejected.controlsUnavailable',
     'pay.rejected.nothingSent',
@@ -2145,6 +2147,7 @@ export const SECURITY_KEY_GROUPS = {
     'walletAttempts.unsaved',
     'walletAttempts.blocked',
     'walletAttempts.diagnose',
+    'walletAttempts.dismissedInvalid',
     'walletAttempts.diagnostic',
     'walletAttempts.copy.absent',
     'walletAttempts.copy.readable',

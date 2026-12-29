@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LocalReceipt } from '../lib/payExec';
 import { parseEip681, parseSolanaPay, parseTronUri } from '@ghostpay/payment-uri';
+import * as Common from './Common';
 import { PaymentProofQr, PaymentRequestQr, PlainPaymentRequest, buildPaymentRequestUri, type PaymentRequestSpec } from './PaymentRequestQr';
 
 afterEach(cleanup);
@@ -80,6 +81,110 @@ const RECEIPT: LocalReceipt = {
 };
 
 describe('PaymentProofQr', () => {
+  const label = 'Proof of payment text';
+  const textButton = (): HTMLElement => screen.getByRole('button', { name: label });
+  const proofText = (): HTMLTextAreaElement | null => screen.queryByRole('textbox', { name: label });
+
+  it('allows manual selection after refused copy and download without automatically exposing the proof', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('copy denied'));
+    const download = vi.spyOn(Common, 'downloadText').mockImplementation(() => { throw new Error('download denied'); });
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    try {
+      const { container } = render(<PaymentProofQr receipt={RECEIPT} />);
+      const expected = JSON.stringify(RECEIPT, null, 2);
+      const copy = screen.getByRole('button', { name: 'Copy proof JSON' });
+      fireEvent.click(copy);
+      const failure = 'Copy failed: select the text manually';
+      expect(await screen.findByRole('button', { name: failure })).toBe(copy);
+      expect(screen.getByText(failure, { selector: '[aria-live="polite"][aria-atomic="true"]' })).toBeTruthy();
+      expect(download).not.toHaveBeenCalled();
+      expect(proofText()).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Download proof JSON' }));
+      expect(screen.getByRole('alert').textContent).toMatch(/did not start the download/);
+      expect(proofText()).toBeNull();
+      expect(textButton().getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(textButton());
+      expect(textButton().getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector('.qr-frame')).toBeNull();
+      const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: label });
+      expect(text.readOnly).toBe(true);
+      expect(text.value).toBe(expected);
+      text.select();
+      expect([text.selectionStart, text.selectionEnd]).toEqual([0, expected.length]);
+      fireEvent.click(textButton());
+      expect(proofText()).toBeNull();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(expected);
+      expect(download).toHaveBeenCalledExactlyOnceWith('ghostpay-proof-of-payment.json', expected, 'application/json');
+    } finally {
+      vi.unstubAllGlobals();
+      download.mockRestore();
+    }
+  });
+
+  it('reveals text independently after a failed QR and keeps it available when the QR is retried', () => {
+    const receipt = { ...RECEIPT, fiat: 'x'.repeat(4000) };
+    render(<PaymentProofQr receipt={receipt} />);
+    const show = screen.getByRole('button', { name: 'Show proof QR' });
+    fireEvent.click(show);
+    expect(screen.getByRole('alert').textContent).toMatch(/too large for one QR/);
+    expect(proofText()).toBeNull();
+    fireEvent.click(textButton());
+    expect(proofText()?.value).toBe(JSON.stringify(receipt, null, 2));
+    fireEvent.click(show);
+    expect(screen.getByRole('alert').textContent).toMatch(/too large for one QR/);
+    expect(proofText()?.value).toBe(JSON.stringify(receipt, null, 2));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview proof cleanup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close previewed proofs' }));
+    expect(proofText()).toBeNull();
+  });
+
+  it.each([[label, 'Show proof QR'], ['Show proof QR', label]])('keeps the original expiry from %s to %s', (first, next) => {
+    vi.useFakeTimers();
+    const policy = 'ghostpay.proof-preview-retention.v1';
+    try {
+      const { container } = render(<PaymentProofQr receipt={RECEIPT} />);
+      fireEvent.change(screen.getByLabelText('Close payment proof previews automatically'), { target: { value: '300000' } });
+      fireEvent.click(screen.getByRole('button', { name: first }));
+      act(() => { vi.advanceTimersByTime(299_000); });
+      fireEvent.click(screen.getByRole('button', { name: next }));
+      expect(container.querySelector('.qr-frame') !== null).toBe(next === 'Show proof QR');
+      expect(proofText()?.value).toBe(JSON.stringify(RECEIPT, null, 2));
+      act(() => { vi.advanceTimersByTime(1_000); });
+      expect(proofText()).toBeNull();
+      expect(container.querySelector('.qr-frame')).toBeNull();
+      expect(screen.getByText(/The payment proof preview closed under your retention setting/)).toBeTruthy();
+      fireEvent.click(textButton());
+      expect(screen.queryByText(/The payment proof preview closed under your retention setting/)).toBeNull();
+      expect(proofText()?.value).toBe(JSON.stringify(RECEIPT, null, 2));
+    } finally {
+      localStorage.removeItem(policy);
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a blocked download private and retryable, and clears the warning on a changed proof', () => {
+    const blocked = (): never => { throw new Error(`blocked ${RECEIPT.txHash}`); };
+    const download = vi.spyOn(Common, 'downloadText').mockImplementation(blocked);
+    try {
+      const view = render(<PaymentProofQr receipt={RECEIPT} />);
+      const button = screen.getByRole('button', { name: 'Download proof JSON' });
+      fireEvent.click(button);
+      expect(screen.getByRole('alert').textContent).toContain('The browser did not start the download. Try again');
+      expect(document.body.textContent).not.toContain(RECEIPT.txHash);
+      expect(screen.getByRole('button', { name: 'Copy proof JSON' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Show proof QR' })).toBeTruthy();
+      download.mockImplementationOnce(() => undefined);
+      fireEvent.click(button);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(download).toHaveBeenLastCalledWith('ghostpay-proof-of-payment.json', JSON.stringify(RECEIPT, null, 2), 'application/json');
+      fireEvent.click(button);
+      expect(screen.getByRole('alert')).toBeTruthy();
+      view.rerender(<PaymentProofQr receipt={{ ...RECEIPT, status: 'unconfirmed' }} />);
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      download.mockRestore();
+    }
+  });
   it('says it is not independent proof, hides the QR until asked, then shows it with text and copy', () => {
     const { container } = render(<PaymentProofQr receipt={RECEIPT} />);
     expect(screen.getByTestId('proof-disclaimer').textContent).toMatch(/not independent proof of payment/i);

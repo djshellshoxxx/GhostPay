@@ -48,7 +48,7 @@ type Around = (method: string, params: readonly unknown[], answer: () => Promise
 
 const NATIVE: Partial<InvoiceForm> = { token: 'native', tokenAmount: '0.5' };
 /** Chain answers for a native payment: no transaction is found for any hash. */
-const nativeAnswers: RpcHandler = (method) => (method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x');
+const nativeAnswers: RpcHandler = (method) => method === 'eth_chainId' ? '0x14a34' : (method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x');
 
 const settle = (): Promise<void> => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
 
@@ -107,6 +107,7 @@ async function toPreparedToken(before: (nth: number) => Promise<void>, around?: 
     return hash;
   });
   const answers: RpcHandler = (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);

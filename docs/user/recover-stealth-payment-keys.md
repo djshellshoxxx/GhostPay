@@ -14,7 +14,7 @@
 
 Export checks account code at the selected scan RPC. The provider sees the payment address. Recovery from the saved file is offline and needs neither that provider nor a GhostPay account. The reference-tool instructions below let you verify the address and public key before deliberately revealing the spending key.
 
-The individual export controls are under review for the Pages client. Archive and master formats are also documented below. The broader recovery work and device qualification are tracked in [PR #539](https://github.com/djshellshoxxx/GhostPay/pull/539).
+The lean site includes these export controls. Archive and master formats are also documented below. The broader recovery work and device qualification are tracked in [PR #539](https://github.com/djshellshoxxx/GhostPay/pull/539).
 
 ## Which file do I have?
 

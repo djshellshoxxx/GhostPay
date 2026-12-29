@@ -48,7 +48,8 @@ if the wallet changed or the responsible shell effect was disposed meanwhile.
 
 ## Browser storage report in the backup checklist
 
-Under **Seller keys**, the backup checklist ends with a **Browser storage (not a backup)** block. When the
+Under **Seller keys**, with keys loaded, there is a **Browser storage (not a backup)** block near the bottom of the
+page (in the full build it is part of the backup checklist). When the
 page loads it only reads what the browser says about its storage for this site: whether the browser reports the
 storage as persistent (`navigator.storage.persisted()`) and, roughly, how much of the allowed space is in use
 (`navigator.storage.estimate()`). It reports one of four things: persistent, not persistent, little space left, or not

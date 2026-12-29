@@ -83,7 +83,7 @@ async function lateCheckpoint(value: string) {
 }
 
 describe('Scan contact disclosure when a private checkpoint appears after render', () => {
-  it.each(['not-a-block', ''])('requires a new Start when %j showed no destinations', async (value) => {
+  it.each(['not-a-block', '', '1234567890123456'])('requires a new Start when %j showed no destinations', async (value) => {
     const { start, input, auto, expectNoDispatch, resume } = await lateCheckpoint(value);
     fireEvent.click(auto);
     expect(auto.checked).toBe(true);
