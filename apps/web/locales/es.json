@@ -363,7 +363,7 @@
     "sellerKeys.metaCaption": "Meta-dirección stealth del vendedor",
     "sellerKeys.copyMeta": "Copiar meta-dirección",
     "sellerKeys.signingKeyHeading": "Clave pública de firma de facturas",
-    "sellerKeys.payersSee": "«la firma coincide con la clave …». Pueden fijar esta clave; una clave no fijada no identifica a nadie.",
+    "sellerKeys.payersSee": "Los pagadores ven «la firma coincide con la clave …». Pueden fijar esta clave; una clave no fijada no identifica a nadie.",
     "sellerKeys.backupHeading": "Crear copia de seguridad (cifrada)",
     "sellerKeys.passphraseMin": "Frase de contraseña (al menos 14 caracteres)",
     "sellerKeys.repeatPassphrase": "Repetir frase de contraseña",
