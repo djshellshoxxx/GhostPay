@@ -256,3 +256,28 @@ for (const order of ['app-first', 'print-first'] as const) {
     await expect(page.getByTestId('bill')).toBeHidden();
   });
 }
+
+test('printed bill sets its totals apart and keeps memo lines and notes whole', async ({ page }) => {
+  const reference = `REF${'0123456789'.repeat(20)}`;
+  // Outside <main>, which wraps long words for the whole app, so the memo's own print rule has to wrap this one.
+  await page.setContent(`
+    <style>${[appearanceCss, appCss, printCss, qrCss].join('</style><style>')}</style>
+    <article class="bill-sheet" data-testid="bill" data-print-target="">
+      <h2>Invoice</h2>
+      <dl class="details"><dt>Reference</dt><dd>0x01</dd></dl>
+      <dl class="details bill-totals" data-testid="bill-totals"><dt>Tax</dt><dd>USD 0.00</dd><dt>Total</dt><dd><strong>USD 50.00</strong></dd></dl>
+      <p class="bill-memo" data-testid="bill-memo"><bdi dir="auto">Deliver after 9am.</bdi>\n<bdi dir="auto">Ring twice.</bdi>\n<bdi dir="auto">${reference}</bdi></p>
+      <p class="bill-note" data-testid="bill-note">The passphrase is not printed.</p>
+    </article>
+  `);
+  await page.emulateMedia({ media: 'print' });
+  const memo = page.getByTestId('bill-memo');
+  await expect(memo).toBeVisible();
+  // PrintableBill joins the seller's memo lines with newline characters; each must start its own printed line.
+  const tops = await memo.locator('bdi').evaluateAll((lines) => lines.map((line) => Math.round(line.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(3);
+  expect(await memo.evaluate((p) => p.scrollWidth <= p.clientWidth)).toBe(true);
+  for (const id of ['bill-totals', 'bill-memo', 'bill-note']) await expect(page.getByTestId(id)).toHaveCSS('break-inside', 'avoid');
+  await expect(page.getByTestId('bill-totals')).toHaveCSS('border-top-style', 'solid');
+  await expect(page.getByTestId('bill-totals')).toHaveCSS('border-top-color', 'rgb(0, 0, 0)');
+});
