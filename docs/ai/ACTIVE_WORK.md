@@ -8617,3 +8617,8 @@ Acceptance: ErrorPanel moves focus on mount; BrowserStorage uses `useId()` headi
 ### 2026-12-29 · GP-1229-S4-LANGPICKER · LanguagePicker error notice styling
 
 S4 worker on `fix/s4-lang-picker-error-ui-1229` from `77d31166a30320d7f8f7724e7aab4df4a8dd4c10` in `/home/antigravity/wt-s4-langpicker`. Own this append, `apps/web/src/i18n/LanguagePicker.tsx`, and `apps/web/src/i18n/LanguagePicker.error.test.tsx`. Add `.notice.notice-error` styling to the `role="alert"` load-failure notice in `LanguagePicker.tsx` without altering `LanguagePicker.test.tsx`, and verify with focused unit/integration tests, typecheck, lint, lean build, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-TOOLS-A11Y · Standalone tools HTML/CSS accessibility polish
+
+Session 4 on `fix/s4-tools-a11y-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`.
+Owned paths: `tools/offline-recovery/template.html`, `tools/payment-journal-reader/template.html`, `tools/device-compatibility/web/index.html`, `tools/portable-hosting-kit/src/demo/demo-site.mjs`, `tools/portable-hosting-kit/test/demo/demo-site.test.mjs`.
+Acceptance: HTML/CSS accessibility polish only (dark mode `--accent` WCAG AA contrast, `.skip-link` + `#main-content`, mobile `textarea` sizing, `:focus-visible`, `<fieldset><legend>`, demo site skip link + `:focus-visible` + unit test assertions); zero crypto/recovery/journal logic changes; all tool unit/restricted/unittest suites, secret scan, and `git diff --check` pass.
