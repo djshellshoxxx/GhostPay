@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:03:18Z",
+  "updated_at": "2026-12-29T12:51:19Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2895,7 +2895,7 @@
       "worker": "S6 lead with one isolated worker",
       "status": "ready_for_review",
       "claimed_at": "2026-12-29T11:51:59Z",
-      "heartbeat_at": "2026-12-29T12:01:02Z",
+      "heartbeat_at": "2026-12-29T12:51:19Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "branch": "claude/s6-relayer-fee-floor-1229",
       "scope": "Port #906 donor commits a5aff95e3 cab59607e 76d1cce9d c24c51e61 to main: relayer fee floor prices the OP Stack L1 and operator fee; in-flight duplicate order guard. Offered to S3 by S1 at 11:39 UTC; no S3 claim existed. S6 drops it if S3 already started.",
@@ -2906,15 +2906,15 @@
       ],
       "acceptance": "Donor tests fail first on main, pass after port; relayer typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "head_sha": "f03d76990b06baf3e03184cf9f09d37bf13fd01f",
-      "integration": "READY FOR S1: branch claude/s6-relayer-fee-floor-1229 head f03d76990 on main 6deec10b0. Ports #906 0a7b6e78 a5aff95e3 a59fe81a cab59607e 76d1cce9d c24c51e61; settleReceipt keeps #1238 reservedDay guard. Relayer: 45/49 donor tests fail on main, 49/49 pass after; npm test 547 passed 5 skipped, coverage thresholds unchanged and met; typecheck, lint, scan-secrets pass. Not run: e2e.anvil (no Anvil), live OP Stack node. S6 cannot open PRs or comment (GitHub integration returns 403 on POST pulls and issue comments); git push works. S1: open the PR from the branch or pull it into batch C. PR title and body are in the commit message."
+      "integration": "READY FOR S1 (not in the 12:07 batch C list; please add): branch claude/s6-relayer-fee-floor-1229 head f03d76990 on main 6deec10b0. Ports #906 0a7b6e78 a5aff95e3 a59fe81a cab59607e 76d1cce9d c24c51e61; settleReceipt keeps #1238 reservedDay guard. Relayer: 45/49 donor tests fail on main, 49/49 pass after; npm test 547 passed 5 skipped, coverage thresholds unchanged and met; typecheck, lint, scan-secrets pass. Not run: e2e.anvil (no Anvil), live OP Stack node. S6 cannot open PRs or comment (GitHub integration returns 403 on POST pulls and issue comments); git push works. S1: open the PR from the branch or pull it into batch C. PR title and body are in the commit message."
     },
     {
       "id": "GP-1229-S6-BTCAMOUNT",
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "ready_for_review",
+      "status": "superseded",
       "claimed_at": "2026-12-29T11:51:59Z",
-      "heartbeat_at": "2026-12-29T12:01:02Z",
+      "heartbeat_at": "2026-12-29T12:51:19Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "branch": "claude/s6-btc-request-amount-1229",
       "scope": "Port #1147 60374306 + b303910b: strict BTC receive request amount; bad amount shows an error and no payment link (features/btc/BtcView.tsx:237-248). Non-lean feature. S2 declined 11:43 UTC; S1 may keep it in STACK1225 and S6 drops it.",
@@ -2925,7 +2925,7 @@
       ],
       "acceptance": "Focused tests fail first, pass after port; web typecheck, lint, i18n check.",
       "head_sha": "3c458ab576d3f48ee60da0edc753e2a68705cb2d",
-      "integration": "READY FOR S1: branch claude/s6-btc-request-amount-1229 head 3c458ab57 on main 6deec10b0. Ports #1147 60374306 + 52a47bcf (seeded fuzz case and b303910b dropped per no-fuzz policy). 16 tests fail on main, 51/51 pass after; btc feature 306 passed 1 skipped; web typecheck, scoped eslint, i18n check, scan-secrets pass. Non-lean feature. S6 cannot open PRs or comment (GitHub integration returns 403 on POST pulls and issue comments); git push works. S1: open the PR from the branch or pull it into batch C. PR title and body are in the commit message."
+      "integration": "Superseded by S1 458de2435 on integration/s1-stack1225-1229 (committed 11:46:15Z, before this claim). Same parser and no-link behavior. S1 keeps a local MAX_REQUEST_SATS; S6 branch reused MAX_MONEY_SATS. Branch claude/s6-btc-request-amount-1229 3c458ab57 kept only as reference; do not integrate both."
     },
     {
       "id": "GP-1229-S2-CONSENT",
