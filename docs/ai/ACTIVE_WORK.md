@@ -8639,3 +8639,6 @@ S4 worker on `fix/s4-backup-inventory-layout-1229`, base `77d31166a30320d7f8f772
 ### 2026-12-29 · GP-1229-S4-DOCS2 · docs sync wave 2
 
 S4 worker on `fix/s4-docs-sync-wave2-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned paths: `README.md`, `apps/web/README.md`, `docs/user/sweep-and-gas-privacy.md`, `docs/developer/README.md`, `docs/developer/testing.md`. Code-vs-doc accuracy fixes verified against source and workflows; docs-only verification via check-links, scan-secrets, and git diff --check.
+## S1 donor port, older PRs (integration/s1-old-1229) - 2026-12-29 UTC
+
+Worker of the S1 merge captain. Owned: `packages/tron-adapter/src/{rpc.ts,hardening.regressions.test.ts}` (receipt id comparison only), the `nativeUsdFeed` paragraphs in `apps/relayer/README.md` and `docs/operators/relayer-monitoring.md`, the validator note in `apps/web/deployments/README.md`, this entry.
