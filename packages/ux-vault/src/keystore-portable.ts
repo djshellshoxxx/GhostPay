@@ -375,16 +375,16 @@ async function encryptKeystore(
     const spend = readKey(secrets.spendingKey); spendBytes = spend.copy;
     const view = readKey(secrets.viewingKey); viewBytes = view.copy;
     const sign = readKey(secrets.signingKey); signBytes = sign.copy;
-    const actualMeta = encodeMetaAddress({
-      spendingPublicKey: parseCompressedPoint(hexToBytes(spend.pub)),
-      viewingPublicKey: parseCompressedPoint(hexToBytes(view.pub)),
-    });
+    // Compare the keys first: encodeMetaAddress reports two equal keys with an error this API's callers do not handle.
     if (
-      actualMeta !== metaSnapshot.metaAddress ||
-      sign.pub !== metaSnapshot.signer ||
       spend.pub === view.pub ||
       sign.pub === spend.pub ||
-      sign.pub === view.pub
+      sign.pub === view.pub ||
+      sign.pub !== metaSnapshot.signer ||
+      encodeMetaAddress({
+        spendingPublicKey: parseCompressedPoint(hexToBytes(spend.pub)),
+        viewingPublicKey: parseCompressedPoint(hexToBytes(view.pub)),
+      }) !== metaSnapshot.metaAddress
     ) {
       throw new UserFacingError({ key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
     }

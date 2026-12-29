@@ -271,25 +271,12 @@ describe('archive failure modes', () => {
   });
 
   it('strict schema: authentic archives with unknown fields or extra keys are rejected', async () => {
-    const sealRaw = (body: unknown): Uint8Array<ArrayBuffer> => {
-      const salt = Buffer.alloc(16, 7);
-      const iv = Buffer.alloc(12, 8);
-      const head = Buffer.concat([Buffer.from(ARCHIVE_MAGIC), Buffer.from([1, Math.log2(N), 8, 1]), salt]);
-      const k = scryptSync(PASS.normalize('NFKC'), salt, 32, { N, r: 8, p: 1, maxmem: 2 ** 29 });
-      const cipher = createCipheriv('aes-256-gcm', k, iv);
-      cipher.setAAD(head);
-      const ct = Buffer.concat([cipher.update(JSON.stringify(body), 'utf8'), cipher.final(), cipher.getAuthTag()]);
-      const joined = Buffer.concat([head, iv, ct]);
-      const out = new Uint8Array(new ArrayBuffer(joined.byteLength));
-      out.set(joined);
-      return out;
-    };
     const bad = contents([{ chainId: 1, createdAt: 1, updatedAt: 1, payload: { ...payload(0), extra: 'x' } as TagPayload }]);
     await expect(encodeArchive(bad, PASS, { N })).rejects.toThrow(/not a valid/);
-    await expect(decodeArchive(sealRaw({ version: 1, ...bad }), PASS)).rejects.toThrow(/not a valid/);
+    await expect(decodeArchive(sealGpa1(JSON.stringify({ version: 1, ...bad })), PASS)).rejects.toThrow(/not a valid/);
     const bad2 = contents([{ chainId: 1, createdAt: 1, updatedAt: 1, payload: payload(0, { stealthAddress: 'nope' }) }]);
     await expect(encodeArchive(bad2, PASS, { N })).rejects.toThrow(/not a valid/);
-    await expect(decodeArchive(sealRaw({ version: 1, ...bad2 }), PASS)).rejects.toThrow(/not a valid/);
+    await expect(decodeArchive(sealGpa1(JSON.stringify({ version: 1, ...bad2 })), PASS)).rejects.toThrow(/not a valid/);
   });
 });
 

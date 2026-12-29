@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { encodeMetaAddress, parseCompressedPoint } from '@ghostpay/core-crypto';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { sealKeystore } from '../test/keystoreSeal';
 import { DEFAULT_SCRYPT, decryptKeystore, encryptKeystore, generatePassphrase, GENERATED_PASSPHRASE_BITS, GENERATED_PASSPHRASE_WORDS, PASSPHRASE_WORDS, passphraseProblem, passphraseProblemMessage, passphraseStrength } from './keystore';
 
 const META = { metaAddress: encodeMetaAddress({ spendingPublicKey: parseCompressedPoint(secp256k1.getPublicKey(new Uint8Array(32).fill(1))), viewingPublicKey: parseCompressedPoint(secp256k1.getPublicKey(new Uint8Array(32).fill(2))) }), signer: Buffer.from(secp256k1.getPublicKey(new Uint8Array(32).fill(3))).toString('hex') };
@@ -108,15 +109,20 @@ describe('keystore', () => {
     await expect(decryptKeystore(text.replace('"v": 1', '"v": 1, "v": 1'), 'correct horse battery')).rejects.toThrow(/not a valid/);
   });
 
+  it('opens a file sealed outside this encoder, so the refusals below come from the reader', async () => {
+    await expect(decryptKeystore(sealKeystore(secrets(), META, 'correct horse battery'), 'correct horse battery')).resolves.toEqual(secrets());
+  });
+
   it('rejects authenticated public metadata that differs from the decrypted keys', async () => {
     const alternate = { ...META, signer: Buffer.from(secp256k1.getPublicKey(new Uint8Array(32).fill(4))).toString('hex') };
-    const text = await encryptKeystore(secrets(), alternate, 'correct horse battery', FAST);
-    await expect(decryptKeystore(text, 'correct horse battery')).rejects.toThrow(/metadata|not a valid/);
+    await expect(decryptKeystore(sealKeystore(secrets(), alternate, 'correct horse battery'), 'correct horse battery')).rejects.toThrow(/metadata does not match/);
+    await expect(encryptKeystore(secrets(), alternate, 'correct horse battery', FAST)).rejects.toThrow(/metadata does not match/);
   });
 
   it('rejects a decrypted body with malformed keys', async () => {
-    const text = await encryptKeystore({ spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(2), signingKey: new Uint8Array(31) }, META, 'correct horse battery', FAST);
-    await expect(decryptKeystore(text, 'correct horse battery')).rejects.toThrow(/invalid seller keys/i);
+    const malformed = { ...secrets(), signingKey: new Uint8Array(31) };
+    await expect(decryptKeystore(sealKeystore(malformed, META, 'correct horse battery'), 'correct horse battery')).rejects.toThrow(/invalid seller keys/i);
+    await expect(encryptKeystore(malformed, META, 'correct horse battery', FAST)).rejects.toThrow(/invalid seller keys/i);
   });
 
   it('rejects unexpected extra metadata keys before encrypting', async () => {

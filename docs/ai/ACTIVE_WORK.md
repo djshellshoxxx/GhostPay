@@ -8271,3 +8271,8 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+## GP-1229-S2-VAULT · make #1258 (validate backups before encrypting) green · 2026-12-29
+
+Branch `fix/ux-vault-encode-validation-1228`, base `182e6324cb058956d2f5718afdfa13755dd1fbdb`. Paths: `packages/ux-vault/src/{keystore-portable.ts,recovery-bundle.test.ts,staged-restore.test.ts}`, `apps/web/src/lib/{keystore,session,qrClassify,tagArchive}.test.ts`, `apps/web/src/test/keystoreSeal.ts`.
+Acceptance: reused seller keys are refused with the documented keystore error; every refusal test still proves the reader refuses an authenticated bad file; valid fixtures use keys that match their metadata; old files still open.
