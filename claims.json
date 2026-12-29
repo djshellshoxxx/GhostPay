@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:31:46Z",
+  "updated_at": "2026-12-29T07:41:51Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2768,6 +2768,23 @@
       "acceptance": "scripts/tests/local-ci.test.mjs passes verifying scripts/pages/*.test.mjs and core package steps; shellcheck/bash -n clean; scan-secrets OK.",
       "claimed_at": "2026-12-29T07:31:46Z",
       "heartbeat_at": "2026-12-29T07:31:46Z"
+    },
+    {
+      "id": "GP-1229-S4-LANGPICKER",
+      "coordinator": "Session 4",
+      "worker": "S4 LanguagePicker error notice worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-lang-picker-error-ui-1229",
+      "scope": "Render LanguagePicker catalog load failure with <Notice kind='error'> instead of an unstyled bare <p role='alert'> (found during Settings browser walk), preserving role='alert' and existing copy.",
+      "paths": [
+        "apps/web/src/i18n/LanguagePicker.tsx",
+        "apps/web/src/i18n/LanguagePicker.error.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-LANGPICKER entry only)"
+      ],
+      "acceptance": "Catalog load error renders inside styled Notice error component with role='alert'; existing LanguagePicker tests and new error-notice test pass; lean build, typecheck, lint clean.",
+      "claimed_at": "2026-12-29T07:41:51Z",
+      "heartbeat_at": "2026-12-29T07:41:51Z"
     }
   ],
   "observed_external": [
