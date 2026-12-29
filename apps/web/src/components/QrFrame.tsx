@@ -4,7 +4,7 @@ import { localizedQrKind, qrKindClass, type QrIconId, type QrKind } from '../lib
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/sourceCatalog';
 import '../styles/qr.css';
-import { CopyButton, downloadText } from './Common';
+import { CopyButton, downloadText, Notice } from './Common';
 import { QrView } from './QrView';
 
 const ICON_PATHS: Readonly<Record<QrIconId, ReactNode>> = {
@@ -126,9 +126,11 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   const labelId = `${uid}-label`;
   const descId = `${uid}-desc`;
   const largeDescId = `${uid}-large-desc`;
+  const downloadErrorId = `${uid}-download-error`;
   const parts = props.chunks !== undefined && props.chunks.length > 1 ? props.chunks : null;
   const [index, setIndex] = useState(0);
   const [auto, setAuto] = useState(false);
+  const [downloadError, setDownloadError] = useState<'generation' | 'blocked'>();
   const [revealedFor, setRevealedFor] = useState<PayloadScope | undefined>();
   const [hiddenNote, setHiddenNote] = useState<MessageKey | undefined>();
   const [largeFor, setLargeFor] = useState<PayloadScope | undefined>();
@@ -143,6 +145,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   // Clamp both ends when the multipart payload changes between renders.
   const safeIndex = Math.max(0, Math.min(index, total - 1));
   const current = parts !== null ? (parts[safeIndex] ?? props.text) : props.text;
+  const canDownload = rules.allowDownload && props.allowExport !== false;
   const visible = revealed || !rules.revealRequired;
   const large = visible && samePayload(largeFor, props);
 
@@ -160,6 +163,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   }, [props.kind, props.text, props.chunks, revealedFor, largeFor]);
 
   useEffect(() => { if (reduced || !visible) setAuto(false); }, [reduced, visible]);
+  useEffect(() => { setDownloadError(undefined); }, [props.kind, props.text, current, safeIndex, canDownload]);
 
   // Secret: auto-hide after the configured time, and when the page is hidden.
   useEffect(() => {
@@ -249,10 +253,21 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   }, [large]);
 
   const download = (): void => {
+    let svg: string;
     try {
-      downloadText(`ghostpay-${props.kind}-qr.svg`, qrSvgText(makeQr(current)), 'image/svg+xml');
+      svg = qrSvgText(makeQr(current));
     } catch {
-      /* too long: QrView already shows the explanation */
+      setAuto(false);
+      setDownloadError('generation');
+      return;
+    }
+    try {
+      downloadText(`ghostpay-${props.kind}-qr.svg`, svg, 'image/svg+xml');
+      setDownloadError(undefined);
+    } catch {
+      // Hold the current part so a retry downloads the same code.
+      setAuto(false);
+      setDownloadError('blocked');
     }
   };
 
@@ -271,7 +286,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
         {reduced ? (
           <p className="qr-note">{t('qrFrame.reduced')}</p>
         ) : (
-          <label className="qr-auto">
+          <label className="check qr-auto">
             <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); }} /> {t('qrFrame.auto', { seconds: PART_INTERVAL_MS / 1000 })}
           </label>
         )}
@@ -307,12 +322,19 @@ export function QrFrame(props: QrFrameProps): ReactNode {
               {t('qrFrame.larger')}
             </button>
             {rules.allowCopyText && props.allowExport !== false && <CopyButton text={current} label={t('qrFrame.copy')} />}
-            {rules.allowDownload && props.allowExport !== false && (
-              <button type="button" className="btn" onClick={download}>
+            {canDownload && (
+              <button type="button" className="btn" onClick={download} aria-describedby={downloadError && downloadErrorId}>
                 {t('qrFrame.download')}
               </button>
             )}
           </div>
+          {canDownload && downloadError && (
+            <Notice kind="error" title={t('qrFrame.download')}>
+              <span id={downloadErrorId}>
+                {downloadError === 'blocked' ? t('stealthExport.downloadBlocked') : t('qrView.unavailable')}
+              </span>
+            </Notice>
+          )}
         </div>
       ) : (
         <div className="qr-body qr-hidden">
@@ -333,7 +355,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
           {rules.warning !== null && <p className="qr-warning">{t('qrFrame.warning', { warning: rules.warning })}</p>}
           {image}
           {parts !== null && (
-            <p className="qr-part-status">
+            <p className="qr-part-status" role="status">
               {t('qrFrame.part', { part: safeIndex + 1, total })}
             </p>
           )}

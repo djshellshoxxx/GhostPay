@@ -27,11 +27,22 @@ export interface FetchTransportOptions {
 }
 
 /**
+ * Returns true for bare `i2p` or `*.i2p` hostnames, ignoring ASCII case and trailing dots.
+ *
+ * @internal
+ */
+export function isI2pHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/\.+$/, '');
+  return normalized === 'i2p' || normalized.endsWith('.i2p');
+}
+
+/**
  * `RpcTransport` over a fetch implementation, honouring the contract: bounded `timeoutMs`, streamed
  * `maxBytes` cap, non-2xx -> `RpcHttpError`, `redirect: 'error'`, no cookies, no referrer.
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
  * loopback http or canonical v3 `.onion` http only with explicit flags), so it is always http(s).
+ * `.i2p` destinations are rejected so non-I2P transports cannot leak them.
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {
@@ -41,6 +52,15 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
       if (!Number.isInteger(init.timeoutMs) || init.timeoutMs < 1 || init.timeoutMs > 2_147_483_647 ||
           !Number.isSafeInteger(init.maxBytes) || init.maxBytes < 1) {
         throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
+      }
+      let rawHost: string | undefined;
+      try {
+        rawHost = new URL(url).hostname;
+      } catch {
+        rawHost = undefined;
+      }
+      if (rawHost !== undefined && isI2pHost(rawHost)) {
+        throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
       }
       const checked = validateRpcUrl(url, {
         ...(o.allowInsecureLocalhost === true ? { allowInsecureLocalhost: true } : {}),

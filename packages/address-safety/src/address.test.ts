@@ -49,6 +49,12 @@ describe('parseStrictAddress', () => {
     });
   });
 
+  it('accepts an EIP-55 form with no lowercase letter, and its lowercase form', () => {
+    const upper = '0x8617E340B3D01FA5F11F306F4090FD50E238070D';
+    expect(parseStrictAddress(upper)).toBe(upper);
+    expect(parseStrictAddress(upper.toLowerCase())).toBe(upper);
+  });
+
   it('accepts digit-only addresses', () => {
     expect(isReason(parseStrictAddress(`0x${'1'.repeat(40)}`))).toBe(false);
   });

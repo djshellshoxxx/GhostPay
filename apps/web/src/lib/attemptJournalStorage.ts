@@ -11,27 +11,35 @@ function openJournal(requireGuards = false): Promise<IDBDatabase> {
     // Keep v1 while the snapshot alone suffices. Before the first dismissal/import, upgrade in
     // place so older clients opening version 1 cannot pay without seeing the second row.
     const request = requireGuards ? indexedDB.open(DATABASE, 2) : indexedDB.open(DATABASE);
-    let failed = false;
+    let settled = false;
     const refuse = (): void => {
-      failed = true;
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(new Error('wallet attempt database unavailable'));
     };
     request.onupgradeneeded = (event) => {
-      if (failed) request.transaction?.abort();
+      if (settled) request.transaction?.abort();
       else if (event?.oldVersion === 0 || (event === undefined && !request.result.objectStoreNames.contains(STORE))) {
         request.result.createObjectStore(STORE);
       } else if (!request.result.objectStoreNames.contains(STORE)) request.transaction?.abort();
     };
-    request.onblocked = refuse;
+    // During v1->v2 upgrade, another in-flight v1 handle may close shortly; wait up to OPEN_TIMEOUT_MS.
+    request.onblocked = () => { if (!requireGuards) refuse(); };
     request.onerror = refuse;
     // An open that never answers must not hold the cross-tab journal lock forever (QA-6).
     const timer = setTimeout(refuse, OPEN_TIMEOUT_MS);
     request.onsuccess = () => {
       clearTimeout(timer);
-      if (request.result.version > 2) refuse();
-      if (failed) request.result.close();
-      else resolve(request.result);
+      const db = request.result;
+      if (settled || db.version > 2) {
+        db.close();
+        refuse();
+        return;
+      }
+      settled = true;
+      db.onversionchange = () => { db.close(); };
+      resolve(db);
     };
   });
 }
@@ -140,6 +148,7 @@ function openExistingJournal(): Promise<IDBDatabase | undefined> {
         if (!settled) { settled = true; resolve(undefined); }
       } else {
         settled = true;
+        request.result.onversionchange = () => { request.result.close(); };
         resolve(request.result);
       }
     };

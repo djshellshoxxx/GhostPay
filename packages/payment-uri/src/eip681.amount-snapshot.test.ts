@@ -3,6 +3,7 @@ import {
   buildEip681Erc20,
   buildEip681Native,
   parseEip681,
+  parseEip681Number,
   PaymentUriError,
 } from './index.js';
 
@@ -52,6 +53,30 @@ describe('EIP-681 amount validation and serialization', () => {
       kind: 'native',
       value: 1n,
     });
+  });
+
+  it('accepts in-range scientific numbers whose exponent alone exceeds 77', () => {
+    // The documented rule is exponent >= fraction digits and result <= uint256 max; the exponent by itself is not a bound.
+    expect(parseEip681Number('0.1e78')).toBe(10n ** 77n);
+    expect(parseEip681Number(`0.${'0'.repeat(62)}1e78`)).toBe(10n ** 15n);
+    expect(parseEip681(`ethereum:${RECIPIENT}?value=0.1e78`)).toMatchObject({ kind: 'native', value: 10n ** 77n });
+    expect(
+      parseEip681(`ethereum:${TOKEN}/transfer?address=${RECIPIENT}&uint256=0.${'0'.repeat(72)}5e79`),
+    ).toMatchObject({ kind: 'erc20-transfer', amount: 5n * 10n ** 6n });
+    const codeOf = (s: string): string => {
+      try {
+        parseEip681Number(s);
+      } catch (error) {
+        return (error as PaymentUriError).code;
+      }
+      return 'NO_THROW';
+    };
+    expect(codeOf('1e78')).toBe('AMOUNT_OVERFLOW');
+    expect(codeOf('0.2e78')).toBe('AMOUNT_OVERFLOW');
+    expect(codeOf('1e999')).toBe('AMOUNT_OVERFLOW');
+    expect(codeOf('0e78')).toBe('INVALID_AMOUNT');
+    expect(codeOf('0.0e78')).toBe('INVALID_AMOUNT');
+    expect(codeOf('1.55e1')).toBe('INVALID_AMOUNT');
   });
 
   it('still rejects invalid initial bigint values with typed errors', () => {

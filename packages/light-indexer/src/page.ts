@@ -26,7 +26,7 @@ const byteLen = (s: string): number => Buffer.byteLength(s, 'utf8');
  * Builds one bounded page of a validated query. Pages end on block boundaries only: a page holds whole blocks, each
  * with every served announcement of that block, and stops before the first block that would exceed `pageSize`
  * records or `maxResponseBytes`. A cut page sets `next` to that block; its headers then stop short of the window, so a
- * client that ignores `next` (the reference client) sees an incomplete header chain and fails closed.
+ * client sees an incomplete header chain unless it follows `next`, as the reference client does.
  *
  * Runs synchronously against the store, so ingestion cannot interleave: a page is a consistent snapshot.
  * Before serving, the stored header chain of the page is re-checked (contiguous, parent-linked, announcements on
@@ -59,8 +59,10 @@ export function buildPage(store: LogStore, q: LogsQuery, o: { readonly announcer
   let prevHash: Hex | undefined = start > store.indexedFrom ? parentOfStart?.hash : undefined;
   if (start > store.indexedFrom && prevHash === undefined) return fail('STORE_INCONSISTENT');
 
-  for (let pos = start; pos <= end; pos += HEADER_CHUNK_BLOCKS) {
-    const hi = pos + HEADER_CHUNK_BLOCKS - 1n <= end ? pos + HEADER_CHUNK_BLOCKS - 1n : end;
+  for (let pos = start; pos <= end && candidateHeaders.length < maxCandidateHeaders; pos += HEADER_CHUNK_BLOCKS) {
+    const remaining = BigInt(maxCandidateHeaders - candidateHeaders.length);
+    const maxChunk = remaining < HEADER_CHUNK_BLOCKS ? remaining : HEADER_CHUNK_BLOCKS;
+    const hi = pos + maxChunk - 1n <= end ? pos + maxChunk - 1n : end;
     const chunk = store.headers(pos, hi);
     if (chunk.length !== Number(hi - pos + 1n)) return fail('STORE_INCONSISTENT');
     for (const h of chunk) {
@@ -69,7 +71,8 @@ export function buildPage(store: LogStore, q: LogsQuery, o: { readonly announcer
       }
       prevHash = h.hash;
       expectedNumber++;
-      if (candidateHeaders.length < maxCandidateHeaders) candidateHeaders.push(h);
+      candidateHeaders.push(h);
+      if (candidateHeaders.length >= maxCandidateHeaders) break;
     }
   }
 

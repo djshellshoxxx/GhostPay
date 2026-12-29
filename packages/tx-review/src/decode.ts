@@ -293,7 +293,19 @@ export function decodeTypedData(td: TypedDataInput): Intent | UnknownIntent {
         return unknown('INVALID_TYPED_DATA');
       }
       if (!isUint(amount) || !isUint(fee) || !isUint(deadline) || !isUint(nonce)) return unknown('INVALID_TYPED_DATA');
-      if (amount === 0n || fee >= amount || owner === destination) return unknown('INVALID_TYPED_DATA');
+      if (
+        amount === 0n ||
+        fee >= amount ||
+        owner === destination ||
+        feeTo === owner ||
+        feeTo === destination ||
+        token === verifyingContract ||
+        owner === verifyingContract ||
+        destination === verifyingContract ||
+        feeTo === verifyingContract
+      ) {
+        return unknown('INVALID_TYPED_DATA');
+      }
       return { kind: 'relayed_sweep_sig', chainId, verifyingContract, owner, token, destination, amount, fee, feeTo, deadline, nonce };
     }
     if (!nameOk || !versionOk) return unknown('INVALID_TYPED_DATA');

@@ -418,9 +418,14 @@ function run(cmd, args, cwd, env = {}) {
 function vitestResults(root, workspace, files, tmp) {
   const out = join(tmp, `${workspace.replaceAll('/', '_')}.json`);
   const rel = files.map((f) => relative(workspace, f).split(sep).join('/'));
-  const r = run('npx', ['vitest', 'run', ...rel, '--coverage=false', '--reporter=json', `--outputFile=${out}`], join(root, workspace));
+  const r = run('npx', ['--no', '--', 'vitest', 'run', ...rel, '--coverage=false', '--reporter=json', `--outputFile=${out}`], join(root, workspace));
   if (!existsSync(out)) return { results: [], problems: [`vitest produced no report in ${workspace} (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-400)}`], files: 0 };
-  const report = JSON.parse(readFileSync(out, 'utf8'));
+  let report;
+  try {
+    report = JSON.parse(readFileSync(out, 'utf8'));
+  } catch {
+    return { results: [], problems: [`vitest produced an unreadable JSON report in ${workspace} (exit ${String(r.status)}): ${(r.stderr || r.stdout).slice(-400)}`], files: 0 };
+  }
   return vitestReportResults(report, root, workspace, r.status);
 }
 
@@ -468,7 +473,7 @@ function playwrightResults(root, files, tmp) {
   const web = join(root, 'apps', 'web');
   const rel = files.map((f) => relative('apps/web', f).split(sep).join('/'));
   const out = join(tmp, 'playwright.json');
-  const r = run('npx', ['playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', PLAYWRIGHT_JSON_OUTPUT_NAME: out });
+  const r = run('npx', ['--no', '--', 'playwright', 'test', ...rel, '--project=desktop', '--reporter=json', '--trace=off'], web, { GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', PLAYWRIGHT_JSON_OUTPUT_NAME: out });
   let report;
   try {
     report = JSON.parse(readFileSync(out, 'utf8'));
@@ -540,13 +545,17 @@ export function runManifest(manifest, root, mode = 'all') {
     }
     if (mode === 'all' || mode === 'e2e') {
       const files = [...new Set(specs.map((s) => s.file))].sort();
-      const r = playwrightResults(root, files, tmp);
-      problems.push(...r.problems);
-      record.playwright = { specs: files.length, ...r.counts };
-      const judged = judgeTitles(specs, r.results);
-      problems.push(...judged.problems);
-      record.cited += specs.length;
-      record.citedPassed += judged.passed;
+      if (files.length === 0) {
+        record.playwright = { specs: 0, passed: 0, failed: 0, flaky: 0, skipped: 0 };
+      } else {
+        const r = playwrightResults(root, files, tmp);
+        problems.push(...r.problems);
+        record.playwright = { specs: files.length, ...r.counts };
+        const judged = judgeTitles(specs, r.results);
+        problems.push(...judged.problems);
+        record.cited += specs.length;
+        record.citedPassed += judged.passed;
+      }
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });

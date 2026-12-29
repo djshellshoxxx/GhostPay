@@ -281,6 +281,7 @@ describe('assertPreviewMatchesCalldata: mutate every calldata argument', () => {
     expect(() => decodePaymentCalldata(withArg(b.tx, 0, '0x0000000000000000000000000000000000000000'), 1)).toThrow(/zero token/);
     expect(() => decodePaymentCalldata(withArg(b.tx, 2, 0n), 1)).toThrow(/gross/);
     expect(() => decodePaymentCalldata(withArg(b.tx, 2, 1n << 255n), 1)).toThrow(/gross/);
+    expect(() => decodePaymentCalldata(withArg(b.tx, 3, 0n), 1)).toThrow(/minNet/);
     expect(() => decodePaymentCalldata(withArg(b.tx, 3, b.preview.net + 1n), 1)).toThrow(/minNet/);
     expect(() => decodePaymentCalldata(withArg(b.tx, 1, '0x0000000000000000000000000000000000000000'), 1)).toThrow(/stealth/);
     expect(() => decodePaymentCalldata(withArg(b.tx, 1, FAKE.router), 1)).toThrow(/stealth/);

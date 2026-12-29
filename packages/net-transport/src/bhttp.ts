@@ -27,6 +27,8 @@ export interface BhttpResponse {
 }
 
 const MAX_FIELD = 1 << 20;
+const MAX_HEADERS = 256;
+const MAX_INFO_RESPONSES = 4;
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: true });
 
@@ -109,7 +111,10 @@ function fields(h: readonly (readonly [string, string])[]): Uint8Array {
 function readFields(c: Cursor): [string, string][] {
   const sec = new Cursor(c.lp());
   const out: [string, string][] = [];
-  while (sec.left > 0) out.push([sec.str(), sec.str()]);
+  while (sec.left > 0) {
+    if (out.length >= MAX_HEADERS) throw framing();
+    out.push([sec.str(), sec.str()]);
+  }
   return out;
 }
 
@@ -170,7 +175,10 @@ export function decodeBhttpResponse(b: Uint8Array): BhttpResponse {
   const c = new Cursor(b);
   if (c.varint() !== 1) throw framing();
   let status = c.varint();
+  let infoCount = 0;
   while (status >= 100 && status <= 199) {
+    infoCount++;
+    if (infoCount > MAX_INFO_RESPONSES) throw framing();
     readFields(c);
     status = c.varint();
   }

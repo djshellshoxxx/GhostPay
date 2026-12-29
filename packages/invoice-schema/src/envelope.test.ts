@@ -525,8 +525,9 @@ describe('parser failure classes', () => {
     expect(await code(parseFragment(frag({ ...env, inv: { ...rec(env['inv']), memo: 'é' } })))).toBe(
       'SchemaError',
     );
+    // parseStrictJson rejects escaped lone surrogates (\ud800) before validateInvoice runs; raw lone surrogates are covered in schema.test.ts.
     expect(await code(parseFragment(frag({ ...env, inv: { ...rec(env['inv']), memo: '\ud800' } })))).toBe(
-      'SchemaError',
+      'JsonParseError',
     );
   });
   it('errors and their serialization never echo the input', async () => {

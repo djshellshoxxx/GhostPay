@@ -282,7 +282,14 @@ describe('LossBudget (S3-06)', () => {
     expect(b.reserveAll(sweep(2), 50n)).toBeNull(); // each kind's overflow already holds 60
     r?.release();
     expect(b.reserveAll(sweep(3), 100n)).not.toBeNull();
-    for (let i = 0; i < 5; i++) b.allowsAll([{ key: `k${String(i)}`, kind: `kind${String(i)}` }]); // 8 kinds with '', dst, net
+    // Only actual overflow reservations consume slots. The original live
+    // charge fit into the table, so dst and net occupy the first two slots.
+    for (let i = 0; i < 5; i++) {
+      expect(b.reserveAll([{ key: `k${i}`, kind: `kind${i}` }], 1n)?.overflow).toBe(true);
+    }
+    expect(() => b.allowsAll([{ key: 'x', kind: 'x' }, { key: 'y', kind: 'y' }])).toThrow(GuardError);
+    expect(b.allowsAll([{ key: 'probe', kind: 'transient' }])).toBe(true);
+    expect(b.reserveAll([{ key: 'last', kind: 'eighth' }], 1n)?.overflow).toBe(true);
     expect(() => b.allowsAll([{ key: 'k', kind: 'one-too-many' }])).toThrow(GuardError);
   });
 

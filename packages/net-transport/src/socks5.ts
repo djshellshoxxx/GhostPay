@@ -31,6 +31,34 @@ const REPLY_TEXT: Record<number, string> = {
 };
 
 /**
+ * Tor extended SOCKS5 reply codes for failed onion service connections.
+ *
+ * @remarks Source: Tor SOCKS extensions, "Extended error codes" (https://spec.torproject.org/socks-extensions),
+ * checked 2026-12-24: F0 descriptor cannot be found, F1 descriptor is invalid, F2 introduction failed,
+ * F3 rendezvous failed, F4 missing client authorization, F5 wrong client authorization, F6 invalid
+ * address, F7 introduction timed out. C Tor emits them only when `ExtendedErrors` is on, so a proxy
+ * that does not send them reports plain 0x01 (general failure) instead. Texts are fixed strings: they
+ * never include the destination (errors.ts security contract).
+ */
+const TOR_EXTENDED_REPLY_TEXT: Record<number, string> = {
+  0xf0: 'onion service descriptor not found',
+  0xf1: 'onion service descriptor invalid',
+  0xf2: 'onion service introduction failed',
+  0xf3: 'onion service rendezvous failed',
+  0xf4: 'onion service missing client authorization',
+  0xf5: 'onion service wrong client authorization',
+  0xf6: 'onion service invalid address',
+  0xf7: 'onion service introduction timed out',
+};
+
+/** Fixed, caller-data-free text for a non-zero SOCKS5 CONNECT reply byte. */
+function replyMessage(rep: number): string {
+  const tor = TOR_EXTENDED_REPLY_TEXT[rep];
+  if (tor !== undefined) return `proxy refused the connection (${tor})`;
+  return REPLY_TEXT[rep] !== undefined ? `proxy refused the connection (reply ${String(rep)})` : 'proxy refused the connection (unknown reply)';
+}
+
+/**
  * Encodes the destination for a SOCKS5 CONNECT. Hostnames are ALWAYS sent as ATYP 0x03 (the proxy
  * resolves them: SOCKS5h); only IP literals use ATYP 0x01/0x04.
  *
@@ -135,10 +163,7 @@ export async function socks5Connect(o: Socks5ConnectOptions): Promise<net.Socket
     const head = await reader.take(4);
     if (head[0] !== 5) throw new NetTransportError('SOCKS_REPLY', 'proxy is not speaking SOCKS5');
     const rep = head.readUInt8(1);
-    if (rep !== 0) {
-      const known = REPLY_TEXT[rep] !== undefined;
-      throw new NetTransportError('SOCKS_REPLY', known ? `proxy refused the connection (reply ${String(rep)})` : 'proxy refused the connection (unknown reply)');
-    }
+    if (rep !== 0) throw new NetTransportError('SOCKS_REPLY', replyMessage(rep), rep);
     if (head[2] !== 0) throw new NetTransportError('SOCKS_REPLY', 'malformed proxy reply');
     const atyp = head.readUInt8(3);
     if (atyp === 1) await reader.take(4 + 2);

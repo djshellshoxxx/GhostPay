@@ -62,7 +62,7 @@ if (r.status === 'needsPassphrase') {
 `parseFragment(hash, { passphrase })` works too; without a passphrase it throws `PassphraseRequiredError`.
 Supplying a passphrase for a link that is not passphrase-protected throws `PassphraseUnexpectedError` (a swapped link
 must not look "unlocked"). Passphrase: NFKC, at least 10 code points, at most 1024 UTF-8 bytes, no lone surrogates
-(`PassphrasePolicyError`). Wrong passphrase and any tampering of header, KDF parameters, salt, nonce or ciphertext all
+(`PassphrasePolicyError`). Creating a link also needs 10 code points as typed, before NFKC. Wrong passphrase and any tampering of header, KDF parameters, salt, nonce or ciphertext all
 give the single `WrongPassphraseError`.
 
 ## Format

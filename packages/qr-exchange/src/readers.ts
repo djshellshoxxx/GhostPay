@@ -37,12 +37,18 @@ export interface Canvas2dLike {
   } | null;
 }
 
-async function createPlatformDetector(ctor: BarcodeDetectorCtorLike | undefined): Promise<BarcodeDetectorLike | null> {
+async function createPlatformDetector(ctor: BarcodeDetectorCtorLike | undefined, signal?: AbortSignal): Promise<BarcodeDetectorLike | null> {
   if (ctor === undefined) return null;
   try {
-    if (typeof ctor.getSupportedFormats === 'function' && !(await ctor.getSupportedFormats()).includes('qr_code')) return null;
+    const getSupportedFormats = ctor.getSupportedFormats;
+    if (typeof getSupportedFormats === 'function') {
+      const formats = await abortableWait(() => getSupportedFormats.call(ctor), signal);
+      if (!formats.includes('qr_code')) return null;
+    }
+    throwIfAborted(signal);
     return new ctor({ formats: ['qr_code'] });
   } catch {
+    throwIfAborted(signal);
     return null;
   }
 }
@@ -241,6 +247,19 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted === true) throw new QrExchangeError('ABORTED');
 }
 
+/** Native detection cannot be interrupted. Stop waiting on abort, observing any late rejection. */
+function abortableWait<T>(start: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  throwIfAborted(signal);
+  if (signal === undefined) return start();
+  let onAbort: () => void;
+  return new Promise<T>((resolve, reject) => {
+    onAbort = () => { reject(new QrExchangeError('ABORTED')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+    // Install the listener before calling a detector that might abort synchronously.
+    void start().then(resolve, reject);
+  }).finally(() => signal.removeEventListener('abort', onAbort));
+}
+
 function boundedText(text: string | null | undefined): string | null {
   return typeof text === 'string' && text.length > 0 && text.length <= MAX_SCAN_TEXT_LEN ? text : null;
 }
@@ -266,7 +285,8 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     throw new QrExchangeError('BAD_INPUT');
   }
   const { signal } = options;
-  const type = typeof source === 'object' && source !== null && typeof source.type === 'string' ? source.type.toLowerCase() : '';
+  const rawType = typeof source === 'object' && source !== null ? source.type : undefined;
+  const type = typeof rawType === 'string' ? rawType.toLowerCase() : '';
   if (!IMAGE_MIME_RE.test(type) || type === 'image/svg+xml') throw new QrExchangeError('BAD_INPUT');
   const size = source.size;
   if (!Number.isSafeInteger(size) || size <= 0) throw new QrExchangeError('BAD_INPUT');
@@ -276,11 +296,17 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
   if (typeof env !== 'object' || env === null) throw new QrExchangeError('SCAN_FAILED');
   // undefined means this PNG encoding needs the browser. null means a frame decoded but held no readable QR.
   let readPng: (() => Promise<string | null | undefined>) | undefined;
+  let slice: ImageFileLike['slice'];
+  try {
+    slice = source.slice?.bind(source);
+  } catch {
+    throw new QrExchangeError('SCAN_FAILED');
+  }
   // Refuse a declared decompression bomb before the platform decoder allocates it (formats it can read).
-  if (typeof source.slice === 'function') {
+  if (typeof slice === 'function') {
     let header: Uint8Array<ArrayBuffer>;
     try {
-      header = new Uint8Array(await source.slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
+      header = new Uint8Array(await slice(0, Math.min(size, HEADER_PROBE_BYTES)).arrayBuffer());
     } catch {
       throw new QrExchangeError('SCAN_FAILED');
     }
@@ -293,26 +319,30 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
         header[28] === 0) {
       const { width, height } = declared;
       const scale = Math.min(1, maxDim / Math.max(width, height));
-      const slice = source.slice.bind(source);
       readPng = async () => {
-        const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
-        throwIfAborted(signal);
-        if (bytes.length !== size) return undefined;
-        const { screenshotPngFrame } = await import('./pngFrame.js');
-        const frame = await screenshotPngFrame(bytes, width, height,
-          Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
-        throwIfAborted(signal);
-        if (!frame) return undefined;
-        const decoder = options.decoder ?? await loadJsQrDecoder();
-        throwIfAborted(signal);
-        return boundedText(decoder.decode(frame));
+        try {
+          const bytes = header.length === size ? header : new Uint8Array(await slice(0, size).arrayBuffer());
+          throwIfAborted(signal);
+          if (bytes.length !== size) return undefined;
+          const { screenshotPngFrame } = await import('./pngFrame.js');
+          const frame = await screenshotPngFrame(bytes, width, height,
+            Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), signal);
+          throwIfAborted(signal);
+          if (!frame) return undefined;
+          const decoder = options.decoder ?? await loadJsQrDecoder();
+          throwIfAborted(signal);
+          return boundedText(decoder.decode(frame));
+        } catch (err) {
+          if (err instanceof QrExchangeError) throw err;
+          return undefined;
+        }
       };
     }
   }
   let bitmap: ImageBitmapLike | undefined;
   let canvas: Canvas2dLike | null = null;
   try {
-    const detector = typeof env.createImageBitmap === 'function' ? await createPlatformDetector(env.BarcodeDetector) : null;
+    const detector = typeof env.createImageBitmap === 'function' ? await createPlatformDetector(env.BarcodeDetector, signal) : null;
     throwIfAborted(signal);
     // Exposing BarcodeDetector doesn't guarantee QR support. Avoid the bitmap allocation if we can.
     if (detector === null && readPng) {
@@ -338,7 +368,7 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     if (detector !== null) {
       let found: readonly { readonly rawValue: string }[] = [];
       try {
-        const raw = await detector.detect(bitmap);
+        const raw = await abortableWait(() => detector.detect(bitmap), signal);
         found = Array.isArray(raw) ? raw : [];
       } catch {
         /* fall back to jsQR below */
@@ -373,6 +403,9 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     throwIfAborted(signal);
     throw new QrExchangeError('SCAN_FAILED');
   } finally {
+    // Keep the synchronous decoder's completed result. Cancellation raised by cleanup itself
+    // must still prevent returning a stale result to the caller.
+    const abortedBeforeCleanup = signal?.aborted;
     try {
       if (canvas !== null) {
         canvas.width = 0;
@@ -386,5 +419,6 @@ export async function decodeQrImage(source: ImageFileLike, options: DecodeImageO
     } catch {
       /* already released */
     }
+    if (!abortedBeforeCleanup) throwIfAborted(signal);
   }
 }

@@ -85,6 +85,7 @@ it('stops before rechecking the receipt block when the wallet disconnects during
   const block = { blockNumber: '0x1', blockHash: hashB };
   const rpc = mockRpc(84532, (method) => {
     switch (method) {
+      case 'eth_chainId': return '0x14a34';
       case 'eth_getTransactionByHash':
         return { hash: hashA, from: accountA, to: accountB, nonce: '0x1', input: '0x', value: '0x0', chainId: '0x14a34', ...block };
       case 'eth_getTransactionReceipt': return { transactionHash: hashA, to: accountB, status: '0x1', ...block };
@@ -99,10 +100,67 @@ it('stops before rechecking the receipt block when the wallet disconnects during
   act(() => { owner.wallet.provider.emit('disconnect'); });
   await act(async () => { release('0x80'); await held; });
   expect(rpc.calls.map(({ method }) => method)).toEqual([
-    'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBlockByNumber', 'eth_blockNumber',
+    'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+    'eth_getBlockByNumber', 'eth_blockNumber',
   ]);
   expect(screen.queryByRole('status')).toBeNull();
   expect(readAttempts()).toMatchObject([{ hash: hashA, status: 'submitted' }]);
+});
+
+it.each(['receipt', 'final chain check'] as const)('discards a stale status during the %s before a storage event arrives', async (stage) => {
+  await recorded(accountA, hashA);
+  const owner = session(accountA);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let checks = 0;
+  const rpc = mockRpc(84532, (method) => {
+    if (method === 'eth_chainId') return ++checks === 3 ? held.then(() => '0x14a34') : '0x14a34';
+    if (method === 'eth_getTransactionByHash') return null;
+    if (method === 'eth_getTransactionReceipt') return stage === 'receipt' ? held.then(() => null) : null;
+    throw new Error('unexpected RPC method');
+  });
+  render(<WalletAttempts wallet={owner} getRpc={() => Promise.resolve(rpc)} />);
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Check status on my RPC' });
+  fireEvent.click(button);
+  const expected = ['eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt'];
+  if (stage === 'final chain check') expected.push('eth_chainId');
+  await waitFor(() => { expect(rpc.calls.map(({ method }) => method)).toEqual(expected); });
+  expect(button.disabled).toBe(true);
+  // The peer linked a replacement or removed the row. Its mirror write precedes the notification.
+  const [row] = readAttempts();
+  const changed = stage === 'receipt' ? [{ ...row, nonce: 1, replacements: [hashB] }] : [];
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify(changed));
+  await act(async () => { release(); await held; });
+  await waitFor(() => { expect(button.disabled).toBe(false); });
+  expect(rpc.calls.map(({ method }) => method)).toEqual(expected);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(readAttempts()).toEqual(changed);
+  expect(owner.wallet.provider.calls).toEqual([]);
+});
+
+it('shows the status of the replacement linked by this check', async () => {
+  await recorded(accountA, hashA);
+  const owner = session(accountA);
+  let linked = false;
+  const rpc = mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_getTransactionReceipt') return null;
+    if (method === 'eth_getTransactionByHash') {
+      if (params[0] === hashA && linked) return null;
+      if (params[0] === hashB) linked = true;
+      return { hash: params[0], from: accountA, to: accountB, nonce: '0x1', input: '0x', value: '0x0',
+        chainId: '0x14a34', blockNumber: null, blockHash: null };
+    }
+    throw new Error('unexpected RPC method');
+  });
+  render(<WalletAttempts wallet={owner} getRpc={() => Promise.resolve(rpc)} />);
+  fireEvent.click(await screen.findByText('Link a replacement transaction'));
+  fireEvent.change(screen.getByLabelText('Replacement transaction hash'), { target: { value: hashB } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify and link' }));
+  expect(await screen.findByText(hashB)).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toMatch(/Linked replacement.*Pending/);
+  expect(readAttempts()).toMatchObject([{ hash: hashA, nonce: 1, replacements: [hashB] }]);
+  expect(owner.wallet.provider.calls).toEqual([]);
 });
 
 it('uses an explicitly approved recovery wallet and never resurrects an older revoked parent wallet', async () => {

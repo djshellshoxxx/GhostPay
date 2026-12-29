@@ -7,7 +7,7 @@ import { checkText, hasMixedScript, MAX_LABEL_BYTES, MAX_MESSAGE_BYTES } from '.
 
 const MAX_SATS = 2_100_000_000_000_000n;
 const KNOWN = new Set(['amount', 'label', 'message', 'sp', 'lightning']);
-const BOLT11 = /^ln(bcrt|bc|tb)(?:([1-9][0-9]*)([munp])?)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{50,1500}$/;
+const BOLT11 = /^ln(bcrt|bc|tbs|tb)(?:([1-9][0-9]*)([munp])?)?1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{50,1500}$/;
 const ORDER: readonly BtcNetwork[] = ['main', 'test', 'regtest'];
 
 function bolt11Sats(digits: string | undefined, mult: string | undefined): bigint | null | undefined {

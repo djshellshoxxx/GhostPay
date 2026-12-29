@@ -100,7 +100,8 @@ export function randomBytes(deps: CryptoDeps, n: number): Uint8Array<ArrayBuffer
 export function normalizeNewPassword(pw: string): string {
   const n = normalizePasswordForUnlock(pw);
   if (n.length > MAX_PASSWORD_LENGTH) return fail('INVALID_INPUT', 'password has invalid length');
-  if ([...n].length < MIN_PASSWORD_LENGTH)
+  // An expanding character or a combining sequence must meet the minimum in both forms.
+  if (Math.min([...pw].length, [...n].length) < MIN_PASSWORD_LENGTH)
     fail('WEAK_PASSWORD', `password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   return n;
 }

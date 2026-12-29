@@ -617,8 +617,8 @@ test('validateSbom resolves monorepo workspace entries, npm aliases, and suppres
       '': { name: 'ghostpay-monorepo', version: '0.1.0' },
       'apps/web': { name: '@ghostpay/web', version: '0.1.0' },
       'node_modules/@ghostpay/web': { resolved: 'apps/web', link: true },
-      'node_modules/my-alias': { name: 'real-pkg', version: '2.0.0', integrity: 'sha512-AQID' },
-      'node_modules/dep-a': { version: '1.0.0', integrity: 'sha512-BAUG' },
+      'node_modules/my-alias': { name: 'real-pkg', version: '2.0.0', integrity: sha512Sri(Buffer.from('real-pkg')) },
+      'node_modules/dep-a': { version: '1.0.0', integrity: sha512Sri(Buffer.from('dep-a')) },
       'packages/nameless': { version: '0.1.0' },
     },
   }));
@@ -629,8 +629,8 @@ test('validateSbom resolves monorepo workspace entries, npm aliases, and suppres
     specVersion: '1.5',
     components: [
       { type: 'library', name: '@ghostpay/web', version: '0.1.0' },
-      { type: 'library', name: 'real-pkg', version: '2.0.0', hashes: [{ alg: 'SHA-512', content: '010203' }] },
-      { type: 'library', name: 'dep-a', version: '1.0.0', hashes: [{ alg: 'SHA-512', content: '040506' }] },
+      { type: 'library', name: 'real-pkg', version: '2.0.0', hashes: [{ alg: 'SHA-512', content: sha512Hex(Buffer.from('real-pkg')) }] },
+      { type: 'library', name: 'dep-a', version: '1.0.0', hashes: [{ alg: 'SHA-512', content: sha512Hex(Buffer.from('dep-a')) }] },
     ],
   }));
   const okRes = validateSbom(validSbom, { lockfileSha256: lockSha, lockfileBytes: lockBytes });
