@@ -334,6 +334,7 @@ describe('C01 scanClient & scanPrivacy cancellation boundaries', () => {
     const keys = generateKeySet();
     let getLogRpcHits = 0;
     const rawPrimary = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_blockNumber') return '0x1f4'; // 500
       if (method === 'eth_getLogs') {
         getLogRpcHits += 1;
@@ -368,6 +369,7 @@ describe('C01 scanClient & scanPrivacy cancellation boundaries', () => {
 
     let secondaryGetLogsHits = 0;
     const secondary = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_blockNumber') return '0x1f4';
       if (method === 'eth_getBlockByNumber') {
         const n = Number(params[0]);
