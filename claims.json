@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:48:05Z",
+  "updated_at": "2026-12-29T11:51:59Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2884,6 +2884,40 @@
       "acceptance": "Typecheck, lint, BackupInventory tests + new layout test, lean build + scan-bundle, scan-secrets, and 375x812 browser before/after screenshot pass.",
       "claimed_at": "2026-12-29T08:12:34Z",
       "heartbeat_at": "2026-12-29T08:12:34Z"
+    },
+    {
+      "id": "GP-1229-S6-RELAYERFEE",
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T11:51:59Z",
+      "heartbeat_at": "2026-12-29T11:51:59Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "branch": "claude/s6-relayer-fee-floor-1229",
+      "scope": "Port #906 donor commits a5aff95e3 cab59607e 76d1cce9d c24c51e61 to main: relayer fee floor prices the OP Stack L1 and operator fee; in-flight duplicate order guard. Offered to S3 by S1 at 11:39 UTC; no S3 claim existed. S6 drops it if S3 already started.",
+      "paths": [
+        "apps/relayer/src/{chain,service,budget,harness.testutil}.ts",
+        "apps/relayer/src/{extrafee.service,opstack.l1fee,duplicate-inflight,restart,units}.test.ts",
+        "apps/relayer/{README,DEVIATIONS}.md"
+      ],
+      "acceptance": "Donor tests fail first on main, pass after port; relayer typecheck, lint and tests. Stress, fuzz and mutation deferred."
+    },
+    {
+      "id": "GP-1229-S6-BTCAMOUNT",
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T11:51:59Z",
+      "heartbeat_at": "2026-12-29T11:51:59Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "branch": "claude/s6-btc-request-amount-1229",
+      "scope": "Port #1147 60374306 + b303910b: strict BTC receive request amount; bad amount shows an error and no payment link (features/btc/BtcView.tsx:237-248). Non-lean feature. S2 declined 11:43 UTC; S1 may keep it in STACK1225 and S6 drops it.",
+      "paths": [
+        "apps/web/src/features/btc/{BtcView.tsx,requestAmount.ts,requestAmount.test.ts,BtcView.amount.test.tsx,sweep.test.ts}",
+        "apps/web/locales/{ar,en,es,ja}.json (one new btc request amount error key only)",
+        "apps/web/src/i18n/securityKeys.ts (that key only)"
+      ],
+      "acceptance": "Focused tests fail first, pass after port; web typecheck, lint, i18n check."
     }
   ],
   "observed_external": [
