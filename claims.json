@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:46:14Z",
+  "updated_at": "2026-12-29T11:46:16Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2314,7 +2314,7 @@
       "id": "GP-1229-S2-BUNDLEENV",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/bundle-scan-env-object-1229",
       "scope": "Port fix/policy-flag-env-r2-20261203 caab038b4: the bundle scan fails when a whole Vite env object is inlined.",
@@ -2325,7 +2325,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T11:46:16Z",
+      "integration": "PR #1268 0ebebe14a is in S1 batch B #1284"
     },
     {
       "id": "GP-1229-S2-PREFLIGHT",
