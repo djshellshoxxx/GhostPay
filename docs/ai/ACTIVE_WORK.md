@@ -1,3 +1,9 @@
+## Harden release and Pages static-site verifiers (2026-12-29)
+
+Worker: Antigravity (`fix/release-pages-verifiers-1229`). Base: `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92`.
+Owned paths: `scripts/release/{emitted-content-scan,verify-release-exclusions,verify-paused-exclusions,verify-release-core}.mjs`, `scripts/pages/verify-pages-site.mjs`, `scripts/pages/verify-pages-site{,-hardening}.test.mjs`, `scripts/tests/{release-gate-hardening,release-paused-exclusions,verify-release-core-hardening}.test.mjs`, and this additive claim. Zero overlap with active Dec 26–29 PRs.
+Acceptance: (1) `emitted-content-scan.mjs` matches `#/multi-chain`, `#/multi_chain`, `#/tipjar` and refuses symlinked/non-directory/missing roots in `scanSiteContent`; (2) `verify-release-exclusions.mjs` skips `scanSiteContent` on invalid roots and enforces 1..2 non-empty CLI args (exit 2); (3) `verify-paused-exclusions.mjs` rejects `exclusionTestOverride` and scans all text assets with self-contained entity/zero-width/NFKC normalization and case-insensitive matching; (4) `verify-pages-site.mjs` rejects backslash URLs, slash-separated inline event handlers, `iframe[srcdoc]`, `exclusionTestOverride`, zero rendered app/worker modules, non-array `publicCopied`, symlinked/non-directory/missing root, CSS/legacy `sourceMappingURL`, and non-object `build-info.json`; (5) `verify-release-core.mjs` resets `prev` on closing quote and enforces all CSP meta tags, exact directives, `script-src-elem`, decoded/backslash URLs, `iframe[srcdoc]`, `meta[http-equiv=refresh]`, and extra URL attributes.
+
 ## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
 
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).

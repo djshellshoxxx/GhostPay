@@ -162,3 +162,66 @@ test('verifyRelease preserves downgrade-rejected policyStatus when policy also r
     assert.equal(res.verdicts.policyStatus, 'downgrade-rejected', JSON.stringify(res));
   });
 });
+
+import { gzipSync } from 'node:zlib';
+import { inspectTarGzBuffer, scanHtmlDocument } from '../release/verify-release-core.mjs';
+
+function makeTarGz(entries) {
+  const blocks = [];
+  for (const [name, content] of Object.entries(entries)) {
+    const data = Buffer.from(content, 'utf8');
+    const hdr = Buffer.alloc(512, 0);
+    hdr.write(name, 0, 'utf8');
+    hdr.write('0000644\0', 100, 'ascii');
+    hdr.write('0000000\0', 108, 'ascii');
+    hdr.write('0000000\0', 116, 'ascii');
+    hdr.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'ascii');
+    hdr.write('00000000000\0', 136, 'ascii');
+    hdr.fill(0x20, 148, 156);
+    hdr.write('0', 156, 'ascii');
+    hdr.write('ustar\0', 257, 'ascii');
+    hdr.write('00', 263, 'ascii');
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += hdr[i];
+    hdr.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'ascii');
+    blocks.push(hdr, data);
+    const pad = (512 - (data.length % 512)) % 512;
+    if (pad > 0) blocks.push(Buffer.alloc(pad, 0));
+  }
+  blocks.push(Buffer.alloc(1024, 0));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+const VALID_BUNDLE_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">`;
+
+test('scanHtmlDocument resets prev after closing quote so stray quote cannot hide following <script>', () => {
+  const html = `<script src="a.js" "foo></script><script>alert(1)</script>`;
+  const scan = scanHtmlDocument(html);
+  assert.equal(scan.scripts.length, 2, `expected 2 scripts, got ${scan.scripts.length}: ${JSON.stringify(scan.scripts)}`);
+  assert.equal(scan.scripts[1].body, 'alert(1)');
+});
+
+test('inspectTarGzBuffer enforces all CSP metas, exact directives, script-src-elem, entity/backslash URLs, iframe srcdoc, refresh, and stray quote reset', () => {
+  const baseEntries = (indexHtml) => ({
+    'ghostpay-web/index.html': indexHtml,
+    'ghostpay-web/assets/app.js': 'export const ok = true;\n',
+  });
+  const baseHtml = `<!doctype html><html><head>${VALID_BUNDLE_CSP}</head><body><script src="./assets/app.js"></script></body></html>`;
+  const cases = [
+    ['second loose CSP', baseHtml.replace('</head>', `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'"></head>`), /script-src/],
+    ['broadened default-src', baseHtml.replace("default-src 'self'", "default-src 'self' https://evil.example"), /default-src/],
+    ['script-src-elem override', baseHtml.replace("script-src 'self'", "script-src 'self'; script-src-elem 'unsafe-inline'"), /script-src-elem/],
+    ['entity-encoded javascript href', baseHtml.replace('</body>', `<a href="&#106;avascript:alert(1)">x</a></body>`), /scheme|reference/],
+    ['tab-split scheme href', baseHtml.replace('</body>', `<a href="java&#x09;script:alert(1)">x</a></body>`), /scheme|reference/],
+    ['backslash non-relative src', baseHtml.replace('./assets/app.js', '\\\\evil.example/a.js'), /non-relative/],
+    ['xlink:href external', baseHtml.replace('</body>', `<svg><image xlink:href="https://evil.example/x.svg"/></svg></body>`), /non-relative/],
+    ['srcset external', baseHtml.replace('</body>', `<img srcset="./assets/app.js 1x, https://evil.example/x.png 2x"></body>`), /non-relative/],
+    ['meta refresh', baseHtml.replace('</head>', `<meta http-equiv="refresh" content="0;url=https://evil.example/"></head>`), /non-relative|refresh/],
+    ['iframe srcdoc', baseHtml.replace('</body>', `<iframe srcdoc="<script>alert(1)</script>"></iframe></body>`), /srcdoc/],
+    ['stray quote in img tag hides script', baseHtml.replace('</body>', `<img src="./assets/app.js" "foo"><script>alert(1)</script></body>`), /inline <script>/],
+  ];
+  for (const [label, html, re] of cases) {
+    const res = inspectTarGzBuffer(makeTarGz(baseEntries(html)), { strictBundle: true });
+    assert.ok(res.errors.some((e) => re.test(e)), `${label}: expected ${re} in:\n${res.errors.join('\n')}`);
+  }
+});

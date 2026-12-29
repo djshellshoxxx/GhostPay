@@ -1004,7 +1004,7 @@ export function scanHtmlDocument(html) {
       let prev = '';
       for (; k < html.length; k++) {
         const ch = html[k];
-        if (quote !== '') { if (ch === quote) quote = ''; continue; }
+        if (quote !== '') { if (ch === quote) { quote = ''; prev = ''; } continue; }
         if ((ch === '"' || ch === "'") && prev === '=') { quote = ch; continue; }
         if (ch === '>') break;
         if (!/\s/.test(ch)) prev = ch;
@@ -1117,7 +1117,7 @@ function extractHtmlTags(live) {
     for (; k < n; k++) {
       const ch = live[k];
       if (quote !== '') {
-        if (ch === quote) quote = '';
+        if (ch === quote) { quote = ''; prev = ''; }
         continue;
       }
       if ((ch === '"' || ch === "'") && prev === '=') {
@@ -1140,6 +1140,61 @@ function getAttr(attrs, name) {
   return found ? found.value : null;
 }
 
+function decodeHtmlRefs(raw) {
+  return raw
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
+    .replace(/&amp;/gi, '&');
+}
+
+function parseCspDirectives(policy) {
+  const dirs = new Map();
+  for (const part of policy.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed === '') continue;
+    const [rawName, ...values] = trimmed.split(/\s+/);
+    const name = (rawName ?? '').toLowerCase();
+    if (name !== '' && !dirs.has(name)) dirs.set(name, values.join(' '));
+  }
+  return dirs;
+}
+
+function checkBundleRef(rel, tag, attrName, rawRef, archiveFiles, problems) {
+  const ref = decodeHtmlRefs(rawRef).replace(/[\t\r\n]/g, '').trim();
+  if (ref === '' || ref.startsWith('#')) return;
+  if (ref.includes('\\')) {
+    problems.push(`${rel}: non-relative ${attrName} reference`);
+    return;
+  }
+  if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
+    if (!(tag === 'a' && attrName === 'href' && /^https:\/\//i.test(ref))) {
+      problems.push(`${rel}: non-relative ${attrName} reference`);
+    }
+    return;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+    if (!(tag === 'a' && attrName === 'href' && /^mailto:/i.test(ref))) {
+      problems.push(`${rel}: disallowed scheme in ${attrName} reference`);
+    }
+    return;
+  }
+  if (tag === 'script' || tag === 'link' || (tag === 'img' && attrName === 'src')) {
+    const target = resolveBundleRef(rel, ref);
+    if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
+      problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
+    }
+  }
+}
+
 function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   const problems = [];
   const scan = scanHtmlDocument(html);
@@ -1147,18 +1202,36 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   for (const p of scan.problems) problems.push(`${rel}: ${p}`);
   const tags = extractHtmlTags(live);
 
-  const cspTag = tags.find(
-    (t) => t.tag === 'meta' && (getAttr(t.attrs, 'http-equiv') ?? '').toLowerCase() === 'content-security-policy',
-  );
-  if (!cspTag) {
+  const cspPolicies = [];
+  for (const t of tags) {
+    if (t.tag !== 'meta') continue;
+    const equiv = (getAttr(t.attrs, 'http-equiv') ?? '').trim().toLowerCase();
+    if (equiv === 'content-security-policy') {
+      const content = getAttr(t.attrs, 'content');
+      if (content !== null) cspPolicies.push(decodeHtmlRefs(content));
+    } else if (equiv === 'refresh') {
+      const content = decodeHtmlRefs(getAttr(t.attrs, 'content') ?? '');
+      const urlMatch = /;\s*url\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*))/i.exec(content);
+      if (urlMatch !== null) checkBundleRef(rel, t.tag, 'refresh', urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '', archiveFiles, problems);
+      else problems.push(`${rel}: meta http-equiv=refresh is not allowed`);
+    }
+  }
+  if (cspPolicies.length === 0) {
     if (strictBundle) problems.push(`${rel}: missing meta Content-Security-Policy`);
   } else {
-    const policy = getAttr(cspTag.attrs, 'content') ?? '';
-    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
-      if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
-    }
-    if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) {
-      problems.push(`${rel}: CSP script-src must be 'self' or 'none'`);
+    for (const policy of cspPolicies) {
+      const dirs = parseCspDirectives(policy);
+      for (const [name, expected] of [['default-src', "'self'"], ['object-src', "'none'"], ['base-uri', "'none'"]]) {
+        if (dirs.get(name) !== expected) problems.push(`${rel}: CSP lacks exact ${name} ${expected}`);
+      }
+      const scriptSrc = dirs.get('script-src');
+      if (scriptSrc !== "'self'" && scriptSrc !== "'none'") {
+        problems.push(`${rel}: CSP script-src must be 'self' or 'none'`);
+      }
+      const scriptSrcElem = dirs.get('script-src-elem');
+      if (scriptSrcElem !== undefined && scriptSrcElem !== "'self'" && scriptSrcElem !== "'none'") {
+        problems.push(`${rel}: CSP script-src-elem must be 'self' or 'none'`);
+      }
     }
   }
 
@@ -1171,6 +1244,7 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
 
   let sawOnHandler = false;
   let sawBase = false;
+  const URL_ATTRS = new Set(['src', 'href', 'xlink:href', 'poster', 'formaction', 'action', 'data']);
   for (const t of tags) {
     if (t.tag === 'base' && !sawBase) {
       sawBase = true;
@@ -1183,26 +1257,15 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
           problems.push(`${rel}: inline event handler attribute`);
         }
       }
-      if (a.name === 'src' || a.name === 'href') {
-        const ref = a.value;
-        if (ref === '' || ref.startsWith('#')) continue;
-        if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
-          if (!(t.tag === 'a' && /^https:\/\//i.test(ref))) {
-            problems.push(`${rel}: non-relative ${a.name} reference`);
-          }
-          continue;
-        }
-        if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-          if (!(t.tag === 'a' && /^mailto:/i.test(ref))) {
-            problems.push(`${rel}: disallowed scheme in ${a.name} reference`);
-          }
-          continue;
-        }
-        if (t.tag === 'script' || t.tag === 'link' || (t.tag === 'img' && a.name === 'src')) {
-          const target = resolveBundleRef(rel, ref);
-          if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
-            problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
-          }
+      if (t.tag === 'iframe' && a.name === 'srcdoc') {
+        problems.push(`${rel}: iframe srcdoc attribute is not allowed`);
+      }
+      if (URL_ATTRS.has(a.name)) {
+        checkBundleRef(rel, t.tag, a.name, a.value, archiveFiles, problems);
+      } else if (a.name === 'srcset') {
+        for (const candidate of a.value.split(',')) {
+          const url = candidate.trim().split(/\s+/)[0] ?? '';
+          if (url !== '') checkBundleRef(rel, t.tag, 'srcset', url, archiveFiles, problems);
         }
       }
     }
