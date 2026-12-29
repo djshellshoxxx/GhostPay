@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAINS } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, CHAINS } from '@ghostpay/chain-adapters';
 import {
   checkRelayerUrl,
   checkRpcUrl,
@@ -159,7 +159,7 @@ describe('browser Tor & v3 .onion compatibility (M2c)', () => {
     const fetchImpl: OpenScanOptions['fetchImpl'] = (url, init) => {
       calls.push(url);
       if (url === `http://${DDG}/rpc`) {
-        const body = JSON.parse(String(init?.body ?? '{}')) as { id?: number; method?: string; params?: unknown[] };
+        const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { id?: number; method?: string; params?: unknown[] };
         if (body.method === 'eth_chainId') {
           return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x14a34' }), { status: 200 }));
         }
@@ -167,7 +167,8 @@ describe('browser Tor & v3 .onion compatibility (M2c)', () => {
           return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result: '0x1' }), { status: 200 }));
         }
         if (body.method === 'eth_getBlockByNumber') {
-          const n = Number(BigInt(String(body.params?.[0] ?? '0x0')));
+          const [tag] = body.params ?? [];
+          const n = Number(BigInt(typeof tag === 'string' ? tag : '0x0'));
           return Promise.resolve(new Response(JSON.stringify({
             jsonrpc: '2.0',
             id: body.id ?? 1,
@@ -195,7 +196,12 @@ describe('browser Tor & v3 .onion compatibility (M2c)', () => {
     });
     expect(clients).toBeDefined();
     if (clients === undefined) throw new Error('expected clients');
-    const logs = await clients.scan.getLogs({ address: ANNOUNCER, fromBlock: 0n, toBlock: 1n });
+    const logs = await clients.scan.getLogs({
+      address: ANNOUNCER,
+      topics: [ANNOUNCEMENT_TOPIC, `0x${'1'.padStart(64, '0')}`],
+      fromBlock: 0n,
+      toBlock: 1n,
+    });
     expect(logs).toEqual([]);
     expect(calls.some((u) => u.startsWith(`http://${DDG}/idx/v1/logs?chainId=84532`))).toBe(true);
   });
