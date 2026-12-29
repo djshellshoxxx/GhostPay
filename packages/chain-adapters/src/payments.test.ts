@@ -547,15 +547,17 @@ describe('verifyClaimedPayment', () => {
       ...base(await node({ claim, head: MAX_PLAUSIBLE_HEAD + 1n, transferLogs: [transferLog(claim)], calls: badHeadCalls }), claim),
       observeBalance: true,
     });
-    expect(badHead).toMatchObject({ status: 'unverified-claim', observedBalance: undefined });
+    expect(badHead.status).toBe('unverified-claim');
+    expect(badHead.observedBalance).toBeUndefined();
     expect(badHeadCalls.filter((m) => m !== 'eth_chainId')).toEqual(['eth_blockNumber']);
 
     const badBlockCalls: string[] = [];
     const badBlock = await verifyClaimedPayment({
-      ...base(await node({ claim, blockHash: `0x${'ab'.repeat(32)}`, transferLogs: [transferLog(claim)], calls: badBlockCalls }), claim),
+      ...base(await node({ claim, canonicalHash: `0x${'ef'.repeat(32)}`, transferLogs: [transferLog(claim)], calls: badBlockCalls }), claim),
       observeBalance: true,
     });
-    expect(badBlock).toMatchObject({ status: 'unverified-claim', observedBalance: undefined });
+    expect(badBlock.status).toBe('unverified-claim');
+    expect(badBlock.observedBalance).toBeUndefined();
     expect(badBlockCalls).not.toContain('eth_call');
     expect(badBlockCalls).not.toContain('eth_getBalance');
   });
