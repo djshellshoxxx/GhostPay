@@ -122,7 +122,8 @@ export interface ReconciliationVaultStore {
 export type StoredVaultState =
   | { readonly kind: 'absent' }
   | { readonly kind: 'readable' }
-  | { readonly kind: 'unreadable' };
+  /** `cause: 'newer-version'`: a later GhostPay wrote it. The data is intact, so update this build before discarding. */
+  | { readonly kind: 'unreadable'; readonly cause?: 'newer-version' };
 
 export interface ReconciliationState {
   readonly records: readonly VaultRecord[];
@@ -569,6 +570,13 @@ function assertSignerPublicKey(signerPublicKey: string): string {
   return signerPublicKey;
 }
 
+const NEWER_VERSION: MessageDescriptor = { key: 'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot' };
+
+/** A later version may add, drop or rename fields, so only the format name and an integer version above `known` count. */
+function isNewerVersion(value: unknown, known: number): boolean {
+  return object(value) && Number.isSafeInteger(value.version) && (value.version as number) > known;
+}
+
 function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
   if (typeof text !== 'string')
     fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
@@ -580,6 +588,8 @@ function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
   } catch {
     return fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' });
   }
+  // Read the version first: a newer envelope can change its field set, which must not read as a damaged file.
+  if (object(value) && value.format === 'ghostpay-reconciliation' && isNewerVersion(value, 1)) fail(NEWER_VERSION);
   if (
     !object(value) ||
     !exact(value, 'format|version|sellerKeyId|chainId|salt|iv|ciphertext') ||
@@ -604,6 +614,8 @@ function parseEnvelope(text: string, scope: ReconciliationScope): Envelope {
 }
 
 function validateDocument(value: unknown, scope: ReconciliationScope): Document {
+  // An authenticated document from a later version is intact but unknown to this build: name that, not a limit.
+  if (isNewerVersion(value, 3)) fail(NEWER_VERSION);
   // Version 1 documents (before invoice registration and receipt archiving) and version 2 documents (before the
   // reorg cutoff time) upgrade on the next write.
   const legacy =
@@ -910,8 +922,10 @@ class ReconciliationVault {
     private readonly now: () => number = () => Date.now(),
     signerPublicKey?: string,
   ) {
-    assertScope(scope);
-    this.scope = Object.freeze({ ...scope });
+    if (!object(scope)) fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
+    const frozenScope = Object.freeze({ ...scope });
+    assertScope(frozenScope);
+    this.scope = frozenScope;
     this.signerPublicKey = signerPublicKey === undefined ? undefined : assertSignerPublicKey(signerPublicKey);
   }
   private guard(revision = this.revision): void {
@@ -1403,7 +1417,7 @@ class ReconciliationVault {
   public async proposals(
     current: readonly ReconciliationRecord[] = [],
   ): Promise<ReadonlyMap<string, MatchProposal>> {
-    if (!Array.isArray(current) || current.length > MAX_RECONCILIATION_RECORDS)
+    if (!Array.isArray(current) || current.length > MAX_SCAN_OBSERVATIONS)
       fail({ key: 'error.reconciliationVault.currentReconciliationObservationsExceedTheirSafetyLimit' });
     const currentRecords = current.map((item) => {
       const parsed = validateReconciliationRecord(item);
@@ -1464,8 +1478,10 @@ class ReconciliationVault {
         : assertSignerPublicKey(expectedSignerPublicKey);
     if (this.signerPublicKey !== undefined && boundSigner !== this.signerPublicKey)
       fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
-    if (!object(receipt) || !verifyReceipt(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
-    const entry = validateArchivedReceipt({ receipt: { ...receipt }, archivedAt }, this.scope);
+    if (!object(receipt)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+    const snapshot: SignedReceipt = { ...receipt };
+    if (!verifyReceipt(snapshot)) fail({ key: 'error.reconciliationVault.onlyAValidSignedReceiptCanBeArchived' });
+    const entry = validateArchivedReceipt({ receipt: snapshot, archivedAt }, this.scope);
     if (boundSigner !== undefined && entry.receipt.signerPublicKey !== boundSigner)
       fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
     await this.change((document) => {
@@ -1604,19 +1620,26 @@ class ReconciliationVault {
     const text = await this.store.read(scopeKey(this.scope));
     this.guard(revision);
     if (text === null) return { kind: 'absent' };
-    return (await this.opens(text, revision)) ? { kind: 'readable' } : { kind: 'unreadable' };
+    const opened = await this.opens(text, revision);
+    if (opened === 'readable') return { kind: 'readable' };
+    return opened === 'newer' ? { kind: 'unreadable', cause: 'newer-version' } : { kind: 'unreadable' };
   }
   /**
-   * Whether `text` opens with the unlocked key. A failure after which the vault is locked, replaced or its session ended
-   * is rethrown: only a failure of the data itself counts as unreadable, so a guard failure can never lead to a discard.
+   * Whether `text` opens with the unlocked key, and when it does not, whether a later version wrote it. A failure after
+   * which the vault is locked, replaced or its session ended is rethrown: only a failure of the data itself counts as
+   * unreadable, so a guard failure can never lead to a discard.
    */
-  private async opens(text: string, revision: number): Promise<boolean> {
+  private async opens(text: string, revision: number): Promise<'readable' | 'unreadable' | 'newer'> {
     try {
       await this.decrypt(text);
-      return true;
-    } catch {
+      return 'readable';
+    } catch (error) {
       this.guard(revision);
-      return false;
+      const translation = error instanceof UserFacingError
+        ? (error as unknown as { translation?: { key?: unknown } }).translation
+        : undefined;
+      const key = error instanceof PortableVaultError ? error.code : translation?.key;
+      return key === NEWER_VERSION.key ? 'newer' : 'unreadable';
     }
   }
   /**
@@ -1635,7 +1658,7 @@ class ReconciliationVault {
     this.guard(revision);
     if (text === null || text !== expectedText)
       fail({ key: 'error.reconciliationVault.storedReconciliationDataChangedAndWasNotDiscarded' });
-    if (await this.opens(text, revision))
+    if ((await this.opens(text, revision)) === 'readable')
       fail({ key: 'error.reconciliationVault.storedReconciliationDataIsReadableAndWasNotDiscarded' });
     const next = await this.encrypt({ ...empty(), invalidatedFrom: '0', invalidatedAt: this.now() });
     this.guard(revision);
@@ -1721,8 +1744,15 @@ function recordFromVerifiedMatch(
   invoiceDigest?: string,
   recordedAt = Date.now(),
 ): ReconciliationRecord {
-  if (!object(match) || match.receipt !== 'verified') return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
-  return recordFromObservedMatch(match, sellerKeyId, invoiceDigest, recordedAt);
+  if (!object(match)) return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  const snapshot = { ...match };
+  // Check the original objects before spreading them strips their prototypes.
+  if (snapshot.receipt !== 'verified' || !object(snapshot.announcement) || !object(snapshot.metadata)) {
+    return fail({ key: 'error.reconciliationLedger.onlyAVerifiedRouterScanMatchWithParsedMetadataCan' });
+  }
+  snapshot.announcement = { ...snapshot.announcement };
+  snapshot.metadata = { ...snapshot.metadata };
+  return recordFromObservedMatch(snapshot, sellerKeyId, invoiceDigest, recordedAt);
 }
 
 function recordFromObservedMatch(

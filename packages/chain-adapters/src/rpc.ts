@@ -71,8 +71,22 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const ONION_B32 = 'abcdefghijklmnopqrstuvwxyz234567';
 const ONION_CHECKSUM_PREFIX = new TextEncoder().encode('.onion checksum');
 
-/** Verifies a canonical lowercase Tor v3 `.onion` hostname (56 base32 chars, version 3, SHA3-256 checksum). */
-function isValidV3OnionHost(host: string): boolean {
+/**
+ * Verifies a canonical lowercase Tor v3 `.onion` hostname. THE single implementation in this repository:
+ * `@ghostpay/net-transport` (Node and browser entry points) re-exports it, so the RPC URL validator and the
+ * onion transport validator cannot drift apart.
+ *
+ * @remarks Construction per Tor rend-spec, "Encoding onion addresses"
+ * (https://spec.torproject.org/rend-spec/encoding-onion-addresses.html):
+ * `onion_address = base32(PUBKEY | CHECKSUM | VERSION) + ".onion"`, with
+ * `CHECKSUM = SHA3-256(".onion checksum" | PUBKEY | VERSION)[:2]` and `VERSION = 0x03`. The host must be
+ * exactly 56 lowercase base32 characters (35 bytes) plus `.onion`. A valid checksum proves the address is
+ * well-formed, NOT that the service is the one the user intended or is online.
+ *
+ * @param host Bare hostname including `.onion`, exactly as `URL#hostname` produced it.
+ * @returns True when well-formed.
+ */
+export function isValidV3OnionHost(host: string): boolean {
   if (!/^[a-z2-7]{56}\.onion$/.test(host)) return false;
   let bits = 0;
   let acc = 0;
@@ -96,12 +110,21 @@ function isValidV3OnionHost(host: string): boolean {
   return sum[0] === out[32] && sum[1] === out[33];
 }
 
+/** Returns true for bare `i2p` or `*.i2p` hostnames, ignoring ASCII case and trailing dots. */
+function isI2pHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/\.+$/, '');
+  return normalized === 'i2p' || normalized.endsWith('.i2p');
+}
+
 /**
  * Validates an RPC endpoint URL.
  *
  * @remarks Accepts `https:`; `http:` only for loopback hosts with `allowInsecureLocalhost` or canonical Tor v3
  * `.onion` hosts with `allowOnionHttp`. Any `.onion` host (https included) is validated strictly against the
- * canonical lowercase v3 format and SHA3-256 checksum before acceptance. No `RpcTransport` speaks WebSocket,
+ * canonical lowercase v3 format and SHA3-256 checksum before acceptance. Bare `i2p` and `*.i2p` hosts (any scheme,
+ * including `https:`, mixed case, and trailing dots) are refused unconditionally until an approved I2P transport
+ * profile exists for RPC endpoints, matching `packages/net-transport` isolation and ensuring `validateRpcUrl` does not
+ * accept URLs no `RpcTransport` can route safely without leaking DNS. No `RpcTransport` speaks WebSocket,
  * so `wss:`/`ws:` are refused here rather than saved and then rejected by every request (bug hunt 2026-12-03 #3).
  * Rejects credentials in the userinfo (they leak into logs and referrers), fragments, empty hosts and
  * other schemes.
@@ -132,6 +155,7 @@ export function validateRpcUrl(raw: string, opts: UrlOptions = {}): string {
     }
     if (!isValidV3OnionHost(u.hostname)) return fail('RPC_URL_REJECTED', 'invalid v3 onion host');
   }
+  if (isI2pHost(u.hostname)) return fail('RPC_URL_REJECTED', 'i2p destinations are not supported');
   if (u.protocol === 'https:') return u.toString();
   if (u.protocol === 'http:' && opts.allowOnionHttp === true && isOnion) return u.toString();
   if (u.protocol === 'http:' && opts.allowInsecureLocalhost === true && LOCAL_HOSTS.has(u.hostname)) {

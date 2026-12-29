@@ -45,9 +45,15 @@ Use a nonzero local test recipient distinct from the Anvil deployer for `LOCAL_F
 FEE_RECIPIENT="$LOCAL_FEE_RECIPIENT" bash scripts/testnet/deploy.sh base-sepolia rehearse
 ```
 
-The rehearsal uses a temporary Anvil chain with the target ID and local reference announcer at the canonical
-ERC-5564 address. It runs `Deploy.s.sol`, builds and validates a temporary manifest and runs
-`SmokeSepolia.s.sol`. Check for `REHEARSAL OK for base-sepolia (84532)` in the final line.
+The rehearsal uses a temporary Anvil chain with the target ID and the locally compiled announcer at the
+canonical ERC-5564 address. With this local reference, the driver warns and clears a supplied
+`EXPECTED_ANNOUNCER_CODEHASH` for the rehearsal deployment only. To check the pin locally, also supply
+`REHEARSE_ANNOUNCER_RUNTIME_HEX` as nonempty, even-length, `0x`-prefixed runtime bytecode.
+
+The driver still refuses an existing `broadcast/Deploy.s.sol/<chainId>/run-latest.json` under
+`packages/contracts`. It keeps the broadcast and cache files for `Deploy.s.sol` and `SmokeSepolia.s.sol`
+in a temporary directory, builds the manifest from that rehearsal's broadcast and removes only that
+directory on exit. Check for `REHEARSAL OK for base-sepolia (84532)` in the final line.
 
 ### Driver and client coverage
 

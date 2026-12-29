@@ -172,6 +172,9 @@ describe('optional resolution fields', () => {
     expect(digest).toMatch(/^0x[0-9a-f]{64}$/);
     expect(attemptTxDigest(1, account.toUpperCase().replace('0X', '0x'), `0x${'2'.repeat(40)}`, '0xabcd', 10n)).toBe(digest);
     expect(attemptTxDigest(1, account, `0x${'2'.repeat(40)}`, '0xabcd', 11n)).not.toBe(digest);
+    // A random journal ID can contain the calldata substring "abcd" (CI #1241).
+    // Keep the assertion over the entire serialized record deterministic.
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue('24189fdc-e472-4aa8-8000-a9aab1a799fb');
     await withAttemptJournal((s) => beginAttempt({ ...input(), txDigest: digest }, s));
     const raw = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY) ?? '';
     expect(raw).toContain(digest);

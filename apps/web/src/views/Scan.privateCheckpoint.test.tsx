@@ -241,11 +241,15 @@ describe('private seller checkpoint UI', () => {
   it('keeps the completed checkpoint behind a failed durable write and reports a fixed recoverable failure', async () => {
     const s = setup();
     const { user } = await open(s.services);
+    const automatic = screen.getByLabelText<HTMLInputElement>('Keep checking for new payments while this page is open');
+    await user.click(automatic);
     s.saved.fail();
     await user.clear(screen.getByLabelText('Start block'));
     await user.type(screen.getByLabelText('Start block'), '100');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     const alert = await screen.findByRole('alert');
+    expect(automatic.checked).toBe(false);
+    expect(screen.getByText(/Automatic checking stopped/)).toBeTruthy();
     expect(alert.textContent).toMatch(/saved|storage|checkpoint/i);
     expect(alert.textContent).not.toContain('synthetic private RPC diagnostic');
     expect(screen.queryByText(/Finished\./)).toBeNull();
@@ -605,9 +609,9 @@ describe('private seller checkpoint UI', () => {
     await second.user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
     expect(refusals).toBe(1);
-    await screen.findByText(/Finished\./);
+    await screen.findByText(/1 saved payment observations were not re-checked in this run/);
+    expect(screen.queryByText(/Finished\.|Scan finished\.|Completed through block/)).toBeNull();
     expect(screen.getByText(later.stealthAddress)).toBeTruthy();
-    expect(screen.getByText(/1 saved payment observations were not re-checked in this run/)).toBeTruthy();
     // The unreplayed observation is still in saved history (not dropped), next to the new one.
     second.view.unmount();
     await open(services);

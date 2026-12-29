@@ -642,6 +642,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const contextSettings = useRef(app.settings);
   // A newer check or a connection loss supersedes an in-flight chain verification.
   const reviewRequest = useRef(0);
+  // A peer can update the saved clipboard delay without changing this tab's settings.
+  // Refreshing for that alone would detach the prepared payment from its verified context.
   const refreshContext = useCallback(async (): Promise<PayContext | undefined> => {
     const request = ++reviewRequest.current;
     const { parsed: p, manifest: m, settings: settingsAtStart, session: sessionAtStart } = latest.current;
@@ -715,7 +717,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setCtxError(captureUserMessage(e));
       return undefined;
     }
-  }, [app, services]);
+  }, [app.settings, app.session, app.getRpc, app.getSecondaryRpc, services]);
   const captureConnection = (): { readonly lost: () => boolean; readonly assert: () => void } => {
     const losses = connectionLosses.current;
     const lost = (): boolean => !browserOnline() || connectionLosses.current !== losses;

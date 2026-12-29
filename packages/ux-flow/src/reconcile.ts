@@ -263,7 +263,8 @@ function statusFor(inv: Invoice, paid: bigint, tol: Tolerance): InvoiceStatus {
  *
  * - suggest: open -> suggested
  * - payment: open|suggested|partial|expired|paid|overpaid -> partial|paid|overpaid (never from cancelled/swept)
- *   A repeat of an already-applied txHash is a no-op. Payment at or after expiry sets `late`.
+ *   A repeat of an already-applied txHash is a no-op. A transfer observed at or after expiry sets `late`; an on-time
+ *   transfer applied to an already-expired invoice does not.
  * - expire: open|suggested|partial -> expired, when now >= expiresAt
  * - cancel: open|suggested -> cancelled (partial invoices hold money and cannot be cancelled)
  * - sweep: paid|overpaid -> swept
@@ -318,7 +319,8 @@ export function transition(inv: Invoice, ev: InvoiceEvent, tol: Tolerance = NO_T
       const { suggestedTx: _s, ...rest } = next;
       void _s;
       const out: Invoice = evConfirmed === true ? { ...rest, confirmedTx: t.txHash } : rest;
-      return sInv.status === 'expired' || sInv.late === true || t.observedAt >= sInv.expiresAt
+      // Late follows when the money arrived, not whether the clock-driven `expire` event ran first.
+      return sInv.late === true || t.observedAt >= sInv.expiresAt
         ? { ...out, late: true }
         : out;
     }

@@ -269,7 +269,7 @@ Full text: [privacy limits](docs/user/privacy-limits.md) and the [threat model](
 - A compromised frontend can steal keys. The ordinary payment path checks manifest signatures against bundled release keys and verifies deployment readback. Real release trust roots and deployment evidence remain prerequisites. The in-app release-hash widget cannot detect a tampered host.
 - Announcement discovery is separate from verified payment evidence. Unverified payer-supplied metadata, imported history and seller-signed receipts must not establish payment. The disabled scheme-2 flow has its own remaining acceptance gates.
 - The fee recipient is immutable: if it is blacklisted by a token issuer or cannot receive ETH, checkout for that asset stops until a new router is deployed (audit D5 / contracts M-01).
-- Fiat-priced invoices are disabled in practice: no oracle feed addresses are configured (ADR-0012).
+- Fiat-priced invoices stay disabled in the lean Pages beta (fixed-token invoices only) and on mainnets; only 4 Sepolia / Base Sepolia Chainlink testnet feeds are configured in `packages/chain-adapters/src/quote.ts` (ADR-0012).
 - Policy accounts (scheme `0x47500002`) have an experimental testnet client behind a disabled feature flag. The complete supported flow and lost-key recovery remain unqualified; see [ADR-0027](docs/adr/ADR-0027-policy-end-to-end-gates.md).
 
 ## Hosting

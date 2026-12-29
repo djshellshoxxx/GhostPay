@@ -36,6 +36,9 @@ describe('off-chain refund request inspection', () => {
       { state: initial, proposal: refund(policy), count: 1, status: 'awaiting-approvals' },
       { state: initial, proposal: refund(policy, { createdAt: T0 + 301 }), count: 2, status: 'future-request' },
       { state: { ...initial, nextNonce: '1' }, proposal: refund(policy), count: 2, status: 'nonce-consumed' },
+      { state: initial, proposal: refund(policy, { nonce: '1' }), count: 2, status: 'nonce-not-reached' },
+      { state: { ...initial, nextNonce: '9' }, proposal: refund(policy, { nonce: '10' }), count: 2, status: 'nonce-not-reached' },
+      { state: { ...initial, nextNonce: '10' }, proposal: refund(policy, { nonce: '9' }), count: 2, status: 'nonce-consumed' },
       { state: initial, proposal: refund(policy, { expiresAt: T0 + HOUR }), count: 2, status: 'expires-before-timelock' },
     ];
     for (const row of cases) {

@@ -253,6 +253,31 @@ describe('review fixes', () => {
     expect(await run(`https://idx.example/x/v1/logs?${q}`)).toEqual(['unknown']);
     expect(await run('https://idx.example/v1/logs?chainId=1&from=0x3e8&pageSize=100&to=1999')).toEqual(['unknown']);
     expect(await run('https://idx.example/v1/logs?chainId=0x1&from=1000&pageSize=100&to=1999')).toEqual(['unknown']);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=01&pageSize=100&to=999')).toEqual(['unknown']);
+  });
+
+  it('accepts a canonical continuation cursor in (from, to] and reports invalid cursors as unknown', async () => {
+    const run = async (url: string) => {
+      const rec = new DisclosureRecorder('idx-cursor', ctx);
+      const t = instrumentHttpTransport({ request: () => Promise.resolve({ status: 200, body: new Uint8Array() }) }, rec, 'indexer');
+      await t.request({ method: 'GET', url, timeoutMs: 1, maxBytes: 1 });
+      const r = rec.records[0];
+      return [r?.classes.join('+'), r?.blockRangeSize, r?.revealsScanProgress];
+    };
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=1500')).toEqual(['public-block-range', 500, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=1999')).toEqual(['public-block-range', 1, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=2999&pageSize=100&cursor=2000')).toEqual(['public-block-range', 1000, false]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=0&to=999&pageSize=100&cursor=500')).toEqual(['public-block-range', 500, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1001&to=2999&pageSize=100&cursor=2000')).toEqual(['public-block-range', 1000, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=1000')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=999')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=2000')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=0x1')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=0&to=999&pageSize=100&cursor=05')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=01500')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=1200&cursor=1300')).toEqual(['unknown', null, true]);
+    expect(await run('https://idx.example/v1/logs?chainId=1&from=1000&to=1999&pageSize=100&cursor=1500&owner=x')).toEqual(['unknown', null, true]);
   });
 
   it('dispose clears comparison sets but keeps records', () => {

@@ -2,7 +2,7 @@ import { InvoiceMetadataChoice, DownloadInvoiceLink } from '../components/Invoic
 import { ManifestBanner } from '../components/ManifestBanner';
 import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, isQuoteAvailable } from '@ghostpay/chain-adapters';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MAX_LINE_ITEMS, type BufferPolicy, type Invoice } from '@ghostpay/invoice-schema';
 import { CopyButton, Field, Notice } from '../components/Common';
 import { MetadataRetentionControls } from '../components/MetadataRetentionControls';
@@ -77,6 +77,8 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
     slippage, minimalMetadata, memo, bufferMin, bufferMax, encrypt, protectWithPassphrase } = draft;
   const itemFields = useRef<HTMLFieldSetElement>(null);
   const itemToFocus = useRef<number | undefined>(undefined);
+  const itemLimitId = useId();
+  const itemLimitReached = items.length >= MAX_LINE_ITEMS;
   useLayoutEffect(() => {
     const index = itemToFocus.current;
     if (index === undefined) return;
@@ -366,9 +368,13 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               )}
             </div>
           ))}
-          <button type="button" className="btn" onClick={() => { changeItemRows([...items, { ...emptyItem }], items.length); }} disabled={items.length >= MAX_LINE_ITEMS}>
+          <button type="button" className="btn" onClick={() => { changeItemRows([...items, { ...emptyItem }], items.length); }}
+            disabled={itemLimitReached} aria-describedby={itemLimitReached ? itemLimitId : undefined}>
             {t('create.item.add')}
           </button>
+          <div id={itemLimitId} role="status">
+            {itemLimitReached && <p className="hint">{t('create.item.limit', { count: items.length, limit: MAX_LINE_ITEMS })}</p>}
+          </div>
           <Field label={t('create.taxRate')}>{(id) => <input id={id} inputMode="decimal" value={taxRate} onChange={(e) => { change({ taxRate: e.target.value }); }} />}</Field>
         </fieldset>
 
@@ -398,7 +404,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
               <Notice kind="info">{t('create.buffer.v2Notice')}</Notice>
             </>
           )}
-          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
+          {!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea spellCheck={false} id={id} rows={2} maxLength={500} value={memo} onChange={(e) => { change({ memo: e.target.value }); }} />}</Field>}
           <div className="check">
             <input id="enc" type="checkbox" checked={encrypt} disabled={protectWithPassphrase} onChange={(e) => { change({ encrypt: e.target.checked }); }} />
             <label htmlFor="enc">{minimalMetadata ? t('create.metadata.bearer') : t('create.encrypt')}</label>
@@ -458,7 +464,7 @@ function InvoiceForm({ supportedOnly }: { readonly supportedOnly: boolean }): Re
           {registration?.kind === 'busy' && <Notice kind="info">{t('create.registration.busy')}</Notice>}
           {registration?.kind === 'ok' && <Notice kind="ok">{t('create.registration.ok')}</Notice>}
           {registration?.kind === 'error' && <Notice kind="warn">{t('create.registration.error', { message: displayMessage(registration.message, t) })}</Notice>}
-          <Field label={t('create.link.label')}>{(id) => <textarea id={id} readOnly rows={4} className="mono" value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
+          <Field label={t('create.link.label')}>{(id) => <textarea spellCheck={false} id={id} readOnly rows={4} className="mono" value={visibleCreated.link} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
           <p><CopyButton text={visibleCreated.link} label={t('create.link.copy')} autoClearAfterMs={app.settings.invoiceLinkClipboardDelaySec * 1_000} /></p>
           <DownloadInvoiceLink link={visibleCreated.link} />
           <PaymentRequestDownload fragment={visibleCreated.fragment} />

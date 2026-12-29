@@ -1,18 +1,33 @@
 # GhostPay AI engineering instructions
 
-Read this file before changing code. Read docs/ai/WORKFLOW.md and docs/ai/HANDOFF.md next. Inspect the current branch, commit SHA, open PRs, CI and relevant source before acting. Do not assume an old handoff is current.
+Before changing code, read this file and follow the [workflow](docs/ai/WORKFLOW.md) for required owner sections and relevant [handoff](docs/ai/HANDOFF.md) entries. Start with `node scripts/agent/find.mjs` for task names. Check source, branch heads, open PRs and CI before acting. A dated handoff is evidence for its pin only.
+
+## Fast start & navigation (token/context efficiency)
+- **Session start:** Follow [docs/ai/SESSION_START.md](docs/ai/SESSION_START.md) first (`git status -sb`, `git rev-parse HEAD`, `node scripts/agent/nav-index.mjs --freshness`). Read only the top ~60 lines of [docs/ai/HANDOFF.md](docs/ai/HANDOFF.md) unless tracing history.
+- **Do not read `docs/ai/ACTIVE_WORK.md` in full** (~984 KB); query claims via `node scripts/agent/search.mjs --claims <path-or-term>`. Inspect open PRs with metadata-only `gh pr list` before opening individual PR diffs.
+- **Architecture & workspace maps:** [docs/ai/ARCHITECTURE_MAP.md](docs/ai/ARCHITECTURE_MAP.md) (active subsystems, 72-package lifecycle status, doc authority), [docs/ai/NAV_INDEX.json](docs/ai/NAV_INDEX.json) (`node scripts/agent/nav-index.mjs --list | --query <topic>`), and [.claude/skills/ghostpay-package-map/PACKAGE_MAP.md](.claude/skills/ghostpay-package-map/PACKAGE_MAP.md).
+- **Scoped search:** Root [.rgignore](.rgignore) excludes ~45+ MB of historical dumps (`docs/consolidation/`, `docs/handoffs/`, `docs/remote/`, `docs/future/`, `ACTIVE_WORK.md`), large `test-vectors/*.json`, `apps/web/locales/*.json`, `THIRD_PARTY.md`, `package-lock.json`, and `packages/contracts/lib/` from default `rg`. Use `node scripts/agent/search.mjs [--scope code|core|web|docs|tests] <pattern>`, or pass `--all` / `rg --no-ignore` to include excluded paths.
+- **Targeted checks & handoff:** Run `node scripts/agent/nav-index.mjs --checks-for <file1,file2>` and `node scripts/agent/affected.mjs` before running wider suites; skip workspace builds/tests on docs-only changes. Use [docs/ai/HANDOFF_TEMPLATE.md](docs/ai/HANDOFF_TEMPLATE.md) for concise handoffs.
+
+| Task / area | `--query` topic | Primary entry points | Scoped guide / fast test |
+|---|---|---|---|
+| Payment & checkout | `payment` | `apps/web/src/views/Pay.tsx`, `apps/web/src/lib/{pay,payExec,txGuard,attemptStatus}.ts`, `packages/chain-adapters/src/{router,payments}.ts`, `packages/tx-review/src/` | [apps/web/AGENTS.md](apps/web/AGENTS.md) · `npm exec -w apps/web -- vitest run src/lib/payExec.acceptance.test.ts --coverage=false` |
+| Invoices, links, QR, SDK | `invoices` | `apps/web/src/views/CreateInvoice.tsx`, `packages/{invoice-schema,payment-uri,qr-exchange,sdk}/src/` | [apps/web/AGENTS.md](apps/web/AGENTS.md) · `npm exec -w packages/invoice-schema -- vitest run src/schema.test.ts --coverage=false` |
+| Recovery, backups, vault | `recovery` | `apps/web/src/views/SellerKeys.tsx`, `apps/web/src/lib/{keyVault,backupInventory,recoveryFile,stealthExport}.ts`, `packages/ux-vault/src/`, `tools/{offline-recovery,payment-journal-reader}/` | [packages/ux-vault/AGENTS.md](packages/ux-vault/AGENTS.md) · `node tools/offline-recovery/test.mjs` |
+| Scanning & reconciliation | `scanning` | `apps/web/src/views/Scan.tsx`, `apps/web/src/lib/{scanClient,scannerCore,reconciliationVault}.ts`, `packages/{scan-source,ux-receipts}/src/` | [apps/web/AGENTS.md](apps/web/AGENTS.md) · `npm exec -w apps/web -- vitest run src/lib/scannerCore.test.ts --coverage=false` |
+| Sweep & optional relayer | `sweep` | `apps/web/src/views/Sweep.tsx`, `apps/web/src/lib/{sweep,sweepAttemptJournal}.ts`, `packages/chain-adapters/src/sweep.ts`, `apps/relayer/src/` | [apps/web/AGENTS.md](apps/web/AGENTS.md) · `npm exec -w apps/web -- vitest run src/lib/sweep.test.ts --coverage=false` |
+| RPC, Tor, manifests | `rpc` | `packages/chain-adapters/src/{rpc,logs,deploymentsVerify,quote}.ts`, `packages/net-transport/src/`, `apps/web/src/views/Settings.tsx`, `apps/web/src/lib/{services,manifest,scanPrivacy}.ts` | [packages/chain-adapters/AGENTS.md](packages/chain-adapters/AGENTS.md) · `npm exec -w packages/chain-adapters -- vitest run src/logs.test.ts --coverage=false` |
+| UI shell, masking, i18n | `ui` | `apps/web/src/{AppLean,AppShell,state}.tsx`, `apps/web/src/components/{Common,SensitiveContent,NeedsRpcNotice}.tsx`, `apps/web/src/i18n/securityKeys.ts` | [apps/web/AGENTS.md](apps/web/AGENTS.md) · `node scripts/i18n/check.mjs` |
+| Contracts (non-Pages) | `contracts` | `packages/contracts/src/{GhostPayRouter,GhostPaySweepRelayer,PolicyAccount}.sol` | `forge test --root packages/contracts` |
+| Release & privacy gates | `release-gates` | `scripts/pages/verify-pages-site.mjs`, `scripts/release/verify-{core-privacy-retention,release-exclusions,paused-exclusions}.mjs` | `node scripts/release/verify-core-privacy-retention.mjs` |
 
 ## Release focus
 Prioritize the static GitHub Pages browser beta. Do not introduce hosted relayers, server jobs, native applications, CLI, or contract changes under a Pages-only task. Preserve other work without broadening scope.
 
-## Parallel work
-Use a dedicated branch per task. Before edits, record worker, branch, base SHA, owned paths, and acceptance criteria in docs/ai/ACTIVE_WORK.md on the task branch. Treat claims in other branches and open PRs as active until verified otherwise. Do not overwrite another worker's changes. Reinspect heads before integration.
+## Parallel work and quality
+Use a dedicated task branch. Before edits, record worker, branch, base SHA, owned paths and acceptance criteria in docs/ai/ACTIVE_WORK.md on that branch. Treat claims on other branches and open PRs as active until verified otherwise. Never overwrite another worker's changes or force-push shared branches. Recheck heads and dependencies before integration.
 
-## Quality
-Prefer minimal changes. Add regression tests for behavioral fixes; run relevant tests, build, lint and security checks when available. Report commands and actual outcomes; never claim unrun checks passed. No secrets in commits. Do not mark a feature complete without acceptance evidence.
-
-## Integration
-Do not force-push shared branches or merge failing changes. Check PR overlap, dependencies and release behavior. Keep handoffs source-pinned, concise and current.
+Prefer minimal changes. Add regression tests for behavioral fixes. Run relevant tests, build, lint and security checks when available. Report commands and actual outcomes, including skips. No secrets in commits. Require acceptance evidence for completion. Never merge failing changes. Keep handoffs concise, current and source-pinned.
 
 ## Owner stop-work directive — 2026-11-25, expanded 2026-11-25 (overrides all earlier plans)
 GhostPay's beta/v1.0 is a privacy payment and recovery client. This directive supersedes older specs, handoffs, task queues, completion, consolidation, restart, feature and worker instructions. Read it together with the owner clarification below, which governs shared-core privacy.

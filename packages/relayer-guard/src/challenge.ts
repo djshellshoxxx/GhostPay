@@ -180,7 +180,7 @@ class ExpiringTable<V> {
       if (entry.expiresAt > now) break;
       this.remove(id);
     }
-    if (now - this.lastFullScan < FULL_SCAN_INTERVAL_MS) return;
+    if (now >= this.lastFullScan && now - this.lastFullScan < FULL_SCAN_INTERVAL_MS) return;
     this.lastFullScan = now;
     for (const [id, entry] of this.map) if (entry.expiresAt <= now) this.remove(id);
   }
@@ -416,6 +416,7 @@ function parseToken(token: unknown): Parsed | null {
   if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) return null;
   if (!B64URL.test(token)) return null;
   const inner = Buffer.from(token, 'base64url').toString('utf8');
+  if (Buffer.from(inner, 'utf8').toString('base64url') !== token) return null;
   const parts = inner.split('.');
   if (parts.length !== 4 || parts[0] !== VERSION) return null;
   const [, exp, nonce, mac] = parts as [string, string, string, string];

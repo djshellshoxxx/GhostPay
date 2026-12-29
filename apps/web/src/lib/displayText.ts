@@ -1,4 +1,4 @@
-import { isReason, sanitizeDisplayText, metaAddressFingerprint, MIXED_SCRIPT_MARKER } from '@ghostpay/address-safety';
+import { isMixedScriptToken, isReason, sanitizeDisplayText, metaAddressFingerprint, MIXED_SCRIPT_MARKER } from '@ghostpay/address-safety';
 
 /** Result of {@link safeText}. */
 export interface SafeText {
@@ -8,13 +8,12 @@ export interface SafeText {
   readonly flagged: boolean;
 }
 
-const HOSTILE = /[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cc}\p{Cs}\u{E0000}-\u{E007F}]/u;
+// Noncharacters and U+2800 (blank Braille) are refused by the sanitiser and render as nothing, so they get a marker too.
+const HOSTILE = /[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}\u2800\u{E0000}-\u{E007F}]/u;
 const KEEP = new Set(['\n', '\t']);
 const MAX = 4096;
 // U+FEFF counts as white space in a pattern, but it is invisible and must not split a word.
 const WORD = /[\S\uFEFF]+/gu;
-const LATIN = /\p{Script=Latin}/u;
-const LOOKALIKE_SCRIPT = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
 
 function escapeHostile(s: string): string {
   let result = '';
@@ -33,7 +32,7 @@ function escapeHostile(s: string): string {
  * Prepares untrusted invoice text (memo, line-item descriptions) for display (audit S3-12).
  *
  * @remarks Each line is checked on its own: a memo may hold line feeds, the one control the invoice schema allows. A
- * line passes through NFC-normalised, with a visible marker on tokens that mix Latin with Cyrillic or Greek letters. A
+ * line passes through NFC-normalised, with a visible marker on tokens that mix Latin with letters of a look-alike script (Cyrillic, Greek, Armenian, Cherokee, Coptic, Lisu, Canadian Syllabics). A
  * line containing bidi controls, zero-width/invisible, tag, private-use or control characters is also shown with each
  * such character replaced by a visible code-point marker, so it can neither reorder nor hide anything.
  * Overlong text is truncated. React escaping already prevents markup injection; this closes visual spoofing.
@@ -60,7 +59,7 @@ export function safeText(s: string): SafeText {
     }
     flagged = true;
     // A refused line keeps the sanitiser's marker on words that mix alphabets. A hidden character never ends a word.
-    return line.normalize('NFC').replace(WORD, (word) => (LATIN.test(word) && LOOKALIKE_SCRIPT.test(word) ? MIXED_SCRIPT_MARKER + word : word));
+    return line.normalize('NFC').replace(WORD, (word) => (isMixedScriptToken(word) ? MIXED_SCRIPT_MARKER + word : word));
   });
   // Marks what a refused line holds and applies the output cap; a clean line has nothing to mark.
   return { text: escapeHostile(lines.join('\n')), flagged };
