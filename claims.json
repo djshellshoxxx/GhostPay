@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T13:11:48Z",
+  "updated_at": "2026-12-29T13:20:31Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3043,6 +3043,103 @@
         "apps/web/src/AppShell.tsx (header/nav markup and route status display only)",
         "apps/web/src/AppShell.layout.test.tsx (new)"
       ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-RAILGUN",
+      "status": "active",
+      "worker": "S6 supplemental swarm 1",
+      "branch": "claude/s6-sup-railgun-1229",
+      "scope": "RAILGUN integration via the official SDK behind the existing external-pools-railgun adapter. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": [
+        "packages/external-pools-railgun/**",
+        "packages/external-pools/** (shared interface: coordinate via SUP-PPV1)",
+        "apps/web/src/features/railgun/** (new, non-lean)",
+        "THIRD_PARTY.md and package.json/package-lock.json (RAILGUN SDK pins only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-PPV1",
+      "status": "active",
+      "worker": "S6 supplemental swarm 2",
+      "branch": "claude/s6-sup-ppv1-1229",
+      "scope": "Privacy Pools V1 (0xbow) integration behind external-pools-privacypools; not V2. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": [
+        "packages/external-pools-privacypools/**",
+        "apps/web/src/features/privacypools/** (new, non-lean)",
+        "THIRD_PARTY.md and package.json/package-lock.json (0xbow SDK pins only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-GASSPONSOR",
+      "status": "active",
+      "worker": "S6 supplemental swarm 3",
+      "branch": "claude/s6-sup-gas-sponsor-1229",
+      "scope": "Modular gas sponsorship (wallet-side ERC-7677/EIP-5792 capability first; no GhostPay-operated relayer, no new contracts). Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": [
+        "packages/payer-sponsor/**",
+        "apps/web/src/lib/sponsorship*.ts (new)",
+        "apps/web/src/features/sponsorship/** (new, default off)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-CONFAMOUNTS",
+      "status": "queued",
+      "worker": "S6 supplemental swarm (queued)",
+      "branch": "",
+      "scope": "Confidential transaction amounts (provider-based). Queued; starts when an active S6 supplemental slot frees. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": []
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-ANONWITHDRAW",
+      "status": "queued",
+      "worker": "S6 supplemental swarm (queued)",
+      "branch": "",
+      "scope": "Anonymous withdrawals (provider-based). Queued; starts when an active S6 supplemental slot frees. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": []
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-PRIVFEES",
+      "status": "queued",
+      "worker": "S6 supplemental swarm (queued)",
+      "branch": "",
+      "scope": "Privacy-preserving fee handling. Queued; starts when an active S6 supplemental slot frees. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": []
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T13:20:31Z",
+      "heartbeat_at": "2026-12-29T13:20:31Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SUP-XCHAIN",
+      "status": "queued",
+      "worker": "S6 supplemental swarm (queued)",
+      "branch": "",
+      "scope": "Shielded cross-chain payments. Queued; starts when an active S6 supplemental slot frees. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
+      "paths": []
     }
   ],
   "observed_external": [
