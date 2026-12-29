@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:23:58Z",
+  "updated_at": "2026-12-29T07:31:46Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2751,6 +2751,23 @@
       "acceptance": "ErrorBoundary focuses panel on render crash; BrowserStorage/BrowserChecks expose aria-busy and live loading text; SetupStatus Restore button meets 44px touch target; typecheck, lint, affected tests pass.",
       "claimed_at": "2026-12-29T07:23:58Z",
       "heartbeat_at": "2026-12-29T07:23:58Z"
+    },
+    {
+      "id": "GP-1229-S4-LOCAL-CI",
+      "coordinator": "Session 4",
+      "worker": "S4 Local-CI tooling parity worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-local-ci-parity-1229",
+      "scope": "Bring scripts/dev/local-ci.sh in sync with core beta packages (add address-safety, secret-box, tx-review, qr-exchange, net-transport, scan-source, light-indexer, ux-vault, ux-receipts, i18n, sandbox; exclude stopped/frozen/canceled packages) and include scripts/pages/*.test.mjs in scripts_tests(), with matching regression coverage in scripts/tests/local-ci.test.mjs.",
+      "paths": [
+        "scripts/dev/local-ci.sh",
+        "scripts/tests/local-ci.test.mjs",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-LOCAL-CI entry only)"
+      ],
+      "acceptance": "scripts/tests/local-ci.test.mjs passes verifying scripts/pages/*.test.mjs and core package steps; shellcheck/bash -n clean; scan-secrets OK.",
+      "claimed_at": "2026-12-29T07:31:46Z",
+      "heartbeat_at": "2026-12-29T07:31:46Z"
     }
   ],
   "observed_external": [
