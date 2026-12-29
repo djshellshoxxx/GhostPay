@@ -818,7 +818,8 @@ function withImportedLink(
  */
 function mergeImport(document: Document, imported: Document): Document {
   const tombstones = [...new Set([...document.tombstones, ...imported.tombstones])];
-  const saturated = document.saturated || imported.saturated || tombstones.length > MAX_RECONCILIATION_RECORDS;
+  const overflowed = tombstones.length > MAX_RECONCILIATION_RECORDS;
+  const saturated = document.saturated || imported.saturated || overflowed;
   const local = cutoffOf(document);
   const remote = cutoffOf(imported);
   const records = document.records.map((r): VaultRecord =>
@@ -834,8 +835,12 @@ function mergeImport(document: Document, imported: Document): Document {
     if (!invoices.some((i) => i.invoiceDigest === invoice.invoiceDigest || i.nonce === invoice.nonce))
       invoices.push(invoice);
   // Several payments of one backup can share an invoice (paid in parts), so only a payment that this vault linked and the
-  // backup did not link to the same invoice holds it against them.
-  const linkedThere = new Set(imported.records.map((r) => `${r.id} ${r.invoiceDigest ?? ''}`));
+  // backup did not actively link to the same invoice holds it against them.
+  const linkedThere = new Set(
+    imported.records
+      .filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' && r.invoiceDigest !== undefined)
+      .map((r) => `${r.id} ${r.invoiceDigest}`),
+  );
   const heldHere = new Set(records.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' &&
     r.invoiceDigest !== undefined && !linkedThere.has(`${r.id} ${r.invoiceDigest}`)).map((r) => r.invoiceDigest));
   const known = new Map(records.map((r, index) => [r.id, index]));
@@ -860,7 +865,35 @@ function mergeImport(document: Document, imported: Document): Document {
   for (const entry of imported.receipts)
     if (!localPayments.has(receiptPayment(entry.receipt)) && !receipts.some((r) => receiptId(r.receipt) === receiptId(entry.receipt)))
       receipts.push(entry);
-  const cutoff = mergeCutoffs(local, remote);
+  let cutoff = mergeCutoffs(local, remote);
+  if (overflowed) {
+    const byId = new Map<string, VaultRecord[]>();
+    for (const r of [...document.records, ...imported.records]) {
+      const list = byId.get(r.id);
+      if (list === undefined) byId.set(r.id, [r]);
+      else list.push(r);
+    }
+    let minBlock: bigint | undefined;
+    let at: number | null | undefined;
+    for (const id of tombstones.slice(MAX_RECONCILIATION_RECORDS)) {
+      const entries = byId.get(id);
+      if (entries === undefined) {
+        minBlock = 0n;
+        at = null;
+        break;
+      }
+      for (const rec of entries) {
+        if (covers(local, rec) || covers(remote, rec)) continue;
+        const b = BigInt(rec.blockNumber);
+        if (minBlock === undefined || b < minBlock) minBlock = b;
+        if (at !== null) {
+          const neededAt = rec.recordedAt < Number.MAX_SAFE_INTEGER ? rec.recordedAt + 1 : null;
+          at = neededAt === null ? null : Math.max(at ?? neededAt, neededAt);
+        }
+      }
+    }
+    if (minBlock !== undefined) cutoff = mergeCutoffs(cutoff, { from: minBlock, at: at ?? null });
+  }
   return {
     version: 3,
     records,
@@ -1326,11 +1359,38 @@ class ReconciliationVault {
           if (retryHeight === undefined || height < retryHeight) retryHeight = height;
         }
       }
-      return changed ? {
-        ...document, records: [...records.values()],
-        tombstones: [...tombstones].slice(0, MAX_RECONCILIATION_RECORDS),
-        saturated: document.saturated || tombstones.size > MAX_RECONCILIATION_RECORDS,
-      } : document;
+      if (!changed) return document;
+      const allTombstones = [...tombstones];
+      const overflowed = allTombstones.length > MAX_RECONCILIATION_RECORDS;
+      let cutoff = cutoffOf(document);
+      if (overflowed) {
+        let minBlock: bigint | undefined;
+        let maxRecordedAt: number | undefined;
+        for (const id of allTombstones.slice(MAX_RECONCILIATION_RECORDS)) {
+          const rec = records.get(id);
+          if (rec === undefined) {
+            minBlock = 0n;
+            maxRecordedAt = undefined;
+            break;
+          }
+          const b = BigInt(rec.blockNumber);
+          if (minBlock === undefined || b < minBlock) minBlock = b;
+          if (maxRecordedAt === undefined || rec.recordedAt > maxRecordedAt) maxRecordedAt = rec.recordedAt;
+        }
+        const overflowAt =
+          maxRecordedAt !== undefined && maxRecordedAt < Number.MAX_SAFE_INTEGER
+            ? Math.max(this.now(), maxRecordedAt + 1)
+            : null;
+        cutoff = mergeCutoffs(cutoff, { from: minBlock ?? 0n, at: overflowAt });
+      }
+      return {
+        ...document,
+        records: [...records.values()],
+        tombstones: allTombstones.slice(0, MAX_RECONCILIATION_RECORDS),
+        invalidatedFrom: cutoff?.from.toString() ?? null,
+        invalidatedAt: cutoff?.at ?? null,
+        saturated: document.saturated || overflowed,
+      };
     }, fencedGuard, true);
     if (retryHeight !== undefined) page?.retryFrom?.(retryHeight);
   }
