@@ -8550,3 +8550,10 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-PAYPORT · Checkout step focus and readable refusals from #1155 · 2026-12-29
+
+Session 2 on `fix/checkout-approval-evidence-1229`, base main `6deec10b0` (contains #1254). Source `e1f7942aa` (#1155, also in held #1252) and the masking test `e6242ffc4`.
+Own only `apps/web/src/views/Pay.tsx` (step focus, scrolling, passphrase and RPC wording) and the new `Pay.stepFocus.test.tsx` and `Pay.masking.test.tsx`.
+Left out: the held #1135 status callback and dialog focus, #1137, #1139, and the second-RPC consent of #1090.
+Accept when the six step cases fail before and pass after, with every existing Pay view test unchanged and passing.
