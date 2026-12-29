@@ -1471,6 +1471,13 @@ export function deriveStealthPaymentKey(
 
 // --- 4. Encrypted Tag Archive (.gpa / GPA1) -------------------------------------------------------------------------
 
+/** True when everything after the magic is a complete GPA1 archive layout: length, KDF id and scrypt parameters. */
+function hasGpa1Layout(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > LIMITS.tagArchiveBytes || bytes.byteLength < GPA_HEADER_BYTES + GPA_IV_BYTES + TAG_BYTES) return false;
+  const [kdf, log2N = 0, r = 0, p = 0] = bytes.subarray(4, 8);
+  return kdf === GPA_KDF_SCRYPT && log2N >= MIN_LOG2_N && log2N <= MAX_LOG2_N && r >= 1 && r <= MAX_R && p >= 1 && p <= MAX_P;
+}
+
 function parseGpaHeader(bytes: Uint8Array): {
   readonly N: number;
   readonly r: number;
@@ -1481,7 +1488,8 @@ function parseGpaHeader(bytes: Uint8Array): {
   readonly aad: Uint8Array;
 } {
   if (!(bytes instanceof Uint8Array)) fail('invalidFile');
-  // Report newer GPA2-GPA9 headers before size/layout checks, matching tag-archive-portable.ts.
+  // A later magic (GPA2 to GPA9) is a newer version, reported before size and layout checks as in tag-archive-portable.ts.
+  // One exception, fixed by the frozen vector tags-bad-008: "GPA2" on an otherwise complete GPA1 layout is a wrong magic.
   if (
     bytes.byteLength >= 4
     && bytes[0] === 0x47
@@ -1490,6 +1498,7 @@ function parseGpaHeader(bytes: Uint8Array): {
     && bytes[3] !== undefined
     && bytes[3] >= 0x32
     && bytes[3] <= 0x39
+    && !(bytes[3] === 0x32 && hasGpa1Layout(bytes))
   ) {
     fail('unsupportedVersion');
   }

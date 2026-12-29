@@ -492,6 +492,10 @@ test('tag-archive (.gpa): parity with tag-archive-portable.ts for GPA2+, version
   const oversizedGpa9 = new Uint8Array(LIMITS.tagArchiveBytes + 1);
   oversizedGpa9.set([0x47, 0x50, 0x41, 0x39]);
   await refuses(() => decryptTagArchive(oversizedGpa9, pass), 'unsupportedVersion');
+  // A complete GPA1 layout under a later magic is newer too, except the "GPA2" case that vector tags-bad-008 fixes.
+  const later = seal(baseDoc);
+  later[3] = 0x33;
+  await refuses(() => decryptTagArchive(later, pass), 'unsupportedVersion');
 
   await refuses(() => decryptTagArchive(seal({ version: 2, entries: [] }), pass), 'unsupportedVersion');
   await refuses(() => decryptTagArchive(seal({ ...baseDoc, version: 0 }), pass), 'invalidFile');
