@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-28T16:35:55Z",
+  "updated_at": "2026-12-29T06:51:23Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2182,6 +2182,238 @@
       "acceptance": "Disable browser spellcheck for all six named textareas. Preserve labels, roles, input, manual selection, proof, disabled states and privacy choices. Focused actual DOM checks on synthetic data. No assertion about remote spelling services. Code-only worker on session3/textarea-attrs-1228.",
       "integration": "Transferred to S1 via https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8154263836 at 02632249e6888bf1ae93950b388df85705a5b802, tree 7cd0c49aeabe828fb11a962f9eba322ea5266373 from 687835ba236df01593fd5a8e461070113e69e923. Hold through integration. No pending S3 edits, new PR, CI or merge lease. SWB-TOR-WEB retains the separate scanner worker alert.",
       "heartbeat_at": "2026-12-28T14:56:06Z"
+    },
+    {
+      "id": "GP-1229-S2-VAULT",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/ux-vault-encode-validation-1228",
+      "scope": "Finish #1258 (red ts-test rest-2 and web) and port the typed passphrase length rule from fix/bughunt-r2-ux-vault-20261203 57b46b77e.",
+      "paths": [
+        "packages/ux-vault/src/{keystore-portable,tag-archive-portable,envelope}.ts",
+        "packages/ux-vault/src/*.test.ts (matching cases)",
+        "apps/web/src/lib/{keystore,session,tagArchive}.test.ts",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-ONION",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/tor-onion-http-indexer-1228",
+      "scope": "Finish #1266: type check, lint, web test and build failures.",
+      "paths": [
+        "apps/web/src/lib/{boundedRequest,scanPrivacy}.ts",
+        "apps/web/src/lib/torCompat.test.ts",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-OFFGPA",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/offline-recovery-gpa-parity-1228",
+      "scope": "Finish #1265: recovery vector expects invalidFile, reader now answers unsupportedVersion.",
+      "paths": [
+        "tools/offline-recovery/{crypto-core.ts,test.mjs}",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-SCANID",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/scan-identity-tail-1229",
+      "scope": "Port transfer/s2-scan-identity-1228 3f2d5dc27 and transfer/s2-scan-tail-1228 429e9a6bc from held #1252 onto the #1254 stack without the held #1134 change.",
+      "paths": [
+        "apps/web/src/lib/scanClient.ts",
+        "apps/web/src/lib/scanClient.{paymentIdentity,savedTail,quarantine}.test.ts",
+        "apps/web/src/views/Scan.tsx and Scan.{savedTailCount,caughtUp,c01Race}.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-PAYPORT",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/checkout-approval-evidence-1229",
+      "scope": "Port checkout fixes that live only in held #1252 and f76e7b993 (transfer/s2-approval-retry-1228 ab2a24a4a, transfer/s2-checkout-refresh-1228 d36bef2d8) onto the #1254 stack without the held #1135 change.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx",
+        "apps/web/src/views/Pay.{test,settingsSync,allowance,masking,privacy}.test.tsx",
+        "apps/web/src/components/WalletAttempts.tsx (only non-#1135 parts)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-SWEEPFEE",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/sweep-fee-review-1229",
+      "scope": "Finish the direct sweep fee review from primary/sweep-review-20261128 e0b8dafd7 and repair/ghostpay-native-fee-recovered-20261119 cbc96840c: show the per-gas cap and where unused fee stays, and expire a review by a monotonic clock. Takes over idle P-M1-sweep-review for these lines.",
+      "paths": [
+        "apps/web/src/views/Sweep.tsx",
+        "apps/web/src/lib/sweep.ts (review expiry only)",
+        "apps/web/src/views/Sweep*.test.tsx",
+        "apps/web/src/lib/sweep.opStackFee.anvil.test.ts",
+        "apps/web/locales/*.json (sweep.direct* keys)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-RPCBLOCK",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/settings-websocket-blocker-1229",
+      "scope": "Port fix/pay-bughunt-20261203-followup 39fc1c082 and fix/settings-import-https-only-20261203 47948e37b: a refused second RPC stays blocked after reload, and settings import takes HTTPS RPC only. Leaves the held #1139 lines alone.",
+      "paths": [
+        "apps/web/src/lib/settings.ts",
+        "apps/web/src/lib/settings*.test.ts",
+        "packages/qr-exchange/src/settings-exchange.ts and its test",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-BUNDLEENV",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/bundle-scan-env-object-1229",
+      "scope": "Port fix/policy-flag-env-r2-20261203 caab038b4: the bundle scan fails when a whole Vite env object is inlined.",
+      "paths": [
+        "apps/web/scripts/scan-bundle.{mjs,d.mts}",
+        "apps/web/src/scanBundle.test.ts",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-PREFLIGHT",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/preflight-terminal-output-1229",
+      "scope": "Port fix/predeploy-escape-r2-20261203 171eb2ae5: deploy preflight prints bounded, printable output only. No deployment.",
+      "paths": [
+        "packages/contracts/scripts/pre-deploy-check.sh",
+        "scripts/testnet/deploy.sh (printing only)",
+        "scripts/tests/pre-deploy-terminal-escape.test.mjs",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-RETRYAFTER",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/rpc-retry-after-1229",
+      "scope": "Port the missing W4 parts of tor/w4-network-ux bcbed9b4d: Retry-After, abort, sanitized Settings status. Handoff was asked for in #380 8149880569, no push from the owner since 2026-12-25.",
+      "paths": [
+        "packages/chain-adapters/src/rpc.ts and tests",
+        "apps/web/src/lib/rpcTiming.ts",
+        "apps/web/src/views/Settings.tsx (RPC status only)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-JOURNALCHECK",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/journal-backup-check-1229",
+      "scope": "Port tor/w2-journal-backup e9552d3d0: check an exported wallet-attempt backup against live records and preview a merge before import.",
+      "paths": [
+        "apps/web/src/components/WalletAttemptsBackup.tsx and tests",
+        "apps/web/src/lib/journalBackup/**",
+        "apps/web/locales/*.json (matching keys)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-CAMERA",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/camera-readback-notice-1229",
+      "scope": "Port tor/w1-runtime-compat 71a2c93c7: tell altered canvas pixels apart from no QR.",
+      "paths": [
+        "apps/web/src/components/CameraImporter.tsx",
+        "apps/web/src/components/CameraImporter.readback.test.tsx",
+        "apps/web/locales/*.json (matching keys)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S2-CRASHTEST",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "test/crash-midwrite-1229",
+      "scope": "Port the missing browser crash cases of fix/beta-rows-9-10-20261203 af949058e and the fixture truth fixes of fix/anvil-oracle-stubs-truthful-20261203 3ad4cc303. Tests only.",
+      "paths": [
+        "apps/web/e2e/crash-midwrite.spec.ts",
+        "apps/web/src/lib/erc20Anvil.testutil.ts",
+        "scripts/beta/browser-devnet.sh",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
+      "claimed_at": "2026-12-29T06:51:23Z",
+      "heartbeat_at": "2026-12-29T06:51:23Z"
     }
   ],
   "observed_external": [
