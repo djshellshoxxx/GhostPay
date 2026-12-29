@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T14:25:00Z",
+  "updated_at": "2026-12-29T14:35:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3016,9 +3016,9 @@
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-29T13:11:48Z",
-      "heartbeat_at": "2026-12-29T13:11:48Z",
+      "heartbeat_at": "2026-12-29T14:35:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-SELLERKEYS-UX",
@@ -3029,7 +3029,9 @@
         "apps/web/src/views/SellerKeys.ux.test.tsx (new)",
         "apps/web/locales/{ar,en,es,ja}.json (new sellerKeys load-validation key only)",
         "apps/web/src/i18n/securityKeys.ts (that key only)"
-      ]
+      ],
+      "head_sha": "25f71245527631871fe4c6cfa13929337ba93962",
+      "note": "READY: SellerKeys 113/113, i18n 69/69, typecheck, scoped lint, i18n check, scan-secrets pass; 5 new tests fail before/pass after; merge-tree vs batch B: only ACTIVE_WORK.md. PR title: fix(web): answer seller key refusals at their fields; 44px smaller-codes checkbox"
     },
     {
       "coordinator": "Session 6",
