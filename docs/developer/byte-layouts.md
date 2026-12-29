@@ -186,16 +186,19 @@ The AES key travels in the fragment, so the link is a bearer secret. Invoice fie
 
 ## Relayer quote token
 
-`v1.<expiresAt>.<fee>.<hex>`: `expiresAt` unix seconds (1-12 digits), `fee` decimal, `hex` = 64 lowercase hex characters of
+`v2.<kid>.<expiresAt>.<fee>.<hex>`: `kid` is the 8 lowercase hex character prefix of `SHA-256("ghostpay-quote-kid\n" || secret)`,
+`expiresAt` is unix seconds (1–12 digits), `fee` is decimal, and `hex` is 64 lowercase hex characters of
 `HMAC-SHA256(QUOTE_SECRET, claims)` where `claims` is the UTF-8 string joined with `\n`:
-`ghostpay-quote-v1`, `chainId`, `token`, `owner`, `destination`, `amount`, `fee`, `feeTo` (addresses lower-cased), `expiresAt`.
+`ghostpay-quote-v2`, `kid`, `chainId`, `token`, `owner`, `destination`, `amount`, `fee`, `feeTo` (addresses lower-cased),
+`expiresAt` (`apps/relayer/src/quoteToken.ts`). Legacy `v1.` tokens are rejected (`apps/relayer/src/validate.ts`).
 
 ## Seller key backup (web app)
 
-`apps/web/src/lib/keystore.ts` writes JSON `{ v: 1, kdf: 'scrypt', kdfParams: { N, r, p, salt }, cipher: 'AES-256-GCM', iv,
-meta: { metaAddress, signer }, ciphertext }` with scrypt `N = 2^17, r = 8, p = 1`, passphrase NFKC-normalised, AAD
-`"GhostPay.keystore.v1|<metaAddress>|<signer>|<N>|<r>|<p>"`; `N` is bounded to `[2^14, 2^20]`, the file to 8 KiB, the
-passphrase to at least 10 characters. Plaintext holds the spending, viewing and invoice-signing keys.
+`packages/ux-vault/src/keystore-portable.ts` (re-exported by `apps/web/src/lib/keystore.ts`) writes JSON
+`{ v: 1, kdf: 'scrypt', kdfParams: { N, r, p, salt }, cipher: 'AES-256-GCM', iv, meta: { metaAddress, signer }, ciphertext }`
+with scrypt `N = 2^17, r = 8, p = 1`, passphrase NFKC-normalised, AAD
+`"GhostPay.keystore.v1|<metaAddress>|<signer>|<N>|<r>|<p>"`; `N` is bounded to `[2^14, 2^18]`, the file to 8 KiB, and the
+passphrase to at least 14 characters. Plaintext holds the spending, viewing and invoice-signing keys.
 
 ## Selectors, topics and typehashes
 

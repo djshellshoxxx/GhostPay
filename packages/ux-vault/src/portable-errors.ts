@@ -106,6 +106,7 @@ export type PortableMessageKey =
   | 'error.reconciliationVault.thisBackupWouldExceedTheReconciliationRecordLimit'
   | 'error.reconciliationVault.thisHistoricalObservationWasInvalidatedByAReorg'
   | 'error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch'
+  | 'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot'
   | 'error.reconciliationVault.thisRecordAlreadyHasADifferentInvoiceAnnotation'
   | 'error.stealthExport.conflict'
   | 'error.stealthExport.duplicate'

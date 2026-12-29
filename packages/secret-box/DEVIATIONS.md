@@ -6,3 +6,6 @@
 4. `equals` avoids early exit but JavaScript gives no constant-time guarantee.
 5. `random()` fills raw bytes; it is not a scalar generator (use `core-crypto` `randomScalar` for secp256k1 scalars).
 6. Behaviour in browsers (structured clone into a real Worker / IndexedDB) is asserted only in Node 22 (`structuredClone`, `MessageChannel`); no Playwright run.
+7. `wipe()` skips detached views, tries each remaining view and reports the first fill failure after cleanup. A detached view cannot clear bytes transferred to another owner. An out-of-bounds view still reports failure, even when its attached buffer has shrunk to zero. On engines without `ArrayBuffer.prototype.detached`, a zero-length view at offset zero distinguishes these cases.
+8. `use()` and `withScope()` handle late rejections from genuine promises across realms through the captured `Promise.prototype.then`. They cannot cancel work already running. They never call a returned thenable's own method, so the caller remains responsible for work hidden behind a wrapper.
+9. `random()` throws `SecretBoxError` with code `INVALID_INPUT` when the selected source lacks `getRandomValues`. No alternative generator is used.

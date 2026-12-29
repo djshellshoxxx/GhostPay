@@ -63,7 +63,10 @@ export function createLogsHandler(o: ServiceOptions): { readonly handle: (req: I
   assertQueryLimits(limits);
   const origins = new Set(o.allowedOrigins ?? []);
   for (const origin of origins) {
-    if (new URL(origin).origin !== origin) throw new RangeError('allowed origin must be an exact origin');
+    const u = new URL(origin);
+    if (u.origin !== origin || (u.protocol !== 'https:' && u.protocol !== 'http:')) {
+      throw new RangeError('allowed origin must be an exact http(s) origin');
+    }
   }
   const announcer = o.announcer.toLowerCase() as Hex;
   const stats: ServiceCounters = { requests: 0, byStatus: {}, pages: 0, announcements: 0 };

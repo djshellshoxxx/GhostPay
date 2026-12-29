@@ -116,6 +116,11 @@ describe('addresses', () => {
     expect(matchesAddress('0xabcd...ef01', '0xabcdef01')).toBe(false);
     expect(matchesAddress('abcDEF0123456789abcd', 'abcdef0123456789abcd')).toBe(false); // non-0x exact
     expect(matchesAddress('0X1234...5678', '0x1234abcd5678')).toBe(true);
+    expect(matchesAddress('...', A)).toBe(false);
+    expect(matchesAddress('...ef01', A)).toBe(false);
+    expect(matchesAddress('0xabcd...', A)).toBe(false);
+    expect(matchesAddress('0x...ef01', '0xef01')).toBe(false);
+    expect(matchesAddress('0xab...cd...ef01', A)).toBe(false);
   });
   it('truncation never reveals more than half', () => {
     fc.assert(

@@ -178,6 +178,32 @@ describe('lane options (spec 05 D4)', () => {
     expect(saveScanLanes({ getItem: () => null, setItem: () => { throw new Error('quota'); } }, DEFAULT_SCAN_LANES)).toBe(false);
   });
 
+  it.each(['privacySetTransferss', 'matchCoverr', 'requireProxy', 'unreadable', 'valueOf'])(
+    'locks an unknown saved lane field %s while keeping cover available for review', (field) => {
+      const known = { ...DEFAULT_SCAN_LANES, matchCover: true };
+      const raw = { ...known, [field]: false };
+      let text = JSON.stringify(raw);
+      const storage = { getItem: () => text, setItem: (_key: string, value: string) => { text = value; } };
+      expect(sanitizeScanLanes(raw)).toEqual(known);
+      const locked = loadScanLanes(storage);
+      expect(locked).toEqual({ ...known, unreadable: true });
+      expect(text).toBe(JSON.stringify(raw));
+      expect(saveScanLanes(storage, locked)).toBe(true);
+      expect(loadScanLanes(storage)).toEqual(known);
+    },
+  );
+
+  it('keeps the strict JSON refusal for a record the parser cannot safely read for review', () => {
+    const storage = { getItem: () => '{"constructor":false,"matchCover":true}', setItem: () => undefined };
+    expect(loadScanLanes(storage)).toEqual({ ...DEFAULT_SCAN_LANES, unreadable: true });
+  });
+
+  it('requires exact readback of the saved lanes and handles a denied read', () => {
+    const storage = { setItem: () => undefined, getItem: () => JSON.stringify(DEFAULT_SCAN_LANES) + ' ' };
+    expect(saveScanLanes(storage, DEFAULT_SCAN_LANES)).toBe(false);
+    expect(saveScanLanes({ ...storage, getItem: () => { throw new Error('denied'); } }, DEFAULT_SCAN_LANES)).toBe(false);
+  });
+
   it('marks saved lane settings it cannot read exactly, so a cover opt-in is never silently turned off', () => {
     const m = new Map<string, string>();
     const storage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
@@ -272,6 +298,13 @@ describe('same-token transfer estimate (spec 05 D3)', () => {
       client: unfiltered, chain, token: TOKEN, amount: 1_000_000n, head,
     });
     expect(wrongWindow).toEqual({ status: 'unknown', reason: 'error' });
+
+    const removed = { ...transfer(49_990, 1_000_000n, 3), removed: true };
+    expect(await estimateSimilarTransfers({ client: clientWith([removed]), chain, token: TOKEN, amount: 1_000_000n, head }))
+      .toEqual({ status: 'unknown', reason: 'error' });
+    const badRemoved = { ...transfer(49_990, 1_000_000n, 4), removed: 'true' as unknown as boolean };
+    expect(await estimateSimilarTransfers({ client: clientWith([badRemoved]), chain, token: TOKEN, amount: 1_000_000n, head }))
+      .toEqual({ status: 'unknown', reason: 'error' });
   });
 
   it('reports unknown when the provider repeats a log position, so duplicates cannot inflate the estimate', async () => {

@@ -90,13 +90,21 @@ function directEvidence(c: ClaimedPayment): { receipt: Record<string, unknown>; 
   };
 }
 
-function mkProvider(claim: ClaimedPayment, head: bigint, overrides: { hangMethod?: string; onAbort?: () => void; uppercaseTopic0?: boolean } = {}): Promise<RpcClient> {
+function mkProvider(claim: ClaimedPayment, head: bigint, overrides: { hangMethod?: string; onAbort?: () => void; uppercaseTopic0?: boolean; malformedLogs?: 'before' | 'only' } = {}): Promise<RpcClient> {
   const direct = directEvidence(claim);
   if (overrides.uppercaseTopic0 === true) {
     const logs = direct.receipt['logs'] as Record<string, unknown>[];
     const ann = logs[1]!;
     const topics = ann['topics'] as string[];
     ann['topics'] = [ANNOUNCEMENT_TOPIC.toUpperCase().replace('0X', '0x'), ...topics.slice(1)];
+  }
+  if (overrides.malformedLogs !== undefined) {
+    const logs = direct.receipt['logs'] as Record<string, unknown>[];
+    const transfer = logs[0]!;
+    logs.splice(0, overrides.malformedLogs === 'only' ? 1 : 0,
+      { ...transfer, blockNumber: null, logIndex: '0x1' },
+      { ...transfer, logIndex: 'not-hex' },
+    );
   }
   const transport: RpcTransport = {
     send(_u, body, init) {
@@ -185,6 +193,35 @@ describe('payments.ts C01 fixes', () => {
     });
     expect(results).toHaveLength(1);
     expect(results[0]?.verification.status).toBe('received');
+  });
+
+  it('skips malformed sibling logs before a valid Transfer in transferMatches', async () => {
+    const claim = makeClaim(100n);
+    const client = await mkProvider(claim, 170n, { malformedLogs: 'before' });
+    const consumedTransfers = new Set<string>();
+    const res = await verifyClaimedPayment({
+      chain: CHAIN,
+      client,
+      router: FAKE.router,
+      announcer: ANN,
+      claim,
+      consumedTransfers,
+    });
+    expect(res.status).toBe('received');
+    expect(res.final).toBe(true);
+    const evidence = `erc20:${USDC_SEPOLIA.toLowerCase()}:100:${BLOCK_HASH}:${TX}:3`;
+    expect(res.evidenceId).toBe(evidence);
+    expect([...consumedTransfers]).toEqual([evidence]);
+  });
+
+  it('never credits malformed sibling logs when the genuine Transfer is missing', async () => {
+    const claim = makeClaim(100n);
+    const client = await mkProvider(claim, 170n, { malformedLogs: 'only' });
+    const consumedTransfers = new Set<string>();
+    const res = await verifyClaimedPayment({ chain: CHAIN, client, router: FAKE.router, announcer: ANN, claim, consumedTransfers });
+    expect(res.status).toBe('unverified-claim');
+    expect(res.evidenceId).toBeUndefined();
+    expect(consumedTransfers.size).toBe(0);
   });
 
   it('verifyClaimedPayment threads AbortSignal cleanly without consuming transfers or degrading to unverified-claim', async () => {

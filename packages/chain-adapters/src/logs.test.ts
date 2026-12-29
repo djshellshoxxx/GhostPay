@@ -240,13 +240,13 @@ describe('fetchAnnouncements', () => {
     // Down to block 3 and its router lane; past it 2, 4, one refused 8, then four-block windows to the head.
     expect(chain.requests.map((x) => Number(x.to - x.from + 1n))).toEqual([10, 5, 2, 2, 1, 1, 1, 2, 4, 8, 4, 4, 4, 4]);
   });
-  it.each([-32600, -32614, -32000])('also halves the window on provider result-limit error %i (L4-01)', async (code) => {
+  it.each([-32600, -32614, -32000, -32001, -16412])('also halves the window on provider result-limit error %i (L4-01)', async (code) => {
     const chain = mkChain({ head: 9, providerMax: 3, limitCode: code, logs: [mkLog({}, 5)] });
     const r = await fetchWith(await client(chain), { nextBlock: 0n });
     expect(r.announcements).toHaveLength(1);
     expect(chain.requests.at(-1)?.to).toBe(9n);
   });
-  it.each([-32600, -32614, -32000])('never narrows a single block refused with range-limit code %i: the scan stops at that block (A-R5)', async (code) => {
+  it.each([-32600, -32614, -32000, -32001, -16412])('never narrows a single block refused with range-limit code %i: the scan stops at that block (A-R5)', async (code) => {
     // These codes say the range is too large, not the response, so there is no router-lane fallback (a documented limit).
     const chain = mkChain({ head: 9, logs: [mkLog({}, 1), mkLog({}, 5)] });
     const c = await client(chain, {
@@ -267,7 +267,7 @@ describe('fetchAnnouncements', () => {
     const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);
     expect(isLogLimitError(rpc('http status 413'))).toBe(true);
     expect(isLogSizeError(rpc('http status 413'))).toBe(true);
-    for (const status of [400, 429, 500, 4130]) expect(isLogLimitError(rpc(`http status ${String(status)}`))).toBe(false);
+    for (const status of [429, 500, 4130]) expect(isLogLimitError(rpc(`http status ${String(status)}`))).toBe(false);
   });
   it('narrows the block range when the provider refuses it with HTTP 413 and still finds the payment', async () => {
     const chain = mkChain({ logs: [mkLog({}, 5, 0)] });
@@ -284,6 +284,49 @@ describe('fetchAnnouncements', () => {
     expect(r.announcements.map((a) => a.blockNumber)).toEqual([5n]);
     expect(r).toMatchObject({ truncated: false, cursor: { nextBlock: 21n } });
   });
+  it('classifies HTTP 400, which some providers send for an eth_getLogs range refusal, as a range limit but not a size limit', () => {
+    const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);
+    expect(isLogLimitError(rpc('http status 400'))).toBe(true);
+    expect(isLogSizeError(rpc('http status 400'))).toBe(false);
+    expect(isLogLimitError(rpc('http status 4000'))).toBe(false);
+  });
+  it('narrows the block range when the provider refuses it with HTTP 400 and still finds the payment', async () => {
+    const chain = mkChain({ logs: [mkLog({}, 5, 0)] });
+    const c = await client(chain, {
+      eth_getLogs: (p) => {
+        const f = p[0] as { fromBlock: string; toBlock: string };
+        const from = BigInt(f.fromBlock);
+        const to = BigInt(f.toBlock);
+        if (to - from + 1n > 3n) throw new RpcHttpError(400);
+        return chain.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to);
+      },
+    });
+    const r = await fetchWith(c, { nextBlock: 0n });
+    expect(r.announcements.map((a) => a.blockNumber)).toEqual([5n]);
+    expect(r).toMatchObject({ truncated: false, cursor: { nextBlock: 21n } });
+  });
+  it('a persistent HTTP 400 still fails: no block is skipped and the router lane is never asked', async () => {
+    const chain = mkChain({ head: 9, logs: [mkLog({}, 1), mkLog({}, 5)] });
+    const queries: { from: bigint; to: bigint; routerLane: boolean }[] = [];
+    const c = await client(chain, {
+      eth_getLogs: (p) => {
+        const f = p[0] as { fromBlock: string; toBlock: string; topics: (string | null)[] };
+        const [from, to] = [BigInt(f.fromBlock), BigInt(f.toBlock)];
+        queries.push({ from, to, routerLane: f.topics[3] != null });
+        if (from <= 5n && to >= 5n) throw new RpcHttpError(400);
+        return chain.logs.filter((l) => BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to);
+      },
+    });
+    const first = await fetchWith(c, { nextBlock: 0n }, { router: FAKE.router });
+    expect(first).toMatchObject({ truncated: true, cursor: { nextBlock: 5n } });
+    expect(first.announcements.map((a) => a.blockNumber)).toEqual([1n]);
+    expect(first.routerOnlyBlocks).toBeUndefined();
+    queries.length = 0;
+    await expect(fetchWith(c, first.cursor, { router: FAKE.router })).rejects.toThrow('RPC_FAILURE: http status 400');
+    // The window halves from 10 to 5, 2 and 1 (the first two both end at the head): four requests instead of one.
+    expect(queries.map((q) => [q.from, q.to])).toEqual([[5n, 9n], [5n, 9n], [5n, 6n], [5n, 5n]]);
+    expect(queries.some((q) => q.routerLane)).toBe(false);
+  });
   it('classifies provider limits by code, also when the message carries provider detail (L4-01)', () => {
     const rpc = (detail: string): ChainAdapterError => new ChainAdapterError('RPC_FAILURE', detail);
     expect(isLogLimitError(new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap'))).toBe(true);
@@ -292,11 +335,13 @@ describe('fetchAnnouncements', () => {
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)}`))).toBe(true);
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)} (query returned more than 10000 results)`))).toBe(true);
     }
-    for (const code of [-32600, -32614, -32000]) {
+    for (const code of [-32600, -32614, -32000, -32001, -16412]) {
       expect(isLogLimitError(rpc(`json-rpc error ${String(code)}: block range too large`))).toBe(true);
       expect(isLogSizeError(rpc(`json-rpc error ${String(code)}`))).toBe(false);
     }
     expect(isLogLimitError(rpc('json-rpc error -320050'))).toBe(false);
+    expect(isLogLimitError(rpc('json-rpc error -320010'))).toBe(false);
+    expect(isLogLimitError(rpc('json-rpc error -164120'))).toBe(false);
     expect(isLogLimitError(rpc('json-rpc error -32603'))).toBe(false);
     expect(isLogLimitError(new ChainAdapterError('INVALID_LOG', 'json-rpc error -32005'))).toBe(false);
     expect(isLogLimitError(new Error('RPC_FAILURE: json-rpc error -32005'))).toBe(false);
@@ -379,6 +424,23 @@ describe('fetchAnnouncements', () => {
       const chain = mkChain({ head: 10 });
       const c = await client(chain);
       await expect(fetchWith(c, { nextBlock: 31n, last: { number: 30n, hash: bh(30) } })).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
+    });
+    it('bounds cursor-ahead-of-head tolerance by time (~5 min) even when finalityDepth is very large (rollup L1 finality)', async () => {
+      const chain = mkChain({ head: 100 });
+      const c = await client(chain);
+      // Rollup-scale finalityDepth (e.g. Base Sepolia 10,000 blocks @ 2 s = ~33 min): 5 min = 150 blocks.
+      const rollup = { ...SEPOLIA, getLogsMaxRange: 10, finalityDepth: 10_000, blockTimeMs: 2_000 };
+      const ok = await fetchAnnouncements({ chain: rollup, client: c, announcer: ANN, cursor: { nextBlock: 251n } });
+      expect(ok.announcements).toHaveLength(0);
+      expect(ok.cursor.nextBlock).toBe(251n);
+      await expect(
+        fetchAnnouncements({ chain: rollup, client: c, announcer: ANN, cursor: { nextBlock: 252n } }),
+      ).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
+      // Invalid or zero blockTimeMs falls back safely to 12 s blocks (25 blocks for 5 min) instead of overflowing.
+      const badBlockTime = { ...SEPOLIA, getLogsMaxRange: 10, finalityDepth: 10_000, blockTimeMs: 0 };
+      await expect(
+        fetchAnnouncements({ chain: badBlockTime, client: c, announcer: ANN, cursor: { nextBlock: 127n } }),
+      ).rejects.toThrow(/RPC_FAILURE.*ahead of the chain head/);
     });
     it('a provider whose head is still below the checkpoint fails closed instead of rolling back (L3-F1)', async () => {
       const chain = mkChain({ head: 10 });

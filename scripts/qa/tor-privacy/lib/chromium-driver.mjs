@@ -11,7 +11,6 @@
 //   * optional (default ON for the qualification run) removal of Playwright's background-network-disabling default args so
 //     Chromium's own background traffic is visible; `bg:false` keeps Playwright's defaults for comparison.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import https from 'node:https';
 import net from 'node:net';
@@ -294,7 +293,7 @@ export async function restoreKeystore(P, file) {
 export const RPC_LABEL = 'Base Sepolia RPC URL';
 export async function setRpcUrl(P, url) { await P.nav('Settings'); await P.fill(RPC_LABEL, url); }
 export async function testRpc(P, { timeoutMs = 60000 } = {}) {
-  await P.click('Test Base Sepolia');
+  await P.click('Test primary RPC for Base Sepolia');
   await P.waitFor(`/Failed|unreachable|Connected/.test(document.body.innerText)`, { timeoutMs, what: 'RPC test result' });
   return /Connected/.test(await P.mainText()) ? 'connected' : 'failed';
 }

@@ -97,14 +97,21 @@ function afterApprovalDetail(error: unknown, requested: boolean): MessageDescrip
 export function approvedPaymentOutcome(error: unknown, requested: boolean, approvalHash?: Hex): TransactionOutcome {
   const outcome = error instanceof TransactionOutcomeError ? error.outcome : undefined;
   const code = error instanceof WalletRequestRejectedError ? error.rpcCode : outcome?.code;
+  const alreadyBroadcast = outcome !== undefined
+    && outcome.phase !== 'prepared'
+    && outcome.phase !== 'awaiting-authorization'
+    && outcome.phase !== 'signed'
+    && outcome.phase !== 'unsupported';
+  const effectiveRequested = requested || alreadyBroadcast;
   return {
-    phase: requested ? 'broadcast-unknown' : 'prepared',
+    phase: outcome?.phase === 'verification-incomplete' ? 'verification-incomplete' : effectiveRequested ? 'broadcast-unknown' : 'prepared',
+    ...(outcome?.hash === undefined ? {} : { hash: outcome.hash }),
     ...(approvalHash === undefined ? {} : { approvalHash }),
     ...(code === undefined ? {} : { code }),
     message: {
-      key: requested ? 'transaction.approved.paymentUnknown' : 'transaction.approved.paymentNotSent',
+      key: effectiveRequested ? 'transaction.approved.paymentUnknown' : 'transaction.approved.paymentNotSent',
       values: {
-        detail: afterApprovalDetail(error, requested),
+        detail: afterApprovalDetail(error, effectiveRequested),
       },
     },
   };

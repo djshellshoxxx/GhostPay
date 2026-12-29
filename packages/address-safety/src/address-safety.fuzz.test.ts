@@ -250,8 +250,9 @@ describe(`@ghostpay/address-safety deterministic fuzz suite (seed=${FUZZ_SEED}, 
       } else {
         expect(typeof candidate, ctx).toBe('string');
         expect(strict, ctx).toBe(getAddress(candidate as string));
-        if (/[a-fA-F]/.test((candidate as string).slice(2))) {
-          expect((candidate as string).slice(2), ctx).not.toBe((candidate as string).slice(2).toUpperCase());
+        const accepted = (candidate as string).slice(2);
+        if (accepted !== accepted.toLowerCase()) {
+          expect(strict, ctx).toBe(candidate);
         }
         const fp = fingerprint(strict);
         expect(fp, ctx).toMatch(/^0x([0-9a-fA-F]{4} ){9}[0-9a-fA-F]{4}$/);

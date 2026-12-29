@@ -70,7 +70,7 @@ test.describe('embed SDK (iframe mode)', () => {
     const fixture = prepareManifestFixture();
     fixtureDir = fixture.directory;
     outDir = mkdtempSync(join(tmpdir(), 'ghostpay-embed-iframe-'));
-    execFileSync('npx', ['vite', 'build', '--outDir', outDir, '--emptyOutDir'], {
+    execFileSync('npx', ['--no', '--', 'vite', 'build', '--outDir', outDir, '--emptyOutDir'], {
       cwd: WEB_ROOT,
       stdio: 'pipe',
       env: {

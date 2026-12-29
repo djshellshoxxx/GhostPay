@@ -72,6 +72,16 @@ export function formatUnix(seconds: number): string {
   return date.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 }
 
+/**
+ * ISO-8601 for a millisecond timestamp. Total like formatUnix: a value outside the Date range (or not a number) renders as
+ * `invalid time` instead of throwing, because stored records may carry signer-chosen or imported times (P12F-019).
+ */
+export function formatIsoMillis(ms: number): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return 'invalid time';
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? 'invalid time' : date.toISOString();
+}
+
 /** Rounds `subtotal * rateBps / 10_000` half-up. */
 export function taxFor(subtotalMinor: bigint, rateBps: number): bigint {
   return (subtotalMinor * BigInt(rateBps) + 5_000n) / 10_000n;

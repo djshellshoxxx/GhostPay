@@ -104,3 +104,25 @@ it('rejects an oversized backup before reading it or creating a guard', async ()
   expect(read).not.toHaveBeenCalled();
   expect(await journal.withAttemptJournal(journal.readAttempts)).toEqual([]);
 });
+
+it('names the combined limit when a good backup and the local attempts do not fit in one journal', async () => {
+  const numbered = (n: number) => ({ ...input('0'), key: `0x${n.toString(16).padStart(64, '0')}` });
+  const record = (from: number, count: number) => journal.withAttemptJournal((store) => {
+    for (let n = from; n < from + count; n++) journal.beginAttempt(numbered(n), store);
+  });
+  await record(1, 100);
+  const encrypted = await journal.exportAttemptJournal(pass, { account, chainId });
+
+  localStorage.clear();
+  vi.stubGlobal('indexedDB', memoryIndexedDb());
+  await record(1_000, 29);
+  const before = await journal.withAttemptJournal(journal.readAttempts);
+  expect(before).toHaveLength(29);
+  render(<WalletAttempts allowBackup />);
+  const file = new File([encrypted], 'ghostpay-wallet-attempts.txt');
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve(encrypted) });
+  restore(file);
+  const outcome = await screen.findByText(/safety limit when combined|Could not confirm the restore|Wallet attempts restored/, {}, { timeout: 60_000 });
+  expect(outcome.textContent).toMatch(/safety limit when combined/);
+  expect(await journal.withAttemptJournal(journal.readAttempts)).toEqual(before);
+}, 140_000);

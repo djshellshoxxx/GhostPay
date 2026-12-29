@@ -209,4 +209,9 @@ describe('ERC-2612 permit', () => {
     const wrong = await buildPermitTypedData(args());
     await expect(signPermit(wrong, secret)).rejects.toThrow(/owner is not/);
   });
+  it('rejects malformed non-hex domainSeparator with UNSUPPORTED_TOKEN instead of throwing TypeError', async () => {
+    await expect(
+      buildPermitTypedData(args({ reader: reader({ domainSeparator: () => Promise.resolve(null as unknown as `0x${string}`) }) })),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_TOKEN' });
+  });
 });

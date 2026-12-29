@@ -130,11 +130,11 @@ Nothing here is an independent audit. The project has no third-party audit, and 
 
 | File | Purpose | Type | Status |
 |---|---|---|---|
-| [remote/specs/address-safety](remote/specs/address-safety.md) | Spec for address-poisoning and display-text safety checks; not implemented | spec | n/a |
+| [remote/specs/address-safety](remote/specs/address-safety.md) | Address and display-text checks used in web sweep and display code | spec | n/a |
 | [remote/specs/ops-monitor](remote/specs/ops-monitor.md) | Spec for a read-only chain-side anomaly watcher; implemented as packages/ops-monitor | spec | n/a |
-| [remote/specs/relayer-guard](remote/specs/relayer-guard.md) | Spec for relayer availability and abuse controls; implemented in packages/relayer-guard, not wired in | spec | n/a |
+| [remote/specs/relayer-guard](remote/specs/relayer-guard.md) | Availability and abuse controls used by the existing relayer | spec | n/a |
 | [remote/specs/secret-box](remote/specs/secret-box.md) | Spec for closure-held secret bytes; implemented in packages/secret-box | spec | n/a |
-| [remote/specs/tx-review](remote/specs/tx-review.md) | Spec for the pre-sign transaction decoder and reviewer; not implemented | spec | n/a |
+| [remote/specs/tx-review](remote/specs/tx-review.md) | Pre-sign transaction review used by the web transaction guard | spec | n/a |
 
 ### Pages prototype
 
@@ -187,8 +187,8 @@ Each package has a README and, where present, a DEVIATIONS.md (choices where the
 
 | Package | File | Purpose | Type | Status |
 |---|---|---|---|---|
-| address-safety | [README](../packages/address-safety/README.md) | Pure checks that an address or display text means what it appears to mean; not wired in | package doc | n/a |
-| address-safety | [DEVIATIONS](../packages/address-safety/DEVIATIONS.md) | Deviations from the spec: not integrated, viem used for checksums | package doc | n/a |
+| address-safety | [README](../packages/address-safety/README.md) | Address and display-text checks used by the web app | package doc | n/a |
+| address-safety | [DEVIATIONS](../packages/address-safety/DEVIATIONS.md) | Partial integration and checksum dependencies | package doc | n/a |
 | btc-silent-payments | [README](../packages/btc-silent-payments/README.md) | BIP-352 Silent Payments for the Bitcoin tier; all 28 official vectors pass | package doc | verified (vectors pass, per file) |
 | btc-silent-payments | [DEVIATIONS](../packages/btc-silent-payments/DEVIATIONS.md) | Deviations, discrepancies and unverified items | package doc | verified (vectors pass, per file) |
 | btc-silent-payments | [test-vectors/README](../packages/btc-silent-payments/test-vectors/README.md) | Provenance of the BIP-352 test vectors (downloaded 2026-10-21) | package doc | n/a |
@@ -205,12 +205,12 @@ Each package has a README and, where present, a DEVIATIONS.md (choices where the
 | ops-monitor | [DEVIATIONS](../packages/ops-monitor/DEVIATIONS.md) | Deviations: no Anvil end-to-end run, fake RPC fixtures only | package doc | n/a |
 | policy-scheme | [README](../packages/policy-scheme/README.md) | Client side of the policy-guarded account (scheme 0x47500002); experimental, not enabled | package doc | n/a |
 | policy-scheme | [DEVIATIONS](../packages/policy-scheme/DEVIATIONS.md) | Choices where the spec is silent; Merkle proofs checked on vector trees | package doc | verified (per file) |
-| relayer-guard | [README](../packages/relayer-guard/README.md) | Abuse and availability controls for the sweep relayer; not wired into apps/relayer | package doc | n/a |
-| relayer-guard | [DEVIATIONS](../packages/relayer-guard/DEVIATIONS.md) | Deviations: not integrated, probe-timeout behaviour, forwarding-chain handling | package doc | n/a |
+| relayer-guard | [README](../packages/relayer-guard/README.md) | Breaker, trusted proxies, rate limits and loss budget for the existing sweep relayer | package doc | n/a |
+| relayer-guard | [DEVIATIONS](../packages/relayer-guard/DEVIATIONS.md) | Probe timeouts, forwarding chains and integration limits | package doc | n/a |
 | secret-box | [README](../packages/secret-box/README.md) | Closure-held secret bytes; a guardrail, not a security boundary | package doc | n/a |
 | secret-box | [DEVIATIONS](../packages/secret-box/DEVIATIONS.md) | Deviations from core-crypto SecretScalar, no Symbol.dispose, no GC wiping | package doc | n/a |
 | tx-review | [README](../packages/tx-review/README.md) | Pre-sign decoder and reviewer for transactions and EIP-712 data | package doc | n/a |
-| tx-review | [DEVIATIONS](../packages/tx-review/DEVIATIONS.md) | Deviations: not integrated, extra Intent fields, gas cap added | package doc | n/a |
+| tx-review | [DEVIATIONS](../packages/tx-review/DEVIATIONS.md) | Web guard coverage, remaining gaps, additional intent fields and gas cap | package doc | n/a |
 
 ## Apps
 
@@ -254,6 +254,7 @@ Research and handoff prompts dated 2026-10-30 to 2026-11-04, brought into the co
 | [handoffs/CONSOLIDATE_AND_BUILD_PARALLEL_PROMPT_2026-11-04](handoffs/CONSOLIDATE_AND_BUILD_PARALLEL_PROMPT_2026-11-04.md) | Prompt for consolidating branches while building in parallel | handoff | n/a |
 | [handoffs/HAIKU-WAVE-2026-10-30](handoffs/HAIKU-WAVE-2026-10-30.md) | Haiku wave prompts and Opus milestone prompt, dated 2026-10-30 | handoff | n/a |
 | [handoffs/HAIKU-WAVE-2-2026-10-30](handoffs/HAIKU-WAVE-2-2026-10-30.md) | Self-driving Haiku wave 2 prompt, dated 2026-10-30 | handoff | n/a |
+| [handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224](handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md) | Seller and payer journey, accessibility and speed in Chromium, Firefox and WebKit, with open defects and a manual device checklist | handoff | n/a |
 
 ## Not indexed
 

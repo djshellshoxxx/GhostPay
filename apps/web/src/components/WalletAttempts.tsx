@@ -1,9 +1,9 @@
-import { CHAINS, type RpcClient } from '@ghostpay/chain-adapters';
+import { CHAINS, withSignal, type RpcClient } from '@ghostpay/chain-adapters';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { linkReplacement, resolveAttempt, type AttemptResolution } from '../lib/attemptStatus';
 import {
   clearAttemptLocked, diagnoseAttemptJournal, migrateBrowserAttempts, readAttempts, readReturnedAttempts, retryReturnedAttempts,
-  subscribeAttempts, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
+  sameReplacementTarget, subscribeAttempts, withAttemptJournal, type AttemptJournalDiagnostic, type JournalCopyStatus, type WalletAttempt,
 } from '../lib/duplicateAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
@@ -57,22 +57,29 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
   const [replacement, setReplacement] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
-  const mounted = useRef(false);
-  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const lease = (): WalletPrivacyScope => {
+  // Clearing a single record removes its row without invalidating the wallet or its shared RPC.
+  const lifetime = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => { lifetime.current = null; controller.abort(); };
+  }, []);
+  const lease = (): WalletPrivacyScope & { readonly rowSignal: AbortSignal } => {
     const scope = capture();
+    const rowSignal = lifetime.current?.signal;
+    if (rowSignal === undefined) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
     const assertCurrent = (): void => {
       scope.assertCurrent();
-      if (!mounted.current) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
+      if (rowSignal.aborted) throw new UserFacingError({ key: 'error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview' });
     };
     assertCurrent();
-    return { signal: scope.signal, assertCurrent };
+    return { signal: scope.signal, assertCurrent, rowSignal };
   };
   const current = (scope: WalletPrivacyScope | undefined): boolean => {
-    try { scope?.assertCurrent(); return mounted.current && scope !== undefined; } catch { return false; }
+    try { scope?.assertCurrent(); return scope !== undefined; } catch { return false; }
   };
   const check = async (replacementHash?: string): Promise<void> => {
-    let scope: WalletPrivacyScope | undefined;
+    let scope: ReturnType<typeof lease> | undefined;
     try {
       scope = lease();
       setBusy(true);
@@ -81,13 +88,21 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
       const found = await getRpc?.(attempt.chainId);
       scope.assertCurrent();
       if (found === undefined) { setError({ key: 'walletAttempts.rpcRequired' }); return; }
-      const rpc = scopeWalletRpc(found, scope);
-      const record = replacementHash === undefined ? attempt : await linkReplacement(attempt.id, replacementHash, rpc);
+      const rpc = scopeWalletRpc(withSignal(found, scope.rowSignal), scope);
+      const record = replacementHash === undefined ? attempt
+        : await linkReplacement(attempt.id, replacementHash, rpc, { assertCurrent: scope.assertCurrent, reviewed: attempt });
       scope.assertCurrent();
       if (replacementHash !== undefined) setReplacement('');
-      const next = await resolveAttempt(rpc, record);
+      // A peer's journal write can precede its storage event. Compare the record after
+      // any link made by this check, allowing nonce discovery but no change to its links.
+      const stillCurrent = (): boolean => {
+        const latest = readAttempts().find((entry) => entry.id === record.id);
+        return latest !== undefined && sameReplacementTarget(latest, record) &&
+          JSON.stringify(latest.replacements) === JSON.stringify(record.replacements);
+      };
+      const next = await resolveAttempt(rpc, record, { stillCurrent });
       scope.assertCurrent();
-      setOutcome(next);
+      if (stillCurrent()) setOutcome(next);
     } catch (e) {
       if (current(scope)) setError(replacementHash === undefined ? { key: 'walletAttempts.unresolved' } : captureUserMessage(e));
     } finally {
@@ -127,7 +142,8 @@ function AttemptRow({ attempt, getRpc, t, capture }: {
   </li>;
 }
 
-function OwnedAttempts({ wallet, getRpc, t, capture }: {
+function OwnedAttempts({ wallet, getRpc, t, capture, canReportEmpty }: {
+  readonly canReportEmpty: boolean;
   readonly wallet: WalletSession;
   readonly getRpc: GetRpc | undefined;
   readonly t: Translator['t'];
@@ -157,7 +173,7 @@ function OwnedAttempts({ wallet, getRpc, t, capture }: {
   return <>
     <p className="hint">{t('walletAttempts.hint')}</p>
     {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
-    {attempts.length === 0 && error === undefined && <p>{t('walletAttempts.noneForWallet')}</p>}
+    {canReportEmpty && attempts.length === 0 && error === undefined && <p>{t('walletAttempts.noneForWallet')}</p>}
     {returned && <>
       <Notice kind="warn">{t('walletAttempts.unsaved')}</Notice>
       <button type="button" className="btn" disabled={saving} onClick={() => {
@@ -183,14 +199,14 @@ const COPY_STATUS = {
 
 /** Available without a wallet. Only display copy health, never record details or counts. */
 function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
-  const [diagnostic, setDiagnostic] = useState<Pick<AttemptJournalDiagnostic, 'mirror' | 'snapshot' | 'legacy' | 'complete'> | null>();
+  const [diagnostic, setDiagnostic] = useState<Pick<AttemptJournalDiagnostic, 'mirror' | 'snapshot' | 'legacy' | 'complete' | 'dismissedInvalid'> | null>();
   const [checking, setChecking] = useState(false);
   const check = async (): Promise<void> => {
     setChecking(true);
     setDiagnostic(undefined);
     try {
-      const { mirror, snapshot, legacy, complete } = await diagnoseAttemptJournal();
-      setDiagnostic({ mirror, snapshot, legacy, complete });
+      const { mirror, snapshot, legacy, complete, dismissedInvalid } = await diagnoseAttemptJournal();
+      setDiagnostic({ mirror, snapshot, legacy, complete, ...(dismissedInvalid && { dismissedInvalid }) });
     } catch {
       setDiagnostic(null);
     } finally {
@@ -207,7 +223,7 @@ function JournalBlocked({ t }: { readonly t: Translator['t'] }): ReactNode {
       snapshot: t(COPY_STATUS[diagnostic.snapshot]),
       legacy: t(COPY_STATUS[diagnostic.legacy]),
       complete: t(diagnostic.complete ? 'walletAttempts.copy.yes' : 'walletAttempts.copy.no'),
-    })}</p>}
+    })}{diagnostic?.dismissedInvalid && <> {t('walletAttempts.dismissedInvalid')}</>}</p>}
   </>;
 }
 
@@ -227,6 +243,8 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const [hasEntries, setHasEntries] = useState(false);
+  const [hasDismissed, setHasDismissed] = useState(false);
+  const [emptyWalletGeneration, setEmptyWalletGeneration] = useState<number>();
   // This failure belongs to local storage. Connecting or changing a wallet cannot clear it.
   const [journalError, setJournalError] = useState<DisplayMessage>();
   // In-memory returned hashes are evidence for this tab only; their details stay behind the owner connection.
@@ -250,21 +268,65 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
   if (owner.wallet !== wallet) setOwner({ wallet, generation: owner.generation + 1 });
   useLayoutEffect(() => { setRecovered(undefined); setWallets(undefined); setError(undefined); }, [supplied]);
   useEffect(() => {
-    let mounted = true;
-    alive.current = true;
-    const refresh = (): void => {
-      if (!mounted) return;
-      try { setHasEntries(readAttempts().length > 0); setJournalError(undefined); }
-      catch (e) { setHasEntries(true); setJournalError(captureUserMessage(e)); }
+    let revision = 0;
+    const refresh = (source: 'mount' | 'journal' | 'resume'): void => {
+      const current = ++revision;
+      setEmptyWalletGeneration(undefined);
+      try {
+        const active = readAttempts();
+        setHasEntries(active.length > 0);
+        if (source === 'journal') setJournalError(undefined);
+        // Even a visible attempt may have gained a hash in another tab. Otherwise only
+        // probe when dismissed guards might change the recovery controls or empty state.
+        const visible = wallet === undefined ? active.length > 0 :
+          active.some((a) => a.account === wallet.account.toLowerCase() && a.chainId === wallet.chainId);
+        if (allowBackup && (source === 'resume' || !visible)) {
+          // Keep an existing recovery connection available while rechecking. Never reuse a negative result.
+          void diagnoseAttemptJournal(wallet).then(async (copies) => {
+            if (current !== revision) return;
+            if (source === 'resume' && copies.complete && copies.activeMirrorBehind === true) {
+              // Another tab committed active evidence but failed to update the mirror. Reconcile under
+              // the journal lock without the mount migration that reopens dismissed payments.
+              await withAttemptJournal(() => {
+                if (current !== revision) throw new Error('Wallet history check superseded');
+              });
+              // The mirror write notifies this view and the connected owner's rows.
+              if (current !== revision) return;
+            }
+            setHasDismissed(copies.complete && (copies.dismissedPayments ?? 0) > 0);
+            if (copies.complete && copies.ownerHasAttempts === false) setEmptyWalletGeneration(owner.generation);
+          }).catch((e: unknown) => {
+            if (current !== revision) return;
+            setHasDismissed(false);
+            setJournalError(captureUserMessage(e));
+          });
+        } else setHasDismissed(false);
+      } catch (e) { setHasEntries(true); setHasDismissed(false); setJournalError(captureUserMessage(e)); }
       try { setReturned(readReturnedAttempts()); }
       catch { setReturned([]); }
     };
-    const unsubscribe = subscribeAttempts(refresh);
-    refresh();
+    const unsubscribe = subscribeAttempts(() => { refresh('journal'); });
+    // IndexedDB commits alone do not emit a cross-tab storage event.
+    const resume = (): void => { refresh('resume'); };
+    if (allowBackup) {
+      window.addEventListener('focus', resume);
+      window.addEventListener('pageshow', resume);
+    }
+    refresh('mount');
+    return () => {
+      revision++;
+      unsubscribe();
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('pageshow', resume);
+    };
+  }, [allowBackup, wallet, owner.generation]);
+  useEffect(() => {
+    let mounted = true;
+    alive.current = true;
     void migrateBrowserAttempts().catch((e: unknown) => { if (mounted) setJournalError(captureUserMessage(e)); });
-    return () => { mounted = false; alive.current = false; unsubscribe(); };
+    return () => { mounted = false; alive.current = false; };
   }, []);
-  const showHistory = hasEntries || error !== undefined || journalError !== undefined;
+  const showHistory = hasEntries || (allowBackup && hasDismissed) || error !== undefined || journalError !== undefined;
   if (!allowBackup && !showHistory) return null;
   const blocked = typeof journalError === 'object' && (journalError.key === 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' ||
     journalError.key === 'error.duplicateAttemptJournal.combinedOverLimit');
@@ -302,7 +364,8 @@ export function WalletAttempts({ getRpc, wallet: supplied, allowBackup = false }
         <button type="button" className="btn" disabled={saving} onClick={retrySaving}>{t('walletAttempts.retrySave')}</button>
       </>}
       {wallet !== undefined
-        ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture} />
+        ? <OwnedAttempts key={owner.generation} wallet={wallet} getRpc={getRpc} t={t} capture={privacy.capture}
+            canReportEmpty={!allowBackup || emptyWalletGeneration === owner.generation} />
         : <>
           <p>{t('walletAttempts.connectToReveal')}</p>
           {services !== undefined && <>

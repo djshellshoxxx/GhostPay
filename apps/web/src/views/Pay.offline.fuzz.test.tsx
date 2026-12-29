@@ -89,7 +89,7 @@ async function walk(seed: number): Promise<Walk> {
   const createRpc = vi.fn(async () => {
     rpcReads++;
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-    return withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
+    return withManifestChain(mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14a34' : m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')));
   });
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
   setHash(fragment);
@@ -213,7 +213,7 @@ describe('Pay offline checkout, seeded action walks', () => {
     void r;
     const wallet = new WatchedWallet();
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
-    const createRpc = vi.fn(() => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')))));
+    const createRpc = vi.fn(() => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14a34' : m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')))));
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     setHash(fragment);
     renderApp(makeServices({ loadManifest: loaded(84532), createRpc: createRpc as unknown as Services['createRpc'], discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));

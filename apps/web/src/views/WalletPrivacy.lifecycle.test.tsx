@@ -86,7 +86,7 @@ async function open(route: Route, wallet: EventWallet, overrides: Partial<Servic
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test', '11155111': 'https://rpc.test' } }));
   renderApp(makeServices({
     loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
-    createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, () => '0x'))),
+    createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x'))),
     discoverWallets: () => Promise.resolve([info(wallet)]),
     ...overrides,
   }));
@@ -263,7 +263,7 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
     (['known hash', 'lost response'] as const).map((outcome) => ({ change, outcome }))))(
     'retains $outcome bookkeeping after $change without continuing the revoked checkout', async ({ change, outcome }) => {
       const wallet = new EventWallet();
-      const rpc = mockRpc(84532, () => '0x');
+      const rpc = mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x');
       const user = await open('Pay', wallet, { createRpc: () => Promise.resolve(withManifestChain(rpc)) }, 'encrypted');
       await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
       await screen.findByRole('heading', { name: 'Final check before your wallet' });
@@ -312,7 +312,7 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
     (['result', 'post-broadcast refusal'] as const).map((completion) => ({ change, completion }))))(
     'does not publish a late $completion after $change, while retaining its journal outcome', async ({ completion, change }) => {
     const wallet = new EventWallet();
-    const rpc = mockRpc(84532, (method) => method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x');
+    const rpc = mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x');
     const notify = vi.spyOn(embedHost, 'notifyEmbedDone').mockImplementation(() => undefined);
     const original = payExec.sendPayment;
     let release!: () => void;
@@ -472,6 +472,7 @@ describe('required wallet lifecycle privacy in real EVM views', () => {
     const wallet = new EventWallet();
     // The permit domain cannot be read (exact approval path) and the allowance stays zero after the approval.
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_call') return `0x${'0'.repeat(64)}`;
       if (method === 'eth_estimateGas') return '0xfde8';
       if (method === 'eth_gasPrice') return '0x3b9aca00';

@@ -81,6 +81,25 @@ describe('local verified-scan reconciliation ledger', () => {
     expect(JSON.stringify(record)).not.toMatch(/privateKey|signingKey|clientLabel|signature|receipt/i);
   });
 
+  it('reads the announcement and metadata only once from a verified scan match', () => {
+    const source = match();
+    const reads = { announcement: 0, metadata: 0 };
+    const record = recordFromVerifiedMatch({
+      ...source,
+      get announcement() { reads.announcement++; return source.announcement; },
+      get metadata() { reads.metadata++; return source.metadata; },
+    }, KEY);
+    expect(reads).toEqual({ announcement: 1, metadata: 1 });
+    expect(record.transactionHash).toBe(TX);
+    expect(record.amountMinorUnits).toBe('123456789012345678901');
+  });
+
+  it.each(['announcement', 'metadata'] as const)('rejects non-plain %s before taking a snapshot', (field) => {
+    const source = match();
+    Object.setPrototypeOf(source[field]!, {});
+    expect(() => recordFromVerifiedMatch(source, KEY)).toThrow(/Only a verified router scan match/);
+  });
+
   it.each([
     ['claimed announcement', { receipt: 'claimed' }],
     ['direct announcement', { viaRouter: false }],

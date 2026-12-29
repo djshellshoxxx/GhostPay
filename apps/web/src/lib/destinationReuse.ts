@@ -55,6 +55,7 @@ export function checkDestinationReuse(
     const address = destination.trim();
     if (!Number.isSafeInteger(chainId) || chainId <= 0 || address.length !== 42 || !isAddress(address)) return undefined;
     if (candidate.kind === 'invoice' && (!isAddress(candidate.payer) || !/^[0-9a-f]{64}$/.test(candidate.invoiceDigest))) return undefined;
+    if (candidate.kind === 'sweep' && (typeof candidate.metaAddress !== 'string' || candidate.metaAddress.trim() === '')) return undefined;
     const storage = window.sessionStorage;
     const previous = read(storage);
     if (previous === undefined && !remember) return undefined;
@@ -66,7 +67,8 @@ export function checkDestinationReuse(
     const tag = candidate.kind === 'invoice'
       ? digest([history.salt, 'invoice', candidate.payer.toLowerCase(), chainId, address.toLowerCase()])
       : digest([history.salt, 'sweep-destination', chainId, address.toLowerCase()]);
-    const entry = tag + '.' + digest([tag, candidate.kind === 'invoice' ? candidate.invoiceDigest : candidate.metaAddress]);
+    const subject = candidate.kind === 'invoice' ? candidate.invoiceDigest : candidate.metaAddress.trim().toLowerCase();
+    const entry = tag + '.' + digest([tag, subject]);
     const elsewhere = history.entries.some((e) => e.startsWith(tag + '.') && e !== entry);
     const again = history.entries.includes(entry);
     let notice: DestinationNotice | undefined;

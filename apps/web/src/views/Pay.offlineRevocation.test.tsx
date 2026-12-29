@@ -59,11 +59,11 @@ function disrupt(wallet: EventWallet, order: Order, change: Change): void {
 
 const settle = (): Promise<void> => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
 
-/** Opens a public native invoice and connects the wallet. `reads` counts every checkout RPC call. */
-async function toConnected(wallet: EventWallet) {
-  const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+/** Opens a native invoice and connects the wallet. `reads` counts every checkout RPC call. */
+async function toConnected(wallet: EventWallet, encrypt = false) {
+  const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5', encrypt });
   let calls = 0;
-  const inner = withManifestChain(mockRpc(84532, () => '0x'));
+  const inner = withManifestChain(mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x'));
   const rpc: RpcClient = {
     chainId: inner.chainId,
     request: (method, params) => { calls++; return inner.request(method, params); },
@@ -104,6 +104,46 @@ function expectTerminal(): void {
   expect(screen.queryByRole('checkbox', { name: /Wait a random time first/ })).toBeNull();
   expect(screen.queryByText(OFFLINE)).toBeNull();
 }
+
+it.each([
+  [false, false],
+  [false, true],
+  [true, false],
+] as const)('handles accountsChanged synchronously inside the payment request (encrypted %s, offline %s)', async (encrypt, offline) => {
+  const wallet = new EventWallet();
+  const request = wallet.request.bind(wallet);
+  wallet.request = (args) => {
+    const response = request(args);
+    if (args.method === 'eth_sendTransaction') {
+      if (offline) connectivity(false);
+      wallet.emit('accountsChanged');
+    }
+    return response;
+  };
+  const { user, reads } = await toConnected(wallet, encrypt);
+  await prepare(user);
+  await user.click(screen.getByRole('button', { name: 'Send payment in my wallet' }));
+  const hash = `0x${'9'.repeat(64)}`;
+  await waitFor(() => expect(readAttempts()).toMatchObject([{ kind: 'payment', status: 'submitted', hash }]), WAIT);
+  await settle();
+  const checkView = (): void => {
+    expect(screen.queryByText(hash)).toBeNull();
+    if (!encrypt) return expectTerminal();
+    expect(screen.queryByText('Payment already requested')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Review payment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Connect Mock Wallet/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+  };
+  checkView();
+  const before = { reads: reads(), asked: asked(wallet) };
+  connectivity(false);
+  connectivity(true);
+  await settle();
+  checkView();
+  expect({ reads: reads(), asked: asked(wallet) }).toEqual(before);
+  expect(wallet.calls.filter(call => call.method === 'eth_sendTransaction')).toHaveLength(1);
+  expect(readAttempts()).toMatchObject([{ kind: 'payment', status: 'submitted', hash }]);
+}, 30_000);
 
 describe('Pay: a requested public payment stays terminal across a wallet change and a connection loss', () => {
   it.each([

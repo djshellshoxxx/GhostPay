@@ -40,6 +40,17 @@ test('createZip is deterministic, sorted, and round-trips through readZip', () =
   for (const e of entries) assert.deepEqual(Buffer.from(/** @type {any} */ (back.find((x) => x.name === e.name)).data), Buffer.from(e.data));
 });
 
+test('writer bytes match independently encoded local and central records', () => {
+  const text = { name: 'top/café.txt', data: Buffer.from('portable '.repeat(80)) };
+  const empty = { name: 'top/empty', data: Buffer.alloc(0) };
+  const entries = [empty, text];
+  assert.deepEqual(createZip(entries, { compression: 'store' }), buildZip([text, empty]));
+  assert.deepEqual(createZip(entries, { compression: 'deflate' }), buildZip([
+    { ...text, method: 8, payload: zlib.deflateRawSync(text.data, { level: 9 }) },
+    empty,
+  ]));
+});
+
 test('header fields: fixed DOS time, Unix mode 0644, UTF-8 flag, store when deflate is not smaller', () => {
   const zip = Buffer.from(createZip(sampleEntries(), { compression: 'deflate' }));
   const eocd = zip.length - 22;
@@ -69,6 +80,12 @@ test('createZip refuses unsafe or colliding names', () => {
   throwsCode(() => createZip([{ name: 'a/B', data: new Uint8Array(0) }, { name: 'a/b', data: new Uint8Array(0) }], { compression: 'store' }), 'E_ARCHIVE');
   const single = readZip(createZip([{ name: 'a/B', data: Uint8Array.of(7) }], { compression: 'store' }), { limits: LIMITS });
   assert.deepEqual(single.entries.map((e) => ({ name: e.name, data: Array.from(e.data) })), [{ name: 'a/B', data: [7] }]);
+});
+
+test('createZip refuses empty entry lists', () => {
+  for (const compression of /** @type {const} */ (['store', 'deflate'])) {
+    throwsCode(() => createZip([], { compression }), 'E_ARCHIVE', /empty archive/);
+  }
 });
 
 const PY_READ = `
