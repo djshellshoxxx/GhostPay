@@ -316,6 +316,14 @@ describe('totals and exports', () => {
     expect(rows.filter((r) => r === 'ENDTRNS')).toHaveLength(2);
     expect(exportIif([E('i')], { receivableAccount: 'AR', salesAccount: 'S', taxAccount: 'T' })).toContain('\tT\t');
   });
+  it('caps quadratic output amplification in xero and iif exports', () => {
+    const big = E('inv-big', {
+      customer: 'C'.repeat(40_000),
+      lineItems: Array.from({ length: 500 }, () => ({ description: 'x', quantity: '1', unitMinor: '1' })),
+    });
+    expect(() => exportXeroCsv([big])).toThrow(/output-too-large/);
+    expect(() => exportIif([big])).toThrow(/output-too-large/);
+  });
   it('adapts schema invoices', () => {
     const si = {
       nonce: 'a'.repeat(32),

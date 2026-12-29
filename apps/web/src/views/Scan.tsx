@@ -15,11 +15,13 @@ import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
 import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { scanContacts } from '../lib/scanContacts';
+import { scanOutcome } from '../lib/scanOutcome';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
 import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, SCAN_LANES_KEY, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
-import { captureSessionGuard, revealViewingKey, subscribeSession } from '../lib/session';
+import { captureSessionGuard, revealViewingKey, subscribeSession, type SessionPublic } from '../lib/session';
 import { recordFromObservedMatch } from '../lib/reconciliationLedger';
 import { createCurrentReconciliationVault } from '../lib/reconciliationVault';
 import { subscribeAppLock } from '../lib/appLock';
@@ -121,6 +123,10 @@ function describePrivacySet(a: AnonymitySet, t: T): string {
 export const AUTO_RESCAN_MIN_MS = 60_000;
 export const AUTO_RESCAN_MAX_MS = 90_000;
 
+// Keep a user's choice through a late manifest, checkpoint refresh or Settings visit.
+// A newly installed session gets a fresh identity even when the seller imports the same keys.
+const typedStarts = new WeakMap<SessionPublic, Readonly<Record<number, string>>>();
+
 export function Scan(): ReactNode {
   const t = useScanT();
   const latestT = useLatestScanT(t);
@@ -131,7 +137,15 @@ export function Scan(): ReactNode {
   const snapshot = app.scanSnapshot?.session === app.session ? app.scanSnapshot : undefined;
   const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
   const startInput = useRef<HTMLInputElement>(null);
-  const [start, setStart] = useState(services.privateScanStore === undefined ? '' : '0');
+  const [, setStartRevision] = useState(0);
+  const defaultStart = services.privateScanStore === undefined ? '' : '0';
+  const starts = app.session === undefined ? undefined : typedStarts.get(app.session);
+  const start = starts?.[chainId] ?? defaultStart;
+  const setStart = (value: string): void => {
+    if (app.session === undefined) return;
+    typedStarts.set(app.session, { ...typedStarts.get(app.session), [chainId]: value });
+    setStartRevision((revision) => revision + 1);
+  };
   const [resume, setResume] = useState(true);
   const [deepScan, setDeepScan] = useState(false);
   const [running, setRunning] = useState(false);
@@ -141,7 +155,7 @@ export function Scan(): ReactNode {
   useLayoutEffect(() => {
     if (!running && invalidStart) startInput.current?.focus();
   }, [running, invalidStart]);
-  const [done, setDone] = useState<readonly ScanText[] | undefined>(undefined);
+  const [done, setDone] = useState<{ readonly status: ReturnType<typeof scanOutcome>['status']; readonly messages: readonly ScanText[] }>();
   const [privacyNote, setPrivacyNote] = useState<AnonymitySet | undefined>(undefined);
   const [routerOnlyBlocks, setRouterOnlyBlocks] = useState<readonly bigint[] | undefined>(undefined);
   const [lagNote, setLagNote] = useState<ScanText | undefined>(undefined);
@@ -157,7 +171,10 @@ export function Scan(): ReactNode {
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
   }>();
-  const [autoRescan, setAutoRescan] = useState(false);
+  const [autoCheck, setAutoRescan] = useState<boolean | 'stopped'>(false);
+  const autoRescan = autoCheck === true;
+  // Read the latest selection, since it may change while a scan is running.
+  const stopAutomaticChecks = (): void => setAutoRescan((current) => current === true ? 'stopped' : current);
   // Bumped to re-arm the timer after a tick that was skipped because the tab was hidden.
   const [autoWake, setAutoWake] = useState(0);
   const autoTick = useRef<() => void>(() => undefined);
@@ -208,7 +225,7 @@ export function Scan(): ReactNode {
   const liveMatches = useMemo(() => ownsCurrentScope
     ? app.matches.filter((m) => m.chainId === chainId && !scanOwner.history.has(m))
     : [], [app.matches, chainId, ownsCurrentScope, scanOwner]);
-  const autoArmed = autoRescan && !running && !clearing && privateReady && error === undefined && done !== undefined && ownsCurrentScope && checkpoint !== undefined;
+  const autoArmed = autoRescan && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
 
   useEffect(() => {
     if (!privateMode) return undefined;
@@ -262,7 +279,6 @@ export function Scan(): ReactNode {
     setClearing(false);
     setPrivateData(undefined);
     setSessionOnly(false);
-    setStart('0');
     const context = privateContext;
     const scope = privateScope;
     if (context === undefined || scope === undefined || app.session === undefined) {
@@ -431,6 +447,8 @@ export function Scan(): ReactNode {
     abort.current = ctl;
     startingScope.current = scope;
     setRunning(true);
+    setAutoRescan((current) => current === true);
+    app.announce('');
     setLateReview(undefined);
     setError(undefined);
     setDone(undefined);
@@ -529,6 +547,13 @@ export function Scan(): ReactNode {
             throw new UserFacingError(SCAN_ROUTE_CHANGED);
           }
         };
+        // Another tab can save the first checkpoint after this form rendered without any destinations.
+        // Show the checkpoint and its providers first. Only a fresh Start can authorize that resume.
+        if (!append && savedState !== undefined && !validStart) {
+          setPrivateStatus('interrupted');
+          setAutoRescan(false);
+          return;
+        }
         let cursor = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
         if (cursor === undefined) {
           if (!/^\d{1,15}$/.test(start.trim())) {
@@ -538,7 +563,7 @@ export function Scan(): ReactNode {
           }
           cursor = { nextBlock: BigInt(start.trim()) };
         }
-        const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal);
+        const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal, plan.torResilient);
         const clients = await awaitCurrent(() => openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal }));
         assertScopeCurrent();
         if (clients === undefined) {
@@ -587,7 +612,7 @@ export function Scan(): ReactNode {
           if (privateMode) setPrivateStatus('failed');
           return;
         }
-        // The second RPC gets the same aligned announcement windows as the scan RPC, never the exact checkpoint range.
+        // The second RPC uses the fixed scan windows when enabled, and gets exact ranges when they are off.
         const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
         // A stopped scan can still export its matches. Reuse only its verified client.
@@ -771,18 +796,18 @@ export function Scan(): ReactNode {
           // alone must not restore payment actions or report the previous save as this run's.
           if (persistenceIssue) {
             setPrivateStatus('failed');
-            setAutoRescan(false);
+            stopAutomaticChecks();
             app.announce(''); // The visible error already has role=alert.
             return;
           }
           setScanOwner(owner);
           app.setMatches([...found]);
         }
+        const outcome = scanOutcome(res, { cancelled: ctl.signal.aborted, persistenceIssue });
         if (!ctl.signal.aborted) {
           assertScopeCurrent();
           assertScanPath();
-          if (caughtUp && !persistenceIssue && res.discrepancies.length === 0 &&
-              !res.limitReached && !res.backlog && res.secondaryLag === undefined) {
+          if (caughtUp && outcome.status === 'finished') {
             // No additional checkpoint fields. The session boundary clears these public observations on lock or key change.
             const startBlock = continuing && remembered !== undefined && remembered.startBlock < cursor.nextBlock
               ? remembered.startBlock : cursor.nextBlock;
@@ -826,31 +851,36 @@ export function Scan(): ReactNode {
           setNotRechecked((savedState?.matches ?? []).filter((m) => blocks.has(m.announcement.blockNumber)).length);
         }
         if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
-        if (privateMode) setPrivateStatus(ctl.signal.aborted ? 'paused' : res.discrepancies.length > 0 || (res.backlog ?? 0) > 0 || res.limitReached || res.cursor.nextBlock <= historyStart ? 'interrupted' : 'completed');
+        if (privateMode) setPrivateStatus(outcome.status === 'cancelled' ? 'paused'
+          : outcome.status === 'finished' && res.cursor.nextBlock > historyStart ? 'completed' : 'interrupted');
         const note = msg('scan.done.note', { block: cursor.nextBlock.toString(), fromCheckpoint: (resume || append) && checkpoint !== undefined ? 'yes' : 'no', oneRpc: rpc2 === undefined ? 'yes' : 'no' });
         const counts = { scanned: String(res.scanned), found: String(res.matches.length) };
         // Keep the outcome bound to this run's source even if settings change after it finishes.
         const indexerCaveat = plan.indexerUrl === undefined ? [] : [msg('scan.done.indexerCaveat')];
-        setDone([msg(ctl.signal.aborted ? 'scan.done.cancelled' : res.limitReached ? 'scan.done.limit' : 'scan.done.finished', counts), note, ...indexerCaveat]);
-        // A cancelled run must not re-arm the automatic re-check.
-        if (ctl.signal.aborted) setAutoRescan(false);
-        app.announce([latestT.current(ctl.signal.aborted ? 'scan.done.cancelledEarly' : res.limitReached ? 'scan.announce.limit' : 'scan.announce.finished'), ...indexerCaveat.map((message) => show(message, latestT.current))].join(' '));
+        const summary = outcome.summary === undefined ? [] : [msg(outcome.summary, counts)];
+        setDone({ status: outcome.status, messages: [...summary, note, ...indexerCaveat] });
+        if (outcome.status === 'cancelled') setAutoRescan(false);
+        else if (outcome.status !== 'finished') stopAutomaticChecks();
+        const announcement = outcome.announcement === undefined ? [] : [latestT.current(outcome.announcement)];
+        app.announce([...announcement, ...indexerCaveat.map((message) => show(message, latestT.current))].join(' '));
       } catch (e) {
         if (!scopeKeysAreCurrent()) return;
         if (ctl.signal.aborted) {
           setAutoRescan(false);
           if (privateMode) setPrivateStatus('paused');
-          setDone([msg('scan.done.cancelledEarly')]);
+          setDone({ status: 'cancelled', messages: [msg('scan.done.cancelledEarly')] });
           return;
         }
         if (e instanceof Error && (e.message === 'scan-aborted' || e.message === 'scan-session-changed')) {
           if (e.message === 'scan-session-changed') setError(msg('scan.error.keysChanged'));
-          else if (scopeKeysAreCurrent()) setDone([msg('scan.done.cancelledEarly')]);
+          else if (scopeKeysAreCurrent()) setDone({ status: 'cancelled', messages: [msg('scan.done.cancelledEarly')] });
           return;
         }
         if (privateMode) setPrivateStatus(e instanceof ScanStateError && (e.code === 'invalid' || e.code === 'stale') ? 'invalidated' : 'failed');
-        if (privateMode && e instanceof ScanStateError) setPrivateFailure(privateScanError(e));
-        else setError(e instanceof Error && e.message === 'manifest' ? msg('scan.error.noManifest') : { error: captureUserMessage(e) });
+        if (privateMode && e instanceof ScanStateError) {
+          stopAutomaticChecks();
+          setPrivateFailure(privateScanError(e));
+        } else setError(e instanceof Error && e.message === 'manifest' ? msg('scan.error.noManifest') : { error: captureUserMessage(e) });
       } finally {
         ctl.signal.removeEventListener('abort', lockPrivateVault);
         privateVault?.lock();
@@ -909,7 +939,8 @@ export function Scan(): ReactNode {
         setLagNote(undefined);
         setPrivacyNote(undefined);
         setPrivateStatus('notStarted');
-        setStart('0');
+        // Forget the old start with its history, keeping edits made while the clear was pending.
+        if (app.session !== undefined && typedStarts.get(app.session) === starts) setStart('0');
         setResume(false);
         app.announce(latestT.current('scan.checkpoint.cleared'));
       } catch (cause) {
@@ -924,9 +955,22 @@ export function Scan(): ReactNode {
   };
 
   const checkpointBlock = checkpoint?.nextBlock === undefined || checkpoint.nextBlock === 0n || (privateMode && (savedPrivateState === undefined || checkpoint.nextBlock <= savedPrivateState.startBlock)) ? undefined : checkpoint.nextBlock - 1n;
-  const displayedPrivateStatus = privateStatus === 'completed' && checkpointBlock === undefined ? 'interrupted' : privateStatus;
+  // Only offer a saved resume when there is actually an authenticated journal for this scope.
+  const displayedPrivateStatus = privateStatus === 'interrupted' && savedPrivateState === undefined ? 'failed'
+    : privateStatus === 'completed' && checkpointBlock === undefined ? 'interrupted' : privateStatus;
   // Session-only: the last block this page scanned, from live progress; nothing durable exists.
   const sessionBlock = progress !== undefined && progress.nextBlock > 0n ? progress.nextBlock - 1n : undefined;
+
+  // A blocked or incomplete form cannot reach a provider. A resumed scan ignores the typed block.
+  const validStart = (resume && checkpoint !== undefined) || /^\d{1,15}$/.test(start.trim());
+  const contacts = configuredChain !== undefined && manifest?.status === 'loaded' && privateReady && !clearing &&
+    scanLanes.unreadable !== true && validStart
+    ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId, {
+        baseline: app.unsavedRpcBaseline ?? selectedSettings, current: loadEffectiveSettings(),
+      }) : [];
+
+  // Reference the label and items separately so Start announces each role and origin exactly once.
+  const contactIds = contacts.map((_, index) => `scan-contact-${String(index)}`);
 
   return (
     <section aria-labelledby="scan-h">
@@ -936,6 +980,16 @@ export function Scan(): ReactNode {
       </p>
       <Notice kind="warn" title={t('scan.rpcPrivacy.title')}>
         {t('scan.rpcPrivacy.body')}
+        {contacts.length > 0 && (
+          <>
+            <span id="scan-contacts-label" hidden>{t('scan.rpcPrivacy.title')}</span>
+            <ul id="scan-contacts" data-scan-contacts="list" aria-labelledby="scan-contacts-label">
+              {contacts.map(({ party, origin }, index) => (
+                <li key={party.key} id={contactIds[index]}><strong>{displayMessage(party, t)}:</strong> <bdi dir="ltr">{origin}</bdi></li>
+              ))}
+            </ul>
+          </>
+        )}
       </Notice>
       {privateMode && <div className="panel" aria-live="polite" aria-atomic="true" data-testid="private-scan-state">
         <p>{t('scan.checkpoint.network', { network: configuredChain?.name ?? String(chainId) })}</p>
@@ -953,7 +1007,11 @@ export function Scan(): ReactNode {
       <details className="panel">
         <summary>{t('scan.disclosure.summary')}</summary>
         <ul>
-          {describeScanDisclosureMessages(scanPrivacy, { hasSecondary: (app.settings.rpcUrlsSecondary[String(chainId)] ?? '') !== '' }).map((row) => (
+          {describeScanDisclosureMessages(scanPrivacy, {
+            chains: configuredChain === undefined ? services.chains : [configuredChain],
+            hasSecondary: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.secondParty'),
+            hasIndexer: contacts.some(({ party }) => party.key === 'scanPrivacy.disclosure.indexerParty'),
+          }).map((row) => (
             <li key={row.party.key}><strong>{displayMessage(row.party, t)}:</strong> {displayMessage(row.learns, t)}</li>
           ))}
           {scanLanes.privacySetTransfers && <li><strong>{t('scanPrivacy.disclosure.rpcParty')}:</strong> {t('scanLanes.disclosure.transfers', { blocks: String(PRIVACY_TRANSFER_WINDOW_BLOCKS) })}</li>}
@@ -1012,7 +1070,7 @@ export function Scan(): ReactNode {
           </>
         )}
         <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady}>{t('scan.start')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady} aria-describedby={contacts.length > 0 ? `scan-contacts-label ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
           <button type="button" className="btn" onClick={() => { setAutoRescan(false); abort.current?.abort(); }} disabled={!running}>{t('scan.cancel')}</button>
           {(checkpoint !== undefined || privateFailure !== undefined) && (
             <button type="button" className="btn" onClick={clearCheckpoint} disabled={running || clearing || privateLoading}>
@@ -1026,13 +1084,15 @@ export function Scan(): ReactNode {
         {progress !== undefined && t('scan.progress', { block: progress.nextBlock.toString(), scanned: String(progress.scanned), matches: String(progress.matches), hasSkipped: progress.skipped > 0 ? 'yes' : 'no', skipped: String(progress.skipped), limit: progress.limitReached ? 'yes' : 'no' })}
         {running && progress === undefined && t('scan.starting')}
       </div>
-      {done !== undefined && <Notice kind="ok">{done.map((m) => show(m, t)).join(' ')}</Notice>}
+      {done !== undefined && <Notice kind={done.status === 'finished' ? 'ok' : 'warn'}>{done.messages.map((m) => show(m, t)).join(' ')}</Notice>}
       {privacyNote !== undefined && <Notice kind="info" title={t('scan.privacySet.title')}>{describePrivacySet(privacyNote, t)}</Notice>}
       {routerOnlyNote !== undefined && <Notice kind="warn">{routerOnlyNote}</Notice>}
-      {lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}
+      <div aria-live="polite">{lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}</div>
       {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{show(error, t)}</NeedsRpcNotice> : <Notice kind="error">{show(error, t)}</Notice>)}
       {privateFailure !== undefined && <Notice kind="error">{show(privateFailure, t)}</Notice>}
-      {autoRescan && error !== undefined && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}
+      <div aria-live="polite">
+        {(autoCheck === 'stopped' || (autoRescan && error !== undefined)) && <Notice kind="warn">{t('scan.autoRescan.stopped')}</Notice>}
+      </div>
 
       <Matches
         chainId={chainId}
@@ -1100,6 +1160,8 @@ function Matches(props: { readonly exportRpc: ExportRpc | undefined; readonly ch
     void (async () => {
       const next: Record<string, string> = {};
       for (const m of matches) {
+        // A failed read also yields to a lock, navigation, or a replacement result list.
+        if (!live || services.vault.getAccessRevision() !== access) return;
         try {
           const tag = await services.vault.find(props.chainId, m.stealthAddress);
           if (!live || services.vault.getAccessRevision() !== access) return;

@@ -32,6 +32,15 @@ describe('locale preference storage', () => {
     expect(isValidPreference('zh-Hant', false)).toBe(true);
   });
 
+  it('reports an unverified save when storage ignores the operation or refuses readback', () => {
+    const m = memory();
+    m.data.set(LOCALE_STORAGE_KEY, 'ja');
+    expect(savePreference('es', { ...m, setItem: () => undefined })).toBe(false);
+    expect(savePreference(AUTO, { ...m, removeItem: () => undefined })).toBe(false);
+    expect(savePreference('es', { ...m, getItem: throwing.getItem })).toBe(false);
+    expect(m.data.get(LOCALE_STORAGE_KEY)).toBe('es');
+  });
+
   it('survives blocked or missing storage', () => {
     expect(loadPreference(false, throwing)).toBe(AUTO);
     expect(savePreference('es', throwing)).toBe(false);

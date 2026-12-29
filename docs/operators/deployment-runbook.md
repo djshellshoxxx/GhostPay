@@ -42,7 +42,8 @@ Set these environment variables locally. Keep operator credentials out of versio
 | `FEE_RECIPIENT` | yes | See section 2. Reverts when unset, zero or equal to the broadcaster. |
 | `ANNOUNCER` | no | Defaults to the canonical `0x55649E01B5Df198D18D95b5cc5051630cfD45564`. Any other address is rejected unless `ALLOW_CUSTOM_ANNOUNCER=1`. |
 | `ALLOW_CUSTOM_ANNOUNCER` | no | A script override cannot qualify a deployment for the client. The client requires the canonical address on configured chains. |
-| `EXPECTED_ANNOUNCER_CODEHASH` | no | The script checks this value when supplied. Record independently confirmed runtime hashes for matrix acceptance. |
+| `EXPECTED_ANNOUNCER_CODEHASH` | no | Simulation and broadcast check the supplied hash. Only local rehearsal with the compiled reference warns and ignores it. Supply `REHEARSE_ANNOUNCER_RUNTIME_HEX` to rehearse with the pinned runtime. Record independently confirmed runtime hashes for matrix acceptance. |
+| `GAS_MULTIPLIER` | no | The testnet driver accepts an integer percentage from 100 through 1000 for Forge's deployment gas estimate. Leave unset for Forge's default. |
 | `ALLOWED_CHAIN_IDS` | outside the built-in list | The contract script accepts explicit extra chain IDs. The built-in list covers Sepolia, Base Sepolia, OP Sepolia, Arbitrum Sepolia, Polygon Amoy and Hoodi. Owner approval is separate. |
 | `ALLOW_LOCAL` | no | `1` additionally allows chain ID 31337 (Anvil). |
 

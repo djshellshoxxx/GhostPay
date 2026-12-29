@@ -473,7 +473,7 @@ export class SponsorService {
       throw new PayerSponsorError('BAD_REQUEST', 'initCode is not our factory for this owner');
     }
     const raw = await cfg.chain.call(d.accountFactory, encodeFactoryGetAddress(req.owner, req.saltNonce));
-    if (raw.length !== 66 || !isAddressEqual(getAddress(`0x${raw.slice(26)}`), op.sender)) {
+    if (!ADDRESS_WORD_RE.test(raw) || !isAddressEqual(getAddress(`0x${raw.slice(26)}`), op.sender)) {
       throw new PayerSponsorError('BAD_REQUEST', 'sender is not the counterfactual account of this owner');
     }
     // Gas caps bound the sponsor's maximum loss per operation.
@@ -502,7 +502,7 @@ export class SponsorService {
     // for deployment and validation while the fee is never paid. The fresh account must already hold
     // gross + fee (checked before signing and again before sending).
     const rawBal = await cfg.chain.call(q.token, encodeFunctionData({ abi: BALANCE_OF_ABI, functionName: 'balanceOf', args: [op.sender] }));
-    if (rawBal.length !== 66) throw new PayerSponsorError('BAD_REQUEST', 'token balance unreadable');
+    if (!WORD_RE.test(rawBal)) throw new PayerSponsorError('BAD_REQUEST', 'token balance unreadable');
     if (BigInt(rawBal) < q.gross + req.sponsorFee) throw new PayerSponsorError('BAD_REQUEST', 'sender token balance below gross + sponsor fee');
     return { paymaster: d.paymaster, entryPoint: d.entryPoint };
   }
@@ -622,6 +622,9 @@ interface ExpectedFee {
   readonly value: bigint;
 }
 
+const ADDRESS_WORD_RE = /^0x0{24}[0-9a-fA-F]{40}$/;
+const WORD_RE = /^0x[0-9a-fA-F]{64}$/;
+
 /** Whether `logs` contain an ERC-20 `Transfer(_, to, >= value)` emitted by `token`. */
 function paidFee(logs: readonly ReceiptLog[], fee: ExpectedFee): boolean {
   return logs.some(
@@ -630,8 +633,9 @@ function paidFee(logs: readonly ReceiptLog[], fee: ExpectedFee): boolean {
       l.topics.length === 3 &&
       l.topics[0]?.toLowerCase() === TRANSFER_TOPIC &&
       l.topics[2] !== undefined &&
+      ADDRESS_WORD_RE.test(l.topics[2]) &&
       isAddressEqual(getAddress(`0x${l.topics[2].slice(26)}`), fee.to) &&
-      l.data.length === 66 &&
+      WORD_RE.test(l.data) &&
       BigInt(l.data) >= fee.value,
   );
 }

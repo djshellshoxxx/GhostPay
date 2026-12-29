@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
+import { assertOfflineBundle } from '../offline-bundle-guard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ENTRY = resolve(here, 'app.ts');
@@ -47,14 +48,10 @@ export async function buildOfflineRecoveryHtml() {
     throw new Error('Refusing build: external imports in offline script');
   }
   const bundleCode = chunks[0].code.trim();
-  if (/<\/script/i.test(bundleCode)) {
-    throw new Error('Refusing build: bundled JS contains an unsafe </script sequence');
-  }
+  // Network, storage, worker and dynamic import APIs, absolute URLs and a premature </script (shared with the journal reader).
+  assertOfflineBundle(bundleCode, 'offline recovery bundle');
   if (/@ghostpay\//.test(bundleCode)) {
     throw new Error('Refusing build: bundled JS must not reference @ghostpay/* packages');
-  }
-  if (/https?:\/\/|wss?:\/\//i.test(bundleCode)) {
-    throw new Error('Refusing build: bundled JS contains an external URL');
   }
 
   const template = readFileSync(TEMPLATE, 'utf8');

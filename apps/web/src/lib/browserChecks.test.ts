@@ -112,6 +112,21 @@ describe('local-only browser capability checks', () => {
     });
   });
 
+  it('continues independent checks when the browser denies the secure-context getter', async () => {
+    const { storage, store } = temporaryStorage();
+    await withWindow({
+      get isSecureContext() { throw new DOMException('blocked', 'SecurityError'); },
+      crypto,
+      localStorage: storage,
+      indexedDB: memoryIndexedDb(),
+      navigator: { locks: healthyLocks },
+    }, async () => {
+      const checks = await runBrowserChecks(browserCheckEnvironment());
+      expect(checks.map((check) => check.status)).toEqual(['unavailable', 'pass', 'pass', 'pass', 'pass']);
+      expect(store.size).toBe(0);
+    });
+  });
+
   it('keeps a usable digest provider when randomUUID or the crypto getter itself throws', async () => {
     const { storage } = temporaryStorage();
     await withWindow({
@@ -406,6 +421,17 @@ describe('indexedDbRefused', () => {
   });
   it('is false for a working IndexedDB', async () => {
     expect(await indexedDbRefused(env(memoryIndexedDb()))).toBe(false);
+  });
+  it('keeps a timeout distinct from refusal and removes a probe that opens late', async () => {
+    vi.useFakeTimers();
+    const fake = scriptedIndexedDb({ open: 'late' });
+    const pending = indexedDbRefused(env(fake.indexedDb, 'probe'));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await pending).toBe(false);
+    expect(fake.closed()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(fake.closed()).toBe(1);
+    expect(fake.deleted).toEqual(['probe']);
   });
   it('is false when no random probe name exists, so callers keep failing closed', async () => {
     const throwing = { open: () => { throw new DOMException('blocked', 'SecurityError'); }, deleteDatabase: () => ({}) };

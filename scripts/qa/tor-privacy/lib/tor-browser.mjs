@@ -8,7 +8,6 @@
 // the remaining security-class differences (lib/pref-diff.mjs). Every pref that differs from the browser default at start is
 // recorded and classified (prefDiff) so the report discloses it. Run under xvfb-run.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
@@ -95,7 +94,6 @@ export function descendantsOf(rootPid) {
 export async function freePort() {
   return new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
 }
-const prefLine = (k, v) => `user_pref(${JSON.stringify(k)}, ${typeof v === 'string' ? JSON.stringify(v) : String(v)});\n`;
 
 /** Validates the user-supplied installation; returns resolved paths. */
 export function resolveInstall({ tbDir, geckodriver }) {

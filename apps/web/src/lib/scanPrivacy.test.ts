@@ -132,6 +132,16 @@ describe('createWindowedScanClient', () => {
     await expect(windowed(inner).getLogs({ address: FAKE_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC, SCHEME_TOPIC as `0x${string}`, `0x${mine.stealthAddress.slice(2).padStart(64, '0')}`], fromBlock: 0n, toBlock: 10n })).rejects.toThrow(/scan filter/);
   });
 
+  it('discloses the capped request size actually sent to the RPC', async () => {
+    const settings = { ...DEFAULT_SCAN_PRIVACY, windowBlocks: 5000 };
+    const inner = fakeChain(5000, []);
+    await windowed(inner, settings).getLogs({
+      address: FAKE_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC, SCHEME_TOPIC as `0x${string}`], fromBlock: 1100n, toBlock: 1150n,
+    });
+    expect(logFilters(inner)).toMatchObject([{ fromBlock: 1000n, toBlock: 1999n }]);
+    expect(describeScanDisclosure(settings, { hasSecondary: false })[0]?.learns).toContain('fixed 1000-block windows');
+  });
+
   it('passes non-announcement queries through unchanged (payment verification keeps its existing disclosure)', async () => {
     const inner = fakeChain(3000, []);
     const token = '0x036cbd53842c5426634e7929541ec2318f3dcf7e' as Address;
@@ -306,6 +316,23 @@ describe('createIndexerScanClient', () => {
     expect(r.announcements[0]?.caller.toLowerCase()).toBe(FAKE_ROUTER.toLowerCase());
     expect(logFilters(rpc)).toEqual([]);
     expect(idx.urls).toEqual(['https://indexer.example.org/v1/logs?chainId=84532&from=1000&to=1999&pageSize=1000']);
+  });
+
+  it('discloses indexer padding separately from the exact secondary RPC range when fixed windows are off', async () => {
+    const settings: ScanPrivacySettings = { ...DEFAULT_SCAN_PRIVACY, source: 'indexer', windowBlocks: 0 };
+    const idx = indexerFetch(2500, []);
+    const indexer = createIndexerScanClient(fakeChain(2500, []), {
+      chain, announcer: FAKE_ANNOUNCER, baseUrl: 'https://indexer.example.org', fetchImpl: idx.fetchImpl, windowBlocks: 0,
+    });
+    const secondary = fakeChain(2500, []);
+    const query = { address: FAKE_ANNOUNCER, topics: [ANNOUNCEMENT_TOPIC, SCHEME_TOPIC as `0x${string}`] as const, fromBlock: 1100n, toBlock: 1150n };
+    await windowed(secondary, settings).getLogs(query);
+    await indexer.getLogs(query);
+    expect(idx.urls).toEqual(['https://indexer.example.org/v1/logs?chainId=84532&from=1000&to=1999&pageSize=1000']);
+    expect(logFilters(secondary)).toMatchObject([{ fromBlock: 1100n, toBlock: 1150n }]);
+    const rows = describeScanDisclosure(settings, { hasSecondary: true, chains: [chain] });
+    expect(rows.find((row) => row.party === 'Indexer operator')?.learns).toContain('rounded out to a 1000-block grid');
+    expect(rows.find((row) => row.party === 'Second RPC')?.learns).toContain('the exact block ranges you scan');
   });
 
   it('detects a forged announcement whose block hash the RPC does not confirm', async () => {

@@ -79,14 +79,12 @@ export function isValidFieldPath(path: unknown): path is string {
   return typeof path === 'string' && path.length <= MAX_PATH_CHARS && PATH_RE.test(path);
 }
 
-/** C0/C1 controls (U+0000-1F, U+007F-9F) and bidi controls (U+061C, U+200E/F, U+202A-E, U+2066-9). */
+/** C0/C1 controls, soft hyphen, zero-width/invisible, line/para separators, bidi controls, BOM, and Unicode tags (matches invoice-schema). */
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN_CHAR_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+
 function hasForbiddenChar(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 0x61c || c === 0x200e || c === 0x200f) return true;
-    if ((c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) return true;
-  }
-  return false;
+  return FORBIDDEN_CHAR_RE.test(s);
 }
 
 function hasLoneSurrogate(s: string): boolean {
@@ -256,34 +254,47 @@ export function createInvoiceFieldAttestation(params: CreateAttestationParams): 
 }
 
 function issueAttestation(params: CreateAttestationParams, rng: RandomSource): CreatedAttestation {
+  const {
+    invoice,
+    invoiceDigest: rawDigest,
+    leaves: rawLeaves,
+    issuedAt,
+    expiresAt,
+    holderPublicKey,
+    issuerSecret,
+  } = params;
   let leaves: FieldLeaf[];
   let digestBytes: Uint8Array;
-  if (params.invoice !== undefined) {
-    if (params.invoiceDigest !== undefined || params.leaves !== undefined) return bad();
+  if (invoice !== undefined) {
+    if (rawDigest !== undefined || rawLeaves !== undefined) return bad();
     try {
-      digestBytes = invoiceDigest(params.invoice);
+      digestBytes = invoiceDigest(invoice);
     } catch {
       return bad();
     }
-    leaves = invoiceFieldLeaves(params.invoice);
+    leaves = invoiceFieldLeaves(invoice);
   } else {
-    const d = parseHex(params.invoiceDigest, 32);
-    const given: unknown = params.leaves;
+    const d = parseHex(rawDigest, 32);
+    const given: unknown = rawLeaves;
     if (d === undefined || !Array.isArray(given)) return bad();
     digestBytes = d;
-    leaves = [...(given as unknown[])].map((l) => {
+    const givenLen = given.length;
+    leaves = [];
+    for (let i = 0; i < givenLen; i++) {
+      if (!Object.hasOwn(given, i)) bad();
+      const l: unknown = given[i];
       if (!hasExactKeys(l, ['path', 'value']) || !isValidFieldPath(l.path) || !isFieldValue(l.value)) return bad();
-      return { path: l.path, value: l.value };
-    });
+      leaves.push({ path: l.path, value: l.value });
+    }
     leaves.sort((a, b) => cmp(a.path, b.path));
     for (let i = 1; i < leaves.length; i++) if ((leaves[i] as FieldLeaf).path === (leaves[i - 1] as FieldLeaf).path) bad();
   }
   if (leaves.length < 1 || leaves.length > MAX_LEAVES) bad();
-  if (!isSafeUint(params.issuedAt) || !isSafeUint(params.expiresAt)) bad();
-  if (!(params.issuedAt < params.expiresAt) || params.expiresAt - params.issuedAt > MAX_VALIDITY_SEC) bad();
-  if (parsePoint(params.holderPublicKey) === undefined) bad();
+  if (!isSafeUint(issuedAt) || !isSafeUint(expiresAt)) bad();
+  if (!(issuedAt < expiresAt) || expiresAt - issuedAt > MAX_VALIDITY_SEC) bad();
+  if (parsePoint(holderPublicKey) === undefined) bad();
 
-  const issuerPub = useSecret(params.issuerSecret, (k) => {
+  const issuerPub = useSecret(issuerSecret, (k) => {
     try {
       return secp256k1.getPublicKey(k, true);
     } catch {
@@ -330,13 +341,13 @@ function issueAttestation(params: CreateAttestationParams, rng: RandomSource): C
     statement: STATEMENT,
     version: VERSION,
     issuerPublicKey: toHex(issuerPub),
-    holderPublicKey: params.holderPublicKey,
+    holderPublicKey,
     invoiceCommitment: commitmentHex,
     fieldDigests,
-    issuedAt: params.issuedAt,
-    expiresAt: params.expiresAt,
+    issuedAt,
+    expiresAt,
   };
-  const signature = toHex(useSecret(params.issuerSecret, (k) => signCompact(attestationDigest(payload), k)));
+  const signature = toHex(useSecret(issuerSecret, (k) => signCompact(attestationDigest(payload), k)));
   const out = { attestation: { payload, signature }, openings, invoiceOpening };
   assertNoSecrets(out);
   return out;
@@ -367,11 +378,29 @@ function presentInner(params: PresentParams): string {
   const ctx = parseContext(context);
   if (ctx === undefined) bad();
   if (!hasExactKeys(attestation, ['payload', 'signature'])) bad();
-  const payload = attestation.payload;
-  if (!isPlainObject(payload) || !Array.isArray(payload.fieldDigests)) bad();
-  const holderPub = parseHex(payload.holderPublicKey, 33);
-  const issuerPub = parseHex(payload.issuerPublicKey, 33);
-  const issuerSig = parseHex(attestation.signature, 64);
+  const rawPayload = attestation.payload;
+  const rawSignature = attestation.signature;
+  if (!isPlainObject(rawPayload) || !Array.isArray(rawPayload.fieldDigests)) bad();
+  const digestLen = rawPayload.fieldDigests.length;
+  const snapFieldDigests: HexString[] = [];
+  for (let i = 0; i < digestLen; i++) {
+    if (!Object.hasOwn(rawPayload.fieldDigests, i)) bad();
+    snapFieldDigests.push(rawPayload.fieldDigests[i] as HexString);
+  }
+  const snapPayload: InvoiceFieldAttestationPayload = {
+    statement: rawPayload.statement,
+    version: rawPayload.version,
+    issuerPublicKey: rawPayload.issuerPublicKey,
+    holderPublicKey: rawPayload.holderPublicKey,
+    invoiceCommitment: rawPayload.invoiceCommitment,
+    fieldDigests: snapFieldDigests,
+    issuedAt: rawPayload.issuedAt,
+    expiresAt: rawPayload.expiresAt,
+  };
+  const snapAttestation: InvoiceFieldAttestation = { payload: snapPayload, signature: rawSignature };
+  const holderPub = parseHex(snapPayload.holderPublicKey, 33);
+  const issuerPub = parseHex(snapPayload.issuerPublicKey, 33);
+  const issuerSig = parseHex(rawSignature, 64);
   if (issuerPub === undefined || issuerSig === undefined) bad();
   const derived = useSecret(holderSecret, (k) => {
     try {
@@ -380,17 +409,33 @@ function presentInner(params: PresentParams): string {
       return bad('BAD_SECRET');
     }
   });
-  if (holderPub === undefined || toHex(derived) !== payload.holderPublicKey) bad('BAD_SECRET');
+  if (holderPub === undefined || toHex(derived) !== snapPayload.holderPublicKey) bad('BAD_SECRET');
 
   // The holder never signs over an attestation whose issuer signature does not verify.
-  const attDigest = attestationDigest(payload);
+  const attDigest = attestationDigest(snapPayload);
   if (!verifyCompact(issuerSig, attDigest, issuerPub)) bad('SIGNATURE_INVALID');
 
   if (!Array.isArray(openings)) bad();
-  const opened = openings as readonly FieldOpening[];
-  const paths: string[] = [...new Set<string>(select)].sort(cmp);
-  if (paths.length !== select.length) bad();
-  const byPath = new Map(opened.map((o) => [o.path, o] as const));
+  const openLen = openings.length;
+  const byPath = new Map<string, FieldOpening>();
+  for (let i = 0; i < openLen; i++) {
+    if (!Object.hasOwn(openings, i)) bad();
+    const o = openings[i] as FieldOpening;
+    if (typeof o !== 'object' || o === null) bad();
+    const path = o.path;
+    const salt = o.salt;
+    const value = o.value;
+    if (typeof path !== 'string' || byPath.has(path)) bad();
+    byPath.set(path, { salt, path, value });
+  }
+  const selectLen = select.length;
+  const selectCopy: string[] = [];
+  for (let i = 0; i < selectLen; i++) {
+    if (!Object.hasOwn(select, i)) bad();
+    selectCopy.push(select[i] as string);
+  }
+  const paths: string[] = [...new Set<string>(selectCopy)].sort(cmp);
+  if (paths.length !== selectCopy.length) bad();
   const disclosures = paths.map((p) => {
     const o = byPath.get(p);
     if (o === undefined) return bad();
@@ -400,7 +445,7 @@ function presentInner(params: PresentParams): string {
     const salt = parseHex(d.salt, 32);
     if (salt === undefined) return bad();
     const h = toHex(fieldDigest(salt, d.path, d.value));
-    if (!payload.fieldDigests.includes(h)) bad();
+    if (!snapFieldDigests.includes(h)) bad();
     return h;
   });
   const digest = presentationDigest(attDigest, digests, ctx);
@@ -410,7 +455,7 @@ function presentInner(params: PresentParams): string {
     statement: STATEMENT,
     version: VERSION,
     method: METHOD,
-    body: { attestation, disclosures, context: ctx, holderSignature },
+    body: { attestation: snapAttestation, disclosures, context: ctx, holderSignature },
   };
   assertNoSecrets(out);
   return canonicalize(out);
@@ -425,7 +470,13 @@ function validExpectations(e: unknown): e is InvoiceFieldsExpectations {
   if (parsePoint(e['issuerPublicKey']) === undefined) return false;
   const req = e['requiredPaths'];
   if (req === undefined) return true;
-  return Array.isArray(req) && req.length <= MAX_REQUIRED_PATHS && req.every(isValidFieldPath);
+  if (!Array.isArray(req)) return false;
+  const len = req.length;
+  if (len > MAX_REQUIRED_PATHS) return false;
+  for (let i = 0; i < len; i++) {
+    if (!Object.hasOwn(req, i) || !isValidFieldPath(req[i])) return false;
+  }
+  return true;
 }
 
 function strictlyAscending(list: readonly string[]): boolean {

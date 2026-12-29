@@ -61,7 +61,7 @@ const METADATA_HEX = /^0x(?:[0-9a-fA-F]{2})+$/;
  */
 function memoKey(log: WireLog): string | undefined {
   if ((log.schemeId !== 1n) || !EPHEMERAL_HEX.test(log.ephemeralPublicKey) || !ADDRESS_HEX.test(log.stealthAddress) || !METADATA_HEX.test(log.metadata)) return undefined;
-  return `${log.skipTag === true ? 'd' : 's'}|${log.ephemeralPublicKey}|${log.metadata.slice(2, 4).toLowerCase()}|${log.stealthAddress}`;
+  return `${log.skipTag === true ? 'd' : 's'}|${log.ephemeralPublicKey.toLowerCase()}|${log.metadata.slice(2, 4).toLowerCase()}|${log.stealthAddress}`;
 }
 
 /** One scan: holds the viewing scalar only until `dispose()`. */
@@ -95,26 +95,28 @@ export class ScanSession {
   public processBatch(logs: readonly WireLog[], onProgress?: (scanned: number) => void): WireMatch[] {
     const secret = this.secret;
     if (secret === undefined) throw new Error('DISPOSED');
+    if (!Array.isArray(logs)) return [];
     const out: WireMatch[] = [];
     for (let i = 0; i < logs.length; i++) {
       if (this.cancelled) break;
-      const log = logs[i] as WireLog;
-      if (log.schemeId !== 1n) {
+      const log = logs[i] as unknown;
+      if (typeof log !== 'object' || log === null || (log as WireLog).schemeId !== 1n) {
         this.total++;
         if (onProgress !== undefined && i % 128 === 127) onProgress(this.total);
         continue;
       }
-      const key = memoKey(log);
+      const entry = log as WireLog;
+      const key = memoKey(entry);
       let hit = key === undefined ? undefined : this.memo.get(key);
       if (hit === undefined) {
-        hit = checkAnnouncement(log, secret, this.spend, log.skipTag === true ? { ignoreViewTag: true } : {});
+        hit = checkAnnouncement(entry, secret, this.spend, entry.skipTag === true ? { ignoreViewTag: true } : {});
         if (key !== undefined) {
           if (this.memo.size >= REPLAY_MEMO_LIMIT) this.memo.clear();
           this.memo.set(key, hit);
         }
       }
       this.total++;
-      if (hit.matches) out.push({ id: log.id, stealthAddress: hit.stealthAddress, tagMatches: hit.tagMatches ?? true });
+      if (hit.matches) out.push({ id: entry.id, stealthAddress: hit.stealthAddress, tagMatches: hit.tagMatches ?? true });
       if (onProgress !== undefined && i % 128 === 127) onProgress(this.total);
     }
     return out;
@@ -149,10 +151,14 @@ export class ScanProtocol {
           post({ type: 'error', code: 'NOT_STARTED' });
           return;
         }
-        const matches = s.processBatch(msg.logs, (scanned) => {
-          post({ type: 'progress', batchId: msg.batchId, scanned });
-        });
-        post({ type: 'matches', batchId: msg.batchId, matches, scanned: s.scanned });
+        try {
+          const matches = s.processBatch(msg.logs, (scanned) => {
+            post({ type: 'progress', batchId: msg.batchId, scanned });
+          });
+          post({ type: 'matches', batchId: msg.batchId, matches, scanned: s.scanned });
+        } catch {
+          post({ type: 'error', code: 'BAD_BATCH' });
+        }
         return;
       }
       case 'cancel':

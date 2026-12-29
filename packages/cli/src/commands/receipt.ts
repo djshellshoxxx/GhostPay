@@ -39,6 +39,7 @@ async function create(ctx: Ctx, a: Parsed): Promise<number> {
     throw usageError('PASSPHRASE_UNEXPECTED', 'invoice passphrase options require --invoice and cannot accompany a manual digest.');
   const paths = [...(invoicePath === undefined ? [] : [invoicePath]), requireValue(a, 'observation'), requireValue(a, 'keystore')];
   if (paths.includes('-')) throw usageError('REPEATABLE_CONTEXT_REQUIRED', 'receipt creation needs repeatable observation, keystore and any supplied invoice files so their exact contents can be checked again before signing.');
+  await ctx.preflightOutput(a);
   return withBackupErrors(async () => {
     const sources: string[] = [];
     for (const path of paths) sources.push(await ctx.read(path));

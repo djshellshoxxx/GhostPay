@@ -279,7 +279,11 @@ export async function buildPermitTypedData(p: {
   const domain = { name, version, chainId: p.chainId, verifyingContract: token };
   if (p.reader.domainSeparator !== undefined) {
     const onchain = await p.reader.domainSeparator(token);
-    if (onchain.toLowerCase() !== eip712DomainSeparator(domain).toLowerCase()) {
+    if (
+      typeof onchain !== 'string' ||
+      !/^0x[0-9a-fA-F]{64}$/.test(onchain) ||
+      onchain.toLowerCase() !== eip712DomainSeparator(domain).toLowerCase()
+    ) {
       return fail('UNSUPPORTED_TOKEN', 'DOMAIN_SEPARATOR differs from computed domain');
     }
   }

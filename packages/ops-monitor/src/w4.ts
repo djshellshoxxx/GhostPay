@@ -1,7 +1,7 @@
 import { isAddress } from 'viem';
 import { requireConfig } from './errors.js';
 import type { RelayerChainMetrics } from './metrics.js';
-import type { Finding, Probe } from './types.js';
+import { W4_CONDITION, type Finding, type Probe, type W4Condition } from './types.js';
 import { mk } from './util.js';
 
 /** Plain numeric snapshot of the relayer hot key and optional real relayer `/metrics` snapshot. */
@@ -55,43 +55,43 @@ export function createW4Probe(source: () => W4Inputs | Promise<W4Inputs>): Probe
       }
 
       const out: Finding[] = [];
-      const add = (sev: 'info' | 'warn' | 'page', d: string): void => {
-        out.push(mk('W4', sev, i.address, d, i.chainId));
+      const add = (condition: W4Condition, sev: 'warn' | 'page', d: string): void => {
+        out.push({ ...mk('W4', sev, i.address, d, i.chainId), [W4_CONDITION]: condition });
       };
-      if (i.balanceWei < i.balanceFloorWei) add('page', `balance ${i.balanceWei.toString()} wei below floor ${i.balanceFloorWei.toString()}`);
-      else if (i.balanceWei < i.balanceFloorWei * 2n) add('warn', `balance ${i.balanceWei.toString()} wei within 2x of floor ${i.balanceFloorWei.toString()}`);
+      if (i.balanceWei < i.balanceFloorWei) add('balance', 'page', `balance ${i.balanceWei.toString()} wei below floor ${i.balanceFloorWei.toString()}`);
+      else if (i.balanceWei < i.balanceFloorWei * 2n) add('balance', 'warn', `balance ${i.balanceWei.toString()} wei within 2x of floor ${i.balanceFloorWei.toString()}`);
 
       const gap = i.pendingNonce - i.latestNonce;
-      if (gap > i.maxNonceGap * 2) add('page', `nonce gap ${String(gap)} (stuck transaction)`);
-      else if (gap > i.maxNonceGap) add('warn', `nonce gap ${String(gap)} above ${String(i.maxNonceGap)}`);
+      if (gap > i.maxNonceGap * 2) add('nonce-gap', 'page', `nonce gap ${String(gap)} (stuck transaction)`);
+      else if (gap > i.maxNonceGap) add('nonce-gap', 'warn', `nonce gap ${String(gap)} above ${String(i.maxNonceGap)}`);
 
       const loss = i.unreimbursedGasWeiToday;
       if (loss !== undefined) {
-        if (loss >= i.dailyUnreimbursedCapWei) add('page', `unreimbursed gas ${loss.toString()} wei reached daily cap`);
-        else if (loss * 5n >= i.dailyUnreimbursedCapWei * 4n) add('warn', `unreimbursed gas ${loss.toString()} wei at 80% of daily cap`);
+        if (loss >= i.dailyUnreimbursedCapWei) add('gas-loss', 'page', `unreimbursed gas ${loss.toString()} wei reached daily cap`);
+        else if (loss * 5n >= i.dailyUnreimbursedCapWei * 4n) add('gas-loss', 'warn', `unreimbursed gas ${loss.toString()} wei at 80% of daily cap`);
       }
 
       if (i.metricsError !== undefined) {
-        add('warn', `relayer metrics unavailable (${i.metricsError})`);
+        add('metrics-unavailable', 'warn', `relayer metrics unavailable (${i.metricsError})`);
       } else if (i.relayerMetrics !== undefined) {
         const rm = i.relayerMetrics;
-        if (rm.breakerState === 2) add('page', 'relayer circuit breaker is open');
-        else if (rm.breakerState === 1) add('warn', 'relayer circuit breaker is half_open');
-        if (rm.dailyBudgetRemainingWei === 0n) add('page', 'relayer daily gas budget exhausted');
+        if (rm.breakerState === 2) add('breaker', 'page', 'relayer circuit breaker is open');
+        else if (rm.breakerState === 1) add('breaker', 'warn', 'relayer circuit breaker is half_open');
+        if (rm.dailyBudgetRemainingWei === 0n) add('gas-budget', 'page', 'relayer daily gas budget exhausted');
         if (rm.lossBudgetDeniedTotal !== undefined && rm.lossBudgetDeniedTotal > 0n) {
-          add('warn', `relayer loss budget denials observed (${rm.lossBudgetDeniedTotal.toString()})`);
+          add('loss-denied', 'warn', `relayer loss budget denials observed (${rm.lossBudgetDeniedTotal.toString()})`);
         }
         if (rm.lossBudgetOverflowTotal !== undefined && rm.lossBudgetOverflowTotal > 0n) {
-          add('warn', `relayer loss budget table overflow observed (${rm.lossBudgetOverflowTotal.toString()})`);
+          add('loss-overflow', 'warn', `relayer loss budget table overflow observed (${rm.lossBudgetOverflowTotal.toString()})`);
         }
         if (rm.quoteBudgetDeniedTotal !== undefined && rm.quoteBudgetDeniedTotal > 0n) {
-          add('warn', `relayer quote budget denials observed (${rm.quoteBudgetDeniedTotal.toString()})`);
+          add('quote-denied', 'warn', `relayer quote budget denials observed (${rm.quoteBudgetDeniedTotal.toString()})`);
         }
         if (rm.minedRevertsTotal !== undefined && rm.minedRevertsTotal > 0n && loss === undefined) {
-          add('warn', 'relayer mined reverts observed without relayer_loss_wei_total');
+          add('mined-reverts', 'warn', 'relayer mined reverts observed without relayer_loss_wei_total');
         }
       } else if (loss === undefined) {
-        add('warn', 'unreimbursed gas unmeasured (relayer metrics not configured)');
+        add('gas-unmeasured', 'warn', 'unreimbursed gas unmeasured (relayer metrics not configured)');
       }
 
       if (out.length > 0) return out;

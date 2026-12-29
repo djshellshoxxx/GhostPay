@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import {
   applySettingsExchange, buildSettingsExport, DEFAULT_EXPORT_SECTIONS, defaultExchangeSelection, EXCHANGE_SECTIONS, exportSectionAvailable,
-  exportSettingsExchange, needsTrustConfirmation, parseSettingsExchange, previewSettingsExchange, selectionChangesSomething,
+  exportSettingsExchange, needsTrustConfirmation, parseSettingsExchange, previewSettingsExchange, selectionChangesSomething, withheldFromExport,
 } from './settingsExchange';
 
 const CHAINS = [84532, 11155111];
@@ -186,6 +186,23 @@ describe('settings exchange: preference changes that weaken protection need conf
 
   it('does not ask when the weaker preferences are not selected', () => {
     expect(needsTrustConfirmation(withPrefs(base, { lockTimeoutMin: 240 }), { preferences: false })).toBe(false);
+  });
+
+  it('withholds non-HTTPS/WSS RPC URLs (such as http://*.onion) instead of breaking the whole section export', () => {
+    const onion = `http://${'a'.repeat(56)}.onion/`;
+    const mixed: Settings = {
+      ...DEFAULT_SETTINGS,
+      rpcUrls: { '84532': onion, '11155111': 'https://sep.example/' },
+      rpcUrlsSecondary: { '84532': onion },
+    };
+    expect(withheldFromExport(mixed, 'rpcUrls', CHAINS)).toEqual(['84532']);
+    expect(withheldFromExport(mixed, 'rpcUrlsSecondary', CHAINS)).toEqual(['84532']);
+    expect(exportSectionAvailable(mixed, 'rpcUrls', CHAINS)).toBe(true);
+    expect(exportSectionAvailable(mixed, 'rpcUrlsSecondary', CHAINS)).toBe(false);
+    expect(buildSettingsExport(mixed, ['rpcUrls', 'rpcUrlsSecondary'], CHAINS)).toEqual({
+      rpcUrls: { '11155111': 'https://sep.example/' },
+    });
+    expect(() => exportSettingsExchange(mixed, ['rpcUrls'], CHAINS)).not.toThrow();
   });
 });
 

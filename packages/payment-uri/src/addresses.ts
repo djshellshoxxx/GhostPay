@@ -26,7 +26,7 @@ export interface EvmAddress {
 
 /**
  * Validates an EVM address. All-lowercase is accepted (flagged `checksummed:false`); mixed case must satisfy EIP-55;
- * all-uppercase hex is rejected as ambiguous.
+ * all-uppercase hex is rejected as ambiguous unless it is exactly the EIP-55 form.
  */
 export function parseEvmAddress(a: string): EvmAddress {
   if (typeof a !== 'string' || !HEX40.test(a)) return fail('INVALID_ADDRESS');
@@ -34,9 +34,8 @@ export function parseEvmAddress(a: string): EvmAddress {
   const lower = body.toLowerCase();
   const sum = eip55(lower);
   if (body === lower) return { address: sum, checksummed: false };
-  if (body === body.toUpperCase()) return fail('INVALID_ADDRESS');
-  if (sum !== a) return fail('BAD_CHECKSUM');
-  return { address: sum, checksummed: true };
+  if (sum === a) return { address: sum, checksummed: true };
+  return fail(body === body.toUpperCase() ? 'INVALID_ADDRESS' : 'BAD_CHECKSUM');
 }
 
 /** Validates a base58 32-byte Solana public key (address, mint, reference). Returns it unchanged (case-sensitive). */

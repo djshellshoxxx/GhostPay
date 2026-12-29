@@ -82,7 +82,9 @@ describe('price guards against a compiled local aggregator (anvil)', () => {
 
     it('refuses stale, negative, zero, round regression and unexpected precision from the EVM', async () => {
       for (const [overrides, reason] of [
-        [{ updatedAt: NOW - 301n }, /stale/], [{ answer: -1n }, /non-positive/], [{ answer: 0n }, /non-positive/],
+        [{ startedAt: NOW - 301n, updatedAt: NOW - 301n }, /stale/],
+        [{ startedAt: NOW - 10n, updatedAt: NOW - 301n }, /startedAt out of range/],
+        [{ answer: -1n }, /non-positive/], [{ answer: 0n }, /non-positive/],
         [{ roundId: 2n, answeredInRound: 1n }, /earlier round/],
       ] as const) {
         await setRound(PRIMARY, overrides);

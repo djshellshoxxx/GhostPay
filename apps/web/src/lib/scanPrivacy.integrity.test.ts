@@ -17,6 +17,7 @@ import {
   openScanClients,
   planScan,
   privatePathForbidsDirect,
+  sanitizeScanPrivacy,
   saveScanPrivacy,
   type ScanPrivacySettings,
 } from './scanPrivacy';
@@ -85,6 +86,38 @@ describe('saved scan privacy intent', () => {
     ['inverted delays', JSON.stringify({ jitterMinMs: 5, jitterMaxMs: 1 })],
   ])('%s is unreadable: scanning is blocked and nothing falls back to Direct', (_name, text) => {
     expectLocked(loadScanPrivacy(memory(text)));
+  });
+
+  it.each(['requireProxyy', 'padBlocks', 'bulkEvidence', 'matchCover', 'unreadable', 'toString'])(
+    'locks an unknown saved privacy field %s even alongside all current fields', (field) => {
+      const raw = { ...DEFAULT_SCAN_PRIVACY, [field]: true };
+      expect(sanitizeScanPrivacy(raw)).toEqual(DEFAULT_SCAN_PRIVACY);
+      expectLocked(loadScanPrivacy(stored(raw)));
+    },
+  );
+
+  it('keeps recognized fields for review and drops the unknown field only when the user saves', () => {
+    const raw = { transport: 'tor-browser', windowBlocks: 800, requireProxyy: true };
+    const st = stored(raw);
+    const locked = loadScanPrivacy(st);
+    expectLocked(locked);
+    expect(locked).toMatchObject({ transport: 'tor-browser', windowBlocks: 800 });
+    expect(st.getItem(SCAN_PRIVACY_KEY)).toBe(JSON.stringify(raw));
+    expect(saveScanPrivacy(st, locked)).toBe(true);
+    expect(loadScanPrivacy(st)).toEqual({ ...DEFAULT_SCAN_PRIVACY, transport: 'tor-browser', windowBlocks: 800, requireProxy: true });
+  });
+
+  it.each(['jitterMinMs', 'jitterMaxMs'])('keeps legacy %s alone only when the value survives the missing bound', (field) => {
+    expect(loadScanPrivacy(stored({ [field]: 0 }))).toEqual(DEFAULT_SCAN_PRIVACY);
+    expectLocked(loadScanPrivacy(stored({ [field]: 500 })));
+  });
+
+  it('requires exact readback even if a replacement record decodes to the same settings', () => {
+    const storage = memory();
+    expect(saveScanPrivacy({
+      ...storage, setItem: (key, text) => storage.setItem(key, text + ' '),
+    }, DEFAULT_SCAN_PRIVACY)).toBe(false);
+    expect(loadScanPrivacy(storage)).toEqual(DEFAULT_SCAN_PRIVACY);
   });
 
   it('a storage read the browser refuses is unreadable, not Direct', () => {

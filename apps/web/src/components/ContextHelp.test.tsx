@@ -104,6 +104,132 @@ describe('contextual help', () => {
     expect(tip.hasAttribute('hidden')).toBe(true);
   });
 
+  // The explanation is in the page flow above the next control, so closing it moves that control up, at high zoom off screen.
+  it('keeps the control that keyboard focus moved to on screen when the explanation above it closes', async () => {
+    await new Promise((resolve) => { requestAnimationFrame(resolve); }); // A frame an earlier test asked for.
+    const scrolled = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    try {
+      const user = userEvent.setup();
+      render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>Next control</button></>);
+      await user.tab();
+      await user.tab();
+      await vi.waitFor(() => { expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' }); });
+      expect(scrolled.mock.contexts[0]).toBe(screen.getByRole('button', { name: 'Next control' }));
+      scrolled.mockClear();
+      await user.tab({ shift: true });
+      await user.keyboard('{Escape}');
+      await user.tab();
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+      expect(scrolled).not.toHaveBeenCalled(); // Already closed: nothing moved.
+    } finally { Reflect.deleteProperty(Element.prototype, 'scrollIntoView'); }
+  });
+
+  it('leaves the page alone when focus has already moved on by the next frame', async () => {
+    const scrolled = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    try {
+      const user = userEvent.setup();
+      render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>First</button><button>Second</button></>);
+      await user.tab();
+      await user.tab();
+      await user.tab();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Second' }));
+      expect(frames).toHaveLength(1);
+      frames[0]?.(0);
+      expect(scrolled).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('cancels a pending blur scroll frame on unmount and does not scroll', async () => {
+    const scrolled = vi.fn();
+    const cancelFrame = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', cancelFrame);
+    try {
+      const user = userEvent.setup();
+      const view = (showHelp: boolean) => <>{showHelp ? <ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp> : null}<button>Next control</button></>;
+      const { rerender } = render(view(true));
+      await user.tab();
+      await user.tab();
+      const next = screen.getByRole('button', { name: 'Next control' });
+      expect(document.activeElement).toBe(next);
+      expect(frames).toHaveLength(1);
+      rerender(view(false));
+      expect(document.querySelector('.context-help')).toBeNull();
+      expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(1);
+      expect(document.activeElement).toBe(next);
+      frames[0]?.(0);
+      expect(scrolled).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('cancels a prior pending blur scroll frame when a second blur schedules a new one', async () => {
+    const scrolled = vi.fn();
+    const cancelFrame = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', cancelFrame);
+    try {
+      const user = userEvent.setup();
+      render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>First</button><button>Second</button></>);
+      const second = screen.getByRole('button', { name: 'Second' });
+      await user.tab();
+      await user.tab();
+      expect(frames).toHaveLength(1);
+      await user.tab({ shift: true });
+      act(() => { second.focus(); });
+      expect(frames).toHaveLength(2);
+      expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(1);
+      expect(document.activeElement).toBe(second);
+      frames[0]?.(0);
+      expect(scrolled).not.toHaveBeenCalled();
+      frames[1]?.(0);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolled.mock.contexts[0]).toBe(second);
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('scrolls the newly focused control on the scheduled blur frame and clears the pending ref', async () => {
+    const scrolled = vi.fn();
+    const cancelFrame = vi.fn();
+    const frames: FrameRequestCallback[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrolled });
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', cancelFrame);
+    try {
+      const user = userEvent.setup();
+      const { unmount } = render(<><ContextHelp label="About receipts">Keep the original digital receipt.</ContextHelp><button>Next control</button></>);
+      await user.tab();
+      await user.tab();
+      const next = screen.getByRole('button', { name: 'Next control' });
+      expect(document.activeElement).toBe(next);
+      expect(frames).toHaveLength(1);
+      frames[0]?.(0);
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(scrolled.mock.contexts[0]).toBe(next);
+      unmount();
+      expect(cancelFrame).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('remains available while the pointer crosses from the trigger into its explanation', () => {
     render(<ContextHelp label="About RPC">The RPC provider sees your requests.</ContextHelp>);
     const root = screen.getByRole('button').parentElement!;

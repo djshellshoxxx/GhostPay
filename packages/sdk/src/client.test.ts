@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createClient } from './client.js';
 import { SdkAbortedError, SdkConfigError, SdkInvoiceError } from './errors.js';
 import type { SdkEvent } from './events.js';
-import { NOW, SIGNER, SIGNING_KEY, input, testRng } from './fixtures.testutil.js';
+import { NOW, SIGNER, SIGNING_KEY, input, key, testRng } from './fixtures.testutil.js';
 
 describe('createClient', () => {
   it('performs NO network calls on construction or on local invoice operations', async () => {
@@ -50,6 +50,20 @@ describe('createClient', () => {
     expect((await client.invoices.verify('#gpi=v1.@@@')).parsed).toBe(false);
     expect((await client.invoices.verify(5 as unknown as string)).parsed).toBe(false);
     expect(events.filter((e) => e.type === 'invoice.rejected')).toHaveLength(6);
+    const inv = client.invoices.build(input(), testRng());
+    let start = events.length;
+    let thrown: unknown;
+    try {
+      client.invoices.sign(inv, key(8));
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(SdkInvoiceError);
+    expect(events.slice(start)).toEqual([{ type: 'invoice.rejected', at: expect.any(Number) as number, invoiceCode: (thrown as SdkInvoiceError).invoiceCode }]);
+    expect(events.filter((e) => e.type === 'invoice.rejected')).toHaveLength(7);
+    start = events.length;
+    client.invoices.sign(inv, SIGNING_KEY);
+    expect(events.slice(start).map((e) => e.type)).toEqual(['invoice.signed']);
     off();
     const before = events.length;
     client.invoices.build(input(), testRng());

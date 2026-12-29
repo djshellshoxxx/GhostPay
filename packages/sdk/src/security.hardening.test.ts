@@ -1249,4 +1249,27 @@ describe('Security review follow-up fixes (REV-01..REV-06)', () => {
       }
     }
   });
+
+  it('rejects oversized baseUrl (>2048 chars) and oversized invoice links (>22200 chars) upfront', async () => {
+    const signed = signInvoiceWith(buildInvoice(input(), testRng()), SIGNING_KEY);
+    const validFrag = await encodeInvoiceLink(signed);
+    const overBase = `https://pay.example.test/${'a'.repeat(2_048)}`;
+    const maxBase = `https://pay.example.test/${'a'.repeat(2_048 - 'https://pay.example.test/'.length)}`;
+    expect(maxBase.length).toBe(2_048);
+
+    expect(() => normalizeBaseUrl(overBase)).toThrow(SdkConfigError);
+    await expect(encodeInvoiceLink(signed, { baseUrl: overBase })).rejects.toBeInstanceOf(SdkInputError);
+    expect(await encodeInvoiceLink(signed, { baseUrl: maxBase })).toBe(maxBase + validFrag);
+
+    const overPrefix = `https://pay.example.test/${'a'.repeat(30_000)}${validFrag}`;
+    expect(extractInvoiceFragment(overPrefix)).toBeUndefined();
+    await expect(parseInvoiceLink(overPrefix)).rejects.toBeInstanceOf(SdkInputError);
+
+    const overUrlPrefixWithinLinkCap = `${overBase}${validFrag}`;
+    expect(overUrlPrefixWithinLinkCap.length).toBeLessThanOrEqual(22_200);
+    expect(extractInvoiceFragment(overUrlPrefixWithinLinkCap)).toBeUndefined();
+    await expect(parseInvoiceLink(overUrlPrefixWithinLinkCap)).rejects.toBeInstanceOf(SdkInputError);
+
+    expect(extractInvoiceFragment(`${'a'.repeat(22_201)}`)).toBeUndefined();
+  });
 });

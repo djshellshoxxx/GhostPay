@@ -66,3 +66,12 @@ describe('cover lookup setting wording (S1)', () => {
     expect(hint).not.toMatch(/anonym|unlinkab|untraceab/i);
   });
 });
+
+it('distinguishes checkpoint recovery from private storage that can disappear on close', () => {
+  const hint = en.messages['scan.checkpoint.privacy'];
+  expect(hint).toMatch(/encrypted in this browser/i);
+  expect(hint).toMatch(/no private keys/i);
+  expect(hint).toMatch(/completed checkpoint/i);
+  expect(hint).toMatch(/closing all private windows or clearing site data can erase/i);
+  expect(hint).toMatch(/without this history, start a fresh scan/i);
+});

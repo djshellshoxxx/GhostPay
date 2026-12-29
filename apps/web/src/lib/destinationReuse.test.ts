@@ -88,7 +88,13 @@ describe('local EVM destination history', () => {
     }
     expect(checkDestinationReuse(invoice, NaN, address, true)).toBeUndefined();
     expect(checkDestinationReuse({ ...invoice, payer: 'wrong' }, 84532, address, true)).toBeUndefined();
+    for (const badMeta of ['', '   ', null as unknown as string, undefined as unknown as string, 123 as unknown as string]) {
+      expect(checkDestinationReuse({ kind: 'sweep', metaAddress: badMeta }, 84532, address, true)).toBeUndefined();
+    }
     expect(records.size).toBe(0);
+
+    expect(checkDestinationReuse({ kind: 'sweep', metaAddress: 'Synthetic-Profile-A' }, 84532, address, true)).toBeUndefined();
+    expect(checkDestinationReuse({ kind: 'sweep', metaAddress: '  synthetic-profile-a  ' }, 84532, address, false)).toBe('repeat-sweep');
   });
 
   it('stores only bounded tab-scoped fingerprints and tolerates denied or corrupt storage', () => {
