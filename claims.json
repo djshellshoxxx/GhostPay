@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T13:07:45Z",
+  "updated_at": "2026-12-29T13:11:48Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3007,6 +3007,41 @@
         "apps/web/src/components/PrintableBill.tsx (class names only)",
         "apps/web/src/components/printQr.css.test.tsx (new)",
         "apps/web/locales/{ar,en,es,ja}.json (value of sellerKeys.payersSee only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T13:11:48Z",
+      "heartbeat_at": "2026-12-29T13:11:48Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
+      "id": "GP-1229-S6-SELLERKEYS-UX",
+      "branch": "claude/s6-sellerkeys-ux-1229",
+      "scope": "S4 blocked-defects handoff (#380 issuecomment-8179313699), S4 paused since 08:21Z: SellerKeys Load keys with empty hex is silent; .checkbox should be .check; passphrase alert placement. Not the portable restore region (GP-1227-SELLER).",
+      "paths": [
+        "apps/web/src/views/SellerKeys.tsx (manual hex key load validation, checkbox class and passphrase alert placement only; not portable restore)",
+        "apps/web/src/views/SellerKeys.ux.test.tsx (new)",
+        "apps/web/locales/{ar,en,es,ja}.json (new sellerKeys load-validation key only)",
+        "apps/web/src/i18n/securityKeys.ts (that key only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T13:11:48Z",
+      "heartbeat_at": "2026-12-29T13:11:48Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
+      "id": "GP-1229-S6-SHELL-LAYOUT",
+      "branch": "claude/s6-shell-mobile-layout-1229",
+      "scope": "S4 blocked-defects handoff: app header is 616px tall at 375px width, the 9th desktop tab wraps, stale route status. Layout/CSS and route-status display only; no clipboard (GP-1228-S3-PRIV) or rpcFor/consent timing (GP-1227-A-TIMING) code.",
+      "paths": [
+        "apps/web/src/styles/app.css (header and tab bar layout only)",
+        "apps/web/src/AppShell.tsx (header/nav markup and route status display only)",
+        "apps/web/src/AppShell.layout.test.tsx (new)"
       ]
     }
   ],
