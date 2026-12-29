@@ -327,24 +327,28 @@ export async function* scanAnnouncements(
     const { ephemeralPublicKey, viewTag } = rec.announcement;
     const m = checkAnnouncement(viewSecret, spendPublicKey, ephemeralPublicKey, viewTag);
     if (m === null) continue;
-    const key = `${rec.signature}:${m.stealthAddress}`;
-    const credits = creditsFor(rec.tx, m.stealthAddress);
-    if (seen.has(key) || (credits.lamports === 0n && credits.tokens.length === 0)) {
-      // The caller never sees this match, so its secret is wiped here.
-      zeroize(m.tweak);
-      continue;
+    // Until a match is handed to the caller, its secret is wiped on every way out, a thrown error included.
+    let handedOff = false;
+    try {
+      const key = `${rec.signature}:${m.stealthAddress}`;
+      const credits = creditsFor(rec.tx, m.stealthAddress);
+      if (seen.has(key) || (credits.lamports === 0n && credits.tokens.length === 0)) continue;
+      seen.add(key);
+      const payment: DetectedSolanaPayment = {
+        family: 'solana',
+        signature: rec.signature,
+        slot: rec.slot,
+        stealthAddress: m.stealthAddress,
+        ephemeralPublicKey,
+        viewTag,
+        lamportsReceived: credits.lamports,
+        tokenReceipts: credits.tokens,
+        tweak: m.tweak,
+      };
+      handedOff = true;
+      yield payment;
+    } finally {
+      if (!handedOff) zeroize(m.tweak);
     }
-    seen.add(key);
-    yield {
-      family: 'solana',
-      signature: rec.signature,
-      slot: rec.slot,
-      stealthAddress: m.stealthAddress,
-      ephemeralPublicKey,
-      viewTag,
-      lamportsReceived: credits.lamports,
-      tokenReceipts: credits.tokens,
-      tweak: m.tweak,
-    };
   }
 }
