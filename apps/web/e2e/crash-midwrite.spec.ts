@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { generateKeys, ORIGIN } from './helpers';
+import { acknowledgeBackupWaiver, generateKeys, ORIGIN } from './helpers';
 
 // A crash in the middle of a write (beta tracker row 10). Unlike a reload, both cases SIGKILL the whole browser of a
 // persistent profile and then start a new browser on the same profile. Production code is unchanged; a test-only init
@@ -96,6 +96,7 @@ test('encrypted vault: a crash right after "saved" keeps the vault, which unlock
   await expect(savedHeading(profile.page)).toBeVisible();
   await profile.page.getByLabel('Vault passphrase').fill(PASS);
   await profile.page.getByRole('button', { name: 'Unlock saved vault' }).click();
+  await acknowledgeBackupWaiver(profile.page);
   await slowExpect(profile.page.getByText(meta, { exact: true })).toBeVisible();
 });
 
