@@ -2373,7 +2373,11 @@
         "apps/web/src/components/WalletAttemptsBackup.tsx and tests",
         "apps/web/src/lib/journalBackup/**",
         "apps/web/locales/*.json (matching keys)",
-        "docs/ai/ACTIVE_WORK.md (this entry only)"
+        "docs/ai/ACTIVE_WORK.md (this entry only)",
+        "apps/web/src/lib/duplicateAttemptJournal.ts (read-only open and compare functions, split of importAttemptJournal; no change to merge, admission, clear or capacity rules)",
+        "apps/web/src/i18n/securityKeys.ts (walletAttempts.backup.* keys)",
+        "apps/web/e2e/flows.spec.ts and apps/web/e2e/recovery-matrix/{payer,storage,tabs}.matrix.ts (restore click path)",
+        "docs/guides/getting-started-payers.md"
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
