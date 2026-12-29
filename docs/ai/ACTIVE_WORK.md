@@ -8503,3 +8503,10 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-JOURNALCHECK · Check a wallet-attempt backup before relying on it or merging it · 2026-12-29
+
+- Branch `fix/journal-backup-check-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` (#1254 stack). Donor `tor/w2-journal-backup` at `e9552d3d0`.
+- Paths: `apps/web/src/components/WalletAttemptsBackup{,.test}.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (read-only open and compare, split of the import only), its new `backupCheck` test, `apps/web/src/i18n/securityKeys.ts` and `apps/web/locales/*.json` (`walletAttempts.backup.*` only), `apps/web/e2e/flows.spec.ts`, `apps/web/e2e/recovery-matrix/{payer,storage,tabs}.matrix.ts`, `docs/guides/getting-started-payers.md`.
+- Acceptance: a new backup is reopened in memory before download; a chosen file is compared without writing; a merge needs a second, explicit click after counts are shown and uses the records as they are at that moment. Merge, admission, clear and capacity rules do not change.
+- Left out: the donor's payment gate and its stored marker. Both need an owner decision.
