@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:46:25Z",
+  "updated_at": "2026-12-29T11:46:27Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2325,8 +2325,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T11:46:16Z",
-      "integration": "PR #1268 0ebebe14a is in S1 batch B #1284"
+      "heartbeat_at": "2026-12-29T11:46:27Z",
+      "integration": "PR #1268: f28e3436e is in S1 batch B #1284; later head 0ebebe14a only merges main"
     },
     {
       "id": "GP-1229-S2-PREFLIGHT",
