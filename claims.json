@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T06:56:17Z",
+  "updated_at": "2026-12-29T06:57:52Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2587,6 +2587,24 @@
       "acceptance": "Same test count over both passes, coverage thresholds unchanged and met in hosted CI.",
       "claimed_at": "2026-12-29T06:56:17Z",
       "heartbeat_at": "2026-12-29T06:56:17Z"
+    },
+    {
+      "id": "GP-1229-S2-SCANSTART",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead, starts when GP-1229-S2-SCANID ends (same file)",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/first-scan-start-1229",
+      "scope": "First scan starts at the block the router was deployed in, not at block 0. Port of #1084 (334dcd2fb, in #1252 only). Takes #1084 out of GP-1229-S1-DEC24.",
+      "paths": [
+        "apps/web/src/lib/scanStart.ts",
+        "apps/web/src/views/Scan.tsx (default start block only)",
+        "apps/web/src/views/Scan.startBlock.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "A first scan with a verified deployment starts at the router block. A typed start and a saved resume point win. A missing or odd receipt falls back to 0 with the current text.",
+      "claimed_at": "2026-12-29T06:57:52Z",
+      "heartbeat_at": "2026-12-29T06:57:52Z"
     }
   ],
   "observed_external": [
