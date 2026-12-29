@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T06:54:24Z",
+  "updated_at": "2026-12-29T06:56:17Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2565,6 +2565,24 @@
       ],
       "claimed_at": "2026-12-29T06:54:24Z",
       "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S2-CITIME",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "fix/test-time-key-derivation-1229",
+      "scope": "The web test job hits its 30 minute limit and cli backup-output-verify hits a 60 s test limit. V8 coverage makes scrypt tests about 7 times slower (keystore.test.ts 5.4 s without, 37.6 s with). Run the key-derivation-heavy files in the existing second pass without coverage. Every test still runs in the same npm test. No workflow edit, no threshold change.",
+      "paths": [
+        "apps/web/vite.config.ts (test include/exclude)",
+        "apps/web/vitest.nocov.config.ts",
+        "packages/cli/vitest.config.ts and packages/cli/package.json (test script)",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "Same test count over both passes, coverage thresholds unchanged and met in hosted CI.",
+      "claimed_at": "2026-12-29T06:56:17Z",
+      "heartbeat_at": "2026-12-29T06:56:17Z"
     }
   ],
   "observed_external": [
