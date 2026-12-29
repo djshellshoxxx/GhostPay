@@ -22,7 +22,7 @@ async function inspect(ctx: Ctx, a: Parsed): Promise<number> {
   const status = expired ? 'expired' : p.createdAt > now + MAX_CLOCK_SKEW_SECONDS ? 'future-request'
     : !approvals.thresholdMet ? 'awaiting-approvals'
       : queued !== undefined ? now < queued.executableAt ? 'timelocked' : 'off-chain-ready'
-        : p.nonce !== state.nextNonce ? 'nonce-consumed'
+        : p.nonce !== state.nextNonce ? BigInt(p.nonce) < BigInt(state.nextNonce) ? 'nonce-consumed' : 'nonce-not-reached'
           : now + state.policy.timelocks.refund >= p.expiresAt ? 'expires-before-timelock' : 'ready-for-off-chain-recording';
   const report = { ok: true, schemaVersion: 1, kind: 'refund', status, expired, proposalDigest: approvals.digest,
     amount: p.amount, chainId: p.chainId, approvalCount: approvals.approvedBy.length, requiredApprovals: approvals.threshold,

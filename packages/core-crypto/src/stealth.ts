@@ -70,9 +70,18 @@ function parseAnnouncement(a: PublicAnnouncement): ParsedAnnouncement {
   if (typeof encodedPoint !== 'string') fail('INVALID_ANNOUNCEMENT');
   if (encodedPoint.length > 68) fail('INVALID_POINT');
   const ephemeral = parseCompressedPoint(strictHexToBytes(encodedPoint, 'INVALID_ANNOUNCEMENT'));
-  const metadata = strictHexToBytes(a.metadata, 'INVALID_ANNOUNCEMENT');
-  const tag = metadata[0];
-  if (tag === undefined) return fail('INVALID_ANNOUNCEMENT');
+  const rawMeta = a.metadata;
+  // Validate hex without allocating a decoded buffer: ERC-5564 only binds byte 0 (the view tag)
+  // during matching and key derivation, and anyone can post >1024-byte metadata on chain.
+  if (typeof rawMeta !== 'string' || rawMeta.length < 4 || (rawMeta.length & 1) !== 0 || !rawMeta.startsWith('0x')) {
+    fail('INVALID_ANNOUNCEMENT');
+  }
+  for (let i = 2; i < rawMeta.length; i++) {
+    const c = rawMeta.charCodeAt(i);
+    const isHex = (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+    if (!isHex) fail('INVALID_ANNOUNCEMENT');
+  }
+  const tag = Number.parseInt(rawMeta.slice(2, 4), 16);
   return { address, ephemeral, viewTag: tag };
 }
 

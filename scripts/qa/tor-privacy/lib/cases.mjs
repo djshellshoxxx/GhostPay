@@ -11,7 +11,6 @@ export const LEAN_NAV = ['Home', 'Seller keys', 'Create invoice', 'Pay', 'Scan a
 export class Blocked extends Error {}
 const pass = (evidence, reason = '') => ({ status: 'PASS', evidence, reason });
 const fail = (evidence, reason) => ({ status: 'FAIL', evidence, reason });
-const na = (reason) => ({ status: 'NOT APPLICABLE', evidence: {}, reason });
 const blocked = (reason, evidence = {}) => ({ status: 'BLOCKED', evidence, reason });
 
 /** Snapshot helpers: app-isolated SOCKS records and static requests after a mark. */
@@ -143,7 +142,7 @@ export async function caseInvoiceAndQr(ctx) {
 }
 
 export async function caseImport(ctx) {
-  const { P, wd } = ctx; const m = mark(ctx);
+  const { P } = ctx; const m = mark(ctx);
   if (!ctx.state.requestPath) return blocked('no payment-request file from TB-INVOICE');
   await openApp(ctx);
   await P.nav('Pay');
@@ -170,7 +169,7 @@ export async function caseImport(ctx) {
 }
 
 export async function caseBackup(ctx) {
-  const { P, wd } = ctx; const m = mark(ctx);
+  const { P } = ctx; const m = mark(ctx);
   await openApp(ctx); ctx.state.meta = await generateKeys(ctx);
   await P.fill('Passphrase (at least 14 characters)', PASSPHRASE); await P.fill('Repeat passphrase', PASSPHRASE);
   const before = listFiles(ctx.tb.downloadDir);
@@ -316,12 +315,12 @@ export async function caseRpcConsent(ctx) {
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`); await P.sleep(3000);
   const typed = ctx.so.records.filter((r) => r.host === HOST).length; const typedSrv = ctx.rpc?.requests.length ?? 0;
   // http .onion RPC must be rejected without any request
-  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test Base Sepolia'); await P.sleep(2000);
+  await P.fill('Base Sepolia RPC URL', 'http://example.onion/rpc'); await P.click('Test primary RPC for Base Sepolia'); await P.sleep(2000);
   const httpText = await P.mainText();
   const httpRejected = httpText.includes('RPC URL rejected'); // error.settings.rPCURLRejectedUseHttpsOrWssWithNoUsername
   const afterHttp = ctx.so.records.filter((r) => r.host === HOST || r.host === 'example.onion').length;
   await P.fill('Base Sepolia RPC URL', `https://${HOST}`);
-  await P.click('Test Base Sepolia');
+  await P.click('Test primary RPC for Base Sepolia');
   await P.waitFor(`/Failed|unreachable|Connected/.test(document.body.innerText)`, { timeoutMs: 60000, what: 'RPC test result' });
   await P.sleep(1500);
   const resText = await P.mainText();

@@ -114,8 +114,9 @@ export const NAMED = [
   {
     name: 'N8-included-then-reorg-done-panel',
     why: 'R36/R41/A1: checkout shows inclusion, a reorg removes it; recheck and reload must not keep it included',
+    requireCheckoutReorg: true,
     steps: [
-      { op: 'open', tab: 'A', intent: 'X', mineOnSubmit: true },
+      { op: 'open', tab: 'A', intent: 'X' },
       { op: 'send', tab: 'A', behaviour: 'ok', mineOnSubmit: true },
       { op: 'reorg', depth: 2 },
       { op: 'drop' },

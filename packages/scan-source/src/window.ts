@@ -18,6 +18,7 @@ export function padWindow(from: bigint, to: bigint, align: number, minSpan: numb
   const a = BigInt(align);
   const start = from - (from % a);
   let end = ((to + 1n + a - 1n) / a) * a;
-  while (end - start < BigInt(minSpan)) end += a;
+  const minEnd = start + BigInt(minSpan);
+  if (end < minEnd) end += ((minEnd - end + a - 1n) / a) * a;
   return { from: start, to: end - 1n };
 }

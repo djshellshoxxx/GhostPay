@@ -186,4 +186,12 @@ describe('transaction outcomes retain meaning and exact references across locale
     const unknown = approvedPaymentOutcome(partial, true, HASH);
     expect(displayMessage(unknown.message)).toContain('Check your wallet and the recorded transaction outcome');
   });
+
+  it('preserves broadcast hash and verification-incomplete phase without claiming no payment was sent', () => {
+    const post = new PostBroadcastError(HASH, new SubmissionMismatchError('call data').translation!);
+    const approvalHash = `0x${'7'.repeat(64)}` as const;
+    const result = approvedPaymentOutcome(post, false, approvalHash);
+    expect(result).toMatchObject({ phase: 'verification-incomplete', hash: HASH, approvalHash });
+    expect(displayMessage(result.message)).not.toMatch(/no payment was sent|Nothing was sent/i);
+  });
 });

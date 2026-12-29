@@ -1,15 +1,22 @@
 import { useSyncExternalStore } from 'react';
 
-/** The browser's own connectivity signal. `false` is reliable; `true` only means "not known to be offline". */
-export const browserOnline = (): boolean => navigator.onLine !== false;
+/** Treat a denied read as offline. A positive signal does not establish network reachability. */
+export function browserOnline(): boolean {
+  try { return navigator.onLine !== false; }
+  catch { return false; }
+}
 
-function subscribe(listener: () => void): () => void {
-  window.addEventListener('online', listener);
-  window.addEventListener('offline', listener);
+// A suspended page may have missed the network event. Re-read the local signal on return.
+const windowEvents = ['online', 'offline', 'pageshow', 'focus'];
+const documentEvents = ['visibilitychange', 'resume'];
+
+export function subscribeBrowserOnline(listener: (event: Event) => void): () => void {
+  for (const event of windowEvents) window.addEventListener(event, listener);
+  for (const event of documentEvents) document.addEventListener(event, listener);
   return () => {
-    window.removeEventListener('online', listener);
-    window.removeEventListener('offline', listener);
+    for (const event of windowEvents) window.removeEventListener(event, listener);
+    for (const event of documentEvents) document.removeEventListener(event, listener);
   };
 }
 
-export const useBrowserOnline = (): boolean => useSyncExternalStore(subscribe, browserOnline);
+export const useBrowserOnline = (): boolean => useSyncExternalStore(subscribeBrowserOnline, browserOnline);

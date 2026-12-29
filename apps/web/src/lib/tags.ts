@@ -123,6 +123,16 @@ function storedPayload(raw: unknown): TagPayload {
   return validatePayload({ ...rest, ...(typeof invoiceLabel === 'string' ? { invoiceLabel } : {}), ...(typeof notes === 'string' ? { notes } : {}) } as unknown as TagPayload);
 }
 
+function tagTime(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new UserFacingError({ key: 'error.tags.invalidTagPayload' });
+  return value;
+}
+
+// Older versions could store an edit before creation when the clock moved backwards.
+function lastEdit(record: Pick<EncryptedTagRecord, 'createdAt' | 'updatedAt'>): number {
+  return Math.max(tagTime(record.createdAt), tagTime(record.updatedAt));
+}
+
 export class TagVault {
   private accessRevision = 0;
   private readonly accessListeners = new Set<() => void>();
@@ -274,7 +284,7 @@ export class TagVault {
     } finally {
       plain.fill(0);
     }
-    const t = this.now();
+    const t = tagTime(this.now());
     const keyVersion = snapshot.meta?.keyVersion ?? 1;
     await this.store.applyBatch({ puts: [{
       schemaVersion: 2,
@@ -284,7 +294,7 @@ export class TagVault {
       iv: bytesToHex(iv),
       ciphertext: bytesToHex(ct),
       createdAt: existing?.createdAt ?? t,
-      updatedAt: t,
+      updatedAt: existing === undefined ? t : Math.max(t, lastEdit(existing)),
       keyVersion,
     }], deleteIds: [] }, snapshot, this.writeGuard(revision));
     this.assertRevision(revision);
@@ -449,7 +459,7 @@ export class TagVault {
       const lookupKey = await this.token(e.chainId, e.payload.stealthAddress);
       const local = byLookup.get(`${String(e.chainId)}|${lookupKey}`);
       if (local !== undefined) keep.add(local.recordId);
-      if (mode === 'merge' && local !== undefined && local.updatedAt >= e.updatedAt) { keptLocal++; continue; }
+      if (mode === 'merge' && local !== undefined && lastEdit(local) >= e.updatedAt) { keptLocal++; continue; }
       if (local === undefined) added++; else updated++;
       const recordId = local?.recordId ?? bytesToHex(rand(16));
       const iv = rand(12);

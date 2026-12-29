@@ -266,6 +266,20 @@ describe('receipt archive UI', () => {
     expect(await screen.findByText('No receipts archived.')).toBeTruthy();
   });
 
+  it('renders an archived receipt whose issuedAt is outside the Date range without taking down the ledger (P12F-019)', async () => {
+    // A signer can pick any safe integer for issuedAt; 9e12 s is past the Date limit, so toISOString would throw on render.
+    const hostile = signReceipt({ invoiceDigest: invoice(3).invoiceDigest, chainId: 84532, txHash: `0x${(0x203).toString(16).padStart(64, '0')}`, stealthAddress: ADDRESS, asset: 'native', amountMinorUnits: '2500000', issuedAt: 9_000_000_000_000 }, signingKey);
+    await vault.archiveReceipt(hostile, Date.now());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = await open({ matches: [] });
+    expect(await screen.findByText(hostile.txHash)).toBeTruthy();
+    expect(screen.getByText(/invalid time/)).toBeTruthy();
+    // The rest of the ledger stays usable: the hostile receipt can still be deleted.
+    await user.click(screen.getByRole('button', { name: 'Delete archived receipt' }));
+    await waitFor(() => expect(screen.queryByText(hostile.txHash)).toBeNull());
+    expect(confirm).toHaveBeenCalled();
+  });
+
   it('previews registration and receipt counts in encrypted backups', async () => {
     await vault.registerInvoice(invoice(1, '9'));
     await vault.archiveReceipt(receipt(1), Date.now());
@@ -349,5 +363,23 @@ describe('late transfer status and decisions', () => {
     expect(await screen.findByText(/Reorg invalidated earlier payment evidence/)).toBeTruthy();
     expect(screen.getByText(/Seller accepted this late payment at/)).toBeTruthy();
     expect(screen.queryByText('Verified late payment accepted by seller.')).toBeNull();
+  });
+
+  it('suppresses the scan-again prompt on a stored late record when acceptance is already offered (HD-9)', async () => {
+    const payment = match();
+    await vault.registerInvoice({ ...invoice(1), expiresAt: nowSeconds - 1 });
+    await vault.observeInvoicePayments([recordFromVerifiedMatch(payment, keyId)]);
+    await open({ matches: [payment], freshLateMatches: [payment], verifyLateEvidence: () => Promise.resolve(true) });
+    expect(await screen.findAllByRole('button', { name: 'Accept late payment for this invoice' })).toHaveLength(1);
+    expect(screen.queryByText('Scan this payment again with complete verification to make a decision.')).toBeNull();
+  });
+
+  it('keeps the scan-again prompt on a stored late record when no fresh late decision is offered (HD-9)', async () => {
+    const payment = match();
+    await vault.registerInvoice({ ...invoice(1), expiresAt: nowSeconds - 1 });
+    await vault.observeInvoicePayments([recordFromVerifiedMatch(payment, keyId)]);
+    await open({ matches: [], freshLateMatches: [], verifyLateEvidence: () => Promise.resolve(true) });
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(await screen.findByText('Scan this payment again with complete verification to make a decision.')).toBeTruthy();
   });
 });

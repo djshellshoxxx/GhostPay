@@ -210,6 +210,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
     order = { relayer, nonce: orderNonce, deadline };
   }
 
+  if (nonce !== undefined && order !== undefined) throw new SweepJournalUnavailableError();
   if (expectedHash === undefined && order === undefined) throw new SweepJournalUnavailableError();
 
   let otherHashes: readonly Hex[] | undefined;
@@ -217,7 +218,7 @@ export function toSweepLock(a: SweepLock): SweepLock {
     if (!Array.isArray(rawOtherHashes)) throw new SweepJournalUnavailableError();
     const rawList: unknown[] = Array.from(rawOtherHashes);
     if (rawList.length > 0) {
-      if (nonce === undefined || expectedHash === undefined || rawList.length > MAX_OTHER_HASHES) {
+      if (nonce === undefined || expectedHash === undefined || order !== undefined || rawList.length > MAX_OTHER_HASHES) {
         throw new SweepJournalUnavailableError();
       }
       const normalizedList: Hex[] = [];
@@ -327,8 +328,24 @@ export function writeSweepAttempt(attempt: SweepLock, storage: SweepJournalStora
   }
 }
 
+function canonicalStored(a: SweepLock): Record<string, unknown> {
+  const encoded = encode(a);
+  const canonical: Record<string, unknown> = {
+    ...encoded,
+    ...(typeof encoded['owner'] === 'string' ? { owner: encoded['owner'].toLowerCase() } : {}),
+  };
+  const order = encoded['order'];
+  if (isPlainObject(order) && typeof order['relayer'] === 'string') {
+    canonical['order'] = { ...order, relayer: order['relayer'].toLowerCase() };
+  }
+  if (Array.isArray(encoded['otherHashes'])) {
+    canonical['otherHashes'] = [...(encoded['otherHashes'] as string[])].sort();
+  }
+  return canonical;
+}
+
 function sameStored(a: SweepLock, b: SweepLock): boolean {
-  return JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+  return JSON.stringify(canonicalStored(a)) === JSON.stringify(canonicalStored(b));
 }
 
 /**
@@ -348,14 +365,7 @@ export function migrateLegacySweepJournal(storage: SweepJournalStorage, legacy: 
   try { raw = legacy.getItem(SWEEP_JOURNAL_KEY); } catch { throw new SweepJournalUnavailableError(); }
   if (raw === null) return;
   const old = readSweepAttempts(legacy);
-  const merged = new Map<string, SweepLock>(readSweepAttempts(storage).map((a) => [sweepAttemptKey(a.chainId, a.owner), a]));
-  for (const a of old) {
-    const key = sweepAttemptKey(a.chainId, a.owner);
-    const have = merged.get(key);
-    if (have === undefined) merged.set(key, a);
-    else if (!sameStored(have, a) && (isUnresolvedSweepLock(have) || isUnresolvedSweepLock(a))) throw new SweepJournalUnavailableError();
-  }
-  const records = [...merged.values()];
+  const records = reconcileSweepJournals(readSweepAttempts(storage), [], old);
   if (records.length > MAX_SWEEP_ATTEMPTS) throw new SweepJournalUnavailableError();
   const text = JSON.stringify(records.map(encode));
   try {
@@ -411,13 +421,29 @@ export function sameSweepAttempt(local: SweepLock, authority: SweepLock): boolea
   return hash === authority.expectedHash?.toLowerCase() || (authority.otherHashes ?? []).some((h) => h.toLowerCase() === hash);
 }
 
+export function sameDirectNonce(a: SweepLock, b: SweepLock): boolean {
+  return a.order === undefined && b.order === undefined && a.nonce !== undefined && a.nonce === b.nonce
+    && a.chainId === b.chainId && a.owner.toLowerCase() === b.owner.toLowerCase();
+}
+
+/** Keep the chosen outcome and primary hash. A reorg can still mine any sibling recorded by either copy. */
+export function retainSweepHistory(primary: SweepLock, other: SweepLock): SweepLock {
+  if (!sameDirectNonce(primary, other)) return primary;
+  if (primary.expectedHash === undefined || other.expectedHash === undefined) throw new SweepJournalUnavailableError();
+  const hashes = new Set([...(primary.otherHashes ?? []), other.expectedHash, ...(other.otherHashes ?? [])]
+    .map((hash) => hash.toLowerCase() as Hex));
+  hashes.delete(primary.expectedHash.toLowerCase() as Hex);
+  if (hashes.size > MAX_OTHER_HASHES) throw new SweepJournalUnavailableError();
+  return hashes.size === (primary.otherHashes?.length ?? 0) ? primary : { ...primary, otherHashes: [...hashes] };
+}
+
 /**
  * Merges the authoritative snapshot (`undefined`: none committed yet, or evicted) with this tab's `localStorage` mirror
  * and the legacy tab copy, per key, oldest first. The snapshot is the authority: a key it lacks adopts the mirror's
  * record (never lose a lock); the same attempt, or a resolved mirror record, keeps the snapshot's; an unresolved mirror
  * record for a different attempt replaces a resolved snapshot record (an older build's tab wrote it; it re-blocks until
- * a status check clears it); two unresolved different attempts throw {@link SweepJournalUnavailableError}. Legacy
- * records follow {@link migrateLegacySweepJournal}'s rules.
+ * a status check clears it); two unresolved different attempts throw {@link SweepJournalUnavailableError}. Whichever
+ * outcome wins, keep every known hash for its direct nonce. Legacy records follow {@link migrateLegacySweepJournal}'s rules.
  */
 export function reconcileSweepJournals(
   authority: readonly SweepLock[] | undefined,
@@ -430,8 +456,8 @@ export function reconcileSweepJournals(
     const key = sweepAttemptKey(local.chainId, local.owner);
     const held = merged.get(key);
     if (held === undefined) merged.set(key, local);
-    else if (sameSweepAttempt(local, held) || !isUnresolvedSweepLock(local)) continue;
-    else if (!isUnresolvedSweepLock(held)) merged.set(key, local);
+    else if (sameSweepAttempt(local, held) || !isUnresolvedSweepLock(local)) merged.set(key, retainSweepHistory(held, local));
+    else if (!isUnresolvedSweepLock(held)) merged.set(key, retainSweepHistory(local, held));
     else throw new SweepJournalUnavailableError();
   }
   for (const old of legacy) {
@@ -439,6 +465,7 @@ export function reconcileSweepJournals(
     const held = merged.get(key);
     if (held === undefined) merged.set(key, old);
     else if (!sameStored(held, old) && (isUnresolvedSweepLock(held) || isUnresolvedSweepLock(old))) throw new SweepJournalUnavailableError();
+    else merged.set(key, retainSweepHistory(held, old));
   }
   return [...merged.values()];
 }

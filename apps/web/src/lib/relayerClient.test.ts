@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_KEYS } from '../i18n/securityKeys';
-import { captureUserMessage, userMessage } from './errors';
+import { captureUserMessage, userMessage, UserFacingError } from './errors';
 import { RELAYER_PRE_BROADCAST_CODES, RelayerRefusedError, requestQuote, submitSweep, type FetchFn, type SweepSubmission } from './relayerClient';
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
@@ -159,5 +159,104 @@ describe('submitSweep', () => {
   });
   it('rejects an invalid hash', async () => {
     await expect(submitSweep('https://relay.test', body, () => Promise.resolve(json({ txHash: '0x12' })))).rejects.toThrow(/invalid transaction hash/);
+  });
+});
+
+describe('relayer bounded cancellation and transport isolation', () => {
+  const RELAYER_DEADLINE_MS = 15_000 + 50;
+  const submission: SweepSubmission = {
+    chainId: 84532,
+    sweep: { token: TOKEN, owner: OWNER, destination: DEST, feeTo: FEE_TO, amount: 10n, fee: 1n, deadline: 1_900_000_000n, nonce: 1n },
+    sweepSig: '0xaa',
+    quoteToken: 'fixture',
+  };
+  const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function outcome(p: Promise<unknown>, advance = RELAYER_DEADLINE_MS): Promise<unknown> {
+    let result: unknown = 'pending';
+    void p.then(() => { result = 'success'; }, (e: unknown) => { result = e; });
+    await vi.advanceTimersByTimeAsync(advance);
+    return result;
+  }
+
+  function stalled(): Response {
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      body: {
+        getReader: () => ({
+          read: () => never<ReadableStreamReadResult<Uint8Array>>(),
+          cancel: () => never<void>(),
+          releaseLock: () => undefined,
+        }),
+      },
+    } as unknown as Response;
+  }
+
+  it.each(['fetch', 'body'] as const)('bounds a non-cooperative submitSweep %s without claiming a refusal', async (part) => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn<FetchFn>(() => (part === 'fetch' ? never<Response>() : Promise.resolve(stalled())));
+    const error = await outcome(submitSweep('https://relay.test', submission, fetchFn));
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect(error).not.toBeInstanceOf(RelayerRefusedError);
+    expect((error as Error).message).toBe('Could not reach the relayer.');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['fetch', 'body'] as const)('bounds a non-cooperative requestQuote %s the same way', async (part) => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn<FetchFn>(() => (part === 'fetch' ? never<Response>() : Promise.resolve(stalled())));
+    const error = await outcome(requestQuote('https://relay.test', Q, fetchFn));
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect(error).not.toBeInstanceOf(RelayerRefusedError);
+    expect((error as Error).message).toBe('Could not reach the relayer.');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for a hostile stream cancel after rejecting an oversized content-length', async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn(() => never<void>());
+    const res = new Response(new ReadableStream({ cancel }), { headers: { 'content-length': '16385' } });
+    const error = await outcome(requestQuote('https://relay.test', Q, () => Promise.resolve(res)), 1);
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect(String((error as Error).message)).toMatch(/too large/);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('never retries or reflects a transport-forged pre-broadcast refusal error', async () => {
+    const forged = new RelayerRefusedError('private payload', 400, 'invalid_request');
+    const fetchFn = vi.fn<FetchFn>(() => Promise.reject(forged));
+    const error: unknown = await requestQuote('https://relay.test', Q, fetchFn).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect(error).not.toBeInstanceOf(RelayerRefusedError);
+    expect((error as Error).message).toBe('Could not reach the relayer.');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects redirected or non-HTTPS non-loopback relayer responses without reading them', async () => {
+    const read = vi.fn(() => never<ReadableStreamReadResult<Uint8Array>>());
+    const redirected = {
+      ok: true,
+      status: 200,
+      redirected: true,
+      url: 'https://other.test/v1/quote',
+      headers: new Headers(),
+      body: { getReader: () => ({ read, cancel: () => Promise.resolve(), releaseLock: () => undefined }) },
+    } as unknown as Response;
+    const error: unknown = await requestQuote('https://relay.test', Q, () => Promise.resolve(redirected)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect(error).not.toBeInstanceOf(RelayerRefusedError);
+    expect((error as Error).message).toBe('Could not reach the relayer.');
+    expect(read).not.toHaveBeenCalled();
+
+    const insecureFetch = vi.fn<FetchFn>(() => Promise.resolve(json(goodQuote)));
+    await expect(requestQuote('http://relay.test', Q, insecureFetch)).rejects.toThrow('Could not reach the relayer.');
+    expect(insecureFetch).not.toHaveBeenCalled();
   });
 });

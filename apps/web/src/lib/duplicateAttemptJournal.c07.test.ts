@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
+import { enablePaymentGuards, readJournalSnapshot, updateJournalSnapshot } from './attemptJournalStorage';
 import {
   ATTEMPT_JOURNAL_KEY,
   attemptTxDigest,
@@ -129,6 +129,37 @@ describe('readJournalSnapshot (QA-I1 read-only IDB access)', () => {
         },
       });
       await expect(readJournalSnapshot()).rejects.toThrow('wallet attempt database unavailable');
+    }
+  });
+
+  it('waits up to OPEN_TIMEOUT_MS on blocked during enablePaymentGuards v1->v2 upgrade and still times out if stuck', async () => {
+    vi.useFakeTimers();
+    try {
+      const closeSpy = vi.fn();
+      const db = { version: 2, objectStoreNames: { contains: () => true }, close: closeSpy, onversionchange: null as (() => void) | null };
+      const req: Record<string, unknown> = {
+        result: db, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null,
+      };
+      vi.stubGlobal('indexedDB', { open: () => req });
+      const upgrading = enablePaymentGuards();
+      (req['onblocked'] as (() => void) | null)?.();
+      await vi.advanceTimersByTimeAsync(1_000);
+      (req['onsuccess'] as (() => void) | null)?.();
+      await expect(upgrading).resolves.toBeUndefined();
+      expect(typeof db.onversionchange).toBe('function');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+
+      const stuckReq: Record<string, unknown> = {
+        result: { version: 2, objectStoreNames: { contains: () => true }, close: vi.fn(), onversionchange: null },
+        onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null,
+      };
+      vi.stubGlobal('indexedDB', { open: () => stuckReq });
+      const stuck = expect(enablePaymentGuards()).rejects.toThrow('wallet attempt database unavailable');
+      (stuckReq['onblocked'] as (() => void) | null)?.();
+      await vi.advanceTimersByTimeAsync(10_005);
+      await stuck;
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
@@ -281,6 +312,7 @@ describe('attemptStatus boundary checks', () => {
   it('detects mismatch fields across hash, from, chainId, txDigest, and nonce', async () => {
     const H = hexOf(1);
     const makeRpc = (txOverride: Record<string, unknown>) => mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         return {
           hash: H, from: ACCOUNT, to: TO, input: DATA, value: '0x5', nonce: '0x7', chainId: '0x14a34',
@@ -304,6 +336,7 @@ describe('attemptStatus boundary checks', () => {
     const rec = sampleRecord(0, { hash: H, nonce: 7, replacements: [R1, R2] });
 
     const rpc = mockRpc(CHAIN, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const h = params[0] as string;
         if (h === H) return null;
@@ -329,6 +362,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Nonce consumed without listed replacement -> nonce-consumed
     const consumedRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return null;
       if (method === 'eth_getTransactionCount') return '0x8';
@@ -340,6 +374,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Mismatched replacement sender -> mismatch: replacement
     const mismatchRepRpc = mockRpc(CHAIN, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const h = params[0] as string;
         if (h === H) return null;
@@ -354,6 +389,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Receipt without tx in non-canonical block -> not-found with reorged: true
     const reorgRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return { transactionHash: H, to: TO, status: '0x1', blockNumber: '0xa', blockHash: blockHashOf(10n) };
       if (method === 'eth_getBlockByNumber') return { hash: blockHashOf(99n), parentHash: hexOf(0) };
@@ -365,6 +401,7 @@ describe('attemptStatus boundary checks', () => {
 
     // Malformed receipt object -> rpc-error (never throws raw)
     const badRpc = mockRpc(CHAIN, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return [];
       throw new Error(`unexpected ${method}`);
@@ -458,6 +495,44 @@ describe('C07 payment recovery after acknowledgement', () => {
   it('reports undefined from Web Storage as invalid', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(undefined as unknown as string);
     expect(await diagnoseAttemptJournal()).toMatchObject({ mirror: 'invalid', legacy: 'invalid', complete: false });
+  });
+
+  it('reports corrupt dismissed-payments row as invalid rather than unavailable', async () => {
+    await enablePaymentGuards();
+    const snapshot = JSON.stringify([sampleRecord(1)]);
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot, dismissed: '{not json' }));
+    expect(await diagnoseAttemptJournal()).toMatchObject({
+      snapshot: 'readable', snapshotRecords: 1, dismissedInvalid: true, complete: false,
+    });
+    // Even a matching active record cannot establish owner, payment or mirror status for an incomplete union.
+    expect(await diagnoseAttemptJournal({ account: ACCOUNT, chainId: CHAIN })).toEqual({
+      mirror: 'absent', snapshot: 'readable', snapshotRecords: 1, legacy: 'absent', dismissedInvalid: true, complete: false,
+    });
+    expect(await readJournalSnapshot()).toBe(snapshot);
+  });
+
+  it('keeps snapshot status truthful when dismissed-payments is corrupt', async () => {
+    await enablePaymentGuards();
+    await updateJournalSnapshot(() => ({ result: undefined, snapshot: '[]' }));
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('ghostpay-wallet-attempt-journal', 2);
+      req.onerror = () => reject(req.error ?? new Error('open failed'));
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('journal', 'readwrite');
+        tx.objectStore('journal').put('{corrupt', 'dismissed-payments');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error ?? new Error('put failed')); };
+      };
+    });
+    expect(await diagnoseAttemptJournal()).toEqual({
+      mirror: 'absent',
+      snapshot: 'readable',
+      snapshotRecords: 0,
+      legacy: 'absent',
+      dismissedInvalid: true,
+      complete: false,
+    });
   });
 });
 

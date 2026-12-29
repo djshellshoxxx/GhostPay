@@ -37,6 +37,7 @@ export class MockRpc {
     this.chain = chain;
     this.mode = 'up'; // 'up' | 'down'
     this.failAfter = null; // when a number: answer that many more requests, then go down (mid-scan fault)
+    this.failOnLogs = false; // M11/M15: allow setup RPCs, interrupt the first actual log read
     this.calls = []; // { method, at, mode }
     this.unknownMethods = new Set();
     this.withheldReceipts = new Set(); // fault: hashes whose receipt the provider withholds although it reports inclusion
@@ -67,9 +68,14 @@ export class MockRpc {
       }
       case 'eth_getTransactionByHash':
         return c.txObject(params[0]);
-      case 'eth_getTransactionReceipt':
-        if (this.withheldReceipts.has(String(params[0]).toLowerCase())) return null;
+      case 'eth_getTransactionReceipt': {
+        const hash = String(params[0]).toLowerCase();
+        if (this.withheldReceipts.has(hash)) {
+          this.onWithheldReceipt?.(hash);
+          return null;
+        }
         return c.receiptObject(params[0]);
+      }
       case 'eth_getTransactionCount':
         return hex(c.nonceOf(params[0], params[1]));
       case 'eth_getCode':
@@ -157,15 +163,21 @@ export class MockRpc {
           this.failAfter = null;
         } else this.failAfter -= 1;
       }
-      if (this.mode === 'down') {
+      const refuse = () => {
         this.calls.push({ method: '(refused: rpc down)', at: Date.now(), mode: 'down' });
         return route.abort('connectionreset');
-      }
+      };
+      if (this.mode === 'down') return refuse();
       let parsed;
       try {
         parsed = JSON.parse(req.postData() ?? 'null');
       } catch {
         return route.fulfill({ status: 400, headers: CORS, body: 'bad json' });
+      }
+      if (this.failOnLogs && (Array.isArray(parsed) ? parsed : [parsed]).some((q) => q?.method === 'eth_getLogs')) {
+        this.failOnLogs = false;
+        this.mode = 'down';
+        return refuse();
       }
       const out = Array.isArray(parsed) ? parsed.map((b) => this.one(b)) : this.one(parsed);
       return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(out) });

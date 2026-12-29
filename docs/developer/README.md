@@ -88,7 +88,6 @@ Known documentation bugs found while writing (not fixed here, outside `docs/deve
   "no TypeScript derivation") predates `GhostPayPolicyRouter` and `@ghostpay/policy-scheme`.
 - Echidna harnesses in `packages/contracts/test/echidna/` and Mythril are wired into `.github/workflows/nightly.yml`; their
   install steps are unverified until a green nightly run. `packages/contracts/README.md` still says Echidna was not run.
-- The root README package map does not list `packages/policy-scheme`, and `npm run build:libs` does not build it.
 - `.env.example` omits `POLICY_FACTORY` and `EXPECTED_POLICY_FACTORY_CODEHASH` (read by `DeployPolicyRouter.s.sol`);
   `scripts/pre-deploy-check.sh` has no mode for the policy router; `scripts/check-natspec.sh` does not list
   `GhostPayPolicyRouter`.

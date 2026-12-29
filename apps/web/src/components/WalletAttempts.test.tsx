@@ -33,6 +33,7 @@ it('refreshes after a cross-tab write and resolves only after a user asks the re
   const rpc = mockRpc(1, (method) => {
     if (failure) throw new Error('upstream deadline expired');
     switch (method) {
+      case 'eth_chainId': return '0x1';
       case 'eth_getTransactionByHash':
         return { hash, from, to, value: '0x1', input: '0x', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash };
       case 'eth_getTransactionReceipt': return { transactionHash: hash, to, status: '0x1', blockNumber: '0x1', blockHash };

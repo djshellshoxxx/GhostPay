@@ -18,11 +18,15 @@ export function parseEip681Number(s: string): bigint {
   const frac = m[2] ?? '';
   if (m[3] !== undefined && /^0[0-9]/.test(m[3])) return fail('INVALID_AMOUNT');
   const exp = m[3] === undefined ? 0 : Number(m[3]);
-  if (exp > 77) return fail('AMOUNT_OVERFLOW');
   if (exp < frac.length) return fail('INVALID_AMOUNT');
   if (/^0[0-9]/.test(intPart)) return fail('INVALID_AMOUNT');
-  const v = BigInt(intPart + frac) * 10n ** BigInt(exp - frac.length);
-  if (v === 0n) return fail('INVALID_AMOUNT');
+  const digits = BigInt(intPart + frac);
+  if (digits === 0n) return fail('INVALID_AMOUNT');
+  // Bound the shift, not the raw exponent: fraction digits offset it (0.1e78 = 10^77 fits). A non-zero digit string
+  // shifted by more than 77 places is at least 10^78, above the uint256 maximum.
+  const shift = exp - frac.length;
+  if (shift > 77) return fail('AMOUNT_OVERFLOW');
+  const v = digits * 10n ** BigInt(shift);
   if (v > UINT256_MAX) return fail('AMOUNT_OVERFLOW');
   return v;
 }

@@ -204,7 +204,7 @@ export async function buildRelayer(d: RuntimeDeps): Promise<Relayer> {
   const lock = opened.lock;
   let lockTimer: NodeJS.Timeout | undefined;
   if (lock !== undefined) {
-    let lastBeat = now();
+    let lastBeat = mono();
     const lost = (): void => {
       d.logger.log('error', 'state_lock_lost', { errorClass: 'state_lock_lost' });
       clearInterval(lockTimer);
@@ -215,14 +215,14 @@ export async function buildRelayer(d: RuntimeDeps): Promise<Relayer> {
     lockTimer = setInterval(() => {
       try {
         lock.heartbeat();
-        lastBeat = now();
+        lastBeat = mono();
       } catch (e) {
         if (e instanceof StateLockLost) return lost();
         if (!(e instanceof StateError)) throw e;
         // Transient I/O trouble: retry on the next beat, but give up before the lock can go stale.
         metrics.inc('relayer_state_lock_heartbeat_failures_total');
         d.logger.log('warn', 'state_lock_heartbeat_failed', { errorClass: 'state_lock_heartbeat_failed' });
-        if (now() - lastBeat >= LOCK_GIVE_UP_MS) lost();
+        if (mono() - lastBeat >= LOCK_GIVE_UP_MS) lost();
       }
     }, LOCK_HEARTBEAT_MS);
     lockTimer.unref();

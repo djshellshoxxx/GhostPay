@@ -177,10 +177,11 @@ function matchFrom(value: unknown, scope: PrivateScanScope): ScanMatch {
 function savedMatch(match: ScanMatch, scope: PrivateScanScope): SavedMatch {
   const a = match.announcement;
   if (match.chainId !== scope.chainId || address(match.stealthAddress) !== address(a.stealthAddress) ||
-      a.id !== `${a.blockHash}:${String(a.logIndex)}` || a.schemeId !== 1n || typeof a.blockNumber !== 'bigint') return fail('invalid');
+      a.id !== `${a.blockHash}:${String(a.logIndex)}` || a.schemeId !== 1n || typeof a.blockNumber !== 'bigint' ||
+      typeof a.ephemeralPublicKey !== 'string') return fail('invalid');
   const saved: SavedMatch = {
     schemeId: '1', stealthAddress: address(a.stealthAddress), caller: address(a.caller),
-    ephemeralPublicKey: a.ephemeralPublicKey, blockNumber: a.blockNumber.toString(),
+    ephemeralPublicKey: a.ephemeralPublicKey.toLowerCase(), blockNumber: a.blockNumber.toString(),
     blockHash: a.blockHash, logIndex: a.logIndex, tagMatches: match.tagMatches,
     ...(a.transactionHash === undefined ? {} : { transactionHash: a.transactionHash }),
     ...(a.blockTimestamp === undefined ? {} : { blockTimestamp: a.blockTimestamp }),
@@ -259,6 +260,7 @@ function encodeState(state: PrivateScanState, scope: PrivateScanScope, scopeDige
   if (!Array.isArray(state.matches) || state.matches.length > PRIVATE_SCAN_MAX_MATCHES ||
       (state.routerOnlyBlocks?.length ?? 0) > PRIVATE_SCAN_MAX_ROUTER_ONLY) return fail('limit');
   if (typeof state.startBlock !== 'bigint' || typeof state.cursor.nextBlock !== 'bigint') return fail('invalid');
+  if (state.cursor.last !== undefined && (!object(state.cursor.last) || typeof state.cursor.last.number !== 'bigint')) return fail('invalid');
   const startBlock = integer(state.startBlock.toString());
   const cursor = { nextBlock: state.cursor.nextBlock.toString(), ...(state.cursor.last === undefined ? {} : {
     last: { number: state.cursor.last.number.toString(), hash: state.cursor.last.hash },
@@ -311,6 +313,7 @@ export class PrivateScanVault {
   private expected: string | null | undefined;
   private observed: string | null | undefined;
   private generation = 0;
+  private opSeq = 0;
   private constructor(private readonly scope: PrivateScanScope, private readonly scopeDigest: string, private readonly slot: string,
     private readonly store: ReconciliationVaultStore, private readonly externalGuard: () => void) {}
 
@@ -335,7 +338,7 @@ export class PrivateScanVault {
     finally { viewingKey.fill(0); raw?.fill(0); }
   }
 
-  public lock(): void { this.generation++; this.base = undefined; this.expected = undefined; this.observed = undefined; }
+  public lock(): void { this.generation++; this.opSeq++; this.base = undefined; this.expected = undefined; this.observed = undefined; }
 
   private guard(): () => void {
     const generation = this.generation;
@@ -343,6 +346,10 @@ export class PrivateScanVault {
       try { this.externalGuard(); } catch { return fail('stale'); }
       if (this.base === undefined || generation !== this.generation) return fail('stale');
     };
+  }
+
+  private ensureSeq(seq: number): void {
+    if (seq !== this.opSeq) return fail('conflict');
   }
 
   private derive(salt: string): Promise<CryptoKey> {
@@ -364,38 +371,40 @@ export class PrivateScanVault {
     return value;
   }
 
-  private async swap(expected: string | null, next: string, guard: () => void): Promise<void> {
-    guard();
+  private async swap(expected: string | null, next: string, guard: () => void, seq: number): Promise<void> {
+    guard(); this.ensureSeq(seq);
     let swapped: boolean;
     try { swapped = await this.store.compareAndSwap(this.slot, expected, next, guard); }
     catch (error) { guard(); return sanitized(error, 'unavailable'); }
-    guard();
+    guard(); this.ensureSeq(seq);
     if (!swapped) return fail('conflict');
     this.expected = next; this.observed = next;
   }
 
   public async load(): Promise<PrivateScanState | undefined> {
     const guard = this.guard(); guard();
+    const seq = ++this.opSeq;
     this.expected = undefined;
     const stored = await this.read(guard);
+    this.ensureSeq(seq);
     this.observed = stored;
     if (stored === null) {
       // Register even an empty scanner, so deleting the seller can invalidate a tab opened before its first match.
-      await this.swap(null, createPrivateScanTombstone(), guard);
+      await this.swap(null, createPrivateScanTombstone(), guard, seq);
       return undefined;
     }
     if (isPrivateScanTombstone(stored)) { this.expected = stored; return undefined; }
     let plain: Uint8Array<ArrayBuffer> | undefined;
     try {
       const envelope = envelopeFrom(stored);
-      const key = await this.derive(envelope.salt); guard();
+      const key = await this.derive(envelope.salt); guard(); this.ensureSeq(seq);
       plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: hexToBytes(envelope.iv), additionalData: this.aad(envelope), tagLength: 128 }, key, hexToBytes(envelope.ciphertext)));
-      guard();
+      guard(); this.ensureSeq(seq);
       if (plain.length > PRIVATE_SCAN_MAX_PLAINTEXT_BYTES) return fail('limit');
       const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
       if (!object(value) || !exact(value, 'scope|state|version') || value.version !== 1 || value.scope !== this.scopeDigest) return fail('invalid');
       const state = stateFrom(value.state, this.scope);
-      guard(); this.expected = stored;
+      guard(); this.ensureSeq(seq); this.expected = stored;
       return state;
     } catch (error) { return sanitized(error, 'invalid'); }
     finally { plain?.fill(0); }
@@ -404,16 +413,17 @@ export class PrivateScanVault {
   public async save(state: PrivateScanState): Promise<void> {
     const guard = this.guard(); guard();
     if (this.expected === undefined) return fail('invalid');
+    const seq = ++this.opSeq;
     const expected = this.expected;
     let plain: Uint8Array<ArrayBuffer> | undefined;
     try {
       plain = encodeState(state, this.scope, this.scopeDigest);
       const header = { version: 1 as const, salt: bytesToHex(crypto.getRandomValues(new Uint8Array(32))), iv: bytesToHex(crypto.getRandomValues(new Uint8Array(12))) };
-      const key = await this.derive(header.salt); guard();
+      const key = await this.derive(header.salt); guard(); this.ensureSeq(seq);
       const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: hexToBytes(header.iv), additionalData: this.aad(header), tagLength: 128 }, key, plain);
-      guard();
+      guard(); this.ensureSeq(seq);
       const next = JSON.stringify({ ...header, ciphertext: bytesToHex(new Uint8Array(sealed)) });
-      await this.swap(expected, next, guard);
+      await this.swap(expected, next, guard, seq);
     } catch (error) { return sanitized(error, 'unavailable'); }
     finally { plain?.fill(0); }
   }
@@ -421,8 +431,9 @@ export class PrivateScanVault {
   /** Explicitly clears valid or corrupt state. It never deletes a row, avoiding stale-tab resurrection and ABA races. */
   public async forget(): Promise<void> {
     const guard = this.guard(); guard();
+    const seq = ++this.opSeq;
     const expected = this.observed === undefined ? await this.read(guard) : this.observed;
-    guard();
-    await this.swap(expected, createPrivateScanTombstone(), guard);
+    guard(); this.ensureSeq(seq);
+    await this.swap(expected, createPrivateScanTombstone(), guard, seq);
   }
 }

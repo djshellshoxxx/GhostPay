@@ -498,8 +498,9 @@ export function createBackupInventoryApi(
   }
 
   function validateDenseEntries(rawEntries: readonly unknown[]): BackupInventoryEntry[] {
+    const len = rawEntries.length;
     const entries: BackupInventoryEntry[] = [];
-    for (let i = 0; i < rawEntries.length; i++) {
+    for (let i = 0; i < len; i++) {
       if (!Object.prototype.hasOwnProperty.call(rawEntries, i)) return invalid(INVALID_RECORD);
       entries.push(validateEntry(rawEntries[i], INVALID_RECORD, { key: 'error.stealthExport.invalidChain' }));
     }
@@ -550,8 +551,9 @@ export function createBackupInventoryApi(
     if (typeof input !== 'object' || input === null || Array.isArray(input)) return invalid(INVALID_RECORD);
     const bytes = input.bytes;
     if (!(bytes instanceof Uint8Array)) return invalid(INVALID_RECORD);
-    if (bytes.byteLength === 0) return invalid(INVALID_RECORD);
-    if (bytes.byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
+    const byteLength = bytes.byteLength;
+    if (byteLength === 0) return invalid(INVALID_RECORD);
+    if (byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
     const rawRequired = input.required;
     const required = rawRequired === undefined ? true : rawRequired;
     if (typeof required !== 'boolean') return invalid(INVALID_RECORD);
@@ -561,7 +563,7 @@ export function createBackupInventoryApi(
       kind: input.kind,
       filename: input.filename,
       sha256: sha256Hex(bytes),
-      byteLength: bytes.byteLength,
+      byteLength,
       required,
     };
     const rawChainId = input.chainId;
@@ -770,9 +772,9 @@ export function createBackupInventoryApi(
       if (source === 'bytes') {
         const bytes = item['bytes'];
         if (!(bytes instanceof Uint8Array)) return invalid(INVALID_RECORD);
-        if (bytes.byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
-        digest = sha256Hex(bytes);
         byteLength = bytes.byteLength;
+        if (byteLength > BACKUP_INVENTORY_LIMITS.maxArtifactBytes) return refuse('error.stealthExport.tooLarge');
+        digest = sha256Hex(bytes);
       } else {
         const claimed = item['sha256'];
         if (typeof claimed !== 'string' || !SHA256_RE.test(claimed)) return invalid(INVALID_RECORD);

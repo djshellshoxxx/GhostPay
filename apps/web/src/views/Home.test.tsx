@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CHAINS } from '@ghostpay/chain-adapters';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureSessionGuard, clearSession, generateSession, importSession, markKeystoreDownloaded, waiveSessionBackup, type SessionBackup, type SessionPublic } from '../lib/session';
 import { setupState } from '../components/SetupStatus';
 import { checkoutStatusKey } from '../components/FeeSummary';
@@ -39,6 +39,27 @@ describe('setupState (only states the session can evidence)', () => {
   it('never reports verified without the verified flag', () => {
     for (const backedUp of [false, true]) for (const signerOnly of [false, true]) for (const waived of [false, true]) {
       expect(setupState(session, backup({ backedUp, signerOnly, waived })).kind).not.toBe('verified');
+    }
+  });
+});
+
+describe('Home release check', () => {
+  it('revalidates the entry script instead of downloading it again on every visit', async () => {
+    const entry = document.createElement('script');
+    entry.type = 'module';
+    entry.setAttribute('src', '/assets/index-test.js');
+    document.head.append(entry);
+    try {
+      const services = makeServices();
+      const fetchFn = vi.fn<typeof services.fetchFn>((url, init) => (url.endsWith('/assets/index-test.js') ? Promise.resolve(new Response('abc')) : services.fetchFn(url, init)));
+      renderApp({ ...services, fetchFn });
+      // SHA-256 of 'abc' (FIPS 180-2 example).
+      expect(await screen.findByText('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')).toBeTruthy();
+      const reads = fetchFn.mock.calls.filter(([url]) => url.endsWith('/assets/index-test.js'));
+      expect(reads).toHaveLength(1);
+      expect(reads[0]?.[1]).toMatchObject({ cache: 'no-cache', mode: 'same-origin', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    } finally {
+      entry.remove();
     }
   });
 });

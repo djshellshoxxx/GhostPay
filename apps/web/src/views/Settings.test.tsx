@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { ChainAdapterError } from '@ghostpay/chain-adapters';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, saveSettings } from '../lib/settings';
+import { DEFAULT_SETTINGS, SETTINGS_KEY, clearRpcSessionOnly, isRpcSessionOnly, loadSettings, saveSettings } from '../lib/settings';
 import { exportSettingsExchange } from '../lib/settingsExchange';
 import { SCAN_LANES_KEY } from '../lib/scanSpam';
 import { mockRpc } from '../test/mockRpc';
@@ -46,10 +46,44 @@ describe('Settings', () => {
     const hint = screen.getByLabelText(/Idle lock after minutes/).getAttribute('aria-describedby') ?? '';
     const text = document.getElementById(hint)?.textContent ?? '';
     expect(text).toMatch(/local tags lock/);
-    expect(text).toMatch(/Seller keys are wiped from memory at the same time only when a copy survives the wipe/);
-    expect(text).toMatch(/Keys with no backup, or with only an unverified download, stay loaded, with a warning/);
+    expect(text).toMatch(/Seller keys are wiped from memory at the same time only when a verified external copy exists/);
+    expect(text).toMatch(/A saved browser vault is not an external backup and does not cause a wipe/);
+    expect(text).toMatch(/Without a verified external copy, keys stay loaded, with a warning/);
     expect(text).toMatch(/downloaded keystore you verified/);
     expect(document.body.textContent).not.toMatch(/Keys stay in memory until you wipe them or close the tab/);
+  });
+
+  it('keeps an erased timeout blank, identifies the error on save, and accepts a corrected value', async () => {
+    const user = await open();
+    const timeout = screen.getByLabelText<HTMLInputElement>(/Idle lock after minutes/);
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    const originalHint = timeout.getAttribute('aria-describedby');
+    await user.clear(timeout);
+    expect(timeout.value).toBe('');
+    await user.click(save);
+    const reason = await screen.findByRole('alert');
+    expect(reason.textContent).toContain('Lock timeout must be 1 to 240 minutes.');
+    expect(document.activeElement).toBe(timeout);
+    expect(timeout.getAttribute('aria-invalid')).toBe('true');
+    const descriptions = timeout.getAttribute('aria-describedby')?.split(' ');
+    expect(descriptions).toContain(originalHint);
+    expect(descriptions).toContain(reason.id);
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
+
+    await user.type(timeout, '27');
+    expect(timeout.hasAttribute('aria-invalid')).toBe(false);
+    await user.click(save);
+    const confirm = screen.getByRole('alertdialog', { name: 'Confirm weaker privacy settings' });
+    expect(within(confirm).getByText('The idle lock changes from 15 to 27 minutes, so the app stays unlocked longer.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY)).toBeNull();
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+
+    await user.click(within(confirm).getByRole('button', { name: 'Save the weaker settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(stored()['lockTimeoutMin']).toBe(27);
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
   });
 
   it('validates and saves RPC URL, relayer, delay, lock timeout, theme, pins; applies the theme', async () => {
@@ -87,6 +121,74 @@ describe('Settings', () => {
     });
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(JSON.stringify(stored())).not.toMatch(/secret|private|seed/i);
+  });
+
+  it('shows unsaved edits, removes the stale save confirmation, and recognizes a reverted edit', async () => {
+    const user = await open();
+    const timeout = screen.getByLabelText<HTMLInputElement>(/Idle lock after minutes/);
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    await user.click(save);
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+
+    fireEvent.change(timeout, { target: { value: '27' } });
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(stored()['lockTimeoutMin']).toBe(15);
+
+    fireEvent.change(timeout, { target: { value: '15' } });
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+  });
+
+  it('tracks a session-only change even when the normalized second RPC has not changed', async () => {
+    const user = await open();
+    const input = screen.getByLabelText<HTMLInputElement>('Base Sepolia second RPC URL (optional)');
+    const save = screen.getByRole('button', { name: 'Save settings' });
+    fireEvent.change(input, { target: { value: 'https://second.example' } });
+    await user.click(save);
+    expect(input.value).toBe('https://second.example/');
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+
+    const toggle = screen.getByLabelText(/Keep the second Base Sepolia endpoint for this session only/);
+    await user.click(toggle);
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    await user.click(save);
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+    expect(window.localStorage.getItem(SETTINGS_KEY)).not.toContain('second.example');
+    await user.click(toggle);
+    expect(screen.getByText('Unsaved changes.')).toBeTruthy();
+    expect(isRpcSessionOnly('secondary', '84532', input.value)).toBe(true);
+  });
+
+  it('rejects excess signer keys before changing any setting and keeps the editable list', async () => {
+    const previous = { ...DEFAULT_SETTINGS, pinnedSigners: [`03${'ab'.repeat(32)}`] };
+    saveSettings(previous);
+    const user = await open();
+    const input = screen.getByLabelText<HTMLTextAreaElement>(/Pinned seller signing keys/);
+    const keys = Array.from({ length: 51 }, (_, i) => `02${i.toString(16).padStart(64, '0')}`).join('\n');
+    fireEvent.change(input, { target: { value: keys } });
+    await user.selectOptions(screen.getByLabelText('Theme'), 'light');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at most 50 distinct/);
+    expectFieldError(/Pinned seller signing keys/);
+    expect(input.value).toBe(keys);
+    expect(screen.queryByText('Settings saved.')).toBeNull();
+    expect(document.documentElement.getAttribute('data-theme')).toBe(previous.theme);
+    expect(loadSettings()).toEqual(previous);
+  });
+
+  it('counts distinct signer keys and keeps all 50 after reload despite duplicate lines', async () => {
+    const user = await open();
+    const input = screen.getByLabelText<HTMLTextAreaElement>(/Pinned seller signing keys/);
+    const keys = Array.from({ length: 50 }, (_, i) => `02${i.toString(16).padStart(64, 'a')}`);
+    fireEvent.change(input, { target: { value: [` ${keys[0]!.toUpperCase()} `, '', ...keys].join('\n') } });
+    expect(screen.getByText('50 pinned signer keys')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+    expect(input.value).toBe(keys.join('\n'));
+    expect(loadSettings().pinnedSigners).toEqual(keys);
   });
 
   it('saves a validated second RPC per chain (WEB-APP-04)', async () => {
@@ -178,7 +280,7 @@ describe('Settings', () => {
     fireEvent.change(secondary, { target: { value: 'https://second.example' } });
     expect(createRpc).not.toHaveBeenCalled();
     expect(screen.getByText(/Testing contacts the selected endpoint directly/)).toBeTruthy();
-    const firstTest = 'Test Base Sepolia';
+    const firstTest = 'Test primary RPC for Base Sepolia';
     const secondTest = 'Test second Base Sepolia RPC';
     await user.click(screen.getByRole('button', { name: firstTest }));
     await user.click(screen.getByRole('button', { name: secondTest }));
@@ -219,17 +321,17 @@ describe('Settings', () => {
       },
     });
     const user = await open(services);
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     expect(await screen.findByText(/Connected\. The endpoint reports the expected chain id/)).toBeTruthy();
     fail = 'chain';
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     expect(await screen.findByText(/reports a different chain/)).toBeTruthy();
     fail = 'other';
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     await waitFor(() => { expect(screen.getByText(/Something went wrong/)).toBeTruthy(); });
     await user.clear(screen.getByLabelText('Base Sepolia RPC URL'));
     await user.type(screen.getByLabelText('Base Sepolia RPC URL'), 'http://nope');
-    await user.click(screen.getByRole('button', { name: 'Test Base Sepolia' }));
+    await user.click(screen.getByRole('button', { name: 'Test primary RPC for Base Sepolia' }));
     await waitFor(() => { expect(screen.getByText(/RPC URL rejected/)).toBeTruthy(); });
   });
 });

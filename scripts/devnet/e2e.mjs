@@ -258,7 +258,7 @@ writeFileSync(cfgPath, JSON.stringify({
   }],
 }, null, 2));
 const relayerDist = resolve(ROOT, 'apps/relayer/dist/main.js');
-if (!existsSync(relayerDist)) execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { cwd: resolve(ROOT, 'apps/relayer'), stdio: 'inherit' });
+if (!existsSync(relayerDist)) execFileSync('npx', ['--no', '--', 'tsc', '-p', 'tsconfig.build.json'], { cwd: resolve(ROOT, 'apps/relayer'), stdio: 'inherit' });
 const quoteSecret = crypto.getRandomValues(new Uint8Array(32));
 
 // This deterministic private key is a disposable fixture for this local-only E2E, never a release key.
