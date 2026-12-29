@@ -837,7 +837,8 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
   it('clamps ERC-20 direct sweep gas limit to the 21,000 intrinsic minimum', async () => {
     const seen: Seen = {};
     const rpc = chainRpc(11155111, { estimate: '0x2710' /* 10 000 */ }, seen);
-    await directSweep({ target: { ...target, chainId: 11155111 }, manifest: fakeManifest(11155111), destination: DEST, amount: 777n, rpc });
+    const usdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as Address;
+    await directSweep({ target: { ...target, chainId: 11155111, token: usdc }, manifest: fakeManifest(11155111), destination: DEST, amount: 777n, rpc });
     const tx = parseTransaction(seen.raw!);
     expect(tx.gas).toBe(21_000n);
   });
