@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:38:59Z",
+  "updated_at": "2026-12-29T11:39:24Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2329,7 +2329,7 @@
       "id": "GP-1229-S2-PREFLIGHT",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/preflight-terminal-output-1229",
       "scope": "Port fix/predeploy-escape-r2-20261203 171eb2ae5: deploy preflight prints bounded, printable output only. No deployment.",
@@ -2341,7 +2341,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T11:39:24Z",
+      "integration": "PR #1283 64aa0919c, waits for CI"
     },
     {
       "id": "GP-1229-S2-RETRYAFTER",
