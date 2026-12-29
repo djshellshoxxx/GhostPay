@@ -22,6 +22,7 @@ Record of the Session 6 (S6) consolidation lane. This is a record branch with no
 | 5 | `claude/s6-sellerkeys-ux-1229` | `25f712455` | GP-1229-S6-SELLERKEYS-UX | A missing spending or viewing hex key is refused at its field. Unlock and delete refusals are shown at their forms. The smaller-codes checkbox uses the 44 px `.check` row. | `d6cd24958` |
 | 6 | `claude/s6-sweep-record-backup-1229` (fast-forward) | `9b4473c6c` | GP-1229-S6-SWEEPBACKUP | Adds the missing-sweep-journal and unreadable-sweep-journal backup blockers, a sweep gate for temporary (tor-ephemeral) sessions, and `readJournalCopies(key = SNAPSHOT)`. | `e5936de47` |
 | 7 | `claude/s6-small-fixes-1229` | `b61e865cc` | GP-1229-S6-SMALLFIXES (no ACTIVE_WORK entry on the branch) | The dev server strips the multi-line CSP meta (one `vite.config.ts` line plus `devServerCsp.test.ts`). Status lines in the CORE_BETA tracker are updated. | `3c2346e1a` |
+| 8 | `claude/s6-shell-mobile-layout-1229` | `b91119754` | GP-1229-S6-SHELL-LAYOUT | Compact shell header and a one-row desktop nav (lean). The route status is cleared on a view change or a new invoice fragment. | `bf5fb9e96` |
 
 Short independent reviews of the S6 branches:
 - **5 SELLERKEYS-UX**: no finding. Missing hex keys are refused before `importSession`. Typed keys stay only while the other field is still empty, and `forgetTyped` and closing the details panel still clear them. `.checkbox` had no CSS rule; `.check` is the 44 px row in `app.css:229`. The unlock and delete outcomes render inside their own forms, and a changed vault still reports at the top.
@@ -30,35 +31,44 @@ Short independent reviews of the S6 branches:
   - The change affects the dev server only (`apply: 'serve'`). `[^>]*` is safe because the policy has no `>`.
   - The tracker cites `5054ecdd9`, which is in main, and `verifyManifestState` exists in `manifest.ts`. The cited e2e specs exist.
   - Note for S1: S2-CITIME also edits `vite.config.ts`; this branch changes one line there.
+- **8 SHELL-LAYOUT**: no blocking finding.
+  - `AppShell.tsx:159-165` resets `live` during render when `selectedView` changes. This is React's documented pattern for adjusting state on a prop change, and a lock keeps its message because only the displayed view changes.
+  - The e2e test is stricter, not weaker: a lean desktop has at most 1 nav row (was 2), and a new bound limits the height of the compact grid.
+  - FYI: desktop nav labels lose `font-size-md`, so they shrink from 16 to 14 px. Targets stay 44 px.
 
 ## Checks on the combined branch
 
 Local runs: Node v22.24.0, `npm ci --no-audit --no-fund --ignore-scripts` (724 packages), `node scripts/agent/affected.mjs --prepare apps/web apps/relayer` (19 prerequisites). Coverage is off except relayer `npm run test`, whose script runs `vitest run --coverage`. Every run started with a clean worktree at the head named in the column.
 
-| Check | `1c04ece9c` (1-2) | `e3307ca9f` (+3) | `d3e318d98` (+4) | `d6cd24958` (+5) | `3c2346e1a` (+6, 7) |
-|---|---|---|---|---|---|
-| relayer `npm run typecheck` | 0 | 0 | 0 | 0 | R5 |
-| relayer `npm run lint` | 0 | 0 | 0 | 0 | R5 |
-| relayer `npm run test` | 547 pass, 5 skip (`e2e.anvil.test.ts`, no anvil); files 21 pass, 1 skip; coverage 96.67 / 92.32 / 97.89 / 98.7 | same | same | same | R5 |
-| web `npm run typecheck` | 0 | 0 | 0 | 0 | R5 |
-| `vitest run src/lib/wallet.test.ts src/lib/walletDiscovery.hardening.test.ts` | 113/113 | 113/113 | 113/113 | 113/113 | R5 |
-| `vitest run src/i18n/sellerKeysPayersSee.test.ts src/components/PrintableBill` | n/a | 11/11 (2 files) | 11/11 | 11/11 | R5 |
-| `vitest run src/lib/sweepJournalBackup.test.ts src/components/SweepAttemptsBackup.test.tsx src/lib/backupInventory src/lib/sweepAttemptStore` | n/a | n/a | 150/150 (9 files) | 150/150 | widened, R5 |
-| `vitest run src/views/SellerKeys` | n/a | n/a | n/a | 113/113 (11 files) | R5 |
-| `eslint` on SellerKeys.tsx, its 2 tests and securityKeys.ts | n/a | n/a | n/a | clean | R5 |
-| `node tools/offline-recovery/test.mjs` | n/a | n/a | 28/28 | 28/28 | R5 |
-| `node scripts/i18n/check.mjs` | 4 catalogs, 0 errors, 1373 warnings | same | same | same | R5 |
-| `bash scripts/scan-secrets.sh` | OK | OK | OK | OK | R5 |
-| `node scripts/agent/package-map.mjs --check` | current | current | current | current | R5 |
-| `git diff --check origin/main HEAD` | clean | clean | clean | clean | R5 |
+| Check | `1c04ece9c` (1-2) | `e3307ca9f` (+3) | `d3e318d98` (+4) | `d6cd24958` (+5) | `3c2346e1a` (+6, 7) | `bf5fb9e96` (+8) |
+|---|---|---|---|---|---|---|
+| relayer `npm run typecheck` | 0 | 0 | 0 | 0 | 0 | R6 |
+| relayer `npm run lint` | 0 | 0 | 0 | 0 | 0 | R6 |
+| relayer `npm run test` (547 pass, 5 skip: `e2e.anvil.test.ts` without anvil; files 21 pass, 1 skip; coverage 96.67 / 92.32 / 97.89 / 98.7) | same | same | same | same | same | R6 |
+| web `npm run typecheck` | 0 | 0 | 0 | 0 | 0 | R6 |
+| `vitest run src/lib/wallet.test.ts src/lib/walletDiscovery.hardening.test.ts` | 113/113 | 113/113 | 113/113 | 113/113 | 113/113 | R6 |
+| `vitest run src/i18n/sellerKeysPayersSee.test.ts src/components/PrintableBill` | n/a | 11/11 (2 files) | 11/11 | 11/11 | 11/11 | R6 |
+| `vitest run src/lib/sweepJournalBackup.test.ts src/components/SweepAttemptsBackup.test.tsx src/lib/backupInventory src/lib/sweepAttemptStore` | n/a | n/a | 150/150 (9 files) | 150/150 | n/a | n/a |
+| same plus `src/components/BackupInventory src/lib/attemptJournal src/lib/sweepAttempt` | n/a | n/a | n/a | n/a | 262/262 (15 files) | R6 |
+| `vitest run src/devServerCsp.test.ts src/privacyInvariants` | n/a | n/a | n/a | n/a | 35/35 (2 files) | R6 |
+| `vitest run src/views/SellerKeys` | n/a | n/a | n/a | 113/113 (11 files) | 113/113 | R6 |
+| `eslint` on SellerKeys.tsx, its 2 tests and securityKeys.ts | n/a | n/a | n/a | clean | clean | R6 |
+| `vitest run src/AppShell` and `eslint` on AppShell.tsx, its new test and ux-home-layout.spec.ts | n/a | n/a | n/a | n/a | n/a | R6 |
+| `node tools/offline-recovery/test.mjs` | n/a | n/a | 28/28 | 28/28 | 28/28 | R6 |
+| `node scripts/i18n/check.mjs` | 4 catalogs, 0 errors, 1373 warnings | same | same | same | same | R6 |
+| `bash scripts/scan-secrets.sh` | OK | OK | OK | OK | OK | R6 |
+| `node scripts/agent/package-map.mjs --check` | current | current | current | current | current | R6 |
+| `git diff --check origin/main HEAD` | clean | clean | clean | clean | clean | R6 |
 
-R5 means the run is still in progress. Pushed heads so far: `1c04ece9c`, `d3e318d98` and `d6cd24958`. `e3307ca9f` was checked but pushed only as part of `d3e318d98`.
+R6 means the run is still in progress. Pushed heads: `1c04ece9c`, `d3e318d98`, `d6cd24958` and `3c2346e1a`. `e3307ca9f` was pushed only as part of `d3e318d98`. `bf5fb9e96` will be pushed once R6 is green.
 
 Not run locally: the Playwright e2e specs (`print-targets.spec.ts`, `qr-large-fit.spec.ts`), anvil e2e, web coverage thresholds and full workspace suites. S1's batch CI remains the gate.
 
 ## Merge status against batch B
 
-`git merge-tree --write-tree origin/integration/s1-batch-b-1229 claude/s6-batch-1229` with batch B at `e58f3e7f2` and S6 at `1c04ece9c`: only `docs/ai/ACTIVE_WORK.md` conflicts (append-only claims; keep both). `apps/relayer/README.md`, the 4 locales and `securityKeys.ts` merge automatically. To be rechecked at the final head.
+`git merge-tree --write-tree origin/integration/s1-batch-b-1229 claude/s6-batch-1229` with batch B at `e58f3e7f2`: only `docs/ai/ACTIVE_WORK.md` conflicts (append-only claims; keep both), both at S6 `1c04ece9c` and at `3c2346e1a`. Code files merge automatically. Main is still `6deec10b0`.
+
+Not in the main-based batch: `sweep-fee-churn` is stacked on S2's `fix/sweep-fee-review-1229`, so it is recorded here only.
 
 ## Fix branches from the reviews (see `reviews.md`)
 
