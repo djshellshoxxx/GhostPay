@@ -8265,3 +8265,9 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+### 2026-12-29 · GP-1229-S4-I18N-LANG · WCAG 3.1.2 language attributes for fallback English copy
+
+Worker S4 (UI and lesser features) on `fix/s4-i18n-fallback-lang-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-i18n-lang`. Owns only `apps/web/src/i18n/translator.ts`, `apps/web/src/i18n/Trans.tsx`, `apps/web/src/components/RichText.tsx`, `apps/web/src/components/Disclosure.tsx`, `apps/web/src/views/About.tsx`, `apps/web/src/i18n/fallbackLang.test.tsx`, and this append.
+
+Acceptance: add `Translator.localeOf` and `languageMismatchAttrs` without altering `onIssue` diagnostics; emit `<span lang dir>` in `<Trans>` and `<RichText>` only when resolved language mismatches active locale (no extra markup when matching); apply `lang`/`dir` attributes on fallback cells in `ObserverTable` and fallback text elements in `About` while keeping `useLimits()` return type `readonly string[]`; add focused regression tests and verify typecheck, lint, affected tests, secret scan, and `git diff --check`.
