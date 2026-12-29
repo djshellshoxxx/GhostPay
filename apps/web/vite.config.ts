@@ -85,7 +85,7 @@ export default defineConfig({
       name: 'ghostpay-dev-without-meta-csp',
       apply: 'serve',
       transformIndexHtml: (html: string): string =>
-        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+        html.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/, ''),
     },
   ],
   base: './',
