@@ -8550,3 +8550,7 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S1-DEC24: residual port from #1084 (2026-12-29)
+
+Session 1 worker, branch `integration/s1-dec24-1229`, base `b7fe4e72a`. Ported only the chain order from `3a6333532`: views open on a chain with a bundled manifest (`apps/web/src/lib/defaultServices.ts` and its test). The default first-scan start block from the same commit belongs to Session 2 (`fix/first-scan-start-1229`). Checks: focused test (failed first), web typecheck, eslint on both files, desktop Playwright 303 passed, 3 skipped.
