@@ -394,4 +394,53 @@ describe('QrFrame UX and accessibility polish', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
+
+  it('moves focus between Reveal secret QR code and Hide now on click without stealing focus on programmatic hide', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(
+      <>
+        <QrFrame kind="secret" text="secret-1" caption="Secret backup" />
+        <button type="button">Outside control</button>
+      </>,
+    );
+
+    const revealButton = screen.getByRole('button', { name: 'Reveal secret QR code' });
+    revealButton.focus();
+    fireEvent.click(revealButton);
+
+    const hideButton = screen.getByRole('button', { name: 'Hide now' });
+    expect(document.activeElement).toBe(hideButton);
+    expect(document.activeElement).not.toBe(document.body);
+
+    fireEvent.click(hideButton);
+    const restoredReveal = screen.getByRole('button', { name: 'Reveal secret QR code' });
+    expect(document.activeElement).toBe(restoredReveal);
+    expect(document.activeElement).not.toBe(document.body);
+
+    // Programmatic auto-hide timer must not steal focus from another element.
+    fireEvent.click(restoredReveal);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide now' }));
+    const outside = screen.getByRole('button', { name: 'Outside control' });
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    act(() => { vi.advanceTimersByTime(60_500); });
+    expect(screen.getByRole('button', { name: 'Reveal secret QR code' })).toBeTruthy();
+    expect(document.activeElement).toBe(outside);
+
+    // Programmatic payload change must also not steal focus from another element.
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal secret QR code' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide now' }));
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+
+    rerender(
+      <>
+        <QrFrame kind="secret" text="secret-2" caption="Secret backup" />
+        <button type="button">Outside control</button>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Reveal secret QR code' })).toBeTruthy();
+    expect(document.activeElement).toBe(outside);
+  });
 });
