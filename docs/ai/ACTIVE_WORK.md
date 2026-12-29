@@ -13,6 +13,11 @@ Acceptance: `backup verify`, `backup restore`, and `backup rekey` accept authent
 Worker: Antigravity (`fix/reconciliation-tombstone-overflow-and-doublelink-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
 Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, new `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, and this additive claim. Zero overlap with `#1255`, `#1256`, `#1257`, `#1258`, or active `GP-1228` claims.
 Acceptance: (1) When `observeInvoicePayments` or `mergeImport` truncates `tombstones` at `MAX_RECONCILIATION_RECORDS` (2,000), extend `invalidatedFrom`/`invalidatedAt` via `mergeCutoffs` to cover every evicted tombstone (conservative `from: 0n, at: null` if a dropped ID has no record supplying its block height; `recordedAt + 1` or `null` so strict `<` in `covers()` matches even when the clock does not advance), preventing reorged payments from resurrecting across `clearRecords()` + restore or cross-vault merges. (2) Exclude `invalidated-after-reorg` and unlinked entries from `linkedThere` in `mergeImport` so an invalidated backup copy cannot unlock `heldHere` and double-link one invoice to two active `live-scan` payments while preserving multi-payment restores.
+## Classify oversized CLI text outputs as OUTPUT_TOO_LARGE (2026-12-28)
+
+Worker: Antigravity (`fix/cli-writeout-too-large-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/cli/src/ctx.ts` (`writeOut` only), `packages/cli/src/binary-io.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1259` or `#1254`.
+Acceptance: `Ctx.writeOut` checks the 20 MiB `MAX_BINARY_BYTES` UTF-8 output limit before calling `io.writeFile` and fails with `OUTPUT_TOO_LARGE` (matching `Ctx.writeBytesOut`) instead of letting `node-io.ts` throw `'too large'` and misreporting it as `WRITE_FAILED` ("It may already exist (use --force) or the directory is not writable.").
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
