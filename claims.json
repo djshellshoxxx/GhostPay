@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T15:25:00Z",
+  "updated_at": "2026-12-29T15:35:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3288,7 +3288,7 @@
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "id": "GP-1229-S6-LEDGERREG",
       "status": "in_progress",
-      "worker": "S6 worker",
+      "worker": "S6 worker (s6-sellerkeys-ux thread reused)",
       "branch": "claude/s6-ledger-register-1229",
       "scope": "Reconciliation: register an existing invoice link or file into the seller ledger after creation; export one archived receipt in the importable single-receipt form (S3-LEDGERREG scope). Takeover of Session 3's claim (claimed 07:00Z, branch never pushed, S3 silent on #380 since ~07:10Z; same precedent as S6 SWEEPBACKUP/ADDCHAIN). S6 yields at once if S3 posts or pushes its branch.",
       "paths": [
@@ -3297,6 +3297,21 @@
         "apps/web/src/lib/registerInvoice*.ts",
         "apps/web/locales/",
         "apps/web/src/i18n/securityKeys.ts"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T15:35:00Z",
+      "heartbeat_at": "2026-12-29T15:35:00Z",
+      "base_sha": "origin/fix/sweep-fee-review-1229 head",
+      "id": "GP-1229-S6-SWEEPCHURN",
+      "status": "in_progress",
+      "worker": "S6 worker (s6-sweep-fees)",
+      "branch": "claude/s6-sweep-fee-churn-1229",
+      "scope": "S6 sweep audit F1 (Medium): direct sweep sign re-reads gas price / OP L1 fee and demands exact digest match, so any fee move between review and sign refuses (Sepolia moves most blocks). Sign with reviewed fees; re-check only nonce/balance/caps. F2 (Low, latent): OP-stack tip = gasPrice/10 under node minimum on base-fee-0 chains. STACKED on S2's fix/sweep-fee-review-1229 (GP-1229-S2-SWEEPFEE owns these lines); handed to S2/S1 as a follow-up, not a takeover.",
+      "paths": [
+        "apps/web/src/lib/sweep.ts (review/sign fee path)",
+        "apps/web/src/lib/opStackFee.ts"
       ]
     }
   ],
