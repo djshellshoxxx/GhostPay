@@ -442,10 +442,11 @@ async function backUpAttempts(page: Page, hash?: string): Promise<string> {
   return file.text;
 }
 
-async function submitAttemptsBackup(page: Page, text: string, passphrase: string): Promise<void> {
+async function submitAttemptsBackup(page: Page, text: string, passphrase: string, merge = true): Promise<void> {
   await page.getByLabel('Encrypted wallet attempts file').setInputFiles({ name: 'ghostpay-wallet-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
   await page.getByLabel('Wallet attempts passphrase', { exact: true }).fill(passphrase);
-  await page.getByRole('button', { name: 'Restore and merge attempts' }).click();
+  await page.getByRole('button', { name: 'Check this file' }).click();
+  if (merge) await page.getByRole('button', { name: 'Restore and merge attempts' }).click({ timeout: 60_000 });
 }
 
 /** Restores the attempts file before any wallet or RPC is used in this profile. */
@@ -500,7 +501,7 @@ test('[B2] the payer browser is gone: the restored attempts file refuses the pai
   const { profile, page } = await brandNew(matrix, 'payer-restored');
   await nav(page).getByRole('button', { name: 'Pay', exact: true }).click();
   await page.getByRole('button', { name: 'Restore wallet attempts' }).click();
-  await submitAttemptsBackup(page, backup, KEYSTORE_PASS);
+  await submitAttemptsBackup(page, backup, KEYSTORE_PASS, false);
   await expect(page.getByRole('alert').filter({ hasText: 'Could not confirm the restore.' })).toContainText('A failed restore cannot show that a payment failed. Check your wallet before paying.', { timeout: 60_000 });
   expect(await walletJournal(page)).toEqual([]);
   await page.reload();
