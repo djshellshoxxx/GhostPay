@@ -28,6 +28,11 @@ Acceptance: `sanitizeDisplayText` rejects narrow/ambiguous non-ASCII `Zs` spaces
 Worker: Antigravity (`fix/sdk-link-url-length-caps-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
 Owned paths: `packages/sdk/src/builder.ts`, `packages/sdk/src/security.hardening.test.ts`, and this additive claim. Zero overlap with `#1254`–`#1261`.
 Acceptance: `normalizeHttpUrl` rejects strings longer than `2_048` UTF-16 units and `extractInvoiceFragment` rejects strings longer than `22_200` UTF-16 units (matching `packages/payment-uri/src/invoice-link.ts:6`) before `trim()`, `hasControlChar()`, `indexOf()`, `slice()`, authority regex, or `new URL()`.
+## Prevent sweepAttemptStore retainRollback from downgrading submitted veto (2026-12-28)
+
+Worker: Antigravity (`fix/sweep-retain-rollback-no-downgrade-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254` on `sweepAttemptStore.ts`).
+Owned paths: `apps/web/src/lib/sweepAttemptStore.ts`, `apps/web/src/lib/sweepAttemptStore.hardening.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1262`.
+Acceptance: `retainRollback` never overwrites `held.awaitingRecheck === 'submitted'` with `'unknown-after-handoff'`, preserving the stronger submitted mempool lock across concurrent conflicts and `discard()`.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
