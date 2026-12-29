@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T06:51:23Z",
+  "updated_at": "2026-12-29T07:00:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2414,6 +2414,38 @@
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
       "heartbeat_at": "2026-12-29T06:51:23Z"
+    },
+    {
+      "id": "GP-1229-S3-FUNDS",
+      "coordinator": "Session 3",
+      "worker": "S3 essential-features lead and one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T07:00:00Z",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "claude/determined-einstein-d8zti2-payfunds",
+      "scope": "Pay: refuse the ERC-20 approval and the payment with a clear reason when the connected account holds too little token or native coin. Based on queued #1254. No view files (GP-1229-S2-PAYPORT keeps Pay.tsx).",
+      "paths": [
+        "apps/web/src/lib/payFunds.ts",
+        "apps/web/src/lib/payFunds*.test.ts",
+        "apps/web/src/lib/payExec.ts (funds pre-check call sites only)",
+        "apps/web/locales/{ar,en,es,ja}.json (new error.pay.funds* keys only)",
+        "apps/web/src/i18n/securityKeys.ts (new keys only)"
+      ]
+    },
+    {
+      "id": "GP-1229-S3-SWEEPGAS",
+      "coordinator": "Session 3",
+      "worker": "S3 essential-features lead and one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T07:00:00Z",
+      "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
+      "branch": "claude/determined-einstein-d8zti2-sweepgas",
+      "scope": "Sweep: an ERC-20 direct sweep without enough gas states how much native coin is missing, keeping the linkability warning. Takes over this region only from stale P-M1-sweep-review (no push since 2026-11-28); P-M1 entry kept. No view files.",
+      "paths": [
+        "apps/web/src/lib/sweep.ts (directSweep ERC-20 gas shortfall errors only)",
+        "apps/web/src/lib/sweep.gasShortfall.test.ts",
+        "apps/web/locales/{ar,en,es,ja}.json (values of error.sweep.theStealthAddressHasNoNativeCoinForGasUse and error.sweep.theStealthAddressDoesNotHoldEnoughNativeCoinFor only)"
+      ]
     }
   ],
   "observed_external": [
