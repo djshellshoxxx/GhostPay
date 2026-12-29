@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T06:57:52Z",
+  "updated_at": "2026-12-29T07:14:38Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2605,6 +2605,110 @@
       "acceptance": "A first scan with a verified deployment starts at the router block. A typed start and a saved resume point win. A missing or odd receipt falls back to 0 with the current text.",
       "claimed_at": "2026-12-29T06:57:52Z",
       "heartbeat_at": "2026-12-29T06:57:52Z"
+    },
+    {
+      "id": "GP-1229-S4-REGISTRY",
+      "coordinator": "Session 4",
+      "worker": "S4 Registry UI worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-registry-ux-a11y-1229",
+      "scope": "UI/a11y polish on Public registry screen: form-wrapped Enter-to-submit lookup, vertical button spacing, no-keys Seller keys CTA, disabled Clear scanned preview when empty, aria-busy on async actions, and focus on opened review heading. No wallet/RPC/verification logic changes.",
+      "paths": [
+        "apps/web/src/features/registry/RegistryView.tsx",
+        "apps/web/src/features/registry/RegistryView.ux.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-REGISTRY entry only)"
+      ],
+      "acceptance": "Enter submits lookup; no-keys state offers Seller keys navigation; Clear preview disabled when empty; aria-busy and review heading focus verified; before/after screenshots attached; typecheck, lint, affected tests pass.",
+      "claimed_at": "2026-12-29T07:14:38Z",
+      "heartbeat_at": "2026-12-29T07:14:38Z"
+    },
+    {
+      "id": "GP-1229-S4-STEALTH-UI",
+      "coordinator": "Session 4",
+      "worker": "S4 Backup & Stealth Export UI worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-stealth-backup-ux-1229",
+      "scope": "UI/a11y polish across unclaimed backup/stealth-export components: .actions wrappers for adjacent buttons, 44px .check inputs and Escape-to-cancel groups in TagArchive, selected-file aria-describedby in StealthExportVerification, aria-busy states, and locale-formatted timestamp in BackupPanel. No crypto/key/recovery logic changes.",
+      "paths": [
+        "apps/web/src/components/StealthExportRecovery.tsx",
+        "apps/web/src/components/StealthExportMaster.tsx",
+        "apps/web/src/components/StealthExportArchive.tsx",
+        "apps/web/src/components/StealthExportVerification.tsx",
+        "apps/web/src/components/StealthExportPayment.tsx",
+        "apps/web/src/components/TagArchive.tsx",
+        "apps/web/src/components/BackupPanel.tsx",
+        "apps/web/src/components/stealthBackupUx.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-STEALTH-UI entry only)"
+      ],
+      "acceptance": "Adjacent buttons spaced via .actions; TagArchive checkboxes/radios use .check and Escape dismisses confirmations; aria-describedby and aria-busy wired; before/after screenshots attached; typecheck, lint, affected tests pass.",
+      "claimed_at": "2026-12-29T07:14:38Z",
+      "heartbeat_at": "2026-12-29T07:14:38Z"
+    },
+    {
+      "id": "GP-1229-S4-SHELL-CSS",
+      "coordinator": "Session 4",
+      "worker": "S4 Guide/Tokens/Supporting UI worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-guide-tokens-a11y-1229",
+      "scope": "UI/a11y/token polish on unclaimed static guide and shared UI components: help.css var(--focus) outlines and 44px nav/skip targets, walletDisclosure.css design tokens, FeeSummary keyboard-scrollable table region, MetadataRetentionControls/PrivacyControls/QrView .actions spacing, and InvoiceSharing stale error reset. No logic or WalletDisclosure.tsx edits.",
+      "paths": [
+        "apps/web/public/help.css",
+        "apps/web/src/styles/walletDisclosure.css",
+        "apps/web/src/components/FeeSummary.tsx",
+        "apps/web/src/components/MetadataRetentionControls.tsx",
+        "apps/web/src/components/PrivacyControls.tsx",
+        "apps/web/src/components/InvoiceSharing.tsx",
+        "apps/web/src/components/QrView.tsx",
+        "apps/web/src/components/shellGuideA11y.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-SHELL-CSS entry only)"
+      ],
+      "acceptance": "Static guide nav links >=44px wide/tall with var(--focus) ring; walletDisclosure.css uses tokens.css vars; FeeSummary table-wrap is keyboard-focusable region; button spacing and InvoiceSharing reset verified; before/after screenshots attached; typecheck, lint, affected tests pass.",
+      "claimed_at": "2026-12-29T07:14:38Z",
+      "heartbeat_at": "2026-12-29T07:14:38Z"
+    },
+    {
+      "id": "GP-1229-S4-SDK-CLI",
+      "coordinator": "Session 4",
+      "worker": "S4 SDK & CLI parity worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-sdk-cli-parity-1229",
+      "scope": "Lesser-feature SDK & CLI parity: re-export RandomSource/ParseOptions/EncodeOptions types in packages/sdk/src/index.ts, fix JSDoc path in packages/sdk/src/verify.ts, add missing --force in CLI payment usage and --env hint in secrets.ts, and sync packages/cli/README.md (diagnostics tor, TOR_OPTS on --online commands, Tor deadline/retries).",
+      "paths": [
+        "packages/sdk/src/index.ts",
+        "packages/sdk/src/verify.ts",
+        "packages/sdk/src/exports.test.ts",
+        "packages/cli/README.md",
+        "packages/cli/src/commands/payment.ts",
+        "packages/cli/src/secrets.ts",
+        "packages/cli/src/cli-hints.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-SDK-CLI entry only)"
+      ],
+      "acceptance": "SDK type exports compile cleanly; CLI usage/hints match implemented flags; CLI README matches code; typecheck, lint, focused tests pass.",
+      "claimed_at": "2026-12-29T07:14:38Z",
+      "heartbeat_at": "2026-12-29T07:14:38Z"
+    },
+    {
+      "id": "GP-1229-S4-DOCS",
+      "coordinator": "Session 4",
+      "worker": "S4 Docs-code sync worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-docs-code-sync-1229",
+      "scope": "Sync developer and user docs that contradict current main 77d31166a (disjoint from #1248/#1254): docs/developer/{local-setup,extending,ci}.md and docs/user/privacy-limits.md (accurate local tab-session destination reuse note without overclaiming).",
+      "paths": [
+        "docs/developer/local-setup.md",
+        "docs/developer/extending.md",
+        "docs/developer/ci.md",
+        "docs/user/privacy-limits.md",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-DOCS entry only)"
+      ],
+      "acceptance": "All updated docs match current source and security wording rules (no anonymity/audit/mainnet claims); check-links and secret scan pass.",
+      "claimed_at": "2026-12-29T07:14:38Z",
+      "heartbeat_at": "2026-12-29T07:14:38Z"
     }
   ],
   "observed_external": [
