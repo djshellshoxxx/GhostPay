@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T13:23:17Z",
+  "updated_at": "2026-12-29T14:05:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3144,6 +3144,66 @@
       "branch": "",
       "scope": "Shielded cross-chain payments. Queued; starts when an active S6 supplemental slot frees. Owner directive 2026-12-29 (docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md on claude/s6-sup-scope-1229). Testnet only, default off, outside the lean beta artifact.",
       "paths": []
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T14:05:00Z",
+      "heartbeat_at": "2026-12-29T14:05:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-APPROVALRESUME",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-pay-resume-1229",
+      "scope": "Checkout stuck in 'submitted' after an ERC-20 approval receipt exceeds the 40 s poll (S3 item 2, discovery K1): add a safe recheck/resume of the recorded approval tx without resending; never a second approval/payment. S3 silent since ~07:10Z; taken per S6 precedent. Free to hand back.",
+      "paths": [
+        "apps/web/src/pages/Pay.tsx",
+        "apps/web/src/lib/payExec.ts",
+        "apps/web/src/lib/wallet.ts"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T14:05:00Z",
+      "heartbeat_at": "2026-12-29T14:05:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-PAYERPROOF",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-pay-resume-1229",
+      "scope": "Payer proof rebuild after tab close from invoice + journal + chain receipt (S3 item 5, discovery K2); stays in Pay.tsx/lib, off WalletAttempts.tsx (#1135).",
+      "paths": [
+        "apps/web/src/pages/Pay.tsx"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T14:05:00Z",
+      "heartbeat_at": "2026-12-29T14:05:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-WALLETREDISCOVER",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-pay-resume-1229",
+      "scope": "'Find wallets again' action on Pay (discovery K5); discovery reruns only while wallets===undefined.",
+      "paths": [
+        "apps/web/src/pages/Pay.tsx"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T14:05:00Z",
+      "heartbeat_at": "2026-12-29T14:05:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SMALLFIXES",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-small-fixes-1229",
+      "scope": "Discovery K6 (empty Relayer URL export section checkable/exported as \"\"), K8 (dev CSP regex in vite.config.ts misses multiline meta; separate hunk from S2-CITIME), K11 (stale CORE_BETA tracker/audit-24 lines for items now fixed/automated).",
+      "paths": [
+        "apps/web/src/lib/settingsExchange.ts",
+        "apps/web/vite.config.ts",
+        "docs/"
+      ]
     }
   ],
   "observed_external": [
