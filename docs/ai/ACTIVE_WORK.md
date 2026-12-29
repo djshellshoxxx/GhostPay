@@ -8503,3 +8503,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-CRASHTEST · Crash-in-the-middle-of-a-write tests and truthful anvil fixtures · 2026-12-29
+- Branch test/crash-midwrite-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee (PR 1254 head).
+- Paths: apps/web/e2e/crash-midwrite.spec.ts, apps/web/src/lib/erc20Anvil.testutil.ts, scripts/beta/browser-devnet.sh.
+- Acceptance: browser SIGKILL during and after the first vault write is covered; the anvil fixture charges no L1 fee it claims to be zero.
+- Tests and test fixtures only, no product change.
