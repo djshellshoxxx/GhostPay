@@ -8550,3 +8550,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S6-RELAYERFEE · Relayer OP Stack fee floor and in-flight duplicate guard · 2026-12-29
+
+S6 on `claude/s6-relayer-fee-floor-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-relayer`. Port of donor commits `0a7b6e78`, `a5aff95e3`, `a59fe81a`, `cab59607e`, `76d1cce9d` and `c24c51e61` from #906 (`integration/consolidation-batch3-20261209`). Own only `apps/relayer/**` and this additive claim.
+
+Acceptance requires OP Stack quotes, cost checks, budget and loss reservations and settlement to include the L1 data fee and Jovian operator fee, an unreadable fee to refuse, and the same order to be refused with 409 `nonce_used` while its earlier transaction is unmined. Keep main's restored-reservation day binding. Verify the donor tests fail on main and pass after the port, plus relayer typecheck, lint and the full vitest suite with coverage. No contract, workflow, dependency, lockfile or web changes.
