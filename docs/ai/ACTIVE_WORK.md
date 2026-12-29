@@ -18,6 +18,11 @@ Acceptance: (1) When `observeInvoicePayments` or `mergeImport` truncates `tombst
 Worker: Antigravity (`fix/cli-writeout-too-large-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
 Owned paths: `packages/cli/src/ctx.ts` (`writeOut` only), `packages/cli/src/binary-io.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1259` or `#1254`.
 Acceptance: `Ctx.writeOut` checks the 20 MiB `MAX_BINARY_BYTES` UTF-8 output limit before calling `io.writeFile` and fails with `OUTPUT_TOO_LARGE` (matching `Ctx.writeBytesOut`) instead of letting `node-io.ts` throw `'too large'` and misreporting it as `WRITE_FAILED` ("It may already exist (use --force) or the directory is not writable.").
+## Block narrow/special non-ASCII spaces from splitting mixed-script tokens (2026-12-28)
+
+Worker: Antigravity (`fix/address-safety-narrow-space-spoof-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/address-safety/src/text.ts`, `packages/address-safety/src/text.test.ts`, `apps/web/src/lib/displayText.ts`, `apps/web/src/lib/displayText.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1260` or `#1254`.
+Acceptance: `sanitizeDisplayText` rejects narrow/ambiguous non-ASCII `Zs` spaces (`\u1680\u2000-\u200A\u202F\u205F`) as `default_ignorable` (preserving `\u00A0` compatibility with `address-safety.fuzz.test.ts:181` and `\u3000` full-width CJK ideographic spaces); `TOKEN` and `WORD` split only on ASCII whitespace so non-ASCII spaces (including `\u00A0` and `\u3000`) cannot hide mixed-script spoofing; `displayText.ts` escapes those narrow/ambiguous spaces visibly as `⟦U+XXXX⟧` on refused lines.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
