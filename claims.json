@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T13:20:31Z",
+  "updated_at": "2026-12-29T13:23:17Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2951,9 +2951,9 @@
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T13:07:45Z",
+      "heartbeat_at": "2026-12-29T13:23:17Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-SWEEPBACKUP",
@@ -2967,7 +2967,9 @@
         "apps/web/src/lib/sweepRecordBackup*.ts (new)",
         "apps/web/locales/{ar,en,es,ja}.json (new sweep backup keys only)",
         "apps/web/src/i18n/securityKeys.ts (new keys only)"
-      ]
+      ],
+      "head_sha": "35779679231bfe4e28ba2f9773e2d715252dec94",
+      "integration": "READY FOR S1 (follow-up commit coming on the same branch): claude/s6-sweep-record-backup-1229 35779679 on main 6deec10b0. Encrypted export/restore of pending sweep locks (existing wallet-attempts envelope, own domain, reserved sweep-journal-v1 kind); all-or-nothing merge where local evidence wins. New 7/7; existing lib 671/671, UI/state/i18n 429/429; offline tools pass; typecheck, eslint, i18n check. Merges with batch B, fix/sweep-fee-review-1229 and fix/journal-backup-check-1229 except ACTIVE_WORK.md. S6 cannot open PRs (403); commit message is the PR body. S6 also folds its ready branches into claude/s6-batch-1229 for one-pull integration."
     },
     {
       "coordinator": "Session 6",
@@ -2993,9 +2995,9 @@
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T13:07:45Z",
+      "heartbeat_at": "2026-12-29T13:23:17Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-PRINTQR",
@@ -3007,7 +3009,9 @@
         "apps/web/src/components/PrintableBill.tsx (class names only)",
         "apps/web/src/components/printQr.css.test.tsx (new)",
         "apps/web/locales/{ar,en,es,ja}.json (value of sellerKeys.payersSee only)"
-      ]
+      ],
+      "head_sha": "516ec2b84781c49cdcaffc7db29ca58d137829c7",
+      "integration": "READY FOR S1: claude/s6-print-qr-css-1229 516ec2b84 on main 6deec10b0. Print rules for bill totals/memo/notes; full-screen QR no longer scrolls its badge away at 1280x800 (container query, fallback unchanged); payersSee copy restored in 4 locales. Fails-before: 1 unit + 2 Playwright; after: 219 unit, 27 Playwright (axe 0), typecheck, eslint, i18n, scan-secrets. Merges with batch B except ACTIVE_WORK.md. S6 cannot open PRs (403); commit message is the PR body. S6 also folds its ready branches into claude/s6-batch-1229 for one-pull integration."
     },
     {
       "coordinator": "Session 6",
