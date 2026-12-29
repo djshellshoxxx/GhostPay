@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
+import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { clearSession } from '../lib/session';
+import { SETTINGS_KEY } from '../lib/settings';
+import type { Services } from '../lib/services';
+import type { WalletInfo } from '../lib/wallet';
+import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
+import { FAKE_ROUTER } from '../test/fakeManifest';
+import { makeParsed } from '../test/invoiceFixtures';
+import { backedManifest, withManifestChain } from '../test/manifestChain';
+import { mockRpc } from '../test/mockRpc';
+import { MockWallet } from '../test/mockWallet';
+import { makeServices, renderApp, setHash } from '../test/render';
+import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+
+beforeEach(() => {
+  clearAllApprovalGenerations();
+  clearSession();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  setHash('');
+});
+
+const APPROVE = 'Approve exactly, then send payment in my wallet';
+const SEND = 'Send payment in my wallet';
+const RECHECK = 'Check approval again';
+const SLOW = 'Approval sent, verifying';
+const USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
+const GROSS_AMOUNT = 100_000_000n;
+const HASH = `0x${'9'.repeat(64)}`;
+const loaded = (id: number): Services['loadManifest'] => () => Promise.resolve({ status: 'loaded', manifest: backedManifest(id) });
+const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
+
+/** The approval is visible at once, but its receipt appears only when the test sets `approval` (K1). */
+async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint }) {
+  const { fragment } = await makeParsed();
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+  const rpc = mockRpc(84532, (method, params) => {
+    const s = wallet.sent;
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_call') return word(chain.allowance);
+    if (method === 'eth_getTransactionByHash') {
+      return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+    }
+    if (method === 'eth_getTransactionReceipt') {
+      if (s === undefined) return null;
+      if (String(s['to']).toLowerCase() !== USDC) return checkoutReceipt(params[0], s);
+      return chain.approval === undefined ? null : checkoutReceipt(params[0], s, chain.approval);
+    }
+    if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+    if (method === 'eth_gasPrice') return '0x3b9aca00';
+    if (method === 'eth_estimateGas') return '0xfde8';
+    throw new Error(`unexpected ${method}`);
+  });
+  setHash(fragment);
+  const info: WalletInfo = { id: 'mock', name: 'Mock Wallet', kind: 'eip6963', provider: wallet };
+  renderApp(makeServices({
+    loadManifest: loaded(84532),
+    createRpc: () => Promise.resolve(withManifestChain(rpc)),
+    discoverWallets: () => Promise.resolve([info]),
+  }));
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
+  await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+  await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
+  await user.click(await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 }));
+  await screen.findByRole('heading', { name: SLOW }, { timeout: 5000 });
+  return user;
+}
+
+const sends = (w: MockWallet) => w.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string }])[0]);
+
+describe('Pay: checking a slow approval again (K1)', () => {
+  const disclosures = useAutoApprovedWalletDisclosures();
+
+  it('stays submitted while pending, and a confirmed approval leads to the payment only after Send', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
+    for (const name of [APPROVE, SEND, 'Forget this invoice', 'Prepare payment']) expect(screen.queryByRole('button', { name })).toBeNull();
+    const recorded = readAttempts();
+    expect(recorded).toMatchObject([{ kind: 'approval', status: 'submitted', hash: HASH }]);
+
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
+    expect(screen.getByRole('heading', { name: SLOW })).toBeTruthy();
+    expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
+    for (const name of [APPROVE, SEND, 'Forget this invoice']) expect(screen.queryByRole('button', { name })).toBeNull();
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: RECHECK }).disabled).toBe(false));
+
+    chain.approval = '0x1';
+    chain.allowance = GROSS_AMOUNT;
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    const send = await screen.findByRole<HTMLButtonElement>('button', { name: SEND }, { timeout: 5000 });
+    expect(screen.queryByRole('heading', { name: SLOW })).toBeNull();
+    expect(screen.queryByRole('button', { name: RECHECK })).toBeNull();
+    expect(screen.queryByRole('button', { name: APPROVE })).toBeNull();
+    expect(send.closest('.panel')?.textContent).toMatch(/Token approval confirmed/);
+    expect(send.closest('.panel')?.textContent).toContain(HASH);
+    // The check itself asked the wallet for nothing and changed no attempt.
+    expect(sends(wallet)).toHaveLength(1);
+    expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction']);
+    expect(readAttempts()).toEqual(recorded);
+
+    await waitFor(() => expect(send.disabled).toBe(false));
+    await user.click(send);
+    await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
+    const txs = sends(wallet);
+    expect(txs).toHaveLength(2);
+    expect(txs[0]?.to.toLowerCase()).toBe(USDC);
+    expect(txs[1]?.to.toLowerCase()).toBe(FAKE_ROUTER.toLowerCase());
+    expect(readAttempts().map((a) => [a.kind, a.status])).toEqual([['approval', 'submitted'], ['payment', 'submitted']]);
+  }, 30_000);
+
+  it('a reverted approval returns to the approval step, where the journal still refuses a repeat', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    const recorded = readAttempts();
+    chain.approval = '0x0';
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/this approval reverted\. Nothing was paid/i, undefined, { timeout: 5000 });
+    expect(screen.queryByRole('heading', { name: SLOW })).toBeNull();
+    const approve = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+    await waitFor(() => expect(approve.disabled).toBe(false));
+    await user.click(approve);
+    await screen.findByText(/previous wallet attempt for this action already exists/i, undefined, { timeout: 5000 });
+    expect(sends(wallet)).toHaveLength(1);
+    expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction']);
+    expect(readAttempts()).toEqual(recorded);
+  }, 30_000);
+});
