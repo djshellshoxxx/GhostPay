@@ -8503,3 +8503,10 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-SWEEPFEE · Direct sweep review: fee cap and one-use, time-limited review · 2026-12-29
+
+- Branch: `fix/sweep-fee-review-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`.
+- Paths: `apps/web/src/lib/sweep.ts` (review lifetime only), `apps/web/src/views/Sweep.tsx`, their tests, new `apps/web/src/lib/sweep.opStackFee.anvil.test.ts`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/user/sweep-and-gas-privacy.md`.
+- Acceptance: the direct sweep review shows the gas limit, the price cap, the most to pay and where unused fees stay; a review expires after 120 s on the device clock and on a clock that cannot be set back, counted from its first read, and works for one confirmation only.
+- No change to fee math, quote margins, relayer path, sweep journal or the gas shortfall errors.

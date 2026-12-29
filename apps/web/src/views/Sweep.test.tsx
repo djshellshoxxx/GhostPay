@@ -682,6 +682,22 @@ describe('Sweep', () => {
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
     });
 
+    it.each([
+      { asset: 'native coin', native: true, balance: '0.1 ETH', gas: '21000',
+        cap: 'You pay at most 0.000048 ETH in network fees. Any part the network does not use stays at the one-time address.' },
+      { asset: 'token', native: false, balance: '5 USDC', gas: '60000',
+        cap: 'You should pay at most 0.000126 ETH in network fees. This chain sets part of the fee when it processes the transaction, so a sudden price rise could make it higher. Any part the network does not use stays at the one-time address.' },
+    ])('the $asset review shows the gas limit, the price cap, the most to pay and where unused fees stay', async ({ native, balance, gas, cap }) => {
+      const user = await toSweep({ nativePayment: native, raw: { ...(native ? { estimate: '0x5208' } : {}), l1Fee: 3_000_000_000_000n } });
+      expect(await screen.findByText(balance)).toBeTruthy();
+      await fill(user);
+      await user.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+      const preview = within(await screen.findByRole('region', { name: 'Review direct sweep' }));
+      expect(preview.getByText('Gas limit').nextElementSibling?.textContent).toBe(gas);
+      expect(preview.getByText('Highest price per unit of gas').nextElementSibling?.textContent).toBe('2 gwei');
+      expect(preview.getByText(cap)).toBeTruthy();
+    });
+
     it.each(['fee reserve', 'gas price', 'simulation'] as const)('requires a fresh review when the %s changes before confirmation', async (change) => {
       const sink: RawSink = { calls: [], l1Fee: 100n };
       const user = await toSweep({ raw: sink });

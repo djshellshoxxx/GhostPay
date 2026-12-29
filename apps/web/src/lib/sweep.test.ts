@@ -484,7 +484,9 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
     const sent = { sends: 0 };
     const rpc = balanceRpc(sent, (raw) => Promise.resolve(keccak256(raw)));
     const input = { target, manifest, destination: DEST, amount: 777n, rpc, replaceNonce: 7 };
-    const review = await sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    // A review is used up by its first confirmation, so an expired one cannot come back when the clock is set back.
+    const reviewed = () => sweepModule.reviewDirectSweep({ ...input, nowSeconds: NOW });
+    const review = await reviewed();
     const boundary = NOW + sweepModule.DIRECT_SWEEP_REVIEW_TTL_SECONDS;
     let now = boundary;
     const onHandoffAbandoned = vi.fn(() => Promise.resolve());
@@ -494,9 +496,10 @@ describe('GP-SWEEP-OUTCOME-01: a direct sweep keeps its expected hash across an 
     })).rejects.toThrow(/expired/);
     expect(sent.sends).toBe(0);
     expect(onHandoffAbandoned).toHaveBeenCalledOnce();
-    await expect(directSweep({ ...input, review, nowSeconds: NOW - 1 })).rejects.toThrow(/clock moved back/);
+    await expect(directSweep({ ...input, review, nowSeconds: () => boundary })).rejects.toThrow(/Review the sweep again/);
+    await expect(directSweep({ ...input, review: await reviewed(), nowSeconds: NOW - 1 })).rejects.toThrow(/clock moved back/);
     expect(sent.sends).toBe(0);
-    await expect(directSweep({ ...input, review, nowSeconds: () => boundary })).resolves.toMatchObject({ attempt: { nonce: 7, status: 'submitted' } });
+    await expect(directSweep({ ...input, review: await reviewed(), nowSeconds: () => boundary })).resolves.toMatchObject({ attempt: { nonce: 7, status: 'submitted' } });
     expect(sent.sends).toBe(1);
   });
 

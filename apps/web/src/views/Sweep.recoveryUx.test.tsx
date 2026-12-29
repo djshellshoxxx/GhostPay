@@ -108,6 +108,8 @@ function mockDirectReview(): void {
       destination,
       sent: amount,
       feeBudget: 42_000_000_000_000n,
+      gas: 21_000n,
+      maxFeePerGas: 2_000_000_000n,
       maxGasCost: 42_000_000_000_000n,
       reviewedAt: 1_800_000_000,
       digest: HASH_1,

@@ -328,11 +328,26 @@ export interface DirectSweepReview {
   readonly owner: Address;
   readonly destination: Address;
   readonly sent: bigint;
+  /** Gas limit and highest price per unit of gas (wei) in the transaction; `maxGasCost` is their product. */
+  readonly gas: bigint;
+  readonly maxFeePerGas: bigint;
   readonly maxGasCost: bigint;
   readonly feeBudget: bigint;
   readonly simulation: Simulation;
+  /** Unix seconds when the review was started, before its first RPC read. */
   readonly reviewedAt: number;
 }
+
+/** Start and last check of one review: device clock in seconds, and a page clock in milliseconds that never runs back. */
+interface ReviewClock {
+  readonly startedWall: number;
+  readonly startedMonotonic: number;
+  wall: number;
+  monotonic: number;
+}
+
+/** Reviews built here and not used yet. A copied, edited or already used review is not listed and authorizes nothing. */
+const openReviews = new WeakMap<DirectSweepReview, ReviewClock>();
 
 export interface DirectSweepInput {
   readonly target: SweepTarget;
@@ -340,7 +355,9 @@ export interface DirectSweepInput {
   readonly manifest: DeploymentManifest;
   /** Unix seconds. The view supplies a live clock for every signing checkpoint. */
   readonly nowSeconds?: number | (() => number);
-  /** The terms shown by the direct sweep or same-nonce replacement review. */
+  /** Milliseconds on a clock that cannot be set back. Defaults to `performance.now`. */
+  readonly monotonicNow?: () => number;
+  /** The terms shown by the direct sweep or same-nonce replacement review, exactly as returned. Good for one call. */
   readonly review?: DirectSweepReview;
   readonly destination: Address;
   /**
@@ -690,9 +707,25 @@ function sweepNow(clock: DirectSweepInput['nowSeconds']): number {
   return now;
 }
 
+function sampleReviewClock(i: DirectSweepInput): { readonly wall: number; readonly monotonic: number } {
+  return { wall: sweepNow(i.nowSeconds), monotonic: (i.monotonicNow ?? (() => performance.now()))() };
+}
+
+/** The limit holds on both clocks, and neither may have gone back since the last check. */
+function assertReviewInTime(clock: ReviewClock, i: DirectSweepInput): void {
+  const { wall, monotonic } = sampleReviewClock(i);
+  const inTime = wall >= clock.wall && monotonic >= clock.monotonic &&
+    wall - clock.startedWall <= DIRECT_SWEEP_REVIEW_TTL_SECONDS &&
+    monotonic - clock.startedMonotonic <= DIRECT_SWEEP_REVIEW_TTL_SECONDS * 1000;
+  if (!inTime) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+  clock.wall = wall;
+  clock.monotonic = monotonic;
+}
+
 async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void) {
   assertSweepChains(i.target.chainId, i.manifest, i.rpc);
   assertCurrent();
+  const reviewedAt = sweepNow(i.nowSeconds);
   const { owner, chainId, token } = i.target;
   const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
   assertCurrent();
@@ -785,28 +818,43 @@ async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void
   const maxGasCost = gas * maxFeePerGas;
   const review: DirectSweepReview = Object.freeze({
     digest: keccak256(serializeTransaction(unsigned)), owner, destination: i.destination,
-    sent: token === 'native' ? value : i.amount, maxGasCost, feeBudget: maxGasCost + reserve,
-    simulation, reviewedAt: sweepNow(i.nowSeconds),
+    sent: token === 'native' ? value : i.amount, gas, maxFeePerGas, maxGasCost, feeBudget: maxGasCost + reserve,
+    simulation, reviewedAt,
   });
   return { unsigned, review };
 }
 
-/** Public reads only. No spending key, journal lock or broadcast is needed to review a sweep. */
+/**
+ * Public reads only. No spending key, journal lock or broadcast is needed to review a sweep. The time limit starts
+ * before the first read, so fees read by a slow RPC are never older than the limit when they are signed.
+ */
 export async function reviewDirectSweep(i: DirectSweepInput): Promise<DirectSweepReview> {
-  return (await prepareDirectSweep(i, () => { i.assertReviewCurrent?.(); })).review;
+  const { wall, monotonic } = sampleReviewClock(i);
+  const clock: ReviewClock = { startedWall: wall, startedMonotonic: monotonic, wall, monotonic };
+  const { review } = await prepareDirectSweep(i, () => {
+    i.assertReviewCurrent?.();
+    assertReviewInTime(clock, i);
+  });
+  openReviews.set(review, clock);
+  return review;
 }
 
-/** Rebuild the transaction before using its one-time key. A stale review cannot authorize a different handoff. */
+/**
+ * Rebuild the transaction before using its one-time key. A stale review cannot authorize a different handoff, and each
+ * review is used up by its first call, whatever the result: a refused or repeated confirmation needs a new review.
+ */
 export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResult> {
   const assertSessionUnchanged = captureSessionGuard();
   const shown = i.review;
+  const clock = shown === undefined ? undefined : openReviews.get(shown);
+  if (shown !== undefined) {
+    if (clock === undefined) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+    openReviews.delete(shown);
+  }
   const assertCurrent = (): void => {
     assertSessionUnchanged();
     i.assertReviewCurrent?.();
-    if (shown === undefined) return;
-    const now = sweepNow(i.nowSeconds);
-    if (!Number.isSafeInteger(shown.reviewedAt) || shown.reviewedAt < 0 || now < shown.reviewedAt ||
-      now - shown.reviewedAt > DIRECT_SWEEP_REVIEW_TTL_SECONDS) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+    if (clock !== undefined) assertReviewInTime(clock, i);
   };
   const { unsigned, review } = await prepareDirectSweep(i, assertCurrent);
   const { chainId, nonce } = unsigned;
