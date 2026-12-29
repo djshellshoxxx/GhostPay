@@ -239,7 +239,8 @@ export async function authenticateBackup(ctx: Ctx, a: Parsed, input: BackupInput
       finally { secrets.spendingKey.fill(0); secrets.viewingKey.fill(0); secrets.signingKey.fill(0); }
     }
     if (input.format === 'tag-archive') {
-      const contents = await tagArchiveApi.decodeArchive(input.bytes, passphrase);
+      // Historical GPA1 writers could save updatedAt < createdAt across clock rollbacks; output verification stays strict.
+      const contents = await tagArchiveApi.decodeArchiveForRecovery(input.bytes, passphrase);
       const identities = new Set(contents.records.map(r => `${r.chainId}:${r.payload.stealthAddress}`));
       return { format: input.format, count: identities.size, historyCount: Object.keys(contents.history).length, duplicateCount: contents.records.length - identities.size, contents };
     }
