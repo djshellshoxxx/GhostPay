@@ -8642,3 +8642,6 @@ S4 worker on `fix/s4-docs-sync-wave2-1229`, base `77d31166a30320d7f8f7724e7aab4d
 ## S1 donor port, older PRs (integration/s1-old-1229) - 2026-12-29 UTC
 
 Worker of the S1 merge captain. Owned: `packages/tron-adapter/src/{rpc.ts,hardening.regressions.test.ts}` (receipt id comparison only), the `nativeUsdFeed` paragraphs in `apps/relayer/README.md` and `docs/operators/relayer-monitoring.md`, the validator note in `apps/web/deployments/README.md`, this entry.
+## GP-1229-S1-AGBATCH · Policy implementation code check · 2026-12-29
+
+S1 triage worker on `integration/s1-agbatch-1229` from `b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7`. Own the policy section of `verifyDeployment` in `packages/chain-adapters/src/verify.ts` and its case in `verify.test.ts`, ported from #1098 `624c050fb`. No contract, manifest format or deployment change.
