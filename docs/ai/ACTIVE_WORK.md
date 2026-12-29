@@ -8265,3 +8265,9 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+### 2026-12-29 · GP-1229-S4-TOOLS-A11Y · Standalone tools HTML/CSS accessibility polish
+
+Session 4 on `fix/s4-tools-a11y-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`.
+Owned paths: `tools/offline-recovery/template.html`, `tools/payment-journal-reader/template.html`, `tools/device-compatibility/web/index.html`, `tools/portable-hosting-kit/src/demo/demo-site.mjs`, `tools/portable-hosting-kit/test/demo/demo-site.test.mjs`.
+Acceptance: HTML/CSS accessibility polish only (dark mode `--accent` WCAG AA contrast, `.skip-link` + `#main-content`, mobile `textarea` sizing, `:focus-visible`, `<fieldset><legend>`, demo site skip link + `:focus-visible` + unit test assertions); zero crypto/recovery/journal logic changes; all tool unit/restricted/unittest suites, secret scan, and `git diff --check` pass.
