@@ -8265,3 +8265,7 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+### 2026-12-29 · GP-1229-S4-BACKUP-INV · BackupInventory mobile layout & aria-busy
+
+S4 worker on `fix/s4-backup-inventory-layout-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned: `apps/web/src/components/BackupInventory.tsx`, `apps/web/src/components/BackupInventory.layout.test.tsx`. Wrap temporary-session checkbox label and hint in `.field` with `.check` on `<label>`, link hint via `useId()`/`aria-describedby`, and set `aria-busy` on submit button while busy. Acceptance: typecheck, lint, BackupInventory layout + unit tests, lean build + scan-bundle, scan-secrets, git diff --check.
