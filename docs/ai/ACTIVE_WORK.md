@@ -8265,3 +8265,9 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+### 2026-12-29 · GP-1229-S4-STEALTH-UI · Stealth export and backup UX/a11y polish
+
+S4 UI worker, branch `fix/s4-stealth-backup-ux-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-stealth-ui`.
+Owned paths: `apps/web/src/components/{StealthExportRecovery,StealthExportMaster,StealthExportArchive,StealthExportVerification,StealthExportPayment,TagArchive,BackupPanel}.tsx`, `apps/web/src/components/stealthBackupUx.test.tsx`, and this append to `docs/ai/ACTIVE_WORK.md`.
+Acceptance: wrap action button groups in `.actions`, add `aria-busy` on async submit/export/confirm actions, wire `aria-describedby` selected-file hint in `StealthExportVerification`, apply `.check` touch targets and `role="group"` Escape-to-cancel on `TagArchive` rotate/wipe confirmations, localize timestamp in `BackupPanel` via `(i18n ?? SOURCE_TRANSLATOR).date`, preserve all crypto/key/recovery/session logic verbatim, and pass typecheck, lint, focused and existing component tests, secret scan, and `git diff --check`.
