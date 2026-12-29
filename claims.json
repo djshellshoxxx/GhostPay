@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:41:51Z",
+  "updated_at": "2026-12-29T07:54:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2785,6 +2785,82 @@
       "acceptance": "Catalog load error renders inside styled Notice error component with role='alert'; existing LanguagePicker tests and new error-notice test pass; lean build, typecheck, lint clean.",
       "claimed_at": "2026-12-29T07:41:51Z",
       "heartbeat_at": "2026-12-29T07:41:51Z"
+    },
+    {
+      "id": "GP-1229-S4-SECRET-PORTABLE",
+      "coordinator": "Session 4",
+      "worker": "S4 SecretBackup & PortableSeller UI worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-secret-portable-ux-1229",
+      "scope": "UI/a11y polish for SecretBackup and PortableSeller: .actions wrappers on SecretBackup/CopiedBackupNotice button groups, aria-busy on copy/preview submits, focus restoration across Show/Hide/Copy/Cancel and preview mount, and .check 44px touch target on PortableSeller checkbox. No logic or locale changes.",
+      "paths": [
+        "apps/web/src/components/SecretBackup.tsx",
+        "apps/web/src/components/PortableSeller.tsx",
+        "apps/web/src/components/secretPortableUx.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-SECRET-PORTABLE entry only)"
+      ],
+      "acceptance": "Typecheck, lint, focused Vitest + existing SecretBackup/PortableSeller tests, lean build + scan-bundle, scan-secrets pass.",
+      "claimed_at": "2026-12-29T07:54:44Z",
+      "heartbeat_at": "2026-12-29T07:54:44Z"
+    },
+    {
+      "id": "GP-1229-S4-RECEIPT-QR",
+      "coordinator": "Session 4",
+      "worker": "S4 ReceiptPanel & QrFrame UI worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-receipt-qr-ux-1229",
+      "scope": "UI/a11y polish for ReceiptPanel and QrFrame: .check 44px touch targets on ReceiptPanel consent checkboxes, aria-busy on async validate/sign/archive buttons, focus restoration on Cancel/Clear binding, QrFrame multipart index/auto reset on payload change, and large QR dialog stepper boundary focus preservation. No logic or locale changes.",
+      "paths": [
+        "apps/web/src/components/ReceiptPanel.tsx",
+        "apps/web/src/components/QrFrame.tsx",
+        "apps/web/src/components/receiptQrUx.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-RECEIPT-QR entry only)"
+      ],
+      "acceptance": "Typecheck, lint, focused Vitest + existing ReceiptPanel/QrFrame tests, lean build + scan-bundle, scan-secrets pass.",
+      "claimed_at": "2026-12-29T07:54:44Z",
+      "heartbeat_at": "2026-12-29T07:54:44Z"
+    },
+    {
+      "id": "GP-1229-S4-TOOLS-A11Y",
+      "coordinator": "Session 4",
+      "worker": "S4 standalone tools HTML/CSS a11y worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-tools-a11y-1229",
+      "scope": "Standalone tool HTML/CSS accessibility polish only (zero recovery/crypto logic changes): offline-recovery dark-mode --accent AA contrast + skip link + main target; payment-journal-reader textarea sizing/font CSS + :focus-visible + 44px button target; device-compatibility select/summary focus + fieldset legend; portable-hosting-kit demo-site skip link + :focus-visible.",
+      "paths": [
+        "tools/offline-recovery/template.html",
+        "tools/payment-journal-reader/template.html",
+        "tools/device-compatibility/web/index.html",
+        "tools/portable-hosting-kit/src/demo/demo-site.mjs",
+        "tools/portable-hosting-kit/test/demo/demo-site.test.mjs",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-TOOLS-A11Y entry only)"
+      ],
+      "acceptance": "Tool builds/tests (offline-recovery/test.mjs, payment-journal-reader/test.mjs + restricted.test.mjs, device-compatibility tests, portable-hosting-kit demo-site.test.mjs) and scan-secrets pass.",
+      "claimed_at": "2026-12-29T07:54:44Z",
+      "heartbeat_at": "2026-12-29T07:54:44Z"
+    },
+    {
+      "id": "GP-1229-S4-DOCS2",
+      "coordinator": "Session 4",
+      "worker": "S4 docs-code sync wave 2 worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-docs-sync-wave2-1229",
+      "scope": "Sync README.md, apps/web/README.md, docs/user/sweep-and-gas-privacy.md, docs/developer/README.md, and docs/developer/testing.md with current main (77d31166a): contracts script paths, Pages workflow & compiled manifests status, dual vitest command, DestinationReuseNotice status, and mobile WebKit CI coverage.",
+      "paths": [
+        "README.md",
+        "apps/web/README.md",
+        "docs/user/sweep-and-gas-privacy.md",
+        "docs/developer/README.md",
+        "docs/developer/testing.md",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-DOCS2 entry only)"
+      ],
+      "acceptance": "check-links 0 broken, scan-secrets OK, git diff --check clean, zero wording-law violations.",
+      "claimed_at": "2026-12-29T07:54:44Z",
+      "heartbeat_at": "2026-12-29T07:54:44Z"
     }
   ],
   "observed_external": [
