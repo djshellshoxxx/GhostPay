@@ -2,7 +2,12 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" alone scans only .github/workflows and a root action.yml; the composite actions under .github/actions/*
+    # (setup-forge, setup-node-libs) pin actions/cache, actions/setup-node and foundry-toolchain too and are
+    # otherwise only bumped by hand.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
