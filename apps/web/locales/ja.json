@@ -367,6 +367,8 @@
     "sellerKeys.importHex": "既存の鍵をインポート（16進数）",
     "sellerKeys.spendKey": "支出用秘密鍵（16進数64文字）",
     "sellerKeys.viewKey": "閲覧用秘密鍵（16進数64文字）",
+    "sellerKeys.spendKeyRequired": "支出用秘密鍵を入力してください。",
+    "sellerKeys.viewKeyRequired": "閲覧用秘密鍵を入力してください。",
     "sellerKeys.signKey.label": "請求書署名用秘密鍵（任意）",
     "sellerKeys.signKey.hint": "空欄にすると新しい請求書署名鍵を生成します。この署名鍵を保持するには、暗号化保管庫に保存するか、販売者のキーストアをダウンロードして検証してください。同じ2つの16進数の鍵を再度インポートすると別の署名鍵が生成されます。3つの鍵はそれぞれ異なる必要があります。",
     "sellerKeys.loadKeys": "鍵を読み込む",

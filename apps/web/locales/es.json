@@ -367,6 +367,8 @@
     "sellerKeys.importHex": "Importar claves existentes (hex)",
     "sellerKeys.spendKey": "Clave privada de gasto (64 caracteres hexadecimales)",
     "sellerKeys.viewKey": "Clave privada de visualización (64 caracteres hexadecimales)",
+    "sellerKeys.spendKeyRequired": "Introduce la clave privada de gasto.",
+    "sellerKeys.viewKeyRequired": "Introduce la clave privada de visualización.",
     "sellerKeys.signKey.label": "Clave privada de firma de facturas (opcional)",
     "sellerKeys.signKey.hint": "Déjalo vacío para generar una nueva clave de firma de facturas. Para conservarla, guarda la bóveda cifrada o descarga y verifica un keystore del vendedor. Volver a importar las mismas dos claves hexadecimales genera otra clave de firma. Las tres claves deben ser distintas.",
     "sellerKeys.loadKeys": "Cargar claves",
