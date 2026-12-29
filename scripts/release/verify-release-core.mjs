@@ -1205,11 +1205,11 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   const cspPolicies = [];
   for (const t of tags) {
     if (t.tag !== 'meta') continue;
-    const equiv = (getAttr(t.attrs, 'http-equiv') ?? '').trim().toLowerCase();
+    const equiv = (getAttr(t.attrs, 'http-equiv') ?? '').toLowerCase();
     if (equiv === 'content-security-policy') {
       const content = getAttr(t.attrs, 'content');
       if (content !== null) cspPolicies.push(decodeHtmlRefs(content));
-    } else if (equiv === 'refresh') {
+    } else if (equiv.trim() === 'refresh') {
       const content = decodeHtmlRefs(getAttr(t.attrs, 'content') ?? '');
       const urlMatch = /;\s*url\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*))/i.exec(content);
       if (urlMatch !== null) checkBundleRef(rel, t.tag, 'refresh', urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '', archiveFiles, problems);

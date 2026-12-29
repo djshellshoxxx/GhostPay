@@ -225,3 +225,19 @@ test('inspectTarGzBuffer enforces all CSP metas, exact directives, script-src-el
     assert.ok(res.errors.some((e) => re.test(e)), `${label}: expected ${re} in:\n${res.errors.join('\n')}`);
   }
 });
+
+test('inspectTarGzBuffer treats whitespace-padded CSP http-equiv values as missing', () => {
+  const policy = `content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"`;
+  for (const tag of [
+    `<meta http-equiv=" Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy " ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy\u00a0" ${policy}>`,
+  ]) {
+    const html = `<!doctype html><html><head>${tag}</head><body><script src="./assets/app.js"></script></body></html>`;
+    const res = inspectTarGzBuffer(makeTarGz({
+      'ghostpay-web/index.html': html,
+      'ghostpay-web/assets/app.js': 'export const ok = true;\n',
+    }), { strictBundle: true });
+    assert.ok(res.errors.some((e) => /missing meta Content-Security-Policy/.test(e)), `${tag}: ${res.errors.join('\n')}`);
+  }
+});
