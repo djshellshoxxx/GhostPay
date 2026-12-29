@@ -13,7 +13,9 @@ A new push to a PR cancels the superseded run; runs on `main` are never cancelle
 
 | Job | What it does | Reproduce locally |
 | --- | --- | --- |
-| `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), typecheck, lint, build, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run typecheck && npm run lint && npm run build` |
+| `ts-typecheck` | TypeScript type checking across workspaces | `npm ci --ignore-scripts && npm run build:libs && npm run typecheck` |
+| `ts-lint` | ESLint across workspaces | `npm ci --ignore-scripts && npm run build:libs && npm run lint` |
+| `ts-check` | `npm ls --all --omit=dev` (dependency-integrity gate), `npm run build`, chain-matrix/build-profile/merchant-amount/i18n checks, `npm audit --omit=dev` | `npm ci --ignore-scripts && npm ls --all --omit=dev && npm run build && npm audit --omit=dev --audit-level=high` |
 | `ts-test` (7 shards) | Unit tests per workspace group, with anvil | `npm test -w <workspace>` (anvil on PATH, `REQUIRE_ANVIL=1`) |
 | `ts-test-relayer` | Relayer tests with the anvil e2e required | `cd packages/contracts && forge build`, then `REQUIRE_ANVIL=1 npm test -w apps/relayer` |
 | `e2e` | Playwright against the built web app | `npx playwright install chromium && npm run test:e2e -w @ghostpay/web` |
@@ -28,7 +30,7 @@ A new push to a PR cancels the superseded run; runs on `main` are never cancelle
 
 Use these stable names as the required status checks:
 
-- `typescript` aggregates `ts-check`, `ts-test`, `ts-test-relayer`.
+- `typescript` aggregates `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`.
 - `contracts` aggregates `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither`, `contracts-extra`.
 - `e2e` and `secrets-and-egress` are standalone.
 

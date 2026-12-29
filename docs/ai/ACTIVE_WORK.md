@@ -8580,3 +8580,6 @@ Acceptance requires one synthetic checkout in an Arabic RTL document. A refused 
 Branch fix/bundle-scan-env-object-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee.
 Paths: apps/web/scripts/scan-bundle.mjs, apps/web/scripts/scan-bundle.d.mts, apps/web/src/scanBundle.test.ts.
 Acceptance: emitted JS, MJS and HTML containing the whole import.meta.env object fail the scan; the real web build still passes.
+### 2026-12-29 · GP-1229-S4-DOCS · docs-only sync against main
+
+S4 UI and lesser features worker on `fix/s4-docs-code-sync-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, in `/home/antigravity/wt-s4-docs`. Own only `docs/developer/local-setup.md`, `docs/developer/extending.md`, `docs/developer/ci.md`, `docs/user/privacy-limits.md`, and this append to `docs/ai/ACTIVE_WORK.md`. Reconcile Echidna CI/version, `build:libs` workspace discovery, `FEEDS` testnet status and lean checkout exclusion, build-time manifest compile-in (`__GHOSTPAY_MANIFESTS__`), split CI TypeScript jobs (`ts-typecheck`, `ts-lint`, `ts-check` under `typescript`), and local-only sweep destination reuse warnings against source. Verify doc link check, secret scan, and `git diff --check`; skip workspace builds/tests (docs-only).
