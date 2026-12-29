@@ -2122,6 +2122,7 @@ export const SECURITY_KEY_GROUPS = {
     'camera.file.notImage',
     'camera.file.unreadable',
     'camera.file.noQr',
+    'camera.file.readbackUnreliable',
     'camera.multipart.otherTransfer',
     'camera.multipart.conflict',
     'camera.multipart.integrity',
