@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:46:09Z",
+  "updated_at": "2026-12-29T11:46:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2223,7 +2223,7 @@
       "id": "GP-1229-S2-OFFGPA",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/offline-recovery-gpa-parity-1228",
       "scope": "Finish #1265: recovery vector expects invalidFile, reader now answers unsupportedVersion.",
@@ -2233,7 +2233,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T11:46:12Z",
+      "integration": "PR #1265 87e161f31 is in S1 batch B #1284"
     },
     {
       "id": "GP-1229-S2-SCANID",
