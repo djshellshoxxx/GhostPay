@@ -89,4 +89,23 @@ describe('safeText (S3-12)', () => {
     expect(payeeFingerprint('st:eth:0xabc')).toBe(f);
     expect(payeeFingerprint('st:eth:0xabd')).not.toBe(f);
   });
+
+  it('escapes narrow non-ASCII spaces and flags mixed scripts separated by them', () => {
+    const hair = safeText('P\u200A\u0430\u200Ay\u200A\u0440\u200Aal');
+    expect(hair.flagged).toBe(true);
+    expect(hair.text).toContain('⟦U+200A⟧');
+    expect(hair.text).toContain('⚠');
+
+    const nbsp = safeText('P\u00A0\u0430y');
+    expect(nbsp.flagged).toBe(true);
+    expect(nbsp.text).toContain('⚠');
+
+    const ideo = safeText('P\u3000\u0430y');
+    expect(ideo.flagged).toBe(true);
+    expect(ideo.text).toContain('⚠');
+    expect(safeText('\u8ACB\u6C42\u66F8\u3000\u30C6\u30B9\u30C8')).toEqual({
+      text: '\u8ACB\u6C42\u66F8\u3000\u30C6\u30B9\u30C8',
+      flagged: false,
+    });
+  });
 });

@@ -144,6 +144,23 @@ describe('TTY-4: qr --kind invoice may not read an invoice or link from an inter
     expect(errorOf(io).code).toBe('STDIN_TWICE');
     expect(io.stdinReads).toBe(1);
   });
+
+  it('refuses --in - or --frame-file - combined with stdin passphrase upfront with STDIN_TWICE', async () => {
+    for (const make of [terminal, piped] as const) {
+      for (const args of [
+        ['qr', 'encode', '--kind', 'invoice', '--in', '-', '--passphrase-stdin', '--format', 'text', '--json'],
+        ['qr', 'encode', '--kind', 'invoice', '--in', '-', '--passphrase-file', '-', '--format', 'text', '--json'],
+        ['qr', 'decode', '--kind', 'invoice', '--in', '-', '--passphrase-stdin', '--json'],
+        ['qr', 'decode', '--kind', 'invoice', '--in', 'first.txt', '--frame-file', '-', '--passphrase-file', '-', '--json'],
+      ]) {
+        const io = make(files());
+        io.stdinText = `${docs.encrypted}\n`;
+        expect(await run(args, io)).toBe(2);
+        expect(errorOf(io).code).toBe('STDIN_TWICE');
+        expect(io.stdinReads).toBe(0);
+      }
+    }
+  });
 });
 
 describe('TTY-4: kinds that cannot carry an invoice link keep reading stdin exactly as before', () => {
