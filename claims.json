@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T15:45:00Z",
+  "updated_at": "2026-12-29T16:05:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3315,6 +3315,21 @@
       "paths": [
         "apps/web/src/lib/sweep.ts (review/sign fee path)",
         "apps/web/src/lib/opStackFee.ts"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T16:05:00Z",
+      "heartbeat_at": "2026-12-29T16:05:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-RECONRESTORE",
+      "status": "in_progress",
+      "worker": "S6 worker (s6-audit-bug-seller thread)",
+      "branch": "claude/s6-recon-restore-reserve-1229",
+      "scope": "S6 seller audit #1 (Medium, reproduced): after restoring a reconciliation backup, imported paid-invoice links don't reserve the invoice, so a different same-amount payment matches 'exact' and Confirm double-credits. Revive imported linked record on the same verified transfer during scan, or let imported links reserve (ADR-0026 rule 4).",
+      "paths": [
+        "packages/ux-vault/src/reconciliation-portable.ts",
+        "packages/ux-vault/src/*.test.ts"
       ]
     }
   ],
