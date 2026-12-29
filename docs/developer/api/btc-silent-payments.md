@@ -1,14 +1,15 @@
 # `@ghostpay/btc-silent-payments`
 
 BIP-352 **Silent Payments** for GhostPay's Bitcoin tier (MULTICHAIN_SPEC section 3). Source:
-`packages/btc-silent-payments/src/`. Deps: `@noble/curves` 2.4.0, `@noble/hashes` 2.4.0, `@scure/base` 1.2.6,
-`@scure/btc-signer` 2.4.1. **Standalone: no other workspace imports it**, the web app and relayer do not use it, and it
-depends on no other GhostPay package (it carries its own `SecretScalar`/`CompressedPoint` brands that are *not*
+`packages/btc-silent-payments/src/`. The web app and CLI import this library. See its
+[manifest](../../../packages/btc-silent-payments/package.json) for dependencies. It depends on no other GhostPay package
+(it carries its own `SecretScalar`/`CompressedPoint` brands that are *not*
 assignable to core-crypto's). Evidence level: all 28 official BIP-352 test cases (28 sending + 29 receiving vectors)
 pass per the package README; BlindBit was never run against a real oracle; spending was never accepted by Bitcoin Core
 or a network.
 
-The package is not covered by `npm run build:libs`; build it with `npm run build -w @ghostpay/btc-silent-payments`.
+For a standalone build, run `npm run build -w @ghostpay/btc-silent-payments`.
+[Full setup](../local-setup.md#2-install-and-build-typescript) already includes it.
 
 ## Modules and exports (all re-exported from `index.ts`)
 

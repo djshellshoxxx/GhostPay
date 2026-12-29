@@ -25,16 +25,25 @@ export const MAX_CONNECT_HEAD = 16 * 1024;
  * @param o Options.
  * @returns A connected, paused socket (leftover bytes pushed back).
  * @throws {NetTransportError} `HTTP_PROXY` (non-200, malformed, oversize head), `PROXY_CONNECT`,
- * `URL_REJECTED`.
+ * `PROXY_LOCAL_DNS`, `URL_REJECTED`, `INVALID_CONFIG`.
  */
 export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
+  if (!Number.isInteger(o.timeoutMs) || o.timeoutMs < 1 || o.timeoutMs > 2_147_483_647) {
+    throw new NetTransportError('INVALID_CONFIG', 'invalid timeoutMs');
+  }
   // eslint-disable-next-line no-control-regex
   if (o.host === '' || /[\u0000- \u007f]/.test(o.host) || !Number.isInteger(o.port) || o.port < 1 || o.port > 65535) {
     throw new NetTransportError('URL_REJECTED', 'destination host cannot be sent to the proxy');
   }
   const authority = `${o.host}:${String(o.port)}`;
-  const sock = net.connect({ host: o.proxy.host, port: o.proxy.port });
-  const reader = new SocketReader(sock, o.timeoutMs);
+  const sock = net.connect({
+    host: o.proxy.host,
+    port: o.proxy.port,
+    lookup: (_hostname, _opts, cb) => {
+      cb(new NetTransportError('PROXY_LOCAL_DNS', 'local DNS resolution is forbidden'), '', 4);
+    },
+  });
+  const reader = new SocketReader(sock, o.timeoutMs, 'PROXY_CONNECT', MAX_CONNECT_HEAD, 'HTTP_PROXY');
   try {
     sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
     const head = await reader.takeUntil('\r\n\r\n', MAX_CONNECT_HEAD, new NetTransportError('HTTP_PROXY', 'proxy response head too large'));

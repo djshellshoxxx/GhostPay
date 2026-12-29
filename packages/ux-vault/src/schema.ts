@@ -80,7 +80,11 @@ export function validateBook(raw: unknown): AddressBook {
   if (arr.length > MAX_CONTACTS) return fail('LIMIT', 'too many contacts');
   const ids = new Set<string>();
   const keys = new Set<string>();
-  const contacts = (arr as unknown[]).map(validateContact);
+  const contacts: Contact[] = [];
+  for (let i = 0; i < arr.length; i++) {
+    if (!Object.hasOwn(arr, i)) return fail('CORRUPT', 'sparse contacts array');
+    contacts.push(validateContact(arr[i]));
+  }
   for (const c of contacts) {
     const k = addressKey(c.network, c.address);
     if (ids.has(c.id) || keys.has(k)) return fail('CORRUPT', 'duplicate contact in data');
@@ -95,12 +99,15 @@ function migrate1to2(v1: Obj): Obj {
   const entries = own(v1, 'entries');
   if (!Array.isArray(entries)) return fail('CORRUPT', 'v1 entries must be an array');
   if (entries.length > MAX_CONTACTS) return fail('LIMIT', 'too many contacts');
-  const contacts = (entries as unknown[]).map((e) => {
+  const contacts: unknown[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (!Object.hasOwn(entries, i)) return fail('CORRUPT', 'sparse v1 entries array');
+    const e: unknown = entries[i];
     const o = asObj(e, 'v1 entry');
     const chain = own(o, 'chain');
     const tag = own(o, 'tag');
     const ts = asTime(own(o, 'ts'));
-    return {
+    contacts.push({
       id: own(o, 'id'),
       label: own(o, 'name'),
       address: own(o, 'address'),
@@ -112,8 +119,8 @@ function migrate1to2(v1: Obj): Obj {
       note: '',
       createdAt: ts,
       updatedAt: ts,
-    };
-  });
+    });
+  }
   return { schema: 2, contacts };
 }
 

@@ -110,4 +110,4 @@ The sweep uses BIP-125 signalling. The view has no fee-bump button or replacemen
 
 ## Testing
 
-Use testnet4 or signet with coins from a faucet you verify. For a local test, run regtest with a Bitcoin Core node you compile or download yourself. The local regtest script in `scripts/regtest/` has not been run against a live `bitcoind` in this repository (see `docs/chains/bitcoin.md`).
+Use testnet4 or signet with coins from a faucet you verify. For a local test, run regtest with a Bitcoin Core node you compile or download yourself. The local regtest script in `scripts/regtest/` ran successfully against Bitcoin Core 31.1 on November 9, 2026. That run covered neither the Docker setup nor a public network; see `scripts/regtest/README.md`.

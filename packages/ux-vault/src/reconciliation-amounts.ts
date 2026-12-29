@@ -44,18 +44,22 @@ export function createInvoicePaymentSummarizer(
   const linked = new Map<string, ReconciliationRecord[]>();
   let chainId: number;
   try {
-    if (
-      typeof scope !== 'object' || scope === null || !isArrayValue(records) ||
-      !/^[0-9a-f]{64}$/.test(scope.sellerKeyId) || !Number.isSafeInteger(scope.chainId) || scope.chainId <= 0 ||
-      records.length > MAX_RECONCILIATION_RECORDS
-    ) return unavailable;
+    if (typeof scope !== 'object' || scope === null || !isArrayValue(records)) return unavailable;
+    const sellerKeyId = scope.sellerKeyId;
     chainId = scope.chainId;
+    const recordCount = records.length;
+    if (
+      !/^[0-9a-f]{64}$/.test(sellerKeyId) || !Number.isSafeInteger(chainId) || chainId <= 0 ||
+      recordCount > MAX_RECONCILIATION_RECORDS
+    ) return unavailable;
     const seen = new Map<string, string>();
-    for (const raw of records) {
+    for (let i = 0; i < recordCount; i++) {
+      if (!Object.hasOwn(records, i)) return unavailable;
+      const raw = records[i];
       if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return unavailable;
       const value = { ...raw };
       if (
-        value.sellerKeyId !== scope.sellerKeyId || value.chainId !== chainId ||
+        value.sellerKeyId !== sellerKeyId || value.chainId !== chainId ||
         value.provenance !== 'live-scan' || value.evidenceStatus !== 'verified-at-scan'
       ) continue;
       const { provenance, ...plain } = value;

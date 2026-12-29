@@ -1,6 +1,6 @@
 # Deviations and open points (@ghostpay/relayer-guard)
 
-1. **Not integrated.** `apps/relayer` still uses its own `breaker.ts`/`limiter.ts`; this task was not allowed to edit apps. Integration steps are in the spec, section 6.
+1. **Integration scope.** The existing `apps/relayer` uses `GuardedBreaker` in `service.ts`, `TokenBucketLimiter` in `limiter.ts`, `TrustedProxies` in `server.ts` and `LossBudget` in `runtime.ts`. The challenge module remains separate. These imports establish wiring only. See the [package guide](README.md) for limits.
 2. **Probe timeout counts as failure** (re-opens, cooldown from the expiry instant). The relayer runbook describes an in-progress fix as "probe timeout that re-opens the breaker"; this matches that description, but the in-progress code was not seen.
 3. **Broken forwarding chain returns `null`** instead of falling back to the proxy address, to avoid the shared-bucket self-DoS described in S3-07. The caller must answer 400.
 4. **Overflow bucket** is shared by all newcomers while the table is full of active keys (availability over per-client fairness during a flood). `LossBudget` keeps one overflow entry per source `kind` for keys and one for groups, so a sweep's destination and network keys never share one (L5-04).

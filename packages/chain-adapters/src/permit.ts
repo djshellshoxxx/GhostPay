@@ -1,4 +1,5 @@
 import { concatHex, getAddress, isAddress, keccak256, numberToHex, recoverAddress, stringToBytes } from 'viem/utils';
+import { ChainAdapterError } from './errors.js';
 import { PERMIT_TYPES, eip712DomainSeparator, permitDigest, type PermitTypedData } from './sweep.js';
 import type { Address, Hex } from './types.js';
 
@@ -24,7 +25,11 @@ export const PERMIT_STATES: readonly PermitState[] = Object.freeze(['ok_to_permi
 export interface PermitPreflightReader {
   allowance(token: Address, owner: Address, spender: Address): Promise<bigint>;
   nonce(token: Address, owner: Address): Promise<bigint>;
-  /** On-chain `DOMAIN_SEPARATOR()`; a rejection means the token has none (classified `unsupported_token`). */
+  /**
+   * On-chain `DOMAIN_SEPARATOR()`. Reject with the node-reported revert (a {@link ChainAdapterError} with `reverted`) when
+   * the call fails in the EVM: the token has no such function, classified `unsupported_token`. Any other rejection
+   * (transport, timeout, oversized response, abort) is an outage, not a permit state: it propagates unchanged.
+   */
   domainSeparator(token: Address): Promise<Hex>;
   /**
    * Optional static call of `permit(owner, spender, value, deadline, v, r, s)`. Resolves `false` when the call
@@ -62,13 +67,30 @@ export function splitPermitSignature(sig: Hex): { v: 27 | 28; r: Hex; s: Hex } |
   return { v, r: `0x${sig.slice(2, 66)}`, s: `0x${sig.slice(66, 130)}` };
 }
 
+/** Only for errors that carry the node's text (EIP-1193 wallet providers, test doubles); same rule as the web app's `reportsRevert`. */
+const REVERT_TEXT = /revert|execution failed|invalid opcode|out of gas/i;
+
+/**
+ * Whether a read failure proves the call failed in the EVM. The verified client (`createClient`) drops the node's text
+ * and reports that only as `ChainAdapterError.reverted`, so a `ChainAdapterError` is judged by that flag alone and its
+ * fixed-form message is never matched. Transport failures, timeouts, `RESPONSE_TOO_LARGE`, aborts and anything that is
+ * not an `Error` are not evidence about the token.
+ */
+function reportsRevert(e: unknown): boolean {
+  if (e instanceof ChainAdapterError) return e.reverted;
+  return e instanceof Error && REVERT_TEXT.test(e.message);
+}
+
 /**
  * Classifies a permit before it is relied on (spec 04 section 2), in this order: capability table, allowance,
  * deadline, `DOMAIN_SEPARATOR` against the locally rebuilt domain, then (once signed) signed nonce against
  * `nonces(owner)`, signature recovery and an optional static `permit` call.
  *
- * @remarks Fails closed: anything that cannot be shown to be a good permit is never `ok_to_permit`. Allowance and
- * nonce read failures propagate (an RPC outage is not a permit state). Callers must never silently retry a
+ * @remarks Fails closed: anything that cannot be shown to be a good permit is never `ok_to_permit`. Read failures
+ * propagate unchanged (an RPC outage is not a permit state); the one read that is classified instead is
+ * `DOMAIN_SEPARATOR()` when it provably says the token has no ERC-2612 domain: a node-reported revert
+ * ({@link ChainAdapterError} with `reverted`, or, for errors that carry the node's text such as EIP-1193 providers and
+ * test doubles, a revert message) or an answer that is not the expected separator. Callers must never silently retry a
  * `sig_invalid`/`unsupported_token`/`expired`/`nonce_consumed` permit.
  *
  * @param p Token, parties, value, domain, optional signature and time.
@@ -85,8 +107,9 @@ export async function classifyPermit(p: PermitPreflight, reader: PermitPreflight
   let onchain: Hex;
   try {
     onchain = await reader.domainSeparator(p.token);
-  } catch {
-    return 'unsupported_token';
+  } catch (e) {
+    if (reportsRevert(e)) return 'unsupported_token';
+    throw e;
   }
   if (typeof onchain !== 'string' || onchain.toLowerCase() !== eip712DomainSeparator(domain).toLowerCase()) return 'unsupported_token';
   const signed = p.signed;

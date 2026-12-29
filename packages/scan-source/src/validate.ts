@@ -8,9 +8,10 @@ const U256_MAX = (1n << 256n) - 1n;
 const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
 
 function hexField(v: unknown, bytes: number | undefined): Hex | undefined {
-  if (typeof v !== 'string' || !HEX_BYTES.test(v)) return undefined;
+  if (typeof v !== 'string' || v.length < 2 || v.length % 2 !== 0) return undefined;
   const len = (v.length - 2) / 2;
   if (bytes !== undefined ? len !== bytes : len < 1 || len > MAX_METADATA_BYTES) return undefined;
+  if (!HEX_BYTES.test(v)) return undefined;
   return v.toLowerCase() as Hex;
 }
 

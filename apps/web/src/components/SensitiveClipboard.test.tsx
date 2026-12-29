@@ -185,3 +185,18 @@ it('checks a dispatched backup write that settles after unmount at once', async 
   expect(state.text).toBe('');
   expect(writeText.mock.calls).toEqual([[value], ['']]);
 });
+
+it('ignores a stale timer for a confirmed backup and still clears that backup on lock', async () => {
+  const { state, readText, writeText } = clipboard();
+  const app = { ...appState(30), savedClipboardDelaySec: 30 } as const;
+  render(<AppContext.Provider value={app}>
+    <SecretBackup reveal={() => value} text={englishBackupText('seed')} />
+  </AppContext.Provider>);
+  await copyBackup();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(readText).not.toHaveBeenCalled();
+  expect(state.text).toBe(value);
+  await act(async () => { notifyAppLock('manual'); await Promise.resolve(); });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writeText.mock.calls).toEqual([[value], ['']]);
+});

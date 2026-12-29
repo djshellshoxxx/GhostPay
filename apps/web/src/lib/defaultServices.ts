@@ -21,7 +21,10 @@ function safeStorage(): Storage | undefined {
 }
 
 function makeStore(): TagStore {
-  return typeof indexedDB === 'undefined' ? new MemoryTagStore() : new IdbTagStore();
+  // Probing the value can throw in a restricted browser. Defer access to
+  // IdbTagStore so denial fails the vault operation, not app startup, and
+  // can't be mistaken for a new, empty in-memory profile.
+  return 'indexedDB' in globalThis ? new IdbTagStore() : new MemoryTagStore();
 }
 
 /** Default app policy: same-origin deployments need a signature from a key compiled into this bundle. */

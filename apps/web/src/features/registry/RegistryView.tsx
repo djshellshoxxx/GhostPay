@@ -25,7 +25,7 @@ function CallPreview(props: { readonly call: RegistryCall; readonly chainName: s
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   return (
-    <dl className="kv">
+    <dl className="details">
       <dt>{t('registry.call.network')}</dt>
       <dd>{props.chainName}</dd>
       <dt>{t('registry.call.contract')}</dt>
@@ -319,18 +319,20 @@ export function RegistryView(): ReactNode {
             <p className="hint">{t('registry.exportHint')}</p>
             <QrFrame kind="shareable" text={metaAddress} caption={t('registry.exportCaption')} />
           </section>
-          <p>
-            <label>
-              <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); }} /> {t('registry.consent')}
-            </label>
-          </p>
+          <label className="check">
+            <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); }} /> {t('registry.consent')}
+          </label>
           {consent && wallet === undefined && (
             <>
               <p><button type="button" className="btn" onClick={onDiscover}>{t('registry.findWallets')}</button></p>
               {wallets?.length === 0 && <Notice kind="warn">{t('registry.noWallet')}</Notice>}
-              {wallets?.map((w) => (
-                <button key={w.id} type="button" className="btn" onClick={() => { onConnect(w); }}>{t('registry.connect', { name: w.name })}</button>
-              ))}
+              {wallets !== undefined && wallets.length > 0 && (
+                <div className="actions">
+                  {wallets.map((w) => (
+                    <button key={w.id} type="button" className="btn" onClick={() => { onConnect(w); }}>{t('registry.connect', { name: w.name })}</button>
+                  ))}
+                </div>
+              )}
             </>
           )}
           {wallet !== undefined && <p>{t('registry.walletLabel')} <Mono>{wallet.account}</Mono> {t('registry.onChain', { chain: chain?.name ?? String(wallet.chainId) })}</p>}

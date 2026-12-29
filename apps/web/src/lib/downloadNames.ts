@@ -14,6 +14,7 @@
 export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-keystore.json',
   'ghostpay-backup-inventory.json',
+  'ghostpay-recovery-bundle.json',
   'ghostpay-wallet-attempts.txt',
   'ghostpay-seller-public.json',
   'ghostpay-receipt.json',

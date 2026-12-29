@@ -14,11 +14,17 @@ const N = 200;
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 
-function perOp(fn: (i: number) => unknown): number {
-  for (let i = 0; i < 10; i++) fn(i);
+const TRIALS = 5;
+
+function measureOnce(fn: (i: number) => unknown): number {
   const t0 = performance.now();
   for (let i = 0; i < N; i++) fn(i);
   return ((performance.now() - t0) / N) * 1000;
+}
+
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
 }
 
 describe('spec 05 cost benchmark (ECDH vs tag compare vs address derivation)', () => {
@@ -35,15 +41,35 @@ describe('spec 05 cost benchmark (ECDH vs tag compare vs address derivation)', (
       matching.push({ schemeId: 1n, stealthAddress: p.stealthAddress, ephemeralPublicKey: eph, metadata: `0x${hex(buildErc20Metadata(p.viewTag, TOKEN, 1n))}` });
       wrongTag.push({ schemeId: 1n, stealthAddress: p.stealthAddress, ephemeralPublicKey: eph, metadata: `0x${hex(buildErc20Metadata(p.viewTag[0]! ^ 0x5a, TOKEN, 1n))}` });
     }
-    const decode = perOp((i) => parseCompressedPoint(points[i]!));
-    const tagCompare = perOp((i) => keccak_256(points[i]!)[0] === 0x5a);
+    const runDecode = (i: number) => parseCompressedPoint(points[i]!);
+    const runTagCompare = (i: number) => keccak_256(points[i]!)[0] === 0x5a;
     // Decode, ECDH, keccak and the tag compare; rejected before the address derivation.
-    const rejectedByTag = perOp((i) => checkAnnouncement(wrongTag[i]!, keys.viewingSecret, keys.spendingPublicKey));
+    const runRejectedByTag = (i: number) => checkAnnouncement(wrongTag[i]!, keys.viewingSecret, keys.spendingPublicKey);
     // The same plus the address derivation and compare.
-    const fullMatch = perOp((i) => checkAnnouncement(matching[i]!, keys.viewingSecret, keys.spendingPublicKey));
+    const runFullMatch = (i: number) => checkAnnouncement(matching[i]!, keys.viewingSecret, keys.spendingPublicKey);
+    for (let i = 0; i < 10; i++) {
+      runDecode(i);
+      runTagCompare(i);
+      runRejectedByTag(i);
+      runFullMatch(i);
+    }
+    const decodeSamples: number[] = [];
+    const tagSamples: number[] = [];
+    const rejectedSamples: number[] = [];
+    const fullSamples: number[] = [];
+    for (let t = 0; t < TRIALS; t++) {
+      decodeSamples.push(measureOnce(runDecode));
+      tagSamples.push(measureOnce(runTagCompare));
+      rejectedSamples.push(measureOnce(runRejectedByTag));
+      fullSamples.push(measureOnce(runFullMatch));
+    }
+    const decode = median(decodeSamples);
+    const tagCompare = median(tagSamples);
+    const rejectedByTag = median(rejectedSamples);
+    const fullMatch = median(fullSamples);
     const ecdh = rejectedByTag - decode - tagCompare;
     const derivation = fullMatch - rejectedByTag;
-    const line = `spec05-bench us/op: pointDecode=${decode.toFixed(0)} tagCompare=${tagCompare.toFixed(1)} ecdh~=${ecdh.toFixed(0)} rejectedByTag=${rejectedByTag.toFixed(0)} fullMatch=${fullMatch.toFixed(0)} addressDerivationSkipped~=${derivation.toFixed(0)}`;
+    const line = `spec05-bench us/op (median of ${TRIALS}): pointDecode=${decode.toFixed(0)} tagCompare=${tagCompare.toFixed(1)} ecdh~=${ecdh.toFixed(0)} rejectedByTag=${rejectedByTag.toFixed(0)} fullMatch=${fullMatch.toFixed(0)} addressDerivationSkipped~=${derivation.toFixed(0)}`;
     process.stdout.write(`${line}\n`);
     expect(wrongTag.every((a) => !checkAnnouncement(a, keys.viewingSecret, keys.spendingPublicKey).matches)).toBe(true);
     expect(matching.every((a) => checkAnnouncement(a, keys.viewingSecret, keys.spendingPublicKey).matches)).toBe(true);

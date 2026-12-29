@@ -11,7 +11,8 @@ describe('TM4 endpoint confidentiality at persistence and exchange boundaries', 
     setRpcSessionOnly('primary', '84532', entered);
     expect(isRpcSessionOnly('primary', '84532', 'https://rpc.example/?apikey=fixture-value')).toBe(true);
     let saved = '';
-    expect(saveSettings({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': entered } }, { setItem: (_key, value) => { saved = value; } })).toBe(true);
+    const storage = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value; } };
+    expect(saveSettings({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': entered } }, storage)).toBe(true);
     expect(saved).not.toContain('fixture-value');
     expect(loadSettings({ getItem: () => saved }).rpcUrls).toEqual({});
   });
@@ -80,7 +81,7 @@ describe('TM4 credential heuristic and session-only storage (salvaged from PR #2
     const secret = 'https://rpc.example/v2/AbCdEf0123456789AbCdEf0123456789';
     const other = 'https://rpc.example/ok';
     let written = '';
-    const storage = { setItem: (_k: string, v: string): void => { written = v; } };
+    const storage = { getItem: () => written, setItem: (_k: string, v: string): void => { written = v; } };
     const s = { ...DEFAULT_SETTINGS, rpcUrls: { '1': secret, '10': other }, rpcUrlsSecondary: { '1': secret } };
     setRpcSessionOnly('primary', '1', secret);
     expect(saveSettings(s, storage)).toBe(true);
@@ -121,8 +122,8 @@ describe('TM4 effective route view (review follow-up)', () => {
   it('route checks see the session-only endpoint that storage never holds', () => {
     let text = '';
     setRpcSessionOnly('primary', '84532', session);
-    saveSettings({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': session, '1': 'https://one.example/' } }, { setItem: (_k, v) => { text = v; } });
-    const storage = { getItem: () => text };
+    const storage = { getItem: () => text, setItem: (_k: string, v: string) => { text = v; } };
+    expect(saveSettings({ ...DEFAULT_SETTINGS, rpcUrls: { '84532': session, '1': 'https://one.example/' } }, storage)).toBe(true);
     expect(loadSettings(storage).rpcUrls).toEqual({ '1': 'https://one.example/' });
     // Before the fix Scan/Sweep compared storage (no endpoint) with the endpoint in use and refused or missed changes.
     expect(loadEffectiveSettings(storage).rpcUrls).toEqual({ '1': 'https://one.example/', '84532': session });

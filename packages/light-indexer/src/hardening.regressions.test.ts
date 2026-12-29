@@ -462,11 +462,12 @@ describe('JsonRpcChainReader security hardening', () => {
     for (let i = 0; i < 200; i++) {
       expect(await readerSeq.blockNumber(longLivedStop.signal)).toBe(1n);
     }
-    await new Promise((r) => setTimeout(r, 10));
-    gc();
-    await new Promise((r) => setTimeout(r, 0));
-    gc();
+    for (let attempt = 0; attempt < 25 && collected < 190; attempt++) {
+      gc();
+      await new Promise((r) => setTimeout(r, 20));
+    }
     expect(collected).toBeGreaterThanOrEqual(190);
+    expect(longLivedStop.signal.aborted).toBe(false);
 
     // Caller abort propagates before/during fetch, and timeout aborts fetch signal cleanly.
     const alreadyAborted = new AbortController();

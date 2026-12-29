@@ -217,6 +217,17 @@ it('archives and exports seller receipts without making them payment evidence', 
   expect(receipt.signerPublicKey).toBe(SIGNER);
 });
 
+it('reports an unusable receipt file as invalid without writing a successor', async () => {
+  const w = await reconciliationWorld();
+  const receipt = signReceipt({ chainId: 11155111, txHash: '0x' + 'ab'.repeat(32), invoiceDigest: '0x' + 'cd'.repeat(32), stealthAddress: w.recipient, asset: 'native', amountMinorUnits: '100', issuedAt: NOW }, KEY_BYTES);
+  for (const text of ['hello', '[]', JSON.stringify({ ...receipt, signature: '0'.repeat(128) }), ' '.repeat(65_537)]) {
+    w.io.files.set('receipt.json', text); clear(w);
+    expect(await run(['reconcile', 'archive-receipt', '--in', 'history.json', '--receipt', 'receipt.json', ...RECON_CREDS, '--out', 'bad.json', '--json'], w.io)).toBe(1);
+    expect(JSON.parse(w.io.err.join(''))).toMatchObject({ error: { code: 'INVALID_RECEIPT' } });
+    expect(w.io.files.has('bad.json')).toBe(false);
+  }
+});
+
 it('rejects a valid invoice and a signed receipt from another seller signer', async () => {
   const { signInvoice, signerPublicKeyHex } = await import('@ghostpay/invoice-schema');
   const otherKey = Uint8Array.from(Buffer.from('00'.repeat(31) + '08', 'hex'));

@@ -94,6 +94,40 @@ describe('strict JSON parser', () => {
   it('objects have a null prototype', () => {
     expect(Object.getPrototypeOf(parseStrictJson('{"a":1}'))).toBeNull();
   });
+  it('accepts valid UTF-16 surrogate pairs and non-surrogate boundaries', () => {
+    expect(parseStrictJson('"\\uD83D\\uDE00"')).toBe('😀');
+    expect(parseStrictJson('"\\ud83d\\ude00"')).toBe('😀');
+    expect(parseStrictJson('"😀"')).toBe('😀');
+    expect(parseStrictJson('{"\\uD83D\\uDE00":1}')).toEqual({ '😀': 1 });
+    expect(parseStrictJson('"\\uD7FF\\uE000"')).toBe('\uD7FF\uE000');
+    bad('{"\\uD83D\\uDE00":1,"😀":2}');
+  });
+  it('rejects raw and escaped lone UTF-16 surrogates', () => {
+    for (const s of [
+      '"a\ud800b"',
+      '"a\udbffb"',
+      '"a\udc00b"',
+      '"a\udfffb"',
+      '{"\ud800":1}',
+      '"\ud83d\\ude00"',
+      '\ud800{}',
+      '"\\uD800"',
+      '"\\uDBFF"',
+      '"\\uDC00"',
+      '"\\uDFFF"',
+      '"\\uD83Da"',
+      '"\\uD83D\\n"',
+      '"\\uD83D\\u0041"',
+      '"\\uD83D\\uD83D"',
+      '"\\uD83D\\u12"',
+      '"\\uD83D\\u12G4"',
+      '"\\uD83D😀"',
+      '"\\uDE00\\uD83D"',
+      '{"\\uD800":1}',
+    ]) {
+      bad(s);
+    }
+  });
 });
 
 describe('canonicalize', () => {

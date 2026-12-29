@@ -188,6 +188,7 @@ async function toPreparedTokenCheckout(gate: Promise<void>): Promise<{ readonly 
     return real(args);
   });
   const answers: RpcHandler = (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
@@ -335,7 +336,7 @@ describe('Registry without an RPC', () => {
 describe('Sweep without an RPC', () => {
   const CHAIN = 84532;
   const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-  interface MountOptions { readonly setView: AppState['setView']; readonly getRpc?: AppState['getRpc']; readonly erc20?: boolean; readonly loadManifest?: Services['loadManifest'] }
+  interface MountOptions { readonly setView: AppState['setView']; readonly getRpc?: AppState['getRpc']; readonly erc20?: boolean }
   function mountSweep(options: MountOptions) {
     const match = {
       chainId: CHAIN, stealthAddress: '0x1111111111111111111111111111111111111111', viaRouter: false, tagMatches: true, receipt: 'claimed',
@@ -349,7 +350,7 @@ describe('Sweep without an RPC', () => {
       getRpc: options.getRpc ?? (() => Promise.resolve(undefined)), getSecondaryRpc: () => Promise.resolve(undefined), announce: () => undefined,
     };
     return render(
-      <ServicesContext.Provider value={makeServices({ loadManifest: options.loadManifest ?? loaded })}><AppContext.Provider value={app}><Sweep /></AppContext.Provider></ServicesContext.Provider>,
+      <ServicesContext.Provider value={makeServices({ loadManifest: loaded })}><AppContext.Provider value={app}><Sweep /></AppContext.Provider></ServicesContext.Provider>,
     );
   }
 
@@ -375,22 +376,22 @@ describe('Sweep without an RPC', () => {
       if (method === 'eth_call') return `0x${(5_000_000n).toString(16).padStart(64, '0')}`;
       throw new Error(`unexpected ${method}`);
     });
-    let available = true;
+    const getRpc = vi.fn<AppState['getRpc']>().mockResolvedValueOnce(chain).mockResolvedValue(undefined);
     const setView = vi.fn();
-    let resolveManifest!: () => void;
-    const manifestReady = new Promise<void>((resolve) => { resolveManifest = resolve; });
-    const trackedLoadManifest: Services['loadManifest'] = async (id) => {
-      const state = await loaded(id);
-      resolveManifest();
-      return state;
-    };
-    mountSweep({ setView, erc20: true, loadManifest: trackedLoadManifest, getRpc: () => Promise.resolve(available ? chain : undefined) });
-    // Let useManifest settle before quoting so a late manifest update cannot invalidate quoteScope mid-guard.
-    await act(async () => { await manifestReady; await Promise.resolve(); });
+    mountSweep({ setView, erc20: true, getRpc });
+    // The loader can resolve before React commits the new quote scope. This control
+    // only renders with the loaded manifest. Wait for both the commit and the balance.
+    expect(await screen.findByRole('heading', { name: 'Import destination QR' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Read balance from the Settings RPC' }));
+    expect(await screen.findByText('5 USDC')).toBeTruthy();
+    expect(getRpc).toHaveBeenCalledTimes(1);
+    expect(getRpc).toHaveBeenNthCalledWith(1, CHAIN);
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Get relayer quote' }).disabled).toBe(false); });
-    available = false;
     fireEvent.click(screen.getByRole('button', { name: 'Get relayer quote' }));
+    // Authorization reads the vault before this second lookup. Check that the
+    // quote actually reached it rather than resolving against a stale context.
+    await waitFor(() => { expect(getRpc).toHaveBeenCalledTimes(2); });
+    expect(getRpc).toHaveBeenNthCalledWith(2, CHAIN);
     const notice = (await screen.findByText(/RPC for this chain is needed to verify the contracts/)).closest('.notice');
     expect(notice).not.toBeNull();
     fireEvent.click(within(notice as HTMLElement).getByRole('button', SETTINGS_BUTTON));

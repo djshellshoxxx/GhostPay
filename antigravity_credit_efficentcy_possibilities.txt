@@ -1,0 +1,436 @@
+================================================================================
+GHOSTPAY CREDIT & TOKEN EFFICIENCY POSSIBILITIES (FOR CLAUDE & CHATGPT)
+================================================================================
+
+STATUS: BRAINSTORMING & PROPOSALS ONLY — NOT IMPLEMENTED IN THIS PR.
+BASE SNAPSHOT: djshellshoxxx/GhostPay `main` @ b07732f0455ed2d4960c511c3b62a9592fdfc2cd (2026-12-27)
+AUTHORED BY: Cooperating Antigravity multi-worker brainstorm team
+  - 3 Traditional Engineering Analysts (Packages/Monorepo, Web/Tests/Scripts, Docs/Governance)
+  - 2 Out-of-the-Box Architects (Agent-Native Compression, Multi-Model Credit Economics)
+  - Cross-pollinated across 2 cooperation rounds (Wave 1 repo-grounded analysis +
+    Wave 2 challenge/response and Traditional Lead feasibility critique)
+
+NON-DESTRUCTIVE & SCOPE CONSTRAINTS RESPECTED BY ALL PROPOSALS:
+- Preserve all git history, branches, PRs, donor refs, tests, and evidence.
+- Respect AGENTS.md, docs/ai/STOP_WORK_20261125.md (10 stopped/deferred products +
+  mandatory shared-core privacy preservation), and docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md
+  (established-cryptography-first; Privacy Pools v2 paused pending official SDK;
+  RAILGUN deferred; custom P14 frozen; FHE permanently canceled).
+- Never weaken security, privacy, recovery, signing, or release-exclusion invariants.
+- Nothing in this file claims anonymity, third-party audit, or mainnet readiness.
+
+================================================================================
+SECTION 1: EMPIRICAL BASELINE — CONCRETE EXAMPLES OF CURRENT ORGANIZATION
+================================================================================
+
+Before brainstorming, workers analyzed distinct slices of GhostPay at commit
+b07732f0 (6,114 tracked files, 79.24 MB total; 104 open PRs [40 open, 64 draft];
+1,307 remote branches on origin). These concrete examples explain why working
+on GhostPay burns so many tokens and credits:
+
+A. MONOREPO & PACKAGES (`packages/`: 72 dirs = 69 npm workspaces + 3 Foundry, 20.99 MB)
+1. 76.4% unreachable package noise:
+   - Only 17 of 69 npm workspaces (662 files, 5.56 MB) are transitively reachable
+     from `apps/web/package.json`. 55 of 72 `packages/` dirs (2,220 files, 15.43 MB)
+     are unreachable from `apps/web`. 39 of 69 have ZERO internal consumers.
+   - Canceled FHE `packages/confidential-amounts` is the #1 largest npm workspace
+     (205 files, 2.74 MB, 116 test files). Root `package.json` `overrides` still
+     carries `@sentry/node`, `mocha`, `solc` solely for canceled
+     `packages/confidential-contracts` and `@0xbow/privacy-pools-core-sdk` for
+     paused `packages/external-pools-privacypools`.
+2. 16 of 17 `packages/ux-*` workspaces have 0 consumers (361 files, 1.88 MB):
+   - Only `packages/ux-vault` is wired into `apps/web` and `packages/cli` (and
+     `packages/ux-receipts` is used by CLI/lifecycle tests).
+   - `packages/ux-fiat` implements permanently archived F13 fiat conversion.
+   - `packages/ux-i18n/src/index.ts` (20 lines) and `packages/ux-sandbox/src/index.ts`
+     (10 lines) are literally `// Deprecated: thin re-export` stubs that still get
+     built, linted, typechecked, and listed in `PACKAGE_MAP.md`.
+3. Duplicate non-EVM stealth packages confuse symbol search:
+   - Solana: `packages/chain-solana` (used by `cli`) vs `packages/solana-stealth` (`apps/web`).
+   - TRON: `packages/chain-tron` (used by `cli`) vs `packages/tron-adapter` (`apps/web`).
+4. Zero TypeScript project references (`composite: true` in 0/69 packages) +
+   redundant nested builds + split-brain `src/` vs `dist/` resolution:
+   - 9 packages (`chain-adapters`, `external-pools*`, `merchant-hooks`,
+     `merchant-ledger`, `policy-scheme`, `scan-source`, `tron-adapter`) hardcode
+     `npm run build -w @ghostpay/...` inside their own `build` script. One
+     `npm run build` rebuilds `core-crypto` 4x, `invoice-schema` 4x, and
+     `external-pools` 3x.
+   - `apps/web/vite.config.ts` (lines 51-55) aliases ONLY 3 of `apps/web`'s 15
+     direct `@ghostpay/*` deps to `src/` (`@ghostpay/ux-vault/portable`,
+     `@ghostpay/invoice-schema`, `@ghostpay/qr-exchange`), while the other 12+
+     resolve via `dist/` — causing contradictory Vitest vs `tsc` results when
+     `dist/` is stale.
+5. Huge `affected.mjs` blast radius (no lifecycle tier filter):
+   - Touching `packages/core-crypto` fans out to 22 affected workspaces / 29 builds
+     (pulling in frozen `pool-*` and stopped `merchant-*` via `packages/cli`).
+   - Touching `packages/invoice-schema` fans out to 20 workspaces / 27 builds,
+     pulling in CANCELED `packages/confidential-amounts` (15 TFHE tests + Vitest!).
+   - Runnable apps/daemons (`packages/cli`, `packages/ops-monitor`,
+     `packages/light-indexer`, `packages/pool-relayer`) live in `packages/`.
+6. Boilerplate & opaque barrels:
+   - 610 of 650 `devDependencies` entries across `packages/*` copy-paste the same
+     9 toolchain packages (root `package.json` has no `devDependencies`).
+   - 35 of 68 `src/index.ts` files use `export *` (`packages/chain-adapters/src/index.ts`
+     has 25 `export *` lines, hiding where every symbol lives).
+
+B. `apps/web`, TESTS, LOCALES & `scripts/`
+1. Flat-directory crowding in `apps/web/src/` (755 files total):
+   - `apps/web/src/lib/`: 319 files flat (97 source + 222 tests across ~9 domains).
+   - `apps/web/src/components/`: 124 files flat (48 source + 76 tests).
+   - `apps/web/src/views/`: 80 files flat (10 views + 1 hook + 70 tests, including
+     17 `Pay.*.test.*` and 14 `Scan*.test.*` files).
+   - Meanwhile `apps/web/src/features/` uses vertical slices (`btc/`, `policy/`,
+     `registry/`, `solana/`, `tron/`, `future/`), leaving two incompatible layouts.
+2. Monolithic God-files blowing per-edit read budgets:
+   - `apps/web/src/views/Pay.tsx`: 2,199 lines / 119.6 KB (`Pay()` spans 1,931 lines;
+     20 `useState`, 13 `useEffect`, 24 `useRef`, 62 lines of imports).
+   - `apps/web/src/views/Scan.tsx`: 1,359 lines; `ReconciliationLedger.tsx`: 1,132 lines;
+     `lib/scanClient.ts`: 1,190 lines (`runScan()` = 705 lines); `duplicateAttemptJournal.ts`:
+     1,034 lines; `scanPrivacy.ts`: 947 lines; `wallet.ts`: 921 lines; `sweep.ts`: 897 lines.
+   - `apps/web/src/i18n/securityKeys.ts`: 3,014 lines (104 KB), paired with 4 flat
+     2,887-line locale JSONs (`apps/web/locales/{en,es,ja,ar}.json` = 1.46 MB).
+3. Hidden cross-implementation parity clones missed by `workspaces.mjs`:
+   - `packages/ux-vault/src/{keystore-portable,stealth-export-portable,backup-inventory,reconciliation-portable}.ts`
+     is duplicated independently (by security design, zero deps) in
+     `tools/offline-recovery/crypto-core.ts` (2,122 lines / 73.5 KB) and
+     `scripts/recovery/stealth-export-recover.mjs` (1,056 lines / 49.2 KB).
+     `scripts/agent/affected.mjs` has ZERO awareness of `tools/` or `scripts/recovery/`.
+4. Unstructured test taxonomy, 8 Playwright configs & 23 dead lane filters:
+   - 485 Vitest files mix unit, jsdom, fuzz, Tor QA (`*.torqa.test.ts`), Anvil
+     (`*.anvil.test.ts`), BTC regtest E2E (`src/features/btc/regtest.e2e.test.ts`),
+     and `*.nocov.test.*` (11 files); `apps/web/package.json` exposes only full `test`.
+   - 8 separate `playwright.*.config.ts` files duplicate Chromium discovery and regexes.
+   - `scripts/privacy-test-lanes.json` (819 lines, 20.4 KB) contains 23 filter targets
+     that match ZERO files on `main` (e.g., `src/features/future/privacy-modes/`,
+     `PrivacyProfileEditor.test.tsx`, `paymentRequestTransport.security-stress.test.ts`)
+     and puts canceled/frozen lanes (`p13-fhe`, `zk-pool`, `external-pools`) in lines 1-250.
+5. `scripts/` namespace collision & heavyweight fixtures:
+   - One-letter collision: `scripts/agent/` (active ESM workspace tooling) vs
+     `scripts/agents/` (historical audit-24 CJS reference prompts).
+   - 43 tests in `scripts/tests/` vs 40 tests scattered across 10 other `scripts/*/`
+     dirs, plus 4 standalone IDB harnesses (`test-*.mjs`) inside `apps/web/scripts/`.
+   - `test-vectors/reconciliation.json` is 1.09 MB (~270K tokens) sitting beside small
+     generators (`generate-*.mjs`).
+
+C. DOCS, COORDINATION LEDGERS & MULTI-MODEL SPRAWL (`docs/`: 1,715 files, 41.2 MB = 52% of repo!)
+1. `docs/ai/ACTIVE_WORK.md` — Bidirectional-Edit Monolith & Dual Tax:
+   - 984 KB (~246K tokens, 7,537 lines). 65.6% is dated 2026-11; only 2.9% is Dec 24-27.
+   - Touched in 85 of the last 95 first-parent merges on `main` (89.5%) at BOTH top
+     and bottom! Causes near-universal PR merge conflicts (5 of 7 PRs in `HANDOFF.md`
+     lines 38-42 conflict on `ACTIVE_WORK.md`) AND busts LLM prompt caches from byte 0
+     whenever line 1 mutates.
+2. 23.92 MB of tracked branch/PR census dumps across 232 JSON/JSONL/CSV/GZ files
+   (`docs/consolidation/` 20 MB, `docs/handoffs/BRANCH_COMPARE_R7_*.json` 2.96 MB,
+   `docs/beta/dispositions/` 2.1 MB).
+3. Giant stale `*_LATEST.md` bot logs & "Groundhog Day" polling loops:
+   - `docs/handoffs/CHATGPT_ZERO_CODEX_LATEST.md` (463 KB) re-verified the exact
+     same `main` SHA `bd2652bf` 30 times and PR `#238` 45 times, triggering 3 draft-PR
+     CI runs per zero-delta rotation before GhostPay hit its GitHub Actions billing cap.
+   - `docs/audits/CHATGPT_RANDOM_AUDIT_LEDGER.md` (431 KB): 82 of 123 audit sections
+     found zero defects (spending full runs on barrel `index.ts` and 25-line `RichText.tsx`).
+   - `.github/workflows/ghostpay-codex-cloud.yml` still embeds a stale Nov 2 prompt
+     referencing `PR #47`, and validates `agent_path_allowed` AFTER a 75-min paid run!
+4. 11+ competing handoffs/trackers & 9.6%-coverage `docs/INDEX.md`:
+   - `docs/beta/CORE_BETA_COMPLETION_TRACKER.md` still says "Hold #1033" even after
+     PR `#1033` merged on 2026-12-21 (`50135e9c`).
+   - `docs/INDEX.md` (32.5 KB) covers only 165 of 1,715 files in `docs/` (9.6%) and
+     leads with 2026-11-09 PR #93.
+   - `docs/remote/specs/address-safety.md` is live inside archival `docs/remote/` (3.8 MB).
+   - `docs/adr/ADR-0030-p13-confidential-amount-modes.md` still says `Status: Proposed`
+     with no banner stating FHE was canceled on 2026-12-15; `ADR-0026` and `ADR-0030`
+     are duplicated between `ADR-LOG.md` and standalone files; `docs/specs/` has 3
+     `18-*` and 2 `19-*` prefix collisions.
+5. Ghost-work & cross-model silos:
+   - In `docs/ai/swarm-20261221.md`, 3 entire swarm lanes (`pay`, `rec`, `ui-res`) ran
+     414+ tests only to discover `done, no change needed` (already on `#1033`).
+   - Offline-authored PRs (`#1111-#1118`) while Actions was billing-capped forced Batch 6
+     to spend an extra integration-repair commit (`aa72a1cf`) fixing 5 regressions.
+   - `.claude/skills/ghostpay-security-invariants/REFERENCE.md` (19 KB, frozen Nov 18)
+     is Claude-only and unconsumed by ChatGPT/Codex/Antigravity.
+   - Opaque inline invariant tags (`GP-SWEEP-OUTCOME-01`, `FABLE-P1`, `S3-09`, `L1-01`)
+     have no deterministic lookup index.
+
+================================================================================
+SECTION 2: TRADITIONAL SOFTWARE-ENGINEERING POSSIBILITIES
+================================================================================
+
+T1. Declarative Package Lifecycle Metadata (`ghostpay.tier`) + Tiered `affected.mjs`
+    - Add `"ghostpay": { "tier": "beta-core"|"beta-support"|"deferred"|"paused"|"frozen"|"canceled"|"archived"|"poc-orphan", "runtime": "browser"|"node"|"contract" }`
+      to each workspace `package.json`.
+    - Group `PACKAGE_MAP.md` by tier (14 active `beta-core` packages at top in ~2 KB).
+    - Add `--tier beta` default to `affected.mjs` and `build-workspaces.mjs`, cutting
+      `core-crypto`/`invoice-schema` fan-out from 20-22 workspaces / 27-29 builds
+      down to ~6-9 active workspaces (zero canceled TFHE or frozen Groth16 runs).
+    - Risk: Very low, zero path moves, zero PR conflicts.
+
+T2. TypeScript Project References (`composite: true` + `tsc -b`) & `@ghostpay/source`
+    - Add `composite: true`, `declarationMap: true`, and `tsconfig.beta.json` project
+      references across active core workspaces (gitignoring `*.tsbuildinfo`).
+    - Add custom `"@ghostpay/source": "./src/index.ts"` export condition for Vite/Vitest
+      dev/test resolution — eliminating the 3-of-15 alias split-brain in
+      `apps/web/vite.config.ts` and removing all 9 nested `npm run build -w` scripts
+      (keeping built `dist/` for reproducible Pages release builds).
+    - Risk: Medium; verify `scan-bundle.mjs` and `repro-check.sh` byte-reproducibility.
+
+T3. Zero-Dependency Content-Hash Build Cache + Quiet Vitest Workspace Runner
+    - Add a ~80-line SHA-256 input-hash cache inside `scripts/build-workspaces.mjs`
+      (no new npm dependencies) plus a root `vitest.workspace.ts` / `--reporter=dot`
+      fast mode so unchanged packages emit 1 quiet summary line instead of 500+ lines
+      of stdout tokens.
+
+T4. Expand `eslint.config.js` Architectural Boundary Rules (`no-restricted-imports`)
+    - Extend the existing `@ghostpay/scan-source` guard (`eslint.config.js:51-71`) to
+      forbid `apps/web` from importing canceled FHE (`confidential-*`), frozen P14
+      (`pool-*`), paused/deferred external pools, stopped `merchant-*`/`ux-fiat`, and
+      duplicate `chain-{solana,tron}`. Converts prose stop-work rules into instant
+      1-line lint errors.
+
+T5. Explicit Named-Export Barrels on Active Core Packages
+    - Replace `export *` in the ~14 active `beta-core` `src/index.ts` files (starting
+      with `packages/chain-adapters/src/index.ts`'s 25 `export *` lines and
+      `packages/ux-vault/src/{index,portable}.ts`) with explicit named exports like
+      `packages/core-crypto/src/index.ts`. One 30-line file read becomes a live API TOC.
+
+T6. Hoist 9 Duplicated Toolchain `devDependencies` & Centralize Base Configs
+    - Move the 610 copy-pasted toolchain entries to root `package.json` and introduce
+      shared `tsconfig.lib.json` / `vitest.base.ts` (verify `dependency-tooling.test.mjs`
+      first). Shrinks every `package.json` read ~45% and highlights real runtime deps.
+
+T7. Vertical Domain Slices + Monolith Decomposition in `apps/web/src/` (Incremental)
+    - Group flat `src/lib/` (319 files), `src/components/` (124), and `src/views/` (80)
+      into cohesive domain slices (`pay/`, `scan/`, `sweep/`, `reconciliation/`,
+      `vault/`, `invoices/`, `qr/`, `privacy/`, `wallet/`) — ONE slice per PR AFTER
+      hot PRs drain.
+    - Decompose God-files along state-machine / hook / view seams: `Pay.tsx` (2,199L),
+      `Scan.tsx` (1,359L), `ReconciliationLedger.tsx` (1,132L), `scanClient.ts` (1,190L).
+    - Split `apps/web/src/i18n/securityKeys.ts` (3,014L) by domain first (zero runtime
+      change, instant 5x-15x read & conflict relief); later shard locale sources
+      `locales/src/<lang>/<domain>.json` compiled into existing single runtime chunks.
+
+T8. Vitest Projects, Consolidated Playwright Base Config & Validated Test Lanes
+    - Add `apps/web` Vitest projects (`unit`, `ui`, `nocov`, `chain`) + `test:fast`
+      script + `affected.mjs --related` (`vitest related --run`) so editing 1 UI file
+      runs 3-15 tests instead of all 485 tests + coverage on every inner-loop edit.
+    - Collapse 8 `playwright.*.config.ts` files into 1 shared `e2e/playwright.base.ts`.
+    - Clean the 23 zero-match filters in `scripts/privacy-test-lanes.json`, add a CI
+      zero-match gate, and tag every lane with lifecycle status (`active-beta` vs
+      `paused`/`frozen`/`canceled`).
+    - Resolve `scripts/agent/` vs `scripts/agents/` collision (relocate historical
+      audit-24 prompts in `scripts/agents/` after checking path-asserting tests) and
+      relocate 4 IDB test harnesses out of `apps/web/scripts/`.
+
+T9. Retire the 984 KB `ACTIVE_WORK.md` Monolith & Separate `docs/current/` vs `docs/archive/`
+    - Freeze `ACTIVE_WORK.md` into cold archive and switch to per-task claim files
+      (`.ai/claims/<branch-slug>.json`, ~300 bytes each) OR standardize on the existing
+      out-of-tree `automation/ghostpay-work-claims` `claims.json`. Eliminates the 89.5%
+      merge-conflict hotspot immediately.
+    - Promote 5 live specs out of `docs/remote/specs/` (`address-safety.md`, etc.),
+      archive historical `docs/{consolidation,handoffs,remote,beta/dispositions}/` and
+      dated root handoffs/plans cleanly (or move 23.92 MB census dumps to an orphan
+      branch `refs/archive/census` / immutable GitHub Release with a 2 KB SHA-256
+      manifest on `main`).
+    - Enforce mandatory 6-key YAML frontmatter (`status`, `authority`, `owner_scope`,
+      `pinned_commit`, `verified_date`, `superseded_by`), unique spec/ADR numbering,
+      a `[CANCELED]` banner on `ADR-0030`, auto-generated `docs/INDEX.md` + `ADR-LOG.md`,
+      and hard byte caps on operational docs (`HANDOFF.md <= 15 KB`, rotating old
+      batches to `docs/archive/handoffs/`).
+
+T10. Non-Destructive Git Ref Archival (`refs/archive/heads/*`) & PR Closeout Hygiene
+    - Preserve 100% of commits and donor names by tagging/archiving merged, superseded,
+      and stopped branches under `refs/archive/heads/<orig-name>` (invisible to default
+      `git ls-remote --heads` and `git tag`, yet permanent and fetchable), dropping
+      active `refs/heads/*` from 1,307 down to ~15-50 live heads.
+    - Close already-incorporated donor PRs with exact provenance comments and use
+      mutually exclusive GitHub labels (`lane:beta-active`, `lane:owner-blocked`,
+      `disposition:incorporated`, `verify:needs-local-runner`) + 3-line machine headers
+      (`Claim-ID:`, `Owned-Paths:`, `Base-SHA:`) in PR templates.
+
+================================================================================
+SECTION 3: OUT-OF-THE-BOX AI-NATIVE & MULTI-MODEL POSSIBILITIES
+================================================================================
+
+O1. Multi-Resolution Compiled Codebase Pyramid ("Mipmaps for LLMs": LOD0 -> LOD3)
+    - Compile GhostPay deterministically into 4 resolution tiers (gitignored locally
+      or CI-checked):
+      * LOD0 (~2 KB, byte-frozen cache prefix): lean beta topology + stop-work redlines.
+      * LOD1 (~1-4 KB/pkg): `.d.ts` API skeletons emitted via TS Compiler API that
+        flatten `export *` barrels & factory destructures (`apps/web/src/lib/keystore.ts`)
+        with `// @src path:line` anchors (compresses `ux-vault/portable` 223 KB -> ~4 KB).
+      * LOD2 (on-demand CLI slice): extract 1 symbol + 1-hop types + invariant comments
+        (`Pay.tsx#invoiceQrFragment` = 22 lines instead of 2,199 lines!).
+      * LOD3 (raw source): opened ONLY for the exact span being edited.
+
+O2. Zero-Token Local Semantic Oracle (`node:sqlite` FTS5 + TS AST + Parity Graph)
+    - Node 22 ships built-in `node:sqlite` (zero new npm deps!). Build a <3s local
+      gitignored oracle (`scripts/agent/oracle.mjs`, usable as CLI for ChatGPT/Codex
+      and tiny read-only MCP for Claude/Antigravity) answering in <50ms / 0 LLM tokens:
+      * `oracle def <sym>` -> file:line, signature, callers, tests.
+      * `oracle parity <file-or-const>` -> Cross-Implementation Parity Graph linking
+        non-importing clones (`packages/ux-vault` <-> `tools/offline-recovery/crypto-core.ts`
+        <-> `scripts/recovery/stealth-export-recover.mjs` <-> `docs/specs/18-*` <->
+        `test-vectors/*.json`) via wire-format constants (`GhostPay.keystore.v1`).
+      * `oracle inv <ID>` -> resolves opaque audit tags (`GP-SWEEP-OUTCOME-01`,
+        `FABLE-P1`, `S3-09`, `L1-01`) to 1-line rule + doc + enforcing test.
+      * `oracle mech <id>` / `oracle i18n <prefix>` -> queries 69 KB
+        `core-privacy-retention.json` & 104 KB `securityKeys.ts` without loading them.
+      * `oracle docs "<query>"` -> FTS5 over 100% of `docs/` (defaulting to
+        `status=active`, `--include-archive` for 23.92 MB dumps) returning <800-byte
+        verifiable receipts (`path:L1-L2`, authority badge, `[CANCELED]` warning on
+        `ADR-0030`, SHA-256 span hash), plus `--export-card` (~12 KB summary for Web UIs).
+
+O3. Canonical `.d.ts` ABI-Surface Hashing + Symbol-Level Fan-Out
+    - Hash each exported symbol's canonical `.d.ts` signature per package subpath into
+      `.agent/abi/<pkg>.symbols.json`.
+    - Zero ABI drift on an internal fix -> skip downstream `tsc` typechecks & LOD1
+      re-reads (still run the package's own tests + vectors + active reachable consumers
+      for crypto-honest behavioral safety, never frozen P14/canceled FHE).
+    - Localized ABI drift (1-2 changed symbols) -> rebuild/test ONLY consumers importing
+      those specific symbols (shrinking 22-workspace cascades to 2-3 workspaces).
+
+O4. Executable Feature Capsules + Wire-Contract Twins
+    - Evolve `docs/privacy/core-privacy-retention.json` into self-verifying slice
+      manifests (`.agent/capsules/{recovery-backup,checkout-tx-review,rpc-tor-privacy,stealth-scan-sweep}.capsule.json`)
+      declaring `entryPoints`, `parityPeers`, `invariants`, `fastTestCmd`, `tokenBudget`,
+      and negative `doNotTouch[]` boundaries.
+    - Extract shared recovery wire constants (domain strings, byte caps, scrypt bounds)
+      into a single ~2 KB declarative `.agent/contracts/recovery-wire-v1.json` verified
+      against `ux-vault`, `tools/offline-recovery`, `scripts/recovery`, and `docs/specs/18-19`
+      WITHOUT coupling offline tools to `@ghostpay/*` runtime imports.
+
+O5. "Compile-Your-Own-Context" Packet Builder (`pack-task.mjs`) for Web/API Models
+    - For ChatGPT Web/Projects, Claude Web, or fresh subagents, compile a single
+      token-budgeted `task.ctx.md` (~8-12K tokens): Part A cache-locked stable prefix
+      (capsule rules + LOD1 interfaces), Part B surgical LOD2 slices + parity peers +
+      closest test, Part C exact verification contract. Converts O(N^2) 15-turn discovery
+      loops into O(1) 1-2 turn solves.
+
+O6. Prompt-Cache-Engineered Repo Architecture ("Prefix-Frozen / Suffix-Volatile")
+    - LLM prompt caches (Anthropic, OpenAI, Gemini) match strictly from byte 0 forward.
+    - Tier A (Byte-Frozen Prefix, ~8-12K tok, zero dates/SHAs/PR counts): static rules +
+      stop-work redlines + tiered package map + structural domain packets. Shared across
+      all parallel swarm workers within cache TTL -> Workers 2..N pay ~0.1x input cost!
+    - Tier B (Volatile State, loaded LAST): generated-only `<=8 KB` `CURRENT_STATE.md`
+      + sharded `.ai/claims/*.json`. Ban prepending at line 1 of LLM-read files.
+
+O7. Content-Addressed Structural Context Packets (`.ai/packets/`) + Neutral `.ai/` Root
+    - Retire platform-siloed `.claude/skills/` and `CHATGPT_*` prose logs in favor of a
+      shared neutral `.ai/` layer readable by Claude, ChatGPT/Codex, and Antigravity.
+    - Pin structural packets to transitive Git blob SHAs: a 10ms script returns
+      `ALL_MATCH` (load 2 KB packet) or `git diff` of ONLY the 1 drifted file.
+    - Security guardrail (from Round 2 critique): cache ONLY mechanical/structural facts
+      (exports, dep edges, parity peers, test commands); NEVER cache security verdicts
+      for crypto/signing/vault/recovery paths — always read live source before editing.
+
+O8. Three-Tier "Deterministic -> Cheap Scout -> Flagship Surgeon" + Zero-Delta Circuit Breaker
+    - Tier 0 ($0 script): `boot.mjs` hashes `(main_sha, active_claims_hash, labeled_pr_heads_hash, ci_hash)`.
+      If unchanged -> exit 0 with ZERO LLM tokens and ZERO CI triggers (eliminating the
+      30x `bd2652bf` Groundhog Day loop and GitHub Actions billing burn!). Runs
+      `git merge-tree` + `git patch-id` Ghost-Work Detector to flag already-merged donor
+      PRs (`pay`/`rec`/`ui-res` in `swarm-20261221.md`) for $0 before spawning agents.
+    - Tier 1 (Cheap Scout: Haiku/Flash/mini): produces a <=2 KB Surgical Dossier
+      (exact `file:Lstart-Lend` spans, callers, failing test command, relevant deviations).
+    - Tier 2 (Flagship Surgeon: Opus/o3/Pro): receives cached prefix + 2 KB dossier +
+      exact line spans -> edits & verifies in 1-2 turns.
+
+O9. Commit-Pinned Negative Knowledge & Live Pre-Write Path Sandbox
+    - Auto-index all 40 `DEVIATIONS.md` files + stopped/frozen boundaries + verified
+      non-bugs (pinned by narrow claim + `blob_sha` + TTL so edits auto-expire entries)
+      into `.ai/negative-knowledge.jsonl`, preventing auditors from re-flagging intended
+      behavior (like `base64url.ts` relying on `envelope.ts` bounds) or repeating VM
+      dead ends (like `qualify-lean.sh` requiring `npm 10.9.x` instead of `npm 12.2.2`).
+    - Fix `.github/workflows/ghostpay-codex-cloud.yml`: replace its Nov 2 prompt (`PR #47`)
+      and move `agent_path_allowed` from post-hoc discard to a live Turn-1 write sandbox.
+
+O10. Compact Test Output ("1-Line Pass, Surgical-Diff Fail"), Epsilon-Greedy Diff Audits & Token-CI
+    - Wrap test runners so passes emit 1 line (`PASS ... 42/42, 1.3s`) and failures emit
+      failing assertion + diff + top 3 repo-local stack frames (full log saved to `/tmp`),
+      cutting multi-iteration stdout token burn 10x-50x.
+    - Replace blind FNV-1a32 random audits (82/123 zero-defect) with a scheduled CI
+      85%-risk-weighted / 15%-stratified differential auditor ranking active beta files
+      by `TrustBoundaryWeight * DiffLinesSinceLastBlob * FanIn` (skipping barrels,
+      unchanged blobs, and stopped/canceled packages) and micro-batching small helpers.
+    - Add Token-CI (`check-context-budget.mjs`) gating boot-doc byte budgets (`<=64 KB`),
+      hot-file size caps (`<=32 KB`), dangling `privacy-test-lanes.json` filters, stale
+      workflow prompts, and logging lightweight Discovery-to-Edit Ratio (`DER`) telemetry.
+
+================================================================================
+SECTION 4: ROUND-2 COOPERATION — HYBRID SYNERGIES, FAILURE MODES & CROSS-MODEL SPLIT
+================================================================================
+
+TOP 3 HIGHEST-ROI HYBRID COMBINATIONS (Traditional + Out-of-the-Box):
+1. `ghostpay.tier` manifest metadata + `PARITY_EDGES` (`ux-vault` <-> `tools/offline-recovery`
+   <-> `scripts/recovery`) + `boot.mjs` Zero-Delta Circuit Breaker & `git patch-id`
+   Ghost-Work Detector -> gives `<3 tool calls, <5K tokens` verified startup even offline
+   or while GitHub Actions is billing-capped.
+2. TypeScript Project References (`tsc -b` + `@ghostpay/source`) + gitignored local
+   LOD1 `.d.ts`/AST symbol-span oracle -> delivers 70%+ of monolith-splitting savings on
+   `Pay.tsx` (2,199L) & `crypto-core.ts` (2,122L) with ZERO file moves, ZERO broken
+   path-asserting tests (43 tests in `scripts/tests/`), and ZERO conflicts with 104 PRs.
+3. Expanded `eslint.config.js` boundary rules + Token-CI byte/freshness gates + sharded
+   `.ai/claims/*.json` + prefix-frozen `AGENTS.md` / tiered `PACKAGE_MAP.md` -> turns
+   negative knowledge into instant compiler/lint errors and maximizes 85-95% prefix cache.
+
+FOUR REALISTIC FAILURE MODES CAUGHT IN ROUND-2 CRITIQUE (AND MITIGATIONS):
+1. Trap: Naive Git sparse-checkout hiding `packages/*` breaks `npm ci` (`package-lock.json`
+   hard-binds 78 workspace entries), `build-workspaces.mjs`, and release-exclusion gates.
+   Mitigation: Do NOT sparse-checkout `packages/*` by default; use tool-level tier scoping
+   (`.rgignore` + `ghostpay.tier` + `search.mjs`), or restrict sparse-checkout strictly to
+   non-workspace doc archives (`docs/{consolidation,handoffs,remote}/`) — or if ever used
+   on packages, keep all 72 `package.json` manifest stubs + symlinked root `node_modules`.
+2. Trap: Single-file blob-hashed context packets can launder stale security assumptions
+   when transitive deps (`core-crypto`, `chain-adapters`, `tx-review`) change.
+   Mitigation: Cache ONLY structural/syntactic metadata keyed on transitive hashes + HEAD;
+   require live source reads on all security-critical crypto/signing/vault/recovery paths.
+3. Trap: In-file `@region` line-number comments in `Pay.tsx`/`crypto-core.ts` or committed
+   `.sqlite`/`.api.d.ts` artifacts inflate git diffs and collide with 104 open PRs.
+   Mitigation: Compute symbol line spans dynamically via TS AST in a `.gitignore`d local
+   index rebuilt in <2s; never commit binary SQLite or line-numbered TOC comments.
+4. Trap: Unbounded `.ai/negative-knowledge.jsonl` rots into a second `ACTIVE_WORK.md`.
+   Mitigation: Promote recurring dead ends into deterministic ESLint rules / unit tests;
+   require `blob_sha` auto-expiration + TTL pruning on any remaining entries.
+
+RECOMMENDED CROSS-MODEL RESPONSIBILITY SPLIT (CLAUDE + CHATGPT + ANTIGRAVITY):
+Share ONE neutral `.ai/` layer + single-writer hotspot lease on `Pay.tsx`, `state.tsx`,
+and `securityKeys.ts`:
+- Claude Code (runner-equipped VM w/ npm, Playwright, Foundry): integration batches,
+  `apps/web` UI/E2E, hotspot edits, local verification of `verify:needs-local-runner` PRs
+  while GitHub Actions is billing-capped.
+- ChatGPT / Codex (scheduled cloud & scout tier): Tier-1 Surgical Dossiers, scheduled
+  epsilon-greedy differential audits (gated by Zero-Delta Circuit Breaker + live pre-write
+  path sandbox), `.ai/` structural packet/doc-catalog refreshes.
+- Antigravity (multi-worker research & library hardening): disjoint `packages/*` hardening
+  slices, cross-family diff-only adversarial reviews (<4K tok), efficiency/index tooling.
+  Offline-VM rule: if `node_modules` is absent AND Actions is capped, emit a
+  `verify:needs-local-runner` ticket rather than stacking unverified multi-PR batches.
+
+CRISP SEQUENCING ROADMAP FOR CLAUDE & CHATGPT:
+- DO FIRST (Zero PR-conflict risk, immediate high ROI):
+  1. `ghostpay.tier` in workspace `package.json` + tier-grouped `PACKAGE_MAP.md` +
+     `--tier beta` & `PARITY_EDGES` in `scripts/agent/{workspaces,affected}.mjs`.
+  2. Fix the 23 dead filters + add lifecycle tags in `scripts/privacy-test-lanes.json`;
+     add `ADR-0030` `[CANCELED]` banner; fix `ghostpay-codex-cloud.yml` stale Nov 2 prompt
+     and add Zero-Delta Circuit Breaker + pre-write path sandbox.
+  3. Expand `eslint.config.js` `no-restricted-imports` for stopped/canceled/frozen bounds
+     + add Token-CI size/freshness gates + quiet 1-line-pass test wrapper.
+  4. Migrate off 984 KB `ACTIVE_WORK.md` to per-task `.ai/claims/*.json` (archiving old
+     entries untouched) + non-destructive `refs/archive/heads/*` branch archival & PR labels.
+- DO NEXT (Medium effort, big iteration & compression payoff):
+  1. TS project references (`tsconfig.beta.json`, `composite: true`) + `@ghostpay/source`
+     export condition + remove 9 nested build scripts + SHA-256 build cache.
+  2. Explicit named exports on ~14 active `beta-core` `src/index.ts` barrels + `.gitignore`d
+     local `node:sqlite` FTS5 / TS-AST symbol-span & docs provenance oracle + `pack-task.mjs`.
+  3. Shard `apps/web/src/i18n/securityKeys.ts` (3,014L) by domain + consolidate 8
+     Playwright configs + hoist 9 duplicated toolchain `devDependencies` + wire-contract
+     twin JSON for `ux-vault` <-> `tools/offline-recovery` parity.
+- AVOID UNTIL 104 OPEN PRs DRAIN & STOP-WORK ARCHIVAL COMPLETES:
+  1. Physical directory moves (`packages/{core,archived}/*`, `packages/cli` -> `apps/`,
+     moving `apps/web/src/lib/*` into vertical slices, moving `scripts/*` paths pinned
+     by 43 tests in `scripts/tests/`).
+  2. Splitting/rewriting hot monoliths (`Pay.tsx`, `Scan.tsx`, `crypto-core.ts`) while
+     active beta PRs touch them (use local AST symbol-span lookup until queue drains).
+  3. Merging/removing duplicate chain packages (`chain-{solana,tron}` vs `solana-stealth`/
+     `tron-adapter`) or deprecated stubs (`ux-i18n`, `ux-sandbox`).
+
+================================================================================
+END OF POSSIBILITIES DOCUMENT (NONE OF THESE SECONDARY PROPOSALS WERE APPLIED)
+================================================================================

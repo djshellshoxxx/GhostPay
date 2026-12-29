@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useClipboardDelayMs } from '../state';
+import { useClipboardPreference } from '../state';
 import { subscribeAppLock } from '../lib/appLock';
 import { copyClipboardText } from '../lib/clipboardPrivacy';
 import { sanitizeDisplayText } from '../lib/sanitize';
@@ -57,7 +57,7 @@ export function CopyButton(props: {
   readonly id?: string | undefined;
   readonly ariaLabelledBy?: string | undefined;
 }): ReactNode {
-  const delay = useClipboardDelayMs();
+  const { delayMs, expectedSavedDelay } = useClipboardPreference();
   const [result, setResult] = useState<{ readonly text: string; readonly state: 'copied' | 'failed' } | undefined>();
   const attempt = useRef(0);
   const currentText = useRef(props.text);
@@ -68,31 +68,35 @@ export function CopyButton(props: {
     setResult(undefined);
     return () => { attempt.current += 1; };
   }, [props.text]);
+  const feedback = state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : '';
   return (
-    <button
-      type="button"
-      id={props.id}
-      aria-labelledby={props.ariaLabelledBy}
-      className="btn"
-      onClick={() => {
-        const text = props.text;
-        const request = ++attempt.current;
-        const finish = (state: 'copied' | 'failed'): void => {
-          if (request === attempt.current && currentText.current === text) setResult({ text, state });
-        };
-        void (async () => {
-          try {
-            await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delay,
-              () => request === attempt.current && currentText.current === text);
-            finish('copied');
-          } catch {
-            finish('failed');
-          }
-        })();
-      }}
-    >
-      {state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : props.label}
-    </button>
+    <>
+      <button
+        type="button"
+        id={props.id}
+        aria-labelledby={props.ariaLabelledBy}
+        className="btn"
+        onClick={() => {
+          const text = props.text;
+          const request = ++attempt.current;
+          const finish = (state: 'copied' | 'failed'): void => {
+            if (request === attempt.current && currentText.current === text) setResult({ text, state });
+          };
+          void (async () => {
+            try {
+              await copyClipboardText(text, navigator.clipboard, props.autoClearAfterMs ?? delayMs,
+                () => request === attempt.current && currentText.current === text, { expectedSavedDelay });
+              finish('copied');
+            } catch {
+              finish('failed');
+            }
+          })();
+        }}
+      >
+        {feedback || props.label}
+      </button>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{feedback}</span>
+    </>
   );
 }
 

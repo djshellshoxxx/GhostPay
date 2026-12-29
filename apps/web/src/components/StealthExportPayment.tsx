@@ -72,6 +72,9 @@ export function StealthExportPayment(props: {
   const [newPass, setNewPass] = useState<NewPassphrase>(EMPTY_PASSPHRASE);
   const [rawStep, setRawStep] = useState(false);
   const confirmRef = useRef<HTMLDivElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const rawTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const wasRawStep = useRef(false);
   const clearTyped = (): void => {
     setCredential(EMPTY_CREDENTIAL); setNewPass(EMPTY_PASSPHRASE); setRawStep(false);
   };
@@ -87,7 +90,17 @@ export function StealthExportPayment(props: {
     shownInput.current = { chainId: props.chainId, identity, rpc: props.rpc };
     op.stop(); reset(); setMessage(undefined);
   }, [props.chainId, identity, props.rpc]);
-  useEffect(() => { if (rawStep) confirmRef.current?.focus(); }, [rawStep]);
+  useEffect(() => {
+    if (rawStep) {
+      wasRawStep.current = true;
+      confirmRef.current?.focus();
+    } else if (wasRawStep.current) {
+      wasRawStep.current = false;
+      const target = rawTriggerRef.current;
+      if (target !== null && !target.disabled) target.focus();
+      else toggleRef.current?.focus();
+    }
+  }, [rawStep]);
 
   const fail = (text: DisplayMessage): void => { setMessage({ kind: 'error', text }); };
   const done = (text: DisplayMessage): void => {
@@ -153,6 +166,7 @@ export function StealthExportPayment(props: {
   return (
     <div className="stealth-export" data-testid="payment-details">
       <button
+        ref={toggleRef}
         type="button"
         id={`${controlId}-toggle`}
         aria-labelledby={named(`${controlId}-toggle`)}
@@ -201,9 +215,21 @@ export function StealthExportPayment(props: {
           <h4>{t('stealthExport.details.raw.heading')}</h4>
           <p className="hint">{t('stealthExport.details.raw.hint')}</p>
           {!rawStep ? (
-            <p><button type="button" id={`${controlId}-raw`} aria-labelledby={named(`${controlId}-raw`)} className="btn" data-testid="stealth-export-raw" disabled={busy !== undefined || !credentialReady(credential)} onClick={() => { setMessage(undefined); setRawStep(true); }}>{t('stealthExport.details.raw.start')}</button></p>
+            <p><button ref={rawTriggerRef} type="button" id={`${controlId}-raw`} aria-labelledby={named(`${controlId}-raw`)} className="btn" data-testid="stealth-export-raw" disabled={busy !== undefined || !credentialReady(credential)} onClick={() => { setMessage(undefined); setRawStep(true); }}>{t('stealthExport.details.raw.start')}</button></p>
           ) : (
-            <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('stealthExport.raw.confirm.title')}>
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t('stealthExport.raw.confirm.title')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  op.stop();
+                  reset();
+                }
+              }}
+            >
               <Notice kind="warn" title={t('stealthExport.raw.confirm.title')}>{t('stealthExport.raw.confirm.body')}</Notice>
               <button type="button" id={`${controlId}-raw-confirm`} aria-labelledby={named(`${controlId}-raw-confirm`)} className="btn btn-danger" data-testid="stealth-export-raw-confirm" disabled={busy !== undefined} onClick={onRaw}>{t('stealthExport.raw.confirm.download')}</button>{' '}
               <button type="button" id={`${controlId}-cancel`} aria-labelledby={named(`${controlId}-cancel`)} className="btn" onClick={() => { op.stop(); reset(); }}>{t('stealthExport.cancel')}</button>
