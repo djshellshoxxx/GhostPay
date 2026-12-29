@@ -1,45 +1,28 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "scanned": {
-    "main": "b07732f0455ed2d4960c511c3b62a9592fdfc2cd",
+    "main": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
     "prs": {
       "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
-      "1186": "44f1ec8657e70e3a93f47abc3f0bb466a9cb7c46",
-      "1184": "c42e152df69b68c35837b3c830363451cd2a9360",
-      "1183": "9b5247f7abae279705cbd6dbf0e81c5316a9a911",
-      "1182": "01c226d503c83b81a97379e4bfb6670415454d4c",
-      "1181": "aa82fce66b9396f2284494a14dd7a61d26d73765",
-      "1180": "9f11ec2b1044b50b0e109240d0112bac4cc5073f",
-      "1179": "3d6d9686d4aa2029479de3e79c42244a970b4666",
-      "1178": "7233dda397584f5edf83eabfb832d280a46d8825",
-      "1177": "2198ce3ba0135efce6453d99376804ea1f657b07",
       "1168": "410fe32dbdd4332f93141b244228721101634f6c",
       "1167": "f0d523b064c01d269e3131693ddd86eef66d1d7b",
       "1166": "69636ab387b7e017427628718a1c97d261d82c6a",
       "1165": "919c883876c5af34bb25622bdf44cda10c74f605",
       "1164": "e77da10bf74729dd1871e06c13ea4b7c1ff20897",
-      "1162": "914b9efedaf86235aaa5af9f462bb54583de41ca",
-      "1161": "44898d4b77d17b092305b78339b10c732c90baf4",
       "1135": "1393cfb0c8b2752f4a726a68039af6d62291c6e6",
       "1134": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
       "1125": "59380fab44c9a419da85b998eb5416be7913c753",
       "1191": "f65e40c0b718b8c41d5d39305d008fba41029793",
-      "1170": "1367d203f8365565e77b34511313bb12a9e65feb",
       "1190": "a6276a5fb252657114f8e883d93246d5aaa07080",
-      "1235": "74ba00de5551a217df5b69935d0406d9d9d4fb04",
-      "1236": "85d221f5a19c85c308d7b806a6f92bba5b859906",
-      "1237": "be798fa205b76dbaf51d3df8a1d4ec49c4fa4773",
-      "1238": "eabc23665d740c2ea2648a53bcd41e837a72681a",
-      "1239": "83fb1e878b10fa43a2193fbb41bc932cddaed566",
-      "1240": "55a1c2ba7f45b873d8cce7dbe72e3b88b49b453c",
-      "1241": "c9ea1fd780a681e138a0a0c75ed4d3e6f8b450f3",
-      "1205": "174fa660bcf92e8ff62dc98562567f24e34a9769",
-      "1242": "d83067e44b1a018dcdee9fb48ff9d67154142cb8",
-      "1243": "f2fa3e66e9967733ef41d2370bfe44e7ce06e135"
+      "1254": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "1259": "66d5eb59ad76a05de22e092ed752626da03c3284",
+      "1263": "b94faef8dfa48e644a1f33d010d62d6795fbe50e",
+      "1265": "87e161f31265a5ba579939cbfb6021a2c14a41f0",
+      "1266": "a79843ecae916f432d8961e11ae1ca48f689c5eb"
     },
-    "notes": "Static reading only; nothing built. Main covered so far: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient and scanPrivacy (most); ux-flow, donation, light-indexer, merchant-hooks (part), ops-monitor, CLI receipt, CI workflows, deploy/selfhost, i18n, script wiring; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, most of adapter. 2026-12-28: main unchanged, not rescanned. Read non-test diffs of 1235-1243 (all but docs) and 1205 (app code plus its changes since 1186; locale text only in English). Test files not reviewed. Earlier PR limits: 1187 via constituents; 1168, 1165, 1164, 1190 own commits only (1190 activity map/status/scope/shape not read); 1125 most; 1170 without QA scripts. Partly read, not marked: 1185, 1188, 1189. Not covered on main: chain-adapters sweep, permit, router, fees, registry, deployments; Scan view; ReconciliationLedger, SellerKeys, keyVault/session, attempt journal/payExec, ux-vault, ux-connect, ux-core, ux-notify/schedule/presets, BTC/Solana/Tron, relayer service, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1159/1156/1155/1152 stacks, 1130, 1121, 1082 and older, dependency bumps. 1172 and 1136 superseded by 1186. Owner-archived features skipped."
+    "notes": "Static reading only; nothing built; tests not reviewed. Main covered: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient, scanPrivacy (most); ux-flow, donation, light-indexer, ops-monitor, CLI receipt, CI, deploy/selfhost, i18n; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, adapter (most). 2026-12-29 delta b07732f0..77d31166, diffs read: Sweep view (most), sweep.ts, sweepAttemptJournal, sweepAttemptStore (most), chain-adapters, relayer service/stateStore, relayer-guard, scan-source, merchant-ledger, payment-uri (most), metadata-hardening web/invoice, invoice-schema json/schema, CLI export/reconcile (most)/i18n/bin/extras, backupInventory, appLock, ledger UI, tag archive, W4 probe, deploy.sh. Delta not read: sweepJournalSalvage, ux-fees (part), net-transport retry loop and torFactory, selective-disclosure, ux-receipts, qr-exchange, pir, ux-notify, ux-core, verify-pages-site, verify-release, scripts/agent, activity/*. PR limits: 1254 all source except SellerKeys, Settings, Home (part) and e2e; 1187 via constituents; 1168, 1165, 1164, 1190 own commits only; 1125 most; 1170 without QA scripts. Partly read: 1185, 1188, 1189. Not covered on main: chain-adapters router, fees, registry, deployments; Scan view; SellerKeys, keyVault/session, ux-connect, presets, BTC/Solana/Tron, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1244-1253, 1255-1258, 1260-1262, 1264, 1267-1282, 1130, 1121, 1082 and older, dependency bumps. Owner-archived features skipped."
   },
   "issues": [
     {
