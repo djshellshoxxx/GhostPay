@@ -185,6 +185,9 @@ export class Ctx {
   public async writeOut(a: Parsed, data: string): Promise<boolean> {
     const path = await this.outputPath(a);
     if (path === undefined) return false;
+    if (data.length > MAX_BINARY_BYTES || (data.length * 3 > MAX_BINARY_BYTES && Buffer.byteLength(data, 'utf8') > MAX_BINARY_BYTES)) {
+      throw ioError('OUTPUT_TOO_LARGE', 'output exceeds the 20 MiB output limit.');
+    }
     try {
       await this.io.writeFile(path, data, { overwrite: a.flags.has('force') });
     } catch {
