@@ -81,6 +81,7 @@ export const SECURITY_KEY_GROUPS = {
     'backupInventory.checkFailed',
     'backupInventory.createFailed',
     'backupInventory.journalRequired',
+    'backupInventory.sweepJournalRequired',
     'backupInventory.incomplete',
     'backupInventory.reason.tampered',
     'backupInventory.reason.missingRequired',
@@ -91,6 +92,8 @@ export const SECURITY_KEY_GROUPS = {
     'backupInventory.reason.extra',
     'backupInventory.reason.paymentJournal',
     'backupInventory.reason.journalUnreadable',
+    'backupInventory.reason.sweepJournal',
+    'backupInventory.reason.sweepJournalUnreadable',
   ],
   // BL-05: what the browser reports about the durability and room of site storage, and the explicit request to keep it. Never a backup claim, so reviewed-only.
   storageHealth: [

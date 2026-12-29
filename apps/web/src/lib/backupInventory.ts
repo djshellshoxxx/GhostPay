@@ -9,6 +9,7 @@ import {
 } from '@ghostpay/ux-vault/portable';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { inspectJournalBackup } from './attemptJournalPortable';
+import { readJournalCopies } from './attemptJournalStorage';
 import {
   browserAttemptStorage, diagnoseAttemptJournal, MAX_ATTEMPT_JOURNAL_FILE_BYTES, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES, readAttempts,
 } from './duplicateAttemptJournal';
@@ -16,6 +17,7 @@ import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
 import { getSessionPublic, type SessionPublic } from './session';
 import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_FILENAMES } from './stealthExport';
+import { browserSweepStorage, inspectSweepJournalText, legacySweepStorage, SWEEP_JOURNAL_KEY } from './sweepAttemptJournal';
 import { inspectSweepBackup, MAX_SWEEP_BACKUP_FILE_BYTES, SWEEP_BACKUP_FILENAME } from './sweepJournalBackup';
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
@@ -74,18 +76,51 @@ export async function readPaymentJournalState(): Promise<PaymentJournalState> {
   }
 }
 
+/**
+ * The same read-only summary for this browser's sweep journal: takes no lock, writes and repairs nothing. Unresolved
+ * means a submitted or unknown-after-handoff lock in any copy: the database snapshot, the mirror or the legacy tab copy.
+ * Any unreadable copy makes the journal unreadable. The snapshot is read first, so a lock committed meanwhile shows in
+ * the mirror.
+ */
+export async function readSweepJournalState(): Promise<PaymentJournalState> {
+  try {
+    const storage = browserSweepStorage();
+    if (storage === undefined) return { readable: true, unresolved: false };
+    const { snapshot } = await readJournalCopies('sweep-attempts');
+    // A stored null is invalid data. Only a missing row is empty.
+    if (snapshot === null) return { readable: false, unresolved: false };
+    const copies: unknown[] = [snapshot ?? null, storage.getItem(SWEEP_JOURNAL_KEY), legacySweepStorage()?.getItem(SWEEP_JOURNAL_KEY) ?? null];
+    let unresolved = false;
+    for (const copy of copies) {
+      const inspection = inspectSweepJournalText(copy);
+      if (inspection.status === 'corrupt') return { readable: false, unresolved: false };
+      if (inspection.status === 'valid' && inspection.unresolvedCount > 0) unresolved = true;
+    }
+    return { readable: true, unresolved };
+  } catch {
+    return { readable: false, unresolved: false };
+  }
+}
+
 async function journalState(probe: PaymentJournalProbe): Promise<PaymentJournalState> {
   try { return await probe(); } catch { return { readable: false, unresolved: false }; }
 }
 
-/** A temporary profile without an exported journal must still be clear when its download is ready. */
-export async function requireClearPaymentJournal(
-  signal: AbortSignal, probe: PaymentJournalProbe = readPaymentJournalState,
-): Promise<void> {
+async function requireClear(signal: AbortSignal, probe: PaymentJournalProbe, key: 'backupInventory.journalRequired' | 'backupInventory.sweepJournalRequired'): Promise<void> {
   signal.throwIfAborted();
   const state = await journalState(probe);
   signal.throwIfAborted();
-  if (!state.readable || state.unresolved) throw new UserFacingError({ key: 'backupInventory.journalRequired' });
+  if (!state.readable || state.unresolved) throw new UserFacingError({ key });
+}
+
+/** A temporary profile without an exported journal must still be clear when its download is ready. */
+export function requireClearPaymentJournal(signal: AbortSignal, probe: PaymentJournalProbe = readPaymentJournalState): Promise<void> {
+  return requireClear(signal, probe, 'backupInventory.journalRequired');
+}
+
+/** Likewise for pending sweeps when no sweep record file is in the selection. */
+export function requireClearSweepJournal(signal: AbortSignal, probe: PaymentJournalProbe = readSweepJournalState): Promise<void> {
+  return requireClear(signal, probe, 'backupInventory.sweepJournalRequired');
 }
 
 /** Inventory entries omit the invoice signer and history's seller key ID. Check those public
@@ -144,21 +179,21 @@ function sellerFileScope() {
  */
 export async function createSavedInventory(
   files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
-  journal: PaymentJournalProbe = readPaymentJournalState,
+  journal: PaymentJournalProbe = readPaymentJournalState, sweeps: PaymentJournalProbe = readSweepJournalState,
 ): Promise<string> {
-  return (await sealSelection(files, sessionProfile, passphrase, signal, 'standalone', journal)).backupInventoryText;
+  return (await sealSelection(files, sessionProfile, passphrase, signal, 'standalone', journal, sweeps)).backupInventoryText;
 }
 
 /** A new bundle must use the same journal names as its inventory, in journal selection order. */
 export function createPortableInventory(
   files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
 ) {
-  return sealSelection(files, sessionProfile, passphrase, signal, 'portable', readPaymentJournalState);
+  return sealSelection(files, sessionProfile, passphrase, signal, 'portable', readPaymentJournalState, readSweepJournalState);
 }
 
 async function sealSelection(
   files: readonly File[], sessionProfile: BackupSessionProfile, passphrase: string, signal: AbortSignal,
-  target: 'standalone' | 'portable', journal: PaymentJournalProbe,
+  target: 'standalone' | 'portable', journal: PaymentJournalProbe, sweeps: PaymentJournalProbe,
 ) {
   if (!files.length || files.length > limits.maxEntries) invalid();
   const numberJournals = target === 'portable' && files.filter(file => file.name === WALLET_JOURNAL).length > 1;
@@ -206,13 +241,16 @@ async function sealSelection(
   }
   signal.throwIfAborted();
   const checkPayments = sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'payment-journal-v1');
+  const checkSweeps = sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'sweep-journal-v1');
   if (checkPayments) await requireClearPaymentJournal(signal, journal);
+  if (checkSweeps) await requireClearSweepJournal(signal, sweeps);
   const doc = createBackupInventory({ entries, sessionProfile, createdAt: new Date() });
   // The codec rejects duplicate copies and requires a key backup for the temporary profile.
   if (!verifyBackupInventoryDigests(doc, entries).ok) invalid();
   const sealed = await sealBackupInventory(doc, { passphrase });
   signal.throwIfAborted();
   if (checkPayments) await requireClearPaymentJournal(signal, journal);
+  if (checkSweeps) await requireClearSweepJournal(signal, sweeps);
   return { backupInventoryText: sealed, journalFilenames };
 }
 
@@ -228,20 +266,16 @@ export function inspectFailureMessage(error: unknown): MessageDescriptor {
   return { key: 'backupInventory.invalidHeader' };
 }
 
-/** Only the journal refusal is specific. Any other failure keeps the generic text, which never echoes a file or an error. */
+/** Only the journal refusals are specific. Any other failure keeps the generic text, which never echoes a file or an error. */
 export function createFailureMessage(error: unknown): MessageDescriptor {
-  if (error instanceof UserFacingError && error.translation?.key === 'backupInventory.journalRequired') {
-    return { key: 'backupInventory.journalRequired' };
-  }
+  const key = error instanceof UserFacingError ? error.translation?.key : undefined;
+  if (key === 'backupInventory.journalRequired' || key === 'backupInventory.sweepJournalRequired') return { key };
   return { key: 'backupInventory.createFailed' };
 }
 
-/**
- * One reason a check does not pass. Codec blockers, plus what the codec leaves to its caller. A sweep journal blocker
- * is not requested: the check does not read this browser's sweep journal.
- */
-export type BackupCheckBlocker = Exclude<BackupInventoryBlocker, 'missing-sweep-journal'>
-  | 'journal-unreadable' | 'missing-file' | 'extra-file';
+/** One reason a check does not pass. Codec blockers, plus what the codec leaves to its caller. */
+export type BackupCheckBlocker = BackupInventoryBlocker
+  | 'journal-unreadable' | 'sweep-journal-unreadable' | 'missing-file' | 'extra-file';
 
 /** Public outcome of a check: no file names, digests or notes. A match never grants permission to wipe. */
 export interface BackupCheckResult {
@@ -254,7 +288,7 @@ export interface BackupCheckResult {
 /** Hash one file at a time, including repeated fixed export names. A match never grants permission to wipe. */
 export async function compareBackupFiles(
   inventory: File, files: readonly File[], passphrase: string, signal: AbortSignal,
-  journal: PaymentJournalProbe = readPaymentJournalState,
+  journal: PaymentJournalProbe = readPaymentJournalState, sweeps: PaymentJournalProbe = readSweepJournalState,
 ): Promise<BackupCheckResult> {
   if (!files.length || files.length > limits.maxVerifyFiles) invalid();
   const text = await readFile(inventory, limits.maxFileBytes, signal, (bytes) => decoder.decode(bytes));
@@ -280,20 +314,20 @@ export async function compareBackupFiles(
     }));
   }
   const state = await journalState(journal);
+  const sweepState = await journalState(sweeps);
   signal.throwIfAborted();
   const session = getSessionPublic();
   scope.includeSession(session);
   const result = verifyBackupInventoryDigests(document, digests, {
     expectedMetaAddress: session?.metaAddress,
     hasUnresolvedPayments: state.readable && state.unresolved,
+    hasUnresolvedSweeps: sweepState.readable && sweepState.unresolved,
   });
-  // The codec never reports a sweep blocker unless asked to, and it is not. Any blocker left unnamed still fails the check.
-  const blockers = result.blockers.filter((blocker): blocker is Exclude<BackupInventoryBlocker, 'missing-sweep-journal'> =>
-    blocker !== 'missing-sweep-journal');
-  const named: BackupCheckBlocker[] = [...blockers];
+  const named: BackupCheckBlocker[] = [...result.blockers];
   if (scope.conflicts() && !named.includes('meta-address-mismatch')) named.push('meta-address-mismatch');
   if (chainMismatch && !named.includes('chain-mismatch')) named.push('chain-mismatch');
   if (!state.readable) named.push('journal-unreadable');
+  if (!sweepState.readable) named.push('sweep-journal-unreadable');
   if (result.missing.some((entry) => !entry.required)) named.push('missing-file');
   if (result.extra.length > 0) named.push('extra-file');
   const ok = result.ok && named.length === 0;
