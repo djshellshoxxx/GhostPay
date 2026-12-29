@@ -25,8 +25,8 @@ function focusTarget(id: string): void {
 }
 
 /**
- * The two required recovery steps, shown above the meta-address and the backup waiver so that making a backup is seen
- * before skipping one (docs/ux/HEURISTIC_AUDIT_BASELINE.md HA-09, HA-10). The waiver itself is unchanged.
+ * Show the two recovery steps before the meta-address and waiver so sellers see how to back up first.
+ * See docs/ux/DESIGN_SYSTEM.md#backup-checklist for HA-09 and HA-10.
  */
 export function BackupChecklist(props: { readonly backup: SessionBackup | undefined }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;

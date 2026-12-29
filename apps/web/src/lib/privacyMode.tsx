@@ -18,15 +18,18 @@ const preferenceListeners = new Set<() => void>();
 function storage(): Storage | undefined {
   try { return typeof window === 'undefined' ? undefined : window.localStorage; } catch { return undefined; }
 }
-/** Absent means off. A present but unreadable or invalid value fails closed to masked. */
-export function readPrivacyMode(): boolean {
+function readPreference(whenAbsent: boolean): boolean {
   if (override !== undefined) return override;
   if (typeof window === 'undefined') return false;
   let raw: string | null;
   // Reading the browser's storage property can itself throw when access is denied.
   try { raw = window.localStorage.getItem(PRIVACY_MODE_KEY); } catch { return true; }
-  if (raw === null || raw === '0') return false;
-  return true; // '1', or anything this build does not recognise.
+  if (raw === null) return whenAbsent;
+  return raw !== '0'; // '1', or anything this build does not recognise.
+}
+/** A fresh visit starts off when absent. An unreadable or invalid value fails closed to masked. */
+export function readPrivacyMode(): boolean {
+  return readPreference(false);
 }
 /** Applies in this tab immediately; returns whether the choice was also saved for later visits and other tabs. */
 export function savePrivacyMode(enabled: boolean): boolean {
@@ -46,10 +49,32 @@ function subscribePreference(listener: () => void): () => void {
   preferenceListeners.add(listener);
   const onStorage = (event: StorageEvent): void => { if (event.key === null || event.key === PRIVACY_MODE_KEY) listener(); };
   window.addEventListener('storage', onStorage);
-  return () => { preferenceListeners.delete(listener); window.removeEventListener('storage', onStorage); };
+  // A suspended tab can miss another tab's storage event. Re-read the preference on return.
+  window.addEventListener('pageshow', listener);
+  window.addEventListener('focus', listener);
+  document.addEventListener('visibilitychange', listener);
+  document.addEventListener('resume', listener);
+  return () => {
+    preferenceListeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', listener);
+    window.removeEventListener('focus', listener);
+    document.removeEventListener('visibilitychange', listener);
+    document.removeEventListener('resume', listener);
+  };
 }
+// Keep the current tab masked through storage loss, including consumers joining after a clear.
+// Count only committed masks. Unmounting the last one restores the fresh-visit default.
+let mountedMasks = 0;
+const readMountedPreference = (): boolean => readPreference(mountedMasks > 0);
 export function usePrivacyModePreference(): boolean {
-  return useSyncExternalStore(subscribePreference, readPrivacyMode, () => false);
+  const enabled = useSyncExternalStore(subscribePreference, readMountedPreference, () => false);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    mountedMasks++;
+    return () => { mountedMasks--; };
+  }, [enabled]);
+  return enabled;
 }
 /** Test-only: forget an in-memory choice made while storage was unavailable. */
 export function resetPrivacyModeForTests(): void { override = undefined; }
@@ -130,6 +155,9 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
     const timer = window.setInterval(check, CLOCK_CHECK_MS);
     window.addEventListener('focus', check);
     window.addEventListener('pageshow', check);
+    // Resume can precede focus and the first timer tick even when the saved mask did not change.
+    document.addEventListener('resume', check);
+    document.addEventListener('visibilitychange', check);
     document.addEventListener('pointerdown', check, true);
     document.addEventListener('keydown', check, true);
     return () => {
@@ -137,6 +165,8 @@ export function useTemporaryPrivacyReveal(scope: unknown, allowed: boolean): {
       window.clearInterval(timer);
       window.removeEventListener('focus', check);
       window.removeEventListener('pageshow', check);
+      document.removeEventListener('resume', check);
+      document.removeEventListener('visibilitychange', check);
       document.removeEventListener('pointerdown', check, true);
       document.removeEventListener('keydown', check, true);
     };
