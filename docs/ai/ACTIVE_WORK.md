@@ -8550,3 +8550,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S1-STACK1225 · Residual check of the December 25 stack · 2026-12-29
+
+Session 1 triage worker on `integration/s1-stack1225-1229` from `b7fe4e72a`. Residual check of #1133 #1152 #1155 #1156 #1159 #1164 #1165 #1168 #1207 #1232.
+Owned paths: `apps/web/src/features/btc/{BtcView.tsx,BtcView.amount.test.tsx,requestAmount.ts,requestAmount.test.ts,sweep.test.ts}`, the additive `btc.request.amountInvalid` key in `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`, and one note in `packages/btc-silent-payments/DEVIATIONS.md`.
+Acceptance: an unusable typed BTC amount shows an error and no payment link. Fuzz, stress and mutation runs are deferred.
