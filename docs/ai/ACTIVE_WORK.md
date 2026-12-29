@@ -22,6 +22,12 @@ On a blocked export, show a fixed localizable error. Keep the existing confirmat
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
 Owned paths: `docs/developer/{byte-layouts,release-and-repro,architecture,security-model,adr-guide}.md`, `SECURITY.md`, `docs/user/README.md`, `README.md` (single `FEEDS` line), and this additive claim. Deliberately excludes `docs/developer/ci.md` and `docs/INDEX.md` (touched by Batch 12 `#1233`) and `docs/developer/{README,extending,local-setup,testing,api/*}.md` (`#1161`).
 Acceptance: docs-only sync with current code (quote token v2, keystore KDF cap `2^18` & min passphrase 14, compiled manifests + `verifyObjectManifestSignature` + `verifyManifestOnChain`, Sepolia/Base Sepolia testnet `FEEDS`, ADR-0016..0030 numbering, 4 missing `docs/user/` links, dead `docs/remote/*` cleanup); zero broken links on touched docs, `verify-core-privacy-retention.mjs` and `scan-secrets.sh` pass.
+## Relayer client bounded request deadline and transport-forgery isolation (2026-12-28)
+
+Worker: Antigravity (`fix/relayer-bounded-request-1228`). Base: `origin/main` `e5f57190127eba5ea1072848a964340fa0269272`.
+Owned paths: `apps/web/src/lib/relayerClient.ts`, `apps/web/src/lib/relayerClient.test.ts`, and this additive claim. Zero overlap with `#1247`, `#1253`, `#1254`, `#1252`, or active `claims.json` entries.
+Acceptance: route `post()` in `relayerClient.ts` through existing `boundedRequest` (same 15 s timeout and 16 KiB body cap) so non-cooperative `fetch` or body readers cannot hang indefinitely, redirected/mismatched responses are rejected, and transport-forged `RelayerRefusedError` / `UserFacingError` instances cannot escape `post()` or claim a refusal. Preserve existing `RelayerRefusedError` classification, pre-broadcast code checks, `invalid_field` sanitization, and `i18n-use` markers. Add regression tests recovered from residual donor `7d270be91`. Local checks only where `node_modules` is absent; hosted GitHub Actions CI is the gate.
+
 ## Supporting UX, accessibility, keyboard, and mobile fixes (2026-12-28)
 
 Worker: Antigravity Session 4 (`fix/supporting-ux-a11y-mobile-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
