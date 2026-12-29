@@ -8576,3 +8576,7 @@ Acceptance requires one synthetic checkout in an Arabic RTL document. A refused 
 - Paths: packages/qr-exchange/src (readers, errors, test), apps/web CameraImporter, securityKeys, four locales.
 - Acceptance: image QR import tells altered or blocked canvas pixels apart from "no QR" and offers PNG or paste.
 - No new permission, network or storage. Default decode behaviour unchanged.
+## GP-1229-S2-BUNDLEENV · bundle scan rejects an inlined Vite env object · 2026-12-29
+Branch fix/bundle-scan-env-object-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee.
+Paths: apps/web/scripts/scan-bundle.mjs, apps/web/scripts/scan-bundle.d.mts, apps/web/src/scanBundle.test.ts.
+Acceptance: emitted JS, MJS and HTML containing the whole import.meta.env object fail the scan; the real web build still passes.
