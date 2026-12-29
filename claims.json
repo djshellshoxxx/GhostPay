@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T15:15:00Z",
+  "updated_at": "2026-12-29T15:25:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3245,6 +3245,59 @@
       "scope": "S6 recovery audit R-1 (Low, fund access): authorizeEncryptedVault refuses every sweep when the saved vault belongs to a different seller than the loaded keys; only escape is deleting the other vault. Align with requireSecretExportAuthorization (no vault gate when saved vault names a different meta-address); Sweep shows passphrase only when vault matches. Investigate intent of keyVault.test.ts:61 first.",
       "paths": [],
       "note": "NO CHANGE. R-1 re-raises GP-PAGES-05, recorded as Decided (do not reopen): docs/pages/RELEASE_MATRIX.md:64, docs/handoffs/GITHUB_PAGES_CONTINUATION_PROMPT.md:49-53, audit 24 L1-02 (fail-closed sweep step-up; designed escape is deleting the non-matching vault). Owner must choose: keep gate (optionally add a download-before-delete warning, new UI) or reopen GP-PAGES-05."
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T15:25:00Z",
+      "heartbeat_at": "2026-12-29T15:25:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-FUNDS",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-pay-funds-1229",
+      "scope": "Pay: refuse the ERC-20 approval and the payment with a clear reason when the connected account holds too little token or native coin (S3-FUNDS scope). Takeover of Session 3's claim (claimed 07:00Z, branch never pushed, S3 silent on #380 since ~07:10Z; same precedent as S6 SWEEPBACKUP/ADDCHAIN). S6 yields at once if S3 posts or pushes its branch.",
+      "paths": [
+        "apps/web/src/lib/payFunds.ts",
+        "apps/web/src/lib/payFunds*.test.ts",
+        "apps/web/src/lib/payExec.ts (pre-check call sites)",
+        "apps/web/src/views/Pay.tsx (refusal display only)",
+        "apps/web/locales/",
+        "apps/web/src/i18n/securityKeys.ts"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T15:25:00Z",
+      "heartbeat_at": "2026-12-29T15:25:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-SWEEPGAS",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-sweep-gas-1229",
+      "scope": "Sweep: ERC-20 direct sweep without enough gas states how much native coin is missing, keeping the linkability warning (S3-SWEEPGAS scope). Takeover of Session 3's claim (claimed 07:00Z, branch never pushed, S3 silent on #380 since ~07:10Z; same precedent as S6 SWEEPBACKUP/ADDCHAIN). S6 yields at once if S3 posts or pushes its branch.",
+      "paths": [
+        "apps/web/src/lib/sweep.ts (directSweep gas shortfall errors)",
+        "apps/web/src/lib/sweep.gasShortfall.test.ts",
+        "apps/web/locales/"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "claimed_at": "2026-12-29T15:25:00Z",
+      "heartbeat_at": "2026-12-29T15:25:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "id": "GP-1229-S6-LEDGERREG",
+      "status": "in_progress",
+      "worker": "S6 worker",
+      "branch": "claude/s6-ledger-register-1229",
+      "scope": "Reconciliation: register an existing invoice link or file into the seller ledger after creation; export one archived receipt in the importable single-receipt form (S3-LEDGERREG scope). Takeover of Session 3's claim (claimed 07:00Z, branch never pushed, S3 silent on #380 since ~07:10Z; same precedent as S6 SWEEPBACKUP/ADDCHAIN). S6 yields at once if S3 posts or pushes its branch.",
+      "paths": [
+        "apps/web/src/components/ReconciliationLedger.tsx (registration form + per-receipt export)",
+        "apps/web/src/components/RegisterInvoice*.tsx",
+        "apps/web/src/lib/registerInvoice*.ts",
+        "apps/web/locales/",
+        "apps/web/src/i18n/securityKeys.ts"
+      ]
     }
   ],
   "observed_external": [
