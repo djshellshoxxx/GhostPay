@@ -15,7 +15,7 @@ const result = await build({
   // Keep the standard decryption, import parser and typed errors. The reader
   // replaces only the app's message catalog with its own opaque diagnostic.
   resolve: { alias: [{
-    find: /\/i18n\/source(?:\.ts)?$/,
+    find: /^\.\.\/i18n\/source$/,
     replacement: fileURLToPath(new URL('messages.ts', import.meta.url)),
   }] },
   root: fileURLToPath(new URL('../../', import.meta.url)),

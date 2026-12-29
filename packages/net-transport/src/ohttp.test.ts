@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChainAdapterError, RpcHttpError } from '@ghostpay/chain-adapters';
 import { startHttpEcho, startOhttpGateway, startOhttpRelay, type Running } from '@ghostpay/net-harness';
 import {
@@ -376,41 +376,28 @@ describe('fetchRelayPost (default relay transport)', () => {
     }
   });
   it('releases the reader lock on read errors and preserves RESPONSE_TOO_LARGE if cancel() throws', async () => {
-    const g = globalThis as { fetch?: typeof fetch };
+    const g = globalThis as { fetch?: unknown };
     const saved = g.fetch;
+    const releaseLock = vi.spyOn(ReadableStreamDefaultReader.prototype, 'releaseLock');
     try {
-      let released = 0;
       let cancelled = 0;
       g.fetch = () => Promise.resolve(new Response(new ReadableStream<Uint8Array>({
         pull(controller) { controller.enqueue(new Uint8Array(16)); },
         cancel() { cancelled += 1; throw new Error('cancel failed'); },
       })));
-      const origGetReader = ReadableStream.prototype.getReader;
-      const getReaderSpy = function (this: ReadableStream<Uint8Array>) {
-        const reader = origGetReader.call(this);
-        const origRelease = reader.releaseLock.bind(reader);
-        Object.defineProperty(reader, 'releaseLock', {
-          value: () => { released += 1; origRelease(); },
-        });
-        return reader;
-      };
-      ReadableStream.prototype.getReader = getReaderSpy as typeof ReadableStream.prototype.getReader;
-      try {
-        const over = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 4 }));
-        expect((over as ChainAdapterError).code).toBe('RESPONSE_TOO_LARGE');
-        expect(cancelled).toBe(1);
-        expect(released).toBe(1);
+      const over = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 4 }));
+      expect((over as ChainAdapterError).code).toBe('RESPONSE_TOO_LARGE');
+      expect(cancelled).toBe(1);
+      expect(releaseLock).toHaveBeenCalledTimes(1);
 
-        g.fetch = () => Promise.resolve(new Response(new ReadableStream<Uint8Array>({
-          pull(controller) { controller.error(new Error('stream broke')); },
-        })));
-        const broke = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 16 }));
-        expect(broke).toBeInstanceOf(Error);
-        expect(released).toBe(2);
-      } finally {
-        ReadableStream.prototype.getReader = origGetReader;
-      }
+      g.fetch = () => Promise.resolve(new Response(new ReadableStream<Uint8Array>({
+        pull(controller) { controller.error(new Error('stream broke')); },
+      })));
+      const broke = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 16 }));
+      expect(broke).toBeInstanceOf(Error);
+      expect(releaseLock).toHaveBeenCalledTimes(2);
     } finally {
+      releaseLock.mockRestore();
       g.fetch = saved;
     }
   });
