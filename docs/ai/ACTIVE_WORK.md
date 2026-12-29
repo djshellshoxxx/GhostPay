@@ -1,3 +1,9 @@
+## Harden net-transport limits/onion/cleanup, CLI onion checks, and journal-reader build guard (2026-12-29)
+
+Worker: Antigravity (`fix/net-transport-cli-reader-hardening-1229`). Base: `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92`.
+Owned paths: `packages/net-transport/src/{resilience,settings,profiles,resilience.attemptTimeout.test,core.test,ohttp.test}.ts`, `packages/cli/src/{payment-context,tor-cli.test}.ts`, `tools/payment-journal-reader/build.mjs`, and this additive claim.
+Acceptance: (1) `resilience.ts`: `createResilientTorTransport` validates integer `init.timeoutMs <= 2_147_483_647` (preserving non-positive timeout error semantics) and safe integer `init.maxBytes >= 1`; (2) `settings.ts`: `validateRpcMode` matches trailing dots on `.onion.*` in `own-node` mode so invalid onion URLs throw `ONION_URL`; (3) `profiles.ts`: `fetchRelayPost` wraps stream reads in `try/finally` releasing the reader lock and suppressing `cancel()` errors on oversize responses; (4) `cli/src/payment-context.ts`: matches `.onion.*`, enforces `TOR_NOT_ENABLED` before parsing `--tor-timeout-ms`, and refuses `https://*.onion` upfront with `ONION_URL` when `allowOnion` is false; (5) `tools/payment-journal-reader/build.mjs`: validates Vite output shape, widens `/\/i18n\/source(?:\.ts)?$/` alias, asserts `<!--CSP-->`/`<!--SCRIPT-->` placeholders exist, and rejects `https?://|wss?://` in emitted HTML.
+
 ## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
 
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
