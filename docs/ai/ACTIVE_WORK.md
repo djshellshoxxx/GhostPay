@@ -8265,3 +8265,9 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 ### 2026-12-28 · GP-1228-S1 · #1253 focused test reconciliation
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
+
+### 2026-12-29 · GP-1229-S4-STATUS-A11Y · status, error, and control a11y fixes
+
+S4 worker on `fix/s4-status-error-a11y-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-status-a11y`. Own this append, `apps/web/src/components/{ErrorBoundary,BrowserStorage,BrowserChecks,SetupStatus,PaymentRequestDownload}.tsx`, and `apps/web/src/components/statusErrorA11y.test.tsx`.
+
+Acceptance: ErrorPanel moves focus on mount; BrowserStorage uses `useId()` heading ID, `role="status"` when checking, `aria-busy` and `.actions` on request button; BrowserChecks sets `aria-busy` and loading status while pending; SetupStatus restore button uses `.btn`; PaymentRequestDownload wraps its button in `.actions`. Verify typecheck, lint, targeted vitest tests, secret scan, and `git diff --check`.
