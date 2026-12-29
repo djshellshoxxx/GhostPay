@@ -1,0 +1,1232 @@
+branch	head	class	proof	note
+access-check/setup-20261201-21a8af79	0934ea094	in-main	ancestor of origin/main	script check vs 6deec10b0
+agent/clipboard-closeout	e5b796b71	in-main	ancestor of origin/main	script check vs 6deec10b0
+agent/clipboard-protection	c5f5a126d	in-main	ancestor of origin/main	script check vs 6deec10b0
+agent/scanner-fuzz-nocov	21b5859b8	in-main	ancestor of origin/main	script check vs 6deec10b0
+agent/zk-shielded-payments	3d782c6ca	in-main	ancestor of origin/main	script check vs 6deec10b0
+agent/zk-shielded-payments-qa2	560a13f70	in-main	ancestor of origin/main	script check vs 6deec10b0
+ai/agent-harness-20261113	15dc9c192	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/deferred/pr87-majors-20261210	1ef810954	out-of-scope	missing code only in stopped/paused paths: apps/relayer/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/automation/20261121/bug/pos-runtime-guard-r14	506604288	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/owner-stop-20261125/automation/20261125/bug/pos-session-record-bound	a095a62da	out-of-scope	missing code only in stopped/paused paths: examples/pos-terminal/pos-session.js	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/feature/f02-ghoststore-catalog-cart	974fe2ce3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/ghoststore/catalog.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/feature/f08-offline-merchant-profile-review	923e1edfb	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/owner-stop-20261125/feature/f11-ghostteams-invitation-review	10d995fa3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/invitation.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/feature/f11-ghostteams-membership	9229a14c3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/invitation.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/feature/f11-ghostteams-membership-commit	8ade47153	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/commitMembership.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/feature/f13-offline-quote-terms	7020c7cb6	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/fiat-conversion/quote-terms.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/fix/ghostpay-pos-parity-expiry-r16-20261121	482d36ad4	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/owner-stop-20261125/fix/pos-terminal-reliability-20261124	4ae333d3f	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f01-ghosttips	12a549e3c	docs-only	diff d359d007a..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f02-ghoststore	4cc7f4a24	docs-only	diff d359d007a..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f04-merchant-dashboard	066731b4d	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/merchant-dashboard/index.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+archive/owner-stop-20261125/future/f08-ghostid	50ea73dcf	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f09-ghostpos	ceeb3cfad	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f11-ghostteams	22891e01c	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f12-ghostbridge	72a641445	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f13-fiat-conversion	ad773b536	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/f14-multichain-routing	2c7c48310	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/future/p07-encrypted-device-sync	cb45f9c86	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/integration/near-finished-20261124	c03598fe5	docs-only	diff c8e131c14..head has docs/records only	script check vs 6deec10b0
+archive/owner-stop-20261125/nodata/gracious-meitner-0yy6do	cefdbd9d6	in-main	ancestor of origin/main	script check vs 6deec10b0
+archive/owner-stop-20261125/qualification/f02-merchant-catalog-auth-provider	08faa16e1	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/ghoststore/catalog.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+audit/bugcheck-core-latest-20261120	9cb8f511b	docs-only	diff 773a94be1..head has docs/records only	script check vs 6deec10b0
+audit/ct-c-2-fee-event-forensics-20261121	4bfaffa5d	out-of-scope	missing code only in stopped/paused paths: packages/confidential-contracts/test/fee-log.forensics.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+audit/f03-browser-qualification-20261120	9a0e26803	docs-only	diff 1de98f6c9..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-blue-team-20261119	6dcd16341	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-census-20261121-r7	0d8437c10	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/ghostpay-complete-claim-reconciliation-20261120	c9e53c2c5	in-main	all 3 code blobs equal main	script check vs 6deec10b0
+audit/ghostpay-core-latest-security-20261119	b6e484c25	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-current-census-20261120-r2	53a33810a	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/ghostpay-fund-recovery-expiry-20261122-p0	74b9f8552	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-main-447-census-20261121-r9	c493df9e2	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-qa-stress-20261119	e9643073b	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r12-delta-20261121-0507	2eb64d0a1	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r13-capped-lineage-20261121	bb668e18b	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r15-475-delta-20261121	4aea5f7ed	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r22-privacy-option-guards-20261121	e8afa1d22	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/ghostpay-r24-494-ci-triage-20261121	2e8e2fde3	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r30-504-reconciliation-20261122	745004a16	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r32-census-and-ci-gates-20261122	bd1bc845b	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r33-514-branch-pr-qualification-20261122	8251eaa08	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r38-source-census-20261122	4f529cbb1	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r40-semantic-branch-dispositions-20261122	fd3abbc29	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/ghostpay-r68-jitter-expiry-qualification-20261123	f2b262c2a	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/ghostpay-scheme2-completion-20261122	ecfe65666	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+audit/mythril-disposition-gate-20261202	aeb5c51e3	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/nov27-mythril-fee-read	114675eb9	in-main	all 43 added lines present in main	script check vs 6deec10b0
+audit/nov27-six-finding-integration	96784ca19	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/pages-tor-rpc-compat-20261124	20733b6a8	in-main	ancestor of origin/main	script check vs 6deec10b0
+audit/zero-cool-core-20261119	bdffcb1d8	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+automation/20261119-c977/bug/build-profile-failclosed	25c380f25	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T073600Z/bug/camera-visibility	d073414b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T083600Z/audit/merchant-clock	75dc9d3b2	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T083600Z/bug/json-canonical-array	c591b5407	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T095600Z/bug/merchant-profile-clock	ddfc8cfaf	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T104800Z/bug/jitter-expiry-rollback	a4c6f945a	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T124337Z/bug/qr-utf8-surrogate-guard	b5fc0991e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T1640Z/bug/scan-privacy-partial-30d	0041514a6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T183817Z/bug/merchant-pin-duplicate-json	9fbf3312c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T204728Z/bug/qr-kind-failclosed	89942105c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261119T2243Z/bug/base64url-runtime-input	856b2d60f	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120/bug/btc-fee-floor-config	9dcd2d88f	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120/bug/policy-review-revocation-r1	ccc8c3521	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0035Z/worker/qr-kind-primitives	17333ceda	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0243Z/worker/format-units-validation	7523da612	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0434Z/bug/erc20-simulation-result	87cf6c603	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0641Z/bug/payment-uri-aggregate-length	0fa33f710	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0641Z/bug/payment-uri-decimal-options	c48c99177	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T0835Z/bug/sellerkeys-operation-supersession	e6ed3ee64	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1042Z/bug/ledger-actionable-activation	7e1a189c0	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1241Z/bug/receipt-print-css	e0c583be2	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1435Z/bug/chain-scoped-tags	caa4bd7e3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1600Z/bug/scan-tags-session-lifecycle	caa4bd7e3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1635Z/bug/tron-scan-abort	87c3bf5a5	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T1840Z/bug/receipt-archive-identity	71632fa38	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261120T2036Z/bug/btc-preview-network	692cac58b	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/deeplink-explicit-port-r10	ea2719992	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/display-text-expansion-bound-r1	b655bc273	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/fiat-overlapping-separator-r4	de3d45ff5	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/large-amount-noise-bound-r1	699c8db24	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/netstate-stale-summary-r7	93095a796	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/onboarding-review-gate-r1	3ec919bac	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/payagain-evm-address-case-r6	a5d062d3e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/pos-runtime-guard-r14	506604288	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/receipt-evm-truncated-tail-r11	61d7fc56c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/summary-period-runtime-guard-r5	8d3dd35c6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/undo-maxpending-bound-r2	24caac511	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/ux-connect-pending-kind-r12	ffdf6adc3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/ux-fees-urgency-validation-r9	55106dad6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/ux-links-max-lifetime-guard	b2c7e8005	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121/bug/ux-schedule-weekly-maxyear-r8	0e6b5491b	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T0033Z/bug/router-duplicate-warning	89b3572f7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T0440Z/bug/payment-uri-utf16-failclosed	2844ec6c2	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T0638Z/bug/payment-uri-runtime-types	3d57d9881	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T0842Z/bug/payment-uri-query-boundaries	31b943bbc	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T2033Z/integration/display-text-boundaries	f846464db	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261121T2235Z/bug/journal-hash-integrity	e9404bad7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r11/audit/mythril-evidence-summary	cb63ec21c	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+automation/20261122-r11/bug/hygiene-bufferdust-runtime-types	9bc3013e3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r11/bug/ux-vault-base64url-padbits	9aeed83b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r12/bug/guide-sparse-checklist	ffd187c77	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r12/bug/ux-receipts-canonical-sparse	366c912ee	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r34/bug/ux-receipts-lookup-boundary	5aa0194f1	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r36-consolidation/bug/no-cache-response	dd8f82d9e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r36/bug/ux-fiat-runtime-separators	66545f237	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r37/bug/ux-fees-asset-symbol-collision	a3ac91c8f	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r4/bug/ux-schedule-invalid-utf16	3104e0108	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r5/bug/ux-receipts-invalid-chain-facts	ff8c800a4	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r6/bug/ux-guide-detect-exact-settings	1f674b9b3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r7/bug/ux-intake-address-runtime-types	2eb885054	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122-r8/bug/ux-presets-missing-blob	0d5fb9c93	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/notify-snapshot-seq-r9	a234ea948	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/search-tag-normalization-r1	6cce62fe1	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/store-onlykeys-plain-r1	31c0d0aeb	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/ux-export-parse-nonstring-r10	860c7f4d0	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/ux-fiat-parse-rounding-r12	3be7dcdc9	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/ux-links-book-sparse-entries-r13	9a0b976fe	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/ux-notify-manifest-purpose-whitespace	c7a9f9148	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/ux-schedule-cancel-single-clock-11	782a5bce3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122/bug/wcsession-request-clock-r11	051b722a3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0035Z/bug/settings-exchange-stale-basis	11b71fc9b	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0123Z/bug/meta-fingerprint-surrogate	378646538	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0218Z/bug/notify-label-surrogate-cut-r11	88ab4b971	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0239Z/bug/settings-exchange-incoming-snapshot	6af1a4bc3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0326Z/bug/ux-privacy-empty-guardians-threshold	9e72c9820	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0438Z/bug/wallet-hash-type-guard	2b73dec30	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0522Z/bug/ux-export-header-once-r3	315941d85	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0641Z/bug/qr-classify-surrogate-input	17c638125	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T0838Z/bug/receipt-accessor-failclosed	d0814403c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1036Z/bug/opstack-serialization-boundary	149300330	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1426Z/bug/ux-flow-b64url-runtime-types	eca2a97b0	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1440Z/bug/qr-svg-matrix-snapshot	f05504b5b	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1640Z/bug/qr-snapshot-lint	6aba5e7c2	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1818Z/bug/amount-blur-crowd-overflow-r11	f702d2628	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T1834Z/bug/palette-action-snapshot	ebac41d9e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T2038Z/bug/policy-sparse-records	e5705abde	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T2123Z/bug/export-pre-epoch-date-guard	4ebce7eea	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261122T2232Z/bug/policy-sparse-test-typecheck	fe1c59a3d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/merchant-button-invalid-label	d181a89e6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/merchant-csv-empty-quoted-eof	19e723d31	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/metadata-anchor-attribute-boundaries	ee193665d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/reminder-accessor-result	c86d5a32e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/sanitize-marker-mixed-script	b215b4d63	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r11/bug/ux-flow-embed-option-record	1e91fc431	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r12/bug/qr-camera-attach-cleanup	93d719f98	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123-r16/bug/ux-fees-neartie-savings	e3c98d91d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/export-column-holes-r11	cf642259d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/intake-invoice-default-port-r11	a8b10c12d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/notify-jws-query-cache-r12	1fc6f89f1	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/ux-fiat-quote-accessor-r12	faa2bd8ab	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/ux-flow-origin-port-length-r12	f50081527	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123/bug/ux-presets-real-cryptokey-r11	59b5bbfc6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0021Z/bug/hwsigner-bigint-boundary	e8dd09862	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0032Z/bug/theme-css-snapshot	6d46d500d	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0237Z/bug/fiat-rate-quote-snapshot	8dd2dee49	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0441Z/bug/eip3770-registry-guard	920a9ffe3	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0635Z/bug/eip681-amount-snapshot	72c4b7aa0	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0742Z/bug/ux-links-sparse-tip-presets-r11	651d66937	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T0840Z/bug/bitcoin-uri-input-snapshot	02aba52ad	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1035Z/bug/i18n-duplicate-language-q-r13	141c6556e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1041Z/bug/solana-reference-snapshot	7e618aef8	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1121Z/bug/qr-reader-platform-candidates-r14	1cf9ec458	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1239Z/bug/c1-context-help-focus	e205b107b	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1440Z/bug/c1-rpc-input-subgrid	ad921a34a	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1637Z/bug/c1-sweep-simulation-fixture	fbd450936	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1719Z/bug/nfc-nan-limit-r11	26d10a1f1	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1840Z/bug/scan-announcement-getters	74164baa0	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T1924Z/bug/nl-amount-locale-snapshot	cc2166140	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T2018Z/bug/merchant-ledger-duplicate-invoice-export	907838ef7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T2041Z/bug/scan-proxy-test-lint	36cf79d0c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T2123Z/bug/ux-export-ragged-parser	f1b243199	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T2221Z/bug/qr-svg-sparse-matrix	5741f0bea	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261123T2235Z/test/scan-range-record-isolation	482d6ab97	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124-recovery-573/qa/beforeunload-fixture	4b1ed14cc	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/i18n-accessible-name-surrogate-r11	005ca59c5	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/i18n-adjacent-quoted-literals-r11	9e41a4e47	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/merchant-decimal-uint256-roundtrip	5f280cab9	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/nl-amount-locale-prefix-r11	4a13cffec	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/template-clock-rollback-r11	68a4e9596	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/ux-intake-qr-clock-rollback-r11	4b6a36a94	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124/bug/vault-duplicate-group-kind-r11	41ddd0f21	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T0018Z/bug/ux-intake-japanese-script-extensions	1f3d230be	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T0037Z/coordinator/scan-source-rollup	ed9dbdb5c	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T0524Z/bug/ux-fiat-conversion-output-bound	c9ebbdd41	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T0637Z/bug/tron-uri-input-snapshot	97cb98591	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T0837Z/bug/tron-network-absence	9fdb87fe5	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T1237Z/bug/deployment-diagnostic-fixture	3107b8161	in-main	all 1 code blobs equal main	script check vs 6deec10b0
+automation/20261124T1437Z/bug/scan-locale-vault-fixture	694383f79	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T1821Z/bug/ux-export-leading-bom	0fe0f06f1	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261124T2125Z/bug/schedule-negative-handled	d43205e69	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261125/bug/pos-session-record-bound	a095a62da	out-of-scope	missing code only in stopped/paused paths: examples/pos-terminal/pos-session.js	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+automation/20261125/bug/template-import-epoch-bound	7c8773c11	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261125T0120Z/bug/ux-links-handle-confusable-case	898106124	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261125T1241Z/containment/help-scope	4f674cdd7	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261125T1635Z/coordinator/owner-scope-landing	f1ec35224	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261126/bug/i18n-exact-extension-negotiation	1d9a6b053	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261126/bug/i18n-unsupported-locale-fallback	a75480ca8	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261126T1728Z/bug/exact-payment-tolerance	e721985ad	in-main	all 1 added lines present in main	script check vs 6deec10b0
+automation/20261126T2118Z/bug/invoice-link-invalid-host	8fc4c2f5e	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261127/bug/browser-digest-deadline	2166116b9	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261127/bug/receipt-input-snapshot	d6c24db69	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261127T0420Z/bug/share-payment-label-ambiguity	cca4e5901	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261127T0824Z/bug/share-checksum-warning	1111c62ec	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261127T1524Z/bug/deeplink-redirect-order	12533b2d6	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/20261128/bug/netstate-reconnect-clock-skew	0e31e4a04	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/api-funded-ghostpay-cloud-20261103	29ce481d2	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/ghostpay-20261120-embed-popup-noopener-r1	08d2111a5	in-main	ancestor of origin/main	script check vs 6deec10b0
+automation/ghostpay-work-claims	4856a030c	docs-only	diff ..head has docs/records only	script check vs 6deec10b0
+backup/codex-observed-pr37-915d710-20261028	915d71053	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/gp-system-invariants-a-20261209-322aea16	322aea16d	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/gp-system-invariants-a-20261209-62144db4	62144db49	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/gp-system-invariants-a-20261210-425efd17	425efd176	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/gp-system-invariants-a-20261210-dce9fc38	dce9fc382	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/individual-stealth-keypair-export-20261123-28bba11c	28bba11cd	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/p0-keys-independent-recovery-021e4f25	021e4f25c	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/p0-keys-independent-recovery-da26b87e	da26b87e5	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/pr30-before-consolidation-20261025	356fe5e44	in-main	ancestor of origin/main	script check vs 6deec10b0
+backup/pr31-before-consolidation-20261025	a2217ea1c	in-main	ancestor of origin/main	script check vs 6deec10b0
+beta/standard-integration-20261220	2bbbe2d52	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/btc-spent-private-scan-20261118	981cc2f43	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/btc-spent-qualification-20261119	7954f1e5a	docs-only	diff 981cc2f43..head has docs/records only	script check vs 6deec10b0
+chatgpt/consolidation-20261201	0934ea094	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/consolidation-20261201-ws-audit	0934ea094	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/consolidation-reconciliation-20261113	3cf3437a8	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-beta-consolidation-20261118	df5e4f699	docs-only	diff dfc75ef20..head has docs/records only	script check vs 6deec10b0
+chatgpt/ghostpay-beta-log-artifact-20261118	7109290b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-beta-qualification-20261112	c11f905b3	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-billing-horizon-port-20261112	eb21d57c8	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-browser-selfchecks-20261121	1edc524e6	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-cli-sentinel-port-20261112	3fd18ef40	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-csv-leading-whitespace-20261121	d283116df	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-historical-consolidation-20261115	7dc7eccc3	in-main	all 78 added lines present in main	script check vs 6deec10b0
+chatgpt/ghostpay-integration-matrix-20261112	1a5e815d8	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-invoice-validation-20261118	5e9e7be70	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-ledger-exponent-guard-20261121-0313	0d1193014	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-merchant-csv-port-20261112	bbc7dda4c	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-onion-canonical-port-20261112	8277879ee	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-artifact-integrity-20261119	f39a9dd36	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-checkpoint-v4-20261118	a5076f4d4	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-client-hardening-20261115	f3872e90e	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-gp02-gp04-review-20261115	9b3a30704	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-idle-clock-20261118	613667be4	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-pages-second-pass-notes-20261115	cf6a8d696	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-rpc-layout-reflow-20261121-r1	63d5a0d0d	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-sensitive-surface-audit-20261115	90a145740	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-sensitive-surface-fourth-pass-20261115	97a617b5b	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-six-fixes-combined-20261112	36dfa8d26	in-main	all 4 added lines present in main	script check vs 6deec10b0
+chatgpt/ghostpay-sweep-balance-consent-20261118	d9ff38680	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-top-down-audit-20261115	775756931	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-ux-clock-port-20261112	c3173f849	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-ux-guide-port-20261112	f3a9b2389	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/ghostpay-viem-alignment-20261118	defdaa308	out-of-scope	missing code only in stopped/paused paths: apps/relayer/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+chatgpt/pages-release-gate-audit-20261114	2221a6117	docs-only	diff c3e707ade..head has docs/records only	script check vs 6deec10b0
+chatgpt/zero-codex-continuation-spec-20261109	d15921981	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/audit-main-20261118-r185	a238c22db	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/audit-pages-release-20261112	364b01f84	docs-only	diff e802d5c1f..head has docs/records only	script check vs 6deec10b0
+chatgpt/zero-codex/audit-secret-box-20261110	621ee0af3	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/b0-receipt-recovery-20261110	0a61e2c7f	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/cli-sentinel-value-20261111	a6e74591e	in-main	all 1 added lines present in main	script check vs 6deec10b0
+chatgpt/zero-codex/docs-pages-scope-20261112	c5efadab9	docs-only	diff 17158f4c6..head has docs/records only	script check vs 6deec10b0
+chatgpt/zero-codex/docs-postmerge-wiki-20261118	362dfa999	docs-only	diff 5467c1580..head has docs/records only	script check vs 6deec10b0
+chatgpt/zero-codex/docs-wiki-20261110	fa375dbc1	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/handoff-postmerge-20261118	bb193849a	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/merchant-csv-safety-20261111	afaf7ce62	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/merchant-schedule-horizon-20261111	7cdc6b32e	in-main	all 1 code blobs equal main	script check vs 6deec10b0
+chatgpt/zero-codex/onion-canonical-host-20261111	72dde82d9	in-queue	all code blobs equal main or queued head	script check vs 6deec10b0
+chatgpt/zero-codex/ops-monitor-bounded-fetch-20261110	5280569b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-autoclear-enable-retained-hash-20261117	9732adb94	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-backup-gate-verified-only-20261115	433307b86	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-bearer-qr-warning-20261114	81fd4c032	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-combined-qualification-20261113	ab427ab81	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-download-cleanup-20261116	cf5ad81ca	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-fragment-history-state-20261117	68993c668	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-fragment-shell-gates-20261117	120dcd7fc	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-hash-navigation-exceptions-20261117	b570d4bb7	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-invoice-stale-submit-20261115	dffe07251	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-keystore-reimport-control-20261118	30cc4560c	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-late-invoice-focus-20261117	23cc6db4b	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-manifest-disclosure-rejection-20261113	907e2919e	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-manifest-gates-20261117	12e18931a	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-negative-fiat-regression-20261114	9bdc9cbad	in-main	all 5 added lines present in main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-owner-ci-handoff-20261114	83fe9b022	docs-only	diff 85f525165..head has docs/records only	script check vs 6deec10b0
+chatgpt/zero-codex/pages-pay-rich-tags-20261117	c15833bc2	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-reconciliation-e2e-proof-20261116	57acf1b06	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-reconciliation-idb-retry-20261113	c8d4c42be	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-reconciliation-imported-link-20261115	97cf5a0cd	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-relayer-stream-limit-20261114	9a84764e7	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-renderer-own-property-20261116	dd4a7eb4d	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-rpc-http-status-20261113	68aca93bc	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-same-view-invoice-focus-20261117	2fb89ff5f	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-smoke-project-boundary-20261113	eece5aff5	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-tag-store-closed-connection-20261116	17f681915	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/pages-verifier-comment-attrs-20261112	6f59cc2cb	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/qualify-98-20261110	a2f4205f9	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/receipt-boundary-regressions-20261110	83d17adb4	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/recovery-auth-negative-20261110	969d1b270	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/rpc-concurrent-byte-budget-20261110	b12a20e1d	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/rpc-response-correlation-20261110	bbe300b7f	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/signed-receipt-no-rpc-proof-20261110	0ab175e55	in-main	ancestor of origin/main	script check vs 6deec10b0
+chatgpt/zero-codex/ux-confirm-clock-boundary-20261111	d77956901	in-main	all 3 added lines present in main	script check vs 6deec10b0
+chatgpt/zero-codex/ux-guide-plain-object-20261111	cf3a8b23a	in-main	all 4 added lines present in main	script check vs 6deec10b0
+checkpoint/ghostpay-recovery-20261102	1dffa5a36	in-main	ancestor of origin/main	script check vs 6deec10b0
+checkpoint/ghostpay-source-reconciliation-20261101	243d98d67	docs-only	diff 70d8bf6ec..head has docs/records only	script check vs 6deec10b0
+chore/tooling-updates-20261203	91ac38616	out-of-scope	missing code only in stopped/paused paths: apps/relayer/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+ci/setup-python-v7.1.0-20261203	87e59bfcf	in-main	all 3 added lines present in main	script check vs 6deec10b0
+claude/a11y-reflow-checkvisibility-20261126	67d1a50f4	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/account-privacy-audit-20261126	5092b254e	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/admiring-albattani-6kydor	ef610872a	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/adoring-wozniak-850ue6	a2217ea1c	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-a0-pr47-green	4a38efdfa	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-a4-btc-headersync	27d1580c5	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-a5-announcer-budget	d9fe8b4e9	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-a6-combined-backup	f5d219851	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-a7-policy-send-guard	f7b8ee9db	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-b1-core-journey	e0a499bdd	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-b2-lean-bound-receipts	2bcfd11f9	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-b3-sweep-permit-states	9d100956f	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-b5-testnet-feeds	76199cdac	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c1-reconciliation-adr	1e8710911	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c2-qr-pairing	78be1730a	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c4-i18n-create-b4-buffer-ui	4fe95fc0f	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c4-i18n-pay	e02d04c75	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c4-i18n-scan	7f4702fdd	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c5-device-matrix	92af349a2	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ar-c7-embed-iframe-e2e	2b9db8ab1	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/auto-rescan-rearm-r2-20261126	5d86a6a20	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/consolidation-2026-11-04	a28ca06a8	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/consolidation-stack-20261126	f494229f8	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cool-albattani-xopr89	7373172db	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-c2	b9cba0978	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-c4	511c23bd9	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-c5	99d80dcd0	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w1	704e268bf	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w10	391454b26	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w11	764020c20	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w5	f030376a3	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w6	16cddc219	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w7	a4ee36ee4	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w8	f16296045	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/cw-w9	8303c8c6a	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/defer-vault-retention-20261126	e964973f2	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/docs-screenshots	0476cb117	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/docs-snapshot-1	dc2340c99	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/docs-snapshot-2	e1a92c876	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/epic-pascal-a3b053	c421830af	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/export-draft-1797493641	a71937a62	in-main	all 6 added lines present in main	script check vs 6deec10b0
+claude/fc-round1-rest-20261126	a712edd39	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc01-f03-request-file-20261125	3851f02b0	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc02-sweep-consent-20261125	790de53e1	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc03-chain-interop-20261125	a13ab24dc	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc03-t-chain-text-20261125	a2b14ca87	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc04-hardening-tests-20261125	d05108873	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc05a-btc-spentness-20261125	8e7b19150	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc05a-t-btc-text-20261125	22c3cb1d7	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/fc05b-btc-hardening-20261125	8ea606ff1	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/feature-completion-20261125	c3ed8ef82	docs-only	diff c8e131c14..head has docs/records only	script check vs 6deec10b0
+claude/fix-keystore-test-flakes	d79f4040f	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/friendly-turing-1ui0on	f4e79b078	docs-only	diff 5467c1580..head has docs/records only	script check vs 6deec10b0
+claude/gallant-hamilton-4wzkyn	ca358acfa	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ghostpay-autonomous-completion-y4sk2h	b6a0871d0	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ghostpay-autonomous-prompt-scpgun	1db8e967a	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ghostpay-consolidation-9xhtxg	c487f0fe6	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ghostpay-github-pages-up6cj6	ac08062ec	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/ghostpay-lean-core-milestone-t5lwox	87b5e4bf9	docs-only	diff 8ddb34497..head has docs/records only	script check vs 6deec10b0
+claude/ghostpay-rec-p1-04-verify	cc2176f83	docs-only	diff 803cddea1..head has docs/records only	script check vs 6deec10b0
+claude/gifted-carson-byghco	6448f549e	docs-only	diff 803cddea1..head has docs/records only	script check vs 6deec10b0
+claude/gifted-goldberg-2mqwh5	a12fba9a7	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/global-masking-286-20261126	03ba97836	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/gracious-heisenberg-97ji6q	c6ce2259e	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/haiku-wave-2-handoff-qepfoe	8d1bde36b	docs-only	diff 70d8bf6ec..head has docs/records only	script check vs 6deec10b0
+claude/haiku-wave-3-2026-11-24	274477472	docs-only	diff 8ddb34497..head has docs/records only	script check vs 6deec10b0
+claude/hopeful-bardeen-8ch6l8	2a5b29de6	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/hopeful-rubin-qg5opn	bc607254d	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/hygiene-docs-tooling-1796545912	5cc4f4e76	docs-only	diff 7886e1d22..head has docs/records only	script check vs 6deec10b0
+claude/idle-sweep-freeze-tests-20261126	0d1f00869	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/inspiring-fermat-vxv689	c1c4ac9b6	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/integrate-691-20261126	abeeb0cb3	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/integrate-692-20261126	f45025b5f	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/journal-fuzz-20261126	95c70612c	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/keen-volta-8ctx9x	a308b0865	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/keystore-recovery-followups-20261126	d739ecc43	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/kind-faraday-8qzf6e	1e4d19f1a	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/laughing-bardeen-4t20ys	e96cee1a4	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/loving-brown-v8dlp6	2b4826e01	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/mobile-restore	ca0d292dc	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/multipart-note-copy-20261126	c640d9944	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/nice-ritchie-8vivls	1bf25be7c	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/nifty-bohr-5ra2ap	257c8dadd	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/offline-drafts-successor-20261126	367a3b30b	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/p0-keys-independent-recovery	6fd126dbb	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/p0-keys-m2b-successor-20261126	f74126885	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/p1-late-reconciliation	205f8fd7d	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/p13-owner-decision-brief	225c06882	docs-only	diff bc9aea655..head has docs/records only	script check vs 6deec10b0
+claude/pages-beta-qual-20261127	4e125dc63	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/pages-site-1	7f77a4448	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/peaceful-tesla-qp1cq5	8b1e30c4e	docs-only	diff 3d233bc0f..head has docs/records only	script check vs 6deec10b0
+claude/pensive-faraday-3p9ji9	068a01088	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/portable-hosting-kit	cb917c67b	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/priv-t02-rpc-disclosure	9aed38866	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/privacy-minimal-invoices-successor	2e36a4b42	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/queue-candidate-20261125	e2c116340	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/quirky-fermat-ftbz2m	ad494a7dd	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/release-qual-cloud-20261125	ed927c5bc	in-main	all 182 added lines present in main	script check vs 6deec10b0
+claude/release-trust-1797493641	e0ff00fd7	docs-only	diff d428dffc5..head has docs/records only	script check vs 6deec10b0
+claude/remote-extensions-1	39cce4663	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-10	698404ca4	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-2	df150cbdb	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-3	cdfc2ba22	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-4	4ffb7a99b	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-5	1337f6c12	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-6	7fb7aca6d	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-7	e2ac361b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-8	ad76a87e1	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/remote-extensions-9	f09decc27	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/sec1-payer-key-warning	92ff63317	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/serene-hawking-kjd54q	6abad4ade	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/sharp-bohr-uigfgh	c9a8c3d3c	docs-only	diff edb0051eb..head has docs/records only	script check vs 6deec10b0
+claude/sharp-edison-0ear1g	cc2bc93f3	docs-only	diff 7886e1d22..head has docs/records only	script check vs 6deec10b0
+claude/sharp-lamport-jvb51x	2d480cc8f	docs-only	diff 05a2925fa..head has docs/records only	script check vs 6deec10b0
+claude/small-fix-20261125	e3e138543	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-export-privacy-286-20261125	9680b0131	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-ghostpay42-closeout-20261125	1daa15aec	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-match-cover-20261125	1b097132e	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-retention-287-20261125	46543280e	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-reuse-287-20261125	1e7519ac0	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-wallet-disclosure-287-20261125	f038ae45d	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w-wallet-disclosure-ui-287-20261125	36b8a71bf	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w1-coordination-20261125	be2d70f25	docs-only	diff aaa71a112..head has docs/records only	script check vs 6deec10b0
+claude/w1-reconcile-659-20261125	67a241c75	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w3-keystore-canonical-vector	af8314d15	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w3-provider-privacy-boundary	6985ec009	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w3-sweep-consent-successor	4a2258d39	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/w4-clipboard-286-main-20261125	74e0c61dd	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/wizardly-babbage-mfsdrl	ade77362d	in-main	ancestor of origin/main	script check vs 6deec10b0
+claude/wonderful-thompson-ir89i9	97b919c9c	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/286-private-export-surfaces	557815335	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/287-local-destination-reuse	f024ce3e0	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/beta-acceptance-stage-evidence	05d1db93d	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+codex/checkout-rev-l2-durable-preflight	d1e167f1b	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-approval-gated-auto-integration-20261109	e36786bce	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-browser-isolation-20261118	e8857bfa1	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-canonical-time-20261116	27852ba89	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-caveman-completion-20261116	0c4c3c8d9	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-caveman-followup-20261116	2de9b0c57	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-companion-merchant-20261109	b748ecdce	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-completion-20261116	b4be8866f	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-consolidation-20261030	70d8bf6ec	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-consolidation-audit-20261104	e2ac398c2	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-consolidation-records-20261119	042b2ce3c	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-continuation-20261109	0a68a57b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-hosting-timestamp-main-20261119	57dff1ad7	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-integrate-product-cli-20261109	3ec039c55	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-keystore-verification-20261123	88f7d1b49	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-late-payment-20261123	90e3fff01	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-mythril-recovery-20261116	ffd957e28	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-observability-20261116	c738f96e2	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-ops-response-cap-20261116	73371b570	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-pages-manifest-command-20261123	e9e9d60da	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-policy-localization-20261109	5628bc00b	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-policy-lock-release-20261123	ff274a08d	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-product-20261109	cfc7b0f33	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-receipt-print-integration-20261123	51c04326f	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-registry-recovery-20261116	98f779538	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-research-acceptance-tests-41750257638	57b414bfb	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-research-acceptance-tests-46538536983	ebf74d91b	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-acceptance-tests-46839348748	906b9ab2e	docs-only	diff b462329e3..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-documentation-ux-41750257638	96fc22c42	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-research-documentation-ux-46538536983	0a4d6b2bf	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-documentation-ux-46839348748	de1b0ea8d	docs-only	diff b462329e3..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-release-qualification-41750257638	6bd5b15ce	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-research-release-qualification-46538536983	653f5b4d7	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-release-qualification-46839348748	f5f7046bc	docs-only	diff b462329e3..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-security-review-41750257638	2d9c30e12	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-research-security-review-46538536983	228fc6d6d	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-research-security-review-46839348748	54ce30bd0	docs-only	diff b462329e3..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-resume-20261028	75400888c	docs-only	diff 6a3e85c08..head has docs/records only	script check vs 6deec10b0
+codex/ghostpay-spec09-matrix-20261116	2de9b0c57	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-sweep-balance-integration-20261123	5c93c3b17	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/ghostpay-unified-completion	beb525ddd	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/gp-pages-02-recovery-proof	56fb25aa2	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/individual-stealth-keypair-export	28bba11cd	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/invoice-expiry-recovery-devnet	e8b0f3081	docs-only	diff 711168f18..head has docs/records only	script check vs 6deec10b0
+codex/non-fhe-recovery-publication-20261215	d0a741227	out-of-scope	missing code only in stopped/paused paths: packages/external-pools/src/index.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+codex/p13-conservation-final-20261210	66baa4a79	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/pages-follow-browser-language	0dd3bcd33	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/qr-exchange-browser-completion	74121278a	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/qualify-508-invoice-link	36a5b4e00	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/qualify-mobile-browser-engines	46150f4ce	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/recover-wallet-attempt-status-fixture-20261124	534bb3808	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/recovery-spec02-unqualified-20261116	8d6fd6df5	docs-only	diff b4be8866f..head has docs/records only	script check vs 6deec10b0
+codex/seller-keys-file-switch-browser	8daebb0fa	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/seller-ledger-receipt-qr	bb011134c	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/stopped-scan-payment-export-acceptance	7bbd651de	in-main	ancestor of origin/main	script check vs 6deec10b0
+codex/verify-encrypted-payment-spend	2d79881a5	in-main	ancestor of origin/main	script check vs 6deec10b0
+consolidation/ops-monitor-bounded-streams-20261116	d2e8689b0	in-main	ancestor of origin/main	script check vs 6deec10b0
+consolidation/six-verified-boundaries-20261116	c9787b223	in-main	ancestor of origin/main	script check vs 6deec10b0
+dependabot/npm_and_yarn/apps/web/npm_and_yarn-696cc9c934	f062ee325	out-of-scope	missing code only in stopped/paused paths: apps/web/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+dependabot/npm_and_yarn/multi-f533c553b6	83ecbf8ea	in-main	ancestor of origin/main	script check vs 6deec10b0
+dependabot/npm_and_yarn/npm-major-1ddf9439d6	1ef810954	out-of-scope	missing code only in stopped/paused paths: apps/relayer/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+docs/advanced-privacy-specs-20261201	39df53bdc	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+docs/audit-active-work-claims	16099cc48	docs-only	diff ed1f19d13..head has docs/records only	script check vs 6deec10b0
+docs/f11-minimal-merchant-checkout-spec-20261120	c8d917a6c	docs-only	diff aec179910..head has docs/records only	script check vs 6deec10b0
+docs/future-privacy-feature-specs-20261109	896c671f1	docs-only	diff 14f9b2673..head has docs/records only	script check vs 6deec10b0
+docs/ghostpay-3q-stealth-keypair-export-20261116	16bc61fa1	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/ghostpay-coordination-ledger-20261120	5564d8d2d	docs-only	diff bfebea0ac..head has docs/records only	script check vs 6deec10b0
+docs/ghostpay-core-readonly-audit-20261119	8d03ebe48	docs-only	diff c977b5d67..head has docs/records only	script check vs 6deec10b0
+docs/ghostpay-deep-research-20261103	894dc868d	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/ghostpay-future-module-specs-20261119	6030b8f44	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+docs/ghostpay-live-census-20261123	111c3de7f	docs-only	diff 8ddb34497..head has docs/records only	script check vs 6deec10b0
+docs/ghostpay-privacy-architecture-5a-5l-20261116	e05044d42	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/lean-release-handoff-2026-10-24	2b032d77f	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/owner-archive-closure-20261210	539efb205	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/owner-crypto-direction-20261210	0799da94a	docs-only	diff 3fca20d7d..head has docs/records only	script check vs 6deec10b0
+docs/owner-scope-20261215-ppv2-hold	ce366af80	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/privacy-profile-decisions-20261124	be04d1167	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/readme-and-wiki	ab2b61687	in-main	ancestor of origin/main	script check vs 6deec10b0
+docs/reconcile-findings-and-handoff-20261221	625d3e272	docs-only	diff 61bde7ab2..head has docs/records only	script check vs 6deec10b0
+evidence/ghostpay-fee-floor-qualification-20261120-r2	aeb6cb376	docs-only	diff 9dcd2d88f..head has docs/records only	script check vs 6deec10b0
+evidence/ghostpay-tron-qualification-r2-20261120	437cddb9e	docs-only	diff 87c3bf5a5..head has docs/records only	script check vs 6deec10b0
+evidence/ghostpay-vault-rekey-qualification-20261120	b9911c722	docs-only	diff 81598d93d..head has docs/records only	script check vs 6deec10b0
+feat/address-safety-browser-parity	93a906f34	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/amount-blur-qualification-and-hardening	db43a0990	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/beta-core-residuals-20261221	506291550	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/browser-web-locks-self-check-20261128	37fc04d1f	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/c09-encrypted-history-reconciliation	aaf77098e	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/future-p08-linkability-analysis	554dff17c	in-main	all 5 code blobs equal main	script check vs 6deec10b0
+feat/gp-cs-01-dormant-review	6f82e97df	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/gp-release-integrity	4a753eb23	in-main	ancestor of origin/main	script check vs 6deec10b0
+feat/ops-monitor-hardening-and-fuzz	4b612dcc1	in-main	all 258 added lines present in main	script check vs 6deec10b0
+feat/p13-contracts-r1-differential	546afc5e2	out-of-scope	missing code only in stopped/paused paths: packages/confidential-contracts/test/differential.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feat/remaining-sensitive-clipboard-286	e68d32d7e	in-main	ancestor of origin/main	script check vs 6deec10b0
+feature/287-minimal-invoice-sharing	b82be893d	in-main	ancestor of origin/main	script check vs 6deec10b0
+feature/f02-ghoststore-catalog-cart	974fe2ce3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/ghoststore/catalog.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/f08-offline-merchant-profile-review	923e1edfb	in-main	ancestor of origin/main	script check vs 6deec10b0
+feature/f11-ghostteams-invitation-review	10d995fa3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/invitation.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/f11-ghostteams-membership	9229a14c3	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/invitation.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/f11-ghostteams-membership-commit	8ade47153	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/ghostteams/commitMembership.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/f13-offline-quote-terms	7020c7cb6	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/fiat-conversion/quote-terms.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/ghostpay-invoice-file-completion-20261120	7de737b5c	docs-only	diff 1de98f6c9..head has docs/records only	script check vs 6deec10b0
+feature/p08-local-history-coverage	0419d3609	out-of-scope	missing code only in stopped/paused paths: packages/hygiene/src/future/linkability/historyCoverage.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+feature/p11-offline-policy-review	2d7130fbc	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/account-privacy-core-20261125-8812	6b4bbe17b	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/clipboard-rpc-20261125-8812	82d50755f	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/core-branch-completion-20261127-d81a	84d95d627	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/destination-reuse-type-20261124	874d38097	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/fee-quote-completion-20261124	02d9b7149	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/hygiene-869-20261209	3e1698d0f	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/idle-recovery-core-20261125-8812	0ae8a9d18	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/in-scope-branches-20261125-8812	04b1a5acf	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/merchant-ledger-completion-20261124	78193fca9	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/p14-caught-up-20261127-d81a	1308f1857	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/p14-consolidation-handoff-20261127-d81a	bcbeb084d	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/p14-indexer-completion-20261127-d81a	7a8e88d70	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/policy-journal-lock-20261125-8812	c7b9badcf	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/privacy-preview-resume-20261126-9d8f	8a5192726	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/privacy-profiles-d05-20261125-8812	db544fa5e	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/qr-browser-qualification-20261124	73f521bad	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/receipt-print-completion-20261124	0d3d804b3	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/request-files-20261125-8812	521a917da	in-main	ancestor of origin/main	script check vs 6deec10b0
+finish/shared-payment-utilities-20261125-8812	62d8ff681	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-btc-payjoin-sighash-queue	b9c013d39	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-core-crypto-scalar-validation	cc391ec34	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-net-transport-tls-quorum-probe	c6bac7f08	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-payer-sponsor-budget-breaker-http	b5d365fb9	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-pir-two-server-url-http	b3025a100	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-railgun-entropy-artifacts	860cabd22	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-scan-source-quorum-sethash	2037def12	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/audit-web-unowned-hardening	0d47bbb3c	in-queue	all code blobs equal main or queued head	script check vs 6deec10b0
+fix/btc-p2a-and-amount-parsing	4737e1e6a	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/btc-silent-payments-reorg-signer-hardening	1189581bc	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/core-btc-evm-plugin-i18n-hardening	3c6d32feb	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/core-privacy-relayer-hardening	6bd149721	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/countdown-394-main	96d20f778	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ct-c-2-event-log-privacy-20261207	81b48c21f	out-of-scope	missing code only in stopped/paused paths: packages/confidential-contracts/test/eventLogConfidentiality.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+fix/dependabot-canceled-fhe-1037	caee3c083	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/external-pools-hardening-and-fuzz	ed955454b	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/fhe-confidential-hardening	2da930813	out-of-scope	missing code only in stopped/paused paths: packages/confidential-amounts/src/backends/cleartext.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+fix/ghostpay-browser-selfchecks-lint-r16-20261121	087ecf7e1	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-browser-selfchecks-optionals-r13-20261121	3c9b96d0a	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-cloud-api-secret-aliases-20261103	cdbb7ec77	in-main	all 3 added lines present in main	script check vs 6deec10b0
+fix/ghostpay-embed-popup-legacy-test-20261120-r1	075001254	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-hygiene-transfer-evidence-20261120	d03600ca8	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-pasted-invoice-fragment-boundary-20261121	b5045aec4	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-policy-pendingedit-lint-20261121-r1	23f55bfea	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-policy-record-seller-identity-20261121	e871eccc1	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-policy-recovery-followup-20261121-r1	67542c09b	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-policy-security-translation-parity-20261121-r1	18d0442a1	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-pos-parity-expiry-r16-20261121	482d36ad4	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-qr-capacity-unicode-surrogate-20261121	cd1ddb7d6	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-reconciliation-saturated-state-20261109	a864949d9	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-sweep-privacy-ci-expected-note-r23-20261121	ec3c7d9bf	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-tron-genesis-guard-gpbug15-20261120	b86a3e6af	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-tron-genesis-legacy-callers-20261120-r1	06fd87c3e	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-vault-rekey-lock-revocation-20261120	81598d93d	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ghostpay-webhook-signer-timestamp-width-20261121	7b1d10fdd	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/gp-micro-226-static-server-20261209	06122aca1	docs-only	diff 1366f40c4..head has docs/records only	script check vs 6deec10b0
+fix/gp-tx-decode-01	30d9155bf	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/journal-backup-check-1229	e94fd3197	in-queue	ancestor of queued head	script check vs 6deec10b0
+fix/lib-contract-bughunt-20261203	6c7bc9bf6	in-main	all 3 added lines present in main	script check vs 6deec10b0
+fix/light-indexer-security-reorg-dos	58e54c136	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/mobile-588-memo-assertion-20261124	a929b178a	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/offline-pgp-public-import-980	c13f29af0	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/p13-844-followup-20261203	689cafd1c	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/p13-fhe-continuation-20261204	1d0193773	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/pages-preview-private-request-logs-20261210	549bac0e7	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+fix/payment-request-file-import-hardening	f1b17df9b	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/payment-uri-bech32-hrp-846	8fcf95ffc	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/policy-approval-journal-preflight-20261214	e2559ed4f	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/policy-flag-env-20261203	11b213a15	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/policy-scan2-router-spoof-guard	e63e0c93a	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/policy-scheme-sparse-toctou-hardening	b9750866d	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/pool-sync-batch-preflight-20261130	85d1ef2ae	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/pool-withdrawal-note-scope-20261130	f750e2a2c	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/pos-terminal-reliability-20261124	4ae333d3f	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/privacy-mode-storage-denial-20261201	b661c47c0	in-queue	all code blobs equal main or queued head	script check vs 6deec10b0
+fix/privacy-profiles-gp47-net-mapping	20e1583e5	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/privacypools-hardening-and-fuzz	0927ed0bf	out-of-scope	missing code only in stopped/paused paths: packages/external-pools-privacypools/src/abi.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+fix/relayer-abuse-budget-ip-hardening	8a6517cfb	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/release-verify-security-hardening	544496ef7	in-main	all 210 added lines present in main	script check vs 6deec10b0
+fix/rpc-retry-after-1229	0717d0f7e	in-queue	ancestor of queued head	script check vs 6deec10b0
+fix/scan-identity-tail-1229	ea2914d91	in-queue	ancestor of queued head	script check vs 6deec10b0
+fix/selective-disclosure-reannounce-snapshot	8373f500f	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/seller-linked-payment-reconciliation	5a225f6cd	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/settings-websocket-blocker-1229	ab364dd66	in-queue	ancestor of queued head	script check vs 6deec10b0
+fix/solana-stealth-key-hardening	c804976d1	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/static-guides-back-to-top	f40b74ff6	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/sweep-fee-review-1229	235971a04	in-queue	ancestor of queued head	script check vs 6deec10b0
+fix/tor-browser-import-and-recovery	e06c7f2fc	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/tron-adapter-signing-scan-hardening	d4a90bc2b	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/tx-review-hardening	35971690a	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ux-export-hardening-and-fuzz	da6814016	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ux-intake-links-hardening	3808941d7	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ux-notify-redaction-hardening-and-fuzz	d99473b13	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/ux-presets-flow-security-hardening	eb7da8190	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/vault-receipt-signer-binding	9a3e2a4a8	in-main	all 24 added lines present in main	script check vs 6deec10b0
+fix/vault-timestamp-deferral-note-20261203	f5703e1da	docs-only	diff c76219082..head has docs/records only	script check vs 6deec10b0
+fix/wallet-cancel-chain-switch-readback-20261204	7ff4712a2	in-main	ancestor of origin/main	script check vs 6deec10b0
+fix/zk-railgun-and-sdk-hardening	4c5d373ca	out-of-scope	missing code only in stopped/paused paths: packages/external-pools-railgun/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+future/f01-ghosttips	12a549e3c	docs-only	diff d359d007a..head has docs/records only	script check vs 6deec10b0
+future/f02-ghoststore	4cc7f4a24	docs-only	diff d359d007a..head has docs/records only	script check vs 6deec10b0
+future/f03-private-payment-links	dad6bc746	in-main	ancestor of origin/main	script check vs 6deec10b0
+future/f03-private-payment-links-spec	ae0bad115	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f04-merchant-dashboard	066731b4d	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/merchant-dashboard/index.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+future/f05-ghostproof	ccd1b16de	out-of-scope	missing code only in stopped/paused paths: apps/web/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+future/f06-encrypted-backups	85dcdcbb5	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f07-ghostpayouts	90b867661	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f08-ghostid	50ea73dcf	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f09-ghostpos	ceeb3cfad	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f10-private-recurring	4a48f2f09	out-of-scope	missing code only in stopped/paused paths: apps/web/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+future/f11-ghostteams	22891e01c	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f12-ghostbridge	72a641445	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f13-fiat-conversion	ad773b536	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f14-multichain-routing	2c7c48310	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f15-private-rpc	83898237e	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f16-per-client-identities	4e2917416	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f17-private-funds	bb759e7fa	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/f18-privacy-modes	5c0f12c5d	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/fee01-modular-fee-policy	4210e1ae1	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p01-tor-onion-hosting	25017e720	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p02-rpc-policy	a453777b5	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p03-local-stealth-scanning	ccfd4c225	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p04-encrypted-offline-invoices	3090069a5	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p05-encrypted-local-state	e03b9ed3e	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p06-key-role-separation	db5b5cdaf	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p07-encrypted-device-sync	cb45f9c86	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p08-linkability-analysis	80bc065fa	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p09-noncustodial-gas-services	36c5f3579	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p10-private-submission	8cd3f30f3	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p11-metadata-timing-policy	7af8c93ed	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p12-selective-disclosure-isolated	58f1adee1	in-main	ancestor of origin/main	script check vs 6deec10b0
+future/p12-selective-disclosure-proofs	6131e3c28	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p13-confidential-amounts	ca420b12b	docs-only	diff 8846d5553..head has docs/records only	script check vs 6deec10b0
+future/p14-shielded-payments	59432dbd4	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p15-anonymous-withdrawals	5da7ed870	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p16-shielded-cross-chain	470cc1045	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p17-private-fee-outputs	18fc7f914	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p18-telemetry-release-integrity	70862d040	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/p19-optional-fee-gateway	6fda0db00	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/t01-staggered-transfers	7b9da145e	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+future/t02-intermediary-routing	b618d324d	docs-only	diff 524aa18bd..head has docs/records only	script check vs 6deec10b0
+gh-pages	cc8d07943	docs-only	diff ..head has docs/records only	script check vs 6deec10b0
+gpt/ghostpay-beta-spec-20261109	6697390ff	in-main	ancestor of origin/main	script check vs 6deec10b0
+gpt/ghostpay-cli-completion-20261109	3a9ce554f	in-main	ancestor of origin/main	script check vs 6deec10b0
+gpt/ghostpay-product-completion-20261109	3cd1e5544	in-main	ancestor of origin/main	script check vs 6deec10b0
+haiku/ghostpay-h01-inventory-20261111	747239db1	in-main	ancestor of origin/main	script check vs 6deec10b0
+haiku/l1-i18n-20261114	c6a903344	in-main	ancestor of origin/main	script check vs 6deec10b0
+haiku/l2-pkg-20261114	0c8b111cb	in-main	ancestor of origin/main	script check vs 6deec10b0
+haiku/l3-ledger-20261114	8c91051b4	in-main	ancestor of origin/main	script check vs 6deec10b0
+integrate/invoice-clipboard-286	068fbc36b	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/all-branch-followups-20261124	23b307d5b	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/all-branch-review-20261124	87bee0789	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/batch-1-20261210	540d22ccb	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/batch-2a-20261210	1bed0cac2	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/batch-3-20261221	195c5c59c	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/batch-4-20261221	44c0cc882	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/consolidated-2026-10-21	c206655eb	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/consolidated-2026-11-14	a89a2e948	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-accepted-20261102	f8193502e	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-autonomous-ledger-20261121-5ceb	7eac1a683	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+integration/ghostpay-beta-consolidated-20261109	364b1f185	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-branch-comparison-20261124-68c82b9	70970c3b7	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-canonical-array-followup-20261124	f0171888c	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-docs-recovery-20261119	4ff80733a	docs-only	diff ffd982a7a..head has docs/records only	script check vs 6deec10b0
+integration/ghostpay-historical-security-promotion-20261119	4f14d6f16	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-main-unique-code-20261120	885b9569e	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-package-fixes-20261124	01d4007d0	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-qualified-fixes-20261118	ab4e0da2c	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/ghostpay-tron-range-20261120-r2	cff631b5c	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/gp-final-notification-20261210	73c1e3810	in-main	ancestor of origin/main	script check vs 6deec10b0
+integration/near-finished-20261124	c03598fe5	docs-only	diff c8e131c14..head has docs/records only	script check vs 6deec10b0
+integration/s1-1252rest-1229	7d7c17b7a	in-queue	ancestor of queued head	script check vs 6deec10b0
+integration/s1-agbatch-1229	a7fb74d56	in-queue	ancestor of queued head	script check vs 6deec10b0
+integration/s1-old-1229	1f73b7eab	in-queue	ancestor of queued head	script check vs 6deec10b0
+integration/session1-preview-1196-7aa812699	bc4207c22	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+ledger/consolidation-snapshot-20261124-0418	2df4ab83c	docs-only	diff eb59d93cf..head has docs/records only	script check vs 6deec10b0
+ledger/gp-consolidation-final-20261210	8abd78845	docs-only	diff f0706d1b2..head has docs/records only	script check vs 6deec10b0
+ledger/session1-20261228	d737dcb6e	docs-only	diff 21fbcb8a3..head has docs/records only	script check vs 6deec10b0
+main	6deec10b0	in-main	ancestor of origin/main	script check vs 6deec10b0
+maintenance/ghostpay-branch-audit-20261119	55e779957	docs-only	diff a36f48da5..head has docs/records only	script check vs 6deec10b0
+nodata/amazing-dijkstra-rgkp6o	1ca401122	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/beautiful-planck-gy9kg3	4713930eb	docs-only	diff 1366f40c4..head has docs/records only	script check vs 6deec10b0
+nodata/brave-clarke-nwzz0s	de2b147ae	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+nodata/clever-meitner-6a8eg0	3f7fcd0a7	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/determined-allen-x5n560	1a7447d58	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/determined-curie-bc4agx-bl04-reconciliation-vault-vectors	0c8007d3f	in-queue	all code blobs equal main or queued head	script check vs 6deec10b0
+nodata/determined-curie-bc4agx-docs-reconcile	8cdc9829c	docs-only	diff ce366af80..head has docs/records only	script check vs 6deec10b0
+nodata/doc-sweep-20261118	cce7a7f7e	docs-only	diff 5467c1580..head has docs/records only	script check vs 6deec10b0
+nodata/eager-babbage-0w6sf6	2693b08ed	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/eager-maxwell-ysloxr	439803c81	out-of-scope	missing code only in stopped/paused paths: packages/confidential-amounts/native/tfhe-arith/.gitignore	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+nodata/ecstatic-edison-63nu1t	c263d2470	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/eloquent-fermat-buu9nz	9ac92f25b	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/eloquent-shannon-gfv6t9	6dd973238	out-of-scope	missing code only in stopped/paused paths: packages/confidential-amounts/browser/harness.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+nodata/fervent-mendel-ybw0va	c0703d3a5	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/focused-meitner-07a9u7	a75ed0b14	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/friendly-hamilton-of2le4	5a905bff9	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/funny-ramanujan-gw0z08	bb3303ab9	in-queue	all code blobs equal main or queued head	script check vs 6deec10b0
+nodata/gracious-meitner-0yy6do	cefdbd9d6	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/laughing-mccarthy-gtocg7	c87404273	out-of-scope	missing code only in stopped/paused paths: package-lock.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+nodata/laughing-ride-iz0niv	55e9db7ee	out-of-scope	missing code only in stopped/paused paths: packages/hops/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+nodata/magical-volta-z6taog	6adf71f72	docs-only	diff e7e981095..head has docs/records only	script check vs 6deec10b0
+nodata/optimistic-maxwell-epuo8f	14b635d60	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+nodata/peaceful-faraday-enxrin	94ab256e5	in-main	ancestor of origin/main	script check vs 6deec10b0
+nodata/peaceful-newton-7qq1bn	47eb0a0a8	docs-only	diff e0ddf7598..head has docs/records only	script check vs 6deec10b0
+nodata/peaceful-newton-7qq1bn-lane-b	0daf14339	in-main	all 13 added lines present in main	script check vs 6deec10b0
+nodata/peaceful-newton-7qq1bn-lane-c2	c6500b616	in-main	all 29 added lines present in main	script check vs 6deec10b0
+nodata/quirky-franklin-vz6apa	ca59fcbae	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/railgun-settlement/AbandonReview.tsx	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+nodata/serene-einstein-w23har	a850bd39e	docs-only	diff b40f2eca4..head has docs/records only	script check vs 6deec10b0
+nodata/tender-mccarthy-a61kj6	d03885fe8	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+nodata/wizardly-allen-qwol6u	1c9a3ce4a	docs-only	diff 5467c1580..head has docs/records only	script check vs 6deec10b0
+nodata/zealous-hopper-lr0nxe	b2604949a	docs-only	diff 5467c1580..head has docs/records only	script check vs 6deec10b0
+nodata/zen-dirac-vkl84j	8a8d72dee	in-main	ancestor of origin/main	script check vs 6deec10b0
+owner/privacy-beta-scope-20261125	ea94ba7cf	in-main	ancestor of origin/main	script check vs 6deec10b0
+p12-durable-receipts	080d22b35	in-main	ancestor of origin/main	script check vs 6deec10b0
+p12/durable-issuance-registry-20261208	ddd5e36f2	in-main	ancestor of origin/main	script check vs 6deec10b0
+pages/approve-one-feature-guide-demo	b00bb7db1	docs-only	diff 0934ea094..head has docs/records only	script check vs 6deec10b0
+primary/feature-tracker-20261128	8acb4eae2	docs-only	diff b890a7660..head has docs/records only	script check vs 6deec10b0
+privacy/p13-audit-fixes-20261203	d5c086820	in-main	ancestor of origin/main	script check vs 6deec10b0
+qa/gp-input-qa-20261208	7b9ed5346	in-main	ancestor of origin/main	script check vs 6deec10b0
+qual/p13-sdk-boundaries-20261208	3ddd8c584	out-of-scope	missing code only in stopped/paused paths: packages/confidential-amounts/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+qual/p13-tfhe-qa-hardening-20261208	dc006b64b	in-main	ancestor of origin/main	script check vs 6deec10b0
+qual/p13-tfhe-soak-2h-20261209	5fc38b0d9	out-of-scope	missing code only in stopped/paused paths: .github/workflows/p13-tfhe-qualification.yml	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+qualification/20261124/pages-599	8e0bbe97b	docs-only	diff 0c7f680d0..head has docs/records only	script check vs 6deec10b0
+qualification/20261124/resume-packages-565-568	9977a3b7c	docs-only	diff f76904301..head has docs/records only	script check vs 6deec10b0
+qualification/f02-merchant-catalog-auth-provider	08faa16e1	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/ghoststore/catalog.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+qualification/merchant-ledger-522-current-main	3ae56a5e0	in-main	ancestor of origin/main	script check vs 6deec10b0
+qualification/near-finished-20261124	fc92ba538	docs-only	diff 706188000..head has docs/records only	script check vs 6deec10b0
+qualification/pr525-main-package-rollup-20261124	dc2bcf285	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+qualification/pr531-main-fee-merge-20261124	f8621b33f	in-main	ancestor of origin/main	script check vs 6deec10b0
+qualification/pr531-main-package-rollup-20261124	334975790	in-main	all 1 added lines present in main	script check vs 6deec10b0
+qualify/ghostpay-hygiene-composition-20261120-9a4ab6	0e19ccc7d	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+recover/ghostpay-chain-interop-20261121-5ceb	f71715727	in-main	ancestor of origin/main	script check vs 6deec10b0
+recover/ghostpay-policy-asset-coverage-20261121-5ceb	821700d17	in-main	ancestor of origin/main	script check vs 6deec10b0
+recover/ghostpay-policy-validation-20261121-5ceb	2e0aff849	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-276-artifact-races-20261119	8cbae85c9	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-cookie-dependency-20261121-5ceb	d3c2228c5	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-history-pool-values-20261118	ca61cc889	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-history-scanner-20261118	6c11242ab	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-pr-231-20261118	408562246	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-r31-journal-readback-test-typecheck-20261122	4e1fa0957	in-main	ancestor of origin/main	script check vs 6deec10b0
+repair/ghostpay-tron-main-20261121-5ceb	500ece7a7	in-main	ancestor of origin/main	script check vs 6deec10b0
+research/privacy-evidence-matrix-20261110	a0a2d1dfb	in-main	ancestor of origin/main	script check vs 6deec10b0
+resume/ghostpay-i18n-completeness-20261124	7d6d48eff	in-main	ancestor of origin/main	script check vs 6deec10b0
+resume/privacy-minimal-typecheck-20261124	c8f892f2a	in-main	ancestor of origin/main	script check vs 6deec10b0
+resume/seller-reconciliation-20261124	0c7f680d0	in-main	ancestor of origin/main	script check vs 6deec10b0
+review/427-440-wallet-journal-readback-regression	3c21b0219	in-main	ancestor of origin/main	script check vs 6deec10b0
+review/protect-mythril-20261220	108cf49ed	in-main	ancestor of origin/main	script check vs 6deec10b0
+salvage/docs-20261203	5e7a860c0	in-main	ancestor of origin/main	script check vs 6deec10b0
+secondary/tracker	03cd4a433	docs-only	diff ..head has docs/records only	script check vs 6deec10b0
+security/mythril-full-remediation-20261118	c060d3dff	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/a11y-targeted-states-20261207	bb7f3d13e	in-main	all 1 code blobs equal main	script check vs 6deec10b0
+test/crash-midwrite-1229	bb6d21158	in-queue	ancestor of queued head	script check vs 6deec10b0
+test/ghostpay-hygiene-lint-20261120-9a4ab6	95e60ce49	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/ghostpay-policy-review-races-20261121-r1	d981b19ff	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/gp-qr-290-final-20261209	8e0e486d4	in-main	all 103 added lines present in main	script check vs 6deec10b0
+test/gp-system-invariants-a	dce9fc382	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/payer-replacement-recovery-20261210	aecd02990	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/permit-postsign-expiry-donor-371d235-20261129	72a5acf7a	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/pool-browser-acceptance-oracle-20261129	b6be29652	out-of-scope	missing code only in stopped/paused paths: packages/pool-circuits/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+test/pool-browser-fixture-preflight-20261129	5e416d1eb	out-of-scope	missing code only in stopped/paused paths: packages/pool-circuits/package.json	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+test/privacy-acceptance-fhe-20261205	98e8a3986	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/privacy-acceptance-p12-20261205	20497ae42	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/qr-kinds-strict-934	274b27e03	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/quick-hide-donor-300-20261127	be1eb6cf0	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/rec-p1-04-late-expiry-qualification-20261210	354b0bf28	in-main	all 2 code blobs equal main	script check vs 6deec10b0
+test/receipt-print-action-532	cb977e4b3	in-main	ancestor of origin/main	script check vs 6deec10b0
+test/seller-accepted-late-reorg	711168f18	in-main	ancestor of origin/main	script check vs 6deec10b0
+transfer/s3-mask-loss-1228	65f5d965b	in-main	ancestor of origin/main	script check vs 6deec10b0
+ux/nov28-nav	59a7fcf45	docs-only	diff 70458ebe3..head has docs/records only	script check vs 6deec10b0
+ux/nov28-pages-language	70458ebe3	in-main	ancestor of origin/main	script check vs 6deec10b0
+verify/policy-prompt-two-tabs-20261124	f5bc0d6c7	in-main	ancestor of origin/main	script check vs 6deec10b0
+work/f07-local-payout-review-20261210	c8cec8e62	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/ghostpayouts/LocalPayoutReview.test.tsx	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+work/future-feature-coordination-20261120	c6f73ebb1	docs-only	diff aa3df1cb3..head has docs/records only	script check vs 6deec10b0
+work/ghostpay-consolidation-review-20261025	a2217ea1c	in-main	ancestor of origin/main	script check vs 6deec10b0
+work/ghostpay-pr26-qa-2026-10-24	77e7d7b6d	in-main	ancestor of origin/main	script check vs 6deec10b0
+work/local-reconstruction-2026-10-24	bd320d530	in-main	ancestor of origin/main	script check vs 6deec10b0
+work/p10-private-submission-preflight-20261210	1067d549b	out-of-scope	missing code only in stopped/paused paths: apps/web/src/features/future/p10-private-submission/expiry.test.ts	STOP_WORK_20261125 / OWNER_SCOPE_20261215
+agent/independent-audit	84b0a9ccd	superseded	ledger review-fully-represented: 84b0a9ccd supported fixes are represented at bd453a805. apps/web/src/lib/{useInvoiceDraft.audit.test.tsx,webAuditRegressions.test.ts} and net-transpor	ledger verdict, not rechecked line by line
+archive/owner-stop-20261125/automation/20261124T1037Z/bug/dashboard-idb-rejection	e564360af	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/claude/nifty-bohr-5ra2ap-dormant-371	98065511d	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/codex/spec-03-fiat-price-feeds	e9025d72f	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/consolidate/ghostpay-dormant-modules-1f782-20261121	1de6e0247	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/feat/f04-dashboard-totals-qualification	6366767fb	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/feat/f04-deliberate-local-export-20261121	a9f19eb23	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/feat/f04-evidence-analytics-20261122	ff60e1e45	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/feat/f04-pages-dashboard-20261123	e16bd876c	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/fix/f04-dashboard-refresh-focus	3085c87a5	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/nodata/brave-meitner-974y9e	57505cb29	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+archive/owner-stop-20261125/ui/merchant-dashboard-records	37a714cfe	out-of-scope	ledger scope-hold: Frozen owner archive. Preserve under STOP_WORK_20261125.	
+audit/core-privacy-retention-20261202	098264f13	superseded	ledger beta-superseded: same-named-head-as-reviewed-pr-820	ledger verdict, not rechecked line by line
+audit/ghostpay-r39-uncapped-branch-triage-20261122	87eb78767	superseded	ledger review-governance-archive: #466 adds a resumable Git/PR census and dated R39 snapshots. Donor docs/consolidation/20261122-r39/HANDOFF.md:3-18 records provisional results. 4ce715	ledger verdict, not rechecked line by line
+audit/ghostpay-r41-semantic-backfill-20261122-1400Z	d068ffd41	superseded	old cumulative/dependency stack (unported-substantive-source-paths-held); base eb59d93cf	not ported: restricted or rewritten paths
+audit/nov27-hosted-erc20-verification	0ee71f2b4	superseded	ledger C1-superseded: 6656645c; apps/web/e2e/erc20-pages-devnet.spec.ts It holds the same token-payment tests as #753, which are already ported, plus a one-time workflow fr	ledger verdict, not rechecked line by line
+automation/20261119T073600Z/coordinator/integration-lock	61f2b3729	superseded	ledger C1-superseded: Branch automation/ghostpay-integration-lock This lock helper and backlog note were replaced by the integration lock the project uses now. The branch h	ledger verdict, not rechecked line by line
+automation/20261120T003500Z/coordinator/qr-runtime-qualification	ec546311f	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-290	ledger verdict, not rechecked line by line
+automation/20261120T003500Z/coordinator/qualification-evidence	52122f8b7	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261120T0035Z/coordinator/cycle-checkpoint	a47648872	superseded	ledger C1-superseded: docs/beta/dispositions It holds only dated automation records. Compared the effective range with main: 0 code, test or CI lines.	ledger verdict, not rechecked line by line
+automation/20261120T0035Z/worker/qr-flag-coverage	4493793ad	superseded	ledger C1-landed: apps/web/src/lib/qrKinds.ts, apps/web/src/lib/qrKinds.test.ts Main already rejects unknown QR types and tests the warning rules. Read kindForPayload i	ledger verdict, not rechecked line by line
+automation/20261120T004531Z/feature/clipboard-guard	6c648770f	superseded	ledger review-fully-represented: #293 f9dc414bf rechecks a stale clipboard read before clearing. bd453a805 apps/web/src/lib/clipboardPrivacy.ts:132-149,263-296,318-334 checks twice, r	ledger verdict, not rechecked line by line
+automation/20261120T0115Z/coordinator/clipboard-qualification	04910f65d	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261120T0115Z/coordinator/cycle-checkpoint	77e01d9a7	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261120T0115Z/worker/receipt-hash-validation	acbf39ee2	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-298	ledger verdict, not rechecked line by line
+automation/20261120T2234Z/bug/sweep-ledger-seven-testnets	781376220	superseded	ledger C1-landed: main (identical files) The fix and its test are already on main. Compared every added code and test line with main: 0 missing.	ledger verdict, not rechecked line by line
+automation/20261121/bug/cache-control-no-cache-r3	8d55b4e39	superseded	ledger review-fully-represented: #409 1f426392f rejects no-cache for cache-first storage. bd453a805 packages/ux-notify/src/cache-policy.ts:166-186 also rejects required revalidation a	ledger verdict, not rechecked line by line
+automation/20261121T0238Z/qa/settings-partial-import-drafts	a8c10a965	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-353	ledger verdict, not rechecked line by line
+automation/20261121T0900Z/qa/firefox-closed-details-reflow	df0e71568	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-381	ledger verdict, not rechecked line by line
+automation/20261121T1033Z/bug/fiat-minor-units	f3e554077	superseded	ledger review-fully-represented: #384 rolled back the currency table change. b697f0354's remaining amount guard is in bd453a805 apps/web/src/lib/format.ts:17-24. parseUnits refuses no	ledger verdict, not rechecked line by line
+automation/20261121T1238Z/bug/unix-timestamp-runtime-guard	11117b9ff	superseded	ledger review-fully-represented: #405 stacks on #384. 2da96e64f's Unix-seconds guard is in bd453a805 apps/web/src/lib/format.ts:67-72. formatUnix returns invalid time for nonnumbers, 	ledger verdict, not rechecked line by line
+automation/20261121T1439Z/bug/qr-print-policy-boolean	0bd06cbbd	superseded	ledger C1-landed: apps/web/src/lib/qrKinds.ts The QR check for passphrase-protected files and both of its tests are already on main. qrKinds.ts:261 requires passphraseP	ledger verdict, not rechecked line by line
+automation/20261121T1636Z/bug/countdown-invalid-runtime	5d3e21617	superseded	ledger review-fully-represented: #416 adds b0413b3af's countdown guard above #405. bd453a805 apps/web/src/lib/format.ts:51-60 rejects nonnumbers and nonfinite milliseconds before arit	ledger verdict, not rechecked line by line
+automation/20261121T1835Z/bug/display-surrogate-cut	62dcc695a	superseded	ledger review-fully-represented: #419 240ad7003 avoids cutting a valid UTF-16 pair at the display limit. bd453a805 apps/web/src/lib/displayText.ts:42-53 backs up one unit only across 	ledger verdict, not rechecked line by line
+automation/20261122/tor-scan-saved-message-contract-r29	cbf6edbb5	superseded	ledger C1-superseded: scripts/qa/tor-privacy; apps/web/e2e/scan-indexer-completion.spec.ts The Tor browser script it repairs is not on main, and main has its own Tor privac	ledger verdict, not rechecked line by line
+automation/20261124T1037Z/bug/dashboard-idb-rejection	e564360af	out-of-scope	ledger beta-deferred: F04	
+automation/20261124T1637Z/bug/hostile-text-fresh-payer	662418ed7	superseded	ledger review-superseded: fdc1bbc78, apps/web/e2e/app.spec.ts:118-144 and helpers.ts:60-64 use a fresh document via about:blank. They require exactly one sole-copy exit warning	ledger verdict, not rechecked line by line
+automation/20261124T2037Z/qa/disclosure-signer-pin-gate	c484f8335	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261124T2237Z/qa/disclosure-firefox-reflow	0036fe165	superseded	ledger review-fully-represented: #632 0036fe165 tip 12921de8c changes only the reflow test to ignore cached rectangles on closed disclosures. bd453a805 apps/web/e2e/accessibility.spec	ledger verdict, not rechecked line by line
+automation/20261125T0437Z/qa/registry-history-live-region	3b7351c7f	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261125T0637Z/qa/account-privacy-signer-pin	724afdcf5	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261125T0841Z/qa/private-scan-presentation	1dcd5a251	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+automation/20261129-fee-boundary/root/gross-for-net	ce2b3418f	superseded	ledger C1-landed: main: fees.ts and fees.test.ts The exact fee calculation and its boundary tests are already on main. fees.ts is equal on main. Main fees.test.ts cover	ledger verdict, not rechecked line by line
+automation/ghostpay-integration-lock	637036198	out-of-scope	coordination registry, not product code	
+automation/ghostpay-parallel-four-agents-20261103	68dc5b502	superseded	ledger review-workflow-only: #52 builds four paid QA lanes with path-limited patch publication. Donor .github/workflows/ghostpay-parallel-agents.yml:156-168,246-260 and scripts/te	ledger verdict, not rechecked line by line
+automation/ghostpay-parallel-review-wave-20261103	42c2c45d1	superseded	ledger C1-superseded: scripts/agent/affected.mjs on main; owner decision D-CI3 Main's local change checker already lists files it did not check, full checks run on every pu	ledger verdict, not rechecked line by line
+automation/ghostpay-recurrent-backlog-20261103	5835736c1	superseded	ledger review-workflow-only: #51 adds twice-daily backlog automation, author checks and pinned merges. bd453a805 .github/workflows/ghostpay-codex-cloud.yml:4-8,65-78,117-135 alrea	ledger verdict, not rechecked line by line
+chatgpt/btc-spentness-private-scan-20261118	2b4b1e912	superseded	ledger C1-superseded: apps/web/src/features/btc/scan.ts and packages/btc-silent-payments/src/scan/state.ts Main already treats Bitcoin outputs as unknown unless their spend	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-idle-lifecycle-20261119	7e6089e2e	superseded	ledger review-fully-represented: 7e6089e2e revokes expired authority across sleep and clock changes. bd453a805 apps/web/src/AppShell.tsx:51-57,276-278 checks both clocks. AppShell.idl	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-idle-lifecycle-qualified-20261119	d5fe06e7a	superseded	ledger review-fully-represented: d5fe06e7a adds cached checkpoint revocation to e4fce89fb. bd453a805 apps/web/src/AppShell.tsx:51-57,273-278,317-325 checks both clocks and suspends be	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-mythril-checker-failclosed-20261118	94ca7d5ba	superseded	ledger C1-landed: #819 The contract-analysis checker from this branch is on main, merged through #819. Main's checker header names #225 at head 94ca7d5b as its source. 	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-own-node-guard-20261118	685fe1a39	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+chatgpt/ghostpay-pinned-signer-completion-20261119	841ce4b7d	out-of-scope	ledger C1-owner-decision: Should the beta let payers save a named signing key for each seller, with its own screen? Recommended answer: no, not for the beta	owner question
+chatgpt/ghostpay-privacy-browser-fixtures-20261118	67cf835d0	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+chatgpt/ghostpay-private-scan-completion-20261119	9105b2198	superseded	ledger C1-landed: apps/web/src/lib/scanClient.ts; apps/web/src/lib/scanClient.test.ts Its small scanner and test repairs are already on main. scanClient.ts:836 turns a 	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-recovery-review-20261118	18110015e	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+chatgpt/ghostpay-rpc-filter-guard-20261114	dfed84c18	superseded	ledger review-fully-represented: dfed84c18 checks that transfer logs used for the privacy estimate match the requested token and window. bd453a805 apps/web/src/lib/scanSpam.ts:211-219	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-rpc-filter-guard-beta-20261114	73923350f	superseded	ledger beta-partially-recovered: Current scanner rejects off-filter logs and QR kind classification validates keys; keep the older combined Pages fixtures pinned.	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-sonar-review-20261118	3a3b136a3	superseded	ledger beta-superseded: same-named-head-as-reviewed-pr-226	ledger verdict, not rechecked line by line
+chatgpt/ghostpay-sweep-ledger-memory-20261118	0b2609c2c	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+chatgpt/ghostpay-tm-hardening-20261118	c17e5c387	superseded	ledger C1-superseded: Current main scanPrivacy.ts and settingsExchange.ts; D11c The scan-privacy protections are on main, and the owner has already deferred the remaining l	ledger verdict, not rechecked line by line
+chatgpt/pages-browser-fixes-combined-20261114	73923350f	superseded	ledger beta-partially-recovered: Current scanner rejects off-filter logs and QR kind classification validates keys; keep the older combined Pages fixtures pinned.	ledger verdict, not rechecked line by line
+chatgpt/spec18-recovery-completion-20261118	38d69832d	superseded	ledger review-fully-represented: #240 at 3a7b9daf3 apps/web/src/components/StealthExportVerification.test.tsx:71-181 covers retained bytes, BOM and cancellation. StealthExportRecovery	ledger verdict, not rechecked line by line
+chatgpt/spec18-recovery-reviewed-20261118-a264	4a1b181c8	superseded	ledger C1-landed: apps/web/src/lib/paymentKeyExport.ts and scripts/recovery/stealth-export-recover.mjs The payment-key export and the independent recovery tool are on m	ledger verdict, not rechecked line by line
+chatgpt/zero-codex/pages-owner-transfer-filter-20261115	cf5e876ce	superseded	ledger beta-incorporated: Current scanSpam.ts explicitly refuses off-filter provider logs in the privacy estimate. The original owner-head fixture remains separate.	ledger verdict, not rechecked line by line
+chatgpt/zero-codex/pages-qr-combined-20261115	26f83ccdd	superseded	ledger review-fully-represented: #162 combines bearer QR precedence, bounded relayer reads and transfer filtering. bd453a805 apps/web/src/lib/qrKinds.ts:233-237 preserves bearer warni	ledger verdict, not rechecked line by line
+chatgpt/zero-codex/pages-scan-transfer-filter-20261114	7b6c4983e	superseded	ledger beta-incorporated: Current scanSpam.ts checks filters in the estimate; preserve the first iteration of the loopback fixture.	ledger verdict, not rechecked line by line
+chatgpt/zero-codex/pages-tagarchive-blocked-click-20261117	8aed22ad4	superseded	ledger review-covered: b3e4051e2, apps/web/src/components/TagArchive.tsx:266-267 calls Common.tsx:116-132, which revokes the Blob URL on a blocked click and always removes t	ledger verdict, not rechecked line by line
+chore/antigravity-dependabot-actions	a82715d72	in-open-PR	inherited by open PR #1152, #1155, #1156; that PR is triaged separately	
+ci/draft-fast-lane-20261203	42bae4622	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+ci/native-webkit-lane-20261203	ef5c91fd3	superseded	ledger review-workflow-only: ef5c91fd3 adds .github/workflows/native-browser-qualification.yml:1-7,22-28 for WebKit. That workflow is absent at bd453a805. apps/web/playwright.nati	ledger verdict, not rechecked line by line
+claude/dazzling-johnson-6g96er	2ee0dbb46	superseded	ledger C1-superseded: #946 The newer pull request #946 carries the same dormant metadata library with extra fixes. git diff pr/813..pr/946 on packages/metadata-hardening: 1	ledger verdict, not rechecked line by line
+claude/exciting-brown-7v69cr	b1327d4d0	superseded	ledger review-invoice-covered: #218's requirePinnedSigner option is present in packages/invoice-schema/src/envelope.ts:147,428-441,458-460. InvalidSignatureError (INVALID_SIGNATURE)	ledger verdict, not rechecked line by line
+claude/fc-integration-20261125	d205fc302	superseded	ledger review-represented: At a71f65afd, apps/web/src/views/Pay.tsx:1955-1968 shares one labelled QR and request-file control with separate review and explicit open. CreateInvoi	ledger verdict, not rechecked line by line
+claude/fc05b-main-20261126	69a4d3e17	superseded	old cumulative/dependency stack (authority-required-for-workflow-or-contract-paths); base 601f20955	not ported: restricted or rewritten paths
+claude/focused-pascal-7rghwc	2c4cddf88	superseded	ledger C1-landed: packages/selective-disclosure/src/statements/stealthReceipt.ts and stealthReceipt.reannounce.test.ts This receipt fix and its documentation are alread	ledger verdict, not rechecked line by line
+claude/friendly-hopper-tknzv1	e3aad016a	out-of-scope	ledger scope-hold: Closing by owner decision of 2026-12-24: not for the beta. This is encrypted browser storage for selective disclosure, which is st	
+claude/ghostpay-consolidation-9xhtxg-spec18	ebf7c92c3	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+claude/ghostpay-consolidation-9xhtxg-spec18-lows	3abf5528a	in-open-PR	inherited by open PR #789; that PR is triaged separately	
+claude/gifted-planck-115x2k	1d28f24d8	superseded	ledger review-fully-represented: #39 D3, AR2 and B2R are covered at bd453a805. apps/relayer/src/api.test.ts:512 rejects a deadline elapsed in the lane. packages/chain-adapters/src/sca	ledger verdict, not rechecked line by line
+claude/happy-maxwell-onl4x5	fd710eb36	superseded	ledger review-fully-represented: #44 preserves report permissions across atomic regeneration. bd453a805 scripts/audit/gen-audit24-report.py:319-340 keeps existing read restrictions, r	ledger verdict, not rechecked line by line
+claude/kind-noether-z6oaeu	11c368763	superseded	ledger C1-superseded: #1033, #1063, #1067 and the individual donor PRs This is an old draft combining 37 changes; its selected parts are on main and were improved later. Th	ledger verdict, not rechecked line by line
+claude/laughing-fermat-4gauia	e03eaa8c7	superseded	ledger C1-superseded: #1033, #1063, #1067 and the individual donor PRs This is an old draft combining 24 changes; main has newer versions of its payment fixes, and its othe	ledger verdict, not rechecked line by line
+claude/lucid-meitner-apalzc	d6f6617e5	superseded	ledger review-fully-represented: d6f6617e5 includes e2fef011c calendar, retry and decimal checks, present at bd453a805 packages/chain-adapters/src/{deployments.ts:73,rpc.ts:431,quote.	ledger verdict, not rechecked line by line
+claude/modest-tesla-wzgtf3	8e29e4c48	superseded	ledger review-release-only: 5caac1503 and 8e29e4c48 change release checks, tests and docs only. docs/privacy/CORE_PRIVACY_RETENTION.md:3-7,22-29 records the current source/test c	ledger verdict, not rechecked line by line
+claude/nifty-bohr-5ra2ap-dormant-371	98065511d	superseded	old cumulative/dependency stack (F04, F05, F10); base c8e131c14	not ported: restricted or rewritten paths
+claude/optimistic-knuth-m2qafj	6ce9947ae	superseded	ledger review-superseded: #1025 donor 3a5d9ddc1 adds SDK usage examples and README coverage. bd453a805 includes 7f0e9ee9e. packages/sdk/src/readme.test.ts:65-109 checks the REA	ledger verdict, not rechecked line by line
+claude/pages-frame-guard-1796545933	b24d1e6f6	superseded	ledger review-superseded: b24d1e6f6 apps/web/src/main.frame.test.tsx:35-49 expects no mount or services when framed. The donor never wires lib/frameGuard.ts:43-57 into main.tsx	ledger verdict, not rechecked line by line
+claude/quirky-hopper-25407u	462f6863f	superseded	ledger C1-superseded: apps/web/src/lib/attemptStatus.ts The safety parts of this payment-status work are already on main. What is left is a new label that no screen shows. 	ledger verdict, not rechecked line by line
+claude/recovery-merge-1797493641	a967faf68	superseded	ledger C1-landed: apps/web/src/lib/sweepJournalSalvage.ts and packages/ux-vault/src/merge.ts on main Both fixes, for recovering damaged sweep records and for merging ba	ledger verdict, not rechecked line by line
+claude/tx-review-send-guard-20261210	19879ecdb	superseded	ledger C1-landed: scripts/check-tx-review-guard.mjs The automatic check that stops unreviewed transaction code is already on main in a stronger form. main scripts/check	ledger verdict, not rechecked line by line
+claude/vibrant-cori-scu18b	ef515b6e5	out-of-scope	ledger C1-out-of-scope: apps/web/src/lib/manifest.ts You deferred the router contract change (decision D5a(b)), and the safe part, checking the deployment	
+claude/vigilant-johnson-yjgq94	4403d3703	superseded	ledger review-superseded: apps/web/src/views/Settings.test.tsx:44-53 checks the associated idle hint and apps/web/locales/en.json:206 names verified downloads, vault-only exclu	ledger verdict, not rechecked line by line
+claude/w4-minimal-invoice-287-20261125	1c4a29033	superseded	old cumulative/dependency stack (inherited-changes-from-multiple-best-bases); base 74e0c61dd	not ported: restricted or rewritten paths
+claude/zen-hamilton-i4k7ap	ddb8f05a7	superseded	ledger review-fully-represented: #1022's six scan-source checks remain at bd453a805 packages/scan-source/src/quorum.ts:27,68-78 (distinct inputs, rejected counts, posted logs), range.	ledger verdict, not rechecked line by line
+codex/287-evm-payment-destination-reuse	17c5a2ee3	superseded	ledger review-fully-represented: #584 adds per-attempt destination tags and live handoff/clear notices. bd453a805 docs/ai/ACTIVE_WORK.md:2351-2355 explicitly supersedes that mechanism	ledger verdict, not rechecked line by line
+codex/287-wallet-request-preview	697cb7314	superseded	ledger review-fully-represented: #589 at 3a7b9daf3 apps/web/src/lib/walletCallSummary.ts:24-42 labels canonical calls only. wallet.ts:603-605 signals handoff after dispatch. wallet.di	ledger verdict, not rechecked line by line
+codex/beta-control-tooltips	c8c05f66d	out-of-scope	universal tips deferred, docs/ai/swarm-20261221.md	owner question
+codex/ghostpay-autonomous-20261120-9a4ab6	3433f7f09	superseded	ledger C1-landed: apps/web/src/lib/sweepAttemptJournal.ts Main already reads the saved sweep record strictly and tests it. sweepAttemptJournal.ts:274 on main uses parse	ledger verdict, not rechecked line by line
+codex/ghostpay-cloud-41868394956	f34a80f71	superseded	ledger beta-partially-recovered: represented-and-residual-substantive-paths	ledger verdict, not rechecked line by line
+codex/ghostpay-consolidation-followthrough-20261119	73545f631	superseded	ledger C1-landed: packages/invoice-schema/src/json.ts, apps/web/src/lib/scannerCore.ts Both changes, safer list handling and skipping unsupported payment schemes, are a	ledger verdict, not rechecked line by line
+codex/ghostpay-export-authorization-20261119	b0abb726c	superseded	ledger review-qualification-only: b0abb726c renews an expired or cancelled scan grant for key export. bd453a805 apps/web/src/views/Scan.tsx:650-663 and lib/scanPrivacy.ts:984-992 keep 	ledger verdict, not rechecked line by line
+codex/ghostpay-feature-consolidation-20261119	40b64e8f3	superseded	ledger C1-superseded: #218, #222, #243, #251, #254 and #217, each judged on its own This bundle repeats other branches; its key-safety fixes are on main and what remains is	ledger verdict, not rechecked line by line
+codex/ghostpay-private-checkpoint-browser-20261119	683f8587b	superseded	ledger review-superseded: #269 683f8587b creates a fresh client per export. bd453a805 apps/web/src/views/Scan.tsx:650-666 rechecks the verified route and withholds provisional 	ledger verdict, not rechecked line by line
+codex/ghostpay-private-scan-lint-20261119	1b010ec91	superseded	ledger review-coverage-only: At a71f65afd, apps/web/src/lib/scanClient.ts:273-280,471-477,890-895 and scanClient.test.ts:223-284 cover stalled reads, cancellation precedence, Erro	ledger verdict, not rechecked line by line
+codex/ghostpay-recovered-lean-checkpoint-20261028	371d235c3	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base edb0051eb	not ported: restricted or rewritten paths
+codex/ghostpay-security-audit-20261030	63994db6c	superseded	ledger review-fully-represented: #40 adds same-descriptor validation and bounded reading on top of #39. bd453a805 apps/relayer/src/secrets.ts:1-4 delegates to packages/relayer-guard/s	ledger verdict, not rechecked line by line
+codex/gp-pages-02-retain-suspended-signer	236394357	superseded	ledger review-fully-represented: #577 retains the only invoice signer after idle for encrypted recovery and shows a dismissible wipe notice. bd453a805 apps/web/src/AppShell.tsx:283-30	ledger verdict, not rechecked line by line
+codex/network-isolation-complete-20261119	3ae0b4f64	superseded	origin/main apps/web/src/lib/scanPrivacy.ts:216, scanSpam.ts:130 reject unknown fields	
+codex/offline-interrupted-invoice	49862e2d3	superseded	ledger review-fully-represented: #591 at 3a7b9daf3 apps/web/e2e/offline-session.spec.ts:23,71-96 covers opt-in encrypted same-seller drafts and explicit online retry. flows.spec.ts:54	ledger verdict, not rechecked line by line
+codex/recover-minimal-invoice-qualification-20261124	2d612e37f	superseded	ledger review-equivalent: c8f892f2a already removed the unsupported exact option. apps/web/src/views/CreateInvoice.ordering.test.tsx:69-79 checks no Link textbox or file downlo	ledger verdict, not rechecked line by line
+codex/recover-wallet-disclosure-qualification-20261124	f941ac01f	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+codex/setup-autonomous-agent-20261104	122e51710	superseded	ledger review-workflow-only: #82 adds .github/agent-prompts/repository-scope.md and .github/workflows/openai-agents.yml:4-8,24-36 for manual agent execution and draft PR publicati	ledger verdict, not rechecked line by line
+codex/spec-03-fiat-price-feeds	e9025d72f	out-of-scope	ledger beta-deferred: fiat-reference-pricing	
+consolidate/ghostpay-dormant-modules-1f782-20261121	1de6e0247	superseded	old cumulative/dependency stack (F04, F05, F10); base eb59d93cf	not ported: restricted or rewritten paths
+docs/claims-wording-832-20261203	3954c1a42	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+docs/f05-receipt-assurance-coverage-20261122	300c9d215	out-of-scope	ledger beta-deferred: The December 3 owner decision defers F05. Preserve its qualification and ordinary receipts through separate shared-core work.	
+docs/offline-signer-unknown-effect-20261201	0b1facc76	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+docs/owner-beta-readiness-20261128	83447394a	superseded	ledger beta-superseded: same-named-head-as-reviewed-pr-791	ledger verdict, not rechecked line by line
+docs/private-path-enforcement-20261203	08d79248c	in-main	same relayer deadline gap closed by #1255	
+dot/gp-pages-auto-deploy	0379d66b9	out-of-scope	ledger C1-owner-decision: Do you want the demo site to publish itself twice a day? Recommended answer: no, not now. Publish once by hand when the release ch	owner question
+evidence/ghostpay-completion-20261120	070fc5bbb	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/ghostpay-continuation-20261121-539818	c7d0e589c	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/ghostpay-continuation-r2-20261120	c2b575e94	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/ghostpay-idle-session-r2-20261120	ebc3fea46	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/ghostpay-remediation-20261120	6fe35de42	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/ghostpay-web-qualification-20261120	6152dd035	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+evidence/run-50568659724	e7a6e2426	superseded	ledger evidence: Coordination or pinned test evidence, no product merge.	ledger verdict, not rechecked line by line
+feat/backup-inventory-recovery	630078642	superseded	ledger review-fully-represented: packages/ux-vault/src/portable.ts:9 exports the backup inventory codec. backup-inventory.ts:24–52,482–505 retains frozen limits, the ciphertext bound 	ledger verdict, not rechecked line by line
+feat/c01-stealth-receiving	765eb16a1	superseded	ledger review-fully-represented: #886 765eb16a1 via b23dbd6cd and later work. bd453a805 apps/web/src/lib/receipts.ts:94-114 requires verified block time and rejects late payments. wal	ledger verdict, not rechecked line by line
+feat/c03-vault-state-session-locking	a364e421c	superseded	ledger review-fully-represented: #914 a364e421c. bd453a805 apps/web/src/lib/appLock.ts:13-15,24-59,114-117 validates listeners, bounds recursion and still locks on unknown reasons. c0	ledger verdict, not rechecked line by line
+feat/c04-encrypted-backups-independent-recovery	d2619d9e4	superseded	ledger C1-landed: The offline recovery tool hardening is already on main, with stricter checks added since. stealth-export-recover.mjs and tag-archive-portable.ts on ma	ledger verdict, not rechecked line by line
+feat/c05-signed-invoices-fees	9dfda2453	superseded	ledger C1-landed: Exact amounts, invoice checks and clearing of outdated invoice links are on main. Main CreateInvoice change() clears old results, including passphrase	ledger verdict, not rechecked line by line
+feat/c06-wallet-authorization	950112c0c	superseded	ledger C1-landed: The wallet, approval and permit safety checks from this pull request are on main, some in a stricter form. Main payExec.ts has assertWalletChainMatche	ledger verdict, not rechecked line by line
+feat/c07-durable-payment-attempts	d693c7aab	superseded	ledger review-fully-represented: #908 d693c7aab retains dismissed attempts across tabs, late hashes and recovery. bd453a805 apps/web/src/lib/duplicateAttemptJournal.ts:16-24,904-923,9	ledger verdict, not rechecked line by line
+feat/c08-discovery-finality-reorg	a99f9ef7c	superseded	ledger C1-landed: packages/cli/src/commands/scan.ts, packages/cli/src/commands/scan-report.ts, apps/web/src/lib/scanSpam.ts The command-line scanner's safety checks fro	ledger verdict, not rechecked line by line
+feat/c10-signed-receipt-qualification-20261208	1c2d56f4d	superseded	ledger C1-landed: Receipt checking on main already works from one fixed copy of the receipt and its settings. Main verify.ts has snapshotVerifier and copies the receipt	ledger verdict, not rechecked line by line
+feat/c10-signed-receipts	12b92cecf	superseded	ledger review-fully-represented: #900 includes f6d247666's signed receipt parsing and disclosure changes. bd453a805 packages/ux-receipts/src/{canonical,disclose,strictJson,validate}.t	ledger verdict, not rechecked line by line
+feat/c12-sweep-safety-journal-fees	6b07c1f90	superseded	ledger review-fully-represented: #920 6b07c1f90. At bd453a805 apps/web/src/lib/{opStackFee,destinationWalletScope}.ts match exactly. sweepAttemptJournal.ts:213-226,257-267 rejects mix	ledger verdict, not rechecked line by line
+feat/c13-masking-retention-print-reuse	127b9d4fe	superseded	ledger C1-landed: Its changes are already on main; the one difference is a browser test that main has since updated. Code and unit tests match main 7c72d5dab. The singl	ledger verdict, not rechecked line by line
+feat/create-invoice-link-clipboard-286	21b1d68c0	superseded	ledger review-fully-represented: #549 at 3a7b9daf3 apps/web/src/lib/settings.ts:6-10,37,334 restricts invoice-link clearing to off by default, 30 or 60 seconds. settingsExchange.ts:14	ledger verdict, not rechecked line by line
+feat/device-compatibility-lab-790	8e0332cc6	superseded	ledger successor-evidence: Superseded on `main` by PR #1033 (`50135e9c74f614fc830256551adfce4714ad506b`: loopback-only `tools/device-compatibility/` port of #790). Closing as in	ledger verdict, not rechecked line by line
+feat/f04-dashboard-totals-qualification	6366767fb	out-of-scope	ledger beta-deferred: F04	
+feat/f04-deliberate-local-export-20261121	a9f19eb23	out-of-scope	ledger beta-deferred: F04	
+feat/f04-evidence-analytics-20261122	ff60e1e45	out-of-scope	ledger beta-deferred: F04	
+feat/f04-pages-dashboard-20261123	e16bd876c	out-of-scope	ledger beta-deferred: F04	
+feat/f18-dormant-app-integration	67fe483cb	out-of-scope	ledger C1-owner-decision: Should the switched-off privacy-profile review screen (F18) be added to Settings? Recommended answer: no, close this and #860 and 	owner question
+feat/future-dpf-pir-v1	a019b0e95	out-of-scope	ledger C1-owner-decision: Do you approve adding private-lookup encryption we wrote ourselves (DPF), which also needs two separately run servers? Recommended	owner question
+feat/future-ohttp-real-hpke	f85fd4598	out-of-scope	ledger C1-owner-decision: Do you approve adding encryption code we wrote ourselves (HPKE) for a private network route the app does not use yet? Recommended 	owner question
+feat/ghostpay-privacy-quick-hide-20261120	137628961	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-300	ledger verdict, not rechecked line by line
+feat/ghostpay-tor-completion-20261119	e60c69f32	superseded	ledger review-fully-represented: #308 e60c69f32 static hosting inputs are present. bd453a805 tools/portable-hosting-kit/src/adapters/tor.mjs:103 validates the onion origin with the sh	ledger verdict, not rechecked line by line
+feat/offline-payment-journal-reader-20261214	5895750dd	superseded	ledger C1-landed: tools/payment-journal-reader on main The offline payment record reader is on main in a newer form. Main's reader also inspects the file before asking 	ledger verdict, not rechecked line by line
+feat/offline-recovery-browser-tool	76c6864db	superseded	ledger C1-landed: tools/offline-recovery on main (cf7c0f1a7, b9e288946) The standalone offline recovery tool is on main and has since been improved. No PR file is absen	ledger verdict, not rechecked line by line
+feat/shielded-browser-prover-20261128	339b9c507	out-of-scope	ledger C1-out-of-scope: This is browser proving for the custom shielded pool, which the owner froze on December 15. Changed files are only packages/pool-*	
+feat/tor-compatibility	d491567bf	superseded	ledger review-superseded: #1035 d491567bf. bd453a805 packages/cli/src/tor-retry-semantics.test.ts:112-118,170-213 covers configured retries and rotation. apps/web/src/lib/scanP	ledger verdict, not rechecked line by line
+feat/w5-independent-beta-trimmed	70467d42c	superseded	ledger successor-evidence: Superseded on `main` by PR #1033 (`50135e9c74f614fc830256551adfce4714ad506b`: loopback-only `verification/independent-beta/` port of #665). Closing as	ledger verdict, not rechecked line by line
+feat/wp1-sweep-journal-lock-20261209	2a8d238c9	superseded	ledger C1-landed: apps/web/src/lib/sweepAttemptStore.ts Main already has a stricter version of this protection for sweep records shared between browser tabs. main sweep	ledger verdict, not rechecked line by line
+feat/wp7-system-invariants-model	8453c935d	superseded	ledger C1-landed: apps/web/src/test/system-invariants/ These payment-safety model tests are already on main, updated to match how the app works now. main apps/web/src/t	ledger verdict, not rechecked line by line
+feature/287-receipt-timestamp-retention	19a11f90d	out-of-scope	ledger C1-out-of-scope: You deferred the whole timestamp-cleanup chain until after the beta (decision D4a), and this PR is part of it; its branch stays. D	
+feature/f10-durable-cas-m4-20261122	9e8a619cc	out-of-scope	ledger beta-deferred: The December 3 owner decision defers F10. Preserve native CAS qualification without activating recurring invoices.	
+feature/f10-lifecycle-m2-20261121	20a353d28	out-of-scope	ledger beta-deferred: The December 3 owner decision defers F10. Preserve the recurring-state wallet and stale-writer fixture.	
+feature/f10-reviewed-preparation-m3-20261121	7079eedfc	out-of-scope	ledger beta-deferred: The December 3 owner decision defers F10. Preserve the reviewed preparation and coordination evidence.	
+feature/ghostpay-invoice-timestamp-retention-20261121-5ceb	cfa8131ba	out-of-scope	ledger C1-out-of-scope: You deferred the whole timestamp-cleanup chain until after the beta (decision D4a), and this PR is part of it; its branch stays. O	
+feature/ghostpay-retention-completion-20261120	a34ce43e2	superseded	ledger C1-superseded: apps/web/src/lib/metadataRetention.ts, useInvoicePreviewRetention.ts, components/MetadataRetentionControls.tsx Main has a newer, stricter version of t	ledger verdict, not rechecked line by line
+feature/ghostpay-retention-focus-20261120	9608ec996	superseded	ledger review-fully-represented: #327 9442492a0 refreshes retention preferences on focus. bd453a805 apps/web/src/components/MetadataRetentionControls.tsx:29-52 also handles pageshow, 	ledger verdict, not rechecked line by line
+feature/zk-fhe-client-qualification-20261210	ab7a125f1	out-of-scope	ledger C1-out-of-scope: This tests encrypted-amount payments, which are canceled, and the custom shielded pool, which is frozen. Code is in confidential-a	
+finish/offline-completion-20261124	2f2c282e4	superseded	ledger review-fully-represented: #604 2f2c282e4 shares f01c69d27 runtime. bd453a805 apps/web/src/views/Pay.test.tsx:673-693 checks both receipt statuses when transaction readback is m	ledger verdict, not rechecked line by line
+finish/recurring-m4-qualification-20261124	8d8fe2f09	out-of-scope	ledger beta-deferred: The December 3 owner decision defers standalone F10 qualification; inherited shared-core sources remain accounted separately.	
+finish/shielded-source-review-20261201	406192ba5	out-of-scope	ledger C1-out-of-scope: This combines the custom shielded pool proving and recovery work, which the owner froze on December 15. Outside packages/pool-* it	
+fix/20261124/encrypted-wallet-revocation-notice	e580fcac8	superseded	ledger review-fully-represented: #612 at 3a7b9daf3 apps/web/src/views/Pay.tsx:329,480,585,1270,1782,1856,1906,1979 preserves a generic reconnect notice after private checkout revocati	ledger verdict, not rechecked line by line
+fix/286-account-vault-privacy	63f40efac	superseded	ledger review-fully-represented: At 35551d4b4 the #571 tip only binds test storage. Its de166bdd0 through 8413b8183 behavior survives in apps/web/src/components/SessionPresentationBou	ledger verdict, not rechecked line by line
+fix/286-global-mask-document	c30283d28	superseded	ledger review-superseded: 35551d4b4 apps/web/src/lib/tags.ts:136-148,234-240 isolates observers and advances access on lock. AppShell.masking.test.tsx:144-182 checks hidden tag	ledger verdict, not rechecked line by line
+fix/364-responsive-pages	c1980912f	superseded	ledger beta-partially-recovered: represented-and-residual-substantive-paths	ledger verdict, not rechecked line by line
+fix/834-coverage-stack-20261203	85bb39529	out-of-scope	ledger beta-deferred: The DeployPolicy coverage refactor belongs to the held contract/deployment proposal. Preserve the test setup and old evidence.	
+fix/834-l2i4-followup-20261203	589690721	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/845-fuzz-lows-20261203	b197c695f	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/antigravity-btc-strict-receive-amount	519b5e25e	wanted	gap: origin/main apps/web/src/features/btc/BtcView.tsx:236-248; donor apps/web/src/features/btc/requestAmount.ts @519b5e25e	invalid amount silently gives link with no amount; full build only
+fix/anvil-oracle-stubs-truthful-20261203	3ad4cc303	in-queue	GP-1229-S2-CRASHTEST test/crash-midwrite-1229	tests only
+fix/audit-pool-relayer-budget-breaker	190764ea5	out-of-scope	ledger C1-out-of-scope: The fix is for the frozen shielded-pool relayer, and the shared part it touches already works correctly on main. Main breaker.ts:2	
+fix/beta-rows-9-10-20261203	af949058e	in-queue	GP-1229-S2-CRASHTEST test/crash-midwrite-1229	tests only
+fix/beta-usability-recovery-guides	0a158a511	in-open-PR	inherited by open PR #780, #789; that PR is triaged separately	
+fix/btc-bughunt-20261203	59a297d42	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/btc-bughunt-lows-20261203	a993a160a	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/bughunt-r2-relayer-20261203	75b3903d8	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/bughunt-r2-secretbox-solana-20261203	89fa82faf	wanted	gap: origin/main packages/solana-stealth/src/scan.ts:41-54 has no memo size cap; donor same file @89fa82faf	secret-box half already on main; S1 AGBATCH claim covers #1190 residual; full build only
+fix/bughunt-r2-ux-vault-20261203	57b46b77e	in-queue	GP-1229-S2-VAULT fix/ux-vault-encode-validation-1228	typed passphrase length
+fix/cli-backup-error-scope-20261203	f8a8f4367	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/csp-drop-wss-20261203	c78f62ca6	wanted	gap: origin/main apps/web/index.html:13, public/_headers:5, scripts/csp.mjs:5 allow wss:	needs owner/hosting agreement before narrowing
+fix/device-lab-790-finish-20261203	431f4feee	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/egress-audit-20261203	7d270be91	in-main	relayerClient boundedRequest via #1255 in origin/main	
+fix/evm-scan-head-regression-abort-20261203	f2f2928ff	superseded	ledger review-fully-represented: 39e6cbf40 and f2f2928ff reject an incomplete scan after the node head falls, stop between windows and cancel backoff. bd453a805 packages/chain-adapter	ledger verdict, not rechecked line by line
+fix/f04-dashboard-refresh-focus	3085c87a5	out-of-scope	ledger beta-deferred: F04	
+fix/fable-wp2-buffer-tx-guard	d8fb4f4e7	superseded	ledger C1-landed: apps/web/src/lib/txGuard.ts and apps/web/src/lib/pay.ts on main Main already checks a payment with a price buffer against the reviewed quote before it	ledger verdict, not rechecked line by line
+fix/fable-wp4-receipt-window-uniqueness	5fec940bd	superseded	ledger C1-landed: apps/web/src/lib/receipts.ts and apps/web/src/components/ReceiptPanel.tsx on main Receipts on main are already tied to the block's payment time and ch	ledger verdict, not rechecked line by line
+fix/fable-wp5-replacement-before-nonce	b4ccb1306	superseded	ledger C1-landed: apps/web/src/lib/attemptStatus.ts on main (f5546b8f7) Main already reports a confirmed replacement payment while the original transaction is still vis	ledger verdict, not rechecked line by line
+fix/ghostpay-backup-completion-20261120	627ab977c	superseded	ledger review-fully-represented: #319 separates cancellable unlock from durable vault save/delete. At 3a7b9daf3 apps/web/src/views/SellerKeys.tsx:139-144,168-171,248-259,281-288 track	ledger verdict, not rechecked line by line
+fix/ghostpay-backup-preflight-20261120-r2	3172a93ce	superseded	ledger C1-landed: apps/web/src/views/SellerKeys.tsx Main already stops an older backup, unlock or save action from interfering with a newer one. Read SellerKeys.tsx 85-	ledger verdict, not rechecked line by line
+fix/ghostpay-browser-acceptance-20261120-r3	2affd298c	superseded	ledger review-superseded: Tip records browser evidence only. At 35551d4b4 apps/web/src/components/WalletDisclosure.tsx:29-42,85-102 retains 883b05b11 opener checks, restores th	ledger verdict, not rechecked line by line
+fix/ghostpay-devnet-wallet-consent-20261120-r2	410353a23	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+fix/ghostpay-disclosure-focus-recovery-20261120	0fb2831a1	superseded	ledger review-fully-represented: #355 at 3a7b9daf3 apps/web/src/components/WalletDisclosure.tsx:86-102 restores focus after inert cleanup, respects replacement dialogs and falls back 	ledger verdict, not rechecked line by line
+fix/ghostpay-format-validation-20261120	a9e071557	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base 7523da612	not ported: restricted or rewritten paths
+fix/ghostpay-pages-integrity-gate-20261120	936d054ed	superseded	ledger C1-superseded: .github/workflows/pages.yml, apps/web/src/lib/sweep.reviewAuthority.test.ts, apps/web/src/lib/sweep.c01-safety.test.ts Main already checks the website	ledger verdict, not rechecked line by line
+fix/ghostpay-qr-conflict-expiry-20261119-c374725a11b7	172695efb	superseded	ledger C1-landed: packages/qr-exchange/src/assembler.ts The multi-part QR timeout fix is already on main. Compared every added code and test line with main: 0 missing.	ledger verdict, not rechecked line by line
+fix/ghostpay-receipt-archive-identity-20261120-r2	e31a09050	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-335	ledger verdict, not rechecked line by line
+fix/ghostpay-request-file-async-20261120-r3	a88157b53	superseded	ledger review-superseded: #344 a88157b53 tip change 58d6fe39d spies on the submitted openFragment promise and checks one call. bd453a805 apps/web/src/views/Pay.requestFile.test	ledger verdict, not rechecked line by line
+fix/ghostpay-signer-pin-continue-20261121-r11	51c019d0c	superseded	ledger review-superseded: #386 51c019d0c tip 5d5301eb3 permits absent or disabled Continue after pin removal in the retired Pay.signer test. bd453a805 apps/web/src/views/Pay.ts	ledger verdict, not rechecked line by line
+fix/ghostpay-tor-qualification-20261120	e8010bbe0	superseded	ledger C1-superseded: #363 #363 carries the same Tor hosting inputs and address checks. Diffed pr/320 against pr/363: tools/portable-hosting-kit and deploy/TOR.md are ident	ledger verdict, not rechecked line by line
+fix/gp-inv-c07-vault-record-confirm	241d612f6	superseded	ledger C1-landed: apps/web/src/lib/keyVault.ts, apps/web/src/lib/session.ts The key-vault race fix is already on main. The remaining backup-screen check is no longer ne	ledger verdict, not rechecked line by line
+fix/html-anchor-rel-20261203	39fe59bab	superseded	ledger review-fully-represented: 39fe59bab adds a link-specific diagnostic only when the page lacks no-referrer metadata. bd453a805 apps/web/scripts/scan-bundle.mjs:159,245 already re	ledger verdict, not rechecked line by line
+fix/invoice-fragment-case-20261201	c5dab3d12	superseded	ledger review-fully-represented: 3a7b9daf3 packages/payment-uri/src/invoice-link.ts:8-11,63-67,108-112 requires literal #gpi=v1. in parser and builder, folding only scheme/host. invoi	ledger verdict, not rechecked line by line
+fix/journal-checkpoint-20261202	9ec4649d4	superseded	ledger review-superseded: #821 9ec4649d4. bd453a805 docs/beta/dispositions/README.md:85 records D3a/D3b choosing encrypted #818 checkpoints and #800 with existing limits. Prese	ledger verdict, not rechecked line by line
+fix/late-m1-presence-20261202	a10b0af1f	out-of-scope	ledger review-owner-retired: docs/ai/swarm-20261221.md:39 retires #821 presence markers under D3a. #822 split handoff LATE_M1_PRESENCE_20261202.md:39-40 exclud	
+fix/loader-fuzz-20261203	5e6c1a9af	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/native-lane-small-fixes-20261203	799b724fc	superseded	ledger review-fully-represented: 799b724fc preserves layout while hovered help closes. bd453a805 apps/web/src/components/ContextHelp.tsx:68-76,115-119,164, styles/app.css:348 and Cont	ledger verdict, not rechecked line by line
+fix/orphan-regression-tests-20261203	4c4d01458	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/owner-device-lab-20261128	c3602a9c4	superseded	ledger C1-landed: main: device lab serve.py and native runner (6204db957, b544fa856, 460363f85, 85d08e9e8, 4600906d7) The local device-testing tools are on main in a st	ledger verdict, not rechecked line by line
+fix/owner-sweep-browser-20261128	0f6d50de8	superseded	Sweep review warnings on main	docs/user/sweep-and-gas-privacy.md still advises grouped sweeps
+fix/owner-sweep-lint-20261128	519777adc	superseded	ledger review-superseded: a0b29945a consolidates the direct review. apps/web/src/views/Sweep.tsx:186-187,557-599,841 selects direct when relay is unavailable and separates fee/	ledger verdict, not rechecked line by line
+fix/pages-offline-session	f01c69d27	superseded	ledger review-fully-represented: #590 f01c69d27 combines interrupted payment handling with batch 1 49862e2d3 draft recovery. bd453a805 apps/web/src/lib/wallet.ts:864-887 checks receip	ledger verdict, not rechecked line by line
+fix/parser-fuzz-r2-20261203	62665386c	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/passphrase-typed-length-followups-20261203	c709911d6	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/pay-attempt-journal-fail-closed-20261212	cb9ad2b82	superseded	ledger C1-landed: apps/web/src/views/Pay.tsx and Pay.journalUnreadable.test.tsx on main Main already refuses to treat an unreadable payment record as proof that nothing	ledger verdict, not rechecked line by line
+fix/pay-bughunt-20261203	e4f17a1fe	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/pay-bughunt-20261203-followup	39fc1c082	in-queue	GP-1229-S2-RPCBLOCK fix/settings-websocket-blocker-1229	refused second RPC stays blocked
+fix/pay-manifest-disclosure-20261203	510955bb9	superseded	ledger review-superseded: 510955bb9 describes automatic contract checks. bd453a805 apps/web/src/views/Pay.tsx:709-711,1998-2003 and Pay.privacy.test.tsx:76-122,167-207 gate dir	ledger verdict, not rechecked line by line
+fix/payment-finality-scan-consent	549a71e40	superseded	ledger C1-landed: main: apps/web/src/lib/payments.ts, scanPrivacy.ts, views/Scan.tsx, AppShell.tsx The payment re-check, scan connection safety and settings protections	ledger verdict, not rechecked line by line
+fix/pipeline-consent-qualification-20261201	4dda7bafe	out-of-scope	ledger review-out-of-scope: 4dda7bafe dc93fcc97 requires consent on each reconciliation path. bd453a805 docs/ai/ACTIVE_WORK.md:1045-1048 records the #904 port	
+fix/policy-flag-env-r2-20261203	caab038b4	in-queue	GP-1229-S2-BUNDLEENV #1268	bundle scan env object
+fix/pool-note-store-validation-20261129	18c88e4c8	out-of-scope	ledger C1-out-of-scope: This checks saved notes for the custom shielded pool, which the owner froze on December 15. Only packages/pool-sdk and pool-only b	
+fix/pool-spent-change-index-20261201	0607a4255	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base 0934ea094	not ported: restricted or rewritten paths
+fix/pool-sync-startup-lows-20261203	a3662509c	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/predeploy-escape-20261203	de1798f63	superseded	ledger review-superseded: de1798f63 bounds terminal output from preflight values and RPC results. Its three files, including scripts/tests/pre-deploy-terminal-escape.test.mjs:4	ledger verdict, not rechecked line by line
+fix/predeploy-escape-r2-20261203	171eb2ae5	in-queue	GP-1229-S2-PREFLIGHT fix/preflight-terminal-output-1229	bounded preflight output
+fix/privacy-import-layers-20261201	7068da494	out-of-scope	ledger review-out-of-scope: 7068da494 inherits 4dda7bafe. Its distinct 09bbf83dd import rejects unsupported layer controls. bd453a805 docs/ai/ACTIVE_WORK.md:1	
+fix/private-scan-history-integrity-20261204	749ad4281	superseded	ledger C1-landed: commit b6605568 The scan replay fix is on main in the same form, with its tests. Main scanClient.ts contains the donor's shared head-lookup and replay	ledger verdict, not rechecked line by line
+fix/qr-image-cancel-20261201	856e768e5	superseded	ledger review-fully-represented: 027d5858d cancels pending native QR format discovery and detection. bd453a805 packages/qr-exchange/src/readers.ts:40-51,250-260,345-376,406-422 observ	ledger verdict, not rechecked line by line
+fix/recovery-qualification-20261203	6213f338b	superseded	linked-invoice check covered; typed length in S2 VAULT	owner: lower PBKDF2 ceiling to 1M?
+fix/release-build-paused-exclusions	7e82829b9	superseded	ledger review-superseded: scripts/tests/release-paused-exclusions.test.mjs:630–636,666 passes the temporary checkout’s exact HEAD to the existing verification subprocess even i	ledger verdict, not rechecked line by line
+fix/remediation-b16c7936-5ce634	0b213bd9d	superseded	origin/main apps/web/src/lib/scanClient.ts:802-808 replays claimed router matches	
+fix/remediation-f95457fd-22ecf9	6b3e689c1	superseded	legacy block reverted on main by 051c1c12a; policy/send.ts:102-120 guards scoped key	
+fix/rpc-wss-validators-20261203	9dc447857	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/scan-checkpoint-anchor-strict-20261203	3c8e5d296	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/scan-consent-and-export-cancel-70458ebe	3880670b0	superseded	ledger C1-landed: e765d4851; packages/chain-adapters/src/rpc.ts; apps/web/src/lib/scanPrivacy.ts Cancelling a payment-key export already stops its network retries on ma	ledger verdict, not rechecked line by line
+fix/sdk-security-hardening-1029	ed3aa374f	superseded	ledger review-superseded: #1029 via 2aaa613ba and #1238. packages/sdk/src/merchant.ts:89–106,140–174,271–345 checks callable fetch, cancels streams and releases the reader. bui	ledger verdict, not rechecked line by line
+fix/sdk-security-hardening-fuzz	8b6a939bf	superseded	ledger review-fully-represented: #1029 reconciled with #1033 per bd453a805 docs/ai/ACTIVE_WORK.md:7978. packages/sdk/src/merchant.ts:95-165,197-200,244-250 checks streaming bytes, non	ledger verdict, not rechecked line by line
+fix/settings-downgrade-confirm-20261203	63c628e7c	superseded	ledger review-fully-represented: 63c628e7c direct Settings downgrade consent landed via 7b15a6ebc. bd453a805 apps/web/src/views/Settings.tsx:207-221,244-255,711-741 rechecks the draft	ledger verdict, not rechecked line by line
+fix/settings-downgrade-rpc-disclosure-20261203	e25976ac1	superseded	origin/main apps/web/src/lib/scanContacts.ts wired in views/Scan.tsx	
+fix/settings-import-https-only-20261203	47948e37b	in-queue	GP-1229-S2-RPCBLOCK fix/settings-websocket-blocker-1229	HTTPS-only settings import
+fix/solana-token-only-notice-20261203	5da2b64ec	out-of-scope	Solana scan held for chain-owner decision; full build only	owner question; main lacks -32015 partial-scan notice
+fix/solana-v1-tx-partial-scan-20261203	25c046c7a	out-of-scope	Solana scan held for chain-owner decision; full build only	owner question
+fix/stress-evidence-continuation-20261129	6b4b5eb98	superseded	ledger C1-superseded: branch minor/d1-stress-replay-20261209 at 9d2b8edf0de032e42bb95b9c3239daaf0afa6917 (not merged, no open PR) This stress-test tool was carried forward 	ledger verdict, not rechecked line by line
+fix/stress-runner-volume-crash	b0a0ced51	out-of-scope	ledger C1-owner-decision: Do you want the November stress-replay tool kept as test tooling on main? Recommended answer: no, close it and keep the branch, be	owner question
+fix/sweep-crash-pending-guard-20261203	00f1735b4	superseded	ledger review-fully-represented: 3a7b9daf3 apps/web/src/lib/sweep.ts:658-677,805-813 refuses a fresh sweep with an outstanding pending nonce before key use. sweep.test.ts:977-1006 cov	ledger verdict, not rechecked line by line
+fix/sweep-gapped-nonce-c5-rx-1	7b08201f1	superseded	ledger review-superseded: apps/web/src/lib/sweep.ts:664–684 refuses any mismatch between pending and mined counts before signing a new sweep. sweep.test.ts:977–1007 exercises b	ledger verdict, not rechecked line by line
+fix/sweep-private-path-disclosure-20261203	d66029dc6	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/test-flakes-20261203	c530b0ef0	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/tron-receipt-id-docs-20261203	fa6631fbb	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/w5-verifier-trim-20261203	4693eebba	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+fix/web-scan-inflight-abort-20261203	849941ac6	superseded	ledger review-fully-represented: 849941ac6 completes the f2f2928ff and 36ee006d4 stack. bd453a805 apps/web/src/lib/scanClient.ts:273-278 scopes both RPCs. scanPrivacy.ts:657,800,887 f	ledger verdict, not rechecked line by line
+future/p06-key-role-isolated	513e32bbd	out-of-scope	ledger C1-owner-decision: Should the switched-off key-role separation package (P06) be added to main? On December 3 you approved a dormant merge with a key-	owner question
+ghostpay-cloud-recovery-2026-10-26	2ec98b239	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base edb0051eb	not ported: restricted or rewritten paths
+ghostpay-local-lean-boundary-20261027	020ba327e	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base edb0051eb	not ported: restricted or rewritten paths
+ghostpay-offline-deps-2026-10-27	3697f539d	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base edb0051eb	not ported: restricted or rewritten paths
+ghostpay-sbom-repro-2026-10-27	b5b04b999	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base edb0051eb	not ported: restricted or rewritten paths
+integrate/ghostpay-export-recovery-acceptance-20261121-539818	4ccb3db33	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+integrate/ghostpay-idle-main-scan-20261121-539818	45ece45de	superseded	ledger C1-superseded: apps/web/src/lib/session.ts, keyVault.ts, components/ReceiptPanel.tsx, views/SellerKeys.tsx Main already has this idle-lock, backup and receipt work i	ledger verdict, not rechecked line by line
+integrate/ghostpay-recovery-privacy-20261121-5ceb	055d33e04	superseded	ledger C1-superseded: main recovery and privacy files; #218 for relayer and CLI gaps The recovery and privacy behavior in this very large old stack reached main through sma	ledger verdict, not rechecked line by line
+integration/batch-2-20261210	f8344a3ff	superseded	ledger review-fully-represented: #958 f8344a3ff adds no web sweep salvage delta from bc5382a2d. #909 93a906f34 and #923 ed955454b are already ancestors of bd453a805. packages/address-	ledger verdict, not rechecked line by line
+integration/batch-2b-20261210	4d38620f4	superseded	ledger beta-partially-recovered: The earlier recovery composition includes #923 and journal salvage. Current #1031 and the vault/sweep integration preserve selected safeguards; other 	ledger verdict, not rechecked line by line
+integration/c1-batch3	78371eb94	in-open-PR	inherited by open PR #1133, #1152, #1155; that PR is triaged separately	
+integration/c1-held-ports	cbd4b7838	in-open-PR	inherited by open PR #1152, #1155, #1156; that PR is triaged separately	
+integration/core-completion-20261201	de0ee580f	superseded	ledger review-fully-represented: de0ee580f combines cbdfc2aad with batch 1 b661c47c0 and c5dab3d12 and batch 4 856e768e5. bd453a805 apps/web/src/lib/privacyMode.tsx:21-29 masks on den	ledger verdict, not rechecked line by line
+integration/core-consolidation-20261201	fd87c060c	superseded	ledger C1-superseded: main commits 06b6d658c, 599d0acf4, b9dbf5f7 The chosen scan design landed on main in later commits, including the flood test and old-bookmark cleanup.	ledger verdict, not rechecked line by line
+integration/ghostpay-adapter-qualification-20261119	429a4de80	superseded	ledger review-qualification-only: #271 reuses #250. git diff 22af2074a 429a4de80 -- packages/chain-adapters/src is empty. docs/handoffs/consolidation-20261118/ADAPTER_QUALIFICATION_202	ledger verdict, not rechecked line by line
+integration/ghostpay-additional-reviewed-20261124-68c82b9	464a7cb4c	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base 70970c3b7	not ported: restricted or rewritten paths
+integration/ghostpay-completion-20261120	e22c1748a	superseded	ledger C1-superseded: apps/web/src/lib/qrKinds.ts, packages/qr-exchange/src/assembler.ts, .github/workflows/pages.yml Its QR, receipt and website-publishing repairs are on 	ledger verdict, not rechecked line by line
+integration/ghostpay-followup-fixes-20261124-68c82b9	7c4987650	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base 70970c3b7	not ported: restricted or rewritten paths
+integration/ghostpay-historical-promotion-20261118	22af2074a	superseded	ledger review-fully-represented: #250's supported adapter changes are in bd453a805 packages/chain-adapters/src/deployments.ts:71-79 (real calendar dates), rpc.ts:430-432 (zero retries	ledger verdict, not rechecked line by line
+integration/ghostpay-idle-scan-candidate-20261121-fc3db	50ccf5c8b	superseded	ledger C1-superseded: apps/web/src/lib/session.ts, keyVault.ts, components/ReceiptPanel.tsx, lib/wallet.finalAccount.test.ts It is a near copy of #365, which main already c	ledger verdict, not rechecked line by line
+integration/ghostpay-idle-session-20261120-r2	f5e04a30b	superseded	ledger review-fully-represented: #331 86d41bf7e restores session-owned idle timers and encrypted-only recovery. bd453a805 apps/web/src/AppShell.tsx:261-353 rejects rollback and suspen	ledger verdict, not rechecked line by line
+integration/ghostpay-idle-session-completion-20261119	e2ebb4902	superseded	ledger review-fully-represented: #256 e2ebb4902 includes d5fe06e7a. Web runtime matches it. bd453a805 apps/web/src/components/TagArchive.tsx:164-177 clears and regenerates on lock. Ta	ledger verdict, not rechecked line by line
+integration/ghostpay-main-recovered-fixes-20261120	5a745d4b5	superseded	ledger C1-superseded: main; #363 for the Tor files Its invoice file, backup and printing work is on main in a stronger form, and its Tor files are carried by #363. SellerKe	ledger verdict, not rechecked line by line
+integration/ghostpay-master-consolidation-20261118	bf5104712	superseded	ledger C1-superseded: #940, #931, #1033 and the individual entries This is a second bundle of the same work as #262; its recovery and custody protections are on main and th	ledger verdict, not rechecked line by line
+integration/ghostpay-mythril-security-closure-20261118	ea47fa75e	superseded	ledger C1-superseded: #217 and #819 The owner already chose #217 for the token-freeze warning and approved the contract-analysis results through #819, and changing the anal	ledger verdict, not rechecked line by line
+integration/ghostpay-pages-completion-20261118	198aa5baf	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+integration/ghostpay-recovery-reconciled-20261119	f3bb7c662	superseded	ledger C1-landed: apps/web/src/lib/recoveryFile.ts, StealthExportVerification.tsx and AppShell.tsx The exact-file backup check and the warning before leaving with unsav	ledger verdict, not rechecked line by line
+integration/ghostpay-sweep-consent-20261120	2748c9bfd	superseded	ledger review-fully-represented: 2748c9bfd merges #331 into 1788f1e0a with exactly the same tree as f5e04a30b (9cf5006b1). Sweep-specific protections f2344b379/0f22c3702 are in bd453a	ledger verdict, not rechecked line by line
+integration/ghostpay-tor-qualified-20261121	260caca24	superseded	ledger review-operator-work-only: #363's nine changed files under tools/portable-hosting-kit match exactly, including canonical onion origins in src/config/host-config.mjs:109-116, por	ledger verdict, not rechecked line by line
+integration/owner-scan-followup-20261128	4c8b0b27d	superseded	ledger C1-superseded: main: core-journey.spec.ts The late-payment and resume browser tests are already in main's core payment journey test. Main core-journey.spec.ts has ex	ledger verdict, not rechecked line by line
+integration/permit-nonce-qualification-20261204	375cca913	superseded	ledger C1-landed: Checkout on main already rejects a malformed permit number at every step, with tests. Main pay.ts requires an exact 32-byte word for the permit nonce 	ledger verdict, not rechecked line by line
+integration/privacy-core-donors-20261201	cbdfc2aad	superseded	ledger review-fully-represented: 1e8646809 in cbdfc2aad keeps failed retries from refreshing old success and clears skew on reconnect. bd453a805 packages/ux-core/src/netstate.ts:129-1	ledger verdict, not rechecked line by line
+integration/scan-recovery-769-781-248	3f3e69cb0	superseded	ledger C1-superseded: main: privateScanStore, scanClient and fetchTransport Main already has a newer and stricter version of the saved-scan replay and request-cancel handli	ledger verdict, not rechecked line by line
+integration/session1-ci-1234	24dd26e4c	out-of-scope	ledger owner-review: Separate time allowance proposal for both existing web test passes, pending #1234 workflow owner.	owner question
+integration/session1-testnet-1228	64f7b6fda	out-of-scope	ledger scope-hold: C3 isolated #1127 and #1082 review copy. No activation. 59 unverified cells. Test-depth fixture reconciliation at 0d4ea18b2 after 	
+integration/ux-recovery-stack-20261203	e25d8c5f5	superseded	ledger review-recovery-covered: #842's recovery picker test apps/web/e2e/recovery-file-picker.spec.ts matches exactly. apps/web/src/lib/recoveryFile.ts:12-37 recognizes versions befo	ledger verdict, not rechecked line by line
+integration/ux-recovery-stack-20261203-r2	461a669d6	superseded	origin/main apps/web/src/lib/sweep.ts assertQuoteExpiry applies 30s margin at admission	fee floor changes need owner
+investigate/privacy-569-firefox-20261124	17fa04b0a	superseded	ledger C1-landed: apps/web/e2e/accessibility.spec.ts The accessibility test repair is already on main; the rest is an old test report. accessibility.spec.ts:25 on main 	ledger verdict, not rechecked line by line
+minor/a1-qr-capacity-boundaries-20261209	555db5c6f	superseded	ledger review-boundary-test-gap: apps/web/src/lib/qr.ts:9-24 and packages/qr-exchange/src/generate.ts:12-35 enforce L 2953 and shared M 2331 UTF-8 bytes. qr.test.ts:39-51 and generate	ledger verdict, not rechecked line by line
+minor/d1-stress-replay-20261209	9d2b8edf0	superseded	ledger review-qualification-only: D1 restores the #765/#797 browser replay runner. Donor scripts/tests/stress-replay-runner.test.mjs:24-43,70-205,535 covers retry suppression, redactio	ledger verdict, not rechecked line by line
+nodata/admiring-gates-20nxnd	05c14409b	superseded	ledger C1-superseded: Selected integration on main (apps/web Home, BackupChecklist, styles), listed in docs/ai/HANDOFF.md Main took the new home screen, backup checklist an	ledger verdict, not rechecked line by line
+nodata/beautiful-heisenberg-25ikdy	834c30c57	superseded	ledger review-superseded: #787 records consolidation and #665 verification. Donor docs/handoffs/COMPLETION_QUALIFICATION_20261127.md:9-22 identifies earlier ports. bd453a805 ve	ledger verdict, not rechecked line by line
+nodata/bold-brown-i3n9zy	177525a3e	out-of-scope	ledger C1-out-of-scope: This hardens the custom shielded pool, and the owner has frozen that work. Changes are in the pool-* packages and scripts/zk-quali	
+nodata/bold-goodall-3c93rp	f590a0890	out-of-scope	ledger C1-owner-decision: Should GhostPay adopt this large test-only package that independently re-checks fee and sweep maths? Recommended answer: no, not f	owner question
+nodata/brave-meitner-974y9e	b05addc2f	out-of-scope	ledger review-out-of-scope: #636 is the archived F04 dashboard. bd453a805 docs/ai/STOP_WORK_20261125.md:11,63,75 explicitly names b05addc2f and rules out a do	
+nodata/charming-heisenberg-piguje	042648534	superseded	ledger C1-superseded: #831, #873 and main's reconciliation-import-cap, reconciliation-receipts and reconciliationVault tests; its date-display finding is fixed in live #108	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl01-reconciliation-vault-unreadable-recovery	af8904c02	superseded	ledger C1-landed: apps/web/src/components/ReconciliationLedger.tsx and ReconciliationLedger.recovery.test.tsx on main Main already lets the owner export an unreadable l	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl02-release-first-party-actions	faab7abde	superseded	ledger review-workflow-only: #1010 removes Foundry from the attesting job. bd453a805 .github/workflows/release.yml:71,103-112,193-195 keeps it in verification and documents the se	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl03-reconciliation-import-cap	5e971020b	superseded	ledger C1-landed: packages/ux-vault/src/reconciliation-portable.ts and reconciliation-import-cap.test.ts on main Main already applies the record limit to the combined r	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl05-storage-health	4a7c55632	superseded	ledger review-fully-represented: #1017 reports browser persistence and quota without counting either as a backup. bd453a805 apps/web/src/lib/storageHealth.ts:59,106-138 is identical. 	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl06-third-party-register	c511daa2e	superseded	ledger review-fully-represented: #1011 adds deterministic third-party register generation and drift checks. bd453a805 docs/tools/third-party-table.mjs:210-213,293-299 sorts by code un	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl07-dependency-tooling-guards	c16dff99b	superseded	ledger review-workflow-only: #1012 isolates viem updates and checks a single resolution across npm override forms. bd453a805 .github/dependabot.yml:26-31 keeps the separate first 	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl08-no-rpc-first-run	262bcbf86	superseded	ledger C1-landed: apps/web/src/components/NeedsRpcNotice.tsx and its test on main The Open Settings action and the explanations for a missing network connection are on 	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl09-scan-card-a11y-names	9c3978859	superseded	ledger C1-landed: apps/web/src/views/Scan.tsx and Scan.matchCards.a11y.test.tsx on main (5d5ae2144) Each payment match on the scan page already has its own distinct nam	ledger verdict, not rechecked line by line
+nodata/determined-curie-bc4agx-bl10-untrusted-text-bidi	707c2c881	superseded	ledger review-fully-represented: #1021 stacks BL-08 to BL-10. bd453a805 apps/web/src/components/NeedsRpcNotice.tsx:15-22,43 links missing-RPC messages to Settings. views/Scan.tsx:1214	ledger verdict, not rechecked line by line
+nodata/elegant-tesla-kpeojx	429dc6e4a	superseded	ledger review-qualification-only: #665 only adds verification evidence. 429dc6e4a verification/independent-beta/HANDOFF.md:96,309-312 reports F3 cleared. bd453a805 SAFETY_MODEL.md:177-	ledger verdict, not rechecked line by line
+nodata/friendly-hamilton-m45ogz	15333872d	superseded	ledger C1-superseded: packages/qr-exchange/src/optical-boundary.test.ts, security-qual.prefix-gap.test.ts, input-qa.regressions.test.ts This PR recorded QR-scanning defects	ledger verdict, not rechecked line by line
+nodata/gracious-pascal-vdb581	79389e879	superseded	ledger C1-superseded: #946 (through #813) The same metadata-hardening package continues in #946, which contains every file from this PR and much more. Every packages/metada	ledger verdict, not rechecked line by line
+nodata/inspiring-shannon-2ehl3u	fa3134f5b	out-of-scope	requestFile.* are securityKeys.ts:213-217, held in English	owner: native translation review
+nodata/jolly-rubin-u4zd45	1054daabc	superseded	ledger review-owner-block: #224's D03/AUD24-01 packet is advisory. bd453a805 docs/pages/RELEASE_MATRIX.md:52 keeps that decision open and excluded. Supported runner fixes are at	ledger verdict, not rechecked line by line
+nodata/keen-babbage-gklp72	d8a1bca72	superseded	ledger C1-landed: Cancelling a scan now stops its network requests on main, as this pull request proposed. Main has withSignal and abortable waits in chain-adapters rpc	ledger verdict, not rechecked line by line
+nodata/peaceful-newton-7qq1bn-lane-a	bfc03291d	out-of-scope	ledger C1-out-of-scope: This adds a consistency test between two unused privacy packages that main lists as dormant or paused under the owner's 2026-12-15	
+nodata/peaceful-newton-7qq1bn-lane-c	9f20d3667	superseded	ledger C1-landed: The payment-key export fix and its tests are already on main. apps/web/src/lib/paymentKeyExport.ts on main refuses unsupported file versions (line 461	ledger verdict, not rechecked line by line
+nodata/peaceful-newton-7qq1bn-lane-e	ad1bacd28	out-of-scope	ledger C1-out-of-scope: This tests and fixes only the unused delayed-forwarding package (hops), which main lists as dormant or paused under the owner's 20	
+nodata/peaceful-newton-7qq1bn-lane-g	0c0adc975	out-of-scope	ledger C1-owner-decision: Should the fixes to the unused metadata-hardening library be merged while it stays switched off? On December 3 you approved a dorm	owner question
+nodata/practical-johnson-e0fbpm	85cc39445	out-of-scope	ledger review-out-of-scope: The submitted-refund reservation fix 46d8e17fc and regression aa0bee225 are in bd453a805 packages/merchant-billing/src/refunds.ts:	
+nodata/vibrant-volta-lwbndz	3cdf8c4f2	superseded	ledger C1-landed: All of its code and tests are already on main; what remains is a dated test report. 28 test files and 22 code files are identical to main 7c72d5dab. T	ledger verdict, not rechecked line by line
+nodata/wonderful-darwin-kd1h22	a92658b1e	superseded	ledger C1-superseded: Current main policy and scan-cursor code The payment-policy checks and the scan-position format from this branch are already on main in newer form. Ma	ledger verdict, not rechecked line by line
+pages/current-beta-feature-guide	420961dd1	in-open-PR	inherited by open PR #789; that PR is triaged separately	
+pages/recovery-sample-mobile-qa	ce37c99f0	superseded	ledger C1-superseded: main: apps/web/src/views/Home.tsx (SetupStatus) and SellerKeys import Main has a newer home screen with setup status and backup prompts, so this older	ledger verdict, not rechecked line by line
+primary/sweep-review-20261128	e0b8dafd7	in-queue	GP-1229-S2-SWEEPFEE fix/sweep-fee-review-1229	per-gas cap disclosure
+privacy/dormant-modules-20261203	6c48da4c7	out-of-scope	ledger C1-out-of-scope: You already decided this on December 3 (D4a): the old timestamp cleanup waits until after the beta, so this closes and its branch 	
+privacy/hardening-recommendations	2bc209829	in-open-PR	inherited by open PR #246; that PR is triaged separately	
+qa/286-export-notification-verification	64411f2cc	superseded	ledger review-qualification-only: 64411f2cc moves the #286 qualification job to ARM. Donor .github/workflows/qualify-286-exports.yml:9-17 pins 259668648 and lines 21-64 select existing	ledger verdict, not rechecked line by line
+qa/286-integrated-mask-verification	d362c72e3	out-of-scope	ledger review-out-of-scope: Qualification only after 6df0c30af. All five commits through d362c72e3 change only .github/workflows/qualify-mask-286.yml:1-59, in	
+qa/c07-supplemental-20261210	0d6f07604	superseded	ledger C1-superseded: apps/web/e2e/c07-durable-attempts.spec.ts, replacement-recovery.pages-devnet.spec.ts and apps/web/src/lib/duplicateAttemptJournal.c07.test.ts on main 	ledger verdict, not rechecked line by line
+qa/device-browser-matrix-20261128	5dacc4feb	superseded	ledger beta-superseded: same-named-head-as-reviewed-pr-783	ledger verdict, not rechecked line by line
+qa/direct-sweep-live-clock-20261128	329e59eb2	superseded	ledger C1-landed: a0b29945; apps/web/src/lib/sweep.ts The time limit on a sweep review is already rechecked through every step up to sending. sweep.ts:761-771 reads a l	ledger verdict, not rechecked line by line
+qa/p14-branded-browser-20261210	8c5ac50d3	out-of-scope	ledger beta-deferred: This campaign covers frozen custom P14 settlement. Its inherited portable invoice codec and older qualification source do not reac	
+qa/private-scan-248-baseline-20261128	18b367457	superseded	ledger review-represented: At a71f65afd, apps/web/src/views/Scan.tsx:249-257,927 disarms the due timer and aborts on app lock. Lines 729-749 guard replay and checkpoint saves. S	ledger verdict, not rechecked line by line
+qa/recovery-cross-engine-20261201	7048a5db6	superseded	ledger review-qualification-only: Donor apps/web/playwright.recovery.config.ts:4-39 isolates two existing lean recovery specs on three desktop engines, one worker, no retries or media.	ledger verdict, not rechecked line by line
+qualification/p06-existing-role-inventory-20261123	d24292603	out-of-scope	ledger C1-out-of-scope: You chose to keep this on its branch until the related privacy work in #830 is decided (decision D4b), so the PR can close and the	
+qualification/pr504-main-package-rollup-20261124	c09d15a3e	superseded	old cumulative/dependency stack (inherited-changes-from-multiple-best-bases); base 2d83de0b7	not ported: restricted or rewritten paths
+qualify/ghostpay-native-browsers-20261121-5ceb	b660b2d8f	superseded	ledger C1-superseded: apps/web/playwright.native.config.ts, apps/web/e2e/network-isolation.spec.ts, scripts/tests/native-http-redirect-fixture.test.mjs; #843 The owner chos	ledger verdict, not rechecked line by line
+recover/ghostpay-canonical-json-descriptors-20261121-r10	fbcf69223	superseded	ledger review-fully-represented: 485fdf643 snapshots dense array data before recursion. bd453a805 packages/invoice-schema/src/json.ts:214-244 checks own descriptors, length and exact 	ledger verdict, not rechecked line by line
+release/ghostpay-beta-qualification-20261119	417f7c71d	superseded	ledger C1-superseded: main selective ports; #218, #217, #212, #243 The useful fixes from this very large old candidate are on main or are tracked on their own pull requests	ledger verdict, not rechecked line by line
+repair/ghostpay-270-policy-fixture-20261119	dc821780e	superseded	ledger C1-landed: packages/policy-scheme/src/anvil.test.ts Main already has an equivalent of this repaired test. Read anvil.test.ts about 300-325 on main: it checks the	ledger verdict, not rechecked line by line
+repair/ghostpay-analyzer-recovered-20261119	e4d54a682	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base f39a9dd36	not ported: restricted or rewritten paths
+repair/ghostpay-btc-lifecycle-20261121-5ceb	4fc5c3dce	superseded	ledger C1-superseded: apps/web/src/features/btc/BtcView.tsx, esplora.ts, scanWorkerClient.ts Main already asks for server-check consent again after a wallet change and chec	ledger verdict, not rechecked line by line
+repair/ghostpay-final-lint-20261119	73d7ccda4	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base 8cbae85c9	not ported: restricted or rewritten paths
+repair/ghostpay-native-fee-recovered-20261119	cbc96840c	in-queue	GP-1229-S2-SWEEPFEE fix/sweep-fee-review-1229	review expiry
+repair/ghostpay-pr-87-20261119	6b07e403d	superseded	old cumulative/dependency stack (mixed-owner-scope-restricted-paths); base e454de6ab	not ported: restricted or rewritten paths
+repair/ghostpay-privacy-browser-lifecycle-20261121-539818	8ce7f1db4	superseded	ledger C1-landed: apps/web/src/components/WalletDisclosure.tsx Main already returns keyboard focus to a safe place after the wallet dialog closes. No WalletDisclosure.t	ledger verdict, not rechecked line by line
+repair/ghostpay-qr-surrogates-20261119	ac7b7a11f	superseded	ledger review-fully-represented: #279 via a9b8fe70d rejects unpaired surrogates before multipart QR UTF-8 encoding. git diff against bd453a805 is empty for apps/web/src/lib/qrMultipar	ledger verdict, not rechecked line by line
+repair/ghostpay-settings-import-expectations-20261121-539818	82ab06f1b	superseded	ledger review-test-only-gap: Only web delta after 5a745d4b5 is Settings.partialImportDrafts.test.tsx. apps/web/src/views/Settings.tsx:405-416,487-507 and lib/settingsExchange.ts:2	ledger verdict, not rechecked line by line
+resume/account-privacy-20261124	86450d8d4	superseded	ledger review-fully-represented: At 35551d4b4 apps/web/src/lib/wallet.ts:393-421 invalidates silent identity mismatches. useWalletPrivacy.ts:54-59,100-107 propagates the wallet cause.	ledger verdict, not rechecked line by line
+resume/receipt-retention-tor-fixture-20261124	00078ed6a	superseded	ledger C1-superseded: scripts/qa/tor-privacy It repeats the Tor script repair from #436 and adds dated test evidence for the cleanup work you deferred (decision D4a). Same 	ledger verdict, not rechecked line by line
+resume/recovery-native-20261124	f637214e6	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+review/ghostpay-sweep-quote-lifecycle-20261119	63ff40d57	superseded	ledger review-fully-represented: #272 9e4ec2da0/a67d09750 bind quotes and relayed, direct and replacement handoffs to the current review. bd453a805 apps/web/src/views/Sweep.tsx:189-20	ledger verdict, not rechecked line by line
+review/gp-system-invariants-b2	afadc3015	superseded	ledger C1-superseded: apps/web/src/test/system-invariants/interleavings.test.ts, apps/web/src/lib/reconciliationVault.invoices.test.ts This PR has only documents and two te	ledger verdict, not rechecked line by line
+salvage/deploy-safety-20261203	3575d6d8c	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+salvage/misc-security-20261203	c3e113c8b	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+salvage/native-browser-qualification-20261203	68fd97f92	out-of-scope	ledger owner-review: Native WebKit workflow requires approval. Native qualification separate. Original #843 remains preserved.	owner question
+salvage/network-authorization-20261203	488d34b91	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+salvage/privacy-tm-hardening-20261203	fff4a3aa9	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+salvage/privacy-tm-hardening-20261203-followup	af10f14ed	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+salvage/stacked-residue-20261203	89c7bff98	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+snapshot/ghostpay-privacy-8be15289-20261120	d6819796a	superseded	ledger review-superseded: At a71f65afd, apps/web/src/lib/privacyMode.tsx:8,103-112,177-194 revokes the 30-second reveal on scope, visibility, session and lock changes. componen	ledger verdict, not rechecked line by line
+test/erc20-pages-recovery-20261127-27c1	6bb0d3de7	superseded	ledger C1-superseded: 6656645c; apps/web/e2e/erc20-pages-devnet.spec.ts The two token-payment journeys were already ported to main, and main covers the interruption cases i	ledger verdict, not rechecked line by line
+test/feature-qualification-tools-20261201	e16e8eb0c	superseded	ledger review-qualification-only: e16e8eb0c adds a separate seeded test runner and evidence format, absent at bd453a805. Donor docs/handoffs/FEATURE_QUALIFICATION_TOOLS_20261201.md:7-1	ledger verdict, not rechecked line by line
+test/ghostpay-first-sign-after-sleep	4b077d2b1	superseded	ledger C1-landed: apps/web/src/AppShell.idleClock.test.tsx; apps/web/e2e/idle-session.spec.ts The idle-lock clock tests are already on main; only an extra randomized ve	ledger verdict, not rechecked line by line
+test/ghostpay-privacy-fixtures-20261120-9a4ab6	26b45165c	superseded	ledger C1-landed: apps/web/src/components/SharedComponents.i18n.test.tsx Main's language test already includes the wallet information. SharedComponents.i18n.test.tsx:17	ledger verdict, not rechecked line by line
+test/ghostpay-recovery-interoperability-20261120-9a4ab6	37760c365	superseded	ledger C1-landed: main (identical test) The recovery compatibility test is already on main. Compared every added test line with main: 0 missing.	ledger verdict, not rechecked line by line
+test/ghostpay-wallet-attempt-reveal-after-reconnect-20261121	28f1e4bd0	superseded	ledger beta-incorporated: same-named-head-as-reviewed-pr-352	ledger verdict, not rechecked line by line
+test/gp-pages-04-frozen-page-sweep-resume	9303aecc5	out-of-scope	ledger beta-deferred: The incremental range adds only documentation, qualification or coordination. Its named ancestor has a separately indexed source r	
+test/gp-secretbox-browser	d8d64911a	out-of-scope	ledger owner-review: Workflow proposal #1148 and #1191 requires owner review. Qualification deferred. Original #939 remains preserved.	owner question
+test/journal-qa-i1-rev-i6-boundaries-20261129	4f55f9ba2	superseded	ledger C1-landed: main: apps/web/src/lib/wallet.ts and the attempt journal The local payment-journal check before the wallet opens, and its recovery handling, are alrea	ledger verdict, not rechecked line by line
+test/pool-combined-browser-qualification-20261129	9fa8fbbe8	out-of-scope	ledger C1-out-of-scope: This is the combined browser proof test for the custom shielded pool, which the owner froze on December 15. Changed files are pack	
+test/privacy-acceptance-core-f18-20261205	aca0e895d	out-of-scope	ledger C1-owner-decision: This is a follow-up to #855, so the same answer applies: should the switched-off F18 privacy-profile work be revived? Recommended 	owner question
+test/privacy-acceptance-zk-20261205	b305eaa6c	out-of-scope	ledger C1-out-of-scope: This changes the custom shielded-pool prover, which is frozen; its branch is kept. The diff touches only pool-prover and pool-circ	
+test/scan-inflight-prodpath-20261203	36ee006d4	superseded	ledger review-fully-represented: 36ee006d4 adds production-path cancellation regressions to 9c19c12f1. bd453a805 apps/web/src/lib/scanClient.inflightAbort.test.ts:41, scanClient.prodP	ledger verdict, not rechecked line by line
+tor/w1-runtime-compat	71a2c93c7	in-queue	GP-1229-S2-CAMERA #1267	pixel readback notice
+tor/w2-journal-backup	e9552d3d0	in-queue	GP-1229-S2-JOURNALCHECK fix/journal-backup-check-1229	backup check and merge preview
+tor/w3-offline-recovery	b94f61a32	superseded	recovery tools on main; reader takes exact input only	owner: tolerate BOM/uppercase input?
+tor/w4-network-ux	bcbed9b4d	in-queue	GP-1229-S2-RETRYAFTER fix/rpc-retry-after-1229	Retry-After and abort
+tor/w5-privacy-audit	a991f3f8b	superseded	ledger review-qualification-only: a991f3f8b W5 covers artifact and synthetic Chromium checks per docs/qualification/tor/W5_EVIDENCE.md:7-13. Donor scripts/tests/network-egress-inventor	ledger verdict, not rechecked line by line
+transfer/s1-core-review-1228	f76e7b993	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s1-sweep-recheck-1228	b651c7ce7	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-approval-retry-1228	ab2a24a4a	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-buyer-network-1228	671885ab6	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-checkout-refresh-1228	d36bef2d8	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-dismissed-nonce-1228	126585d5f	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-late-hash-1228	db584d29d	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-late-proof-1228	bfaaf7ec0	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-scan-identity-1228	3f2d5dc27	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s2-scan-tail-1228	429e9a6bc	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s3-privacy-settings-1228	1ae076d8b	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s3-private-textareas-1228	02632249e	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s3-scan-fields-1228	fea1ecc58	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+transfer/s3-scan-roles-1228	687835ba2	in-queue	held #1252/f76e7b993; ported by S1-1252REST and S2 SCANID/PAYPORT	see f76-residue.tsv
+ui/merchant-dashboard-records	37a714cfe	out-of-scope	ledger beta-deferred: F04	
+ux/control-tooltips-20261203	06bcba706	in-open-PR	inherited by open PR #906; that PR is triaged separately	
+ux/nov28-export	a6244991a	superseded	ledger C1-landed: e765d4851; apps/web/src/lib/paymentKeyExport.ts Cancelling a payment-key export already stops the pending network reads on main. paymentKeyExport.ts:1	ledger verdict, not rechecked line by line
+ux/nov28-recovery	3a7ce73ed	superseded	ledger review-fully-represented: Recovery recognition in cf7c0f1a7, apps/web/src/lib/recoveryFile.ts:12–37 and docs/user/recover-stealth-payment-keys.md:94–96 cover the unrecognized a	ledger verdict, not rechecked line by line
+ux/nov28-sweep	2d93f65db	superseded	ledger C1-landed: a0b29945; ab2213bd; apps/web/src/lib/sweep.ts The review of fee and net amount before a direct sweep is already on main, and signing is refused if the	ledger verdict, not rechecked line by line
+work/ghostpay-required-v1-candidate-20261120	74dccc419	superseded	ledger review-coverage-only: At a71f65afd, apps/web/src/components/PrivacyControls.tsx:17-43 and PrivacyControls.donor300.test.tsx:34-97 retain one-way Alt+Shift+H, keyboard guard	ledger verdict, not rechecked line by line
+work/ghostpay-required-v11-candidate-20261120	8c196d12f	superseded	ledger review-policy-difference: At a71f65afd, apps/web/src/lib/invoiceCreate.ts:117-162 omits minimal-mode items and memo. views/CreateInvoice.tsx:123,499 retains preview cleanup and	ledger verdict, not rechecked line by line

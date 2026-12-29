@@ -1,0 +1,97 @@
+file	added	missing_main_and_S2	also_in_held_PR	picked_up_by_S1_branch	still_unowned_lines	S2_claim_on_path	sample
+apps/web/src/views/Pay.tsx	199	175	#1134:8 #1135:8 #1137:8 #1139:8	0	167	PAYPORT	function isDuplicateRefusal(error: DisplayMessage): boolean {
+apps/web/src/components/ActivityHistory.tsx	474	474	#1137:332	0	142	-	readonly label: MessageKey;
+apps/web/locales/ar.json	123	123	-	0	123	-	"activityHistory.sellerHeading": "نتائج رصد المدفوعات المحفوظة",
+apps/web/locales/en.json	123	123	-	0	123	-	"activityHistory.sellerHeading": "Saved payment observations",
+apps/web/locales/es.json	123	123	-	0	123	-	"activityHistory.sellerHeading": "Pagos observados y guardados",
+apps/web/locales/ja.json	123	123	-	0	123	-	"activityHistory.sellerHeading": "保存した支払いの観測記録",
+apps/web/src/i18n/securityKeys.ts	119	118	-	0	118	JOURNALCHECK	'activityHistory.sellerHint',
+apps/web/src/lib/scanClient.ts	99	59	#1134:20	0	39	SCANID	const checkPageIdentity = async (secondary?: RpcClient, observedFrom?: bigint): Promise<void> => {
+apps/web/src/views/Scan.tsx	78	38	-	0	38	SCANID,SCANSTART	const start = starts?.[chainId] ?? '';
+package-lock.json	22	22	-	0	22	-	"@testing-library/user-event": "14.6.15",
+apps/web/src/components/LocalActivity.tsx	21	21	-	0	21	-	type LocalActivityProps = { readonly chainId: number } & (
+verification/independent-beta/harness/seller-scenarios.mjs	188	20	-	0	20	-	export const DEFAULT_CHAIN_ID = 84532;
+apps/web/src/components/WalletAttempts.tsx	35	35	#1135:17	0	18	PAYPORT	type OnResolved = (hash: string, outcome: AttemptResolution, evidence?: CheckoutEvidence) => void;
+apps/web/src/AppShell.tsx	17	14	#1134:2 #1135:2 #1137:2 #1139:2	0	12	-	const resetClipboard = eventReset || (previous != null && settingsText.current == null) ||
+verification/independent-beta/harness/seller-oracle.mjs	12	12	-	0	12	-	export const DEFAULT_CHAIN_ID = 84532;
+apps/web/src/lib/scanStart.ts	9	9	-	0	9	SCANSTART	export async function routerDeploymentBlock(client: RpcClient, manifest: DeploymentManifest): Promise<bigint | undefined
+apps/web/package.json	4	4	-	0	4	-	"@testing-library/user-event": "14.6.15",
+apps/web/src/components/ReconciliationLedger.tsx	26	3	-	0	3	-	{props.sellerKeyId !== undefined && !readOnly && error === undefined && (
+apps/web/src/lib/scanPrivacy.ts	3	3	-	0	3	-	export function privatePathSkipsSecondRpc(s: ScanPrivacySettings): boolean {
+apps/web/src/lib/settings.ts	21	19	#1139:16	0	3	RPCBLOCK	export function saveSettingsAndReadBack(s: Settings, storage: SettingsStorage | undefined = safeLocalStorage()): string 
+apps/web/src/components/ReceiptPanel.tsx	2	2	-	0	2	-	{(id) => <textarea id={id} dir="ltr" rows={3} autoComplete="off" spellCheck={false} value={invoiceInput} onChange={(e) =
+apps/web/src/lib/scanContacts.ts	2	2	-	0	2	-	if (primary === undefined || sameRpcUrl(primary, secondary)) return [];
+apps/web/src/state.tsx	2	2	-	0	2	-	delayMs: (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000,
+apps/web/src/views/Settings.tsx	4	4	#1134:2 #1135:2 #1137:2 #1139:2	0	2	RETRYAFTER	hasIndexer: indexers.length === 0 || privatePathSkipsSecondRpc(cfg) || indexers.some((p) => !p.blocked),
+apps/web/src/views/Sweep.tsx	2	2	-	0	2	SWEEPFEE	const secondary = rpc === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))
+apps/web/src/components/PaymentRequestQr.tsx	1	1	-	0	1	-	<textarea id={textId} className="mono receipt-json" dir="ltr" readOnly rows={8} spellCheck={false} value={text} />
+apps/web/src/lib/defaultServices.ts	1	1	-	0	1	-	chains: CHAINS.filter((c) => c.enabled).sort((a, b) => Number(Object.hasOwn(BUNDLED_MANIFESTS, b.chainId)) - Number(Obje
+apps/web/src/lib/errors.ts	3	3	#1135:2	0	1	-	if (typeof error.path === 'string' && SAFE_INVOICE_FIELD_RE.test(error.path)) {
+apps/web/src/styles/app.css	1	1	-	0	1	-	.btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+apps/web/src/views/CreateInvoice.tsx	1	1	-	0	1	-	{!minimalMetadata && <Field label={t('create.memo')}>{(id) => <textarea id={id} rows={2} maxLength={500} spellCheck={fal
+apps/web/src/views/SellerPairing.tsx	1	1	-	0	1	-	<dl className="details">
+packages/solana-stealth/src/scan.ts	17	9	-	8	1	-	import { MAX_ANNOUNCEMENT_MEMO_LEN, parseAnnouncementMemo, type Announcement } from './announcement.js';
+scripts/agent/nav-index.mjs	1	1	-	0	1	-	const { sourceCommit: _ignored, ...rest } = index;
+apps/relayer/src/sourceChecks.ts	22	22	#1134:22	0	0	-	
+apps/web/src/components/WalletDisclosure.tsx	7	7	#1135:7	0	0	-	
+apps/web/src/i18n/context.tsx	47	47	#1139:47	0	0	-	
+apps/web/src/lib/activity/index.ts	21	21	#1137:21	0	0	-	
+apps/web/src/lib/activityAdapter.ts	287	287	#1137:287	0	0	-	
+apps/web/src/lib/pay.ts	31	29	#1135:29	0	0	-	
+packages/chain-adapters/src/registryEns.ts	13	13	#1139:13	0	0	-	
+packages/chain-adapters/src/verify.ts	2	2	-	2	0	-	
+packages/solana-stealth/src/announcement.ts	2	2	-	2	0	-	
+apps/web/src/views/Pay.uxReorg.test.tsx	246	246	-	0	246	-	const TX_HASH = `0x${'9'.repeat(64)}` as const;
+apps/web/src/lib/recoveryFile.fuzz.test.ts	120	120	-	0	120	-	const SEEDS = [0x52454331, 20261202, 0xc0ffee] as const;
+packages/solana-stealth/src/scan.zeroize.test.ts	112	112	-	0	112	-	const captured = vi.hoisted(() => ({ tweaks: [] as SecretScalar[] }));
+apps/web/src/views/Pay.masking.test.tsx	108	108	-	0	108	-	const FINAL = 'Final check before your wallet';
+apps/web/src/components/ActivityHistory.i18n.test.tsx	98	98	-	0	98	-	const attempt = validAttempt({ hash: `0x${'aa'.repeat(32)}`, status: 'submitted' });
+apps/web/src/components/LocalActivity.test.tsx	49	49	-	0	49	-	afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
+apps/web/src/views/Scan.test.tsx	64	49	-	0	49	-	it('requires a numeric start block when one is entered', async () => {
+apps/web/src/components/LocalActivity.i18n.test.tsx	47	47	-	0	47	-	const drafts = { es, ja, ar };
+apps/web/src/views/Sweep.revocation.test.tsx	52	46	-	0	46	-	const PRIMARY = 'https://rpc.test/';
+verification/independent-beta/harness/selftest.test.mjs	39	39	-	0	39	-	const TEST_FINALITY = 12;
+apps/web/src/views/Pay.privacy.test.tsx	58	33	-	0	33	-	const ALLOW_SECOND = en.messages['pay.direct.buttonSecond'];
+packages/solana-stealth/src/scan.test.ts	35	34	-	1	33	-	SCANNED_MEMO_PROGRAMS,
+apps/web/src/views/Scan.privateCheckpoint.test.tsx	40	31	#1134:1 #1135:1 #1137:1 #1139:1	0	30	-	function waitForScanReady(): Promise<void> {
+apps/web/src/lib/scanClient.criticalPath.test.ts	527	527	#1134:500	0	27	-	it.each(['missing', 'throwing'] as const)('HD-2: a %s chain identity stops the page without publication', async (reply) 
+apps/web/src/views/Scan.c01Race.test.tsx	36	27	-	0	27	-	await waitFor(() => {
+apps/web/src/lib/scanClient.quarantine.test.ts	129	21	-	0	21	-	it.each(['anchor read', 'chain check'])('quarantines linked evidence when the secondary switches chain during rollback %
+apps/web/src/views/Scan.privacy.test.tsx	33	14	#1134:1 #1135:1 #1137:1 #1139:1	0	13	-	await user.type(input, 'not-a-block');
+apps/web/src/AppShell.settingsSync.test.tsx	19	14	#1134:2 #1135:2 #1137:2 #1139:2	0	12	-	it.each([SECOND, 'https://SECOND.example:443'])('refuses a secondary matching the current primary %s even with a cached 
+apps/web/src/views/Pay.networkIdentity.test.tsx	11	10	-	0	10	-	const submitted = await screen.findByRole('region', { name: 'Payment sent, verifying' });
+apps/web/src/views/Scan.flood.nocov.test.tsx	9	9	-	0	9	-	async function waitForScanCompletion(): Promise<void> {
+apps/web/src/lib/defaultServices.test.ts	8	8	-	0	8	-	vi.mock('./bundledManifests', () => ({ BUNDLED_MANIFESTS: { '84532': '{}' } }));
+apps/web/e2e/recovery-matrix/payer.matrix.ts	7	7	-	0	7	-	function committedJournal(page: Page): Promise<JournalRecord[]> {
+apps/web/src/lib/scanContacts.test.ts	6	6	-	0	6	-	it('checks the effective URLs for duplicates before redacting paths and queries', () => {
+apps/web/e2e/recovery-matrix/reorg.matrix.ts	6	5	-	0	5	-	async function expectInclusionWithdrawn(page: Page): Promise<void> {
+apps/web/src/views/Scan.i18n.test.tsx	5	5	-	0	5	-	await waitFor(() => {
+apps/web/src/components/WalletAttempts.reorg.test.tsx	242	242	#1135:238	0	4	-	case 'eth_chainId': return '0x1';
+apps/web/src/lib/scanClient.paymentIdentity.test.ts	105	4	-	0	4	-	it('refuses an unavailable secondary identity before disclosing receipt lookups', async () => {
+apps/web/src/views/Scan.contactResume.test.tsx	5	4	-	0	4	-	it.each(['not-a-block', '1234567890123456'])('requires a new Start when %j showed no destinations', async (value) => {
+apps/web/src/views/Scan.startBlock.test.tsx	4	4	-	0	4	SCANSTART	expect(field().value).toBe('');
+packages/chain-adapters/src/payments.c01.test.ts	3	3	-	0	3	-	function mkProvider(claim: ClaimedPayment, head: bigint, overrides: { hangMethod?: string; onAbort?: () => void; upperca
+apps/web/src/privateTextareas.test.tsx	2	2	-	0	2	-	it('opts the manually selectable payer proof out of spellchecking', () => {
+apps/web/src/views/Pay.allowance.test.tsx	4	4	#1134:2 #1135:2 #1137:2 #1139:2	0	2	-	it.each(['cancelled disclosure', 'lost payment response'] as const)('keeps the confirmed hash and blocks repeat approval
+apps/web/src/views/Sweep.test.tsx	2	2	-	0	2	-	expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(
+apps/web/e2e/private-scan-checkpoints.spec.ts	1	1	-	0	1	-	await expect(other.getByLabel('Start block', { exact: true })).toHaveValue('');
+apps/web/src/AppShell.clipboardSync.test.tsx	1	1	-	0	1	-	renderWith(<AppShell profile="lean" order={CORE_ORDER} mainPrelude={<CopyButton label="Copy sample" text={text} />} />);
+apps/relayer/src/sourceChecks.lag.test.ts	72	72	#1134:72	0	0	-	
+apps/web/e2e/app.spec.ts	2	2	#1139:2	0	0	-	
+apps/web/e2e/c06-wallet-authorization.spec.ts	2	2	#1139:2	0	0	-	
+apps/web/e2e/helpers.ts	4	4	#1139:4	0	0	-	
+apps/web/e2e/no-real-dns.ts	3	3	#1139:3	0	0	-	
+apps/web/e2e/ux-home-layout.spec.ts	2	1	#1139:1	0	0	-	
+apps/web/src/components/ActivityHistory.a11y.test.tsx	132	132	#1137:132	0	0	-	
+apps/web/src/components/ActivityHistory.test.tsx	355	355	#1137:355	0	0	-	
+apps/web/src/components/WalletDisclosure.focus.test.tsx	151	151	#1135:151	0	0	-	
+apps/web/src/features/policy/PolicyReceive.regression.test.tsx	2	2	-	2	0	-	
+apps/web/src/features/policy/PolicyView.test.tsx	1	1	-	1	0	-	
+apps/web/src/i18n/context.fallbackLang.test.tsx	88	88	#1139:88	0	0	-	
+apps/web/src/lib/activityAdapter.test.ts	470	470	#1137:470	0	0	-	
+apps/web/src/lib/errors.invoiceField.test.ts	87	87	#1135:87	0	0	-	
+apps/web/src/lib/pay.gasBounds.test.ts	125	125	#1135:125	0	0	-	
+apps/web/src/lib/settings.sameRpc.test.ts	54	54	#1139:54	0	0	-	
+apps/web/src/views/Pay.revokeReapprove.test.ts	5	4	-	4	0	-	
+packages/chain-adapters/src/registryEns.lazy.test.ts	43	43	#1139:43	0	0	-	
+packages/chain-adapters/src/verify.test.ts	8	8	-	8	0	-	
