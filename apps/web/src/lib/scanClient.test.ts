@@ -2134,6 +2134,9 @@ describe('two-provider replay-tail checkpoint anchor', () => {
       expect(JSON.stringify(res.discrepancies)).not.toContain('private RPC detail');
       expect(cp.saves, mode).toEqual([]);
       expect(cp.map.size, mode).toBe(0);
+      expect(res.matches, mode).toEqual([]);
+      expect(res.cursor, mode).toEqual({ nextBlock: 0n });
+      expect(res.routerOnlyBlocks, mode).toEqual([]);
     }
   });
 

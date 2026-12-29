@@ -285,7 +285,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   let openSeen = 0;
   let replayScanned = 0;
   // Matches in `all` that came from replay pages; they are not charged to the incremental match budget.
-  let replayedInAll = 0;
+  const replayedIds = new Set<string>();
   // Saved-history blocks not re-checked this run. Replay never blocks new pages: when it cannot finish, the rest of the
   // replay plan is left for the next run and the incremental pass continues with its own budgets.
   const unreplayed = new Set<bigint>();
@@ -486,6 +486,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         const keep = all.filter((m) => m.announcement.blockNumber < res.reorg!.rolledBackTo);
         all.length = 0;
         all.push(...keep);
+        const keptIds = new Set(keep.map((m) => m.announcement.id));
+        for (const id of replayedIds) if (!keptIds.has(id)) replayedIds.delete(id);
         claimLedger.clear();
         keep.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
         for (const [id, block] of evidenceLedger) if (block >= res.reorg.rolledBackTo) evidenceLedger.delete(id);
@@ -603,7 +605,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // one-time address/ephemeral-key pair (F1), else the earliest non-router log; each is verified on its own.
       const uniqueClaims = dedupeClaims(claims);
       // Replayed history has its own budget (bounded by the saved journal); new pages are not charged for it.
-      const charged = replaying ? replayedInAll : Math.max(0, all.length - replayedInAll);
+      const charged = replaying ? replayedIds.size : Math.max(0, all.length - replayedIds.size);
       const lengthBeforePage = all.length;
       if (replaying && charged + uniqueClaims.items.length > maxMatches) {
         replayStopped = true;
@@ -707,10 +709,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       // A primary-only router log can look cryptographically attested. Do not expose any matches from a page
       // until its logs and checkpoint block have reconciled with the independent provider.
+      const addedEvidence: string[] = [];
+      const replacedEntries: Array<[number, ScanMatch]> = [];
       if (!disagree) {
         for (const id of pageEvidence) if (!evidenceLedger.has(id)) {
           const blockText = id.startsWith('native:') ? id.split(':')[1] : id.split(':')[2];
-          if (blockText !== undefined && /^\d+$/.test(blockText)) evidenceLedger.set(id, BigInt(blockText));
+          if (blockText !== undefined && /^\d+$/.test(blockText)) {
+            evidenceLedger.set(id, BigInt(blockText));
+            addedEvidence.push(id);
+          }
         }
         for (const match of pageMatches) {
           if (all.some((x) => x.announcement.id === match.announcement.id)) continue;
@@ -722,6 +729,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
               // A genuine router record outranks an earlier public replay and takes its place; a second replay
               // adds nothing. The view's onMatch handler applies the same rule.
               if (match.viaRouter) {
+                replacedEntries.push([previous, old]);
                 all[previous] = match;
                 p.onMatch?.(match);
               }
@@ -740,16 +748,30 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onMatch?.(match);
         }
       }
-      if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
+      if (replaying) {
+        for (let i = lengthBeforePage; i < all.length; i++) {
+          const entry = all[i];
+          if (entry !== undefined) replayedIds.add(entry.announcement.id);
+        }
+      }
+      const rollbackPageState = (): void => {
+        for (const [index, previousMatch] of replacedEntries) all[index] = previousMatch;
+        all.length = lengthBeforePage;
+        claimLedger.clear();
+        all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
+        for (const id of addedEvidence) evidenceLedger.delete(id);
+      };
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
       if (disagree && replaying) {
         // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path):
         // drop what this page re-added, keep the block's saved observations unchanged and go on to new pages.
-        const added = Math.max(0, all.length - lengthBeforePage);
+        for (let i = lengthBeforePage; i < all.length; i++) {
+          const entry = all[i];
+          if (entry !== undefined) replayedIds.delete(entry.announcement.id);
+        }
         all.length = lengthBeforePage;
-        replayedInAll = Math.max(0, replayedInAll - added);
         claimLedger.clear();
         all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
         unreplayed.add(replayBlock);
@@ -794,28 +816,35 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, revalidating: true, ...narrowed() });
         continue;
       }
-      cursor = res.cursor;
-      retainCoverage(pageRouterOnly);
       if (canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
         // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
         // its replay would read a block that only a payment of this seller leads to.
         const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
           (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
-        const saved = await persistable(p, fetchClient, secondaryClient, cursor, persistenceFloor, pageHead, {
+        const saved = await persistable(p, fetchClient, secondaryClient, res.cursor, persistenceFloor, pageHead, {
           pending: [...all.filter((m) => m.receipt === 'pending').map((m) => m.announcement.blockNumber), ...coverPending],
           failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
         }, retryHeight);
-        if (p.signal.aborted) break;
+        if (p.signal.aborted) {
+          rollbackPageState();
+          break;
+        }
         if (Array.isArray(saved)) {
           await p.onUnresolvedEvidence?.(pageFrom);
           // An uncorroborated anchor is withheld, never saved from the primary alone: stop and re-scan later.
           const conflicts = saved as readonly ProviderDiscrepancy[];
           discrepancies.push(...conflicts);
           p.onDiscrepancy?.(conflicts);
-          if (res.reorg !== undefined) clearOwnedCheckpoint();
+          rollbackPageState();
+          if (res.reorg !== undefined) {
+            cursor = { nextBlock: pageFrom };
+            clearOwnedCheckpoint();
+          }
           p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length });
           break;
         }
+        cursor = res.cursor;
+        retainCoverage(pageRouterOnly);
         if (saved !== undefined && p.onCheckpoint !== undefined) {
           await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks], [...unreplayed]);
           if (p.signal.aborted) break;
@@ -835,6 +864,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
             else checkpointYielded = true;
           }
         }
+      } else {
+        cursor = res.cursor;
+        retainCoverage(pageRouterOnly);
       }
       p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: !res.truncated && cursor.nextBlock > res.head, discrepancies: discrepancies.length, ...narrowed() });
       if (!res.truncated) break;

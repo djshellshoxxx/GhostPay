@@ -1222,7 +1222,7 @@ class ReconciliationVault {
           try {
             const canonical = await page.canonicalHash(BigInt(height));
             fencedGuard();
-            if (/^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
+            if (typeof canonical === 'string' && /^0x[0-9a-fA-F]{64}$/.test(canonical)) hash = canonical.toLowerCase();
           } catch { /* A missing or disputed block leaves the old evidence unresolved. */ }
           checkedHashes.set(height, hash);
         }
@@ -1633,7 +1633,7 @@ class ReconciliationVault {
         return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
       };
       const at = this.now();
-      const cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
+      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [
         ...new Set([
@@ -1642,7 +1642,36 @@ class ReconciliationVault {
           ...document.records.filter(replaced).map((r) => r.id),
         ]),
       ];
-      saturated = document.saturated || tombstones.length > MAX_RECONCILIATION_RECORDS;
+      const overflowed = tombstones.length > MAX_RECONCILIATION_RECORDS;
+      if (overflowed) {
+        const byId = new Map<string, ReconciliationRecord[]>();
+        for (const r of [...document.records, ...observedRecords]) {
+          const list = byId.get(r.id);
+          if (list === undefined) byId.set(r.id, [r]);
+          else list.push(r);
+        }
+        let minBlock: bigint | undefined;
+        let maxRecordedAt: number | undefined;
+        for (const id of tombstones.slice(MAX_RECONCILIATION_RECORDS)) {
+          const entries = byId.get(id);
+          if (entries === undefined) {
+            minBlock = 0n;
+            maxRecordedAt = undefined;
+            break;
+          }
+          for (const rec of entries) {
+            const b = BigInt(rec.blockNumber);
+            if (minBlock === undefined || b < minBlock) minBlock = b;
+            if (maxRecordedAt === undefined || rec.recordedAt > maxRecordedAt) maxRecordedAt = rec.recordedAt;
+          }
+        }
+        const overflowAt =
+          maxRecordedAt !== undefined && maxRecordedAt < Number.MAX_SAFE_INTEGER
+            ? Math.max(at, maxRecordedAt + 1)
+            : null;
+        cutoff = mergeCutoffs(cutoff, { from: minBlock ?? 0n, at: overflowAt });
+      }
+      saturated = document.saturated || overflowed;
       return {
         ...document,
         records,
@@ -1789,6 +1818,7 @@ class ReconciliationVault {
       return fail({ key: 'error.reconciliationVault.encryptedReconciliationDataExceedsItsSafetyLimit' });
     let value: unknown;
     try { value = parseStrictJson(text); } catch { return fail({ key: 'error.reconciliationVault.invalidEncryptedReconciliationFormat' }); }
+    if (object(value) && value.format === 'ghostpay-reconciliation' && isNewerVersion(value, 1)) fail(NEWER_VERSION);
     if (!object(value) || typeof value.sellerKeyId !== 'string' || typeof value.chainId !== 'number')
       return fail({ key: 'error.reconciliationVault.invalidReconciliationScope' });
     const scope = { sellerKeyId: value.sellerKeyId, chainId: value.chainId };

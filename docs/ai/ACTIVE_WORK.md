@@ -1,3 +1,9 @@
+## Fix invalidateFrom tombstone overflow, IDB timeout/durability, scan anchor rollback, replayedIds cap, and Sweep focus test race (2026-12-29)
+
+Worker: Antigravity (`fix/core-reconciliation-scan-vault-1229`). Base: `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92`.
+Owned paths: `packages/ux-vault/src/{reconciliation-portable,reconciliation-overflow-link.test}.ts`, `apps/web/src/lib/{reconciliationVault,reconciliationVault.idb.test,scanClient,scanClient.test}.ts`, `apps/web/src/views/Sweep.recoveryUx.test.tsx`, and this additive claim. Zero overlap with `#1284`, `#1285`–`#1291`.
+Acceptance: (1) `reconciliation-portable.ts`: `invalidateFrom` widens `invalidatedFrom`/`invalidatedAt` across `document.records` and `observedRecords` (arrays per ID) on tombstone overflow so evicted reorged records with `recordedAt >= now` cannot resurrect; `observeInvoicePayments` checks `typeof canonical === 'string'`; `inspectReconciliationEnvelope` checks `isNewerVersion` before reading scope fields. (2) `reconciliationVault.ts`: `IdbReconciliationVaultStore.db()` adds `OPEN_TIMEOUT_MS = 10_000` with timer cleanup; `compareAndSwap` and `replacePrefix` request `{ durability: 'strict' }` with `TypeError` fallback. (3) `scanClient.ts`: replace `replayedInAll` counter with `replayedIds` Set pruned on reorg and replay disagreement; defer `cursor` and `routerOnlyBlocks` updates past `persistable()` and roll back uncorroborated `all`/`claimLedger`/`evidenceLedger`/`cursor` state on anchor discrepancy or abort. (4) `Sweep.recoveryUx.test.tsx`: wrap review-region focus assertion in `waitFor` matching lines 454-458.
+
 ## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
 
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
