@@ -57,4 +57,27 @@ describe('sweepAttemptStore hardening regressions', () => {
     expect(committed.otherHashes).toBeUndefined();
     expect(tab.store.get(CHAIN, OWNER)?.otherHashes).toBeUndefined();
   });
+
+  it('never downgrades awaitingRecheck from submitted to unknown-after-handoff on a later unsaved rollback', async () => {
+    let blocked = false;
+    const tab = origin.openTab({
+      locks: () => {
+        if (blocked) throw new Error('temporary lock loss');
+        return origin.locks;
+      },
+    });
+    const included: SweepLock = { chainId: CHAIN, owner: OWNER, nonce: 9, expectedHash: H1, status: 'included' };
+    await tab.store.begin(included);
+
+    blocked = true;
+    expect(await tab.store.resolve(included, { ...included, status: 'submitted' })).toBe('unavailable');
+    expect(tab.store.get(CHAIN, OWNER)?.awaitingRecheck).toBe('submitted');
+
+    expect(await tab.store.resolve(included, { ...included, status: 'unknown-after-handoff' })).toBe('unavailable');
+    expect(tab.store.get(CHAIN, OWNER)?.awaitingRecheck).toBe('submitted');
+
+    blocked = false;
+    await tab.store.discard();
+    expect(tab.store.get(CHAIN, OWNER)).toMatchObject({ nonce: 9, expectedHash: H1, status: 'submitted' });
+  });
 });

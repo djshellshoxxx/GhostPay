@@ -41,6 +41,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     let allowance = 25_000_000n; // Pre-existing partial allowance
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const s = wallet.sent;
       if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
       if (method === 'eth_getTransactionByHash') {
@@ -127,6 +128,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
       },
     };
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const s = wallet.sent;
         if (s === undefined) return null;
@@ -194,6 +196,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
     const wallet = new MockWallet();
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_getTransactionByHash') {
         const s = wallet.sent;
         return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
@@ -260,6 +263,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
       },
     };
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_call') {
         const { data } = params[0] as { data: string };
         if (data.startsWith('0x06fdde03')) return encodeFunctionResult({ abi: erc20MetadataAbi, functionName: 'name', result: 'USDC' });
@@ -302,6 +306,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     let allowance = 0n;
     let paymentReverts = true;
     const rpc = mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const s = wallet.sent;
       if (method === 'eth_call') {
         const call = params[0] as { to?: string };
@@ -349,6 +354,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     const wallet = new MockWallet();
     const allowance = 25_000_000n;
     const rpc = mockRpc(84532, (method) => {
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
       if (method === 'eth_getTransactionByHash') return null;
       if (method === 'eth_getTransactionReceipt') return null;
@@ -389,6 +395,7 @@ describe('Pay: composed #847 + #856 C06 acceptance matrix (M05)', () => {
     const continueGate = new Promise<void>((resolve) => { releaseContinueCode = resolve; });
 
     const baseRpc = withManifestChain(mockRpc(84532, (method, params) => {
+      if (method === 'eth_chainId') return '0x14a34';
       const s = wallet.sent;
       if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
       if (method === 'eth_getTransactionByHash') {

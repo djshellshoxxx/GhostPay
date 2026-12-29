@@ -40,13 +40,15 @@ interface Chain {
   onBlockRead?: () => void;
   latestNonce: bigint;
   fail?: string;
+  reportedChain?: string;
 }
 function chain(chainId = CHAIN): Chain {
   const c: Chain = {
-    txs: new Map(), receipts: new Map(), canonical: new Map(), head: 100n, latestNonce: 7n,
+    reportedChain: '0x14a34', txs: new Map(), receipts: new Map(), canonical: new Map(), head: 100n, latestNonce: 7n,
     rpc: mockRpc(chainId, (method, params) => {
       if (c.fail === method) throw new Error('rpc down');
       switch (method) {
+        case 'eth_chainId': return c.reportedChain;
         case 'eth_getTransactionByHash': return c.txs.get(params[0] as string) ?? null;
         case 'eth_getTransactionReceipt': return c.receipts.get(params[0] as string) ?? null;
         case 'eth_getBlockByNumber': {
@@ -165,7 +167,9 @@ describe('resolveAttempt', () => {
     c.txs.set(H, tx(H));
     mined(c, H, MAX_PLAUSIBLE_HEAD + 1n);
     await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
-    expect(c.rpc.calls.map((call) => call.method)).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
+    expect(c.rpc.calls.map((call) => call.method)).toEqual([
+      'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+    ]);
   });
 
   it.each([
@@ -235,6 +239,14 @@ describe('resolveAttempt', () => {
     const c = chain(1);
     c.txs.set(H, tx(H));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'rpc-error' });
+  });
+
+  it('does not query the account or report a consumed nonce on a stale network', async () => {
+    const c = chain();
+    c.reportedChain = '0x1';
+    c.latestNonce = 8n;
+    await expect(resolveAttempt(c.rpc, attempt({ nonce: 7 }))).resolves.toEqual({ state: 'rpc-error' });
+    expect(c.rpc.calls.some(({ method }) => method === 'eth_getTransactionCount')).toBe(false);
   });
 
   it('says the nonce was consumed when the transaction is gone and the account moved past it', async () => {
@@ -396,7 +408,9 @@ describe('resolveAttempt', () => {
     c.txs.set(H, tx(H));
     await expect(resolveAttempt(c.rpc, attempt())).resolves.toEqual({ state: 'pending', reorged: false, nonce: 7 });
     expect(c.rpc.calls.map((x) => x.method)).toEqual([
-      'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getTransactionCount',
+      'eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt',
+      'eth_chainId', 'eth_getTransactionCount',
+      'eth_chainId', 'eth_chainId', // before and after the asynchronous nonce save
     ]);
   });
 
@@ -492,6 +506,63 @@ describe('linkReplacement', () => {
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([record]));
     return record;
   }
+
+  it('requires a live chain match before using a transaction without a chain ID', async () => {
+    const record = stored();
+    const c = chain();
+    c.txs.set(H, tx(H, { chainId: undefined }));
+    mined(c, H, 90n);
+    c.reportedChain = '0x1';
+    await expect(resolveAttempt(c.rpc, record)).resolves.toEqual({ state: 'rpc-error' });
+    expect(readAttempts()).toEqual([record]);
+    c.reportedChain = '0x14a34';
+    await expect(resolveAttempt(c.rpc, record)).resolves.toMatchObject({ state: 'confirmed', nonce: 7 });
+    expect(readAttempts()[0]?.nonce).toBe(7);
+  });
+
+  it('does not link an unscoped replacement through a stale or unreadable RPC', async () => {
+    const record = stored({ nonce: 7 });
+    const c = chain();
+    c.txs.set(R1, tx(R1, { chainId: undefined }));
+    for (const reported of ['0x1', '0x014a34']) {
+      c.reportedChain = reported;
+      await expect(linkReplacement(record.id, R1, c.rpc)).rejects.toThrow(/could not be checked/);
+      expect(readAttempts()).toEqual([record]);
+    }
+    c.reportedChain = '0x14a34';
+    await expect(linkReplacement(record.id, R1, c.rpc)).resolves.toMatchObject({ replacements: [R1] });
+  });
+
+  it('does not disclose a new owner’s hash while the old row is still on screen', async () => {
+    const reviewed = attempt();
+    stored({ account: OTHER, hash: R2 });
+    const c = chain();
+    const access = { storage: window.localStorage, reviewed };
+    await expect(linkReplacement(reviewed.id, R1, c.rpc, access)).rejects.toThrow(/cleared or changed/);
+    expect(c.rpc.calls).toEqual([]);
+  });
+
+  it.each(['owner', 'digest', 'authority'] as const)('refuses a change of %s while waiting for the journal lock', async (change) => {
+    const record = stored({ nonce: 7 });
+    const c = chain();
+    c.txs.set(R1, tx(R1));
+    let valid = true;
+    const current = change === 'owner' ? { ...record, account: OTHER }
+      : change === 'digest' ? { ...record, txDigest: R2 } : record;
+    const access = {
+      storage: window.localStorage,
+      lockManager: {
+        request<T>(_name: string, run: () => Promise<T>): Promise<T> {
+          if (change === 'authority') valid = false;
+          window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([current]));
+          return run();
+        },
+      },
+      assertCurrent: () => { if (!valid) throw new Error('Disconnected'); },
+    };
+    await expect(linkReplacement(record.id, R1, c.rpc, access)).rejects.toThrow(/cleared or changed|Disconnected/);
+    expect(readAttempts()).toEqual([current]);
+  });
 
   it('links a verified speed-up or cancel and saves the nonce read from the original', async () => {
     const record = stored();

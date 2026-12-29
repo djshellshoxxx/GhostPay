@@ -1,21 +1,23 @@
 // @vitest-environment jsdom
+import { invoiceDigest } from '@ghostpay/invoice-schema';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { checkoutBlock, checkoutReceipt } from '../test/checkoutReceipt';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
-import { readAttempts } from '../lib/duplicateAttemptJournal';
+import { beginAttempt, readAttempts, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 import { clearSession } from '../lib/session';
 import { SETTINGS_KEY } from '../lib/settings';
 import type { Services } from '../lib/services';
-import type { WalletInfo } from '../lib/wallet';
+import { paymentAttemptKey, type WalletInfo } from '../lib/wallet';
 import { FAKE_ROUTER } from '../test/fakeManifest';
 import { makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { mockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
 import { makeServices, renderApp, setHash } from '../test/render';
-import { useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
+import { approveWalletDisclosure, useAutoApprovedWalletDisclosures } from '../test/walletDisclosure';
 
 beforeEach(() => {
   clearAllApprovalGenerations();
@@ -24,8 +26,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   setHash('');
 });
-
-const disclosures = useAutoApprovedWalletDisclosures();
 
 const APPROVE = 'Approve exactly, then send payment in my wallet';
 const SEND = 'Send payment in my wallet';
@@ -41,10 +41,11 @@ function word(v: bigint): string {
 async function openPreparedErc20(opts: {
   wallet: MockWallet;
   rpcHandler: Parameters<typeof mockRpc>[1];
+  manualDisclosure?: boolean;
 }) {
   const { parsed, fragment } = await makeParsed();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
-  const rpc = mockRpc(84532, opts.rpcHandler);
+  const rpc = mockRpc(84532, (method, params) => method === 'eth_chainId' ? '0x14a34' : opts.rpcHandler(method, params));
   setHash(fragment);
   renderApp(makeServices({
     loadManifest: loaded(84532),
@@ -54,19 +55,137 @@ async function openPreparedErc20(opts: {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Continue' }, { timeout: 5000 }));
   await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }, { timeout: 5000 }));
+  if (opts.manualDisclosure) await approveWalletDisclosure(user, 'eth_requestAccounts');
   await user.click(await screen.findByRole('button', { name: 'Prepare payment' }, { timeout: 5000 }));
   return { user, parsed };
 }
 
+it('keeps payment refusal guidance on repeated attempts before an approval', async () => {
+  const wallet = new MockWallet();
+  const { user, parsed } = await openPreparedErc20({
+    wallet,
+    manualDisclosure: true,
+    rpcHandler: (method) => {
+      if (method === 'eth_call') return word(0n);
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  const approve = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+  await withAttemptJournal(store => beginAttempt({
+    key: paymentAttemptKey(84532, bytesToHex(invoiceDigest(parsed.invoice))),
+    chainId: 84532, kind: 'payment', account: wallet.account,
+  }, store));
+  const recorded = readAttempts();
+  expect(recorded).toMatchObject([{ kind: 'payment', status: 'unknown' }]);
+  for (let i = 0; i < 2; i++) {
+    await user.click(approve);
+    await screen.findByText(/previous wallet attempt for this action already exists/i);
+    await waitFor(() => expect(approve.disabled).toBe(false));
+    expect(document.body.textContent).toMatch(/unknown outcome and may already have been submitted/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(wallet.calls.filter(call => call.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(readAttempts()).toEqual(recorded);
+  }
+});
+
+it.each([
+  ['cancelled disclosure and external revocation', false, true],
+  ['lost payment response and external revocation', true, true],
+  ['lost payment response and unchanged allowance', true, false],
+] as const)('keeps the confirmed hash and blocks repeat approval after %s', async (_scenario, lost, revoked) => {
+  const wallet = new MockWallet();
+  const request = wallet.request.bind(wallet);
+  const sends = () => wallet.calls.filter(call => call.method === 'eth_sendTransaction').length;
+  wallet.request = async args => {
+    const result = await request(args);
+    if (lost && args.method === 'eth_sendTransaction' && sends() === 2) throw new Error('Lost payment response');
+    return result;
+  };
+  let allowance = 0n;
+  const { user } = await openPreparedErc20({
+    wallet,
+    manualDisclosure: true,
+    rpcHandler: (method, params) => {
+      const sent = wallet.sent;
+      if (method === 'eth_call') return word(allowance);
+      if (method === 'eth_getTransactionByHash' && sent !== undefined) {
+        if (String(sent['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(sent['data']).slice(-64)}`);
+        return { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
+      }
+      if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
+      if (method === 'eth_getTransactionReceipt') return checkoutReceipt(params[0], sent);
+      if (method === 'eth_gasPrice') return '0x3b9aca00';
+      if (method === 'eth_estimateGas') return '0xfde8';
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: APPROVE }));
+  await approveWalletDisclosure(user, 'eth_sendTransaction');
+  if (lost) {
+    await approveWalletDisclosure(user, 'eth_sendTransaction');
+    await screen.findByText(/unknown outcome and may already have been submitted/i);
+  } else {
+    await user.click(await screen.findByRole('button', { name: 'Cancel wallet request' }));
+  }
+  const send = await screen.findByRole<HTMLButtonElement>('button', { name: SEND });
+  await waitFor(() => expect(send.disabled).toBe(false));
+  expect(allowance).toBe(GROSS_AMOUNT);
+  const hash = `0x${'9'.repeat(64)}`;
+  const recorded = readAttempts();
+  expect(recorded).toMatchObject([
+    { kind: 'approval', status: 'submitted', hash },
+    ...(lost ? [{ kind: 'payment', status: 'unknown' }] : []),
+  ]);
+
+  if (!revoked) {
+    await user.click(send);
+    await screen.findByText(/approval was confirmed, but the payment was not confirmed/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/no payment was sent/i);
+    expect(document.body.textContent).toContain(hash);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sends()).toBe(2);
+    expect(readAttempts()).toEqual(recorded);
+    return;
+  }
+
+  allowance = 0n;
+  await user.click(send);
+  const retry = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+  if (lost) {
+    await screen.findByText(/unknown outcome and may already have been submitted/i);
+    expect(document.body.textContent).not.toMatch(/no payment was sent|ask the seller for a new invoice/i);
+  } else {
+    await screen.findByText(/can no longer be paid as reviewed/i);
+    expect(screen.getByText(/ask the seller for a new invoice/i)).toBeTruthy();
+  }
+  expect(retry.disabled).toBe(true);
+  expect(retry.closest('.panel')?.textContent).toContain(hash);
+  expect(retry.closest('.panel')?.textContent).toMatch(/already broadcast this approval.*do not repeat it/i);
+  expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
+  await user.click(retry);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sends()).toBe(lost ? 2 : 1);
+  expect(readAttempts()).toEqual(recorded);
+}, 30_000);
+
 describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
-  it('1. Zero allowance -> prompts exact approval (never unlimited) then sends payment', async () => {
+  const disclosures = useAutoApprovedWalletDisclosures();
+  it.each(['unchanged', 'reduced', 'revoked'] as const)('1. Zero allowance -> exact approval (never unlimited), then payment with %s allowance at disclosure', async (scenario) => {
     const wallet = new MockWallet();
     let allowance = 0n;
     const { user } = await openPreparedErc20({
       wallet,
       rpcHandler: (method, params) => {
         const s = wallet.sent;
-        if (method === 'eth_call') return word(allowance);
+        if (method === 'eth_call') {
+          const paymentReview = disclosures.methods.filter((m) => m === 'eth_sendTransaction').length === 2;
+          if (scenario === 'revoked' && paymentReview) return word(0n);
+          return word(scenario === 'reduced' && paymentReview ? 1n : allowance);
+        }
         if (method === 'eth_getTransactionByHash') {
           if (s === undefined) return null;
           if (String(s['to']).toLowerCase() === USDC) allowance = BigInt(`0x${String(s['data']).slice(-64)}`);
@@ -81,6 +200,30 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     });
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
     await user.click(screen.getByRole('button', { name: APPROVE }));
+    if (scenario === 'revoked') {
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i, undefined, { timeout: 5000 });
+      const panel = screen.getByRole('heading', { name: 'Token approval confirmed' }).closest('.panel');
+      const hash = `0x${'9'.repeat(64)}`;
+      expect(panel?.textContent).toContain(hash);
+      expect(panel?.textContent).toMatch(/Allowance before this payment\s*0 USDC/i);
+      expect(screen.getByRole('button', { name: 'Copy hash' })).toBeTruthy();
+      for (const name of [APPROVE, SEND, 'Revoke approval', 'Prepare payment']) {
+        expect(screen.queryByRole('button', { name })).toBeNull();
+      }
+      expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction', 'eth_sendTransaction']);
+      expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+      expect(readAttempts()).toMatchObject([{ kind: 'approval', status: 'submitted', hash }]);
+      return;
+    }
+    if (scenario === 'reduced') {
+      await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+      const revoke = screen.getByRole('button', { name: 'Revoke approval' });
+      expect(revoke.closest('p')?.textContent).toMatch(/remaining allowance is 0\.000001 USDC/i);
+      expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+      expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(1);
+      expect(readAttempts().map(({ kind, status }) => [kind, status])).toEqual([['approval', 'submitted']]);
+      return;
+    }
     await screen.findByRole('heading', { name: 'Submitted' }, { timeout: 5000 });
     const txs = wallet.calls.filter((c) => c.method === 'eth_sendTransaction').map((c) => (c.params as [{ to: string; data: string }])[0]);
     expect(txs).toHaveLength(2);
@@ -294,7 +437,7 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     await user.click(screen.getByRole('button', { name: SEND }));
     await screen.findByText(/can no longer be paid as reviewed/i, undefined, { timeout: 5000 });
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
-    expect(await screen.findByRole('button', { name: APPROVE })).toBeTruthy();
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE })).disabled).toBe(false);
   }, 30_000);
 
   it('7d. Externally reduced allowance (exact -> partial) refuses Send and requires Revoke', async () => {
@@ -316,6 +459,30 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Revoke approval' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: SEND })).toBeNull();
+  }, 30_000);
+
+  it.each([
+    [word(0n), /can no longer be paid as reviewed/i, APPROVE],
+    [word(2n), /remaining allowance is 0\.000002 USDC/i, 'Revoke approval'],
+    [word(GROSS_AMOUNT * 5n), /Allowance now: 500 USDC/i, 'Revoke approval'],
+    ['0x01', /unexpected allowance/i, SEND],
+  ] as const)('refuses a changed allowance during payment disclosure (%s) before reserving or sending', async (changed, warning, action) => {
+    const wallet = new MockWallet();
+    const { user } = await openPreparedErc20({
+      wallet,
+      rpcHandler: (method, params) => {
+        if (method !== 'eth_call') throw new Error(`unexpected ${method}`);
+        if ((params[0] as { to: string }).to.toLowerCase() === FAKE_ROUTER.toLowerCase()) return '0x';
+        return disclosures.methods.includes('eth_sendTransaction') ? changed : word(GROSS_AMOUNT);
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: SEND }));
+    await screen.findAllByText(warning);
+    expect(disclosures.methods).toEqual(['eth_requestAccounts', 'eth_sendTransaction']);
+    expect(wallet.calls.filter((call) => call.method === 'eth_sendTransaction')).toHaveLength(0);
+    expect(readAttempts()).toEqual([]);
+    await waitFor(() => expect(screen.getByRole('button', { name: action }).hasAttribute('disabled')).toBe(false));
+    if (changed === word(2n) || changed === word(0n)) expect(screen.queryByRole('button', { name: SEND })).toBeNull();
   }, 30_000);
 
   it('8a. Reverted approval tx moves to fail-closed recovery and never blindly retries', async () => {
@@ -360,6 +527,7 @@ describe('Pay: M02 ERC-20 allowance correctness across all 8 states', () => {
 
     await user.click(screen.getByRole('button', { name: APPROVE }));
     await screen.findByText(/previous wallet attempt for this action already exists/i, undefined, { timeout: 5000 });
+    expect(document.body.textContent).not.toMatch(/ask the seller for a new invoice/i);
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
   }, 30_000);
 });

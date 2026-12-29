@@ -15,6 +15,7 @@ import {
   classifyBrowserSpec,
   querySubsystems,
   serializeIndex,
+  structuralSnapshot,
 } from './nav-index.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -28,6 +29,13 @@ test('real repo: NAV_INDEX.json passes --check and every indexed path exists', (
   assert.ok(res.committed.subsystems.length >= 10);
   assert.match(res.committed.semanticsDisclaimer, /do not verify runtime behavior|does not verify runtime behavior/i);
   assert.equal(res.committed.generationCommand, 'node scripts/agent/nav-index.mjs --write');
+});
+
+test('structuralSnapshot ignores only the volatile pin and keeps the input unchanged', () => {
+  const counts = { npmWorkspaces: 3 };
+  const index = Object.freeze({ counts, sourceCommit: 'a'.repeat(40), version: 1 });
+  assert.deepEqual(structuralSnapshot(index), { counts, version: 1 });
+  assert.equal(index.sourceCommit, 'a'.repeat(40));
 });
 
 test('buildNavIndex is byte-deterministic for the same sourceCommit', () => {
@@ -295,6 +303,20 @@ test('CLI --check, --freshness, --query, and --checks-for execute cleanly', () =
   const fresh = checkFreshness({ root: ROOT });
   assert.ok(typeof fresh.head === 'string' && fresh.head.length === 40);
   assert.ok(typeof fresh.sourceCommit === 'string' && fresh.sourceCommit.length === 40);
+});
+
+test('experience cases share one loopback fixture and use their own Playwright configuration', () => {
+  const cases = ['apps/web/e2e/experience/a11y.exp.ts', 'apps/web/e2e/experience/journey.exp.ts'];
+  const plan = checksForFiles([...cases, cases[1]], { root: ROOT });
+  assert.deepEqual(plan.browserSpecs, cases);
+  assert.deepEqual(plan.siblingTests, []);
+  const commands = plan.recommendedCommands.filter((cmd) => cmd.includes('playwright test'));
+  assert.equal(commands.length, 1);
+  assert.match(commands[0], /^bash apps\/web\/e2e\/experience\/fixture\.sh up && /);
+  assert.match(commands[0], /trap 'bash apps\/web\/e2e\/experience\/fixture\.sh down' EXIT/);
+  assert.match(commands[0], /playwright test -c e2e\/experience\/playwright.config.ts --project=chromium-desktop e2e\/experience\/a11y.exp.ts e2e\/experience\/journey.exp.ts/);
+  execFileSync('bash', ['-n', '-c', commands[0]]);
+  assert.ok(!plan.recommendedCommands.some((cmd) => cmd.includes('vitest run')));
 });
 
 test('targeted web tests select the correct Vitest pass for mixed input', () => {

@@ -32,9 +32,31 @@ const LABEL_RE = /^[A-Za-z0-9_.-]{1,32}$/;
 /** Web Crypto `getRandomValues` limit per call. */
 const MAX_RANDOM = 65_536;
 
-/** Intrinsic `fill` captured at load; never looked up on the (possibly attacker-shaped) buffer. */
-const TYPED_FILL = (Reflect.getPrototypeOf(Uint8Array.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array }).fill;
+/** Capture the intrinsics at load so cleanup never consults properties on a view or its buffer. */
+const BYTE_VIEW = Uint8Array;
+const TYPED_PROTO = Reflect.getPrototypeOf(BYTE_VIEW.prototype) as { fill: (this: Uint8Array, v: number) => Uint8Array };
+const TYPED_FILL = TYPED_PROTO.fill;
+const TYPED_BUFFER = Object.getOwnPropertyDescriptor(TYPED_PROTO, 'buffer');
+const AB_DETACHED = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached');
+const PROMISE_THEN = Object.getOwnPropertyDescriptor(Promise.prototype, 'then')!.value as typeof Promise.prototype.then;
+const MAP_FOR_EACH = Object.getOwnPropertyDescriptor(Map.prototype, 'forEach')?.value as (
+  this: Map<unknown, unknown>,
+  callbackfn: (value: unknown, key: unknown, map: Map<unknown, unknown>) => void,
+) => void;
+const SET_FOR_EACH = Object.getOwnPropertyDescriptor(Set.prototype, 'forEach')?.value as (
+  this: Set<unknown>,
+  callbackfn: (value: unknown, value2: unknown, set: Set<unknown>) => void,
+) => void;
 const noop = (): void => undefined;
+
+/** The intrinsic accepts promises from any realm without invoking a lazy thenable's own method. */
+function handlePromiseRejection(value: object): void {
+  try {
+    void Reflect.apply(PROMISE_THEN, value, [undefined, noop]);
+  } catch {
+    // Non-promises fail the intrinsic brand check. Preserve the synchronous callback error.
+  }
+}
 
 /** Fails closed if a synchronous callback returned a thenable (object or function) or hostile `.then` getter. */
 export function rejectIfThenable(v: unknown, message: string): void {
@@ -43,22 +65,37 @@ export function rejectIfThenable(v: unknown, message: string): void {
   try {
     thenProp = (v as { then?: unknown }).then;
   } catch {
+    handlePromiseRejection(v);
     throw new SecretBoxError('INVALID_INPUT', 'callback result could not be inspected');
   }
   if (typeof thenProp === 'function') {
-    // The async body already started and may still reject; swallow that rejection so only
-    // ASYNC_IN_SYNC_USE is observed (audit L-4).
-    try {
-      Reflect.apply(thenProp as (...args: unknown[]) => unknown, v, [undefined, noop]);
-    } catch {
-      /* a throwing `then` is ignored; we are about to throw anyway */
-    }
+    handlePromiseRejection(v);
     throw new SecretBoxError('ASYNC_IN_SYNC_USE', message);
   }
 }
 
+/** Only inspect the backing buffer after fill fails. An attached buffer can also have zero bytes. */
+function isDetachedView(view: Uint8Array): boolean {
+  if (TYPED_BUFFER?.get === undefined) return false;
+  let buffer: ArrayBufferLike;
+  try {
+    buffer = TYPED_BUFFER.get.call(view) as ArrayBufferLike;
+    if (AB_DETACHED?.get !== undefined) return AB_DETACHED.get.call(buffer) === true;
+  } catch {
+    return false; // Invalid receiver or a shared buffer.
+  }
+  try {
+    // Older engines allow a zero-length view at offset zero on any attached buffer, even after resize(0).
+    new BYTE_VIEW(buffer, 0, 0);
+    return false;
+  } catch (error) {
+    return error instanceof TypeError;
+  }
+}
+
 /**
- * Overwrites every buffer with zeros. `null`/`undefined` entries are skipped.
+ * Attempts to zero every view, skipping null, undefined and already detached views.
+ * @throws The first other fill error after all remaining entries have been attempted.
  *
  * @param buffers Buffers to clear.
  * @security Zeroing uses the `%TypedArray%.prototype.fill` intrinsic captured at module load, so a
@@ -67,7 +104,19 @@ export function rejectIfThenable(v: unknown, message: string): void {
  *   strings, `structuredClone`, transferred-then-received buffers). This clears only the given views.
  */
 export function wipe(...buffers: readonly (Uint8Array | null | undefined)[]): void {
-  for (const b of buffers) if (b !== null && b !== undefined) TYPED_FILL.call(b, 0);
+  let failed = false;
+  let firstError: unknown;
+  for (const b of buffers) {
+    if (b === null || b === undefined) continue;
+    try {
+      TYPED_FILL.call(b, 0);
+    } catch (error) {
+      if (isDetachedView(b)) continue;
+      if (!failed) firstError = error;
+      failed = true;
+    }
+  }
+  if (failed) throw firstError;
 }
 
 function stateOf(box: SecretBox): State {
@@ -147,8 +196,11 @@ export class SecretBox {
       throw new SecretBoxError('INVALID_INPUT', 'options must be an object');
     }
     const label = SecretBox.checkLabel(opts.label);
+    const rng: RandomSource | undefined = opts.rng ?? globalThis.crypto;
+    const getRandomValues = rng?.getRandomValues;
+    if (typeof getRandomValues !== 'function') throw new SecretBoxError('INVALID_INPUT', 'no secure random source available');
     const bytes = new Uint8Array(length);
-    (opts.rng ?? globalThis.crypto).getRandomValues(bytes);
+    Reflect.apply(getRandomValues, rng, [bytes]);
     return new SecretBox(bytes, label);
   }
 
@@ -184,8 +236,9 @@ export class SecretBox {
    *
    * @param fn Must not return a promise: the copy would be wiped before the awaited code ran.
    * @returns The value of `fn`.
-   * @throws SecretBoxError ASYNC_IN_SYNC_USE if `fn` returns a thenable (the work has already
-   *   started and cannot be cancelled; its later rejection is swallowed, its result is lost);
+   * @throws SecretBoxError ASYNC_IN_SYNC_USE if `fn` returns a thenable. Already-running promises
+   *   cannot be cancelled, but their rejections are handled. Lazy thenables are never started.
+   *   INVALID_INPUT if the callback result's `then` getter throws.
    *   DISPOSED if disposed.
    * @security Do not keep a reference to the lent view; it is zero after return.
    */
@@ -295,6 +348,7 @@ const INDEX_KEY = /^\d+$/;
  */
 export function assertNoSecretBox(payload: unknown): void {
   const seen = new Set<object>();
+  let containerEntries = 0;
   const tooComplex = (): SecretBoxError => new SecretBoxError('INVALID_INPUT', 'payload too deep or too large to check');
   const walk = (v: unknown, depth: number): void => {
     if (typeof v !== 'object' || v === null) return;
@@ -317,12 +371,16 @@ export function assertNoSecretBox(payload: unknown): void {
     }
     if (accessor) throw new SecretBoxError('INVALID_INPUT', 'accessor property cannot be inspected safely');
     if (v instanceof Map) {
-      for (const [k, val] of v) {
-        walk(k, depth + 1);
+      Reflect.apply(MAP_FOR_EACH, v, [(val: unknown, key: unknown): void => {
+        if (++containerEntries > MAX_NODES) throw tooComplex();
+        walk(key, depth + 1);
         walk(val, depth + 1);
-      }
+      }]);
     } else if (v instanceof Set) {
-      for (const m of v) walk(m, depth + 1);
+      Reflect.apply(SET_FOR_EACH, v, [(m: unknown): void => {
+        if (++containerEntries > MAX_NODES) throw tooComplex();
+        walk(m, depth + 1);
+      }]);
     }
   };
   try {

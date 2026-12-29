@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createClient, fetchTransport } from '@ghostpay/chain-adapters';
 import { AppShell, CORE_ORDER } from './AppShell';
 import { DEFAULT_SCAN_PRIVACY, SCAN_PRIVACY_KEY } from './lib/scanPrivacy';
 import { DEFAULT_SCAN_LANES, SCAN_LANES_KEY } from './lib/scanSpam';
@@ -58,9 +59,9 @@ function denyReadback(save: () => void): void {
   expect(denied).toBe(true);
 }
 
-function shell(): () => string[] {
+function shell(open: Services['createRpc'] = (chain) => Promise.resolve(mockRpc(chain.chainId, () => '0x'))): () => string[] {
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(BEFORE));
-  const createRpc = vi.fn<Services['createRpc']>((chain) => Promise.resolve(mockRpc(chain.chainId, () => '0x')));
+  const createRpc = vi.fn(open);
   renderWith(<AppShell order={CORE_ORDER} profile="lean" mainPrelude={<Observe />} />, makeServices({ createRpc }));
   return () => createRpc.mock.calls.map((call) => call[1]);
 }
@@ -193,6 +194,61 @@ describe('settings saved by another tab', () => {
     await expect(opening).rejects.toThrow(/changed in another tab/);
     await expect(app().getRpc(CHAIN)).resolves.toBeDefined();
     expect(opened()).toEqual([OLD, OLD]);
+  });
+
+  // Keep both URLs unchanged so ordinary endpoint invalidation cannot hide a lost readback.
+  function saveAndSilentlyRestore(): void {
+    const next = { ...BEFORE, theme: 'light' as const };
+    act(() => {
+      denyReadback(() => { expect(app().updateSettings(next, () => undefined)).toBe(false); });
+      expect(stored()).toEqual(next);
+      otherTabSaves(BEFORE, false);
+    });
+  }
+
+  const roles = [['getRpc', OLD], ['getSecondaryRpc', SECOND]] as const;
+  it.each(roles)('revokes retained %s reads but keeps an in-flight broadcast after silent restoration', async (role, url) => {
+    const hash = '0x' + 'ab'.repeat(32);
+    const send = vi.spyOn(fetchTransport, 'send').mockImplementation((_url, body) => {
+      const { id, method } = JSON.parse(body) as { id: number; method: string };
+      const result = method === 'eth_chainId' ? '0x14a34' : method === 'eth_blockNumber' ? '0x3' : hash;
+      return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    });
+    try {
+      const opened = shell(createClient);
+      const previous = app();
+      const client = (await previous[role](CHAIN))!;
+      const cached = previous[role](CHAIN);
+      const read = client.blockNumber();
+      const broadcast = client.request('eth_sendRawTransaction', ['0x01']);
+      expect(send).toHaveBeenCalledTimes(3);
+      saveAndSilentlyRestore();
+      await Promise.all([
+        expect(broadcast).resolves.toBe(hash),
+        expect(read).rejects.toThrow(),
+        expect(cached).rejects.toThrow(/changed in another tab/),
+      ]);
+      await expect(client.blockNumber()).rejects.toThrow();
+      await expect(app()[role](CHAIN)).rejects.toThrow(/could not confirm/);
+
+      otherTabSaves(BEFORE);
+      await expect(previous[role](CHAIN)).rejects.toThrow(/changed in another tab/);
+      await expect(client.request('eth_sendRawTransaction', ['0x02'])).rejects.toThrow();
+      expect(send).toHaveBeenCalledTimes(3);
+      const fresh = (await app()[role](CHAIN))!;
+      await expect(fresh.blockNumber()).resolves.toBe(3n);
+      expect(opened()).toEqual([url, url]);
+    } finally { send.mockRestore(); }
+  });
+
+  it.each(roles)('revokes a pending %s open across silent restoration and reconciliation', async (role, url) => {
+    const opened = shell();
+    const pending = app()[role](CHAIN);
+    saveAndSilentlyRestore();
+    otherTabSaves(BEFORE);
+    await expect(pending).rejects.toThrow(/changed in another tab/);
+    await expect(app()[role](CHAIN)).resolves.toBeDefined();
+    expect(opened()).toEqual([url, url]);
   });
 
   it('holds Scan when an indeterminate save changed the RPCs until a readable notice reconciles them', () => {
