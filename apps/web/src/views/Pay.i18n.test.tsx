@@ -7,6 +7,7 @@ import { App } from '../App';
 import { AppLean } from '../AppLean';
 import { I18nProvider, useI18n } from '../i18n/context';
 import * as languages from '../i18n/languages';
+import { createTranslator } from '../i18n/translator';
 import { makeServices, renderWith, setHash } from '../test/render';
 import { makeParsed } from '../test/invoiceFixtures';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
@@ -98,7 +99,9 @@ describe('Pay localization', () => {
     const wallet = new WaitingWallet();
     const services = makeServices({
       loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
-      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) =>
+        method === 'eth_chainId' ? '0x14a34' :
+        method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt' ? null : '0x'))),
       discoverWallets: () => Promise.resolve([{ id: 'test', name: 'Locale Wallet', kind: 'injected', provider: wallet }]),
     });
     vi.spyOn(languages, 'isReviewed').mockImplementation((locale) => locale === 'es');
@@ -121,6 +124,81 @@ describe('Pay localization', () => {
     expect(wallet.calls.filter((entry) => entry.method === 'eth_sendTransaction')).toHaveLength(1);
     await act(async () => { release?.(); await Promise.resolve(); });
     expect(wallet.calls.filter((entry) => entry.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it.each([
+    ['es', es.messages, '«', '»'],
+    ['ja', ja.messages, '「', '」'],
+    ['ar', ar.messages, '«', '»'],
+  ] as const)('localizes neutral request file labels and quotes the exact Pay control in the multipart note in %s', (locale, messages, left, right) => {
+    const { t } = createTranslator(locale, [{ locale, messages }, { locale: 'en', messages: en.messages }]);
+    for (const key of [
+      'requestFile.download', 'requestFile.summary', 'requestFile.label', 'requestFile.reading',
+      'requestFile.reviewAria', 'requestFile.reviewHeading', 'requestFile.open', 'requestFile.clear',
+    ] as const) {
+      expect(t(key), key).toBe(messages[key]);
+      expect(t(key), key).not.toBe(en.messages[key]);
+    }
+    expect(t('requestFile.open')).not.toBe(t('requestFile.clear'));
+    expect(t('create.qr.multipartNote', { total: 2 })).toContain(left + t('requestFile.summary') + right);
+  });
+
+  it('uses reviewed copy for the replacement-invoice warning even when neutral file labels are translated', () => {
+    const key = 'pay.duplicate.newInvoice';
+    vi.spyOn(languages, 'isReviewed').mockReturnValue(false);
+    const { t } = createTranslator('ar', [
+      { locale: 'ar', messages: { ...ar.messages, [key]: 'unreviewed instructions' } },
+      { locale: 'en', messages: en.messages },
+    ]);
+    expect(t(key)).toBe(en.messages[key]);
+    expect(t('requestFile.open')).toBe(ar.messages['requestFile.open']);
+  });
+
+  it('marks the duplicate payment instruction as English LTR in an Arabic checkout without asking the wallet again', async ({ onTestFinished }) => {
+    const root = document.documentElement;
+    for (const name of ['lang', 'dir']) {
+      const previous = root.getAttribute(name);
+      onTestFinished(() => {
+        if (previous === null) root.removeAttribute(name);
+        else root.setAttribute(name, previous);
+      });
+    }
+    const { fragment } = await makeParsed({ token: 'native', tokenAmount: '0.5' });
+    setHash(fragment);
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const wallet = new MockWallet({ rejectSend: true });
+    const services = makeServices({
+      loadManifest: () => Promise.resolve({ status: 'loaded', manifest: backedManifest(84532) }),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (method) => method === 'eth_chainId' ? '0x14a34' : '0x'))),
+      discoverWallets: () => Promise.resolve([{ id: 'test', name: 'Locale Wallet', kind: 'injected', provider: wallet }]),
+    });
+    vi.spyOn(languages, 'isReviewed').mockReturnValue(false);
+    renderWith(<I18nProvider initialPreference="ar" target={root} onIssue={() => undefined}><AppLean /></I18nProvider>, services);
+    const user = userEvent.setup();
+    await waitFor(() => { expect(root.lang).toBe('ar'); });
+    await user.click(await screen.findByRole('button', { name: en.messages['pay.continue'] }));
+    await user.click(await screen.findByRole('button', { name: ar.messages['pay.connect'].replace('{name}', 'Locale Wallet') }));
+    await user.click(await screen.findByRole('button', { name: en.messages['pay.prepare'] }));
+    const send = await screen.findByRole('button', { name: en.messages['pay.final.send'] });
+    await user.click(send);
+    const first = await screen.findByRole('alert');
+    expect(first.textContent).toMatch(/rejected the request/i);
+    const instruction = en.messages['pay.duplicate.newInvoice'];
+    expect(first.textContent).not.toContain(instruction);
+    expect(wallet.calls.filter(({ method }) => method === 'eth_sendTransaction')).toHaveLength(1);
+    const calls = wallet.calls.length;
+
+    await user.click(send);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('unknown outcome and may already have been submitted');
+    expect(alert.textContent).toContain('Check your wallet and the chain');
+    expect(alert.textContent).toContain('A previous wallet attempt for this action already exists');
+    const hint = within(alert).getByText(instruction);
+    expect(root.lang).toBe('ar');
+    expect(root.dir).toBe('rtl');
+    expect(hint.getAttribute('lang')).toBe('en');
+    expect(hint.getAttribute('dir')).toBe('ltr');
+    expect(wallet.calls).toHaveLength(calls);
   });
 
   // The scanner disclosure and its Clear button are both neutral keys, so draft locales render them. Two different

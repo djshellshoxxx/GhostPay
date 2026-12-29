@@ -188,6 +188,7 @@ async function toPreparedTokenCheckout(gate: Promise<void>): Promise<{ readonly 
     return real(args);
   });
   const answers: RpcHandler = (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     const sent = wallet.sent;
     if (method === 'eth_getTransactionByHash') return sent === undefined ? null : { hash: params[0], from: sent['from'], to: sent['to'], input: sent['data'], value: sent['value'], chainId: '0x14a34' };
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);

@@ -185,7 +185,8 @@ export function buildNavIndex({
 
 /** Strip volatile commit pin so structural equality checks are deterministic across commits. */
 export function structuralSnapshot(index) {
-  const { sourceCommit: _ignored, ...rest } = index;
+  const rest = { ...index };
+  delete rest.sourceCommit;
   return rest;
 }
 
@@ -312,6 +313,9 @@ export function classifyBrowserSpec(relPath, repo) {
   if (!ws || !ws.deps.includes('@playwright/test') || !ws.scripts.includes('test:e2e')) return null;
   const rel = normalized.slice(ws.location.length + 1);
 
+  if (ws.location === 'apps/web' && /^e2e\/experience\/[\w.-]+\.exp\.ts$/.test(rel)) {
+    return { kind: 'experience', workspace: ws.location, path: normalized, rel };
+  }
   if (ws.location === 'apps/web' && RECOVERY_MATRIX_SPEC_RE.test(rel)) {
     return {
       kind: 'recovery-matrix',
@@ -489,6 +493,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
 
   const playwrightByWs = new Map();
   const matrixTargets = [];
+  const experienceTargets = [];
   const customBrowserCommands = [];
   let hasRealChainBrowserSpec = false;
 
@@ -496,6 +501,9 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     if (spec.kind === 'playwright') {
       if (!playwrightByWs.has(spec.workspace)) playwrightByWs.set(spec.workspace, []);
       playwrightByWs.get(spec.workspace).push(spec.rel);
+    } else if (spec.kind === 'experience') {
+      hasRealChainBrowserSpec = true;
+      experienceTargets.push(spec.rel);
     } else if (spec.kind === 'recovery-matrix') {
       hasRealChainBrowserSpec = true;
       matrixTargets.push(spec.target);
@@ -506,6 +514,13 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
   }
   for (const [wsLoc, rels] of playwrightByWs) {
     recommendedCommands.push(`npm exec -w ${wsLoc} -- playwright test ${rels.join(' ')}`);
+  }
+  if (experienceTargets.length) {
+    // Clean up only if this command started the fixture, even on a failing assertion.
+    const fixture = 'bash apps/web/e2e/experience/fixture.sh';
+    recommendedCommands.push(
+      `${fixture} up && (trap '${fixture} down' EXIT; npm exec -w apps/web -- playwright test -c e2e/experience/playwright.config.ts --project=chromium-desktop ${experienceTargets.join(' ')})`,
+    );
   }
   if (matrixTargets.length) {
     recommendedCommands.push(`bash apps/web/e2e/recovery-matrix/run.sh ${matrixTargets.join(' ')}`);
@@ -554,7 +569,7 @@ export function checksForFiles(files, { root = ROOT, index = null } = {}) {
     notes.push('Browser spec(s) routed to Playwright (never Vitest): uses pre-installed Chromium via playwright.config.ts (never run playwright install).');
   }
   if (hasRealChainBrowserSpec) {
-    notes.push('Devnet/recovery-matrix browser spec(s) are ignored by default playwright.config.ts and require local Foundry (anvil/forge v1.8.5) plus pre-installed Chromium (never run playwright install).');
+    notes.push('Devnet, experience and recovery-matrix browser spec(s) are ignored by default playwright.config.ts and require local Foundry (anvil/forge v1.8.5) plus pre-installed Chromium (never run playwright install).');
   }
   if (hasChainAdapters || hasPolicyScheme) {
     notes.push('Anvil-backed tests skip when ANVIL_BIN/solc 0.8.28 is absent (CI sets REQUIRE_ANVIL=1); report any skipped tests explicitly.');

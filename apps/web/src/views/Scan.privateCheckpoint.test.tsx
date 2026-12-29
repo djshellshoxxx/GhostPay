@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppLean } from '../AppLean';
 import * as scanClient from '../lib/scanClient';
 import * as browserChecks from '../lib/browserChecks';
 import * as reconciliationVault from '../lib/reconciliationVault';
@@ -16,7 +17,7 @@ import { backedManifest, withManifestChain } from '../test/manifestChain';
 import { InlineWorker } from '../test/inlineWorker';
 import { makeLog } from '../test/announcements';
 import { chainWithLogs } from '../test/mockChain';
-import { makeServices, renderApp } from '../test/render';
+import { makeServices, renderApp, renderWith } from '../test/render';
 import { AUTO_RESCAN_MAX_MS } from './Scan';
 
 const scalar = (value: number): string => value.toString(16).padStart(64, '0');
@@ -301,7 +302,10 @@ describe('private seller checkpoint UI', () => {
     const openLedger = vi.spyOn(reconciliationVault, 'createCurrentReconciliationVault')
       .mockRejectedValue(new Error('untrusted storage diagnostic'));
     await user.click(start);
-    await screen.findByText(/Payment observations could not be saved/);
+    const failed = await screen.findByText(/Payment observations could not be saved/);
+    expect(failed.textContent).toContain('Review the scan results and resolve storage before relying on them.');
+    expect(failed.textContent).toContain('If the ledger is locked');
+    expect(screen.queryByRole('group', { name: 'Encrypted reconciliation data cannot be opened' })).toBeNull();
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
     expect(openLedger).toHaveBeenCalled();
     expect([...s.saved.data.entries()]).toEqual(before);
@@ -315,6 +319,32 @@ describe('private seller checkpoint UI', () => {
     await user.click(start);
     await screen.findByText(/Finished\./);
     expect(screen.getByTestId('payment-details')).toBeTruthy();
+  });
+
+  it('HD-13: lean Scan names the unlock control and keeps unreadable ledger data until a saved export is checked', async () => {
+    const s = setup();
+    const storage = reconciliationVault.IdbReconciliationVaultStore.prototype;
+    vi.spyOn(storage, 'read').mockResolvedValue('{"format":"ghostpay-reconciliation","truncated');
+    const write = vi.spyOn(storage, 'compareAndSwap');
+    const user = userEvent.setup();
+    renderWith(<AppLean />, s.services);
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Scan and receive' }));
+    await user.selectOptions(screen.getByLabelText('Chain'), screen.getByRole('option', { name: 'Base Sepolia' }));
+    const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+    await waitFor(() => {
+      expect(start.disabled).toBe(false);
+      expect(start.getAttribute('aria-disabled')).not.toBe('true');
+    });
+    await user.click(start);
+    const failed = await screen.findByText(/Payment observations could not be saved/);
+    const unlock = 'Unlock encrypted reconciliation vault';
+    expect(failed.closest('[role="alert"]')?.textContent).toContain(unlock);
+    expect(failed.textContent).toMatch(/If .*cannot be opened.*export.*Check the saved copy.*discard/);
+    await user.click(screen.getByRole('button', { name: unlock }));
+    const panel = within(await screen.findByRole('group', { name: 'Encrypted reconciliation data cannot be opened' }));
+    expect(panel.getByRole('button', { name: 'Export the stored text unchanged' })).toBeTruthy();
+    expect(panel.getByRole<HTMLButtonElement>('button', { name: 'Discard the unreadable data' }).disabled).toBe(true);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('withholds earlier payment actions throughout replay and a failed journal commit', async () => {

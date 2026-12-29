@@ -140,7 +140,7 @@ describe('App shell', () => {
       expect(services.vault.unlocked).toBe(false);
       const banner = screen.getByText('These seller keys have no backup').closest('.notice');
       expect(banner?.closest('.sr-only')).toBeNull();
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because they have no backup yet.');
+      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because no external backup has been verified. A saved browser vault is not an external backup and does not cause a wipe.');
     } finally {
       vi.useRealTimers();
       setKeyVaultStoreForTests(undefined);
@@ -218,14 +218,14 @@ describe('App shell', () => {
       const leaving = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(leaving);
       expect(leaving.defaultPrevented).toBe(true);
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because they have no backup yet.');
+      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because no external backup has been verified. A saved browser vault is not an external backup and does not cause a wipe.');
       vi.useRealTimers();
       await act(async () => { await unlockEncryptedVault('violet comet maple lantern'); });
       await store.delete(record);                     // removed from another tab: the keys in memory are the only copy
       vi.useFakeTimers();
       fireEvent.pointerDown(window);                  // activity re-arms the idle timer
       await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because they have no backup yet.');
+      expect(document.querySelector('[role="status"][aria-live]')?.textContent).toBe('Local tags locked after inactivity. Seller keys stay loaded because no external backup has been verified. A saved browser vault is not an external backup and does not cause a wipe.');
       expect(hasSession()).toBe(true);
       expect(screen.getByText('These seller keys have no backup')).toBeTruthy();
     } finally {

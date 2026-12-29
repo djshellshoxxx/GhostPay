@@ -1,8 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
+import { decodeGuards } from '../../src/lib/attemptJournalGuards';
 import { openFresh } from '../helpers';
 import { createPagesInvoice } from '../devnet/pages';
 import { nav, reviewToFinalCheck, scan, scanMatches } from '../devnet/ui';
-import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, openDefect, test, type Chain, type ChainPayment, type Matrix, type MatrixNetwork, type MatrixWallet } from './fixtures';
+import { ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, test, type Chain, type ChainPayment, type Matrix, type MatrixNetwork, type MatrixWallet } from './fixtures';
 
 /* The payer's side of an interrupted payment: before the wallet, while it asks, after it broadcast, after inclusion. */
 
@@ -23,8 +24,8 @@ const sendButton = (page: Page): Locator => page.getByRole('button', { name: 'Se
 interface JournalRecord { readonly status: string; readonly kind: string; readonly chainId: number; readonly account: string; readonly hash?: string; readonly nonce?: number }
 
 /** The journal copy that survives a kill (IndexedDB), read without creating the database the app has not made yet. */
-function committedJournal(page: Page): Promise<JournalRecord[]> {
-  return page.evaluate(async (name) => {
+function journalCopy(page: Page, key: 'snapshot' | 'dismissed-payments'): Promise<unknown> {
+  return page.evaluate(async ({ name, key }) => {
     if (!(await indexedDB.databases()).some((d) => d.name === name)) return [];
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open(name);
@@ -32,13 +33,23 @@ function committedJournal(page: Page): Promise<JournalRecord[]> {
       open.onerror = () => { reject(new Error('Cannot open the journal database')); };
     });
     try {
-      return await new Promise<JournalRecord[]>((resolve, reject) => {
-        const read = db.transaction('journal').objectStore('journal').get('snapshot');
-        read.onsuccess = () => { resolve(JSON.parse(typeof read.result === 'string' ? read.result : '[]') as JournalRecord[]); };
+      return await new Promise<unknown>((resolve, reject) => {
+        const read = db.transaction('journal').objectStore('journal').get(key);
+        read.onsuccess = () => {
+          if (read.result === undefined) { resolve([]); return; }
+          if (typeof read.result !== 'string') { reject(new Error('Invalid journal copy')); return; }
+          try { resolve(JSON.parse(read.result)); } catch { reject(new Error('Invalid journal JSON')); }
+        };
         read.onerror = () => { reject(new Error('Cannot read the journal database')); };
       });
     } finally { db.close(); }
-  }, 'ghostpay-wallet-attempt-journal');
+  }, { name: 'ghostpay-wallet-attempt-journal', key });
+}
+
+async function committedJournal(page: Page): Promise<JournalRecord[]> {
+  const snapshot = await journalCopy(page, 'snapshot');
+  if (!Array.isArray(snapshot)) throw new Error('Invalid journal snapshot');
+  return snapshot as JournalRecord[];
 }
 
 /** Exact native accounting of one payer: balances in wei, nonces and router payments, all read from the chain. */
@@ -276,12 +287,19 @@ test('[P2b] a wallet request that died with the tab sends nothing; the invoice s
   const journal = await openHistory(page, wallet);
   await expectUnknownRow(journal);
   await expectSecondPaymentRefused(page, link, matrix, wallet, WALLET_UNKNOWN + DUPLICATE);
-  openDefect('HD-11', 'the refused payer is not told that a new invoice from the seller is the way on',
-    !/new invoice/i.test(await page.getByRole('alert').filter({ hasText: DUPLICATE }).innerText()));
+  await expect(page.getByRole('alert').filter({ hasText: DUPLICATE })).toContainText('If you still need to pay, ask the seller for a new invoice.');
   // The payer checked the wallet and clears the attempt: that hides it but does not reopen the invoice.
   page.once('dialog', (dialog) => { void dialog.accept(); });
   await journal.getByRole('button', { name: 'Clear this attempt after checking my wallet' }).click();
-  await expect(journal).toHaveCount(0);
+  // Dismissal hides all active entries. Keep the connected recovery panel and the exact guard for backup.
+  await expect.poll(() => committedJournal(page)).toEqual([]);
+  expect(decodeGuards(await journalCopy(page, 'dismissed-payments'))).toEqual([record]);
+  await expect(journal).toBeVisible();
+  await expect(journal.getByRole('listitem')).toHaveCount(0);
+  await expect(journal.getByRole('button', { name: 'Clear this attempt after checking my wallet' })).toHaveCount(0);
+  await expect(journal.getByRole('alert')).toHaveCount(0);
+  await expect(journal).not.toContainText('No recorded attempts for this connected account and chain.');
+  await expect(page.getByRole('button', { name: 'Back up wallet attempts' })).toBeEnabled();
   expect(await committedJournal(page)).toEqual([]);
   await expectSendRefused(page, matrix.net, chain, wallet, WALLET_UNKNOWN + DUPLICATE);
   await expectSecondPaymentRefused(page, link, matrix, wallet, WALLET_UNKNOWN + DUPLICATE);

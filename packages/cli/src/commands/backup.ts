@@ -94,7 +94,8 @@ async function rekey(ctx: Ctx, a: Parsed): Promise<number> {
         count = 3;
       } finally { zeroize(secrets.spendingKey, secrets.viewingKey, secrets.signingKey); }
     } else if (input.format === 'tag-archive') {
-      const contents = await tagArchiveApi.decodeArchive(input.bytes, current);
+      // Recover authenticated historical clock-rollback timestamps on read; re-encode and verify strictly below.
+      const contents = await tagArchiveApi.decodeArchiveForRecovery(input.bytes, current);
       const rekeyed = await tagArchiveApi.encodeArchive(contents, next);
       tagArchiveApi.inspectArchive(rekeyed);
       await verifyTagArchiveOutput(rekeyed, next, contents);

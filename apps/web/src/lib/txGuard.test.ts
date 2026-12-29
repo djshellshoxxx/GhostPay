@@ -163,6 +163,7 @@ describe('router payment review before the wallet prompt', () => {
     const { ctx, session, wallet } = await setup();
     const built = buildFinal(ctx, { nowSeconds: NOW });
     const rpc = mockRpc(84532, (m) => {
+      if (m === 'eth_chainId') return '0x14a34';
       if (m === 'eth_call') throw new Error('execution reverted');
       throw new Error(`unexpected ${m}`);
     });
