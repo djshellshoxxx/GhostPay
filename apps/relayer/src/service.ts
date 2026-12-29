@@ -138,7 +138,8 @@ interface SentSweep {
   readonly recordId: string;
   readonly gasPrice: bigint;
   readonly reserved: bigint;
-  readonly reservedDay: number;
+  /** Null for a restored reservation outside the persisted budget. */
+  readonly reservedDay: number | null;
   readonly loss: LossReservation;
   /** Monotonic ms when the receipt wait timed out. */
   at: number;
@@ -156,7 +157,7 @@ interface UnknownSend {
   readonly recordId: string;
   readonly gasPrice: bigint;
   readonly reserved: bigint;
-  readonly reservedDay: number;
+  readonly reservedDay: number | null;
   readonly loss: LossReservation;
   /** Monotonic ms of the failed send. */
   readonly at: number;
@@ -388,11 +389,20 @@ export class RelayerService {
    */
   private restore(rt: ChainRuntime): void {
     const chainId = rt.cfg.chainId;
-    const restored = this.journal.chain(chainId).sends;
+    const stored = this.journal.chain(chainId);
+    if (stored.sends.length === 0) return;
+    // Bind the corrected budget and its reservations in one snapshot before any removal can save it.
+    const snapshot = rt.budget.snapshot();
+    if (snapshot.day < stored.budget.day) {
+      this.journalWrite(rt, () => this.journal.setBudget(chainId, snapshot.day, snapshot.spentWei));
+    }
+    const { budget, sends: restored } = this.journal.chain(chainId);
     for (const rec of restored) {
-      const base = { call: undefined, recordId: rec.id, gasPrice: rec.gasPriceWei, reserved: rec.reservedWei, reservedDay: rec.reservedDay, loss: RESTORED_LOSS };
+      // An unrelated future day must not become eligible when the clock later catches up.
+      const reservedDay = rec.reservedDay === budget.day ? rec.reservedDay : null;
+      const base = { call: undefined, recordId: rec.id, gasPrice: rec.gasPriceWei, reserved: rec.reservedWei, reservedDay, loss: RESTORED_LOSS };
       if (rec.status === 'reserved') {
-        rt.budget.release(rec.reservedWei, rec.reservedDay);
+        if (reservedDay !== null) rt.budget.release(rec.reservedWei, reservedDay);
         this.journalWrite(rt, () => this.journal.removeSend(chainId, rec.id, rt.budget.snapshot()));
         continue;
       }
@@ -405,10 +415,8 @@ export class RelayerService {
         this.journalWrite(rt, () => this.journal.removeSend(chainId, rec.id));
       }
     }
-    if (restored.length > 0) {
-      this.logger.log('warn', 'state_restored', { chainId, errorClass: 'state_restored' });
-      this.d.metrics?.inc('relayer_state_restored_total', { chain_id: chainId });
-    }
+    this.logger.log('warn', 'state_restored', { chainId, errorClass: 'state_restored' });
+    this.d.metrics?.inc('relayer_state_restored_total', { chain_id: chainId });
   }
 
   /**
@@ -712,6 +720,7 @@ export class RelayerService {
 
   /** The configured gas price cap; refusing above it is neutral for the breaker (a spike, not an outage). */
   private capGasPrice(rt: ChainRuntime, price: bigint): bigint {
+    if (price <= 0n) throw new RelayerError(503, 'rpc_unavailable');
     if (price > rt.cfg.maxGasPriceWei) throw new RelayerError(503, 'gas_price_too_high', 30);
     return price;
   }
@@ -1127,7 +1136,7 @@ export class RelayerService {
     if (u.mined || this.mono() - u.at < this.unknownSendGraceMs()) return;
     rt.unknownSend = undefined;
     rt.nonces.invalidate();
-    rt.budget.release(u.reserved, u.reservedDay);
+    if (u.reservedDay !== null) rt.budget.release(u.reserved, u.reservedDay);
     u.loss.release();
     this.journalWrite(rt, () => this.journal.removeSend(chainId, u.recordId, rt.budget.snapshot()));
     this.logger.log('info', 'send_not_broadcast', { chainId, errorClass: 'send_not_broadcast' });
@@ -1138,7 +1147,7 @@ export class RelayerService {
   private settleReceipt(rt: ChainRuntime, sent: SentSweep, r: MinedReceipt): void {
     const { cfg, budget } = rt;
     const spent = r.gasUsed * sent.gasPrice;
-    budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
+    if (sent.reservedDay !== null) budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
     this.journalWrite(rt, () => this.journal.removeSend(cfg.chainId, sent.recordId, budget.snapshot()));
     this.d.metrics?.addInteger('relayer_gas_spent_wei_total', spent, { chain_id: cfg.chainId });
     this.d.metrics?.inc('relayer_sweep_receipts_total', { chain_id: cfg.chainId, outcome: r.status });

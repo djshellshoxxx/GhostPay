@@ -39,6 +39,25 @@ describe('qr', () => {
   it.each(['Café', '日本語の領収書', 'إيصال الدفع', 'Receipt 🧾'])('round-trips exact UTF-8 text: %s', async (text) => {
     expect(await readQr(makeQr(text))).toBe(text);
   });
+  it.each([
+    { kind: 'ASCII', text: 'a'.repeat(2953) },
+    { kind: 'UTF-8', text: '日'.repeat(984) + 'a' },
+  ])('round-trips 2953 $kind bytes at version 40-L and refuses one more byte before encoding', async ({ text }) => {
+    expect(new TextEncoder().encode(text)).toHaveLength(2953);
+    const encode = vi.spyOn(qrcode, 'stringToBytes');
+    try {
+      const matrix = makeQr(text);
+      expect(encode).toHaveBeenCalled();
+      encode.mockClear();
+      expect(() => makeQr(text + 'b')).toThrow(/too long for a QR/);
+      expect(encode).not.toHaveBeenCalled();
+      expect(matrix.size).toBe(177);
+      expect(matrix.dark).toHaveLength(177 * 177);
+      expect(await readQr(matrix)).toBe(text);
+    } finally {
+      encode.mockRestore();
+    }
+  });
   it('rejects over-capacity text before invoking the QR encoder', () => {
     const encode = vi.spyOn(qrcode, 'stringToBytes');
     try {

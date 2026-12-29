@@ -39,7 +39,8 @@ export function savePreference(value: LocalePreference, storage: StorageLike | u
     if (storage === undefined) return false;
     if (value === AUTO) storage.removeItem(LOCALE_STORAGE_KEY);
     else storage.setItem(LOCALE_STORAGE_KEY, value);
-    return true;
+    // Restricted storage may silently ignore writes or removals. Verify the exact saved choice.
+    return storage.getItem(LOCALE_STORAGE_KEY) === (value === AUTO ? null : value);
   } catch {
     return false;
   }

@@ -169,10 +169,94 @@ export function parsePaymentUri(uri: unknown): PaymentUri {
   return out;
 }
 
-const SECRET_PARAM_NAME = /^(?:k|gpi)$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
+const SECRET_PARAM_NAME = /^(?:k|gpi)(?:\[[^\]]*\])?$|(?:key|secret|seed|priv|token|pass|mnemonic|sig|auth)/i;
+const SCHEME_CHAR_RE = /^[A-Za-z0-9+.-]$/;
+const ALPHA_RE = /^[A-Za-z]$/;
+const AUTHORITY_SEP_RE = /:\/\/|%3a%2f%2f|%253a%252f%252f/gi;
+const QUERY_CONTEXT_RE = /[?&;=]|%3[fFbBdD]|%26|%253[fFbBdD]|%2526/i;
+
+function encodedDelimiterLength(s: string, index: number, encodedSep: boolean): number {
+  const lower = s.slice(index, index + 5).toLowerCase();
+  if (encodedSep && (lower.startsWith('%252f') || lower.startsWith('%253f'))) return 5;
+  if (encodedSep && (lower.startsWith('%2f') || lower.startsWith('%3f'))) return 3;
+  return 0;
+}
+
+function encodedAtLength(s: string, index: number): number {
+  const lower = s.slice(index, index + 5).toLowerCase();
+  if (lower.startsWith('%2540')) return 5;
+  if (lower.startsWith('%40')) return 3;
+  return 0;
+}
+
+function redactAuthorityUserinfo(s: string): string {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    AUTHORITY_SEP_RE.lastIndex = pos;
+    const match = AUTHORITY_SEP_RE.exec(s);
+    if (match === null) {
+      out += s.slice(pos);
+      break;
+    }
+    const sep = match.index;
+    const sepLen = match[0].length;
+    const encodedSep = sepLen > 3;
+    let schemeStart = sep;
+    while (schemeStart > pos && SCHEME_CHAR_RE.test(s.charAt(schemeStart - 1))) {
+      schemeStart--;
+    }
+    const authStart = sep + sepLen;
+    if (schemeStart === sep || !ALPHA_RE.test(s.charAt(schemeStart))) {
+      out += s.slice(pos, authStart);
+      pos = authStart;
+      continue;
+    }
+    const inQuery = QUERY_CONTEXT_RE.test(s.slice(0, schemeStart));
+    let cursor = authStart;
+    let atEnd = -1;
+    while (cursor < s.length) {
+      const ch = s.charAt(cursor);
+      if (ch === '/' || ch === '?' || ch === '#' || /\s/.test(ch)) break;
+      if (inQuery && (ch === '&' || ch === ';')) break;
+      if (ch === '%') {
+        if (encodedDelimiterLength(s, cursor, encodedSep) > 0) break;
+        const encAt = encodedAtLength(s, cursor);
+        if (encAt > 0) {
+          atEnd = cursor + encAt;
+          cursor += encAt;
+          continue;
+        }
+      }
+      if (ch === '@') atEnd = cursor + 1;
+      cursor++;
+    }
+    if (atEnd > authStart) {
+      out += s.slice(pos, authStart) + '[redacted]@';
+      pos = atEnd;
+    } else {
+      out += s.slice(pos, authStart);
+      pos = authStart;
+    }
+  }
+  return out;
+}
+
+function decodeKeyName(raw: string): string {
+  let decoded = raw;
+  for (let pass = 0; pass < 8; pass++) {
+    const next = decoded.replace(/%[0-9A-Fa-f]{2}/g, (match) =>
+      String.fromCharCode(Number.parseInt(match.slice(1), 16)),
+    );
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
+}
 
 function redactQuerySecrets(s: string): string {
-  const re = /([?&]|%3[fF]|%26|%253[fF]|%2526)([A-Za-z0-9_.-]+)(=|%3[dD]|%253[dD])/g;
+  const re =
+    /([?&;]|%3[fFbB]|%26|%253[fFbB]|%2526)((?:[A-Za-z0-9_.[\]-]|%(?!23|26|3[bBdDfF]|25(?:23|26|3[bBdDfF]))[0-9A-Fa-f]{2})+)(=|%3[dD]|%253[dD])/g;
   let out = '';
   let pos = 0;
   for (;;) {
@@ -183,7 +267,7 @@ function redactQuerySecrets(s: string): string {
       break;
     }
     const name = m[2] as string;
-    if (!SECRET_PARAM_NAME.test(name)) {
+    if (!SECRET_PARAM_NAME.test(decodeKeyName(name))) {
       const end = m.index + m[0].length;
       out += s.slice(pos, end);
       pos = end;
@@ -191,7 +275,9 @@ function redactQuerySecrets(s: string): string {
     }
     const valStart = m.index + m[0].length;
     const rem = s.slice(valStart);
-    const stopMatch = /(?:&|#|%26|%23|%2526|%2523|\s)/.exec(rem);
+    // Only end masking at a literal semicolon followed by a new name=value pair.
+    // An encoded semicolon can be part of the secret, even when its suffix contains '='.
+    const stopMatch = /(?:&|;(?=[A-Za-z0-9_.[\]-]+=)|#|%26|%23|%2526|%2523|\s)/.exec(rem);
     const valEnd = stopMatch === null ? s.length : valStart + stopMatch.index;
     out += s.slice(pos, m.index + (m[1] as string).length + name.length) + '=[redacted]';
     pos = valEnd;
@@ -200,13 +286,15 @@ function redactQuerySecrets(s: string): string {
 }
 
 /**
- * Returns the URI with its fragment (including `%23`/`%2523`) and query secret parameters removed, safe for logs and
- * analytics-free diagnostics. Does not validate.
+ * Returns the URI with its authority credentials (including encoded forms), fragment (including `%23`/`%2523`),
+ * and query secret parameters removed, safe for logs and analytics-free diagnostics. Does not validate.
  * @security Use before displaying or storing a link anywhere that is not the payer's own device.
  */
 export function redactUri(uri: string): string {
   if (typeof uri !== 'string') return '';
-  const fragIdx = uri.search(/#|%23|%2523/i);
-  const stripped = fragIdx === -1 ? uri : `${uri.slice(0, fragIdx)}#[redacted]`;
+  // Redact authority userinfo before fragment stripping so `%23` inside a password does not leak the prefix.
+  const withoutAuth = redactAuthorityUserinfo(uri);
+  const fragIdx = withoutAuth.search(/#|%(?:25){0,4}23/i);
+  const stripped = fragIdx === -1 ? withoutAuth : `${withoutAuth.slice(0, fragIdx)}#[redacted]`;
   return redactQuerySecrets(stripped);
 }

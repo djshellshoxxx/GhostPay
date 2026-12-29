@@ -5,7 +5,7 @@ import { subscribeAppLock } from '../lib/appLock';
 import {
   clearCopiedRecovery, copiedRecoveryUnverified, copyClipboardText, emptyClipboardOnRequest, subscribeCopiedRecovery,
 } from '../lib/clipboardPrivacy';
-import { useClipboardDelayMs } from '../state';
+import { useClipboardPreference } from '../state';
 import { Mono, Notice } from './Common';
 
 /** A shown backup hides itself after this many milliseconds (the texts say "a minute"), and as soon as the tab is hidden. */
@@ -80,7 +80,7 @@ export function englishBackupText(noun: 'seed' | 'keys'): SecretBackupText {
  */
 export function SecretBackup(props: { readonly reveal: () => string; readonly text: SecretBackupText }): ReactNode {
   const { text } = props;
-  const delay = useClipboardDelayMs();
+  const { delayMs, expectedSavedDelay } = useClipboardPreference();
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const [shown, setShown] = useState<string | undefined>(undefined);
   const [copy, setCopy] = useState<'idle' | 'confirm' | 'copied' | 'failed'>('idle');
@@ -139,7 +139,7 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
     const current = (): boolean => mounted.current && generation.current === revealGeneration && copyRequest.current === request;
     void (async () => {
       try {
-        await copyClipboardText(value, navigator.clipboard, delay, current, { recovery: true });
+        await copyClipboardText(value, navigator.clipboard, delayMs, current, { recovery: true, expectedSavedDelay });
         // A write that settles after Hide, Lock or leaving the view is checked by the helper itself.
         if (current()) setCopy('copied');
       } catch {

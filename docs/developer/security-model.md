@@ -32,15 +32,15 @@ balance (`THREAT_MODEL` section 1). Boundaries and what crosses them: [architect
 | Threat | Mechanism in the code | Residual / not covered |
 |---|---|---|
 | Malicious frontend bundle (host or CDN compromise) | CSP and header policy in `_headers`, `scan-bundle.mjs`, reproducible signed releases | A compromised host can replace code and manifest; the in-app release-hash widget cannot detect it (audit S3-04). Verify on a separate machine. |
-| Poisoned deployment manifest | strict validator (`validateManifest`), chain-id match, role-collision checks; `verifyManifest` read-back of fee recipient, announcer, fee bps and code hashes | `signature` is never verified; read-back is only as honest as the RPC. The web app runs it with the user's single RPC before enabling payments (`unverified` state blocks them; no second provider) and the relayer runs it once at startup (`MANIFEST_READBACK_FAILED` refuses to start); `createEvmAdapter` itself is still built without `readback` in the app because the gate sits upstream. |
+| Poisoned deployment manifest | strict validator (`validateManifest`), chain-id match, role-collision checks; enforced `verifyObjectManifestSignature` against configured release keys (`apps/web/src/lib/manifest.ts`, `apps/relayer/src/config.ts`); `verifyManifestOnChain`/`verifyDeployment` read-back of fee recipient, announcer, fee bps and code hashes | no public release keys or signed deployments are published yet (unconfigured builds keep payments blocked); read-back is only as honest as the RPC unless an optional second RPC (`createReconciledClient`) is configured in the web app. The relayer verifies signature and read-back once at startup (`MANIFEST_READBACK_FAILED` refuses to start); `createEvmAdapter` itself stays decoupled because the gate sits upstream. |
 | Payer-side tx tampering | `assertPreviewMatchesCalldata`; post-send comparison against the user's own RPC (`SubmissionMismatchError`) | the fee recipient is not in calldata; a consistently lying provider with no second RPC is undetectable |
 | Hostile announcements (spam, spoofed amounts) | `validateAnnouncementLog` skips attacker content, counts it; `checkAnnouncement` never throws on chain data; `verifyAnnouncementAmount` separates `verified` from `claimed` | announcement flooding costs the flooder only gas; scanning still downloads all logs |
-| Provider lies or omits logs | cursor hash check and reorg rollback; optional second provider (`secondary`) | one provider = single point of trust unless `secondary` is set; the web app uses one |
+| Provider lies or omits logs | cursor hash check and reorg rollback; optional second provider (`secondary` / `createReconciledClient`) | one provider = single point of trust unless a second provider is configured |
 | Invoice-link leakage | fragment never sent to servers; `history.replaceState` clears the bar; AES key is *in* the fragment so the link is a bearer secret | browser history DB, extensions, screenshots, clipboard, any script on the page |
 | Relayer abuse (drain, DoS) | allowlists, quote HMAC, deadline window, signature check, per-IP and per-owner buckets, admission pre-simulation, fee floor, gas/budget caps, circuit breaker, one tx in flight per chain | in-memory state resets on restart; a distributed attacker is bounded by budget/queue/breaker, not rate limits; no sanctions screening unless a `PolicyGate` is supplied |
 | Relayer misbehaviour towards users | order signed by the stealth key; contract enforces destination, amount, fee, `feeTo` | it can censor, delay or observe (owner, destination, amount, timing) |
 | Fee recipient blacklisted or unable to receive ETH | none in-contract by design (ADR-0013) | every router payment of that asset >= 400 base units reverts until a new router and manifest ship |
-| Oracle failure | `readPrice` checks, heartbeat cap, sequencer guard (`quote.ts`); fiat invoices disabled while `FEEDS` is empty | no verified feeds exist yet |
+| Oracle failure | `readPrice` checks, heartbeat cap, sequencer guard (`quote.ts`); lean Pages beta creates fixed-token invoices only | only 4 Sepolia / Base Sepolia testnet feeds exist in `packages/chain-adapters/src/quote.ts`; mainnet feeds remain empty |
 | Key theft of a policy account | timelock, caps, destination only; owner can cancel in the window | no recovery; the thief holds the same key; experimental (ADR-0014). The cancel window assumes an honest, live block producer: on OP Stack and Arbitrum chains a malicious or stalled sequencer can shrink it through timestamp latitude, censorship or outage, so prefer longer delays there (Mythril expiry review, 2026-11-18) |
 
 ## 3. Secrets and the scanner worker
@@ -54,7 +54,7 @@ balance (`THREAT_MODEL` section 1). Boundaries and what crosses them: [architect
   `sessionStorage`, IndexedDB and cookies). Encrypted backups use `keystore.ts` (scrypt + AES-256-GCM, see
   [byte-layouts.md](byte-layouts.md#seller-key-backup-web-app)).
 - **Deliberate exception to "never `postMessage` a secret":** `runScan` posts the viewing key to the scan worker once, as
-  raw bytes in a `start` message; `ScanSession` wraps it in a `SecretScalar`, `zeroize`s the incoming buffer, and `dispose()`
+  raw bytes, in a `start` message; `ScanSession` wraps it in a `SecretScalar`, `zeroize`s the incoming buffer, and `dispose()`
   zeroizes the wrapper; `runScan` zeroizes its own copy in a `finally`. The worker holds the **viewing** key only (never the
   spending secret), has no network API (a test fails if `scannerCore.ts` or the worker entry mention `fetch`, `WebSocket`,
   `XMLHttpRequest`, `EventSource`, `sendBeacon` or `importScripts`), and receives only public `WireLog` batches. A Worker is
@@ -73,7 +73,7 @@ balance (`THREAT_MODEL` section 1). Boundaries and what crosses them: [architect
 | No dynamic code, source maps, inline script/style, unexpected URLs or network APIs in the worker in the web bundle | `apps/web/scripts/scan-bundle.mjs` (`postbuild`); URL allowlist with a stated reason per entry |
 | No committed env files or key material | `scripts/scan-secrets.sh` (CI `secrets-and-egress`, release) |
 | Every GitHub Action pinned to a 40-hex SHA with a `# vX.Y.Z` comment | `scripts/check-actions-pinned.sh`; Dependabot groups updates weekly |
-| Formatting, zero compiler warnings, NatSpec for the four listed contracts | `forge fmt --check`, `forge build`, `scripts/check-natspec.sh` |
+| Formatting, zero compiler warnings, NatSpec for the four listed contracts | `forge fmt --check`, `forge build`, `packages/contracts/scripts/check-natspec.sh` |
 | Static analysis | Slither 0.11.6 with `--fail-medium` and no detector exclusions; by-design sites carry inline `slither-disable` comments with a rationale (`docs/audits/00-slither-triage.md`) |
 | Coverage thresholds, gas snapshot | vitest thresholds per workspace; `forge snapshot --check` |
 | Production dependency advisories | `npm audit --omit=dev --audit-level=high` (CI, nightly) |
@@ -81,7 +81,7 @@ balance (`THREAT_MODEL` section 1). Boundaries and what crosses them: [architect
 **Expected in review (not machine-enforced)**
 
 - **Dependencies**: exact pins in `package.json` (no ranges); no new runtime dependency without a `THIRD_PARTY.md` entry
-  (licence, version, purpose, review note; regenerate with `node docs/tools/third-party-table.mjs --write`); noble imports use
+  (licence, version pin, purpose, review note; regenerate with `node docs/tools/third-party-table.mjs --write`); noble imports use
   explicit `.js` subpaths; no analytics, telemetry, remote fonts or third-party scripts in the browser app. Known contradiction:
   the installed closure contains noble 1.x copies through viem (ADR-0004 amendment, `THIRD_PARTY.md` section 1).
 - **Cryptography**: no home-rolled primitives; any change needs updated vectors and a differential test; reject zero scalars,
@@ -113,11 +113,11 @@ balance (`THREAT_MODEL` section 1). Boundaries and what crosses them: [architect
 
 ## 6. Known open weaknesses (do not assume they are fixed)
 
-Authoritative lists: audits `docs/audits/01..04`, `docs/remote/gap-analysis.md`, `README.md` "Security limitations". Highlights
-at commit `7aee906`: manifest signature unverified and no signing key published; read-back is wired into the web app and the
-relayer startup but uses a single RPC and runs once per page view / process start; the release-hash widget is self-attested; browsers may retain the invoice link in history;
-announcements are unauthenticated payer claims and `verified` amounts are bounded by the primary/secondary-RPC trust model and a per-scan (not persisted) transfer ledger (round-3 review NC-01/NC-02 were fixed in `ab09bad`; `docs/remote/audit-parts/new-code.md` lists NC-01..NC-11, some still open); the relayer prices with operator constants, not an oracle; fiat invoices
-cannot be paid; policy accounts have no recovery and no UI; hosting, signing keys, licence and legal review are owner
+Authoritative lists: audits `docs/audits/01..04`, `docs/engineering/SECURITY_FINDINGS.md`, `README.md` "Security limitations". Highlights:
+manifest signatures are enforced fail-closed in web and relayer, but no public release signing key or signed deployment has been published yet;
+on-chain read-back runs in the web app (with optional second-RPC reconciliation) and once at relayer startup; the release-hash widget is self-attested; browsers may retain the invoice link in history;
+announcements are unauthenticated payer claims and `verified` amounts are bounded by the primary/secondary-RPC trust model and a per-scan (not persisted) transfer ledger; the relayer prices with operator constants, not an oracle; lean Pages beta creates fixed-token invoices only (only 4 Sepolia / Base Sepolia testnet feeds exist in `packages/chain-adapters/src/quote.ts`, mainnets empty);
+policy accounts have no recovery and no UI; hosting, signing keys, licence and legal review are owner
 decisions that have not happened. Findings are tracked with IDs (`S3-xx`, `D1-D10`, `M-01..03`, `L-01..06`, `N-01..08`);
 cite the ID in commit messages and tests.
 

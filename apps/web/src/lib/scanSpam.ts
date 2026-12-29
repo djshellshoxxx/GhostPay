@@ -126,6 +126,8 @@ export function sanitizeScanLanes(raw: unknown): ScanLaneSettings {
 function intactScanLanes(raw: unknown, s: ScanLaneSettings): boolean {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
   const o = raw as Record<string, unknown>;
+  // A misspelled cover choice must block the scan. Earlier records may omit known fields.
+  if (Object.keys(o).some((key) => !Object.hasOwn(s, key))) return false;
   return (['floodPerBlock', 'spamScoring', 'privacySetTransfers', 'matchCover'] as const)
     .every((k) => !Object.prototype.hasOwnProperty.call(o, k) || o[k] === s[k]);
 }
@@ -154,8 +156,9 @@ export function loadScanLanes(storage: StorageLike | undefined): ScanLaneSetting
 export function saveScanLanes(storage: StorageLike | undefined, s: ScanLaneSettings): boolean {
   try {
     if (storage === undefined) return false;
-    storage.setItem(SCAN_LANES_KEY, JSON.stringify(sanitizeScanLanes(s)));
-    return true;
+    const text = JSON.stringify(sanitizeScanLanes(s));
+    storage.setItem(SCAN_LANES_KEY, text);
+    return storage.getItem(SCAN_LANES_KEY) === text;
   } catch {
     return false;
   }

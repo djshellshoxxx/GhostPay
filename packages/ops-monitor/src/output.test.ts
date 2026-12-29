@@ -3,12 +3,12 @@ import { A, FakeRpc, healthy, manifest } from './fixtures.testutil.js';
 import { createDedupeState, toPrometheus, toWebhook } from './output.js';
 import { runOnce } from './run.js';
 import { createW2Probe } from './w2.js';
-import { createW4Probe } from './w4.js';
+import { createW4Probe, type W4Inputs } from './w4.js';
 import { createW6Probe } from './w6.js';
 import { w1Probe } from './w1.js';
 import { w3Probe } from './w3.js';
 import { MonitorError } from './errors.js';
-import type { Finding, MonitorContext, Probe } from './types.js';
+import { W4_CONDITION, type Finding, type MonitorContext, type Probe } from './types.js';
 
 const F = (o: Partial<Finding>): Finding => ({ id: 'W1', severity: 'info', subject: 'x', detail: 'd', ...o });
 
@@ -39,6 +39,84 @@ describe('toPrometheus', () => {
 });
 
 describe('toWebhook', () => {
+  const snapshot: W4Inputs = {
+    chainId: 84532, address: A.hot, balanceWei: 200n, balanceFloorWei: 100n,
+    latestNonce: 0, pendingNonce: 0, maxNonceGap: 1,
+    dailyUnreimbursedCapWei: 100n, unreimbursedGasWeiToday: 0n,
+  };
+  const metrics: NonNullable<W4Inputs['relayerMetrics']> = {
+    chainId: snapshot.chainId, breakerState: 2, dailyBudgetRemainingWei: 1n, dailyBudgetUsedWei: undefined,
+    hotBalanceWei: undefined, gasSpentWeiTotal: undefined, lossWeiTotal: undefined, minedRevertsTotal: undefined,
+    lossBudgetDeniedTotal: undefined, lossBudgetOverflowTotal: undefined, quoteBudgetDeniedTotal: undefined,
+  };
+  const w4 = (input: Partial<W4Inputs>): Promise<Finding[]> =>
+    runOnce([createW4Probe(() => ({ ...snapshot, ...input }))], { now: 0, manifests: [], rpcs: [] });
+
+  it('keeps simultaneous W4 pages distinct without adding fields to the webhook', async () => {
+    const alerts = await w4({ balanceWei: 5n, relayerMetrics: metrics });
+    const state = createDedupeState();
+    const payload = toWebhook([...alerts, ...alerts], 0, state, 10);
+    const base = { id: 'W4', severity: 'page', chainId: 84532, subject: A.hot };
+    expect(JSON.parse(JSON.stringify(payload))).toEqual({ version: 1, generatedAt: 10, findings: [
+      { ...base, detail: 'balance 5 wei below floor 100' },
+      { ...base, detail: 'relayer circuit breaker is open' },
+    ] });
+    expect(state.size).toBe(0);
+    expect(toPrometheus(alerts)).toEqual(toPrometheus(alerts.slice(0, 1)));
+  });
+
+  it('sends a new W4 condition during suppression and expires each condition independently', async () => {
+    const state = createDedupeState();
+    const first = await w4({ balanceWei: 5n });
+    const both = await w4({ balanceWei: 6n, relayerMetrics: metrics });
+    expect(toWebhook(first, 1000, state, 10)?.findings).toEqual(first);
+    expect(toWebhook(both, 1000, state, 50)?.findings).toEqual([both[1]]);
+    expect(toWebhook(both, 1000, state, 60)).toBeNull();
+    expect(toWebhook(both, 1000, state, 1010)?.findings).toEqual([both[0]]);
+    expect(toWebhook(both, 1000, state, 1050)?.findings).toEqual([both[1]]);
+  });
+
+  it('separates W4 warnings, ignores moving counters and re-alerts on escalation', async () => {
+    const state = createDedupeState();
+    const warn = (count: bigint) => w4({
+      balanceWei: 110n, pendingNonce: 2, unreimbursedGasWeiToday: 81n,
+      relayerMetrics: { ...metrics, breakerState: 1, lossBudgetDeniedTotal: count, lossBudgetOverflowTotal: count, quoteBudgetDeniedTotal: count },
+    });
+    const warnings = await warn(12345n);
+    expect(warnings).toHaveLength(7);
+    expect(toWebhook(warnings, 1000, state, 10)?.findings).toEqual(warnings);
+    expect(toWebhook(await warn(54321n), 1000, state, 20)).toBeNull();
+    expect(JSON.stringify([...state.keys()])).not.toContain('12345');
+    const pages = await w4({ balanceWei: 1n, pendingNonce: 3, unreimbursedGasWeiToday: 100n,
+      relayerMetrics: { ...metrics, dailyBudgetRemainingWei: 0n } });
+    expect(pages).toHaveLength(5);
+    expect(toWebhook(pages, 1000, state, 30)?.findings).toEqual(pages);
+  });
+
+  it('separates W4 measurement faults without retaining error details or trusting an ambiguous old key', async () => {
+    const state = createDedupeState();
+    state.set(JSON.stringify(['W4', snapshot.chainId, snapshot.address, 'warn']), 0);
+    const missing = await w4({ unreimbursedGasWeiToday: undefined });
+    const reverts = await w4({ unreimbursedGasWeiToday: undefined,
+      relayerMetrics: { ...metrics, breakerState: 0, minedRevertsTotal: 1n } });
+    const alerts = [...missing, ...reverts, ...(await w4({ metricsError: 'OFFLINE_ONE' }))];
+    expect(alerts).toHaveLength(3);
+    expect(toWebhook(alerts, 1000, state, 10)?.findings).toEqual(alerts);
+    expect(toWebhook(await w4({ metricsError: 'OFFLINE_TWO' }), 1000, state, 11)).toBeNull();
+    expect(JSON.stringify([...state.keys()])).not.toContain('OFFLINE');
+  });
+
+  it('keeps the existing key for untagged findings, including generic W4 faults', () => {
+    const state = createDedupeState();
+    const generic = [F({ severity: 'warn' }), F({ id: 'W4', severity: 'warn', subject: 'monitor' })];
+    expect(toWebhook(generic, 1000, state, 10)?.findings).toEqual(generic);
+    expect([...state.keys()]).toEqual([JSON.stringify(['W1', null, 'x', 'warn']), JSON.stringify(['W4', null, 'monitor', 'warn'])]);
+    expect(toWebhook(generic.map((f) => ({ ...f, detail: 'changed' })), 1000, state, 11)).toBeNull();
+    const unrecognized = generic.map((f) => Object.assign({}, f, { [W4_CONDITION]: f.id === 'W4' ? 'arbitrary' : 'balance' }));
+    expect(toWebhook(unrecognized, 1000, state, 12)).toBeNull();
+    expect(state.size).toBe(2);
+  });
+
   it('null when nothing, info only, or invalid window rejected', () => {
     const s = createDedupeState();
     expect(toWebhook([], 1000, s, 0)).toBeNull();

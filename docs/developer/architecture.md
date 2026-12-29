@@ -25,7 +25,7 @@ is optional and only ever sees signed, public data.
 
 Not in the repository although the original plan listed them: `packages/relayer-adapter` (the client is
 `apps/web/src/lib/relayerClient.ts`), `apps/indexer` (none; scanning uses the user's RPC).
-`packages/btc-silent-payments` is not imported by any other workspace.
+`packages/btc-silent-payments` is imported by the full `apps/web` profile (`apps/web/src/features/btc/*`) and excluded from the lean Pages build.
 
 ### Dependency graph
 
@@ -36,7 +36,7 @@ flowchart TD
     IS["invoice-schema"]
     CA["chain-adapters"]
     PS["policy-scheme (experimental)"]
-    BTC["btc-silent-payments (standalone)"]
+    BTC["btc-silent-payments (full build only)"]
   end
   subgraph apps["apps"]
     WEB["web (static bundle)"]
@@ -57,13 +57,14 @@ flowchart TD
   WEB --> CA
   WEB --> CC
   WEB --> IS
+  WEB -. "full profile" .-> BTC
   REL --> CA
   CA -. "gen-abi.sh (ABIs)" .- RT
   CA -. "gen-abi.sh (ABIs)" .- SW
   PS -. "gen-abi.sh (ABIs)" .- PA
   PS -. "gen-abi.sh (ABIs)" .- PR
   CA -- "validates" --> DEP
-  WEB -- "fetches at runtime" --> DEP
+  WEB -- "bundled at build time" --> DEP
   REL -- "reads DEPLOYMENTS_DIR" --> DEP
   VEC -. "asserted by tests" .-> CC
   VEC -. "asserted by tests" .-> PS
@@ -110,8 +111,8 @@ sequenceDiagram
   S->>S: createInvoice(), signInvoice(), encodeFragment()
   S-->>P: invoice link with fragment gpi=v1.base64url (bearer secret)
   P->>P: parseFragment() - strict parse, decrypt, verify signature
-  P->>P: loadManifest(chainId) - router, announcer, fee recipient
-  P->>RPC: verifyManifest - FEE_RECIPIENT, ANNOUNCER, FEE_BPS, code hashes
+  P->>P: loadManifest(chainId) - bundled manifest + verifyObjectManifestSignature()
+  P->>RPC: verifyManifestOnChain() - FEE_RECIPIENT, ANNOUNCER, FEE_BPS, code hashes
   P->>P: createEvmAdapter().buildPaymentRequest(invoice)
   P->>P: req.build(): deriveStealthPayment() + buildPaymentTx()
   P->>P: assertPreviewMatchesCalldata(preview, tx, chainId)
@@ -130,7 +131,7 @@ Facts that matter when changing this flow:
 - `req.build()` derives a fresh ephemeral key on every call. Calling it twice yields two different stealth addresses.
 - `assertPreviewMatchesCalldata` is the guard between what the UI shows and what the wallet signs; the fee
   recipient is not in calldata (router immutable), so it must be displayed from the manifest.
-- The manifest's `signature` is **not verified** (audit S3-01). The app does read the manifest back from the chain with the user's RPC (`verifyManifest`: router getters and runtime code hashes) and keeps payments disabled until that passes; with one provider this proves consistency with that RPC, not authenticity.
+- Deployment manifests are compiled into the hashed web bundle (`__GHOSTPAY_MANIFESTS__` in `apps/web/vite.config.ts`; runtime `/deployments/*.json` fetch is removed). Both the web app (`apps/web/src/lib/manifest.ts`) and relayer (`apps/relayer/src/config.ts`) enforce `verifyObjectManifestSignature` fail-closed against configured release public keys (none are published yet, so unconfigured public builds keep payments disabled) and verify on-chain getters and runtime code hashes via `verifyManifestOnChain`/`verifyDeployment` (with optional second-RPC reconciliation in the web app).
 
 ### 2.2 Scan
 
@@ -216,7 +217,7 @@ flowchart LR
   CH["Public chain"]
   PIPE["Release pipeline + maintainer machines"]
 
-  HOST -->|"JS bundle, /deployments/*.json"| tab
+  HOST -->|"JS bundle (with compiled manifests)"| tab
   PIPE -->|"signed tag, SHA256SUMS, SBOM"| HOST
   tab -->|"tx requests, typed data"| WAL
   tab -->|"public queries / raw tx"| RPC

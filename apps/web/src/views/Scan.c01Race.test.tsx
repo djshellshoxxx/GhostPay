@@ -177,6 +177,9 @@ describe('Scan view C01 cancellation and concurrency race boundaries', () => {
       importSession(keys);
     });
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    const freshStart = screen.getByLabelText<HTMLInputElement>('Start block');
+    expect(freshStart.value).toBe('');
+    await user.type(freshStart, '0');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => expect(runCount).toBe(2));
 
