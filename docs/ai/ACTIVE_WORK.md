@@ -3,6 +3,11 @@
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
 Owned paths (tests only, zero production edits): `apps/web/src/views/Pay.revokeReapprove.test.ts`, `apps/web/src/views/Pay.sendExpiryRecovery.test.ts`, `apps/web/src/views/Pay.offline.fuzz.test.tsx`, `apps/web/src/test/system-invariants/attemptStatus.differential.test.ts`, and this additive claim.
 Acceptance: `eth_chainId` mock responses return `'0x14a34'` (chain 84532) instead of throwing `unexpected eth_chainId` or returning malformed `'0x'`, and `attemptStatus.differential.test.ts:214` matches the two `requireLiveChain` `eth_chainId` checks introduced in `#1254` (`attemptStatus.ts:220,222`). Verify `CI / ts-test (web)` passes on GitHub Actions.
+## CLI GPA1 clock-rollback recovery input reads (2026-12-28)
+
+Worker: Antigravity (`fix/cli-tag-rollback-recovery-1228`, follow-up to `GP-1227-AG-CLI-BACKUP` / `duet-0f59b6bde8`). Base: `origin/integration/session1-independent-1228` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2` (PR `#1253`, which already contains `#1217` and `0cc826de0` `decodeArchiveForRecovery`).
+Owned paths: `packages/cli/src/backup-data.ts` (`authenticateBackup` tag-archive read only; `verifyTagArchiveOutput` stays strict), `packages/cli/src/commands/backup.ts` (`rekey` tag-archive read only; `encodeArchive` stays strict), `packages/cli/src/backup-command.test.ts`, and this additive claim. Zero overlap with `#1254` or active `GP-1228` claims.
+Acceptance: `backup verify`, `backup restore`, and `backup rekey` accept authenticated GPA1 archives with reversed `updatedAt < createdAt` timestamps from historical writers, matching the browser's `decodeArchiveForRecovery` path. `backup restore` preserves original bytes verbatim; `backup rekey` emits a strictly valid archive normalized to `updatedAt === createdAt` with duplicates and opaque `history` intact, verified strictly by `verifyTagArchiveOutput`. Wrong passphrases, tampered bytes, future magic/version, and invalid timestamps remain refused.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
