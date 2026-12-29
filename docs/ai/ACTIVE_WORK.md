@@ -8550,3 +8550,7 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## S1 donor port, older PRs (integration/s1-old-1229) - 2026-12-29 UTC
+
+Worker of the S1 merge captain. Owned: `packages/tron-adapter/src/{rpc.ts,hardening.regressions.test.ts}` (receipt id comparison only), the `nativeUsdFeed` paragraphs in `apps/relayer/README.md` and `docs/operators/relayer-monitoring.md`, the validator note in `apps/web/deployments/README.md`, this entry.
