@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { makeServices, renderWith } from '../../test/render';
-import { DEST, SEED_A, mockChain, walletA, type MockChain } from './fixtures.testutil';
+import { DEST, FUNDED_SLOT, SEED_A, SIG, mockChain, walletA, type MockChain } from './fixtures.testutil';
 import { MAINNET_GENESIS } from './network';
 import { SolanaView } from './SolanaView';
 
@@ -13,7 +13,7 @@ async function setup(over: Partial<Pick<MockChain, 'failMethod' | 'genesis'>> = 
   const chain = mockChain('localnet', walletA());
   Object.assign(chain, over);
   const user = userEvent.setup();
-  renderWith(<SolanaView />, makeServices({ fetchFn: chain.fetchFn }));
+  renderWith(<SolanaView />, makeServices({ fetchFn: (url, init) => chain.fetchFn(url, init) }));
   await user.selectOptions(screen.getByLabelText('Network'), 'localnet');
   await user.type(screen.getByLabelText(/RPC server URL/), 'http://127.0.0.1:8899');
   return { chain, user };
@@ -121,6 +121,199 @@ describe('SolanaView', () => {
     expect(chain.broadcasts[0]).toMatch(/^[A-Za-z0-9+/=]+$/);
   });
 
+  it('shows how far a long scan has come, then the result', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: async (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) {
+          await gate;
+          return inner(url, init);
+        }
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return new Response(JSON.stringify({ id, result: page }));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(`Checked back to slot ${FUNDED_SLOT + 50}. The scan ends at slot 20.`)).toBeTruthy();
+    release();
+    await screen.findByText(/1 funded payment/);
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+    expect(pages).toBe(2);
+  });
+
+  it('drops the progress of a cancelled scan and starts the next one without it', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    const never = new Promise<Response>(() => undefined);
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) return never;
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return Promise.resolve(new Response(JSON.stringify({ id, result: page })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(/Checked back to slot/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Cancelled/);
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+    expect(screen.getByText(`The scan stopped early. Slots 20 to ${FUNDED_SLOT + 50} are not fully checked, so older payments can be missing here.`)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await waitFor(() => { expect(pages).toBe(3); });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.queryByText(/Checked back to slot/)).toBeNull();
+  });
+
+  it('keeps a stopped scan and checks the older slots on request', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let down = true;
+    let pages = 0;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        if (pages++ > 0) return down ? Promise.resolve(new Response('', { status: 500 })) : inner(url, init);
+        const page = Array.from({ length: 1000 }, (_, i) => ({ signature: `other${i}`, slot: FUNDED_SLOT + 50, err: null, memo: '[2] hi' }));
+        return Promise.resolve(new Response(JSON.stringify({ id, result: page })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    const more = await screen.findByRole('button', { name: 'Check the older slots' });
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be reached/);
+    expect(screen.queryByText(/Scanned finalized slots/)).toBeNull();
+    down = false;
+    await user.click(more);
+    await screen.findByText(/1 funded payment/);
+    expect(screen.getByText('Scanned finalized slots 20 to 600.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check the older slots' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('radio').checked).toBe(true);
+  });
+
+  it('keeps shown payments signable when a continued scan is given up', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let listing = 0;
+    let hold: (() => void) | undefined;
+    const page = (id: number, name: string, first?: object) => new Response(JSON.stringify({
+      id, result: [...(first === undefined ? [] : [first]), ...Array.from({ length: first === undefined ? 1000 : 999 }, (_, i) => ({ signature: `${name}${i}`, slot: FUNDED_SLOT, err: null, memo: '[2] hi' }))],
+    }));
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (method !== 'getSignaturesForAddress') return inner(url, init);
+        listing++;
+        // First scan: the payment, then a failure. Continued scan: one more page, then a page that never comes.
+        if (listing === 1) return Promise.resolve(page(id, 'a', { signature: SIG, slot: FUNDED_SLOT, err: null, memo: '[9] gpst1:abc' }));
+        if (listing === 2) return Promise.resolve(new Response('', { status: 500 }));
+        if (listing === 3) return Promise.resolve(page(id, 'b'));
+        return new Promise<Response>((_resolve, reject) => { hold = () => { reject(new Error('gone')); }; init.signal?.addEventListener('abort', hold); });
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    // The fields may change meanwhile: a continued scan keeps its own slots.
+    const more = await screen.findByRole('button', { name: 'Check the older slots' });
+    await user.clear(screen.getByLabelText(/First slot/));
+    await review(user);
+    await user.click(screen.getByRole('checkbox', { name: /I checked the destination/ }));
+    await user.click(more);
+    await waitFor(() => { expect(hold).toBeDefined(); });
+    // Taking the approval back ends whatever runs, so it has to wait like the other sweep controls.
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /I checked the destination/ }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio').disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('Destination address').disabled).toBe(true);
+    await user.type(screen.getByLabelText(/RPC server URL/), '/'); // gives the scan up
+    expect(await screen.findByRole('button', { name: 'Check the older slots' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Review sweep' }));
+    await user.click(screen.getByRole('checkbox', { name: /I checked the destination/ }));
+    await user.click(screen.getByRole('button', { name: 'Sign with software key' }));
+    expect(await screen.findByText('Signed transaction')).toBeTruthy();
+  });
+
+  it('names transactions that the server did not return and a list that ended for an unknown reason', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    let complete = false;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+        if (complete || (method !== 'getTransaction' && method !== 'getFirstAvailableBlock')) return inner(url, init);
+        const answer = method === 'getTransaction' ? { result: null } : { error: { code: -32601, message: 'no such method' } };
+        return Promise.resolve(new Response(JSON.stringify({ id, ...answer })));
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/did not return 1 listed transaction/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`listed nothing before slot ${FUNDED_SLOT} and did not say`))).toBeTruthy();
+    // Nothing at or before the last slot was listed, so nothing is called scanned.
+    await user.type(screen.getByLabelText(/Last slot/), '30');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(new RegExp(`listed nothing before slot ${FUNDED_SLOT} and did not say`))).toBeTruthy();
+    expect(screen.queryByText(/Scanned finalized slots/)).toBeNull();
+    complete = true;
+    await user.clear(screen.getByLabelText(/Last slot/));
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(/1 funded payment/);
+    expect(screen.getByText('Scanned finalized slots 20 to 600.')).toBeTruthy();
+    expect(screen.queryByText(/did not return|did not say/)).toBeNull();
+  });
+
+  it('drops the note about a found payment when the scan is given up', async () => {
+    const { chain, user } = await setup();
+    const inner = chain.fetchFn;
+    Object.assign(chain, {
+      fetchFn: (url: string, init: RequestInit) => {
+        const { method } = JSON.parse(init.body as string) as { method: string };
+        return method === 'getBalance' ? new Promise<Response>(() => undefined) : inner(url, init);
+      },
+    });
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText(`Found a payment in slot ${FUNDED_SLOT}`);
+    await user.type(screen.getByLabelText(/RPC server URL/), '/');
+    expect(screen.queryByText(/Found a payment/)).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Scan' }).disabled).toBe(false);
+  });
+
+  it('checks the last slot before it scans', async () => {
+    const { chain, user } = await setup();
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '20');
+    for (const bad of ['19', 'x']) {
+      await user.clear(screen.getByLabelText(/Last slot/));
+      await user.type(screen.getByLabelText(/Last slot/), bad);
+      await user.click(screen.getByRole('button', { name: 'Scan' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/last slot must be a number/);
+    }
+    expect(chain.calls).not.toContain('getSignaturesForAddress');
+    await user.clear(screen.getByLabelText(/Last slot/));
+    await user.type(screen.getByLabelText(/Last slot/), String(FUNDED_SLOT));
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(`Scanned finalized slots 20 to ${FUNDED_SLOT}.`)).toBeTruthy();
+    expect(screen.getByText(/1 funded payment/)).toBeTruthy();
+  });
+
   it('validates scanned destinations before filling them', async () => {
     const { user } = await setup();
     await importSeed(user);
@@ -210,6 +403,17 @@ describe('SolanaView', () => {
     await user.click(screen.getByRole('button', { name: 'Sign with software key' }));
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/balance changed/i); });
     expect(screen.queryByText('Signed transaction')).toBeNull();
+  });
+
+  it('reports a payment with token receipts and no SOL left as tokens not swept, never as already swept', async () => {
+    const { chain, user } = await setup();
+    chain.tokenOnly = true;
+    chain.balance = 0n;
+    await importSeed(user);
+    await user.type(screen.getByLabelText(/First slot/), '0');
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/1 payment\(s\) received SPL tokens and hold no SOL at the one-time address/)).toBeTruthy();
+    expect(screen.queryByText(/already swept/)).toBeNull();
   });
 
   it('can fail to broadcast and keeps the signed transaction', async () => {

@@ -72,15 +72,17 @@ function PresentationRetentionControls({ scope, manual }: { readonly scope: Rete
     {manual && preview !== undefined && <div role="group" aria-label={t(`${prefix}.confirmTitle`)}>
       <p>{t(`${prefix}.count`, { count: preview.count })}</p>
       <p>{t(`${prefix}.preserved`)}</p>
-      <button type="button" className="btn" disabled={preview.count === 0} onClick={() => {
-        if (review?.revision !== registry.getRevision()) {
-          closeReview(); setMessage('stale'); return;
-        }
-        const result = registry.confirm(preview);
-        closeReview();
-        setMessage(result.kind === 'stale' ? 'stale' : result.failed > 0 ? 'failed' : 'cleared');
-      }}>{t(`${prefix}.confirm`)}</button>
-      <button type="button" className="btn" onClick={closeReview}>{t('retention.cancel')}</button>
+      <div className="actions">
+        <button type="button" className="btn" disabled={preview.count === 0} onClick={() => {
+          if (review?.revision !== registry.getRevision()) {
+            closeReview(); setMessage('stale'); return;
+          }
+          const result = registry.confirm(preview);
+          closeReview();
+          setMessage(result.kind === 'stale' ? 'stale' : result.failed > 0 ? 'failed' : 'cleared');
+        }}>{t(`${prefix}.confirm`)}</button>
+        <button type="button" className="btn" onClick={closeReview}>{t('retention.cancel')}</button>
+      </div>
     </div>}
     {/* Always mounted, so a screen reader announces each outcome when it appears (Notice itself is not live). */}
     <div aria-live="polite">

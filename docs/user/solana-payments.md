@@ -9,7 +9,12 @@ Solana support lives in `packages/solana-stealth` (design in [ADR-0017](../adr/A
 1. Open **Solana (test)** and pick devnet, testnet or local validator. Enter an RPC server you trust; the app has no default. It refuses a server whose genesis hash does not match the selected cluster.
 2. Create or import keys. Keys live in memory only. A created wallet's backup seed stays hidden until you press **Show backup seed** and hides again after 60 seconds or as soon as the tab is hidden; write it down. **Copy seed** asks first (other apps and web pages can read the clipboard). Hiding, automatic hiding, Lock, the app lock and leaving the view empty the clipboard if it still holds the backup, and leave anything copied since alone. When the browser does not let GhostPay check or clear the clipboard at the time (for example when the app locks itself while you are away), GhostPay leaves it unchanged, says so, and tries once more at your next click or key press in the page; you can also choose **Empty clipboard**, which removes whatever the clipboard holds. A delay chosen in Settings (30 or 60 seconds) adds a timed check. Clipboard history and synced copies may remain.
 3. Give the payer your `st:sol:` meta-address. The payer needs separate tooling that sends SOL with the `gpst1:` announcement memo.
-4. Scan from a little before the payment slot, choose the found payment, review the sweep, sign, then broadcast.
+4. Enter a **First slot** a little before the payment and scan. The scan starts at the newest slot, or at the **Last slot** if you enter one, goes back to the first slot and shows how far it got. Then choose the found payment, review the sweep, sign and broadcast.
+   - One scan reads at most 700 pages of up to 1000 memo transactions. On public devnet that was almost 3 days on 2026-12-24. For an older payment, enter a **Last slot** shortly after it. The server can then tell roughly when you expect the payment.
+   - If the scan stops early, because of an error, **Cancel** or the page limit, the payments found so far stay in the list. The view says which slots are not fully checked, and **Check the older slots** continues there. A scan that stops before it has found a payment or finished its first page shows only the error; start it again.
+   - If the server no longer keeps blocks as old as your first slot, does not say how old its blocks are, or does not return a transaction that it lists, the view says so. Payments can then be missing. Scan again later or with another server that has a longer history.
+   - Listed balances are from the time of the scan. Signing reads the balance again.
+   - Public servers limit requests. The app then waits some seconds and asks again, so a long scan can take more than 10 minutes. The app lock (after 15 minutes without input by default) ends a scan and forgets the keys.
 
 ## Clusters
 
@@ -45,6 +50,7 @@ Source: `docs/chains/solana.md`, read from `@solana-program/*` packages on 2026-
 ## Limits
 
 - The web view only receives, scans and sweeps SOL. There is no payer flow, no invoice flow, no SPL sweep and no router. Fees from [Fees](fees.md) are not applied on Solana.
+- A found payment that received SPL tokens and holds no SOL is not in the list of payments. The view only says how many there are. It cannot sweep the tokens and does not check whether they are still there.
 - Token-2022 mints with extensions (transfer fees, hooks and similar) are unsupported. Do not use them with this package.
 - The announcement memo is public. Anyone can see that a one-time address received a payment from a given sender.
 - The sponsored fee payer is a new trust point. The sponsor sees the transaction it pays for.

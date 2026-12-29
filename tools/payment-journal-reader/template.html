@@ -10,8 +10,10 @@
     body { max-width: 48rem; margin: auto; padding: 1rem; }
     h1, h2, h3 { line-height: 1.2; }
     label { display: block; font-weight: 600; margin-top: 1rem; }
-    input, button { box-sizing: border-box; max-width: 100%; padding: .55rem; font: inherit; }
-    button { margin: .8rem .35rem 0 0; }
+    input, textarea, button { box-sizing: border-box; max-width: 100%; padding: .55rem; font: inherit; }
+    textarea { width: 100%; }
+    button { min-height: 44px; margin: .8rem .35rem 0 0; }
+    :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
     @media print { #evidence, input { display: none !important; } }
     #status { min-height: 1.5em; }
     code, #overlap-warning { overflow-wrap: anywhere; }

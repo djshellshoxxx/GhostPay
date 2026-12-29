@@ -38,6 +38,11 @@ Acceptance: `retainRollback` never overwrites `held.awaitingRecheck === 'submitt
 Worker: Antigravity (`fix/cli-qr-stdin-twice-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `qr.ts` and `invoice.ts`).
 Owned paths: `packages/cli/src/commands/invoice.ts` (export `passphraseOnStdin`), `packages/cli/src/commands/qr.ts`, `packages/cli/src/qr-tty.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1263`.
 Acceptance: `qr encode` and `qr decode` with `--kind invoice` reject `--in -` (or `--frame-file -`) combined with `--passphrase-stdin` or `--passphrase-file -` upfront with `STDIN_TWICE` (exit 2, 0 stdin reads) on both terminals and pipes, matching `invoice.ts`.
+## Align offline-recovery GPA1 validation with tag-archive-portable.ts (2026-12-28)
+
+Worker: Antigravity (`fix/offline-recovery-gpa-parity-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `tools/offline-recovery/crypto-core.ts`).
+Owned paths: `tools/offline-recovery/crypto-core.ts`, `tools/offline-recovery/test.mjs`, and this additive claim. Zero overlap with `#1255`–`#1264`.
+Acceptance: `parseGpaHeader` reports `GPA2`–`GPA9` as `unsupportedVersion` before size/layout checks; `decryptTagArchive` checks `version` before exact v1 keys (treating `version > 1` as `unsupportedVersion` and `< 1`/non-integer as `invalidFile`), rejects `records[].chainId < 1`, and enforces `/^[1-9]\d{0,9}$/` for `history` keys. Historical reversed record timestamps (`updatedAt < createdAt`) remain unchanged for recovery compatibility.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
@@ -438,6 +443,26 @@ Acceptance: every added sentence is checked against the code of #1108, with real
 Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
 Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
 Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
+## Solana scan of older slots and interrupted scans (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-window`. Base: `origin/main` `7c72d5dab` plus #1121 and #1124, which must merge first.
+Scope: every Solana (test) scan started at the newest slot, so payments older than about 3 days on public devnet could not be reached, and an interrupted scan dropped what it had found. An optional last slot starts the scan there, a stopped scan keeps its payments and names the slots that are left, a button continues there, and a server that no longer keeps the first slots is named.
+Owned paths: `packages/solana-stealth/src/{adapter,errors,rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/scan.ts`, `SolanaView.tsx` and tests, the new `sol.*` keys in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
+Acceptance: slots that were not checked are always named; a continued scan rechecks an address whose balance request failed; without block lookups the scan pages from the newest slot as before.
+
+## Solana scan that works against public devnet (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-devnet`. Base: `origin/main` `7c72d5dab`.
+Scope: the Solana (test) scan stopped with HTTP 429 after about 11 downloads on public devnet, and any version 1 transaction stopped it too. It now downloads only transactions whose listed memo can be a GhostPay announcement, waits and repeats a read after HTTP 429, accepts version 1 transactions, shows how far it has come and reads up to 700 pages.
+Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/{rpc,scan}.ts`, `SolanaView.tsx` and tests, `sol.slot.hint`, `sol.error.unsupported` and `sol.progress` in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
+Acceptance: the same payments are found with and without listed memos; a server that lists no memos never hides a payment; a send is never repeated.
+
+## TRON scan reaches older payments; Solana token-only payments are not called swept (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/tron-solana-scan-notices`. Base: `origin/main` `7c72d5dab`.
+Scope: full build profile only, test networks only. A TRON scan covers at most 1000 blocks from the chosen first block and names the newer blocks it did not scan, instead of refusing. A Solana payment with token receipts and no SOL is counted as tokens, not as already swept (web part of the unmerged branch `fix/solana-token-only-notice-20261203`).
+Owned paths: `apps/web/src/features/tron/{scan.ts,TronView.tsx}`, `apps/web/src/features/solana/{scan.ts,SolanaView.tsx}`, their tests and fixtures, the `tron.*` and `sol.*` keys in `apps/web/locales/*.json` and `apps/web/src/i18n/securityKeys.ts`, this claim. Lane C6 released the scan step of `docs/user/tron-payments.md` and `docs/user/solana-payments.md` to this PR on 2026-12-25; the rest of `docs/user/` stays with C6.
+Acceptance: a payment more than 1000 blocks behind the head can be found; blocks that were not scanned are named; no automatic scan; new tests fail on the old code.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 
@@ -8550,3 +8575,73 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-CAMERA · Say when the browser alters pixel reads · 2026-12-29
+- Branch fix/camera-readback-notice-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee (PR 1254 head).
+- Paths: packages/qr-exchange/src (readers, errors, test), apps/web CameraImporter, securityKeys, four locales.
+- Acceptance: image QR import tells altered or blocked canvas pixels apart from "no QR" and offers PNG or paste.
+- No new permission, network or storage. Default decode behaviour unchanged.
+## GP-1229-S2-BUNDLEENV · bundle scan rejects an inlined Vite env object · 2026-12-29
+Branch fix/bundle-scan-env-object-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee.
+Paths: apps/web/scripts/scan-bundle.mjs, apps/web/scripts/scan-bundle.d.mts, apps/web/src/scanBundle.test.ts.
+Acceptance: emitted JS, MJS and HTML containing the whole import.meta.env object fail the scan; the real web build still passes.
+### 2026-12-29 · GP-1229-S4-DOCS · docs-only sync against main
+
+S4 UI and lesser features worker on `fix/s4-docs-code-sync-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, in `/home/antigravity/wt-s4-docs`. Own only `docs/developer/local-setup.md`, `docs/developer/extending.md`, `docs/developer/ci.md`, `docs/user/privacy-limits.md`, and this append to `docs/ai/ACTIVE_WORK.md`. Reconcile Echidna CI/version, `build:libs` workspace discovery, `FEEDS` testnet status and lean checkout exclusion, build-time manifest compile-in (`__GHOSTPAY_MANIFESTS__`), split CI TypeScript jobs (`ts-typecheck`, `ts-lint`, `ts-check` under `typescript`), and local-only sweep destination reuse warnings against source. Verify doc link check, secret scan, and `git diff --check`; skip workspace builds/tests (docs-only).
+### 2026-12-29 · GP-1229-S4-SDK-CLI · SDK/CLI type-export, hint, and README parity
+
+Worker S4 UI and lesser features on `fix/s4-sdk-cli-parity-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-sdk-cli`. Owned paths: `packages/sdk/src/index.ts`, `packages/sdk/src/verify.ts`, `packages/sdk/src/exports.test.ts`, `packages/cli/README.md`, `packages/cli/src/commands/payment.ts`, `packages/cli/src/secrets.ts`, `packages/cli/src/cli-hints.test.ts`, and this append to `docs/ai/ACTIVE_WORK.md`.
+
+Acceptance: re-export `RandomSource`, `ParseOptions`, and `EncodeOptions` from `packages/sdk/src/index.ts`; correct `verification.signerPinned` JSDoc in `packages/sdk/src/verify.ts`; add `packages/sdk/src/exports.test.ts`; document `[--force]` in `payment verify`/`status` usage and `packages/cli/README.md`; include `--<prefix>-env NAME` in `readPassphrase` missing-source hint in `packages/cli/src/secrets.ts`; add `diagnostics tor`, Tor options on all `--online` commands, and accurate Tor bounds wording to `packages/cli/README.md`; add `packages/cli/src/cli-hints.test.ts`. Verify build, typecheck, lint, focused Vitest suites, link check, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-LOCAL-CI · local-ci parity
+
+S4 UI/lesser-features on `fix/s4-local-ci-parity-1229` from `77d31166a30320d7f8f7724e7aab4df4a8dd4c10` in `/home/antigravity/wt-s4-local-ci`. Own only `scripts/dev/local-ci.sh`, `scripts/tests/local-ci.test.mjs`, and this appended entry. Add missing core beta packages (`address-safety`, `secret-box`, `tx-review`, `qr-exchange`, `net-transport`, `scan-source`, `light-indexer`, `ux-vault`, `ux-receipts`, `i18n`, `sandbox`) to `PACKAGES` and add `scripts/pages/*.test.mjs` to `scripts_tests()`, with matching fixture and `--list` test coverage.
+### 2026-12-29 · GP-1229-S4-REGISTRY · RegistryView UX and accessibility polish
+
+Worker: S4 UI and lesser features. Branch: `fix/s4-registry-ux-a11y-1229`. Base SHA: `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`.
+Owned paths: `apps/web/src/features/registry/RegistryView.tsx`, `apps/web/src/features/registry/RegistryView.ux.test.tsx`, `docs/ai/ACTIVE_WORK.md` (append only).
+Acceptance: wrap lookup input and submit button in a `.stack` form with `.actions` spacing so Enter submits lookup; add a secondary Seller keys CTA (`home.receive.setup`) in the no-keys state; wrap and disable Clear scanned preview until QR input, preview, or error is present, resetting on clear, chain/session change, and wallet privacy reset; add `aria-busy={busy}` to review, publish/clear, and lookup buttons; focus the transaction review heading (`tabIndex={-1}`) when `reviewed` appears; wrap adjacent action buttons (`CopyButton`, Find wallets, publish/clear submit) in `.actions`; preserve all wallet, RPC, verification, consent, and authority-guard logic verbatim; verify typecheck, lint, RegistryView tests, i18n check, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-STEALTH-UI · Stealth export and backup UX/a11y polish
+
+S4 UI worker, branch `fix/s4-stealth-backup-ux-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-stealth-ui`.
+Owned paths: `apps/web/src/components/{StealthExportRecovery,StealthExportMaster,StealthExportArchive,StealthExportVerification,StealthExportPayment,TagArchive,BackupPanel}.tsx`, `apps/web/src/components/stealthBackupUx.test.tsx`, and this append to `docs/ai/ACTIVE_WORK.md`.
+Acceptance: wrap action button groups in `.actions`, add `aria-busy` on async submit/export/confirm actions, wire `aria-describedby` selected-file hint in `StealthExportVerification`, apply `.check` touch targets and `role="group"` Escape-to-cancel on `TagArchive` rotate/wipe confirmations, localize timestamp in `BackupPanel` via `(i18n ?? SOURCE_TRANSLATOR).date`, preserve all crypto/key/recovery/session logic verbatim, and pass typecheck, lint, focused and existing component tests, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-SHELL-CSS · shell/guide CSS tokens and a11y fixes
+
+Session 4, `fix/s4-guide-tokens-a11y-1229` in `/home/antigravity/wt-s4-shell-css`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Own this append, `apps/web/public/help.css`, `apps/web/src/styles/walletDisclosure.css`, `apps/web/src/components/FeeSummary.tsx`, `apps/web/src/components/MetadataRetentionControls.tsx`, `apps/web/src/components/PrivacyControls.tsx`, `apps/web/src/components/InvoiceSharing.tsx`, `apps/web/src/components/QrView.tsx`, and `apps/web/src/components/shellGuideA11y.test.tsx`. Fix guide focus/target CSS, walletDisclosure token usage, table-wrap keyboard region, actions spacing wrappers, InvoiceSharing error reset on link change, and focused regression tests. Verify typecheck, lint, affected + focused vitest suites, secret scan, and diff check. No changes to stopped features, payment, signing, key, scan, sweep, or recovery logic.
+### 2026-12-29 · GP-1229-S4-I18N-LANG · WCAG 3.1.2 language attributes for fallback English copy
+
+Worker S4 (UI and lesser features) on `fix/s4-i18n-fallback-lang-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-i18n-lang`. Owns only `apps/web/src/i18n/translator.ts`, `apps/web/src/i18n/Trans.tsx`, `apps/web/src/components/RichText.tsx`, `apps/web/src/components/Disclosure.tsx`, `apps/web/src/views/About.tsx`, `apps/web/src/i18n/fallbackLang.test.tsx`, and this append.
+
+Acceptance: add `Translator.localeOf` and `languageMismatchAttrs` without altering `onIssue` diagnostics; emit `<span lang dir>` in `<Trans>` and `<RichText>` only when resolved language mismatches active locale (no extra markup when matching); apply `lang`/`dir` attributes on fallback cells in `ObserverTable` and fallback text elements in `About` while keeping `useLimits()` return type `readonly string[]`; add focused regression tests and verify typecheck, lint, affected tests, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-STATUS-A11Y · status, error, and control a11y fixes
+
+S4 worker on `fix/s4-status-error-a11y-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`, worktree `/home/antigravity/wt-s4-status-a11y`. Own this append, `apps/web/src/components/{ErrorBoundary,BrowserStorage,BrowserChecks,SetupStatus,PaymentRequestDownload}.tsx`, and `apps/web/src/components/statusErrorA11y.test.tsx`.
+
+Acceptance: ErrorPanel moves focus on mount; BrowserStorage uses `useId()` heading ID, `role="status"` when checking, `aria-busy` and `.actions` on request button; BrowserChecks sets `aria-busy` and loading status while pending; SetupStatus restore button uses `.btn`; PaymentRequestDownload wraps its button in `.actions`. Verify typecheck, lint, targeted vitest tests, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-LANGPICKER · LanguagePicker error notice styling
+
+S4 worker on `fix/s4-lang-picker-error-ui-1229` from `77d31166a30320d7f8f7724e7aab4df4a8dd4c10` in `/home/antigravity/wt-s4-langpicker`. Own this append, `apps/web/src/i18n/LanguagePicker.tsx`, and `apps/web/src/i18n/LanguagePicker.error.test.tsx`. Add `.notice.notice-error` styling to the `role="alert"` load-failure notice in `LanguagePicker.tsx` without altering `LanguagePicker.test.tsx`, and verify with focused unit/integration tests, typecheck, lint, lean build, secret scan, and `git diff --check`.
+### 2026-12-29 · GP-1229-S4-TOOLS-A11Y · Standalone tools HTML/CSS accessibility polish
+
+Session 4 on `fix/s4-tools-a11y-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`.
+Owned paths: `tools/offline-recovery/template.html`, `tools/payment-journal-reader/template.html`, `tools/device-compatibility/web/index.html`, `tools/portable-hosting-kit/src/demo/demo-site.mjs`, `tools/portable-hosting-kit/test/demo/demo-site.test.mjs`.
+Acceptance: HTML/CSS accessibility polish only (dark mode `--accent` WCAG AA contrast, `.skip-link` + `#main-content`, mobile `textarea` sizing, `:focus-visible`, `<fieldset><legend>`, demo site skip link + `:focus-visible` + unit test assertions); zero crypto/recovery/journal logic changes; all tool unit/restricted/unittest suites, secret scan, and `git diff --check` pass.
+### 2026-12-29 · GP-1229-S4-SECRET-PORTABLE · SecretBackup & PortableSeller UI/a11y polish
+
+S4 worker on `fix/s4-secret-portable-ux-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned paths: `apps/web/src/components/SecretBackup.tsx`, `apps/web/src/components/PortableSeller.tsx`, `apps/web/src/components/secretPortableUx.test.tsx`. Acceptance: `.actions` wrappers on adjacent buttons in `SecretBackup`/`CopiedBackupNotice`, `aria-busy` on pending copy and active submit buttons, `className="check"` on `PortableSeller` checkbox label, focus preservation on user-triggered button/preview transitions without stealing focus, plus focused Vitest regression tests, typecheck, lint, lean build + bundle scan, and secret scan passing.
+### 2026-12-29 · GP-1229-S4-RECEIPT-QR · ReceiptPanel and QrFrame UX and accessibility polish
+
+S4 worker on `fix/s4-receipt-qr-ux-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned paths: `apps/web/src/components/ReceiptPanel.tsx`, `apps/web/src/components/QrFrame.tsx`, `apps/web/src/components/receiptQrUx.test.tsx`, and this claim entry. Add `.check` consent labels, `aria-busy` on pending validate/sign/archive buttons, and focus restoration on Cancel/Clear binding in `ReceiptPanel`; scope multipart `auto` reset to payload changes (`samePayload`, preserving `safeIndex` clamping per Option B) and restore `.qr-large` modal stepper boundary focus in `QrFrame`. Acceptance: web typecheck, lint, ReceiptPanel/QrFrame/UX vitest suite, lean build + bundle scan, secret scan, and `git diff --check`. No payment, signing, key, scan, sweep, recovery, locale, or stopped-feature changes.
+### 2026-12-29 · GP-1229-S4-BACKUP-INV · BackupInventory mobile layout & aria-busy
+
+S4 worker on `fix/s4-backup-inventory-layout-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned: `apps/web/src/components/BackupInventory.tsx`, `apps/web/src/components/BackupInventory.layout.test.tsx`. Wrap temporary-session checkbox label and hint in `.field` with `.check` on `<label>`, link hint via `useId()`/`aria-describedby`, and set `aria-busy` on submit button while busy. Acceptance: typecheck, lint, BackupInventory layout + unit tests, lean build + scan-bundle, scan-secrets, git diff --check.
+### 2026-12-29 · GP-1229-S4-DOCS2 · docs sync wave 2
+
+S4 worker on `fix/s4-docs-sync-wave2-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned paths: `README.md`, `apps/web/README.md`, `docs/user/sweep-and-gas-privacy.md`, `docs/developer/README.md`, `docs/developer/testing.md`. Code-vs-doc accuracy fixes verified against source and workflows; docs-only verification via check-links, scan-secrets, and git diff --check.
+## S1 donor port, older PRs (integration/s1-old-1229) - 2026-12-29 UTC
+
+Worker of the S1 merge captain. Owned: `packages/tron-adapter/src/{rpc.ts,hardening.regressions.test.ts}` (receipt id comparison only), the `nativeUsdFeed` paragraphs in `apps/relayer/README.md` and `docs/operators/relayer-monitoring.md`, the validator note in `apps/web/deployments/README.md`, this entry.
+## GP-1229-S1-AGBATCH · Policy implementation code check · 2026-12-29
+
+S1 triage worker on `integration/s1-agbatch-1229` from `b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7`. Own the policy section of `verifyDeployment` in `packages/chain-adapters/src/verify.ts` and its case in `verify.test.ts`, ported from #1098 `624c050fb`. No contract, manifest format or deployment change.

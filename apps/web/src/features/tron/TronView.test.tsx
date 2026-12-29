@@ -249,6 +249,66 @@ describe('TronView', () => {
   });
 });
 
+describe('TronView scan run that does not reach the head', () => {
+  const notice = (): HTMLElement | null => screen.queryByText(/were not scanned/);
+  const first = (): HTMLInputElement => screen.getByLabelText<HTMLInputElement>(/First block/);
+
+  async function longChain(fundedBlock: number) {
+    const s = await setup();
+    s.chain.headBlock = 2500;
+    s.chain.fundedBlock = fundedBlock;
+    await importKeys(s.user);
+    await s.user.type(first(), '1000');
+    await s.user.click(screen.getByRole('button', { name: 'Scan' }));
+    await screen.findByText('Scanned blocks 1000 to 1999.');
+    return s;
+  }
+
+  it('says which newer blocks were not scanned, and fills the next first block without scanning', async () => {
+    const { chain, user } = await longChain(2200);
+    expect(screen.getByText(/No funded payments found in this range/)).toBeTruthy();
+    const said = screen.getAllByRole('status').map((node) => node.textContent);
+    expect(said).toContainEqual(expect.stringMatching(/Blocks 2000 to 2500 were not scanned.*A new scan replaces the results below/));
+    const calls = [...chain.calls];
+    await user.click(screen.getByRole('button', { name: 'Set First block to 2000' }));
+    expect(first().value).toBe('2000');
+    expect(document.activeElement).toBe(first());
+    expect(chain.calls).toEqual(calls);
+    // The notice stays until another scan starts: those blocks are still not scanned.
+    expect(notice()).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByText(/1 funded payment/)).toBeTruthy();
+    expect(screen.getByText('Scanned blocks 2000 to 2500.')).toBeTruthy();
+    expect(notice()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Set First block to/ })).toBeNull();
+  });
+
+  it('drops the notice when the next scan fails', async () => {
+    const { chain, user } = await longChain(1000);
+    expect(notice()).toBeTruthy();
+    chain.failPath = '/wallet/getnowblock';
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(notice()).toBeNull();
+  });
+
+  it('drops the notice when the keys are locked', async () => {
+    const { user } = await longChain(1000);
+    expect(notice()).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Lock and forget keys' }));
+    await importKeys(user);
+    expect(notice()).toBeNull();
+  });
+
+  it('shows no notice when the run reaches the head', async () => {
+    const { user } = await setup();
+    await importKeys(user);
+    await scan(user);
+    expect(notice()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Set First block to/ })).toBeNull();
+  });
+});
+
 describe('plain payment request', () => {
   it('offers a TRON request QR with text and copy on a named network', async () => {
     const { user } = await setup();
