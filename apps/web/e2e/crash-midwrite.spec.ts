@@ -10,6 +10,7 @@ import { acknowledgeBackupWaiver, generateKeys, ORIGIN } from './helpers';
 // script holds the renderer inside the write so the kill lands before the write commits. Crashes during a sweep are
 // covered by recovery-matrix/sweep.matrix.ts.
 test.setTimeout(240_000);
+test.skip(({ browserName }) => browserName !== 'chromium', 'The crash and restart use a persistent Chromium profile.');
 const slowExpect = expect.configure({ timeout: 45_000 });
 const PASS = 'amber falcon quiet meadow river';
 const VAULT_DB = 'ghostpay-encrypted-seller-vault';
