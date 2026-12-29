@@ -8503,3 +8503,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-RETRYAFTER · Honor Retry-After on RPC reads and say why an RPC test failed · 2026-12-29
+
+- Branch `fix/rpc-retry-after-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `tor/w4-network-ux` at `bcbed9b4d`.
+- Paths: `packages/chain-adapters/src/rpc.ts` and tests, the RPC test status in `apps/web/src/views/Settings.tsx`, `torNetwork.failure.*` in the four locales and `securityKeys.ts`.
+- Acceptance: reads wait as asked by HTTP 429/503 within their existing time, with no extra attempt; a cancel ends the wait; submissions are never repeated; the status shows no URL, key or response text.
