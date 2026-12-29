@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:01:02Z",
+  "updated_at": "2026-12-29T12:02:32Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2248,11 +2248,12 @@
         "apps/web/src/lib/scanClient.ts",
         "apps/web/src/lib/scanClient.{paymentIdentity,savedTail,quarantine}.test.ts",
         "apps/web/src/views/Scan.tsx and Scan.{savedTailCount,caughtUp,c01Race}.test.tsx",
-        "docs/ai/ACTIVE_WORK.md (this entry only)"
+        "docs/ai/ACTIVE_WORK.md (this entry only)",
+        "apps/web/src/components/ReconciliationLedger.tsx (late-payment recheck refusal block only: onLateEvidenceRefused, pendingRefusal; registration form and receipt export stay with GP-1229-S3-LEDGERREG)"
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T12:02:32Z"
     },
     {
       "id": "GP-1229-S2-PAYPORT",
