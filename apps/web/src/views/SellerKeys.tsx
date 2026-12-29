@@ -16,6 +16,7 @@ import { authorizeKeyExport, deleteEncryptedVault, loadedKeysRecoverable, readEn
 import { useApp } from '../state';
 import { multipartIfNeeded } from '../lib/qrMultipart';
 import { SellerPairing, pairingChainIds } from './SellerPairing';
+import { useSettingsValidation } from './useSettingsValidation';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { Translator } from '../i18n/translator';
 
@@ -86,7 +87,7 @@ function useConfirmationFocus(open: boolean, dismiss: () => void, pending = fals
 }
 
 /** The form whose action a message answers. Any other message is shown at the top. */
-type OutcomePlace = 'hex' | 'import' | 'export' | 'vault';
+type OutcomePlace = 'hex' | 'import' | 'export' | 'vault' | 'unlock' | 'delete';
 interface OutcomeMessage {
   readonly kind: 'ok' | 'error';
   readonly text: DisplayMessage;
@@ -99,7 +100,7 @@ interface OutcomeMessage {
   readonly progress?: boolean;
 }
 
-/** Forms whose answer is shown at the top of the view. */
+/** Sections whose answers can be shown at the top of the view. */
 const ANSWERED_AT_TOP = 'section[aria-labelledby="vault-unlock-h"], section[aria-labelledby="stealth-open-h"]';
 
 /** One outcome, brought into view when it is set: this page is several screens long. */
@@ -187,7 +188,11 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
     setDeleteExpected(undefined);
     setDeletePass('');
     setDeletePhrase('');
+    setMessage((shown) => (shown?.at === 'delete' ? undefined : shown));
   }, pendingVaultWrite?.kind === 'delete');
+  // Missing hex keys are refused at their field, before any key operation.
+  const hexValidation = useSettingsValidation();
+  const unlockInput = useRef<HTMLInputElement>(null);
 
   // Read again for every key change: a saved vault for the keys loaded now arms their step-up (L1-02).
   useEffect(() => {
@@ -241,7 +246,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   // Key hex and passphrases typed here go with every key change and at every idle lock, also while unsaved keys stay
   // loaded: react-dom mirrors a controlled input's value into its value attribute (G2-05, KL-26).
   const forgetTyped = (): void => {
-    setSpend(''); setViewKey(''); setSigning('');
+    setSpend(''); setViewKey(''); setSigning(''); hexValidation.clear();
     suggestPass(); suggestVaultPass(); setImportPass(''); setVaultUnlockPass('');
     setExportStepUp(''); setSaveStepUp(''); setDeletePass(''); setVerifyPass('');
   };
@@ -300,7 +305,8 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
   keysShown.current = app.session !== undefined;
   const say = (kind: OutcomeMessage['kind'], text: DisplayMessage, at?: OutcomePlace, progress = false): void => {
     // A late result can find its form gone, for example a failed vault save after a wipe. It then reports at the top.
-    const formShown = (at === 'hex' || at === 'import') !== keysShown.current;
+    // The saved-vault panel is shown with and without loaded keys.
+    const formShown = at === 'unlock' || at === 'delete' || (at === 'hex' || at === 'import') !== keysShown.current;
     setMessage({ kind, text, progress, ...(at === undefined || !formShown ? {} : { at }) });
   };
   const fail = (e: unknown, at?: OutcomePlace): void => { say('error', captureUserMessage(e), at); };
@@ -328,6 +334,13 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
 
   const onImportRaw = (e: FormEvent): void => {
     e.preventDefault();
+    const missing = spend.trim() === '' ? 'spend' : view.trim() === '' ? 'view' : undefined;
+    if (missing !== undefined) {
+      // No key operation ran, so the typed keys stay for the field still to fill; a refusal of an earlier attempt is stale.
+      setMessage((shown) => (shown?.at === 'hex' ? undefined : shown));
+      hexValidation.reject(missing, { key: missing === 'spend' ? 'sellerKeys.spendKeyRequired' : 'sellerKeys.viewKeyRequired' });
+      return;
+    }
     try {
       importSession({ spendingKeyHex: spend, viewingKeyHex: view, ...(signing.trim() === '' ? {} : { signingKeyHex: signing }) });
       setSpend('');
@@ -524,7 +537,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
       (error: unknown) => {
         if (!currentOperation(controller)) return;
         finishOperation(controller);
-        fail(error);
+        fail(error, 'unlock');
       },
     );
   };
@@ -544,7 +557,9 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
       (err: unknown) => {
         if (!currentOperation(controller)) return;
         setVaultUnlockPass('');
-        fail(err);
+        // The emptied field disabled Unlock: return to the field, which the refusal follows.
+        nextFocus.current = () => { unlockInput.current?.focus({ preventScroll: true }); };
+        fail(err, 'unlock');
       },
     ).finally(() => { finishOperation(controller); });
   };
@@ -587,6 +602,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
         if (saved === undefined) { setVaultState('empty'); return; }
         setDeletePass('');
         setDeletePhrase('');
+        setMessage((shown) => (shown?.at === 'delete' ? undefined : shown));
         setDeleteExpected(saved);
       },
       (err: unknown) => { if (mounted.current) fail(err); },
@@ -615,7 +631,8 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
         setDeletePass('');
         if (err instanceof VaultChangedError) { setDeleteExpected(undefined); refreshVault(); }
         refocus = () => { (deleteDialog.current?.querySelector('input') ?? viewHeading.current)?.focus({ preventScroll: true }); };
-        fail(err);
+        // A changed vault closed the confirmation, so its refusal is shown at the top.
+        fail(err, err instanceof VaultChangedError ? undefined : 'delete');
       },
     ).finally(() => { if (refocus !== undefined) nextFocus.current = refocus; finishVaultWrite(owner); });
   };
@@ -658,9 +675,10 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
           <h3 id="vault-unlock-h">{t('sellerKeys.vaultSavedHeading')}</h3>
           <p>{t('sellerKeys.unlockExplain')}</p>
           <form onSubmit={onUnlockVault} className="stack" autoComplete="off">
-            <Field label={t('sellerKeys.vaultPassphrase')} hint={t('sellerKeys.vaultNoBrowserSave')}>{(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-vault-unlock" value={vaultUnlockPass} onChange={(e) => { stopOperation(); setConfirmReplace(false); setVaultUnlockPass(e.target.value); }} />}</Field>
+            <Field label={t('sellerKeys.vaultPassphrase')} hint={t('sellerKeys.vaultNoBrowserSave')}>{(id, d) => <input ref={unlockInput} id={id} aria-describedby={d} type="password" autoComplete="off" name="ghostpay-vault-unlock" value={vaultUnlockPass} onChange={(e) => { stopOperation(); setConfirmReplace(false); setVaultUnlockPass(e.target.value); }} />}</Field>
             <button ref={replacing.trigger} type="submit" className="btn" disabled={vaultBusy || vaultUnlockPass === ''}>{t('sellerKeys.unlockVault')}</button>
             {unlockBusy && <button type="button" className="btn" onClick={cancelImport}>{t('sellerKeys.cancelUnlock')}</button>}
+            {outcome('unlock')}
           </form>
           {confirmReplace && (
             <div role="alertdialog" aria-label={t('sellerKeys.unlockReplaces.confirm')} aria-describedby={replacing.description} onKeyDown={replacing.onKeyDown}>
@@ -690,6 +708,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
               )}
               <button ref={deleting.cancel} type="button" className="btn" disabled={pendingVaultWrite?.kind === 'delete'} onClick={deleting.onCancel}>{t('sellerKeys.cancel')}</button>{' '}
               <button type="button" className="btn btn-danger" disabled={vaultBusy || !deleteAuthorized} onClick={onDeleteVault}>{deleteAction}</button>
+              {outcome('delete')}
             </div>
           )}
         </section>
@@ -702,11 +721,11 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
               {t('sellerKeys.generate')}
             </button>
           </p>
-          <details onToggle={(event) => { if (!event.currentTarget.open) { setSpend(''); setViewKey(''); setSigning(''); } }}>
+          <details onToggle={(event) => { if (!event.currentTarget.open) { setSpend(''); setViewKey(''); setSigning(''); hexValidation.clear(); } }}>
             <summary>{t('sellerKeys.importHex')}</summary>
-            <form onSubmit={onImportRaw} className="stack" autoComplete="off">
-              <Field label={t('sellerKeys.spendKey')}>{(id) => <input id={id} type="password" autoComplete="off" spellCheck={false} value={spend} onChange={(e) => { setSpend(e.target.value); }} />}</Field>
-              <Field label={t('sellerKeys.viewKey')}>{(id) => <input id={id} type="password" autoComplete="off" spellCheck={false} value={view} onChange={(e) => { setViewKey(e.target.value); }} />}</Field>
+            <form onSubmit={onImportRaw} onChange={hexValidation.clear} className="stack" autoComplete="off">
+              <Field label={t('sellerKeys.spendKey')} error={hexValidation.fieldError('spend')}>{(id, d) => <input id={id} {...hexValidation.control('spend')} aria-describedby={d} type="password" autoComplete="off" spellCheck={false} value={spend} onChange={(e) => { setSpend(e.target.value); }} />}</Field>
+              <Field label={t('sellerKeys.viewKey')} error={hexValidation.fieldError('view')}>{(id, d) => <input id={id} {...hexValidation.control('view')} aria-describedby={d} type="password" autoComplete="off" spellCheck={false} value={view} onChange={(e) => { setViewKey(e.target.value); }} />}</Field>
               <Field label={t('sellerKeys.signKey.label')} hint={t('sellerKeys.signKey.hint')}>
                 {(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" spellCheck={false} value={signing} onChange={(e) => { setSigning(e.target.value); }} />}
               </Field>
@@ -773,7 +792,7 @@ export function SellerKeys(props: { readonly archive?: ReactNode } = {}): ReactN
           <p className="hint">{t('sellerKeys.formatNote')}</p>
           {backupQr !== undefined && (
             <>
-              <label className="checkbox"><input type="checkbox" checked={backupSmaller} onChange={(e) => { setBackupSmaller(e.target.checked); }} /> {t('sellerKeys.backupSmaller')}</label>
+              <label className="check"><input type="checkbox" checked={backupSmaller} onChange={(e) => { setBackupSmaller(e.target.checked); }} /> {t('sellerKeys.backupSmaller')}</label>
               <p className="hint">{t('sellerKeys.backupSmallerHint')}</p>
               <QrFrame kind="secret" text={backupQr} caption={t('sellerKeys.backupCaption')} {...(backupParts === undefined ? {} : { chunks: backupParts })} />
               <button type="button" className="btn" onClick={() => { setBackupQr(undefined); }}>{t('sellerKeys.forgetQr')}</button>

@@ -8550,3 +8550,7 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S6-SELLERKEYS-UX · Seller keys field refusals and checkbox row · 2026-12-29
+
+S6 engineer on `claude/s6-sellerkeys-ux-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-sellerkeys`. Own only presentation and pre-operation validation in `apps/web/src/views/SellerKeys.tsx` (empty hex key refusal at its field, saved-vault unlock and delete refusals beside their passphrase fields, `.check` row for the smaller-codes checkbox), the added cases in `SellerKeys.outcomes.test.tsx` and `SellerKeys.test.tsx`, `sellerKeys.{spend,view}KeyRequired` in `apps/web/locales/{ar,en,es,ja}.json` and `src/i18n/securityKeys.ts`, and this entry. No key derivation, vault/keystore logic, stored data or portable restore (GP-1227-SELLER) changes.

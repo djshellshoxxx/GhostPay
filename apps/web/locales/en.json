@@ -349,6 +349,8 @@
     "sellerKeys.importHex": "Import existing keys (hex)",
     "sellerKeys.spendKey": "Spending private key (64 hex characters)",
     "sellerKeys.viewKey": "Viewing private key (64 hex characters)",
+    "sellerKeys.spendKeyRequired": "Enter the spending private key.",
+    "sellerKeys.viewKeyRequired": "Enter the viewing private key.",
     "sellerKeys.signKey.label": "Invoice-signing private key (optional)",
     "sellerKeys.signKey.hint": "Leave empty to generate a new invoice-signing key. To keep that signer, save the encrypted vault or download and verify a seller keystore. Importing the same two hex keys again produces a different signer. Each of the three keys must be distinct.",
     "sellerKeys.loadKeys": "Load keys",
