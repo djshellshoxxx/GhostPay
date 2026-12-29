@@ -50,6 +50,45 @@ async function rollbackFixture() {
   return { params, keys, vault, scope, unlock };
 }
 
+it('quarantines linked evidence when the secondary switches chain during rollback anchor read', async () => {
+  const { params, scope, vault, unlock } = await rollbackFixture();
+  const transactionHash = blockHash(123);
+  const stealthAddress = `0x${'a'.repeat(40)}`;
+  const invoiceDigest = blockHash(456);
+  const id = `${params.keyId}:${chain.chainId}:${transactionHash}:${stealthAddress}:${blockHash(70)}:1`;
+  await vault.save({
+    version: 1, ...scope, id, transactionHash, stealthAddress, invoiceDigest,
+    blockHash: blockHash(70), blockNumber: '70', logIndex: 1, asset: 'native', amountMinorUnits: '42',
+    viewTagMatched: true, recordedAt: 1800000000000, evidenceStatus: 'verified-at-scan', evidenceSource: 'verified-router-scan',
+  });
+  expect(await vault.read()).toMatchObject([{ id, invoiceDigest, evidenceStatus: 'verified-at-scan' }]);
+
+  // The replacement page agrees. Only the fresh rollback reads meet the secondary's other network.
+  const client = chainWithLogs(chain.chainId, 100, [], (method) => method === 'eth_chainId' ? chainHex : undefined);
+  const secondaryClient = chainWithLogs(chain.chainId, 100, [], (method, args) => {
+    if (method === 'eth_getBlockByNumber' && args[0] === 89n) {
+      throw new ChainAdapterError('CHAIN_MISMATCH', 'secondary changed chain');
+    }
+    return method === 'eth_chainId' ? chainHex : undefined;
+  });
+  const onUnresolvedEvidence = vi.fn((from: bigint) => vault.quarantineInvoicePayments(from));
+  // The rollback stays unconfirmed: the scan reports it and keeps its position.
+  await expect(runScan({ ...params, client, secondaryClient, onUnresolvedEvidence })).resolves.toMatchObject({
+    cursor: params.cursor, matches: [], discrepancies: [{ kind: 'secondary_error', ref: '0' }],
+  });
+  expect(params.onQuarantine).toHaveBeenCalledExactlyOnceWith(0n);
+  expect(onUnresolvedEvidence).toHaveBeenCalledExactlyOnceWith(0n);
+  expect(params.onReorg).not.toHaveBeenCalled();
+  expect(params.onPageMatches).not.toHaveBeenCalled();
+  expect(params.onCheckpoint).not.toHaveBeenCalled();
+  expect(params.checkpoints.save).not.toHaveBeenCalled();
+  expect(params.checkpoints.clear).not.toHaveBeenCalled();
+  vault.lock();
+  await unlock();
+  expect(await vault.read()).toMatchObject([{ id, invoiceDigest, evidenceStatus: 'unverified-at-scan' }]);
+  vault.lock();
+});
+
 it.each(['anchor read', 'identity check'])('withdraws a confirmed replacement below the old cursor on failed final %s', async (step) => {
   const { params, keys, vault, unlock } = await rollbackFixture();
   const { log } = makeLog({

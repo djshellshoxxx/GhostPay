@@ -622,6 +622,24 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
+      // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
+      // and go on answering the same requests. Pages ask, matched payment or not, so the reads reveal no match.
+      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<void> => {
+        try {
+          await Promise.all(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
+        } catch (cause) {
+          if (p.signal.aborted || isAbortedError(cause)) throw ABORTED;
+          // Use the heads already read: a provider that failed this check is not asked again.
+          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
+          throw cause;
+        }
+      };
+      // The second RPC has not been asked for its network on this page yet. Ask before it sees any payment lookup.
+      // One opened for another chain is refused by the lookups themselves and reported as a discrepancy.
+      if (secondaryClient?.chainId === p.chain.chainId && res.announcements.length > 0) {
+        await confirmNetwork([secondaryClient]);
+        if (p.signal.aborted) break;
+      }
       const pageMatches: ScanMatch[] = [];
       const pageEvidence = new Set(evidenceLedger.keys());
       const workerMatches = new Map(reply.matches.map((m) => [m.id, m] as const));
@@ -708,18 +726,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onDiscrepancy?.(cmp.discrepancies);
         }
       }
-      // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
-      // and go on answering the same requests. Every page asks, matched payment or not, so the reads reveal no match.
-      const confirmNetwork = async (): Promise<void> => {
-        try {
-          await Promise.all([fetchClient, ...(secondaryClient === undefined ? [] : [secondaryClient])].map((client) => assertSameNetwork(client, p.chain.chainId)));
-        } catch (cause) {
-          if (p.signal.aborted || isAbortedError(cause)) throw ABORTED;
-          // Use the heads already read: a provider that failed this check is not asked again.
-          if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
-          throw cause;
-        }
-      };
       // The page's evidence is complete. Confirm the network before onPageMatches can store any of it.
       if (!disagree) {
         await confirmNetwork();

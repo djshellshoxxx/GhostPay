@@ -101,13 +101,16 @@ it.each(['logs', 'anchor'])('cancels the secondary identity check after %s witho
   expect(f.onUnresolvedEvidence).not.toHaveBeenCalled();
 });
 
-it('holds the page if a provider cannot say which network it serves', async () => {
+it('refuses an unavailable secondary identity before disclosing receipt lookups', async () => {
   const f = await fixture();
+  const methods: string[] = [];
   f.secondary.intercept = (method) => {
+    methods.push(method);
     if (method === 'eth_chainId') throw new Error('offline');
     return undefined;
   };
   await expect(f.run()).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+  expect(methods).not.toContain('eth_getTransactionReceipt');
   f.expectHeld();
   expect(f.onPageMatches).not.toHaveBeenCalled();
   expect(f.onUnresolvedEvidence).toHaveBeenCalledExactlyOnceWith(f.cursor.nextBlock);
