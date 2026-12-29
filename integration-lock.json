@@ -1,14 +1,13 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
-  "owner": "Session-1-PR-1196",
-  "token": "075c2321-93b6-4924-8a8a-7f58413e263b",
-  "generation": 102,
-  "base_sha": "7aa81269953cc797db4cc077a4c3b10e10164717",
-  "head_sha": "b9b92b7e82e849ef1014cbac051c8beeceb7200c",
-  "merge_tree_sha": "ecd1ba1a17af585eb89aaf6ab0f97a052ff2c38c",
-  "acquired_at": "2026-12-28T15:38:43.669Z",
-  "heartbeat_at": "2026-12-28T15:38:43.669Z",
-  "expires_at": "2026-12-28T16:08:43.669Z",
-  "released_at": "2026-12-28T15:38:55.055Z"
+  "status": "held",
+  "owner": "Session-1-PR-1247",
+  "token": "878a65a1-9972-4759-9764-c70ece02d634",
+  "generation": 103,
+  "base_sha": "e5f57190127eba5ea1072848a964340fa0269272",
+  "head_sha": "ad522d96ae1127287e9d5458508ce077c57cf9f8",
+  "merge_tree_sha": "da7ab952c1f42787191da50723c035b12bed0090",
+  "acquired_at": "2026-12-29T06:49:35.445Z",
+  "heartbeat_at": "2026-12-29T06:49:35.445Z",
+  "expires_at": "2026-12-29T07:19:35.445Z"
 }
