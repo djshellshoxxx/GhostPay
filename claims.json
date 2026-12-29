@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:57:43Z",
+  "updated_at": "2026-12-29T13:07:45Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2895,7 +2895,7 @@
       "worker": "S6 lead with one isolated worker",
       "status": "ready_for_review",
       "claimed_at": "2026-12-29T11:51:59Z",
-      "heartbeat_at": "2026-12-29T12:51:19Z",
+      "heartbeat_at": "2026-12-29T13:07:45Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "branch": "claude/s6-relayer-fee-floor-1229",
       "scope": "Port #906 donor commits a5aff95e3 cab59607e 76d1cce9d c24c51e61 to main: relayer fee floor prices the OP Stack L1 and operator fee; in-flight duplicate order guard. Offered to S3 by S1 at 11:39 UTC; no S3 claim existed. S6 drops it if S3 already started.",
@@ -2953,7 +2953,7 @@
       "worker": "S6 lead with one isolated worker",
       "status": "active",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T13:07:45Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-SWEEPBACKUP",
@@ -2972,28 +2972,30 @@
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T13:07:45Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-ADDCHAIN",
       "branch": "claude/s6-wallet-add-chain-1229",
-      "scope": "S3 top-10 item 3: a wallet without the invoice testnet gets no add-chain path (wallet.ts connect switch ignores error 4902), only a chain mismatch error. Add a reviewed wallet_addEthereumChain request with its own disclosure for bundled testnets only. Unclaimed; S3 silent since 06:56. S6 yields if S3 started. No change to connectWallet account checks held by GP-1228-S2-WALLET.",
+      "scope": "S3 top-10 item 3, narrowed to 4902 unknown-network guidance: connectWallet keeps EIP-3326 code 4902 and, for a bundled enabled testnet, says the wallet does not know the network (name + chain ID) and asks the payer to add it and reconnect. No new wallet request, no URLs. A reviewed wallet_addEthereumChain needs an owner decision on bundled public RPC/explorer URLs and a WalletDisclosure.tsx row (owner-held #1135 file).",
       "paths": [
-        "apps/web/src/lib/wallet.ts (chain switch fallback in the connect path and its disclosure preparation only)",
-        "apps/web/src/lib/wallet.addChain.test.ts (new)",
-        "apps/web/src/lib/walletRequest*.ts (add-chain disclosure only, if that is where switch disclosure lives)",
-        "apps/web/locales/{ar,en,es,ja}.json (new add-chain keys only)",
-        "apps/web/src/i18n/securityKeys.ts (new keys only)"
-      ]
+        "apps/web/src/lib/wallet.ts (cleanRpcCode 4902 and connect switch catch only)",
+        "apps/web/src/lib/wallet.test.ts",
+        "apps/web/src/lib/walletDiscovery.hardening.test.ts",
+        "apps/web/locales/{ar,en,es,ja}.json (error.wallet.invoiceChainUnknownToWallet only)",
+        "apps/web/src/i18n/securityKeys.ts (that key only)"
+      ],
+      "head_sha": "91af062b3339eb373f7d92ede023ba635afba7d2",
+      "integration": "READY FOR S1: branch claude/s6-wallet-add-chain-1229 head 91af062b3 on main 6deec10b0. Fails-before 2 of 113, after 113/113 (wallet.test + walletDiscovery.hardening); 26 related files 462 passed 12 anvil skipped; web typecheck, scoped eslint, i18n check (0 errors), scan-secrets pass. Merges with batch B e58f3e7f except ACTIVE_WORK.md append. One assertion intentionally made stricter: the 4902 connect test now expects the specific error and exact wallet calls; non-4902 and non-bundled cases pin the old mismatch. S6 cannot open PRs (403); commit message is the PR body."
     },
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
       "status": "active",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T13:07:45Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-PRINTQR",
