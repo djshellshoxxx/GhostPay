@@ -16,6 +16,7 @@ import { UserFacingError, type MessageDescriptor } from './errors';
 import { MAX_KEYSTORE_BYTES, validateKeystoreEnvelope } from './keystore';
 import { getSessionPublic, type SessionPublic } from './session';
 import { inspectMasterBackup, inspectPaymentKeys, parsePublicRecord, STEALTH_EXPORT_FILENAMES } from './stealthExport';
+import { inspectSweepBackup, MAX_SWEEP_BACKUP_FILE_BYTES, SWEEP_BACKUP_FILENAME } from './sweepJournalBackup';
 
 const { inspectReconciliationEnvelope } = createReconciliationApi();
 const SELLER_KEYSTORE = 'ghostpay-keystore.json';
@@ -109,6 +110,11 @@ function sellerFileScope() {
       inspectJournalBackup(decoder.decode(bytes), MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
       return { kind };
     }
+    if (kind === 'sweep-journal-v1') {
+      if (bytes.length > MAX_SWEEP_BACKUP_FILE_BYTES) tooLarge();
+      inspectSweepBackup(decoder.decode(bytes));
+      return { kind };
+    }
     if (kind === 'stealth-keypair-v1') return { kind, chainId: inspectPaymentKeys(decoder.decode(bytes)).chainId };
     if (kind === 'stealth-public-v1') return { kind, chainId: parsePublicRecord(decoder.decode(bytes)).chainId };
     if (kind === 'reconciliation-vault-v1') {
@@ -186,6 +192,8 @@ async function sealSelection(
           journalFilenames.push(bound.filename);
           return bound;
         }
+        case SWEEP_BACKUP_FILENAME:
+          return buildInventoryEntry({ ...base, ...scope.inspect('sweep-journal-v1', bytes) });
         case 'ghostpay-tags.gpa':
           inspectTagArchiveHeader(bytes);
           return buildInventoryEntry({ ...base, kind: 'tag-archive-v1' });
@@ -230,7 +238,7 @@ export function createFailureMessage(error: unknown): MessageDescriptor {
 
 /**
  * One reason a check does not pass. Codec blockers, plus what the codec leaves to its caller. A sweep journal blocker
- * is not requested: no sweep export exists, so it can never apply.
+ * is not requested: the check does not read this browser's sweep journal.
  */
 export type BackupCheckBlocker = Exclude<BackupInventoryBlocker, 'missing-sweep-journal'>
   | 'journal-unreadable' | 'missing-file' | 'extra-file';
