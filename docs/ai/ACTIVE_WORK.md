@@ -1,3 +1,9 @@
+## Core payment approval retry, sweep safety floors, and stealth balance deferral (2026-12-29)
+
+Worker: Antigravity (`fix/core-pay-sweep-safety-1229`). Base: `origin/main` `6deec10b0d89909f70e57fc72a2728a711217a92`.
+Owned paths: `apps/web/src/lib/{payExec,sweep}.ts`, `apps/web/src/lib/{payExec,sweep}.test.ts`, `packages/chain-adapters/src/payments.{ts,test.ts}`, and this additive claim.
+Acceptance: (1) `C5-PAY-1` residual: `grantApproval`/`revokeApproval` retry lagging post-receipt `readAllowance` reads up to 6 attempts (1.5 s via `rt.sleep`), checking `assertBuyerChain` immediately after each read without retrying chain-mismatch errors; (2) `sweep.ts`: ERC-20 direct sweeps clamp `gas >= TRANSFER_GAS` (21,000), `relayedSweep` refuses empty `relayerUrl` upfront before key derivation/signing, `assertQuoteExpiry` validates `Number.isSafeInteger(expiresAt)` with `BigInt` comparisons; (3) `payments.ts`: defer `readBalanceOf` under `observeBalance: true` until after block-height, metadata, asset, head plausibility, and canonical `getBlock` checks pass.
+
 ## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
 
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).

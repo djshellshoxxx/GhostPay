@@ -540,6 +540,26 @@ describe('verifyClaimedPayment', () => {
     expect(consumedTransfers.size).toBe(1);
   });
 
+  it('does not read stealth balance before head plausibility and canonical block checks pass', async () => {
+    const { claim } = make({ block: MAX_PLAUSIBLE_HEAD - 10n });
+    const badHeadCalls: string[] = [];
+    const badHead = await verifyClaimedPayment({
+      ...base(await node({ claim, head: MAX_PLAUSIBLE_HEAD + 1n, transferLogs: [transferLog(claim)], calls: badHeadCalls }), claim),
+      observeBalance: true,
+    });
+    expect(badHead).toMatchObject({ status: 'unverified-claim', observedBalance: undefined });
+    expect(badHeadCalls.filter((m) => m !== 'eth_chainId')).toEqual(['eth_blockNumber']);
+
+    const badBlockCalls: string[] = [];
+    const badBlock = await verifyClaimedPayment({
+      ...base(await node({ claim, blockHash: `0x${'ab'.repeat(32)}`, transferLogs: [transferLog(claim)], calls: badBlockCalls }), claim),
+      observeBalance: true,
+    });
+    expect(badBlock).toMatchObject({ status: 'unverified-claim', observedBalance: undefined });
+    expect(badBlockCalls).not.toContain('eth_call');
+    expect(badBlockCalls).not.toContain('eth_getBalance');
+  });
+
   describe('native', () => {
     const nativeOk = (c: ClaimedPayment) => directEvidence(c);
     it('does not use an existing balance as proof of a native payment', async () => {
