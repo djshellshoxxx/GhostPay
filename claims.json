@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T11:46:12Z",
+  "updated_at": "2026-12-29T11:46:14Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2390,7 +2390,7 @@
       "id": "GP-1229-S2-CAMERA",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/camera-readback-notice-1229",
       "scope": "Port tor/w1-runtime-compat 71a2c93c7: tell altered canvas pixels apart from no QR.",
@@ -2402,7 +2402,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-29T11:46:14Z",
+      "integration": "PR #1267 c56753d40 is in S1 batch B #1284"
     },
     {
       "id": "GP-1229-S2-CRASHTEST",
