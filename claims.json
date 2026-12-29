@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T14:45:00Z",
+  "updated_at": "2026-12-29T14:55:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2953,7 +2953,7 @@
       "worker": "S6 lead with one isolated worker",
       "status": "ready_for_review",
       "claimed_at": "2026-12-29T12:57:43Z",
-      "heartbeat_at": "2026-12-29T13:23:17Z",
+      "heartbeat_at": "2026-12-29T14:55:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-SWEEPBACKUP",
@@ -2966,10 +2966,17 @@
         "apps/web/src/components/BackupInventory.tsx (only if a new kind needs a row; after batch B #1282)",
         "apps/web/src/lib/sweepRecordBackup*.ts (new)",
         "apps/web/locales/{ar,en,es,ja}.json (new sweep backup keys only)",
-        "apps/web/src/i18n/securityKeys.ts (new keys only)"
+        "apps/web/src/i18n/securityKeys.ts (new keys only)",
+        "apps/web/src/lib/attemptJournalStorage.ts",
+        "apps/web/src/lib/backupInventory.ts",
+        "apps/web/src/lib/backupInventory.sweep.test.ts",
+        "apps/web/src/views/BackupInventory.tsx",
+        "apps/web/locales/",
+        "apps/web/src/i18n/securityKeys.ts"
       ],
-      "head_sha": "35779679231bfe4e28ba2f9773e2d715252dec94",
-      "integration": "READY FOR S1 (follow-up commit coming on the same branch): claude/s6-sweep-record-backup-1229 35779679 on main 6deec10b0. Encrypted export/restore of pending sweep locks (existing wallet-attempts envelope, own domain, reserved sweep-journal-v1 kind); all-or-nothing merge where local evidence wins. New 7/7; existing lib 671/671, UI/state/i18n 429/429; offline tools pass; typecheck, eslint, i18n check. Merges with batch B, fix/sweep-fee-review-1229 and fix/journal-backup-check-1229 except ACTIVE_WORK.md. S6 cannot open PRs (403); commit message is the PR body. S6 also folds its ready branches into claude/s6-batch-1229 for one-pull integration."
+      "head_sha": "9b4473c6cd2b068175d6c4fdd8afe2e38a0ba4a7",
+      "integration": "READY FOR S1 (follow-up commit coming on the same branch): claude/s6-sweep-record-backup-1229 35779679 on main 6deec10b0. Encrypted export/restore of pending sweep locks (existing wallet-attempts envelope, own domain, reserved sweep-journal-v1 kind); all-or-nothing merge where local evidence wins. New 7/7; existing lib 671/671, UI/state/i18n 429/429; offline tools pass; typecheck, eslint, i18n check. Merges with batch B, fix/sweep-fee-review-1229 and fix/journal-backup-check-1229 except ACTIVE_WORK.md. S6 cannot open PRs (403); commit message is the PR body. S6 also folds its ready branches into claude/s6-batch-1229 for one-pull integration.",
+      "note": "READY @9b4473c6c: sweep-record backup + follow-ups (missing-sweep-journal / sweep-journal-unreadable blockers, tor-ephemeral sweep gate, read-only readSweepJournalState via readJournalCopies(key=SNAPSHOT) default). 42 files/829 web tests, offline-recovery 28/0, typecheck, scoped lint, i18n, scan-secrets pass. merge-tree vs batch B: only ACTIVE_WORK.md."
     },
     {
       "coordinator": "Session 6",
