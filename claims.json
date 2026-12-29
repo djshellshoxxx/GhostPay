@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:10:00Z",
+  "updated_at": "2026-12-29T06:54:24Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2463,6 +2463,108 @@
         "apps/web/locales/{ar,en,es,ja}.json (new reconciliation.register* and receipts export keys only)",
         "apps/web/src/i18n/securityKeys.ts (new keys only)"
       ]
+    },
+    {
+      "id": "GP-1229-S1-QUEUE",
+      "coordinator": "Session 1",
+      "worker": "Session 1 merge captain",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "integration/session1-buyer-1228",
+      "scope": "Merge queue to main and all integration/* branches. #1247 and #1253 merged. Batch A is #1254 with #1255, #1256, #1257, #1259, #1260, #1261, #1262, #1263 and #1264.",
+      "paths": [
+        "integration/* branches",
+        "docs/ai/ACTIVE_WORK.md (union merges only)"
+      ],
+      "acceptance": "Exact-head CI green except deferred fuzz, stress, mutation and security jobs or a runner that never started twice.",
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-STACK1225",
+      "coordinator": "Session 1",
+      "worker": "triage worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-stack1225-1229",
+      "scope": "Residual check of #1133 #1152 #1155 #1156 #1159 #1164 #1165 #1168 #1207 #1232. Port only unheld parts that main lacks.",
+      "paths": [
+        "integration/s1-stack1225-1229"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-AGBATCH",
+      "coordinator": "Session 1",
+      "worker": "triage worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-agbatch-1229",
+      "scope": "Residual check of #1098 #1148 #1187 #1188 #1189 #1190 #1191 #1194 #1209 #1211 #1212 #1214 #1216 #1229 #1233. Port only unheld parts that main lacks.",
+      "paths": [
+        "integration/s1-agbatch-1229"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-DEC24",
+      "coordinator": "Session 1",
+      "worker": "triage worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-dec24-1229",
+      "scope": "Residual check of #1073 #1075 #1076 #1077 #1082 #1084 #1085 #1086 #1087 #1088 #1090 #1091 #1104 #1105.",
+      "paths": [
+        "integration/s1-dec24-1229"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-OLD",
+      "coordinator": "Session 1",
+      "worker": "triage worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-old-1229",
+      "scope": "Residual check of #209 #212 #217 #246 #780 #789 #835 #906 #1002 #1127 #1132 #1138 #1192.",
+      "paths": [
+        "integration/s1-old-1229"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-1252REST",
+      "coordinator": "Session 1",
+      "worker": "port worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-1252rest-1229",
+      "scope": "Parts of held #1252 that are in no other open PR, without #1134 #1135 #1137 #1139 and without the Session 2 port claims.",
+      "paths": [
+        "integration/s1-1252rest-1229"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
+    },
+    {
+      "id": "GP-1229-S1-DEPS",
+      "coordinator": "Session 1",
+      "worker": "dependency worker",
+      "status": "active",
+      "base_sha": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
+      "branch": "integration/s1-deps-1229",
+      "scope": "Dependency PRs #1065 #1070 #1071 #1244.",
+      "paths": [
+        "package-lock.json",
+        "**/package.json (versions only)",
+        "THIRD_PARTY.md"
+      ],
+      "claimed_at": "2026-12-29T06:54:24Z",
+      "heartbeat_at": "2026-12-29T06:54:24Z"
     }
   ],
   "observed_external": [
