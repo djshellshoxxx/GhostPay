@@ -8550,3 +8550,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S6-ADDCHAIN · 4902 unknown-network guidance · 2026-12-29
+
+S6 on `claude/s6-wallet-add-chain-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-addchain`. Own only the `wallet_switchEthereumChain` failure branch and the `cleanRpcCode` allowlist in `apps/web/src/lib/wallet.ts`, the key `error.wallet.invoiceChainUnknownToWallet` in the four catalogs and `apps/web/src/i18n/securityKeys.ts`, the connect cases in `apps/web/src/lib/wallet.test.ts`, the retained-code list in `apps/web/src/lib/walletDiscovery.hardening.test.ts` and this additive claim.
+
+Acceptance: a 4902 switch refusal for a bundled, enabled testnet names the network and its chain ID and asks the payer to add that testnet in the wallet and reconnect. Any other code or chain keeps the generic mismatch. No new wallet request, no add-chain request, no URLs; account checks, cancellation and wallet call order unchanged. No `Pay.tsx` or `WalletDisclosure.tsx` changes. Add-chain with bundled public RPC and explorer URLs awaits an owner decision.
