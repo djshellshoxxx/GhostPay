@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T15:35:00Z",
+  "updated_at": "2026-12-29T15:45:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3043,19 +3043,22 @@
     {
       "coordinator": "Session 6",
       "worker": "S6 lead with one isolated worker",
-      "status": "active",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-29T13:11:48Z",
-      "heartbeat_at": "2026-12-29T13:11:48Z",
+      "heartbeat_at": "2026-12-29T15:45:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
       "id": "GP-1229-S6-SHELL-LAYOUT",
       "branch": "claude/s6-shell-mobile-layout-1229",
       "scope": "S4 blocked-defects handoff: app header is 616px tall at 375px width, the 9th desktop tab wraps, stale route status. Layout/CSS and route-status display only; no clipboard (GP-1228-S3-PRIV) or rpcFor/consent timing (GP-1227-A-TIMING) code.",
       "paths": [
-        "apps/web/src/styles/app.css (header and tab bar layout only)",
-        "apps/web/src/AppShell.tsx (header/nav markup and route status display only)",
-        "apps/web/src/AppShell.layout.test.tsx (new)"
-      ]
+        "apps/web/src/AppShell.tsx",
+        "apps/web/src/styles/app.css",
+        "apps/web/src/AppShell.routeStatus.test.tsx",
+        "apps/web/e2e/ux-home-layout.spec.ts"
+      ],
+      "head_sha": "b9111975420db50370c3b330ef02a6bd77d74d91",
+      "note": "READY @b91119754: route status live region cleared on navigation (3 new tests fail before), one-row lean desktop nav 1024-1920 en/es/ja/ar, phone 44px grid rows (3-col rule kept). 266 shell tests, ux-home-layout 19/19 (Inter+DejaVu), typecheck, lint. Follow-up after #1284: collapse PrivacyControls/LockNow hints on phones (189px). PR title: fix(web): compact shell header, one-row desktop nav, fresh route status"
     },
     {
       "coordinator": "Session 6",
