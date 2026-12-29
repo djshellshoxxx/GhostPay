@@ -8550,3 +8550,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S6-BTCAMOUNT · Strict BTC receive request amount · 2026-12-29
+
+Claude S6 on `claude/s6-btc-request-amount-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-btc`, porting PR #1147 donors 60374306 and 52a47bcf. Own this append, `apps/web/src/features/btc/{BtcView.tsx,requestAmount.ts,requestAmount.test.ts,BtcView.amount.test.tsx,sweep.test.ts}` and only the `btc.request.amountInvalid` key in `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`.
+
+Acceptance requires a typed amount that is not a plain decimal from 1 sat to 21M BTC with at most 8 places to show an error and no payment link or QR. Valid amounts keep exact satoshis and an empty field keeps the amountless link. Verify the new tests fail on `6deec10b` and pass after, plus the btc feature tests, web typecheck, scoped ESLint and `node scripts/i18n/check.mjs`. No sweep, package, workflow, lockfile or remote changes.
