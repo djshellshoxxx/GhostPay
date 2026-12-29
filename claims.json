@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:19:30Z",
+  "updated_at": "2026-12-29T07:23:58Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2730,6 +2730,27 @@
       "acceptance": "Fallback English text inside Arabic/Spanish/Japanese renders lang='en' dir='ltr' in Trans, RichText, Disclosure (ObserverTable & FeeDisclosure), and About limits; same-locale English renders zero extra wrapper spans; typecheck, lint, i18n/About/Disclosure tests pass.",
       "claimed_at": "2026-12-29T07:19:30Z",
       "heartbeat_at": "2026-12-29T07:19:30Z"
+    },
+    {
+      "id": "GP-1229-S4-STATUS-A11Y",
+      "coordinator": "Session 4",
+      "worker": "S4 Status & ErrorBoundary a11y worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-status-error-a11y-1229",
+      "scope": "UI/a11y polish on unclaimed error/status components: focus ErrorBoundary panel on crash, aria-busy + live status + useId on BrowserStorage, aria-busy + loading status on BrowserChecks, 44px .btn touch target for SetupStatus Restore CTA, and .actions wrapper in PaymentRequestDownload.",
+      "paths": [
+        "apps/web/src/components/ErrorBoundary.tsx",
+        "apps/web/src/components/BrowserStorage.tsx",
+        "apps/web/src/components/BrowserChecks.tsx",
+        "apps/web/src/components/SetupStatus.tsx",
+        "apps/web/src/components/PaymentRequestDownload.tsx",
+        "apps/web/src/components/statusErrorA11y.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-STATUS-A11Y entry only)"
+      ],
+      "acceptance": "ErrorBoundary focuses panel on render crash; BrowserStorage/BrowserChecks expose aria-busy and live loading text; SetupStatus Restore button meets 44px touch target; typecheck, lint, affected tests pass.",
+      "claimed_at": "2026-12-29T07:23:58Z",
+      "heartbeat_at": "2026-12-29T07:23:58Z"
     }
   ],
   "observed_external": [
