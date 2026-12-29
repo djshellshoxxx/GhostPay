@@ -2114,6 +2114,7 @@
     "error.invoiceCreate.linePrice": "Línea {line}: el precio debe ser un decimal con {digits} cifras decimales como máximo.",
     "error.invoiceCreate.lineQuantity": "Línea {line}: la cantidad debe ser un número entero de 1 a 999999999.",
     "error.wallet.invoiceChainMismatch": "Tu cartera está en la cadena {chain}, pero esta factura requiere la cadena {expected}. Cambia de red en tu cartera.",
+    "error.wallet.invoiceChainUnknownToWallet": "Tu cartera no conoce la red {network} (ID de cadena {expected}). Añade esta red de prueba en tu cartera y vuelve a conectar.",
     "ledger.recordCount": "{count, plural, one {# stored record in the current seller and chain scope.} many {# stored records in the current seller and chain scope.} other {# stored records in the current seller and chain scope.}}",
     "ledger.import.counts": "{records, plural, one {# historical observation} many {# historical observations} other {# historical observations}}; {invoices, plural, one {# registered invoice} many {# registered invoices} other {# registered invoices}}; {receipts, plural, one {# archived receipt} many {# archived receipts} other {# archived receipts}}.",
     "ledger.import.meaning": "La activación combina los registros como historial no confiable, conserva las invalidaciones conocidas y no verifica el pago.",
