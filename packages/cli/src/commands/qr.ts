@@ -6,7 +6,7 @@ import { noPositionals, requireValue, type Parsed } from '../args.js';
 import { OUT_OPTS, type Ctx } from '../ctx.js';
 import { CliError, failError, usageError } from '../io.js';
 import { readPassphrase } from '../secrets.js';
-import { PASSPHRASE_OPTS, parseInvoiceInput } from './invoice.js';
+import { PASSPHRASE_OPTS, parseInvoiceInput, passphraseOnStdin } from './invoice.js';
 import { parsePublicSeller, SUPPORTED_SELLER_CHAINS } from './seller.js';
 
 type Kind = 'invoice' | 'receipt' | 'seller' | 'meta' | 'keystore' | 'settings';
@@ -141,7 +141,10 @@ async function encode(ctx: Ctx, a: Parsed): Promise<number> {
   const frameValue = a.values.get('frame');
   if (frameValue !== undefined && format !== 'multipart') throw usageError('BAD_QR_FORMAT', '--frame applies only to multipart format.');
   if (frameValue !== undefined && !/^[1-9][0-9]?$/.test(frameValue)) throw usageError('BAD_QR_FRAME', 'frame must be the one-based index of an available transfer frame.');
-  const payload = await payloadOf(kind, await readInput(ctx, kind, requireValue(a, 'in')), ctx, a);
+  const inPath = requireValue(a, 'in');
+  if (kind === 'invoice' && inPath === '-' && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
+  const payload = await payloadOf(kind, await readInput(ctx, kind, inPath), ctx, a);
   let encoded = payload;
   let frameCount: number | undefined;
   if (format === 'svg') {
@@ -173,7 +176,10 @@ async function decode(ctx: Ctx, a: Parsed): Promise<number> {
   const kind = kindOf(a);
   const additional = a.multi.get('frame-file') ?? [];
   if (additional.length >= MAX_CHUNKS) throw failError('INVALID_QR_TRANSFER', 'a transfer accepts at most 64 frame files.');
-  let text = (await readInput(ctx, kind, requireValue(a, 'in'))).trim();
+  const inPath = requireValue(a, 'in');
+  if (kind === 'invoice' && (inPath === '-' || additional.includes('-')) && passphraseOnStdin(a))
+    throw usageError('STDIN_TWICE', 'only one input can be read from stdin.', 'Read the document from a file instead of "-", or give the passphrase with --passphrase-file PATH or --passphrase-env NAME.');
+  let text = (await readInput(ctx, kind, inPath)).trim();
   if (text.startsWith('<')) text = await decodeSvg(text);
   if (additional.length > 0) {
     const scans: string[] = [];

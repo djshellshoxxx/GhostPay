@@ -211,7 +211,7 @@ describe('canonical finality consistency checks (#1033)', () => {
     const unsupportedReceipt = createSyntheticRpc({ chainId: 84532, headBlock: 500n });
     seedMined(unsupportedReceipt.state, ORIGINAL, MAX_PLAUSIBLE_HEAD + 1n);
     expect(await resolveAttempt(unsupportedReceipt.rpc, makeAttempt(), { access: access() })).toEqual({ state: 'rpc-error' });
-    expect(unsupportedReceipt.calls.map((c) => c.method)).toEqual(['eth_getTransactionByHash', 'eth_getTransactionReceipt']);
+    expect(unsupportedReceipt.calls.map((c) => c.method)).toEqual(['eth_chainId', 'eth_getTransactionByHash', 'eth_chainId', 'eth_getTransactionReceipt']);
 
     const unsupportedHead = createSyntheticRpc({ chainId: 84532, headBlock: MAX_PLAUSIBLE_HEAD + 1n });
     seedMined(unsupportedHead.state, ORIGINAL, 200n);
