@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T14:55:00Z",
+  "updated_at": "2026-12-29T15:00:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3233,18 +3233,15 @@
     {
       "coordinator": "Session 6",
       "claimed_at": "2026-12-29T14:45:00Z",
-      "heartbeat_at": "2026-12-29T14:45:00Z",
+      "heartbeat_at": "2026-12-29T15:00:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "id": "GP-1229-S6-VAULTMISMATCH",
-      "status": "in_progress",
+      "status": "blocked_owner_decision",
       "worker": "S6 worker (s6-vault-mismatch)",
-      "branch": "claude/s6-vault-mismatch-1229",
+      "branch": "",
       "scope": "S6 recovery audit R-1 (Low, fund access): authorizeEncryptedVault refuses every sweep when the saved vault belongs to a different seller than the loaded keys; only escape is deleting the other vault. Align with requireSecretExportAuthorization (no vault gate when saved vault names a different meta-address); Sweep shows passphrase only when vault matches. Investigate intent of keyVault.test.ts:61 first.",
-      "paths": [
-        "apps/web/src/lib/keyVault.ts",
-        "apps/web/src/lib/keyVault.test.ts",
-        "Sweep view"
-      ]
+      "paths": [],
+      "note": "NO CHANGE. R-1 re-raises GP-PAGES-05, recorded as Decided (do not reopen): docs/pages/RELEASE_MATRIX.md:64, docs/handoffs/GITHUB_PAGES_CONTINUATION_PROMPT.md:49-53, audit 24 L1-02 (fail-closed sweep step-up; designed escape is deleting the non-matching vault). Owner must choose: keep gate (optionally add a download-before-delete warning, new UI) or reopen GP-PAGES-05."
     }
   ],
   "observed_external": [
