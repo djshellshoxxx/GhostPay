@@ -1,3 +1,44 @@
+## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
+
+Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
+Owned paths (tests only, zero production edits): `apps/web/src/views/Pay.revokeReapprove.test.ts`, `apps/web/src/views/Pay.sendExpiryRecovery.test.ts`, `apps/web/src/views/Pay.offline.fuzz.test.tsx`, `apps/web/src/test/system-invariants/attemptStatus.differential.test.ts`, and this additive claim.
+Acceptance: `eth_chainId` mock responses return `'0x14a34'` (chain 84532) instead of throwing `unexpected eth_chainId` or returning malformed `'0x'`, and `attemptStatus.differential.test.ts:214` matches the two `requireLiveChain` `eth_chainId` checks introduced in `#1254` (`attemptStatus.ts:220,222`). Verify `CI / ts-test (web)` passes on GitHub Actions.
+## CLI GPA1 clock-rollback recovery input reads (2026-12-28)
+
+Worker: Antigravity (`fix/cli-tag-rollback-recovery-1228`, follow-up to `GP-1227-AG-CLI-BACKUP` / `duet-0f59b6bde8`). Base: `origin/integration/session1-independent-1228` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2` (PR `#1253`, which already contains `#1217` and `0cc826de0` `decodeArchiveForRecovery`).
+Owned paths: `packages/cli/src/backup-data.ts` (`authenticateBackup` tag-archive read only; `verifyTagArchiveOutput` stays strict), `packages/cli/src/commands/backup.ts` (`rekey` tag-archive read only; `encodeArchive` stays strict), `packages/cli/src/backup-command.test.ts`, and this additive claim. Zero overlap with `#1254` or active `GP-1228` claims.
+Acceptance: `backup verify`, `backup restore`, and `backup rekey` accept authenticated GPA1 archives with reversed `updatedAt < createdAt` timestamps from historical writers, matching the browser's `decodeArchiveForRecovery` path. `backup restore` preserves original bytes verbatim; `backup rekey` emits a strictly valid archive normalized to `updatedAt === createdAt` with duplicates and opaque `history` intact, verified strictly by `verifyTagArchiveOutput`. Wrong passphrases, tampered bytes, future magic/version, and invalid timestamps remain refused.
+## Fix reconciliation-portable tombstone overflow and mergeImport double-link (2026-12-28)
+
+Worker: Antigravity (`fix/reconciliation-tombstone-overflow-and-doublelink-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, new `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, and this additive claim. Zero overlap with `#1255`, `#1256`, `#1257`, `#1258`, or active `GP-1228` claims.
+Acceptance: (1) When `observeInvoicePayments` or `mergeImport` truncates `tombstones` at `MAX_RECONCILIATION_RECORDS` (2,000), extend `invalidatedFrom`/`invalidatedAt` via `mergeCutoffs` to cover every evicted tombstone (conservative `from: 0n, at: null` if a dropped ID has no record supplying its block height; `recordedAt + 1` or `null` so strict `<` in `covers()` matches even when the clock does not advance), preventing reorged payments from resurrecting across `clearRecords()` + restore or cross-vault merges. (2) Exclude `invalidated-after-reorg` and unlinked entries from `linkedThere` in `mergeImport` so an invalidated backup copy cannot unlock `heldHere` and double-link one invoice to two active `live-scan` payments while preserving multi-payment restores.
+## Classify oversized CLI text outputs as OUTPUT_TOO_LARGE (2026-12-28)
+
+Worker: Antigravity (`fix/cli-writeout-too-large-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/cli/src/ctx.ts` (`writeOut` only), `packages/cli/src/binary-io.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1259` or `#1254`.
+Acceptance: `Ctx.writeOut` checks the 20 MiB `MAX_BINARY_BYTES` UTF-8 output limit before calling `io.writeFile` and fails with `OUTPUT_TOO_LARGE` (matching `Ctx.writeBytesOut`) instead of letting `node-io.ts` throw `'too large'` and misreporting it as `WRITE_FAILED` ("It may already exist (use --force) or the directory is not writable.").
+## Block narrow/special non-ASCII spaces from splitting mixed-script tokens (2026-12-28)
+
+Worker: Antigravity (`fix/address-safety-narrow-space-spoof-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/address-safety/src/text.ts`, `packages/address-safety/src/text.test.ts`, `apps/web/src/lib/displayText.ts`, `apps/web/src/lib/displayText.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1260` or `#1254`.
+Acceptance: `sanitizeDisplayText` rejects narrow/ambiguous non-ASCII `Zs` spaces (`\u1680\u2000-\u200A\u202F\u205F`) as `default_ignorable` (preserving `\u00A0` compatibility with `address-safety.fuzz.test.ts:181` and `\u3000` full-width CJK ideographic spaces); `TOKEN` and `WORD` split only on ASCII whitespace so non-ASCII spaces (including `\u00A0` and `\u3000`) cannot hide mixed-script spoofing; `displayText.ts` escapes those narrow/ambiguous spaces visibly as `⟦U+XXXX⟧` on refused lines.
+## Enforce upfront length caps in SDK URL and invoice-link helpers (2026-12-28)
+
+Worker: Antigravity (`fix/sdk-link-url-length-caps-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/sdk/src/builder.ts`, `packages/sdk/src/security.hardening.test.ts`, and this additive claim. Zero overlap with `#1254`–`#1261`.
+Acceptance: `normalizeHttpUrl` rejects strings longer than `2_048` UTF-16 units and `extractInvoiceFragment` rejects strings longer than `22_200` UTF-16 units (matching `packages/payment-uri/src/invoice-link.ts:6`) before `trim()`, `hasControlChar()`, `indexOf()`, `slice()`, authority regex, or `new URL()`.
+## Prevent sweepAttemptStore retainRollback from downgrading submitted veto (2026-12-28)
+
+Worker: Antigravity (`fix/sweep-retain-rollback-no-downgrade-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254` on `sweepAttemptStore.ts`).
+Owned paths: `apps/web/src/lib/sweepAttemptStore.ts`, `apps/web/src/lib/sweepAttemptStore.hardening.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1262`.
+Acceptance: `retainRollback` never overwrites `held.awaitingRecheck === 'submitted'` with `'unknown-after-handoff'`, preserving the stronger submitted mempool lock across concurrent conflicts and `discard()`.
+## Upfront STDIN_TWICE guard for CLI qr invoice commands (2026-12-28)
+
+Worker: Antigravity (`fix/cli-qr-stdin-twice-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `qr.ts` and `invoice.ts`).
+Owned paths: `packages/cli/src/commands/invoice.ts` (export `passphraseOnStdin`), `packages/cli/src/commands/qr.ts`, `packages/cli/src/qr-tty.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1263`.
+Acceptance: `qr encode` and `qr decode` with `--kind invoice` reject `--in -` (or `--frame-file -`) combined with `--passphrase-stdin` or `--passphrase-file -` upfront with `STDIN_TWICE` (exit 2, 0 stdin reads) on both terminals and pipes, matching `invoice.ts`.
+
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
 
@@ -16,6 +57,12 @@ On a blocked export, show a fixed localizable error. Keep the existing confirmat
 Worker: Antigravity Session 4 (`docs/sync-developer-security-index-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
 Owned paths: `docs/developer/{byte-layouts,release-and-repro,architecture,security-model,adr-guide}.md`, `SECURITY.md`, `docs/user/README.md`, `README.md` (single `FEEDS` line), and this additive claim. Deliberately excludes `docs/developer/ci.md` and `docs/INDEX.md` (touched by Batch 12 `#1233`) and `docs/developer/{README,extending,local-setup,testing,api/*}.md` (`#1161`).
 Acceptance: docs-only sync with current code (quote token v2, keystore KDF cap `2^18` & min passphrase 14, compiled manifests + `verifyObjectManifestSignature` + `verifyManifestOnChain`, Sepolia/Base Sepolia testnet `FEEDS`, ADR-0016..0030 numbering, 4 missing `docs/user/` links, dead `docs/remote/*` cleanup); zero broken links on touched docs, `verify-core-privacy-retention.mjs` and `scan-secrets.sh` pass.
+## Relayer client bounded request deadline and transport-forgery isolation (2026-12-28)
+
+Worker: Antigravity (`fix/relayer-bounded-request-1228`). Base: `origin/main` `e5f57190127eba5ea1072848a964340fa0269272`.
+Owned paths: `apps/web/src/lib/relayerClient.ts`, `apps/web/src/lib/relayerClient.test.ts`, and this additive claim. Zero overlap with `#1247`, `#1253`, `#1254`, `#1252`, or active `claims.json` entries.
+Acceptance: route `post()` in `relayerClient.ts` through existing `boundedRequest` (same 15 s timeout and 16 KiB body cap) so non-cooperative `fetch` or body readers cannot hang indefinitely, redirected/mismatched responses are rejected, and transport-forged `RelayerRefusedError` / `UserFacingError` instances cannot escape `post()` or claim a refusal. Preserve existing `RelayerRefusedError` classification, pre-broadcast code checks, `invalid_field` sanitization, and `i18n-use` markers. Add regression tests recovered from residual donor `7d270be91`. Local checks only where `node_modules` is absent; hosted GitHub Actions CI is the gate.
+
 ## Supporting UX, accessibility, keyboard, and mobile fixes (2026-12-28)
 
 Worker: Antigravity Session 4 (`fix/supporting-ux-a11y-mobile-1228`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
