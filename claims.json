@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:51:19Z",
+  "updated_at": "2026-12-29T12:57:43Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2947,6 +2947,65 @@
       "acceptance": "The four #1090 tests fail on the base and pass after. After consent the second RPC is asked and its answer compared; before consent nothing is contacted.",
       "claimed_at": "2026-12-29T12:03:18Z",
       "heartbeat_at": "2026-12-29T12:03:18Z"
+    },
+    {
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
+      "id": "GP-1229-S6-SWEEPBACKUP",
+      "branch": "claude/s6-sweep-record-backup-1229",
+      "scope": "S3 top-10 item 4 (#380 issuecomment-8177349753): a pending sweep record cannot be exported or imported, so a seller who loses browser storage mid-sweep loses the lock and replacement evidence. Unclaimed and unstarted; S3 silent since 06:56 UTC with no pushes on its claimed branches. S6 yields if S3 posts that it started. Preserve existing backup formats and readers.",
+      "paths": [
+        "apps/web/src/lib/sweepAttemptStore.ts (export/import of pending records only)",
+        "apps/web/src/lib/sweepAttemptJournal.ts (export/import only)",
+        "apps/web/src/lib/backupInventory.ts (new sweep record kind only)",
+        "apps/web/src/components/BackupInventory.tsx (only if a new kind needs a row; after batch B #1282)",
+        "apps/web/src/lib/sweepRecordBackup*.ts (new)",
+        "apps/web/locales/{ar,en,es,ja}.json (new sweep backup keys only)",
+        "apps/web/src/i18n/securityKeys.ts (new keys only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
+      "id": "GP-1229-S6-ADDCHAIN",
+      "branch": "claude/s6-wallet-add-chain-1229",
+      "scope": "S3 top-10 item 3: a wallet without the invoice testnet gets no add-chain path (wallet.ts connect switch ignores error 4902), only a chain mismatch error. Add a reviewed wallet_addEthereumChain request with its own disclosure for bundled testnets only. Unclaimed; S3 silent since 06:56. S6 yields if S3 started. No change to connectWallet account checks held by GP-1228-S2-WALLET.",
+      "paths": [
+        "apps/web/src/lib/wallet.ts (chain switch fallback in the connect path and its disclosure preparation only)",
+        "apps/web/src/lib/wallet.addChain.test.ts (new)",
+        "apps/web/src/lib/walletRequest*.ts (add-chain disclosure only, if that is where switch disclosure lives)",
+        "apps/web/locales/{ar,en,es,ja}.json (new add-chain keys only)",
+        "apps/web/src/i18n/securityKeys.ts (new keys only)"
+      ]
+    },
+    {
+      "coordinator": "Session 6",
+      "worker": "S6 lead with one isolated worker",
+      "status": "active",
+      "claimed_at": "2026-12-29T12:57:43Z",
+      "heartbeat_at": "2026-12-29T12:57:43Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation deferred.",
+      "id": "GP-1229-S6-PRINTQR",
+      "branch": "claude/s6-print-qr-css-1229",
+      "scope": "Free-path items from S4 blocked-defects handoff (#380 issuecomment-8179313699), S4 paused since 08:21: printable bill memo/totals/note classes have no print rules; .qr-large clips its badge at 1280x800; sellerKeys.payersSee text starts mid-quote. No other S4 items taken.",
+      "paths": [
+        "apps/web/src/styles/print.css",
+        "apps/web/src/styles/qr.css (.qr-large only)",
+        "apps/web/src/components/PrintableBill.tsx (class names only)",
+        "apps/web/src/components/printQr.css.test.tsx (new)",
+        "apps/web/locales/{ar,en,es,ja}.json (value of sellerKeys.payersSee only)"
+      ]
     }
   ],
   "observed_external": [
