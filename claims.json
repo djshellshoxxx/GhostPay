@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:14:38Z",
+  "updated_at": "2026-12-29T07:19:30Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2709,6 +2709,27 @@
       "acceptance": "All updated docs match current source and security wording rules (no anonymity/audit/mainnet claims); check-links and secret scan pass.",
       "claimed_at": "2026-12-29T07:14:38Z",
       "heartbeat_at": "2026-12-29T07:14:38Z"
+    },
+    {
+      "id": "GP-1229-S4-I18N-LANG",
+      "coordinator": "Session 4",
+      "worker": "S4 i18n fallback-language a11y worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-i18n-fallback-lang-1229",
+      "scope": "WCAG 3.1.2 language-of-parts accessibility for English fallback text in non-English locales (ar/es/ja): add localeOf(key) to Translator, wrap fallback output in <span lang dir> inside Trans and RichText when resolved language differs from active locale, and mark English security/disclosure text in Disclosure (ObserverTable, limits) and About with lang/dir when falling back.",
+      "paths": [
+        "apps/web/src/i18n/translator.ts",
+        "apps/web/src/i18n/Trans.tsx",
+        "apps/web/src/components/RichText.tsx",
+        "apps/web/src/components/Disclosure.tsx",
+        "apps/web/src/views/About.tsx",
+        "apps/web/src/i18n/fallbackLang.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-I18N-LANG entry only)"
+      ],
+      "acceptance": "Fallback English text inside Arabic/Spanish/Japanese renders lang='en' dir='ltr' in Trans, RichText, Disclosure (ObserverTable & FeeDisclosure), and About limits; same-locale English renders zero extra wrapper spans; typecheck, lint, i18n/About/Disclosure tests pass.",
+      "claimed_at": "2026-12-29T07:19:30Z",
+      "heartbeat_at": "2026-12-29T07:19:30Z"
     }
   ],
   "observed_external": [
