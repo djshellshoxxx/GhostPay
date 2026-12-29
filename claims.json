@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T12:02:50Z",
+  "updated_at": "2026-12-29T12:03:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2926,6 +2926,27 @@
       "acceptance": "Focused tests fail first, pass after port; web typecheck, lint, i18n check.",
       "head_sha": "3c458ab576d3f48ee60da0edc753e2a68705cb2d",
       "integration": "READY FOR S1: branch claude/s6-btc-request-amount-1229 head 3c458ab57 on main 6deec10b0. Ports #1147 60374306 + 52a47bcf (seeded fuzz case and b303910b dropped per no-fuzz policy). 16 tests fail on main, 51/51 pass after; btc feature 306 passed 1 skipped; web typecheck, scoped eslint, i18n check, scan-secrets pass. Non-lean feature. S6 cannot open PRs or comment (GitHub integration returns 403 on POST pulls and issue comments); git push works. S1: open the PR from the branch or pull it into batch C. PR title and body are in the commit message."
+    },
+    {
+      "id": "GP-1229-S2-CONSENT",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead with one worker",
+      "status": "active",
+      "base_sha": "199d1c8a539caf6702352a3a2b68d753913d9e7c",
+      "branch": "fix/direct-consent-cross-check-1229",
+      "scope": "Port of #1090 (ff60c40e1), agreed with S1 on #380: with Direct plus a required private path, checkout and Sweep lose the second-RPC cross-check after the user allows the direct connection; consent and an already built client survive a route change; checkout stays stuck when another tab ends the hold.",
+      "paths": [
+        "apps/web/src/lib/scanPrivacy.ts (privatePathForbidsDirect and a second predicate only)",
+        "apps/web/src/views/Pay.tsx (direct consent block, RPC client build and the hold notice only)",
+        "apps/web/src/views/Sweep.tsx (the three predicate calls only, after GP-1229-S2-SWEEPFEE)",
+        "apps/web/src/views/Pay.privacy.test.tsx",
+        "apps/web/locales/{ar,en,es,ja}.json and apps/web/src/i18n/securityKeys.ts (the hold notice keys of #1090 only)",
+        "docs/user/privacy-limits.md",
+        "docs/ai/ACTIVE_WORK.md (this entry only)"
+      ],
+      "acceptance": "The four #1090 tests fail on the base and pass after. After consent the second RPC is asked and its answer compared; before consent nothing is contacted.",
+      "claimed_at": "2026-12-29T12:03:18Z",
+      "heartbeat_at": "2026-12-29T12:03:18Z"
     }
   ],
   "observed_external": [
