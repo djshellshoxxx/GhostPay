@@ -23,6 +23,11 @@ Acceptance: `Ctx.writeOut` checks the 20 MiB `MAX_BINARY_BYTES` UTF-8 output lim
 Worker: Antigravity (`fix/address-safety-narrow-space-spoof-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
 Owned paths: `packages/address-safety/src/text.ts`, `packages/address-safety/src/text.test.ts`, `apps/web/src/lib/displayText.ts`, `apps/web/src/lib/displayText.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1260` or `#1254`.
 Acceptance: `sanitizeDisplayText` rejects narrow/ambiguous non-ASCII `Zs` spaces (`\u1680\u2000-\u200A\u202F\u205F`) as `default_ignorable` (preserving `\u00A0` compatibility with `address-safety.fuzz.test.ts:181` and `\u3000` full-width CJK ideographic spaces); `TOKEN` and `WORD` split only on ASCII whitespace so non-ASCII spaces (including `\u00A0` and `\u3000`) cannot hide mixed-script spoofing; `displayText.ts` escapes those narrow/ambiguous spaces visibly as `⟦U+XXXX⟧` on refused lines.
+## Enforce upfront length caps in SDK URL and invoice-link helpers (2026-12-28)
+
+Worker: Antigravity (`fix/sdk-link-url-length-caps-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/sdk/src/builder.ts`, `packages/sdk/src/security.hardening.test.ts`, and this additive claim. Zero overlap with `#1254`–`#1261`.
+Acceptance: `normalizeHttpUrl` rejects strings longer than `2_048` UTF-16 units and `extractInvoiceFragment` rejects strings longer than `22_200` UTF-16 units (matching `packages/payment-uri/src/invoice-link.ts:6`) before `trim()`, `hasControlChar()`, `indexOf()`, `slice()`, authority regex, or `new URL()`.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
