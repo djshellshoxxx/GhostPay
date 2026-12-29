@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T07:54:44Z",
+  "updated_at": "2026-12-29T08:12:34Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2861,6 +2861,23 @@
       "acceptance": "check-links 0 broken, scan-secrets OK, git diff --check clean, zero wording-law violations.",
       "claimed_at": "2026-12-29T07:54:44Z",
       "heartbeat_at": "2026-12-29T07:54:44Z"
+    },
+    {
+      "id": "GP-1229-S4-BACKUP-INV",
+      "coordinator": "Session 4",
+      "worker": "S4 BackupInventory mobile layout worker",
+      "status": "active",
+      "base_sha": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+      "branch": "fix/s4-backup-inventory-layout-1229",
+      "scope": "Fix BackupInventory mobile flex crush on temporary-session checkbox: move .check from wrapper div onto <label className=\"check\"> inside <div className=\"field\"> so label does not crush to 44px width beside hint; associate hint via aria-describedby and add aria-busy on submit. No logic or locale changes.",
+      "paths": [
+        "apps/web/src/components/BackupInventory.tsx",
+        "apps/web/src/components/BackupInventory.layout.test.tsx",
+        "docs/ai/ACTIVE_WORK.md (GP-1229-S4-BACKUP-INV entry only)"
+      ],
+      "acceptance": "Typecheck, lint, BackupInventory tests + new layout test, lean build + scan-bundle, scan-secrets, and 375x812 browser before/after screenshot pass.",
+      "claimed_at": "2026-12-29T08:12:34Z",
+      "heartbeat_at": "2026-12-29T08:12:34Z"
     }
   ],
   "observed_external": [
