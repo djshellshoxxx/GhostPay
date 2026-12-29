@@ -41,6 +41,7 @@ on:
       - "packages/solana-stealth/**"
       - "packages/tron-adapter/**"
       - "packages/tx-review/**"
+      - "packages/ux-receipts/**"
       - "packages/ux-vault/**"
       - "packages/contracts/**"
       - "scripts/beta/**"
