@@ -8570,3 +8570,9 @@ Session 1 coordinator at `69934b5a9475623a3ce36638af0a7810e25edf2a`, `integratio
 S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af0a7810e25edf2a` in `/tmp/gp/tor`. [#380 assignment](https://github.com/djshellshoxxx/GhostPay/pull/380#issuecomment-8156864953). Own only `apps/web/src/views/Pay.i18n.test.tsx` and this additive claim.
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
+
+## GP-1229-S2-CAMERA · Say when the browser alters pixel reads · 2026-12-29
+- Branch fix/camera-readback-notice-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee (PR 1254 head).
+- Paths: packages/qr-exchange/src (readers, errors, test), apps/web CameraImporter, securityKeys, four locales.
+- Acceptance: image QR import tells altered or blocked canvas pixels apart from "no QR" and offers PNG or paste.
+- No new permission, network or storage. Default decode behaviour unchanged.
