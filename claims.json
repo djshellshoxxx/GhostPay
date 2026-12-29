@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T15:00:00Z",
+  "updated_at": "2026-12-29T15:15:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3201,17 +3201,20 @@
     {
       "coordinator": "Session 6",
       "claimed_at": "2026-12-29T14:05:00Z",
-      "heartbeat_at": "2026-12-29T14:25:00Z",
+      "heartbeat_at": "2026-12-29T15:15:00Z",
       "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
       "id": "GP-1229-S6-SMALLFIXES",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "worker": "S6 worker",
       "branch": "claude/s6-small-fixes-1229",
       "scope": "Discovery K6 (empty Relayer URL export section checkable/exported as \"\"), K8 (dev CSP regex in vite.config.ts misses multiline meta; separate hunk from S2-CITIME), K11 (stale CORE_BETA tracker/audit-24 lines for items now fixed/automated). K6 dropped: empty-relayer export is intentional (documented+tested clear-relayer).",
       "paths": [
         "apps/web/vite.config.ts",
-        "docs/"
-      ]
+        "apps/web/src/devServerCsp.test.ts",
+        "docs/beta/CORE_BETA_COMPLETION_TRACKER.md"
+      ],
+      "head_sha": "b61e865ccb642436e9e08fbc59d383362d9ccab3",
+      "note": "READY @b61e865cc: K8 dev CSP regex (single line vite.config.ts:88, new devServerCsp.test.ts red->green) + K11 CORE_BETA tracker 5 status lines with evidence. K6 not a bug; audit 24 left as generated snapshot. Clean trial merge with fix/test-time-key-derivation-1229. typecheck, eslint, scan-secrets, audit golden tests pass."
     },
     {
       "coordinator": "Session 6",
