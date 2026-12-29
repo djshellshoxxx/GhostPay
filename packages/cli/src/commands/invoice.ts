@@ -117,7 +117,7 @@ export interface InvoiceInput {
 }
 
 /** True when exactly one passphrase source is given and it is stdin (`--passphrase-stdin` or `--passphrase-file -`). */
-function passphraseOnStdin(a: Parsed): boolean {
+export function passphraseOnStdin(a: Parsed): boolean {
   const file = a.values.get('passphrase-file');
   const stdin = a.flags.has('passphrase-stdin');
   const given = Number(file !== undefined) + Number(a.values.has('passphrase-env')) + Number(stdin);
