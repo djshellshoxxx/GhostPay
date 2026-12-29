@@ -37,7 +37,7 @@
 | `net-harness` | Local network-privacy test harness: fake SOCKS5h, HTTP, OHTTP gateway (testnet PoC). | - | cli, net-transport | - |
 | `net-transport` | Transport profiles (Tor/I2P/Nym/OHTTP), SOCKS5h agent and config validation (testnet PoC). | chain-adapters, net-harness | apps/web, cli | pretypecheck, pretest, prelint |
 | `ops-monitor` | Read-only chain-side anomaly probes with Prometheus and webhook output. | chain-adapters | - | - |
-| `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | - | - |
+| `payer-sponsor` | Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core and a browser-safe wallet-side gas sponsorship entry (./wallet: EIP-5792 wallet_sendCalls with an ERC-7677 paymaster the user configures, default off). Reduces the native-gas funding link only; the payer address stays public. | relayer-guard, secret-box | - | - |
 | `payment-uri` | Strict builders and parsers for payment payloads exchanged between computer and phone wallets (EIP-681, EIP-3770, BIP-21/321 with BIP-352 sp, Solana Pay, TRON, GhostPay invoice links). | - | apps/web | - |
 | `pir-two-server` | Two-server XOR PIR for private log-page retrieval (testnet PoC). | - | scan-source | - |
 | `plugin-api` | GhostPay plugin/extension API for privacy options: manifest validation, capability-scoped sandbox, deny-by-default permissions, deterministic registry. | - | - | - |

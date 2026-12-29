@@ -4,13 +4,17 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
-  "description": "Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core. Reduces the native-gas funding link only; the payer address stays public.",
+  "description": "Payer-address hiding modes for GhostPay (fresh payer wallet planning, permit relay, EIP-7702 sponsored, ERC-4337 paymaster) plus the testnet-only sponsor service core and a browser-safe wallet-side gas sponsorship entry (./wallet: EIP-5792 wallet_sendCalls with an ERC-7677 paymaster the user configures, default off). Reduces the native-gas funding link only; the payer address stays public.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./wallet": {
+      "types": "./dist/wallet/index.d.ts",
+      "default": "./dist/wallet/index.js"
     }
   },
   "files": [

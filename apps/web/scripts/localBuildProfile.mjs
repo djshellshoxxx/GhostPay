@@ -118,7 +118,7 @@ function collectLeanChunks(bundle, webRoot) {
       const id = cleanId(module.id);
       const path = `/${id}`;
       if (module.renderedLength > 0) {
-        const feature = /\/src\/features\/(?:btc|solana|tron|policy)\//.test(path);
+        const feature = /\/src\/features\/(?:btc|solana|tron|policy|railgun|privacypools|sponsorship)\//.test(path);
         const entry = /\/src\/App\.tsx$/.test(path);
         const archive = /\/src\/(?:components\/(?:TagArchive|BackupPanel)\.tsx|lib\/tagArchive\.ts)$/.test(path);
         const embedProtocol = /\/src\/lib\/embedProtocol\.ts$/.test(path);
