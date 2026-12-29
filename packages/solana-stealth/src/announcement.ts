@@ -6,7 +6,8 @@ import { parsePublicPoint, type PublicPoint } from './ed25519.js';
 /** Memo text prefix of a version-1 announcement. */
 export const ANNOUNCEMENT_PREFIX = 'gpst1:';
 const BODY_LEN = 32 + 1;
-const MAX_MEMO_LEN = 96;
+/** Longest memo text read as an announcement. */
+export const MAX_ANNOUNCEMENT_MEMO_LEN = 96;
 
 /** Parsed announcement body. */
 export interface Announcement {
@@ -40,7 +41,7 @@ export function encodeAnnouncementMemo(ephemeralPublicKey: Uint8Array, viewTag: 
  */
 export function parseAnnouncementMemo(memo: string): Announcement | null {
   if (typeof memo !== 'string' || !memo.startsWith(ANNOUNCEMENT_PREFIX)) return null;
-  if (memo.length > MAX_MEMO_LEN) return fail('INVALID_ANNOUNCEMENT');
+  if (memo.length > MAX_ANNOUNCEMENT_MEMO_LEN) return fail('INVALID_ANNOUNCEMENT');
   let raw: Uint8Array;
   try {
     raw = base58.decode(memo.slice(ANNOUNCEMENT_PREFIX.length));

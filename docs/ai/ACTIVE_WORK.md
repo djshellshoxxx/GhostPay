@@ -438,6 +438,26 @@ Acceptance: every added sentence is checked against the code of #1108, with real
 Worker: Claude Code. Branch `nodata/magical-fermat-0is8d0`. Base: `211f0f8ef`, the same files as `origin/main` `51d46e50d`.
 Owned paths: new `apps/web/e2e/experience/**`; `apps/web/playwright.native.config.ts`; `apps/web/src/views/{Home,SellerKeys,CreateInvoice}.tsx`; `apps/web/src/components/{BackupChecklist,CameraImporter,ContextHelp}.tsx`; `apps/web/src/styles/{app,print,qr}.css`; their unit tests; test-only engine fixes in `apps/web/e2e/{cdl-hosting-boundary,qr-invoice-image,stealth-archive-recovery}.spec.ts`; one paragraph of `apps/web/DEVIATIONS.md`; `docs/user/*` except `privacy-limits.md`, `receive-and-scan.md` and `set-up-stealth-meta-address.md`; `docs/handoffs/BROWSER_EXPERIENCE_QUALIFICATION_20261224.md`; this claim.
 Acceptance: the first-visit-to-sweep journey passes in Chromium, Firefox and WebKit at four sizes; every owned defect has a test that failed first; defects in held files are recorded, not worked around; no string, runtime dependency, egress or privacy default changes. Results and follow-ups are in the handoff.
+## Solana scan of older slots and interrupted scans (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-window`. Base: `origin/main` `7c72d5dab` plus #1121 and #1124, which must merge first.
+Scope: every Solana (test) scan started at the newest slot, so payments older than about 3 days on public devnet could not be reached, and an interrupted scan dropped what it had found. An optional last slot starts the scan there, a stopped scan keeps its payments and names the slots that are left, a button continues there, and a server that no longer keeps the first slots is named.
+Owned paths: `packages/solana-stealth/src/{adapter,errors,rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/scan.ts`, `SolanaView.tsx` and tests, the new `sol.*` keys in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
+Acceptance: slots that were not checked are always named; a continued scan rechecks an address whose balance request failed; without block lookups the scan pages from the newest slot as before.
+
+## Solana scan that works against public devnet (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/solana-scan-devnet`. Base: `origin/main` `7c72d5dab`.
+Scope: the Solana (test) scan stopped with HTTP 429 after about 11 downloads on public devnet, and any version 1 transaction stopped it too. It now downloads only transactions whose listed memo can be a GhostPay announcement, waits and repeats a read after HTTP 429, accepts version 1 transactions, shows how far it has come and reads up to 700 pages.
+Owned paths: `packages/solana-stealth/src/{rpc,scan}.ts` and tests, its README, `apps/web/src/features/solana/{rpc,scan}.ts`, `SolanaView.tsx` and tests, `sol.slot.hint`, `sol.error.unsupported` and `sol.progress` in the four locales and `securityKeys.ts`, the Solana scan sentence in `docs/threat-model/PRIVACY_THREAT_MODEL.md`, the scan step of `docs/user/solana-payments.md` (released by lane C6 on 2026-12-25), this claim.
+Acceptance: the same payments are found with and without listed memos; a server that lists no memos never hides a payment; a send is never repeated.
+
+## TRON scan reaches older payments; Solana token-only payments are not called swept (2026-12-24)
+
+Worker: ghostpay-swarm-03 (Claude Code). Branch `claude-web-03/tron-solana-scan-notices`. Base: `origin/main` `7c72d5dab`.
+Scope: full build profile only, test networks only. A TRON scan covers at most 1000 blocks from the chosen first block and names the newer blocks it did not scan, instead of refusing. A Solana payment with token receipts and no SOL is counted as tokens, not as already swept (web part of the unmerged branch `fix/solana-token-only-notice-20261203`).
+Owned paths: `apps/web/src/features/tron/{scan.ts,TronView.tsx}`, `apps/web/src/features/solana/{scan.ts,SolanaView.tsx}`, their tests and fixtures, the `tron.*` and `sol.*` keys in `apps/web/locales/*.json` and `apps/web/src/i18n/securityKeys.ts`, this claim. Lane C6 released the scan step of `docs/user/tron-payments.md` and `docs/user/solana-payments.md` to this PR on 2026-12-25; the rest of `docs/user/` stays with C6.
+Acceptance: a payment more than 1000 blocks behind the head can be found; blocks that were not scanned are named; no automatic scan; new tests fail on the old code.
 
 ## Devnet: put the announcer at the canonical ERC-5564 address (2026-12-24)
 

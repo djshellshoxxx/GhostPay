@@ -126,6 +126,7 @@ export function createSolanaAdapter(deps: SolanaAdapterDeps): SolanaChainAdapter
       };
     },
 
+    /** Skips listed transactions that the server does not return; use `fetchAnnouncements` with `onUnread` to learn of them. */
     scan(range: ScanRange, keys: ViewCapability, signal: AbortSignal): AsyncIterable<DetectedSolanaPayment> {
       if (rpc === undefined) return fail('UNSUPPORTED');
       const toBlock = range.toBlock;

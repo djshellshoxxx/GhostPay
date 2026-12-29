@@ -17,7 +17,7 @@ with `LEGACY_META_ADDRESS`; the old base64url memo is rejected as `INVALID_ANNOU
 | `stealth` | Sender-side address derivation, recipient-side `checkAnnouncement`, and `deriveSpendKey` |
 | `announcement` | The memo format: `gpst1:` + base58(R ‖ viewTag) |
 | `instructions`, `tx` | Builds the System, ATA, Token and Memo instructions. Builds payment and sweep transactions with `@solana/kit`. Supports a sponsored fee payer. Signs with the scalar key (`signWithStealthKey`) and verifies signatures supplied from outside |
-| `rpc`, `scan` | A minimal JSON-RPC client with strict parsing and lossless u64 handling. Pages announcements and detects payments by checking that the stealth address was credited |
+| `rpc`, `scan` | A minimal JSON-RPC client with strict parsing and lossless u64 handling. Pages announcements and detects payments by checking that the stealth address was credited. Downloads only transactions whose memo, as listed by the server, can be a GhostPay announcement. With `rateLimitRetries`, a read answered with HTTP 429 is repeated after a wait. With `seek`, a scan starts at an older `toSlot` directly. The list is only taken from a server that has reached `toSlot`, and `onUnread` names listed transactions that the server does not return |
 | `adapter` | `createSolanaAdapter`, which has the `ChainAdapter` shape. Its contract copy is pinned by `adapter-types.test.ts` |
 
 The package never sends transactions.

@@ -34,6 +34,10 @@ export interface MockTron {
   genesis: string;
   balanceSun: number;
   destActive: boolean;
+  /** Block height the node reports as its head; blocks above it do not exist. */
+  headBlock: number;
+  /** Block that holds the funding transaction. */
+  fundedBlock: number;
   failPath: string | undefined;
   /** When set, `getnowblock` waits for this promise (stale-async tests). */
   gate: Promise<void> | undefined;
@@ -82,6 +86,8 @@ export function mockTron(wallet: TronWallet): MockTron {
     genesis: hash(0),
     balanceSun: 5_000_000,
     destActive: true,
+    headBlock: TIP_BLOCK,
+    fundedBlock: FUNDED_BLOCK,
     failPath: undefined,
     gate: undefined,
     fetchFn: async (url, init) => {
@@ -99,14 +105,14 @@ export function mockTron(wallet: TronWallet): MockTron {
           }
           // A valid range includes empty blocks too; the adapter rejects silently omitted heights.
           const list: unknown[] = [];
-          for (let n = start; n < end && n <= TIP_BLOCK; n++) {
-            list.push(block(n, n === FUNDED_BLOCK ? [tx] : []));
+          for (let n = start; n < end && n <= chain.headBlock; n++) {
+            list.push(block(n, n === chain.fundedBlock ? [tx] : []));
           }
           return ok({ block: list });
         }
         case '/wallet/getnowblock':
           if (chain.gate !== undefined) await chain.gate;
-          return ok(block(TIP_BLOCK, []));
+          return ok(block(chain.headBlock, []));
         case '/wallet/gettransactionbyid':
           return ok(body['value'] === built.txID ? tx : {});
         case '/wallet/getaccount': {
