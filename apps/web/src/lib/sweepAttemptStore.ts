@@ -611,7 +611,14 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
         // a sibling. Preserve that authority, but never present the sibling as verified.
         const conflict = active && sameDirectNonce(start, held) && (check.sawConflict || held.expectedHash !== outcome.expectedHash);
         const reason = rollback ?? (conflict ? 'unknown-after-handoff' : undefined);
-        if (reason === undefined || held.awaitingRecheck === reason || stillCurrent?.() === false) return;
+        // Never downgrade a stronger 'submitted' mempool observation to 'unknown-after-handoff',
+        // which would allow un-bumped same-nonce replacement after discard().
+        if (
+          reason === undefined
+          || held.awaitingRecheck === reason
+          || (held.awaitingRecheck === 'submitted' && reason === 'unknown-after-handoff')
+          || stillCurrent?.() === false
+        ) return;
         memory.set(key, { ...held, awaitingRecheck: reason });
         notify();
       };
