@@ -43,6 +43,18 @@ describe('createViemPpChainReader', () => {
     expect(await r.getTransactionLogs(31337, HASH)).toEqual([LOG]);
   });
 
+  it('says what is needed when the RPC has pruned the receipt', async () => {
+    const gone = createViemPpChainReader(() => ({
+      getCode: () => Promise.resolve('0x60'),
+      getBlockNumber: () => Promise.resolve(7n),
+      request: () => Promise.resolve([]),
+      call: () => Promise.resolve({}),
+      getStorageAt: () => Promise.resolve(WORD),
+      getTransactionReceipt: () => Promise.reject(new Error('Transaction receipt with hash could not be found')),
+    }));
+    await expect(gone.getTransactionLogs(31337, HASH)).rejects.toMatchObject({ code: 'STATE_UNAVAILABLE', message: expect.stringMatching(/keeps history/) as string });
+  });
+
   it('returns no logs for a reverted transaction', async () => {
     expect(await reader({ receipt: { status: 'reverted', logs: [LOG] } }).getTransactionLogs(31337, HASH)).toEqual([]);
   });

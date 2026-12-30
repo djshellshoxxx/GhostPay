@@ -80,7 +80,10 @@ export function createViemPpChainReader(clientFor: (chainId: number) => PpViemLi
     },
     async getTransactionLogs(chainId, txHash) {
       if (!HEX_HASH.test(txHash)) return fail('INVALID_INPUT', 'invalid transaction hash');
-      const receipt = await c(chainId).getTransactionReceipt({ hash: txHash });
+      // Many public RPCs prune old receipts, which recovery needs; say so instead of passing on a library error.
+      const receipt = await c(chainId).getTransactionReceipt({ hash: txHash }).catch(() =>
+        fail('STATE_UNAVAILABLE', 'the RPC returned no receipt for a listed transaction; use an RPC that keeps history'),
+      );
       if (receipt.status !== 'success') return [];
       return receipt.logs.map((l): LogLike => {
         if (
