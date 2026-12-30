@@ -22,6 +22,7 @@ interface InvoiceSchema {
   signerPublicKeyHex(signingKey: Uint8Array): string;
   verifyInvoiceSignature(signed: RealSignedInvoice): boolean;
   checkExpiry(invoice: RealInvoice, nowSeconds: number): { readonly invoiceExpired: boolean };
+  encodeFragment(signed: RealSignedInvoice, options: { readonly passphrase: string; readonly scryptN: number }): Promise<string>;
 }
 interface InvoiceFixtures {
   readonly NOW: number;

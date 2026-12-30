@@ -1,5 +1,6 @@
 import type { Hex } from '../util.js';
-import { dataFields, isVerifiedRailgunRequest, requestFail, time, type SignedRailgunRequest } from './request.js';
+import { requestFail } from './errors.js';
+import { dataFields, isVerifiedRailgunRequest, time, type SignedRailgunRequest } from './request.js';
 
 /** How far the issue time may be ahead of the local clock, in seconds. */
 export const MAX_REQUEST_CLOCK_SKEW_SECONDS = 300;
@@ -43,6 +44,8 @@ const FACT_KEYS = ['digest', 'signatureValid', 'signer', 'chainId', 'token', 'am
  * @param nowSeconds Current unix time in whole seconds.
  * @throws RailgunRequestError
  * @security A match means that the invoice signer also signed this 0zk address. It does not say who the seller is.
+ *   The clock is read once, here. Nothing on the chain knows the expiry: give the payment intent an `expiresAt` that is
+ *   not later than the returned one, and match again with a fresh clock before `authorize` and before each wallet hand-off.
  */
 export function matchRequestToInvoice(r: SignedRailgunRequest, i: InvoiceFacts, nowSeconds: number): MatchedRailgunRequest {
   if (!isVerifiedRailgunRequest(r)) return requestFail('signature', 'request was not verified; decode its text first');

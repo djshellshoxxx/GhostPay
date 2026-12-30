@@ -1,8 +1,9 @@
-import { SettlementError, UINT120_MAX, assertChainAllowed, type SettlementErrorCode } from '@ghostpay/settlement-provider';
+import { UINT120_MAX, assertChainAllowed } from '@ghostpay/settlement-provider';
 import { keccak256, recoverPublicKey, stringToBytes, toHex } from 'viem';
 import { privateKeyToAccount, sign } from 'viem/accounts';
 import { decodeRailgunAddressFor } from '../address.js';
 import { ZERO_ADDRESS, type Hex } from '../util.js';
+import { requestFail } from './errors.js';
 
 /** Signed in front of the body text. It differs from every other GhostPay domain, so no other signature fits here. */
 export const RAILGUN_REQUEST_DOMAIN = 'GhostPay.RailgunRequest.v1\0';
@@ -32,46 +33,6 @@ export interface RailgunRequestBody {
 export interface SignedRailgunRequest extends RailgunRequestBody {
   /** r || s, 128 lowercase hex, low s. */
   readonly signature: string;
-}
-
-const REASON_CODES = Object.freeze({
-  malformed: 'INVALID_INPUT',
-  'too-large': 'INVALID_INPUT',
-  'not-canonical': 'INVALID_INPUT',
-  signature: 'INVALID_INPUT',
-  'invoice-mismatch': 'INVALID_INPUT',
-  'invoice-unsigned': 'INVALID_INPUT',
-  'signer-mismatch': 'INVALID_INPUT',
-  'chain-mismatch': 'CHAIN_NOT_ALLOWED',
-  'token-mismatch': 'ASSET_INVALID',
-  'amount-mismatch': 'AMOUNT_INVALID',
-  'amount-not-fixed': 'CAPABILITY_UNSUPPORTED',
-  'native-token': 'CAPABILITY_UNSUPPORTED',
-  expired: 'INVALID_INPUT',
-  'not-yet-valid': 'INVALID_INPUT',
-  'address-invalid': 'RECIPIENT_INVALID',
-} as const satisfies Record<string, SettlementErrorCode>);
-
-export type RailgunRequestReason = keyof typeof REASON_CODES;
-
-/**
- * A refused request. A `SettlementError`, so a caller that knows only the provider codes still fails closed.
- *
- * @security Messages are fixed text. They never repeat an address, an amount, a digest, a signature or a key.
- */
-export class RailgunRequestError extends SettlementError {
-  public readonly reason: RailgunRequestReason;
-
-  public constructor(reason: RailgunRequestReason, message: string) {
-    super(REASON_CODES[reason], message);
-    this.name = 'RailgunRequestError';
-    this.reason = reason;
-  }
-}
-
-/** @internal */
-export function requestFail(reason: RailgunRequestReason, message: string): never {
-  throw new RailgunRequestError(reason, message);
 }
 
 const BODY_KEYS = ['v', 'invoiceDigest', 'chainId', 'token', 'amount', 'railgunAddress', 'issuedAt', 'expiresAt', 'signer'] as const;
@@ -233,6 +194,8 @@ export const railgunRequestDigest = (r: SignedRailgunRequest): Hex => digestOf(c
 /**
  * The one canonical text of a request. Checks the form of every field, not the signature: the decoder does that.
  * @throws RailgunRequestError
+ * @security The text is not encrypted. Whoever sees it reads the 0zk address, the token, the amount, the invoice digest
+ *   and the invoice key, also when the invoice link has a passphrase. Show `RAILGUN_REQUEST_DISCLOSURE` next to it.
  */
 export const encodeRailgunRequest = (r: SignedRailgunRequest): string => canonical(checkSigned(r), SIGNED_KEYS);
 

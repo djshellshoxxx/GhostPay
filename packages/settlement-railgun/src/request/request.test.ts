@@ -618,6 +618,15 @@ describe('RT-Q06 expiry', () => {
     expect(await matchRefusal(short, facts, NOW + 60)).toBe('expired');
   });
 
+  it('RT-Q06 WP4-V3 a matched request is refused when it is matched again after its expiry, right before the hand-off', async () => {
+    const short = await decodeRailgunRequest(encodeRailgunRequest(await bySeller({ expiresAt: NOW + 60 })));
+    const reviewed = matchRequestToInvoice(short, facts, NOW + 58);
+    // Same object, later clock. Nothing on the chain knows this expiry, so the caller has to ask again.
+    expect(matchRequestToInvoice(short, facts, NOW + 59)).toEqual(reviewed);
+    expect(reviewed.expiresAt).toBe(NOW + 60);
+    expect(await matchRefusal(short, facts, reviewed.expiresAt)).toBe('expired');
+  });
+
   it('RT-Q06 the issue time may be at most 300 s ahead of the clock', async () => {
     const ahead = await bySeller({ issuedAt: NOW + 300 });
     expect(matchRequestToInvoice(ahead, facts, NOW).recipient).toBe(PAYEE_0ZK);
