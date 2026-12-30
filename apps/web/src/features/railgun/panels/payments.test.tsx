@@ -4,6 +4,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECOVERY_REASONS, type ActionResult, type ComposeOperation, type MadeRequest, type Phase, type ShieldedWalletSnapshot, type ViewSnapshot } from '../contract';
 import { FAKE_0ZK, FAKE_ACCOUNT, FAKE_NOW, FAKE_PAYEE_0ZK, FAKE_WORDS, OTHER_PAYMENT, allBlocked } from '../controller.testutil';
+import { RAILGUN_BACKUP_FILE_NAME } from '../storage';
 import { button, mainHeading, mount, tx, type Mounted } from './panels.testutil';
 
 const saved = vi.hoisted(() => vi.fn());
@@ -549,6 +550,15 @@ describe('RecoveryPanel', () => {
     expect(region('h.backupFile').textContent).toContain(tx('backup.never'));
     m.patch({ recovery: { ...r, file: { currentSequence: 4, exportedSequence: 4, behind: false } } });
     expect(region('h.backupFile').textContent).toContain(tx('backup.current', { current: 4 }));
+  });
+
+  it('gives the backup file its fixed name, whatever name comes with the text', async () => {
+    const m = await mount('ready');
+    m.answer('exportBackup', { ok: true, value: { fileName: 'backup-0x7e57.json', text: '{}', sequence: 4 } });
+    const form = region('h.backupFile');
+    for (const k of ['pass.new', 'pass.repeat']) type(tx(k), 'file passphrase', form);
+    await m.user.click(button(tx('backup.button')));
+    expect(saved).toHaveBeenCalledWith(RAILGUN_BACKUP_FILE_NAME, '{}', 'application/json');
   });
 
   it('says when the browser refused the backup download', async () => {

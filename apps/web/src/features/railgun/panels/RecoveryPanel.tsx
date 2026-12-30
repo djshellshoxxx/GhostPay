@@ -181,7 +181,8 @@ function BackupFile({ controller, view, file }: PanelProps & { readonly file: Re
     const r = await act.run(controller.exportBackup(passphrase));
     if (!r.ok) return;
     try {
-      downloadText(r.value.fileName, r.value.text, 'application/json');
+      // A fixed name, not the one that came with the text: the browser copies it into its history.
+      downloadText('ghostpay-railgun-backup.json', r.value.text, 'application/json');
       setSaved('yes');
     } catch {
       setSaved('refused');
