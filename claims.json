@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:37Z",
+  "updated_at": "2026-12-30T08:50:39Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2206,7 +2206,7 @@
       "id": "GP-1229-S2-ONION",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/tor-onion-http-indexer-1228",
       "scope": "Finish #1266: type check, lint, web test and build failures.",
@@ -2217,8 +2217,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T11:46:09Z",
-      "integration": "PR #1266 dc5a5ee3a, waits for CI"
+      "heartbeat_at": "2026-12-30T08:50:39Z",
+      "integration": "merged by #1296 (43937dc76)"
     },
     {
       "id": "GP-1229-S2-OFFGPA",
