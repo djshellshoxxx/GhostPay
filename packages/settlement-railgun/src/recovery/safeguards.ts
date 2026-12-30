@@ -17,14 +17,23 @@ export interface SpendSafeguardPolicy {
   /** Largest allowed `now - scannedAt` in seconds. 1..604800. */
   readonly maxScanAgeSeconds: number;
   /**
-   * Optional (R1, RG-REC-03): largest allowed `now - confirmedAt` of the backup confirmation, in seconds,
-   * 1..315360000. Omitted: no age limit (the owner decides whether to require periodic re-confirmation).
+   * Largest allowed `now - confirmedAt` of the backup confirmation, in seconds, 1..315360000. Omitted (R2, FV-01):
+   * {@link DEFAULT_MAX_BACKUP_AGE_SECONDS}. There is always a limit, because a stored confirmation is only as
+   * trustworthy as the store it came from.
    */
   readonly maxBackupAgeSeconds?: number;
 }
 
-/** Defaults: 32 blocks (about 6.4 minutes at 12 s) and 10 minutes. Tighter values are allowed; looser need review. */
-export const DEFAULT_SPEND_SAFEGUARD_POLICY: SpendSafeguardPolicy = Object.freeze({ maxScanLagBlocks: 32, maxScanAgeSeconds: 600 });
+/** R2 (FV-01, REG-3, RG-REC-03): 90 days. After that the user re-enters the seed phrase once. */
+export const DEFAULT_MAX_BACKUP_AGE_SECONDS = 7_776_000;
+
+/**
+ * Defaults: 32 blocks (about 6.4 minutes at 12 s), 10 minutes, and a backup confirmation at most 90 days old. Tighter
+ * values are allowed; looser need review.
+ */
+export const DEFAULT_SPEND_SAFEGUARD_POLICY: SpendSafeguardPolicy = Object.freeze({
+  maxScanLagBlocks: 32, maxScanAgeSeconds: 600, maxBackupAgeSeconds: DEFAULT_MAX_BACKUP_AGE_SECONDS,
+});
 
 export interface SpendSafeguardInput {
   /** Must come from `decodeInventory` (integrity and version checked). */
@@ -77,24 +86,21 @@ export interface SpendSafeguardResult {
   readonly watchedIntents?: readonly string[];
 }
 
-function policyOf(v: unknown): SpendSafeguardPolicy {
-  const p = v as Partial<SpendSafeguardPolicy> | null;
-  if (typeof p !== 'object' || p === null || !isTime(p.maxScanLagBlocks) || p.maxScanLagBlocks > 100_000 || !isTime(p.maxScanAgeSeconds) || p.maxScanAgeSeconds > 604_800 ||
-    !(p.maxBackupAgeSeconds === undefined || (isTime(p.maxBackupAgeSeconds) && p.maxBackupAgeSeconds <= 315_360_000))) {
+function policyOf(v: unknown): Required<SpendSafeguardPolicy> {
+  if (typeof v !== 'object' || v === null) return fail('INVALID_INPUT', 'spend safeguard policy is out of range');
+  const { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds = DEFAULT_MAX_BACKUP_AGE_SECONDS } = v as Partial<SpendSafeguardPolicy>;
+  if (!isTime(maxScanLagBlocks) || maxScanLagBlocks > 100_000 || !isTime(maxScanAgeSeconds) || maxScanAgeSeconds > 604_800 ||
+    !isTime(maxBackupAgeSeconds) || maxBackupAgeSeconds > 315_360_000) {
     return fail('INVALID_INPUT', 'spend safeguard policy is out of range');
   }
-  return p as SpendSafeguardPolicy;
-}
-
-function confirmed(c: unknown, fingerprint: string, now: number, maxAge: number | undefined): boolean {
-  return isVerifiedBackupConfirmation(c) && c.walletFingerprint === fingerprint && c.confirmedAt <= now && (maxAge === undefined || now - c.confirmedAt <= maxAge);
+  return { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds };
 }
 
 /**
  * RAILGUN spend gate. Blocks unless ALL hold, checked in this order:
  * 1. inventory came from `decodeInventory` (INVENTORY_UNVERIFIED);
- * 2. verified seed-phrase backup confirmation for this fingerprint, not in the future, within the optional maximum
- *    age (BACKUP_UNCONFIRMED; R1, RG-REC-03);
+ * 2. verified seed-phrase backup confirmation for this fingerprint, not in the future, within the maximum age
+ *    (BACKUP_UNCONFIRMED; R1, RG-REC-03; R2: 90 days unless the policy says otherwise);
  * 3. inventory covers the chain and is complete against the open journal in both directions, journal not lost, live
  *    journal record count not below the recorded one (INVENTORY_INCOMPLETE; R1, RG-REC-01);
  * 4. no unfinished restore and the engine still holds a wallet (RESTORE_REQUIRED);
@@ -123,9 +129,11 @@ export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendS
   if (!(count === undefined || isBlock(count))) fail('INVALID_INPUT', 'journal record count is invalid');
   const inv = input.inventory;
   if (!isVerifiedInventory(inv)) return recoveryFail('INVENTORY_UNVERIFIED', 'inventory was not decoded and verified');
-  if (!confirmed(input.backupConfirmation, inv.walletFingerprint, input.now, policy.maxBackupAgeSeconds)) {
-    recoveryFail('BACKUP_UNCONFIRMED', 'no verified seed phrase backup confirmation for this wallet');
+  const backup: unknown = input.backupConfirmation;
+  if (!isVerifiedBackupConfirmation(backup) || backup.walletFingerprint !== inv.walletFingerprint || backup.confirmedAt > input.now) {
+    return recoveryFail('BACKUP_UNCONFIRMED', 'no verified seed phrase backup confirmation for this wallet');
   }
+  if (input.now - backup.confirmedAt > policy.maxBackupAgeSeconds) recoveryFail('BACKUP_UNCONFIRMED', 'the seed phrase backup confirmation is too old', 'backup-too-old');
 
   const completeness = checkInventoryCompleteness(inv, {
     journal: openJournal, ...(input.deploymentBlocks === undefined ? {} : { deploymentBlocks: input.deploymentBlocks }), ...(count === undefined ? {} : { journalRecordCount: count }),

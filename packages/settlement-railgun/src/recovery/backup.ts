@@ -9,7 +9,8 @@ import { railgunWalletFingerprint } from './inventory.js';
  *
  * R1 (RG-REC-03): the spend gate accepts only a {@link VerifiedBackupConfirmation}: one returned by
  * {@link confirmRailgunBackup}, by `restoreRailgunWallet` (its report) or by {@link decodeBackupConfirmation} in this
- * process. A plain object with these fields is refused.
+ * process. A plain object with these fields is refused. This module never sees the seed phrase, so a confirmation is
+ * worth what the adapter (`deriveRailgunAddress`) and the encrypted store behind it are worth.
  */
 export interface MnemonicBackupConfirmation {
   readonly walletFingerprint: string;
@@ -96,7 +97,10 @@ export async function encodeBackupConfirmation(c: VerifiedBackupConfirmation, su
 }
 
 /**
- * Strict decoder for {@link encodeBackupConfirmation} output.
+ * Strict decoder for {@link encodeBackupConfirmation} output. It authenticates nothing (R2, FV-01, REG-3): the digest is
+ * not keyed, so anyone who can write the stored bytes can write a confirmation this function accepts. Pass only bytes
+ * read back from the encrypted vault that holds the wallet, never bytes from an imported file, a link or another
+ * device; there, call {@link confirmRailgunBackup}. The spend gate also limits its age (`maxBackupAgeSeconds`).
  * @throws RailgunRecoveryError INVENTORY_MALFORMED, INVENTORY_INTEGRITY, INVENTORY_VERSION_UNSUPPORTED, DIGEST_UNAVAILABLE.
  */
 export async function decodeBackupConfirmation(raw: Uint8Array, subtle: DigestPort | null = defaultSubtle()): Promise<VerifiedBackupConfirmation> {
