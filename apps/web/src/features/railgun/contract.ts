@@ -82,7 +82,7 @@ export type OperationBlock = (typeof OPERATION_BLOCKS)[number];
 /** Problems with what the user gave to one action. Storage problems use {@link VaultError}, payment and request problems a ui-model view. */
 export const INPUT_PROBLEMS = Object.freeze([
   'words-malformed', 'words-wrong', 'fields-invalid', 'invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong',
-  'invoice-already-used', 'session-missing', 'signer-mismatch', 'wallet-not-connected', 'wallet-refused', 'wallet-wrong-chain', 'operation-blocked', 'no-sepolia-rpc',
+  'invoice-wrong-chain', 'invoice-wrong-token', 'invoice-already-used', 'session-missing', 'signer-mismatch', 'wallet-not-connected', 'wallet-refused', 'wallet-wrong-chain', 'operation-blocked', 'no-sepolia-rpc',
 ] as const);
 export type InputProblem = (typeof INPUT_PROBLEMS)[number];
 
@@ -290,6 +290,8 @@ export interface PaymentSnapshot {
   readonly amountText: string | null;
   /** Hashes that the wallet returned, in step order. Null for a step without a known hash. */
   readonly txHashes: readonly (string | null)[];
+  /** What each entry of `txHashes` was for. Empty while the transactions are not known. Comes from the record, so it is there after a reload too. */
+  readonly txSteps: readonly ('approval' | 'settlement')[];
   readonly status: TransactionStatusView;
   /** Null until the first check in this session. */
   readonly reconcile: ReconcileView | null;
@@ -310,6 +312,8 @@ export interface RecoverySnapshot {
   readonly local: LocalStateView | null;
   /** Of the last restore in this session. */
   readonly report: RestoreReportView | null;
+  /** The payment record is lost, and this version does not let anybody accept that: the wallet can only be viewed. Also after a reload, when `loss` and `report` are null. */
+  readonly viewOnly: boolean;
   readonly loss: { readonly review: JournalLossReviewView; readonly blocksSinceFound: number | null; readonly blocksNeeded: number } | null;
   /** Set in `possibly-paid-review` only. */
   readonly possiblyPaid: PossiblyPaidReviewView | null;

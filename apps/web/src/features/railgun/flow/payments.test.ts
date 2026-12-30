@@ -279,6 +279,33 @@ describe('payments', () => {
     expect(r.provider.asked).toHaveLength(1);
   });
 
+  it('W4-PEOPLE-03: which hash is the approval comes from the record, so it is known after a reload too', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    const { answer } = r.provider;
+    r.provider.answer = (tx, n) => (n === 1 ? answer(tx, n) : rejects());
+    r.mine(APPROVAL_HASH);
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, payment: { txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] } });
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await idle(d);
+    const [p] = d.getSnapshot().activity;
+    expect(p).toMatchObject({ op: 'deposit', txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] });
+    expect(d.openPayment(p?.intentDigest ?? '')).toEqual(OK);
+    expect(d.getSnapshot().payment).toMatchObject({ txSteps: ['approval', 'settlement'], txHashes: [APPROVAL_HASH, null] });
+  });
+
+  it('W4-PEOPLE-03: an approval that the wallet refused leaves no hash', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    r.provider.answer = rejects;
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 0 }, payment: { txSteps: ['approval', 'settlement'], txHashes: [null, null] } });
+  });
+
   it('V3-FLOW-11: an approval that turns out to be reverted at the retry says the same', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
@@ -544,6 +571,18 @@ describe('review', () => {
     expect(c.getSnapshot().review?.fees).not.toEqual(old?.fees);
     expect(await c.authorize({ intentDigest: old?.intentDigest ?? '', consent: {} })).toEqual(STALE);
     expect(r.provider.asked).toHaveLength(0);
+  });
+
+  it('W4-PEOPLE-02: a review gives no remaining time, because it would stand still. The time of its end is there', async () => {
+    const { c } = await funded();
+    for (const op of ['deposit', 'withdrawal'] as const) {
+      await review(c, op);
+      const shown = c.getSnapshot().review;
+      expect(shown?.fees, op).toMatchObject({ status: 'ready', expiresText: null });
+      expect(shown?.expiresAt).toBeGreaterThan(NOW);
+      c.back();
+      c.back();
+    }
   });
 
   it('a review ends by itself at the end of its quote', async () => {
@@ -1103,7 +1142,7 @@ describe('T10: a request to pay an invoice', () => {
     r.invoice = await opened({}, 'invalid');
     expect(await c.makeRequest(NONE)).toEqual(refused('invoice-invalid'));
     r.invoice = await opened({ token: EXIT });
-    expect(await c.makeRequest(NONE)).toEqual(refused('fields-invalid'));
+    expect(await c.makeRequest(NONE)).toEqual(refused('invoice-wrong-token'));
     r.invoice = await opened({ amountPolicy: { mode: 'open' } });
     expect(await c.makeRequest(NONE)).toMatchObject({ ok: false, why: 'error', view: { reason: 'amount-not-fixed' } });
     r.invoice = await opened({ expiresAt: NOW });
@@ -1165,11 +1204,41 @@ describe('T10: a request to pay an invoice', () => {
     expect(await why({ digest: `0x${'2e'.repeat(32)}` })).toBe('invoice-mismatch');
     expect(await why({ amountPolicy: { mode: 'fixed_token', tokenAmount: '250001' } })).toBe('amount-mismatch');
     expect(await why({ token: EXIT })).toBe('token-mismatch');
-    expect(await why({ token: EXIT }, { token: EXIT })).toEqual(refused('fields-invalid'));
+    expect(await why({ token: EXIT }, { token: EXIT })).toEqual(refused('invoice-wrong-token'));
     expect(await why({ signer: `02${'11'.repeat(32)}` })).toBe('signer-mismatch');
     expect(await why({ chainId: 11155111 })).toBe('chain-mismatch');
     expect(await why({ expiresAt: NOW + 3000 })).toBe('invoice-mismatch');
     expect(await why({}, { issuedAt: NOW - 10, expiresAt: NOW })).toBe('expired');
+  });
+
+  it('W4-COMPLETE-02: an invoice for another network, another token or the coin of the network is named as that, on both sides', async () => {
+    const cases: readonly (readonly [Partial<InvoiceFacts>, object])[] = [
+      [{ chainId: 84532, token: EXIT }, refused('invoice-wrong-chain')],
+      [{ chainId: 84532 }, refused('invoice-wrong-chain')], // the same address can be another token there
+      [{ chainId: 1 }, refused('invoice-wrong-chain')],
+      [{ token: EXIT }, refused('invoice-wrong-token')],
+      [{ token: 'native' }, { ok: false, why: 'error', view: { reason: 'native-token' } }],
+      [{ token: 'native', chainId: 84532 }, { ok: false, why: 'error', view: { reason: 'native-token' } }],
+    ];
+    const { r, c } = await funded();
+    const { sign } = r.deps.seller;
+    let signed = 0;
+    Object.assign(r.deps.seller, { sign: (body: Parameters<typeof sign>[0]) => { signed += 1; return sign(body); } });
+    for (const [over, want] of cases) {
+      const name = JSON.stringify(over);
+      r.invoice = await opened(over);
+      const made = await c.makeRequest(NONE);
+      expect(made, `payee ${name}`).toMatchObject(want);
+      // The payer has a request that fits the invoice, so only the network and the token are left to refuse. No request exists for the coin of a
+      // network or for a public main network, so that invoice comes with a request that names the local test chain.
+      const { chainId = 31337, token = TOKEN } = over as { readonly chainId?: number; readonly token?: Hex | 'native' };
+      const fits = token !== 'native' && chainId !== 1;
+      const opens = await c.openRequest({ requestText: await requestText(fits ? { chainId, token } : {}), invoice: NONE });
+      expect(opens, `payer ${name}`).toMatchObject(!fits && chainId !== 31337 ? { ok: false, why: 'error', view: { reason: 'chain-mismatch' } } : want);
+      expect(phase(c), name).toEqual({ k: 'ready' });
+    }
+    expect(signed, 'nothing was signed').toBe(0);
+    expect(c.getSnapshot().compose).toBeNull();
   });
 
   it('matches again with a fresh clock before authorize and before the wallet is asked', async () => {

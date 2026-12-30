@@ -11,7 +11,7 @@ import type {
   AssetView, ComposeCheck, ComposeInput, ComposeOperation, FlowPolicy, OperationBlock, PaymentSnapshot, Phase, PhaseKey, PublicWalletSnapshot, RecoverySnapshot, ReviewSnapshot, SepoliaSnapshot, ShieldedWalletSnapshot, ViewSnapshot,
 } from '../contract';
 import type { Core, Draft, Open } from './core';
-import { RECOVERY_ITEMS } from './this-app';
+import { RECOVERY_ITEMS, reportForThisApp } from './this-app';
 
 /** Hides what an input means from the reader of a stack: a view never throws because of stored data. */
 const maybe = <T>(make: () => T): T | null => {
@@ -110,7 +110,7 @@ function paymentOf(o: Open, r: JournalRecord, now: number): PaymentSnapshot {
   const checked = o.checks.get(id);
   const notSent = o.unsent?.id === id && state === 'submitted' && (checked === undefined || checked.evidence === 'no-receipt');
   return {
-    intentDigest: id, op: operationOf(o, id), asset, amountText: known === null || asset === null ? null : amountText(known.amount, asset), txHashes: known?.hashes ?? [],
+    intentDigest: id, op: operationOf(o, id), asset, amountText: known === null || asset === null ? null : amountText(known.amount, asset), txHashes: known?.hashes ?? [], txSteps: known?.steps ?? [],
     status: transactionStatusView({ state, everSubmitted }), reconcile: checked === undefined ? null : reconcileView({ ...checked, everSubmitted }),
     notSent, canRetrySend: notSent && o.authorized?.signed.intentDigest === id && now < o.authorized.signed.fees.expiresAt,
   };
@@ -156,6 +156,7 @@ function recoveryOf(o: Open, c: Core): RecoverySnapshot {
   const journal: InventoryStatus = isRecordLost(o, policy) || inventory === null ? 'missing' : inventory.journalCoverage === 'complete' ? 'verified' : 'present-unverified';
   const [current, exported] = [inventory?.sequence ?? 0, o.exportedSequence];
   const phase = c.phase;
+  const viewOnly = isRecordLost(o, policy) && !policy.allowAcceptedJournalLoss;
   return {
     checklist: recoveryChecklistView(RECOVERY_ITEMS, {
       [REQUIREMENT.seed]: backup.status === 'current' ? 'verified' : o.confirmation === null ? 'missing' : 'present-unverified',
@@ -164,7 +165,7 @@ function recoveryOf(o: Open, c: Core): RecoverySnapshot {
       [REQUIREMENT.utxoTree]: scanned, [REQUIREMENT.notes]: scanned, [REQUIREMENT.nullifiers]: scanned, [REQUIREMENT.txidTree]: 'missing', [REQUIREMENT.poi]: 'missing',
     }, { watchedIntents: o.records.filter((r) => r.state === 'abandoned' && r.everSubmitted).map((r) => r.intentDigest) }),
     backup, local, file: { currentSequence: current, exportedSequence: exported, behind: exported === null || exported < current },
-    report: restored === null ? null : restoreReportView(restored.report, restored.inputs), loss: lossOf(o, policy),
+    report: restored === null ? null : reportForThisApp(restoreReportView(restored.report, restored.inputs), viewOnly), viewOnly, loss: lossOf(o, policy),
     possiblyPaid: phase.k === 'possibly-paid-review' && restored !== null ? possiblyPaidReviewView({ report: restored.report, inputs: restored.inputs, intentDigest: phase.intentDigest }) : null,
     unreadable: bindings === null || bindings.unreadable.length === 0 ? null : unreadableRecordsView({ bindings, chainId: LOCAL_CHAIN, previous: inventory }),
   };

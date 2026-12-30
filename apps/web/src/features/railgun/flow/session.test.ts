@@ -658,6 +658,40 @@ describe('T18: restore', () => {
     expect(d.getSnapshot().wallet?.blocks.deposit).toBe('journal-lost');
   });
 
+  it('W4-PEOPLE-01: a wallet that can only be viewed says so, also after a reload, and its report names no loss to accept', async () => {
+    const { c } = await ready();
+    expect(c.getSnapshot().recovery?.viewOnly).toBe(false);
+    const made = await c.exportBackup(FILE_PASS);
+    if (!made.ok) throw new Error('no file');
+    await c.wipeAll({ understood: true });
+    expect(await c.restore({ kind: 'file', words: WORDS, passphrase: PASS, file: { text: made.value.text, passphrase: FILE_PASS } })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    const shown = c.getSnapshot().recovery;
+    expect(shown).toMatchObject({ viewOnly: true, loss: { review: { kind: 'switched-off' } }, report: { journal: 'lost' } });
+    expect(shown?.report?.journalNextAction).toMatch(/^Do not make a recent payment again before you have checked with the recipient\./);
+    expect(`${shown?.report?.journalWarning ?? ''}${shown?.report?.journalNextAction ?? ''}`).not.toMatch(/accept/);
+    c.continueViewOnly();
+    await idle(c);
+    expect(c.getSnapshot().recovery?.viewOnly).toBe(true);
+    await c.dispose();
+
+    const words = await rig();
+    const d = await start(words);
+    await d.restore({ kind: 'words', words: WORDS, passphrase: PASS });
+    d.continueViewOnly();
+    const e = await reload(words, d);
+    await e.unlock(PASS);
+    expect(e.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, recovery: { viewOnly: true, loss: null, report: null } });
+  });
+
+  it('W4-PEOPLE-01: with the owner switch on, the report keeps the text that leads to the acceptance', async () => {
+    const r = await rig({ policy: { allowAcceptedJournalLoss: true } });
+    const c = await start(r);
+    await c.restore({ kind: 'words', words: WORDS, passphrase: PASS });
+    expect(c.getSnapshot().recovery?.viewOnly).toBe(false);
+    expect(c.getSnapshot().recovery?.report?.journalNextAction).toMatch(/accepting the loss/);
+  });
+
   it('from a backup file: wrong file, wrong words and wrong wallet leave nothing; a good one still needs the loss accepted', async () => {
     const { r, c } = await ready({ policy: { allowAcceptedJournalLoss: true } });
     const made = await c.exportBackup(FILE_PASS);

@@ -53,7 +53,7 @@ export const REFUSAL_TEXT: Readonly<Record<FixedRefusal, MessageKey>> = {
 };
 
 // i18n-use: railgun.input.wordsMalformed railgun.input.wordsWrong railgun.input.fieldsInvalid railgun.input.invoiceMissing railgun.input.invoiceInvalid railgun.input.invoicePassphraseNeeded
-// i18n-use: railgun.input.invoicePassphraseWrong railgun.input.invoiceAlreadyUsed railgun.input.sessionMissing railgun.input.signerMismatch railgun.input.walletNotConnected
+// i18n-use: railgun.input.invoicePassphraseWrong railgun.input.invoiceWrongChain railgun.input.invoiceWrongToken railgun.input.invoiceAlreadyUsed railgun.input.sessionMissing railgun.input.signerMismatch railgun.input.walletNotConnected
 // i18n-use: railgun.input.walletRefused railgun.input.walletWrongChain railgun.input.operationBlocked railgun.input.noSepoliaRpc
 export const INPUT_TEXT: Readonly<Record<InputProblem, MessageKey>> = {
   'words-malformed': 'railgun.input.wordsMalformed',
@@ -63,6 +63,8 @@ export const INPUT_TEXT: Readonly<Record<InputProblem, MessageKey>> = {
   'invoice-invalid': 'railgun.input.invoiceInvalid',
   'invoice-passphrase-needed': 'railgun.input.invoicePassphraseNeeded',
   'invoice-passphrase-wrong': 'railgun.input.invoicePassphraseWrong',
+  'invoice-wrong-chain': 'railgun.input.invoiceWrongChain',
+  'invoice-wrong-token': 'railgun.input.invoiceWrongToken',
   'invoice-already-used': 'railgun.input.invoiceAlreadyUsed',
   'session-missing': 'railgun.input.sessionMissing',
   'signer-mismatch': 'railgun.input.signerMismatch',

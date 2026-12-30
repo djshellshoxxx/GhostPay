@@ -1,5 +1,5 @@
 import type { RecoveryRequirement } from '@ghostpay/settlement-provider';
-import { RAILGUN_DISCLOSURE_TEXT, RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS as ID, type AuthorizationSummary } from '@ghostpay/settlement-railgun';
+import { RAILGUN_DISCLOSURE_TEXT, RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS as ID, type AuthorizationSummary, type RestoreReportView } from '@ghostpay/settlement-railgun';
 
 /*
  * The settlement package describes RAILGUN with any store and any key handling. Where this app does something else, the text of the
@@ -22,6 +22,13 @@ export function reviewForThisApp(s: AuthorizationSummary): AuthorizationSummary 
     ...s, signs: s.signs.filter((x) => x.kind !== 'signature'), atRest: s.atRest.map((x) => ({ ...x, partyText: WHO })), atRestNote: KEPT,
     assumptions: s.assumptions.map((x) => (x === RAILGUN_DISCLOSURE_TEXT.atRest ? STORE : x)), acknowledgements: s.acknowledgements.map((x) => (x.id === 'device-storage' ? { ...x, text: KEPT_TICK } : x)),
   };
+}
+
+const LISTED = 'The record of earlier payments on this device was lost or replaced. The payments that are still known are listed below. Later ones may be missing, and one of them may still go through.';
+const VIEW_ONLY_NEXT = 'Do not make a recent payment again before you have checked with the recipient. This version sends no payment from this wallet.';
+/** Where a loss cannot be accepted, the report must not send the user to that step (W4-PEOPLE-01). */
+export function reportForThisApp(r: RestoreReportView, viewOnly: boolean): RestoreReportView {
+  return !viewOnly || r.journal !== 'lost' ? r : { ...r, journalWarning: r.items.length > 0 ? LISTED : r.journalWarning, journalNextAction: VIEW_ONLY_NEXT };
 }
 
 const RECOVERY_TEXT: Readonly<Record<string, string>> = {
