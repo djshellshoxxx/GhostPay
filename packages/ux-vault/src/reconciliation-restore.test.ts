@@ -940,6 +940,112 @@ describe('a late link without a decision is the seller\'s annotation', () => {
     await expect(decide(vault, late, A, [late, P2])).rejects.toThrow(/SingleExact/);
   });
 
+  describe('when two late payments are linked to one invoice', () => {
+    const second = payment(2, { blockTimestamp: '2600' });
+    const offered = async (vault: Vault) => {
+      const proposals = await vault.proposals([late, second]);
+      return [proposals.get(late.id), proposals.get(second.id)];
+    };
+
+    it.each([
+      ['restored from a backup', async () => {
+        const { vault } = await profile({ backup: backupOf([linked(late), linked(second)]) });
+        await vault.observeInvoicePayments([late, second], undefined, page().value);
+        return vault;
+      }],
+      ['linked here before the invoice was registered', async () => {
+        const { vault } = await profile();
+        await vault.save({ ...late, invoiceDigest: A.invoiceDigest });
+        await vault.save({ ...second, invoiceDigest: A.invoiceDigest });
+        await vault.registerInvoice(A);
+        return vault;
+      }],
+    ])('offers both and accepts exactly one, %s', async (_name, prepare) => {
+      const vault = await prepare();
+      expect(await offered(vault)).toEqual([lateDecision, lateDecision]);
+      await decide(vault, second, A, [late, second]);
+      expect(await offered(vault)).toEqual([{ kind: 'none' }, { kind: 'none' }]);
+      await expect(decide(vault, late, A, [late, second])).rejects.toThrow(/SingleExact/);
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
+    it('offers the first while the second is still unverified restored history', async () => {
+      const { vault } = await profile({ backup: backupOf([linked(late), linked(second)]) });
+      await vault.save(late);
+      expect((await vault.proposals()).get(late.id)).toMatchObject({ kind: 'ambiguous', reason: 'restored-link-late' });
+    });
+
+    it('does not let a late part payment block the full one', async () => {
+      const part = payment(2, { blockTimestamp: '2600', amountMinorUnits: '40' });
+      const { vault } = await profile({ backup: backupOf([linked(late), linked(part)]) });
+      await vault.observeInvoicePayments([late, part], undefined, page().value);
+      expect(await proposalFor(vault, late)).toEqual(lateDecision);
+      expect(await proposalFor(vault, part)).toEqual({ kind: 'none' });
+    });
+
+    it('offers neither while one of them has lost its verification', async () => {
+      const { vault } = await profile({ backup: backupOf([linked(late), linked(second)]) });
+      await vault.observeInvoicePayments([late, second], undefined, page().value);
+      await vault.observeInvoicePayments([{ ...second, evidenceStatus: 'unverified-at-scan' }], undefined, page().value);
+      expect((await vault.proposals()).get(late.id)).toEqual({ kind: 'none' });
+      await expect(decide(vault)).rejects.toThrow(/SingleExact/);
+    });
+  });
+
+  describe('a late decision that only a backup holds', () => {
+    const decided = backupOf([linked(late, A, { lateAcceptedAt: AT - 99 })]);
+    const undecided = backupOf([linked(late)]);
+
+    it('is taken over by the same link that this vault already verified', async () => {
+      const { vault } = await profile({ backup: undecided });
+      await vault.save(late);
+      await restore(vault, decided);
+      expect(await stored(vault, late.id)).toEqual({ ...annotated, lateAcceptedAt: AT - 99 });
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
+    it('is taken over by restored history before the payment is verified', async () => {
+      const { vault } = await profile({ backup: undecided });
+      await restore(vault, decided);
+      expect(await credited(vault)).toMatchObject({ observedMinorUnits: '0' });
+      await vault.save(late);
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
+    it('never replaces a decision that this vault already holds', async () => {
+      const { vault } = await profile({ backup: decided });
+      await vault.save(late);
+      await restore(vault, backupOf([linked(late, A, { lateAcceptedAt: AT - 5 })]));
+      expect((await stored(vault, late.id))?.lateAcceptedAt).toBe(AT - 99);
+    });
+
+    it('is not taken over while another payment linked here holds the invoice', async () => {
+      const { vault } = await profile({ backup: undecided });
+      await vault.save(late);
+      await vault.save({ ...P2, invoiceDigest: A.invoiceDigest });
+      await restore(vault, decided);
+      expect(await stored(vault, late.id)).toEqual(annotated);
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
+    it('is not taken over beside a decision this vault made for another payment', async () => {
+      const second = payment(2, { blockTimestamp: '2600' });
+      const { vault } = await profile({ backup: backupOf([linked(late), linked(second)]) });
+      await vault.observeInvoicePayments([late, second], undefined, page().value);
+      await decide(vault, second, A, [late, second]);
+      await restore(vault, backupOf([linked(late, A, { lateAcceptedAt: AT - 99 }), linked(second)]));
+      expect(await stored(vault, late.id)).toEqual(annotated);
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
+    it('is not taken over for a link to another invoice', async () => {
+      const { vault } = await profile();
+      await vault.save({ ...late, invoiceDigest: B.invoiceDigest });
+      await restore(vault, decided);
+      expect(await stored(vault, late.id)).toEqual({ ...late, invoiceDigest: B.invoiceDigest, provenance: 'live-scan' });
+    });
+  });
+
   it('offers none for a linked part payment', async () => {
     const part = payment(1, { blockTimestamp: '2500', amountMinorUnits: '40' });
     const { vault } = await profile({ backup: backupOf([linked(part)]) });

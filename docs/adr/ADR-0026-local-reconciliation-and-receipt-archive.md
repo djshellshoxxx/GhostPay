@@ -45,7 +45,9 @@ deleting old data.
    - Only an *eligible* observation takes part: `evidenceStatus === 'verified-at-scan'`, `evidenceSource ===
      'verified-router-scan'`, no `invoiceDigest` annotation, and `provenance` absent or `'live-scan'` (`eligible`).
      Imported history and reorg-invalidated observations never take part: neither is proposed, confirmed or counted as
-     paid. An imported link does hold its invoice provisionally (see "Links restored from a backup").
+     paid. An imported link does hold its invoice provisionally (see "Links restored from a backup"). The one linked
+     record that gets a proposal is a verified payment that proved late and still lacks the late decision (see
+     "Confirmation and late payments").
    - A registered invoice is a *candidate* for an observation when chain id and asset match, the invoice's
      `expectedNetMinorUnits` equals the observation's `amountMinorUnits`, and the canonical block timestamp is at
      least `createdAt - 300` seconds (`candidate`). The timestamp comes from the same canonical header whose number
@@ -163,8 +165,10 @@ Encrypted backup:
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
-  has no link of its own, states the same transfer, neither copy is invalidated for a confirmed replaced block and no
-  payment that only this vault linked holds that invoice. It also takes the backup's block time if it has none. Unless
+  has no link of its own, or the late decision alone when both carry the same link and only the backup has one. Either
+  way the copies must state the same transfer, neither may be invalidated for a confirmed replaced block, and no
+  payment that only this vault linked may hold that invoice. A decision is not added to a kept link when this vault
+  already holds one for that invoice. It also takes the backup's block time if it has none. Unless
   another payment was linked to the invoice here, the order of restoring and scanning therefore does not change which
   invoice a payment belongs to. One further exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
@@ -345,7 +349,9 @@ Known limits:
 - A link can prove late after it was made: the invoice was registered afterwards, the record had no block time yet, or
   the link came from a backup. The payment is not counted. `proposeInvoiceMatch` offers the late decision for the linked
   invoice only, under the conditions that would apply to the payment without the link, so an on-time or unverified
-  rival, or another payment holding the invoice, withholds it.
+  rival, or another live or saved link on the invoice, withholds it. Several late links to one invoice that all lack
+  the decision are rivals of each other, not holders: the seller accepts one. A link that only a backup holds leaves
+  the decision on offer, as it does for an unlinked late payment.
 
 ## Consequences
 

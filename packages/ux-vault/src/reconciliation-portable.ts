@@ -469,7 +469,12 @@ function proposeInvoiceMatch(
     const { invoiceDigest, lateAcceptedAt, ...unlinked } = record;
     const own = invoices.filter((i) => i.invoiceDigest === invoiceDigest && lateFor(i, record.blockTimestamp));
     if (lateAcceptedAt !== undefined || own.length === 0) return { kind: 'none' };
-    const again = proposeInvoiceMatch(unlinked, own, context.filter((other) => other.id !== record.id), released);
+    // Other late links to this invoice that also lack the decision are rivals, not holders: as with unlinked late
+    // payments, the seller accepts one of them.
+    const others = context.filter((other) => other.id !== record.id && !(other.invoiceDigest === invoiceDigest &&
+      other.lateAcceptedAt === undefined && verifiedLiveObservation(other) &&
+      lateFor(own[0]!, other.blockTimestamp)));
+    const again = proposeInvoiceMatch(unlinked, own, others, released);
     return again.kind === 'ambiguous' && (again.reason === 'late-observation' || again.reason === 'restored-link-late')
       ? again : { kind: 'none' };
   }
@@ -831,9 +836,10 @@ const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidence
 
 /**
  * An already saved payment takes over the invoice link of the same payment in a backup, as it does when the backup is
- * restored first and the payment saved after it. Without the link it would be offered for another invoice. A local link,
- * different facts, a confirmed invalidation of either copy, another payment that holds the invoice here (`held`), or a
- * late link without the seller's decision (for the `invoices` given) all keep the local record as is.
+ * restored first and the payment saved after it. Without the link it would be offered for another invoice. It also
+ * takes the late decision that its own matching link lacks. A different local link or an existing decision, different
+ * facts, a confirmed invalidation of either copy, or another payment that holds the invoice here (`held`) keep the local
+ * record as is. So does a late link without a decision (for the `invoices` given): the payment then stays open for it.
  */
 function withImportedLink(
   local: VaultRecord, imported: VaultRecord, held: boolean, invoices: readonly RegisteredInvoice[],
@@ -841,7 +847,9 @@ function withImportedLink(
 ): VaultRecord {
   const { invoiceDigest, lateAcceptedAt } = imported;
   const blockTimestamp = local.blockTimestamp ?? imported.blockTimestamp;
-  if (invoiceDigest === undefined || local.invoiceDigest !== undefined || held || !sameTransfer(local, imported) ||
+  const adds = local.invoiceDigest === undefined ||
+    (local.invoiceDigest === invoiceDigest && local.lateAcceptedAt === undefined && lateAcceptedAt !== undefined);
+  if (invoiceDigest === undefined || !adds || held || !sameTransfer(local, imported) ||
       (imported.blockTimestamp !== undefined && imported.blockTimestamp !== blockTimestamp) ||
       confirmedInvalid(local, released) || confirmedInvalid(imported, released) ||
       (lateAcceptedAt !== undefined && local.evidenceSource !== 'verified-router-scan') ||
@@ -897,12 +905,17 @@ function mergeImport(document: Document, imported: Document): Document {
   );
   const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
     .map((r) => r.invoiceDigest));
+  // A backup never adds a late decision to a kept link beside one this vault already holds for that invoice.
+  const decidedHere = new Set(records.filter((r) => r.lateAcceptedAt !== undefined && reservesInvoice(r, released))
+    .map((r) => r.invoiceDigest));
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
     if (index !== undefined) {
-      if (!saturated)
-        records[index] = withImportedLink(records[index]!, record, heldHere.has(record.invoiceDigest), invoices, released);
+      const prior = records[index]!;
+      const held = heldHere.has(record.invoiceDigest) ||
+        (prior.invoiceDigest !== undefined && decidedHere.has(record.invoiceDigest));
+      if (!saturated) records[index] = withImportedLink(prior, record, held, invoices, released);
       continue;
     }
     const next: VaultRecord = { ...record, provenance: 'imported-history' };
