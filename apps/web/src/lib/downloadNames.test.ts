@@ -118,7 +118,9 @@ describe('every download call site requests a fixed name', () => {
       'components/SweepAttemptsBackup.tsx: SWEEP_BACKUP_FILENAME',
     ]);
     // Exact, so that a new call site, or one the pattern stops matching after a rewrite, has to be looked at here.
-    expect(calls).toHaveLength(24);
+    // Includes the pool backup of the opt-in Privacy Pools view, a fixed literal on the allowlist.
+    expect(calls).toHaveLength(25);
+    expect(calls).toContain("features/privacypools/BackupSection.tsx: 'ghostpay-pool-backup.json'");
     for (const call of calls) {
       const name = literal.exec(call)?.[1];
       if (name !== undefined) expect(DOWNLOAD_NAMES, call).toContain(name);
