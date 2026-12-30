@@ -105,6 +105,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
 
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           return {
             hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234',
@@ -168,6 +170,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const rpc = mockRpc(1, (method, params) => {
       const arg0 = typeof params[0] === 'string' ? params[0].toLowerCase() : '';
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           if (arg0 === HASH_ORIG) {
             return phase === 'confirmed'
@@ -234,6 +238,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const rpc = mockRpc(1, (method) => {
       if (mode === 'rpc-error') throw new Error('upstream node timeout');
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           return mode === 'included'
             ? { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK }
@@ -312,6 +318,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
 
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           return { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
         case 'eth_getTransactionReceipt':
@@ -362,6 +370,8 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     const owner = makeSession(ACCOUNT_A, 1);
     const rpc = mockRpc(1, (method) => {
       switch (method) {
+        case 'eth_chainId':
+          return '0x1';
         case 'eth_getTransactionByHash':
           return { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
         case 'eth_getTransactionReceipt':
@@ -388,5 +398,44 @@ describe('WalletAttempts reorg truthfulness & HD-6 resolution propagation', () =
     await waitFor(() => {
       expect(screen.queryByRole('status')).toBeNull();
     });
+  });
+
+  it('does not report or show a result when another tab changes the record before the check ends', async () => {
+    seedSubmittedAttempt();
+    const owner = makeSession(ACCOUNT_A, 1);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const rpc = mockRpc(1, (method) => {
+      switch (method) {
+        case 'eth_chainId':
+          return '0x1';
+        case 'eth_getTransactionByHash':
+          return { hash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, value: '0x1', input: '0x1234', chainId: '0x1', nonce: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
+        case 'eth_getTransactionReceipt':
+          return { transactionHash: HASH_ORIG, from: ACCOUNT_A, to: ROUTER, status: '0x1', blockNumber: '0x1', blockHash: BLOCK_FORK };
+        case 'eth_getBlockByNumber':
+          return { hash: BLOCK_FORK, parentHash: PARENT_HASH };
+        case 'eth_blockNumber':
+          return held.then(() => '0x80');
+        default:
+          throw new Error(`unexpected method ${method}`);
+      }
+    });
+
+    const onResolved = vi.fn();
+    render(<WalletAttempts wallet={owner} getRpc={() => Promise.resolve(rpc)} onResolved={onResolved} />);
+    const checkBtn = await screen.findByRole<HTMLButtonElement>('button', { name: 'Check status on my RPC' });
+    fireEvent.click(checkBtn);
+    await waitFor(() => { expect(rpc.calls.at(-1)?.method).toBe('eth_blockNumber'); });
+
+    // The other tab's journal write lands before its storage event, so this row has not re-rendered yet.
+    const [row] = readAttempts();
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([{ ...row, nonce: 1, replacements: [HASH_CANCEL] }]));
+    await act(async () => { release(); await held; });
+    await waitFor(() => { expect(checkBtn.disabled).toBe(false); });
+
+    expect(onResolved).not.toHaveBeenCalled();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(owner.wallet.provider.calls).toEqual([]);
   });
 });

@@ -38,6 +38,15 @@ describe('EIP-55 / addresses', () => {
       expect(parseEvmAddress(a.toLowerCase())).toEqual({ address: a, checksummed: false });
     }
   });
+  it('accepts an EIP-55 form with no lowercase letter and round-trips it', () => {
+    const a = '0x8617E340B3D01FA5F11F306F4090FD50E238070D';
+    expect(parseEvmAddress(a)).toEqual({ address: a, checksummed: true });
+    expect(parseChainAddress(buildChainAddress(1, a))).toMatchObject({ chainId: 1, address: a });
+    expect(parseEip681(buildEip681Native({ address: a, chainId: 1, value: 1n }))).toMatchObject({
+      kind: 'native',
+      recipient: { canonical: a },
+    });
+  });
   it('btc BIP-173/350 vectors', () => {
     expect(parseBtcAddress(F.BTC_BECH32).type).toBe('p2wpkh');
     expect(parseBtcAddress(F.BTC_BECH32.toUpperCase()).address).toBe(F.BTC_BECH32);

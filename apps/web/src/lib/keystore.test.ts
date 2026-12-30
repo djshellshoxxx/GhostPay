@@ -118,6 +118,13 @@ describe('keystore', () => {
     const text = await encryptKeystore({ spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(2), signingKey: new Uint8Array(31) }, META, 'correct horse battery', FAST);
     await expect(decryptKeystore(text, 'correct horse battery')).rejects.toThrow(/invalid seller keys/i);
   });
+
+  it('rejects unexpected extra metadata keys before encrypting', async () => {
+    const extraMeta = { ...META, note: 'unexpected' };
+    await expect(encryptKeystore(secrets(), extraMeta, 'correct horse battery', FAST)).rejects.toMatchObject({
+      translation: { key: 'error.keystore.invalidFile' },
+    });
+  });
 });
 
 describe('L1-06: guessable passphrases', () => {

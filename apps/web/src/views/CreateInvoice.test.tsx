@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { openFragment, parseFragment } from '@ghostpay/invoice-schema';
+import { MAX_LINE_ITEMS, openFragment, parseFragment } from '@ghostpay/invoice-schema';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,6 +86,24 @@ describe('Create invoice', () => {
     await user.click(screen.getByRole('button', { name: 'Remove item 2' }));
     expect(document.activeElement).toBe(screen.getByLabelText('Item 1 quantity'));
     expect(screen.queryByRole('button', { name: /Remove item/ })).toBeNull();
+  });
+
+  it('explains the item limit and makes Add item available again after removal', async () => {
+    generateWaivedSession();
+    await open();
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add item' });
+    for (let count = 1; count < MAX_LINE_ITEMS; count++) fireEvent.click(add);
+    expect(add.disabled).toBe(true);
+    const limit = screen.getByText('50 of 50 items. Remove an item to add another.');
+    expect(limit.closest('[role="status"]')?.id).toBe(add.getAttribute('aria-describedby'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 50 description'));
+    fireEvent.click(add);
+    expect(screen.queryByLabelText('Item 51 description')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove item 50' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Item 49 description'));
+    expect(add.disabled).toBe(false);
+    expect(add.hasAttribute('aria-describedby')).toBe(false);
+    expect(limit.isConnected).toBe(false);
   });
 
   it('asks for keys first', async () => {

@@ -80,8 +80,11 @@ export function resolveSubmittedModel(input: ModelAttemptView): ModelAttemptOutc
   if (missing && pending !== undefined) return pending;
   if (input.accountNonceRelation === 'unknown') return { state: 'rpc-error' };
   if (input.accountNonceRelation === 'gt-nonce') {
+    // Contradictory RPC state (original mined in a noncanonical block while nonce moved past it)
+    // must fail closed to rpc-error even if a linked replacement still looks pending (#1111).
+    if (staleInclusion) return { state: 'rpc-error' };
     if (pending !== undefined) return pending;
-    return staleInclusion ? { state: 'rpc-error' } : { state: 'nonce-consumed' };
+    return { state: 'nonce-consumed' };
   }
   return { state: missing ? 'not-found' : 'pending', reorged };
 }

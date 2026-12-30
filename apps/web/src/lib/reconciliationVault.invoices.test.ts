@@ -196,7 +196,7 @@ describe('encrypted invoice registration and local matching', () => {
     await expect(vault.confirmProposal(rec(1), invoice.invoiceDigest, {
       current: [{ ...foreign, id: foreign.id.replace(scope.sellerKeyId, foreign.sellerKeyId) }],
     })).rejects.toThrow(/scope/);
-    await expect(vault.confirmProposal(rec(1), invoice.invoiceDigest, { current: Array.from({ length: 2001 }, () => rec(1)) }))
+    await expect(vault.confirmProposal(rec(1), invoice.invoiceDigest, { current: Array.from({ length: 20_001 }, () => rec(1)) }))
       .rejects.toThrow(/safety limit/);
     await vault.confirmProposal(rec(1), invoice.invoiceDigest, { current: [rec(1), rec(2, { amountMinorUnits: '5' })] });
     expect((await vault.readState()).records).toHaveLength(1);

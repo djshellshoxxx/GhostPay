@@ -296,7 +296,7 @@ function assemble(method: RouterMethod, r: Raw): PreviewBase {
   if (r.gross < 1n || r.gross > MAX_ROUTER_GROSS) return fail('PREVIEW_MISMATCH', 'gross out of range');
   const fee = routerFee(r.gross);
   const net = r.gross - fee;
-  if (r.minNet > net) return fail('PREVIEW_MISMATCH', 'minNet above net');
+  if (r.minNet < 1n || r.minNet > net) return fail('PREVIEW_MISMATCH', 'minNet out of range');
   if (method === 'payERC20WithBuffer') {
     if (r.value < 1n) return fail('PREVIEW_MISMATCH', 'buffer value missing');
   } else if (!native && r.value !== 0n) {

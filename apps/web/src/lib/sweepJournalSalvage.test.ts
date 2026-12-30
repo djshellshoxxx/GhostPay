@@ -75,6 +75,18 @@ describe('salvageSweepJournal journal cap', () => {
     expect(() => salvageSweepJournal(journal(text(first)), journal(text(next)))).toThrow();
   });
 
+  it('keeps history for the pending nonce even when an older resolution for the owner is read first', () => {
+    const older = { ...lock(1, 'reverted'), nonce: 0, expectedHash: hash(4) };
+    const included = { ...lock(1, 'included'), expectedHash: hash(2), otherHashes: [hash(1)] };
+    const pending = { ...lock(1, 'submitted'), otherHashes: [hash(3)] };
+    const damaged = journal(text(older), raw('-1'));
+    for (const [mirror, legacy] of [[included, pending], [pending, included]] as const) {
+      expect(salvageSweepJournal(damaged, journal(text(mirror)), journal(text(legacy)))).toEqual([
+        { ...pending, otherHashes: [hash(3), hash(2)] },
+      ]);
+    }
+  });
+
   it('refuses to discard either pending nonce or combine unrelated hashes', () => {
     const first = lock(1, 'unknown-after-handoff');
     const different = { ...first, nonce: 2, expectedHash: hash(2) };
@@ -124,5 +136,11 @@ describe('salvageSweepJournal journal cap', () => {
     const kept = salvageSweepJournal(journal(...pending.map(text)));
     expect(kept).toEqual(pending);
     expect(() => encodeSalvagedJournal(kept)).toThrow();
+  });
+
+  it('preserves a valid pending lock even when surrounding whitespace pushes the raw element over MAX_BYTES', () => {
+    const pending = lock(1, 'unknown-after-handoff');
+    const padded = `[${' '.repeat(20_000)}${text(pending)}${' '.repeat(20_000)}]`;
+    expect(salvageSweepJournal(padded)).toEqual([pending]);
   });
 });

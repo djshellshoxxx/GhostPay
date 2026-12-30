@@ -38,19 +38,28 @@ function knownChains(map: Readonly<Record<string, string>>, chainIds: readonly n
   return out;
 }
 
-/** TM4: a section choice never overrides session-only retention or the credential warning heuristic. */
+function isExportableRpc(url: string): boolean {
+  try {
+    // Export only usable HTTPS endpoints. Legacy WebSocket and blocked I2P choices remain local for repair.
+    return checkRpcUrl(url, { allowOnionHttp: false }).startsWith('https:');
+  } catch {
+    return false;
+  }
+}
+
+/** TM4: a section choice never overrides session-only retention, credential warnings, or the export HTTPS floor. */
 function exportableChains(map: Readonly<Record<string, string>>, chainIds: readonly number[], slot: RpcSlot): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, url] of Object.entries(knownChains(map, chainIds))) {
-    if (!isRpcSessionOnly(slot, key, url) && !rpcUrlLooksSecret(url)) out[key] = url;
+    if (!isRpcSessionOnly(slot, key, url) && !rpcUrlLooksSecret(url) && isExportableRpc(url)) out[key] = url;
   }
   return out;
 }
 
 /**
- * TM4: what a section holds but an export withholds (session-only or credential-looking endpoints): chain ids for the
- * RPC sections, `['relayer']` for a withheld relayer URL. Shown so an empty or shorter export is not mistaken for
- * "nothing saved".
+ * TM4: what a section holds but an export withholds (session-only, credential-looking, blocked or non-HTTPS endpoints):
+ * chain ids for the RPC sections, `['relayer']` for a withheld relayer URL. Shown so an empty or
+ * shorter export is not mistaken for "nothing saved".
  */
 export function withheldFromExport(s: Settings, section: ExchangeSection, chainIds: readonly number[]): readonly string[] {
   if (section === 'rpcUrls' || section === 'rpcUrlsSecondary') {

@@ -122,7 +122,8 @@ export function previewBatch(csvText: string, opts: ImportOptions): BatchPreview
     let amount = 0n;
     try {
       amount = parseDecimal(amt, opts.decimals);
-      if (amount < L.minAmount) throw new BillingError('LIMIT', 'below min');
+      // Zero is never payable, also with a minimum of 0: without an issue here the row would vanish from the plan.
+      if (amount === 0n || amount < L.minAmount) throw new BillingError('LIMIT', 'below min');
       if (amount > L.perRecipientMax) throw new BillingError('LIMIT', 'above per-recipient max');
     } catch {
       issues.push({ row, field: 'amount', code: 'invalid amount' });

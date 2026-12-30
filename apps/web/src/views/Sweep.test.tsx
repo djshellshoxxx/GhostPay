@@ -341,7 +341,7 @@ describe('Sweep', () => {
     await user.click(screen.getByLabelText(/Directly/));
     await user.type(screen.getByLabelText('Destination address (your own wallet)'), DEST);
     await submitDirect(user);
-    expect((await screen.findByRole('alert')).textContent).toMatch(/no native coin for gas/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/no native coin for gas.*publicly links that wallet to this payment/);
   });
 
   it('relayer path: shows the quoted fee and net, then signs and submits', async () => {
@@ -358,9 +358,9 @@ describe('Sweep', () => {
     expect(await screen.findByText(/Relayer fee: 0\.025 USDC/)).toBeTruthy();
     expect(screen.getByText(/You receive: 4\.975 USDC/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Sign and submit to relayer' }));
-    // The submitted hash is shown in the result and in the pending-attempt panel that keeps signing disarmed.
+    // The journal panel keeps signing disarmed and displays the relayed hash once.
     expect((await screen.findAllByText('Submitted')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(`0x${'34'.repeat(32)}`).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`0x${'34'.repeat(32)}`)).toHaveLength(1);
     expect(posted).toEqual(['https://relay.test/v1/quote', 'https://relay.test/v1/sweep']);
   });
 
@@ -709,7 +709,9 @@ describe('Sweep', () => {
       await screen.findByText('5 USDC');
       await fill(user);
       await submitDirect(user);
-      expect((await screen.findByRole('alert')).textContent).toMatch(/not hold enough native coin for the network fee, including the L1 data fee/);
+      expect((await screen.findByRole('alert')).textContent).toMatch(
+        /not hold enough native coin for the network fee, including the L1 data fee.*publicly links that wallet to this payment/,
+      );
       expect(sink.raws).toHaveLength(0);
       expect(screen.queryByText('Outcome unknown')).toBeNull();
       // The authoritative journal is mirrored after every commit (FABLE-P1), so an empty journal reads as `[]`, not as a

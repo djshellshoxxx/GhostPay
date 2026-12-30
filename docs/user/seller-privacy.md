@@ -7,7 +7,7 @@ claim anonymity or unlinkability: see [Privacy limits](privacy-limits.md) for th
 
 ## Share a privacy-minimal invoice
 
-Select **Privacy-minimal invoice** before issuing a link from Create invoice or a merchant template. GhostPay uses the entered quantities and prices to calculate the fiat total and tax locally. The signed invoice omits the item breakdown and memo, including a template’s merchant name or an order number entered in those fields. A fixed-token invoice can also be issued with just a token amount.
+Select **Privacy-minimal invoice** before issuing a link from Create invoice (or, in the full build, a merchant template). GhostPay uses the entered quantities and prices to calculate the fiat total and tax locally. The signed invoice omits the item breakdown and memo, including a template’s merchant name or an order number entered in those fields. A fixed-token invoice can also be issued with just a token amount.
 
 The payer still receives the network, token, amount policy, fiat total and tax, fees, quote and expiry terms, and any selected gas-buffer policy. The invoice reference, seller stealth meta-address and public signing key are required. Reusing the seller’s public keys can link invoices.
 
@@ -17,7 +17,7 @@ Changing the choice clears the current result. Issue a new link to use the new f
 
 ## The privacy set banner
 
-After a scan the Receive page shows a notice such as "Privacy set: low (3 GhostPay router announcements in about the
+After a scan the **Scan and receive** page shows a notice such as "Privacy set: low (3 GhostPay router announcements in about the
 last 7 days, 9 in about 30 days)". The number is the count of announcements posted through the GhostPay router on that
 chain, in the blocks this device scanned. It is a rough measure of how many other payments yours could be confused with.
 
@@ -87,7 +87,7 @@ The scan RPC (and a second RPC, if you configured one for cross-checking) learns
   announcement is yours;
 - with the same-token estimate on, which token you were last paid in (not any address of yours).
 
-The Receive page lists this under "What each party learns with your scan privacy settings" for the options you chose.
+The **Scan and receive** page lists this under "What each party learns with your scan privacy settings" for the options you chose.
 The viewing key never leaves the scanner worker and is never sent to a provider.
 
 ## Rate-limited public endpoints

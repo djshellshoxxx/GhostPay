@@ -47,9 +47,14 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+/** Upper bound for checkout/API base URLs before trimming, scanning, regex, or URL parsing. */
+const MAX_HTTP_URL_LENGTH = 2_048;
+/** Upper bound for a full invoice link or bare fragment (matches `@ghostpay/payment-uri`). */
+const MAX_INVOICE_LINK_LENGTH = 22_200;
+
 /** @internal Check checkout and API authorities before URL normalizes missing slashes, credentials or host aliases. */
 export function normalizeHttpUrl(raw: string): string | undefined {
-  if (typeof raw !== 'string' || raw !== raw.trim() || hasControlChar(raw) || raw.includes('\\') || raw.includes('#')) return undefined;
+  if (typeof raw !== 'string' || raw.length > MAX_HTTP_URL_LENGTH || raw !== raw.trim() || hasControlChar(raw) || raw.includes('\\') || raw.includes('#')) return undefined;
   const authority = /^https?:\/\/([^/?#]+)/i.exec(raw)?.[1];
   if (authority === undefined || authority.includes('@')) return undefined;
   try {
@@ -62,7 +67,7 @@ export function normalizeHttpUrl(raw: string): string | undefined {
 
 /** @internal Both public parsers accept a bare fragment or a checkout URL. Neither visits the page. */
 export function extractInvoiceFragment(link: unknown): string | undefined {
-  if (typeof link !== 'string' || link !== link.trim() || hasControlChar(link)) return undefined;
+  if (typeof link !== 'string' || link.length > MAX_INVOICE_LINK_LENGTH || link !== link.trim() || hasControlChar(link)) return undefined;
   const at = link.indexOf('#');
   if (at < 0 || !link.startsWith(FRAGMENT_PREFIX, at)) return undefined;
   if (at > 0 && normalizeHttpUrl(link.slice(0, at)) === undefined) return undefined;

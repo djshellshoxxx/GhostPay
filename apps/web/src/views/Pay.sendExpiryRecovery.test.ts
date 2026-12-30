@@ -40,6 +40,7 @@ const recoveryControl = (): HTMLElement | null =>
 
 function chainSeeing(wallet: MockWallet) {
   return mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getTransactionByHash') {
       const s = wallet.sent;
       return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
@@ -63,7 +64,7 @@ describe('Pay: send-time stale recovery, revoke interactions, and unreadable-jou
     renderApp(makeServices({
       nowMs: () => clock,
       loadManifest: loaded(84532),
-      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')))),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14a34' : m === 'eth_getTransactionByHash' || m === 'eth_getTransactionReceipt' ? null : '0x')))),
       discoverWallets: () => Promise.resolve([walletInfo(wallet)]),
     }));
     const user = userEvent.setup();
@@ -188,6 +189,7 @@ describe('Pay: send-time stale recovery, revoke interactions, and unreadable-jou
     let allowance = 0n;
     const rpc = mockRpc(84532, (method, params) => {
       const sent = wallet.sent;
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_call') return `0x${allowance.toString(16).padStart(64, '0')}`;
       if (method === 'eth_getTransactionByHash') {
         if (sent === undefined) return null;
@@ -247,6 +249,7 @@ describe('Pay: send-time stale recovery, revoke interactions, and unreadable-jou
       const enteredSimulation = new Promise<void>((resolve) => { simulationEntered = resolve; });
       let simCalls = 0;
       const rpc = mockRpc(84532, (method) => {
+        if (method === 'eth_chainId') return '0x14a34';
         if (method === 'eth_call') {
           simCalls += 1;
           simulationEntered();
@@ -361,7 +364,7 @@ describe('Pay: send-time stale recovery, revoke interactions, and unreadable-jou
     setHash(fragment);
     renderApp(makeServices({
       loadManifest: loaded(84532),
-      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, () => '0x'))),
+      createRpc: () => Promise.resolve(withManifestChain(mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14a34' : '0x')))),
       discoverWallets: () => Promise.resolve([walletInfo(wallet)]),
     }));
     const user = userEvent.setup();

@@ -3,9 +3,12 @@ import { File as BrowserFile } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { hexToBytes } from '@noble/hashes/utils.js';
+import keys from '../../../../test-vectors/seller-keystore-v1.json';
+import stealth from '../../../../test-vectors/stealth-export.json';
 import tags from '../../../../test-vectors/tags.json';
 import { BACKUP_INVENTORY_FILENAME } from '@ghostpay/ux-vault/portable';
 import { notifyAppLock } from '../lib/appLock';
+import { ATTEMPT_JOURNAL_KEY, type WalletAttempt } from '../lib/duplicateAttemptJournal';
 import {
   captureSessionVersionGuard, clearSession, exportKeystore, generateSession, getSessionBackup, getSessionPublic, markKeystoreDownloaded,
 } from '../lib/session';
@@ -172,4 +175,106 @@ it('clears a partial credential on lock and never echoes a filename or an error 
   expect(screen.queryByText(/Selected files/)).toBeNull();
   expect(document.body.innerHTML).not.toContain(privateName);
   expect(save).not.toHaveBeenCalled();
+});
+
+const signal = new AbortController().signal;
+afterEach(() => { localStorage.clear(); });
+const saved = (name: string, text: string): BrowserFile => new BrowserFile([text], name);
+// The component tests use a Node file because jsdom's lacks `arrayBuffer`; the library only reads name, size and bytes.
+const clear = { readable: true, unresolved: false } as const;
+const seal = (files: readonly BrowserFile[], profile: 'standard' | 'tor-ephemeral'): Promise<string> =>
+  inventory.createSavedInventory(files as unknown as File[], profile, pass, signal, () => Promise.resolve(clear));
+const attempt = (kind: WalletAttempt['kind']): WalletAttempt => ({
+  id: '00000000-0000-4000-8000-000000000001', key: `0x${'1'.padStart(64, '0')}`, chainId: 84532, account: `0x${'1'.repeat(40)}`,
+  kind, createdAt: 1_700_000_000_000, status: 'submitted', hash: `0x${'b'.repeat(64)}`,
+});
+
+async function compareWith(sealed: string, artifacts: readonly BrowserFile[]): Promise<void> {
+  fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
+  fields('Encrypted inventory file', [new BrowserFile([sealed], BACKUP_INVENTORY_FILENAME)]);
+  await screen.findByLabelText('Inventory passphrase');
+  fields('Saved backup files', artifacts);
+  fill('Inventory passphrase', pass);
+  submit('Compare saved files');
+}
+
+it('renders one distinct reason for each blocker, under the same lead-in sentence', async () => {
+  const master = saved('ghostpay-stealth-master.json', stealth.files.master.text);
+  const publicRecord = saved('ghostpay-stealth-public.json', stealth.files.public.text);
+  const tag = new BrowserFile([hexToBytes(tags.valid[0]!.archiveHex)], 'ghostpay-tags.gpa');
+  const sealed = await seal([master, publicRecord], 'standard');
+  const seller = saved('ghostpay-keystore.json', keys.files.valid.text);
+  const temporary = await seal([seller], 'tor-ephemeral');
+  const lead = /^Files differ from the inventory/;
+  await open();
+
+  await compareWith(sealed, [master, saved(publicRecord.name, stealth.files.public.text + ' ')]);
+  await screen.findByText(lead, {}, { timeout: 60_000 });
+  expect(screen.getByText('A selected file has the name of a saved file but different contents.')).toBeTruthy();
+  expect(screen.queryByText(/not in the inventory/)).toBeNull();
+
+  await compareWith(sealed, [publicRecord]);
+  await screen.findByText('A required file from the inventory was not selected.', {}, { timeout: 60_000 });
+  expect(screen.getByText(lead)).toBeTruthy();
+
+  await compareWith(sealed, [master, publicRecord, tag]);
+  await screen.findByText('A selected file is not in the inventory.', {}, { timeout: 60_000 });
+  expect(screen.getByText(lead)).toBeTruthy();
+
+  await compareWith(temporary, [tag]);
+  await screen.findByText(/No matching seller keystore or master backup was selected/, {}, { timeout: 60_000 });
+  expect(screen.getByText('A required file from the inventory was not selected.')).toBeTruthy();
+  expect(screen.getByText('A selected file is not in the inventory.')).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain(tag.name);
+  expect(document.body.innerHTML).not.toContain(seller.name);
+}, 180_000);
+
+it('flags unresolved payments with no journal file, and an unreadable journal, separately from file differences', async () => {
+  const master = saved('ghostpay-stealth-master.json', stealth.files.master.text);
+  const sealed = await seal([master], 'standard');
+  await open();
+  // Approvals are not payments.
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([attempt('approval')]));
+  await compareWith(sealed, [master]);
+  await screen.findByText(/All selected files match/, {}, { timeout: 60_000 });
+
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([attempt('payment')]));
+  await compareWith(sealed, [master]);
+  await screen.findByText(/no matching wallet attempts file is in the inventory/, {}, { timeout: 60_000 });
+  expect(screen.queryByText(/All selected files match/)).toBeNull();
+  expect(screen.queryByText(/^Files differ from the inventory/)).toBeNull();
+  expect(screen.getByText(/^The selected files match, but/)).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain('b'.repeat(64));
+
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, '[{"account":');
+  await compareWith(sealed, [master]);
+  await screen.findByText(/wallet attempt journal cannot be read/, {}, { timeout: 60_000 });
+  expect(screen.queryByText(/All selected files match/)).toBeNull();
+  expect(screen.queryByText(/no matching wallet attempts file/)).toBeNull();
+}, 180_000);
+
+it('refuses to seal a temporary-session inventory over unresolved attempts and explains why', async () => {
+  const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  localStorage.setItem(ATTEMPT_JOURNAL_KEY, JSON.stringify([attempt('payment')]));
+  await open();
+  create(saved('ghostpay-keystore.json', keys.files.valid.text));
+  await screen.findByText(/Unresolved wallet attempts exist or cannot be read/, {}, { timeout: 60_000 });
+  expect(screen.queryByText(/Could not create the inventory/)).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('names a newer inventory version or an oversized file instead of a generic header error', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Check saved inventory' }));
+  fields('Encrypted inventory file', [new BrowserFile(['{"format":"ghostpay-backup-inventory-v2"}'], 'my-private-name.json')]);
+  expect((await screen.findByRole('alert')).textContent).toContain('This export was made by a newer GhostPay and cannot be read.');
+  expect(screen.queryByText(/Choose a valid GhostPay v1 encrypted inventory/)).toBeNull();
+  const large = new BrowserFile(['{}'], 'my-private-name.json');
+  Object.defineProperty(large, 'size', { value: 262_145 });
+  fields('Encrypted inventory file', [large]);
+  await screen.findByText(/larger than the stealth key export limit/);
+  expect(screen.queryByText(/newer GhostPay/)).toBeNull();
+  fields('Encrypted inventory file', [new BrowserFile(['not json'], 'my-private-name.json')]);
+  await screen.findByText(/Choose a valid GhostPay v1 encrypted inventory/);
+  expect(document.body.innerHTML).not.toContain('my-private-name.json');
 });

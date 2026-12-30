@@ -36,7 +36,9 @@ async function mount(context: BrowserContext, baseURL: string, appRoot: string):
     if (url.origin === root.origin && url.pathname.startsWith(root.pathname)) {
       observed.push({ url: request.url(), kind: 'app', request });
       const local = new URL('/' + url.pathname.slice(root.pathname.length) + url.search, baseURL);
-      await route.fulfill({ response: await route.fetch({ url: local.href }) });
+      const headers = { ...request.headers() };
+      delete headers['host'];
+      await route.fulfill({ response: await route.fetch({ url: local.href, headers }) });
       return;
     }
     observed.push({ url: request.url(), kind: 'unexpected', request });

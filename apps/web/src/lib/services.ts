@@ -12,7 +12,7 @@ export interface Services {
   readonly sleep: (ms: number) => Promise<void>;
   readonly fetchFn: (url: string, init: RequestInit) => Promise<Response>;
   readonly loadManifest: (chainId: number) => Promise<ManifestState>;
-  readonly createRpc: (chain: ChainConfig, url: string, options?: Pick<ClientOptions, 'transport' | 'openSignal'>) => Promise<RpcClient>;
+  readonly createRpc: (chain: ChainConfig, url: string, options?: Pick<ClientOptions, 'transport' | 'openSignal' | 'timeoutMs' | 'retries' | 'baseDelayMs'>) => Promise<RpcClient>;
   readonly discoverWallets: () => Promise<readonly WalletInfo[]>;
   readonly createScanWorker: () => ScanWorkerLike;
   readonly checkpoints: CheckpointStore;
