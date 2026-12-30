@@ -8725,4 +8725,4 @@ Acceptance requires the shell status region to clear when another view is select
 
 Worker: Claude (`consol/solana-harden`). Base: `34a0f6aaf`.
 Owned paths: `packages/solana-stealth/src/{scan,announcement}.ts`, `packages/solana-stealth/src/scan.test.ts`, new `packages/solana-stealth/src/scan.zeroize.test.ts`, and this additive claim. #1125/#1121/#1124 scan-window code stays held.
-Acceptance: the tweak of a match that is not handed to the caller is wiped (ported from #1214); memo data length and memo count per transaction are capped before base58 decode (ported from #1103/#1212); GhostPay payments are still detected. New tests fail on the base and pass after.
+Acceptance: the tweak of a match that is not handed to the caller is wiped (ported from #1214); memo data length and memo count per transaction are capped before base58 decode (ported from #1125/#1212); GhostPay payments are still detected. New tests fail on the base and pass after.
