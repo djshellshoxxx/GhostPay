@@ -362,7 +362,7 @@ export async function reconcileReport(d: OpsDeps, args: readonly string[]): Prom
 
 /** Default read-only viem client: no retries, bounded time, provider error text discarded. */
 export function viemReadOnlyChain(c: ChainRuntimeConfig): ReadOnlyChain {
-  const pub = createPublicClient({ transport: http(c.rpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }) });
+  const pub = createPublicClient({ transport: http(c.rpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }), ccipRead: false });
   return {
     async getReceipt(hash) {
       try {
