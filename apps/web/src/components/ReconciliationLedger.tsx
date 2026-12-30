@@ -47,6 +47,7 @@ export interface ReconciliationLedgerProps {
   readonly scanMatchesCurrentScope: boolean;
   readonly freshLateMatches?: readonly ScanMatch[] | undefined;
   readonly verifyLateEvidence?: ((match: ScanMatch) => Promise<boolean>) | undefined;
+  readonly onLateEvidenceRefused?: ((affected: ReadonlySet<ScanMatch>, state: 'pending' | 'saved' | 'failed') => void) | undefined;
   readonly onAnnounce?: (message: string) => void;
 }
 function assetLabel(record: ReconciliationRecord, t: Translator['t']): string {
@@ -57,13 +58,18 @@ function assetLabel(record: ReconciliationRecord, t: Translator['t']): string {
     ? t('ledger.asset.baseUnits', { amount: record.amountMinorUnits, asset: record.asset })
     : `${formatUnits(BigInt(record.amountMinorUnits), token.decimals)} ${token.symbol}`;
 }
-const AMBIGUITY: Record<'multiple-invoices' | 'multiple-payments' | 'late-observation' | 'missing-block-time', MessageKey> = {
+const AMBIGUITY: Record<Extract<MatchProposal, { kind: 'ambiguous' }>['reason'], MessageKey> = {
   'multiple-invoices': 'ledger.ambiguity.invoices',
   'multiple-payments': 'ledger.ambiguity.payments',
   'late-observation':
     'ledger.ambiguity.late',
   'missing-block-time': 'ledger.ambiguity.blockTimeMissing',
+  'restored-link': 'ledger.ambiguity.restoredLink',
+  'restored-link-late': 'ledger.ambiguity.restoredLinkLate',
 };
+/** A late payment the seller may accept by an explicit decision, never by a plain confirmation. */
+const awaitsLateDecision = (proposal: MatchProposal | undefined): boolean => proposal?.kind === 'ambiguous' &&
+  (proposal.reason === 'late-observation' || proposal.reason === 'restored-link-late');
 /** Local proposal only: nothing about invoices is published, and a proposal is never payment evidence. */
 function ProposalView(props: {
   readonly proposal: MatchProposal | undefined;
@@ -76,11 +82,11 @@ function ProposalView(props: {
   const proposal = props.proposal;
   if (proposal === undefined) return null;
   if (proposal.kind === 'none') return <p className="hint">{t('ledger.ui.noRegisteredInvoiceMatchesThisPayment')}</p>;
-  if (proposal.kind === 'ambiguous' && proposal.reason === 'late-observation') {
+  if (proposal.kind === 'ambiguous' && awaitsLateDecision(proposal)) {
     const invoice = proposal.candidates[0]!;
     return (
       <Notice kind="warn" title={t('ledger.late.verified')}>
-        <p>{t('ledger.ambiguity.late')} <Mono>{invoice.invoiceDigest}</Mono></p>
+        <p>{t(AMBIGUITY[proposal.reason])} <Mono>{invoice.invoiceDigest}</Mono></p>
         <p>{t('ledger.late.decision')}</p>
         {props.onAcceptLate !== undefined
           ? <button type="button" className="btn" disabled={props.busy}
@@ -134,7 +140,7 @@ function MatchLedgerAction(props: {
     match.announcement.transactionHash === undefined
   )
     return null;
-  const late = props.proposal?.kind === 'ambiguous' && props.proposal.reason === 'late-observation';
+  const late = awaitsLateDecision(props.proposal);
   return (
     <div className="ledger-save">
       {!late && <>
@@ -216,6 +222,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [records, setRecords] = useState<readonly VaultRecord[]>([]);
   const [invoices, setInvoices] = useState<readonly RegisteredInvoice[]>([]);
   const [receipts, setReceipts] = useState<readonly ArchivedReceipt[]>([]);
+  // Confirmed invalidations: only these release a restored link that is marked invalidated.
+  const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
   const [legacy, setLegacy] = useState<readonly ReconciliationRecord[] | undefined>(undefined);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<UserFacingError | undefined>();
@@ -235,6 +243,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const revision = useRef(0);
   const mounted = useRef(true);
   const pending = useRef(false);
+  const pendingRefusal = useRef<((saved?: ReconciliationState) => void) | undefined>(undefined);
   const backupRevision = useRef(0);
   const readRevision = useRef(0);
   const latest = useRef(props);
@@ -282,20 +291,22 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     return [...records, ...[...currentRecords.values()].filter((record) => !stored.has(record.id))];
   }, [records, currentRecords]);
   const proposals = useMemo(() => new Map(invoices.length === 0 ? [] :
-    context.map((record) => [record.id, proposeInvoiceMatch(record, invoices, context)] as const)
-  ), [context, invoices]);
+    context.map((record) => [record.id, proposeInvoiceMatch(record, invoices, context, released)] as const)
+  ), [context, invoices, released]);
   const proposalFor = (record: ReconciliationRecord | undefined): MatchProposal | undefined => {
     if (record === undefined) return undefined;
     const stored = records.find((r) => r.id === record.id);
-    // Stored records that are linked, invalidated or imported show their own status instead.
+    const proposal = proposals.get(record.id);
+    // Stored records that are linked, invalidated or imported show their own status instead. A linked payment that
+    // proves late still gets the decision it lacks.
     if (
       stored !== undefined &&
-      (stored.invoiceDigest !== undefined ||
+      ((stored.invoiceDigest !== undefined && !awaitsLateDecision(proposal)) ||
         stored.provenance !== 'live-scan' ||
         stored.evidenceStatus !== 'verified-at-scan')
     )
       return undefined;
-    return proposals.get(record.id);
+    return proposal;
   };
   const setRecovery = (value: boolean): void => {
     unreadableRef.current = value;
@@ -311,8 +322,11 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setReadOnly(next.readOnly);
     setInvoices(next.invoices);
     setReceipts(next.receipts);
+    setReleased(new Set(next.tombstones ?? []));
   };
   const reset = (): void => {
+    // A ledger-only lock can cancel the write without ending the scan. Retire its actions before unlocking again.
+    pendingRefusal.current?.();
     revision.current++;
     backupRevision.current++;
     readRevision.current++;
@@ -325,6 +339,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setRecords([]);
     setInvoices([]);
     setReceipts([]);
+    setReleased(new Set());
     setLegacy(undefined);
     setPreview(undefined);
     setBackup('');
@@ -409,6 +424,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         setRecords([]);
         setInvoices([]);
         setReceipts([]);
+        setReleased(new Set());
         setPreview(undefined);
         setError(undefined);
       }
@@ -502,10 +518,39 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         const valid = await verify?.(match).catch(() => false);
         scanGuard();
         if (valid !== true) {
-          await current.quarantineInvoicePayments(BigInt(record.blockNumber), scanGuard);
-          const next = await current.readState();
-          scanGuard();
-          apply(next);
+          const from = BigInt(record.blockNumber);
+          const notify = latest.current.onLateEvidenceRefused;
+          // Mirror the vault's quarantine range for linked payments and invoice candidates only.
+          const affected = (stored: readonly VaultRecord[], registered: readonly RegisteredInvoice[]): ReadonlySet<ScanMatch> => {
+            const linked = new Set(stored.filter((r) => r.invoiceDigest !== undefined).map((r) => r.id));
+            const held = new Set([match]);
+            for (const [other, evidence] of currentRecords) {
+              if (other.announcement.blockNumber >= from &&
+                (linked.has(evidence.id) || registered.some((invoice) => matchesInvoiceEvidence(invoice, evidence)))) held.add(other);
+            }
+            return held;
+          };
+          // Stop signing immediately. The storage guard still needs the original matches until the write settles.
+          const held = affected(records, invoices);
+          notify?.(held, 'pending');
+          const finish = (saved?: ReconciliationState): void => {
+            if (pendingRefusal.current !== finish) return;
+            pendingRefusal.current = undefined;
+            try { scanGuard(); } catch { return; } // A replacement scan owns its own actions.
+            if (saved === undefined) notify?.(held, 'failed');
+            else notify?.(affected(saved.records, saved.invoices), 'saved');
+          };
+          pendingRefusal.current = finish;
+          let saved: ReconciliationState | undefined;
+          try {
+            await current.quarantineInvoicePayments(from, scanGuard);
+            const next = await current.readState();
+            scanGuard();
+            apply(next);
+            saved = next;
+          } finally {
+            finish(saved);
+          }
           throw new UserFacingError({ key: 'ledger.late.recheckFailed' });
         }
       }
@@ -1023,7 +1068,7 @@ function invoiceEvidenceStates(
         if (proposal.invoice.invoiceDigest === invoice.invoiceDigest) states.add('ledger.late.onTime');
       } else if (proposal?.kind === 'ambiguous') {
         if (proposal.candidates.some((candidate) => candidate.invoiceDigest === invoice.invoiceDigest))
-          states.add(proposal.reason === 'late-observation' ? 'ledger.late.verified' : 'ledger.late.ambiguous');
+          states.add(awaitsLateDecision(proposal) ? 'ledger.late.verified' : 'ledger.late.ambiguous');
       } else states.add('ledger.late.ambiguous');
     }
   }
@@ -1162,5 +1207,5 @@ function ReceiptArchive(props: {
   );
 }
 
-// i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing
+// i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing ledger.ambiguity.restoredLink ledger.ambiguity.restoredLinkLate
 // i18n-use: ledger.unreadable.discarded ledger.unreadable.newer

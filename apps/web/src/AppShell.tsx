@@ -136,7 +136,7 @@ export function AppShell(props: AppShellProps): ReactNode {
   const services = useServices();
   const testnetOnly = isTestnetOnly(services.chains);
   const [fragment, setFragment] = useState<string | undefined>(() => readInvoiceFragment(window.location));
-  const { view: selectedView, setView, replaceView } = useViewHistory(order);
+  const { view: selectedView, setView, openLinkedView } = useViewHistory(order);
   // The stored text this tab last read or wrote: a different one means another tab has saved since.
   const settingsText = useRef<string | null | undefined>(undefined);
   const [settings, setSettings] = useState<SettingsData>(() => {
@@ -266,17 +266,19 @@ export function AppShell(props: AppShellProps): ReactNode {
     const onHash = (): void => {
       const f = readInvoiceFragment(window.location);
       if (f === undefined) return;
-      setFragment(f);
-      // A new invoice is a new page even when Pay is already selected.
-      setLive('');
-      replaceView('pay');
+      openLinkedView('pay', () => {
+        setFragment(f);
+        // A new invoice is a new page even when Pay is already selected.
+        setLive('');
+      });
+      // Also while Settings asks about unsaved edits: the address bar never waits for that answer.
       if (settings.autoClearFragment) clearFragment(window.location, window.history);
     };
     window.addEventListener('hashchange', onHash);
     return () => {
       window.removeEventListener('hashchange', onHash);
     };
-  }, [replaceView, settings.autoClearFragment]);
+  }, [openLinkedView, settings.autoClearFragment]);
 
   useEffect(() => {
     const root = document.documentElement;

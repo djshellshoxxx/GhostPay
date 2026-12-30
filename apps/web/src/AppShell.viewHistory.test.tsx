@@ -16,13 +16,13 @@ it('switches views on Back and Forward without copying an invoice link into hist
 
   fireEvent.click(nav.getByRole('button', { name: 'Settings' }));
   fireEvent.click(nav.getByRole('button', { name: 'Settings' }));
-  expect(window.history.state).toEqual({ ghostPayView: 'settings' });
+  expect(window.history.state).toEqual({ ghostPayView: 'settings', ghostPayStep: 1 });
   expect(address()).toBe('/app/');
 
   // One step back, although Settings was pressed twice.
   act(() => { window.history.back(); });
   await waitFor(() => { expect(selected()).toBe('Pay'); });
-  expect(window.history.state).toEqual({ ghostPayView: 'pay' });
+  expect(window.history.state).toEqual({ ghostPayView: 'pay', ghostPayStep: 0 });
   expect(address()).toBe('/app/?q=1');
   expect(document.activeElement).toBe(screen.getByRole('main'));
 
@@ -59,7 +59,7 @@ it('still changes the view if the browser refuses only the new history entry', (
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     fireEvent.click(nav.getByRole('button', { name: 'Settings' }));
     expect(nav.getByRole('button', { current: 'page' }).textContent).toBe('Settings');
-    expect(push).toHaveBeenCalledWith({ ghostPayView: 'settings' }, '', new URL('/app/', window.location.href).href);
+    expect(push).toHaveBeenCalledWith({ ghostPayView: 'settings', ghostPayStep: 1 }, '', new URL('/app/', window.location.href).href);
   } finally {
     push.mockRestore();
   }

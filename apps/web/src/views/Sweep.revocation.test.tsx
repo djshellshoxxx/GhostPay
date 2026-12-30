@@ -7,6 +7,8 @@ import { notifyAppLock } from '../lib/appLock';
 import * as keyVault from '../lib/keyVault';
 import { MemoryKeyVaultStore, setKeyVaultStoreForTests } from '../lib/keyVault';
 import type { ScanMatch } from '../lib/scanClient';
+import { DEFAULT_SCAN_PRIVACY, loadScanPrivacy, SCAN_PRIVACY_KEY } from '../lib/scanPrivacy';
+import type { Services } from '../lib/services';
 import { clearSession } from '../lib/session';
 import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../lib/settings';
 import * as sweepLib from '../lib/sweep';
@@ -14,9 +16,12 @@ import { SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
 import { beginSweepAttempt, getSweepAttempt, refreshSweepAttemptsForTests, resetSweepAttemptsForTests, useApp } from '../state';
 import { generateWaivedSession } from '../test/keys';
 import { backedManifest, withManifestChain } from '../test/manifestChain';
+import { mockRpc } from '../test/mockRpc';
 import { makeServices, renderWith } from '../test/render';
 
 const CHAIN = 84532;
+const PRIMARY = 'https://rpc.test/';
+const SECONDARY = 'https://second.test/';
 const OWNER = '0x1111111111111111111111111111111111111111';
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 const DESTINATION = '0x6666666666666666666666666666666666666666';
@@ -54,36 +59,91 @@ beforeEach(async () => {
   await refreshSweepAttemptsForTests();
   setKeyVaultStoreForTests(new MemoryKeyVaultStore());
   generateWaivedSession();
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, rpcUrls: { [String(CHAIN)]: 'https://rpc.test/' } }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, rpcUrls: { [String(CHAIN)]: PRIMARY } }));
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); clearSession(); setKeyVaultStoreForTests(undefined); });
 
-function mount(rpcReady: Promise<void> = Promise.resolve()) {
+function mount(rpcReady: Promise<void> = Promise.resolve(), disagree = false) {
   const request = vi.fn<RpcClient['request']>(() => Promise.resolve(`0x${(5_000_000n).toString(16).padStart(64, '0')}`));
   const rpc = withManifestChain({
     chainId: CHAIN, request, blockNumber: () => Promise.resolve(0n),
     getBlock: () => Promise.resolve(null), getLogs: () => Promise.resolve([]),
   });
-  const createRpc = vi.fn(async () => { await rpcReady; return rpc; });
+  const second = withManifestChain(mockRpc(CHAIN, () => { throw new Error('Unexpected secondary request'); }),
+    disagree ? { feeRecipient: DESTINATION } : {});
+  const secondaryRead = vi.spyOn(second, 'request');
+  const createRpc = vi.fn<Services['createRpc']>(async (_chain, url) => { await rpcReady; return url === SECONDARY ? second : rpc; });
   const fetchFn = vi.fn(() => Promise.reject(new Error('No network expected')));
   renderWith(<AppShell order={['home', 'sweep']} mainPrelude={<SelectRecordedPayment />} />, makeServices({
     createRpc, fetchFn, loadManifest: (id) => Promise.resolve({ status: 'loaded', manifest: backedManifest(id) }),
   }));
   fireEvent.click(screen.getByRole('button', { name: 'Open recorded payment' }));
-  return { request, createRpc, fetchFn };
+  return { request, createRpc, fetchFn, secondaryRead };
 }
 
-async function ready(): Promise<void> {
+async function prepareReview(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: READ }));
   vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) => Promise.resolve<sweepLib.DirectSweepReview>({
-    owner: target.owner, destination, sent: amount, feeBudget: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
+    owner: target.owner, destination, sent: amount, feeBudget: 1n, gas: 1n, maxFeePerGas: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
   }));
   await screen.findByText('5 USDC');
   fireEvent.change(screen.getByLabelText(/^Destination address/), { target: { value: DESTINATION } });
   fireEvent.click(screen.getByLabelText(/^Directly/));
+}
+
+async function ready(): Promise<void> {
+  await prepareReview();
   fireEvent.click(screen.getByRole('button', { name: 'Review direct sweep' }));
   await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: DIRECT }).disabled).toBe(false); });
 }
+
+describe('Sweep provider comparison after explicit consent', () => {
+  async function review(transport: 'direct' | 'local-proxy', provider: 'matching' | 'disagreeing' = 'matching') {
+    localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({
+      ...DEFAULT_SCAN_PRIVACY, requireProxy: true, transport,
+      endpoints: transport === 'local-proxy' ? { [CHAIN]: 'http://127.0.0.1:1/' } : {},
+    }));
+    expect(loadScanPrivacy(localStorage).unreadable).not.toBe(true);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      ...DEFAULT_SETTINGS, rpcUrls: { [CHAIN]: PRIMARY }, rpcUrlsSecondary: { [CHAIN]: SECONDARY }, relayerUrl: 'https://relay.test/',
+    }));
+    const m = mount(Promise.resolve(), provider === 'disagreeing');
+    expect(await screen.findByText(/Your scan settings require the private path, so the balance/)).toBeTruthy();
+    expect(screen.getByText(/Your scan settings require the private path, but a relayer sweep/)).toBeTruthy();
+    // The second provider is named before anything contacts it, and only where it will be contacted.
+    expect(screen.queryByText(/A second RPC is set for this chain/) !== null).toBe(transport === 'direct');
+    expect(m.createRpc).not.toHaveBeenCalled();
+    await prepareReview();
+    expect(m.createRpc.mock.calls.map((call) => call[1])).toEqual([PRIMARY]);
+    expect(m.secondaryRead).not.toHaveBeenCalled();
+    expect(m.fetchFn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Review direct sweep', description: /one-time address.*destination.*RPC provider/ }));
+    return m;
+  }
+
+  it.each(['direct', 'local-proxy'] as const)('requires consent and respects the secondary boundary for required %s', async (transport) => {
+    const m = await review(transport);
+    expect(await screen.findByRole('region', { name: 'Review direct sweep' })).toBeTruthy();
+    const opened = m.createRpc.mock.calls.map((call) => call[1]);
+    if (transport === 'direct') {
+      expect(opened).toEqual([PRIMARY, SECONDARY]);
+      expect(m.secondaryRead.mock.calls.map(([method]) => method)).toEqual(expect.arrayContaining(['eth_getCode', 'eth_call']));
+    } else {
+      expect(opened).toEqual([PRIMARY]);
+      expect(m.secondaryRead).not.toHaveBeenCalled();
+    }
+    expect(m.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('blocks review when the second provider disagrees on required Direct', async () => {
+    const m = await review('direct', 'disagreeing');
+    expect(await screen.findByText(/two RPC providers disagree/)).toBeTruthy();
+    expect(m.createRpc.mock.calls.map((call) => call[1])).toEqual([PRIMARY, SECONDARY]);
+    expect(sweepLib.reviewDirectSweep).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: DIRECT }).disabled).toBe(true);
+    expect(m.fetchFn).not.toHaveBeenCalled();
+  });
+});
 
 describe('Sweep presentation revocation and retained outcomes', () => {
   it.each(['manual', 'idle', 'session replacement'] as const)('clears selection and draft credentials on %s while retaining an unresolved sweep', async (change) => {
