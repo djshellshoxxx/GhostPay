@@ -57,6 +57,15 @@ describe('canonicalJson', () => {
     expect(err).toBeInstanceOf(ReceiptError);
     expect(err).toMatchObject({ code: 'NOT_CANONICALIZABLE', message: 'circular value' });
   });
+  it('rejects nesting deeper than 16 levels', () => {
+    const nest = (levels: number): unknown => {
+      let v: unknown = 0;
+      for (let i = 0; i < levels; i++) v = [v];
+      return v;
+    };
+    expect(canonicalJson(nest(16))).toBe(`${'['.repeat(16)}0${']'.repeat(16)}`);
+    expect(() => canonicalJson(nest(17))).toThrow(/too deep/);
+  });
   it('accepts null-prototype objects', () => {
     const o = Object.create(null) as Record<string, unknown>;
     o['k'] = 1;

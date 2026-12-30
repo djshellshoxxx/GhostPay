@@ -44,8 +44,16 @@ describe('invoice-schema receipt time and canonicalize DAG bounds', () => {
   });
 
   it('rejects DAG exponential blowups in canonicalize', () => {
+    // 196,607 visited nodes at depth 17: over the node budget, far under the depth limit.
     let dag: unknown = { leaf: 1 };
     for (let i = 0; i < 16; i++) dag = [dag, dag];
     expect(() => canonicalize(dag)).toThrow(JsonParseError);
+  });
+
+  it('allows exactly 100,000 visited nodes and rejects one more', () => {
+    const zeros = (count: number): number[] => new Array<number>(count).fill(0);
+    // The array itself is one node.
+    expect(canonicalize(zeros(99_999))).toBe(`[${zeros(99_999).join(',')}]`);
+    expect(() => canonicalize(zeros(100_000))).toThrow(JsonParseError);
   });
 });

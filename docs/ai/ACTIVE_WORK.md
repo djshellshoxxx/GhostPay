@@ -1,3 +1,9 @@
+## GP-1230-VALIDATION-CAPS-FIXUP: review fixes for PR 1315 (2026-12-30)
+
+Worker: Claude Code session on `s8/fix-1315`, base `238fd2e64` merged with PR 1315 head `4304103cc`.
+Owned paths: `packages/invoice-schema/src/json.ts` (node budget only) and `hardening-20261230.test.ts`, `packages/ux-receipts/src/core.test.ts`, `packages/chain-adapters/src/router.test.ts`, `apps/web/src/components/ReceiptPanel.test.tsx`, and this entry.
+Acceptance: the `invoice-schema` node budget is 100,000 (replacing `20_000` in the PR 1315 entry for that package; `ux-receipts` stays at 10,000); the settlement registry capacity test passes; the calldata, node-budget and depth tests fail when their checks are removed.
+
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.
