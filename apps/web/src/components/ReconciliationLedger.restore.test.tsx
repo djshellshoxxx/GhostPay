@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// GP-1230-RECONRESTORE: after a restore, a second payment for a linked invoice gets an explanation and no confirm or
-// late-acceptance action. Synthetic data only.
-import { cleanup, render, screen } from '@testing-library/react';
+// GP-1230-RECONRESTORE: after a restore, a second payment for a linked invoice gets an explanation and no confirm
+// action. Late acceptance is the seller's explicit decision, and a confirmed replaced block releases the hold.
+// Synthetic data only.
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordFromVerifiedMatch } from '../lib/reconciliationLedger';
@@ -24,6 +25,9 @@ vi.mock('../lib/reconciliationVault', async (original) => ({
 
 const MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment\'s block again before matching.';
 const LATE_MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified, and this payment arrived at or after invoice expiry. Scan the other payment\'s block again before accepting this one.';
+const CONFIRM = 'Confirm proposed invoice match';
+const ADD = 'Add verified payment to ledger';
+const MANUAL_DIGEST = 'Invoice digest (optional, manual link)';
 const BLOCK = `0x${'c'.repeat(64)}`;
 const ADDRESS = `0x${'d'.repeat(40)}`;
 const now = Math.floor(Date.now() / 1000);
@@ -52,8 +56,7 @@ let keyId: string;
 let vault: ReconciliationVault;
 let backup: string;
 
-async function emptyVault(): Promise<ReconciliationVault> {
-  const data = new Map<string, string>();
+async function emptyVault(data = new Map<string, string>(), clock?: () => number): Promise<ReconciliationVault> {
   const store: ReconciliationVaultStore = {
     read: (key) => Promise.resolve(data.get(key) ?? null),
     compareAndSwap: (key, expected, next, guard) => {
@@ -63,7 +66,7 @@ async function emptyVault(): Promise<ReconciliationVault> {
       return Promise.resolve(true);
     },
   };
-  const made = new ReconciliationVault(store, { chainId: 84532, sellerKeyId: keyId }, () => undefined);
+  const made = new ReconciliationVault(store, { chainId: 84532, sellerKeyId: keyId }, () => undefined, clock);
   await made.unlock(new Uint8Array(32).fill(7));
   return made;
 }
@@ -92,15 +95,19 @@ async function open(props: Partial<React.ComponentProps<typeof ReconciliationLed
   return user;
 }
 
+async function restoreThroughLedger(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('textbox', { name: 'Encrypted reconciliation backup' }));
+  await user.paste(backup);
+  await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
+  await user.click(await screen.findByRole('button', { name: 'Activate previewed historical records' }));
+}
+
 describe('restored-link proposal in the ledger', () => {
   it('replaces the exact proposal as soon as the backup is activated, with no confirm action', async () => {
     await vault.registerInvoice(invoice);
     const user = await open({});
     expect(await screen.findByRole('button', { name: 'Confirm proposed invoice match' })).toBeTruthy();
-    await user.click(screen.getByRole('textbox', { name: 'Encrypted reconciliation backup' }));
-    await user.paste(backup);
-    await user.click(screen.getByRole('button', { name: 'Preview encrypted backup' }));
-    await user.click(await screen.findByRole('button', { name: 'Activate previewed historical records' }));
+    await restoreThroughLedger(user);
     expect((await screen.findByText((text) => text.includes(MESSAGE))).textContent).toContain(invoice.invoiceDigest);
     expect(screen.queryByRole('button', { name: 'Confirm proposed invoice match' })).toBeNull();
     expect(screen.queryByText(/Exact local match proposed/)).toBeNull();
@@ -116,6 +123,61 @@ describe('restored-link proposal in the ledger', () => {
     expect(screen.getByRole('button', { name: 'Accept late payment for this invoice' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm proposed invoice match' })).toBeNull();
     expect((await vault.readState()).records.filter((record) => record.provenance === 'live-scan')).toEqual([]);
+    // A manual link cannot stand in for the late decision.
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: MANUAL_DIGEST })).toBeNull();
+    const registered = within(screen.getByRole('button', { name: 'Remove registration' }).closest('li')!);
+    expect(registered.getByText('Verified late transfer — invoice decision pending')).toBeTruthy();
+    expect(registered.queryByText('Possible payment. The evidence does not establish a unique invoice match.')).toBeNull();
+  });
+
+  it('releases the hold on screen once a fresh scan finds the restored payment\'s block replaced', async () => {
+    await vault.activateImport(await vault.previewImport(backup));
+    // The second payment sits in a later block than the restored one.
+    const second = match(2);
+    const later = {
+      ...second, announcement: { ...second.announcement, blockNumber: 130n, blockHash: `0x${'e'.repeat(64)}` },
+    } as ScanMatch;
+    const user = await open({ matches: [later] });
+    expect(await screen.findByText((text) => text.includes(MESSAGE))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    // A restored link that is not late keeps the manual link (the late decision above removes both controls).
+    expect(screen.getByRole('button', { name: ADD })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: MANUAL_DIGEST })).toBeTruthy();
+
+    await act(() => vault.observeInvoicePayments([], undefined, {
+      from: 120n, through: 120n, canonicalHash: () => Promise.resolve(`0x${'f'.repeat(64)}`),
+    }));
+    const confirm = await screen.findByRole('button', { name: CONFIRM });
+    expect(screen.queryByText((text) => text.includes(MESSAGE))).toBeNull();
+    await user.click(confirm);
+    expect(await screen.findByText('Linked to a verified observation.')).toBeTruthy();
+    expect((await vault.readState()).records.filter((record) => record.provenance === 'live-scan'))
+      .toMatchObject([{ transactionHash: later.announcement.transactionHash, invoiceDigest: invoice.invoiceDigest }]);
+  });
+
+  it('still holds the invoice when the backup is restored after an unreadable vault was discarded', async () => {
+    const data = new Map<string, string>();
+    // The discard is strictly later than the backup's records, so its cutoff marks the restored copy invalidated.
+    const damaged = await emptyVault(data, () => Date.now() + 1_000);
+    await damaged.registerInvoice(invoice);
+    const corrupt = '{"synthetic":"unreadable"}';
+    for (const key of data.keys()) data.set(key, corrupt);
+    await damaged.discardUnreadable(corrupt);
+    factory.create.mockResolvedValue(damaged);
+    const user = await open({});
+    await restoreThroughLedger(user);
+    expect((await screen.findByText((text) => text.includes(MESSAGE))).textContent).toContain(invoice.invoiceDigest);
+    expect(screen.getByText('Invalidated after a reorg; do not rely on this observation.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(screen.queryByText(/Exact local match proposed/)).toBeNull();
+    const state = await damaged.readState();
+    // A precaution, not a confirmed replaced block: no tombstone releases the link.
+    expect(state.records).toMatchObject([{
+      provenance: 'imported-history', evidenceStatus: 'invalidated-after-reorg', invoiceDigest: invoice.invoiceDigest,
+    }]);
+    expect(state.tombstones).toBeUndefined();
   });
 
   it.each([

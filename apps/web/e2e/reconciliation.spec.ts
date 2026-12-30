@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { configureRpc, mockNetwork, stageVerifiedErc20Payment, TEST_USDC, type MockNetworkState } from './flowMocks';
 import { generateKeys } from './helpers';
@@ -141,8 +141,19 @@ async function scanFromStart(page: Page, payments: number): Promise<void> {
   await expect(page.getByText(new RegExp(`Finished\\. \\d+ announcements checked, ${String(payments)} payments found\\.`))).toBeVisible();
 }
 
+async function activateBackup(ledger: Locator, backup: string): Promise<void> {
+  await ledger.getByLabel('Encrypted reconciliation backup', { exact: true }).fill(backup);
+  await ledger.getByRole('button', { name: 'Preview encrypted backup', exact: true }).click();
+  const activate = ledger.getByRole('button', { name: 'Activate previewed historical records', exact: true });
+  await activate.click();
+  await expect(activate).toHaveCount(0);
+  // The button leaves before the ledger has reloaded. The export control stays disabled until it has.
+  await expect(ledger.getByRole('button', { name: 'Export encrypted reconciliation backup', exact: true })).toBeEnabled();
+}
+
 test('a backup restored into a fresh profile reserves its invoice until the original payment is scanned again', async ({ browser }) => {
-  test.setTimeout(180_000);
+  // Three keystore-backed pages (seller, restored profile and its second tab).
+  test.setTimeout(240_000);
   const sellerChain: MockNetworkState = {};
   const restoreChain: MockNetworkState = {};
   const seller = await profile(browser, sellerChain);
@@ -181,21 +192,51 @@ test('a backup restored into a fresh profile reserves its invoice until the orig
     await navigate(fresh, 'scan');
     const ledger = fresh.locator('.reconciliation-ledger');
     await ledger.getByRole('button', { name: 'Unlock encrypted reconciliation vault', exact: true }).click();
-    await ledger.getByLabel('Encrypted reconciliation backup', { exact: true }).fill(backup);
-    await ledger.getByRole('button', { name: 'Preview encrypted backup', exact: true }).click();
-    await ledger.getByRole('button', { name: 'Activate previewed historical records', exact: true }).click();
-    await expect(ledger.getByText('Imported historical observation', { exact: false })).toBeVisible();
+    await activateBackup(ledger, backup);
+    const historical = ledger.getByText('Imported historical observation', { exact: false });
+    const oneRecord = ledger.getByText('1 stored record in the current seller and chain scope.', { exact: true });
+    await expect(historical).toBeVisible();
     stageVerifiedErc20Payment(restoreChain, meta, 130);
     await scanFromStart(fresh, 1);
     await expect(ledger.getByText(RESTORED_LINK, { exact: false })).toBeVisible();
     await expect(ledger.getByRole('button', { name: 'Confirm proposed invoice match', exact: true })).toHaveCount(0);
     await expect(ledger.getByText(/Linked to a verified observation\./)).toHaveCount(0);
 
+    // Activating the same backup again neither duplicates the restored record nor releases its hold.
+    await activateBackup(ledger, backup);
+    await expect(historical).toHaveCount(1);
+    await expect(oneRecord).toBeVisible();
+    await expect(ledger.getByText(RESTORED_LINK, { exact: false })).toBeVisible();
+    await expect(ledger.getByRole('button', { name: 'Confirm proposed invoice match', exact: true })).toHaveCount(0);
+
+    // A second tab of the restored profile sees the same stored hold on the second payment.
+    const tab = await fresh.context().newPage();
+    await configureRpc(tab);
+    await tab.goto('/');
+    await importKeystore(tab, keystore);
+    await navigate(tab, 'scan');
+    await scanFromStart(tab, 1);
+    const tabLedger = tab.locator('.reconciliation-ledger');
+    await tabLedger.getByRole('button', { name: 'Unlock encrypted reconciliation vault', exact: true }).click();
+    await expect(tabLedger.getByText(RESTORED_LINK, { exact: false })).toBeVisible();
+    await expect(tabLedger.getByRole('button', { name: 'Confirm proposed invoice match', exact: true })).toHaveCount(0);
+    await expect(tabLedger.getByText(/Linked to a verified observation\./)).toHaveCount(0);
+
     // Scanning the original payment's block revalidates the restored link; the second payment stays unlinked.
     const original = sellerChain.evidence!;
     restoreChain.logs!.push(...sellerChain.logs!);
     for (const [hash, evidence] of original) restoreChain.evidence!.set(hash, evidence);
     await scanFromStart(fresh, 2);
+    await expect(ledger.getByText(/Linked to a verified observation\./)).toBeVisible();
+    await expect(ledger.getByText(RESTORED_LINK, { exact: false })).toHaveCount(0);
+    await expect(ledger.getByRole('button', { name: 'Confirm proposed invoice match', exact: true })).toHaveCount(0);
+
+    // The second tab follows the revalidation, and the same backup activated once more changes nothing.
+    await expect(tabLedger.getByText(/Linked to a verified observation\./)).toBeVisible();
+    await expect(tabLedger.getByText(RESTORED_LINK, { exact: false })).toHaveCount(0);
+    await activateBackup(ledger, backup);
+    await expect(oneRecord).toBeVisible();
+    await expect(historical).toHaveCount(0);
     await expect(ledger.getByText(/Linked to a verified observation\./)).toBeVisible();
     await expect(ledger.getByText(RESTORED_LINK, { exact: false })).toHaveCount(0);
     await expect(ledger.getByRole('button', { name: 'Confirm proposed invoice match', exact: true })).toHaveCount(0);

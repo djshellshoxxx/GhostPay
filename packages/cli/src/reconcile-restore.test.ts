@@ -39,10 +39,12 @@ async function verifiedPayment(w: World): Promise<ReconciliationRecord> {
   return payment;
 }
 /** An older payment of the same amount that no provider in this world can show again. */
-function otherPayment(payment: ReconciliationRecord): ReconciliationRecord {
-  const transactionHash = `0x${'77'.repeat(32)}`;
+function otherPayment(payment: ReconciliationRecord, byte = '77'): ReconciliationRecord {
+  const transactionHash = `0x${byte.repeat(32)}`;
   return { ...payment, transactionHash, id: payment.id.replace(payment.transactionHash, transactionHash) };
 }
+const importArgs = (input: string, backup: string, out: string): string[] =>
+  ['reconcile', 'import', '--in', input, '--backup', backup, '--viewing-key-file', 'view.hex', '--approve', '--out', out, '--json'];
 /** `reconcile create` followed by `reconcile import` of a backup holding `linked`. */
 async function restoreIntoEmptyFile(w: World, linked: ReconciliationRecord, afterLink?: (vault: ReconciliationVaultHandle) => Promise<unknown>): Promise<void> {
   await rewrite(w, 'history.json', 'backup.json', async (vault) => {
@@ -50,8 +52,18 @@ async function restoreIntoEmptyFile(w: World, linked: ReconciliationRecord, afte
     await afterLink?.(vault);
   });
   expect(await run(['reconcile', 'create', '--chain', '11155111', ...RECON_CREDS, '--out', 'empty.json', '--json'], w.io)).toBe(0);
-  expect(await run(['reconcile', 'import', '--in', 'empty.json', '--backup', 'backup.json', '--viewing-key-file', 'view.hex', '--approve', '--out', 'restored.json', '--json'], w.io)).toBe(0);
+  expect(await run(importArgs('empty.json', 'backup.json', 'restored.json'), w.io)).toBe(0);
   clear(w);
+}
+/** The fixture's own payment would be a second one for the held invoice: the live CLI has no exact proposal for it. */
+async function expectHeld(w: World, file: string, linked: ReconciliationRecord): Promise<void> {
+  clear(w);
+  const out = `${file}.proposal`;
+  expect(await run(['reconcile', 'propose', '--in', file, ...RECON_CREDS, ...RECON_LIVE, '--record', w.recordId, '--out', out, '--json'], w.io)).not.toBe(0);
+  expect(w.io.files.has(out)).toBe(false);
+  expect(w.io.err.join('')).toContain('NO_EXACT_PROPOSAL');
+  clear(w);
+  expect((await records(w, file)).find((r) => r.id === linked.id)).toMatchObject({ provenance: 'imported-history', invoiceDigest: digestOf(w) });
 }
 async function proposalsFor(w: World, file: string, recordId: string): Promise<unknown> {
   clear(w);
@@ -123,4 +135,38 @@ it('drops a restored link that the fresh evidence contradicts', async () => {
   const [recorded] = await records(w, 'revalidated.json');
   expect(recorded).toMatchObject({ provenance: 'live-scan', amountMinorUnits: original.amountMinorUnits });
   expect(recorded).not.toHaveProperty('invoiceDigest');
+});
+
+it('keeps the hold when the same backup is imported twice', async () => {
+  const w = await reconciliationWorld();
+  const linked = otherPayment(await verifiedPayment(w));
+  await restoreIntoEmptyFile(w, linked);
+  expect(await run(importArgs('restored.json', 'backup.json', 'twice.json'), w.io)).toBe(0);
+  clear(w);
+  expect(await records(w, 'twice.json')).toEqual(await records(w, 'restored.json'));
+  await expectHeld(w, 'twice.json', linked);
+
+  const second = otherPayment(linked, '88');
+  await rewrite(w, 'twice.json', 'two.json', (vault) => vault.save(second));
+  expect(await proposalsFor(w, 'two.json', second.id)).toMatchObject({ kind: 'ambiguous', reason: 'restored-link' });
+});
+
+it.each([
+  ['older first', 'older.json', 'newer.json'],
+  ['newer first', 'newer.json', 'older.json'],
+])('keeps the hold after two overlapping backups are imported, %s', async (_, first, second) => {
+  const w = await reconciliationWorld();
+  const linked = otherPayment(await verifiedPayment(w));
+  const [onlyOlder, onlyNewer] = [otherPayment(linked, '88'), otherPayment(linked, '99')];
+  // The older one was taken before the payment was linked; each also holds a record the other lacks.
+  await rewrite(w, 'history.json', 'older.json', async (vault) => { await vault.save(linked); await vault.save(onlyOlder); });
+  await rewrite(w, 'history.json', 'newer.json', async (vault) => {
+    await vault.save({ ...linked, invoiceDigest: digestOf(w) });
+    await vault.save(onlyNewer);
+  });
+  expect(await run(['reconcile', 'create', '--chain', '11155111', ...RECON_CREDS, '--out', 'empty.json', '--json'], w.io)).toBe(0);
+  expect(await run(importArgs('empty.json', first, 'one.json'), w.io)).toBe(0);
+  expect(await run(importArgs('one.json', second, 'both.json'), w.io)).toBe(0);
+  expect((await records(w, 'both.json')).map((r) => r.id).sort()).toEqual([linked.id, onlyOlder.id, onlyNewer.id]);
+  await expectHeld(w, 'both.json', linked);
 });

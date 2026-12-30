@@ -708,6 +708,52 @@ describe('a precautionary hold applies on every path', () => {
     expect(await proposalFor(vault, P2)).toEqual(restoredLink(A));
   });
 
+  it('counts a part held as a precaution in the backup as linked there, so the other part keeps its link', async () => {
+    const { vault, store } = await profile();
+    store.data.set(storeKey, encryptDocument(emptyDocument({ invoices: [A], records: [linked(P1)] })));
+    await vault.save(P2);
+    await restore(vault, backupOf([
+      linked(P1, A, { provenance: 'imported-history', evidenceStatus: 'invalidated-after-reorg' }), linked(P2),
+    ]));
+    expect((await stored(vault, P2.id))?.invoiceDigest).toBe(A.invoiceDigest);
+  });
+
+  it('lets a backup link reach the replacement once the restored link is tombstoned', async () => {
+    const { vault } = await profile({ backup: backupOf([linked(P1)]) });
+    await vault.observeInvoicePayments([], undefined, page(OTHER_BLOCK).value);
+    await vault.save(P2);
+    await restore(vault, backupOf([linked(P2)]));
+    expect((await stored(vault, P2.id))?.invoiceDigest).toBe(A.invoiceDigest);
+  });
+
+  it('takes no link onto a tombstoned restored copy', async () => {
+    const { vault } = await profile({ backup: backupOf([{ ...P1, provenance: 'live-scan' }]) });
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(OTHER_BLOCK));
+    await restore(vault, backupOf([linked(P1)]));
+    expect((await stored(vault, P1.id))?.invoiceDigest).toBeUndefined();
+  });
+
+  it('asks the scan for the lowest block it could not read', async () => {
+    const { vault } = await profile({ backup: backupOf([linked(P1), linked(payment(3, { blockNumber: '101' }))]) });
+    const scanned = page(() => Promise.reject(new Error('rpc unavailable')), { through: 101n });
+    await vault.observeInvoicePayments([], undefined, scanned.value);
+    expect(scanned.retries).toEqual([100n]);
+  });
+
+  it('marks a replaced restored link in a saturated read-only vault, which has no room to release it', async () => {
+    const { vault, store } = await profile();
+    // A saturated vault is one whose tombstone list is full.
+    const full = Array.from({ length: 2_000 }, (_, i) => payment(1_000 + i).id);
+    store.data.set(storeKey, encryptDocument(emptyDocument({
+      saturated: true, tombstones: full, invoices: [A],
+      records: [linked(P1, A, { provenance: 'imported-history' })],
+    })));
+    await vault.observeInvoicePayments([], undefined, page(OTHER_BLOCK).value);
+    expect((await stored(vault, P1.id))?.evidenceStatus).toBe('invalidated-after-reorg');
+    expect((await vault.readState()).tombstones).not.toContain(P1.id);
+    expect(await proposalFor(vault, P2)).toEqual(restoredLink(A));
+  });
+
   it('takes no link onto a copy whose replacement is confirmed', async () => {
     const { vault } = await profile({ backup: backupOf([{ ...P1, provenance: 'live-scan' }]) });
     await vault.save(P1);
@@ -738,6 +784,22 @@ describe('a precautionary hold applies on every path', () => {
 
 describe('a restored link and a payment without a block time', () => {
   const timeless = payment(1, { blockTimestamp: undefined });
+
+  it('still saves over a link this vault made, keeping the stored time', async () => {
+    const { vault, store } = await profile();
+    store.data.set(storeKey, encryptDocument(emptyDocument({ invoices: [A], records: [linked(P1)] })));
+    await vault.save(timeless);
+    expect(await stored(vault, P1.id)).toMatchObject({ blockTimestamp: '1500', invoiceDigest: A.invoiceDigest });
+  });
+
+  it.each([
+    ['the restored copy has no link', { ...P1, provenance: 'live-scan' } as Stored],
+    ['the restored link has no time either', linked(timeless)],
+  ])('saves when %s, so there is nothing to lose', async (_name, held) => {
+    const { vault } = await profile({ backup: backupOf([held]) });
+    await vault.save(timeless);
+    expect(await stored(vault, P1.id)).toMatchObject({ provenance: 'live-scan' });
+  });
 
   it.each([
     ['an on-time link', linked(P1)],
