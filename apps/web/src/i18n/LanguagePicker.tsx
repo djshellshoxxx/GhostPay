@@ -51,7 +51,7 @@ export function LanguagePicker(props: { readonly allowPseudo?: boolean }): React
         {i18n.status === 'loading' ? i18n.t('i18n.picker.loading') : ''}
       </p>
       {!i18n.persisted && <p id={persistenceId} className="hint" role="status">{i18n.t('i18n.picker.notPersisted')}</p>}
-      {i18n.status === 'error' && <p role="alert">{i18n.t('i18n.loadFailed')}</p>}
+      {i18n.status === 'error' && <p className="notice notice-error" role="alert">{i18n.t('i18n.loadFailed')}</p>}
     </div>
   );
 }

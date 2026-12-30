@@ -114,8 +114,10 @@ export function StealthExportArchive(props: { readonly matches: readonly ScanMat
               <form onSubmit={onSubmit} className="stack" autoComplete="off">
                 <CredentialFields value={credential} onChange={setCredential} disabled={busy} />
                 <NewPassphraseFields value={newPass} onChange={setNewPass} disabled={busy} />
-                <button type="submit" className="btn" data-testid="payment-keys-archive-download" disabled={busy || !credentialReady(credential)}>{t('stealthExport.archive.download')}</button>
-                {busy && <button type="button" className="btn" onClick={() => { op.stop(); reset(); setMessage(undefined); }}>{t('stealthExport.cancel')}</button>}
+                <div className="actions">
+                  <button type="submit" className="btn" data-testid="payment-keys-archive-download" aria-busy={busy} disabled={busy || !credentialReady(credential)}>{t('stealthExport.archive.download')}</button>
+                  {busy && <button type="button" className="btn" onClick={() => { op.stop(); reset(); setMessage(undefined); }}>{t('stealthExport.cancel')}</button>}
+                </div>
               </form>
               {generated !== undefined && <StealthExportVerification file={generated} downloadStarted={downloadStarted} onRetryDownload={() => { download(generated); }} announce={props.announce} />}
             </>

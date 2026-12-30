@@ -86,6 +86,14 @@ export interface SweepAttemptStore {
   abandon(lock: SweepLock, previous?: SweepLock): Promise<void>;
   /** Unconditional per-key write under the lock (tests and tooling only; no production caller). Fails like every operation. */
   record(attempt: SweepLock): Promise<void>;
+  /** The saved pending and unresolved locks of one chain, read under the lock for the encrypted sweep record file. */
+  unresolved(chainId: number): Promise<readonly SweepLock[]>;
+  /**
+   * Merges locks from an encrypted sweep record file in one transaction, all or nothing (GP-1229-S6-SWEEPBACKUP).
+   * Local evidence wins: a file adds a lock for a free address, or same-nonce hashes to the matching record, and never
+   * downgrades or reopens a local record. A different pending attempt refuses the restore without latching the journal.
+   */
+  restore(records: readonly SweepLock[]): Promise<void>;
   /** Advisory view of the lock for (chain, owner). */
   get(chainId: number, owner: string): SweepAttemptView | undefined;
   isBroken(): boolean;
@@ -240,6 +248,22 @@ export function sameLock(a: SweepLock, b: SweepLock): boolean {
     && a.order?.relayer.toLowerCase() === b.order?.relayer.toLowerCase()
     && a.order?.nonce === b.order?.nonce
     && a.order?.deadline === b.order?.deadline;
+}
+
+/** Mined at this owner nonce, so every lower nonce of the owner is spent too. */
+const MINED: readonly string[] = ['included', 'reverted', 'replaced'];
+
+/** One file record against the local one. Undefined is a conflict that refuses the whole restore. */
+function mergeRestored(local: SweepLock | undefined, file: SweepLock): SweepLock | undefined {
+  if (local === undefined) return file;
+  if (sameSweepAttempt(file, local) || sameSweepAttempt(local, file) || sameDirectNonce(local, file)) {
+    try { return retainSweepHistory(local, file); } catch { return undefined; }
+  }
+  if (isUnresolvedSweepLock(local)) return undefined;
+  if (MINED.includes(local.status) && local.order === undefined && file.order === undefined
+    && local.nonce !== undefined && file.nonce !== undefined && file.nonce < local.nonce) return local;
+  // As for a lagging mirror: a pending record for another attempt blocks the address until a status check.
+  return file;
 }
 
 export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemptStore {
@@ -695,6 +719,59 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
       }
     },
 
+    async unresolved(chainId) {
+      hydrate();
+      if (problem !== undefined) throw new SweepJournalUnavailableError();
+      const gen = generation;
+      let committed: Committed<readonly SweepLock[]>;
+      try {
+        committed = await withJournal((draft) => {
+          if (gen !== generation) throw new SweepJournalStoreUnreachableError();
+          return [...draft.values()].filter((lock) => lock.chainId === chainId && isUnresolvedSweepLock(lock));
+        });
+      } catch (error) {
+        failed(error, gen);
+        throw error;
+      }
+      apply(committed.records, gen);
+      return committed.result;
+    },
+
+    async restore(records) {
+      hydrate();
+      if (problem !== undefined) throw new SweepJournalUnavailableError();
+      const gen = generation;
+      const incoming = records.map((lock) => toSweepLock(lock));
+      const conflict = new UserFacingError({ key: 'sweep.backup.conflict' });
+      let committed: Committed<UserFacingError | undefined>;
+      try {
+        committed = await withJournal((draft) => {
+          if (gen !== generation) throw new SweepJournalStoreUnreachableError();
+          if (problem !== undefined) return new SweepJournalUnavailableError();
+          const next = new Map(draft);
+          for (const lock of incoming) {
+            const key = keyOf(lock);
+            // An unsaved rollback or a running status check in this tab still decides this address.
+            if (memory.get(key)?.awaitingRecheck !== undefined || checks.has(key)) return conflict;
+            const merged = mergeRestored(next.get(key), lock);
+            if (merged === undefined) return conflict;
+            next.set(key, merged);
+          }
+          if ([...next.values()].filter(isUnresolvedSweepLock).length > MAX_SWEEP_ATTEMPTS) {
+            return new UserFacingError({ key: 'error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck' });
+          }
+          draft.clear();
+          for (const [key, lock] of next) draft.set(key, lock);
+          return undefined;
+        });
+      } catch (error) {
+        failed(error, gen);
+        throw error;
+      }
+      apply(committed.records, gen);
+      if (committed.result !== undefined) throw committed.result;
+    },
+
     get(chainId, owner) {
       hydrate();
       return memory.get(sweepAttemptKey(chainId, owner));
@@ -798,4 +875,4 @@ export function createSweepAttemptStore(access: SweepJournalAccess): SweepAttemp
   return store;
 }
 
-// i18n-use: error.sweepState.replacementChanged error.sweepState.replacementLimit error.sweepState.pending error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck
+// i18n-use: error.sweepState.replacementChanged error.sweepState.replacementLimit error.sweepState.pending error.sweepAttemptJournal.tooManySweepsAreStillPendingInThisTabCheck sweep.backup.conflict

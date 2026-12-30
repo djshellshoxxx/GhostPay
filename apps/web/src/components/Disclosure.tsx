@@ -2,6 +2,7 @@ import { FEE_SCHEDULE } from '@ghostpay/chain-adapters';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MessageKey } from '../i18n/catalog';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
+import { languageMismatchAttrs, type LanguageAttrs } from '../i18n/translator';
 import type { ManifestState } from '../lib/manifest';
 import { useServices } from '../lib/services';
 import { Mono } from './Common';
@@ -91,27 +92,33 @@ export const observerKey = (index: number, field: 'who' | 'learns' | 'not'): Mes
 export const limitKey = (index: number): MessageKey => `disclosure.limit.${String(index + 1)}` as MessageKey;
 
 export function ObserverTable(): ReactNode {
-  const i18n = useI18nOptional();
-  const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const tr = useI18nOptional() ?? SOURCE_TRANSLATOR;
+  const { t } = tr;
+  const langAttrs = (key: MessageKey): LanguageAttrs | undefined => languageMismatchAttrs(tr.locale, tr.localeOf(key));
   return (
     <div className="table-wrap" role="region" aria-label={t('about.learns')} tabIndex={0}>
       <table>
-        <caption>{t('about.learns')}</caption>
+        <caption {...langAttrs('about.learns')}>{t('about.learns')}</caption>
         <thead>
           <tr>
-            <th scope="col">{t('disclosure.table.observer')}</th>
-            <th scope="col">{t('disclosure.table.learns')}</th>
-            <th scope="col">{t('disclosure.table.not')}</th>
+            <th scope="col" {...langAttrs('disclosure.table.observer')}>{t('disclosure.table.observer')}</th>
+            <th scope="col" {...langAttrs('disclosure.table.learns')}>{t('disclosure.table.learns')}</th>
+            <th scope="col" {...langAttrs('disclosure.table.not')}>{t('disclosure.table.not')}</th>
           </tr>
         </thead>
         <tbody>
-          {OBSERVERS.map((o, i) => (
-            <tr key={o.who}>
-              <th scope="row">{t(observerKey(i, 'who'))}</th>
-              <td>{t(observerKey(i, 'learns'))}</td>
-              <td>{t(observerKey(i, 'not'))}</td>
-            </tr>
-          ))}
+          {OBSERVERS.map((o, i) => {
+            const whoKey = observerKey(i, 'who');
+            const learnsKey = observerKey(i, 'learns');
+            const notKey = observerKey(i, 'not');
+            return (
+              <tr key={o.who}>
+                <th scope="row" {...langAttrs(whoKey)}>{t(whoKey)}</th>
+                <td {...langAttrs(learnsKey)}>{t(learnsKey)}</td>
+                <td {...langAttrs(notKey)}>{t(notKey)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

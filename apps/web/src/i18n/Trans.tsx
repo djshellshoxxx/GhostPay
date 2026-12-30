@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { MessageKey } from './catalog';
 import { useI18n } from './context';
 import type { MessageValues, Part } from './message';
+import { languageMismatchAttrs } from './translator';
 
 export type TagRenderers = Readonly<Record<string, (children: ReactNode) => ReactNode>>;
 
@@ -27,6 +28,9 @@ function toNodes(parts: readonly Part[], tags: TagRenderers): ReactNode[] {
  * dangerouslySetInnerHTML anywhere.
  */
 export function Trans(props: TransProps): ReactNode {
-  const { parts } = useI18n();
-  return <>{toNodes(parts(props.id, props.values), props.tags ?? {})}</>;
+  const tr = useI18n();
+  const nodes = toNodes(tr.parts(props.id, props.values), props.tags ?? {});
+  const mismatch = languageMismatchAttrs(tr.locale, tr.localeOf(props.id));
+  if (mismatch === undefined) return <>{nodes}</>;
+  return <span lang={mismatch.lang} dir={mismatch.dir}>{nodes}</span>;
 }

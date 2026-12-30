@@ -175,6 +175,21 @@ describe('CLI Tor compatibility (M2b)', () => {
     expect(c2).toBe(6);
     expect(JSON.parse(io2.err.join(''))).toMatchObject({ ok: false, error: { code: 'TOR_REQUIRED_FOR_ONION' } });
 
+    // 2b) https://*.onion with GHOSTPAY_TOR_ALLOW_ONION=0 fails upfront with ONION_URL (exit 6)
+    const io2b = baseIo(
+      { 'rpc.txt': `https://${DDG}/rpc` },
+      { GHOSTPAY_TOR_ENABLED: '1', GHOSTPAY_TOR_PROXY: 'socks5h://127.0.0.1:9050', GHOSTPAY_TOR_ALLOW_ONION: '0' },
+    );
+    const c2b = await run(['diagnostics', 'rpc', '--chain', '11155111', '--online', '--rpc-file', 'rpc.txt', '--json'], io2b);
+    expect(c2b).toBe(6);
+    expect(JSON.parse(io2b.err.join(''))).toMatchObject({ ok: false, error: { code: 'ONION_URL' } });
+
+    // 2c) invalid --tor-timeout-ms without Tor enabled reports TOR_NOT_ENABLED (exit 2) before parsing timeout
+    const io2c = baseIo({ 'rpc.txt': 'https://rpc.example.test' });
+    const c2c = await run(['diagnostics', 'rpc', '--chain', '11155111', '--online', '--rpc-file', 'rpc.txt', '--tor-timeout-ms', 'bad', '--json'], io2c);
+    expect(c2c).toBe(2);
+    expect(JSON.parse(io2c.err.join(''))).toMatchObject({ ok: false, error: { code: 'TOR_NOT_ENABLED' } });
+
     // 3) Unreachable Tor proxy via GHOSTPAY_TOR_ENABLED=1 + GHOSTPAY_TOR_PROXY fails closed (exit 4) with zero clearnet fallback
     const io3 = baseIo(
       { 'rpc.txt': 'https://rpc.example.test' },

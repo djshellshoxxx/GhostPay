@@ -44,7 +44,7 @@ export function BackupPanel(): ReactNode {
     : !result.ok ? 'failed'
     : tags?.deleted === true && result.recordCount > 0 ? 'deleted'
     : result.gaps ? 'downloadedGaps' : 'downloaded';
-  const time = tags === undefined ? '' : new Date(tags.at).toLocaleString();
+  const time = tags === undefined ? '' : (i18n ?? SOURCE_TRANSLATOR).date(tags.at, { dateStyle: 'medium', timeStyle: 'short' });
   const tagNote = result === undefined ? t('backup.tags.notStarted')
     : !result.ok ? t('backup.tags.failed', { reason: displayMessage(result.message, t) })
     : tagStatus === 'deleted' ? t('backup.tags.deleted', { count: result.recordCount })

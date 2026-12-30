@@ -16,7 +16,9 @@ export function PaymentRequestDownload({ fragment }: { readonly fragment: string
   };
   return (
     <div className="stack">
-      <p><button type="button" className="btn" aria-describedby={hintId} onClick={download}>{t('requestFile.download')}</button></p>
+      <div className="actions">
+        <button type="button" className="btn" aria-describedby={hintId} onClick={download}>{t('requestFile.download')}</button>
+      </div>
       <p className="hint" id={hintId}>{t('requestFile.downloadHint')}</p>
       {failed && <Notice kind="error">{t('requestFile.downloadFailed')}</Notice>}
     </div>

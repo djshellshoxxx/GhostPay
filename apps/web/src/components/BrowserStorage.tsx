@@ -12,6 +12,7 @@ export function BrowserStorage({ nested = false }: { readonly nested?: boolean }
   const Heading = nested ? 'h4' : 'h3';
   const i18n = useI18nOptional();
   const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
+  const headingId = useId();
   const hintId = useId();
   const [health, setHealth] = useState<StorageHealth | undefined>();
   const [asking, setAsking] = useState(false);
@@ -31,16 +32,18 @@ export function BrowserStorage({ nested = false }: { readonly nested?: boolean }
     : { granted: t('backup.storage.requestGranted'), notGranted: t('backup.storage.requestDeclined'), unavailable: t('backup.storage.requestUnavailable') }[outcome];
 
   return (
-    <section className={nested ? 'stack' : 'panel stack'} aria-labelledby="backup-storage-h" data-testid="backup-storage">
-      <Heading id="backup-storage-h">{t('backup.storage.heading')}</Heading>
+    <section className={nested ? 'stack' : 'panel stack'} aria-labelledby={headingId} data-testid="backup-storage">
+      <Heading id={headingId}>{t('backup.storage.heading')}</Heading>
       <p>{t('backup.storage.notBackup')}</p>
-      {health === undefined ? <p>{t('backup.storage.checking')}</p> : (
+      {health === undefined ? <p role="status">{t('backup.storage.checking')}</p> : (
         <>
           <p><strong role="status" data-status={health.persistence}>{label[health.persistence]}</strong>: {note[health.persistence]}</p>
           {health.lowHeadroom && <p><strong role="status" data-status="lowHeadroom">{t('backup.storage.label.lowHeadroom')}</strong>: {t('backup.storage.lowHeadroom', { percent: health.usedPercent ?? 100 })}</p>}
           {health.persistence !== 'persistent' && health.canRequestPersistence && (
             <>
-              <button type="button" className="btn" disabled={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
+              <div className="actions">
+                <button type="button" className="btn" disabled={asking} aria-busy={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
+              </div>
               <p className="hint" id={hintId}>{t('backup.storage.requestHint')}</p>
             </>
           )}
