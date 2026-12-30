@@ -8765,3 +8765,9 @@ Acceptance requires a read-only lower-bound check through the selected RPC befor
 - Branch `fix/sweep-second-rpc-1230`, on top of #1298 and #1299 (main `43937dc76`). Sweep part of #1090.
 - Paths: `apps/web/src/views/Sweep{,.revocation.test}.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json` (`sweep.secondRpc.warning` only).
 - Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.
+
+## GP-1230-S2-SWEEPROUTETEST · Sweep stops when only the second RPC changed · 2026-12-30
+
+Session 2 on `test/sweep-second-rpc-change-1230` from `6a70ba65e`. Tests only, follow-up to #1302. Owns one test in `apps/web/src/views/Sweep.privacy.test.tsx` and one in `apps/web/src/views/Sweep.c01.test.tsx`.
+
+Acceptance: both tests fail when `savedRoute` in `Sweep.tsx` no longer compares the second RPC.
