@@ -363,6 +363,8 @@ export interface ViewSnapshot {
   /** Null while locked. Also set in `needs-recovery`, `restoring` and the two recovery reviews. */
   readonly recovery: RecoverySnapshot | null;
   readonly sepolia: SepoliaSnapshot;
+  /** In `unsupported` and `unavailable`: a RAILGUN wallet is in this browser all the same. False in every other phase, and when the storage cannot be read. */
+  readonly stored: boolean;
 }
 
 // ---------------------------------------------------------------- actions
@@ -459,7 +461,8 @@ export interface RailgunController {
   readonly exportBackup: (passphrase: string) => Promise<ActionResult<BackupDownload>>;
   /**
    * Deletes the RAILGUN wallet of this browser: runtime store, vault, payment record. Leads to `wiping`, then `no-vault` or
-   * `wipe-failed`. The panel asks first and says that funds can be reached only with the words.
+   * `wipe-failed`. When a start check had stopped the view, the start checks run again after it, so a closed gate stays closed.
+   * The panel asks first and says that funds can be reached only with the words.
    */
   readonly wipeAll: (consent: { readonly understood: true }) => Promise<ActionResult>;
 
@@ -535,7 +538,8 @@ export const ACTION_PHASES: Readonly<Record<ActionName, readonly PhaseKey[]>> = 
   repairRecord: Object.freeze(['ready', 'needs-recovery'] as const),
   cancelRecord: Object.freeze(['ready', 'needs-recovery'] as const),
   exportBackup: Object.freeze(['ready'] as const),
-  wipeAll: Object.freeze(['locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed'] as const),
+  /** In `unsupported` and `unavailable` the panel offers it only while `snapshot.stored`. */
+  wipeAll: Object.freeze(['unsupported', 'unavailable', 'locked', 'seed-show', 'seed-confirm', 'needs-recovery', 'loss-review', 'ready', 'wipe-failed'] as const),
   findWallets: OPEN_FOR_WALLET,
   connectWallet: OPEN_FOR_WALLET,
   disconnectWallet: OPEN_FOR_WALLET,

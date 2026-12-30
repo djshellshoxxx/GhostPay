@@ -159,7 +159,7 @@ const base = (): ViewSnapshot => ({
   sepolia: {
     status: 'idle', block: null, shieldFeeBps: null, unshieldFeeBps: null, proxy: SEPOLIA_CANDIDATE.proxy, proxyCodeHash: SEPOLIA_CANDIDATE.proxyCodeHash, implementation: SEPOLIA_CANDIDATE.implementation ?? null,
     implementationCodeHash: SEPOLIA_CANDIDATE.implementationCodeHash ?? null, error: null,
-  },
+  }, stored: false,
 });
 
 export interface FakeSnapshots {
@@ -167,7 +167,7 @@ export interface FakeSnapshots {
   readonly phases: Readonly<Record<PhaseKey, ViewSnapshot>>;
   /** Other states of the same phases that a panel has to show. */
   readonly variants: Readonly<Record<
-    | 'unavailable-not-approved' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-import-unfinished' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
+    | 'unavailable-not-approved' | 'unavailable-with-wallet' | 'locked-wrong-passphrase' | 'locked-corrupt' | 'seed-confirm-lost' | 'seed-recheck' | 'recovery-wallet-unseen' | 'recovery-import-unfinished' | 'recovery-unresolved' | 'loss-waiting' | 'loss-switched-off'
     | 'possibly-paid-loss-accepted' | 'ready-view-only' | 'ready-backup-old' | 'ready-storage-full' | 'ready-unreadable' | 'compose-deposit' | 'compose-withdrawal' | 'compose-invalid' | 'compose-request' | 'compose-error' | 'review-deposit' | 'review-withdrawal' | 'review-request'
     | 'review-repeat' | 'review-fees-blocked' | 'review-no-wallet' | 'authorizing-prepare' | 'wallet-approval-confirming' | 'submitted-pending' | 'result-failed' | 'result-abandoned' | 'abandon-blocked' | 'sepolia-matches' | 'sepolia-failed', ViewSnapshot>>;
 }
@@ -244,6 +244,7 @@ export async function loadFakeSnapshots(): Promise<FakeSnapshots> {
   const approval = { op: 'deposit' as const, txHashes: [hash('a1'), null] };
   const variants: FakeSnapshots['variants'] = {
     'unavailable-not-approved': closed({ k: 'unavailable', why: 'not-approved' }, { providers: providerSelectionEntries([{ descriptor: DESCRIPTOR, activation: { enabled: false, reason: 'no owner approval' }, runtime: REPORT }], 31337) }),
+    'unavailable-with-wallet': closed({ k: 'unavailable', why: 'not-approved' }, { stored: true }),
     'locked-wrong-passphrase': closed({ k: 'locked', error: 'wrong-passphrase' }),
     'locked-corrupt': closed({ k: 'locked', error: 'corrupt' }),
     'seed-confirm-lost': early({ k: 'seed-confirm', purpose: 'first', attemptsLeft: 4, canShowAgain: false }),

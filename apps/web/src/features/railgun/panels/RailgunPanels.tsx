@@ -68,6 +68,8 @@ export function RailgunPanels({ controller }: { readonly controller: RailgunCont
   const provider = name === 'SetupPanel' ? undefined : view.providers[0];
   const ready = phase.k === 'ready';
   const open = !CLOSED.has(phase.k);
+  const gate = phase.k === 'unsupported' || phase.k === 'unavailable';
+  const canDelete = phase.k !== 'wipe-failed' && ACTION_PHASES.wipeAll.includes(phase.k) && (!gate || view.stored);
   return (
     <AnswersContext value={answers}>
       <div ref={root} className="rg-view">
@@ -86,7 +88,7 @@ export function RailgunPanels({ controller }: { readonly controller: RailgunCont
             <Main {...p} />
             {(ready || phase.k === 'compose' || phase.k === 'not-sent') && <PublicWallet {...p} />}
             {ready && <><RequestPanel {...p} /><OpenRequest {...p} /><PaymentList {...p} /><RecoverySection {...p} /></>}
-            {phase.k !== 'wipe-failed' && ACTION_PHASES.wipeAll.includes(phase.k) && <DangerPanel {...p} />}
+            {canDelete && <DangerPanel {...p} />}
           </div>
         </MainHeading>
         <SepoliaPanel {...p} />

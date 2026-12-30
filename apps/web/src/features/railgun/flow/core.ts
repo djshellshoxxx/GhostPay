@@ -153,6 +153,8 @@ export class Core {
   public error: ViewSnapshot['error'] = null;
   public providers: ViewSnapshot['providers'] = [];
   public config: LocalConfig | null = null;
+  /** Whether the start checks found a vault. For the phases in which one of them stopped the view. */
+  public stored = false;
   public sepolia: SepoliaSnapshot;
   public found: readonly WalletInfo[] = [];
   public connecting = false;

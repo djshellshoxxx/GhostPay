@@ -225,5 +225,6 @@ export function derive(c: Core): ViewSnapshot {
     review: (phase.k === 'review' || phase.k === 'authorizing') && seen !== null && draft !== null ? reviewOf(seen, draft, c) : null, progress: progressOf(phase, seen),
     payment: seen === null || current === undefined ? null : paymentOf(seen, current, now), abandon: phase.k === 'abandon-review' && seen?.current != null ? abandonOf(seen, seen.current) : null,
     activity: seen === null ? [] : seen.records.filter((r) => !r.released).sort(byAge(seen)).map((r) => paymentOf(seen, r, now)), sepolia: c.sepolia,
+    stored: (phase.k === 'unsupported' || phase.k === 'unavailable') && c.stored,
   });
 }

@@ -7,7 +7,7 @@ import { activationOf } from '../config/activation';
 import { railgunDescriptor } from '../config/descriptor';
 import { LOCAL_CHAIN, LocalConfigError, loadLocalConfig, readLocalConfig, type LocalConfig } from '../config/local-config';
 import { runtimePin } from '../config/runtime-pin';
-import { SEED_WORD_COUNT, MAX_WORD_ATTEMPTS, type ActionResult, type BackupDownload, type RailgunController, type RecoveryReasonCode, type RestoreInput } from '../contract';
+import { SEED_WORD_COUNT, MAX_WORD_ATTEMPTS, type ActionResult, type BackupDownload, type RailgunController, type RecoveryReasonCode, type RestoreInput, type UnavailableReason } from '../contract';
 import { checkRuntimeFiles } from '../runtime/frame';
 import { RAILGUN_BACKUP_FILE_NAME, RailgunVaultError, type AppVault, type LossReport } from '../storage';
 import { badInput, errorView, hasCode, refuse, runtimeFailed, type Core, type Open, type Run } from './core';
@@ -27,6 +27,13 @@ const STORE_MS = 2_000;
 function wordsOf(text: string): Bytes | null {
   const words = text.trim().toLowerCase().split(/\s+/);
   return words.length === SEED_WORD_COUNT && words.every((w) => /^[a-z]{3,8}$/.test(w)) ? new TextEncoder().encode(words.join(' ')) : null;
+}
+/** Whether the bytes are 12 words in exactly the form that the runtime takes back. The runtime is not trusted with more than that. */
+function areWords(bytes: Uint8Array): boolean {
+  const same = wordsOf(new TextDecoder().decode(bytes));
+  const ok = same !== null && same.length === bytes.length && same.every((b, i) => b === bytes[i]);
+  same?.fill(0);
+  return ok;
 }
 const vaultCode = (e: unknown) => (e instanceof RailgunVaultError ? e.code : null);
 
@@ -95,6 +102,8 @@ export function createSetup(core: Core): Setup {
   }
   /** The start checks that run or ran last. The tab lock may arrive at their end. */
   let checking: Promise<unknown> = Promise.resolve();
+  /** Whether the last start checks went through every gate. */
+  let passed = false;
   async function release(): Promise<void> {
     life.abort();
     await checking.catch(() => undefined);
@@ -116,9 +125,15 @@ export function createSetup(core: Core): Setup {
   async function runChecks(): Promise<void> {
     const { host } = deps;
     const { signal } = life;
-    const shut = (why: 'no-runtime' | 'runtime-mismatch' | 'no-config' | 'config-invalid' | 'not-approved' | 'no-storage'): void => { core.send({ t: 'gate', why }); };
+    const look = async (): Promise<void> => { core.stored = await storage.vaultExists().catch(() => false); };
+    const shut = async (why: UnavailableReason): Promise<void> => {
+      await look();
+      core.send({ t: 'gate', why });
+    };
+    passed = false;
     entry(null, DEFAULT_ACTIVATION); // no approval record was read yet, so none is called refused
     const view = await host.probe();
+    if (!view.supported) await look();
     core.send({ t: 'probed', view });
     if (!view.supported) return;
     const pin = runtimePin(host.runtimePin);
@@ -138,10 +153,12 @@ export function createSetup(core: Core): Setup {
     if (signal.aborted) return;
     try {
       const held = await holdTab();
-      core.send({ t: 'lock-state', vault: !held ? 'elsewhere' : await storage.vaultExists() ? 'present' : 'none' });
+      const vault = !held ? 'elsewhere' : await storage.vaultExists() ? 'present' : 'none';
+      passed = true;
+      core.send({ t: 'lock-state', vault });
     } catch {
       await freeTab();
-      shut('no-storage');
+      await shut('no-storage');
     }
   }
 
@@ -166,7 +183,7 @@ export function createSetup(core: Core): Setup {
     const config = core.config as LocalConfig;
     const { proxy } = config.deployment;
     const client = deps.runtime.createClient({
-      start: deps.runtime.start, boot: { chainId: LOCAL_CHAIN, proxy, deploymentBlock: config.deploymentBlock }, storeKey: async () => new Uint8Array(await vault.engineStoreKey()),
+      start: deps.runtime.start, boot: { chainId: LOCAL_CHAIN, proxy, deploymentBlock: config.deploymentBlock }, storeKey: () => vault.engineStoreKey(), // moved to the worker: no copy of it stays here
     });
     const end = new AbortController();
     let tail: Promise<unknown> = Promise.resolve();
@@ -404,6 +421,10 @@ export function createSetup(core: Core): Setup {
     await newVault(r, passphrase, 'new', async (o) => {
       await r.of(engineOf(o));
       const { address, mnemonic } = await o.client.wallet.create(o.config.deploymentBlock);
+      if (!areWords(mnemonic)) { // before anything can show them
+        mnemonic.fill(0);
+        throw runtimeFailed();
+      }
       o.seed = mnemonic;
       if (!core.alive(o)) mnemonic.fill(0);
       r.check();
@@ -431,13 +452,15 @@ export function createSetup(core: Core): Setup {
     }
     let profile: ReturnType<typeof decodeProfile>;
     let madeHere: boolean;
+    /** The words were typed once, also when this version cannot read what was noted about it. */
+    let typed: boolean;
     try {
       const stored = await r.of(o.vault.docs.get('profile'));
       profile = decodeProfile(stored);
       if (stored !== null && profile === null) throw new RailgunVaultError('corrupt');
       madeHere = isNewWallet(await r.of(o.vault.docs.get('origin')));
       o.inventory = await r.of(loadInventory(o.vault));
-      o.confirmation = await r.of(readConfirmation(o));
+      typed = await r.of(readConfirmation(o));
       await r.of(readPhase(o));
     } catch (e) {
       r.check();
@@ -462,9 +485,9 @@ export function createSetup(core: Core): Setup {
     if (o.vault.freshness !== 'ok') return needs(o.vault.freshness);
     if (engine !== 'wallet') return needs(engine === 'empty' ? 'engine-empty' : 'engine-corrupt');
     // Only a wallet that was made here may have no restore on record, and only such a one may ask for its words as new ones.
-    const restored = o.restorePhase === 'restored' && (madeHere || o.confirmation !== null);
+    const restored = o.restorePhase === 'restored' && (madeHere || typed);
     if (o.inventory === null || (!restored && !(madeHere && o.restorePhase === null))) return needs('restore-required');
-    core.send(o.confirmation === null ? { t: 'seed-needed', purpose: 'first', canShowAgain: false, attemptsLeft: o.wordsLeft } : { t: 'unlocked' });
+    core.send(o.confirmation === null ? { t: 'seed-needed', purpose: typed ? 'recheck' : 'first', canShowAgain: false, attemptsLeft: o.wordsLeft } : { t: 'unlocked' });
     if (problem !== null) core.show(problem.e);
     return null;
   });
@@ -479,9 +502,11 @@ export function createSetup(core: Core): Setup {
     core.send({ t: 'recovery-needed', why });
     return null;
   };
-  async function readConfirmation(o: Open): Promise<VerifiedBackupConfirmation | null> {
+  /** One that cannot be read confirms nothing, so spends stay closed. @returns whether there is one. */
+  async function readConfirmation(o: Open): Promise<boolean> {
     const bytes = await o.vault.docs.get('backup-confirmation');
-    return bytes === null ? null : decodeBackupConfirmation(bytes).catch(() => null);
+    o.confirmation = bytes === null ? null : await decodeBackupConfirmation(bytes).catch(() => null);
+    return bytes !== null;
   }
 
   const confirmSeed: RailgunController['confirmSeed'] = (text) => core.act('confirmSeed', async (r) => {
@@ -741,19 +766,25 @@ export function createSetup(core: Core): Setup {
 
   const wipeAll: RailgunController['wipeAll'] = (consent) => core.act('wipeAll', async () => {
     if ((consent as { readonly understood?: unknown }).understood !== true) refuse(STALE);
+    const before = core.settled(); // now: a `dispose` during the wipe waits for the wipe, so the wipe must not wait for it
     const o = core.drop();
     core.send({ t: 'wipe-start' });
     try {
       // The runtime first: a worker that still runs keeps its database open.
       await o?.client.stop().catch(() => { throw new RailgunVaultError('unavailable'); });
-      await core.settled();
+      await before;
       if (!await holdTab()) throw new RailgunVaultError('unavailable');
       await storage.deleteAll();
     } catch (e) {
       core.send({ t: 'wipe-failed' });
       throw vaultCode(e) === null ? new RailgunVaultError('unavailable') : e;
     }
-    core.send({ t: 'wiped' });
+    if (passed) core.send({ t: 'wiped' });
+    else { // the gate that was closed before is asked again, so a new wallet is offered only behind an open one
+      core.send({ t: 'recheck' });
+      await freeTab();
+      await check();
+    }
     return null;
   });
 

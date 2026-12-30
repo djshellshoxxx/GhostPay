@@ -59,6 +59,26 @@ describe('SetupPanel', () => {
   });
 });
 
+describe('W4-KEYS-2: a wallet behind a closed start check', () => {
+  it('can be deleted there, and only while there is one', async () => {
+    const m = await mount('unavailable-with-wallet');
+    await m.user.click(button(tx('danger.button')));
+    await m.user.click(screen.getByRole('checkbox', { name: tx('danger.understood') }));
+    await m.user.click(button(tx('danger.confirm')));
+    expect(last(m)).toMatchObject({ name: 'wipeAll', args: [{ understood: true }], allowed: true });
+    for (const k of ['unavailable', 'unsupported', 'elsewhere', 'checking'] as const) {
+      m.show(k);
+      expect(screen.queryByRole('region', { name: tx('h.danger') }), k).toBeNull();
+    }
+    m.show('unsupported');
+    m.patch({ stored: true });
+    expect(button(tx('danger.button'))).toBeTruthy();
+    m.show('elsewhere');
+    m.patch({ stored: true });
+    expect(screen.queryByRole('region', { name: tx('h.danger') })).toBeNull();
+  });
+});
+
 describe('UnlockPanel', () => {
   it('makes a wallet only with two equal passphrases, and empties both fields before the answer', async () => {
     const m = await mount('no-vault');
