@@ -652,7 +652,7 @@ test('[C4a] a damaged scan checkpoint stops scanning until the seller clears it;
 
   await page.getByRole('button', { name: 'Clear saved scan history' }).click();
   await expect(page.getByRole('button', { name: 'Start scan' })).toBeEnabled();
-  await expect(page.getByLabel('Start block')).toHaveValue('0');
+  await expect(page.getByLabel('Start block')).toHaveValue('');
   expect(await row(page, damaged.at)).not.toBe(damaged.text);
   expect(await row(page, damaged.book.at)).toBe(damaged.book.text);
   await openSweep(page, paid.stealth);

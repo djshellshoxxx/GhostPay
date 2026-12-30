@@ -8743,3 +8743,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1229-S2-SCANSTART · Start a first scan at the router deployment block · 2026-12-29
+
+Branch `fix/first-scan-start-1229` from `aed7640a7` (scan identity branch on main `43937dc76`). Source: `334dcd2fb`, the port of #1084 inside #1252.
+Paths: `apps/web/src/lib/scanStart.ts`, `apps/web/src/views/Scan.tsx` (default start block), the Scan RPC row in `apps/web/src/lib/scanPrivacy.ts`, `scan.start*` texts in four locales and `securityKeys.ts`, the scan view tests, and two end-to-end expectations of the empty field.
+Acceptance: a typed start and a saved position always win, an unusable or disputed deployment receipt starts at block 0, the page says where the scan starts, and the extra RPC read goes only to the providers the user already chose.
