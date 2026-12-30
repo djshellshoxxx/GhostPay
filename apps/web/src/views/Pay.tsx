@@ -1866,7 +1866,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (!isCurrent()) return;
         setStatus('');
         // Still 'submitted': a broadcast approval is never offered again as though nothing was sent.
-        setError(captureUserMessage(e));
+        const failure = captureUserMessage(e);
+        // A transaction that differs from the preview is about the approval, not about this check: the warning stays.
+        if (e instanceof PostBroadcastError && e.cause instanceof UserFacingError && e.cause.translation?.key === 'transaction.submissionMismatch') {
+          approvalWarning.current = { message: failure };
+        }
+        setError(failure);
       } finally {
         if (sendingRevision.current === opRevision) sending.current = false;
         if (mounted.current) setApprovalRecheck((running) => (running === opRevision ? undefined : running));

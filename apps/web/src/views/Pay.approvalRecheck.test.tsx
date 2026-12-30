@@ -36,7 +36,7 @@ const loaded = (id: number): Services['loadManifest'] => () => Promise.resolve({
 const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
 
 /** The approval is visible at once, but its receipt appears only when the test sets `approval` (K1). */
-async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number }) {
+async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number; seen?: 'other' | 'none' }) {
   const { fragment } = await makeParsed();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
   const rpc = mockRpc(84532, (method, params) => {
@@ -44,7 +44,9 @@ async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0'
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_call') return word(chain.allowance);
     if (method === 'eth_getTransactionByHash') {
-      return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: s['data'], value: s['value'], chainId: '0x14a34' };
+      if (s === undefined || chain.seen === 'none') return null;
+      const input = chain.seen === 'other' && String(s['to']).toLowerCase() === USDC ? `${String(s['data']).slice(0, -1)}f` : s['data'];
+      return { hash: params[0], from: s['from'], to: s['to'], input, value: s['value'], chainId: '0x14a34' };
     }
     if (method === 'eth_getTransactionReceipt') {
       if (s === undefined) return null;
@@ -142,6 +144,23 @@ describe('Pay: checking a slow approval again (K1)', () => {
     await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
     expect(screen.queryByText(failed)).toBeNull();
     expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
+    expect(sends(wallet)).toHaveLength(1);
+  }, 30_000);
+
+  it('keeps the warning about a transaction that differs from the preview when a later check finds nothing', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; seen?: 'other' | 'none' } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    const differs = /differs from the preview/i;
+    chain.seen = 'other';
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findByText(differs, undefined, { timeout: 5000 });
+
+    chain.seen = 'none';
+    await waitFor(() => expect(screen.getByRole('button', { name: RECHECK }).getAttribute('aria-disabled')).toBeNull());
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
+    expect(screen.getByText(differs)).toBeTruthy();
     expect(sends(wallet)).toHaveLength(1);
   }, 30_000);
 

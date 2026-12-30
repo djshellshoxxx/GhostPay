@@ -87,11 +87,18 @@ describe('design token contrast (WCAG 2.2 AA)', () => {
     expect(VARS.get('--font-size-md')).toBe('1rem');
   });
 
-  it('does not fade a waiting button that can still have focus', () => {
+  it('keeps a waiting button that can still have focus readable, whatever kind of button it is', () => {
+    const rule = /([^{}]*\.btn\[aria-disabled='true'\][^{}]*)\{([^}]*)\}/.exec(read('./app.css').replace(/\/\*[\s\S]*?\*\//g, ''));
+    const selectors = (rule?.[1] ?? '').split(',').map((selector) => selector.trim());
+    // The second selector outranks the hover fill of a primary or danger button.
+    expect(selectors).toEqual([".btn[aria-disabled='true']", ".btn[aria-disabled='true']:hover:not(:disabled)"]);
     // Opacity also fades the focus ring, which fell below 3:1 in the light scheme.
-    const rule = /\.btn\[aria-disabled='true'\]\s*\{([^}]*)\}/.exec(read('./app.css'));
-    expect(rule?.[1]).toBeDefined();
-    expect(rule?.[1]).not.toMatch(/opacity/);
+    expect(rule?.[2]).not.toMatch(/opacity/);
+    // Text and background belong together: muted text on the primary fill was 1.07:1.
+    const token = (property: string): string => new RegExp(`(?:^|[;\\s])${property}:\\s*var\\((--[\\w-]+)\\)`).exec(rule?.[2] ?? '')?.[1] ?? '';
+    for (const scheme of ['light', 'dark'] as const) {
+      expect(contrast(resolve(token('color'), scheme), resolve(token('background'), scheme)), scheme).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('keeps light-dark() out of bundled CSS', () => {
