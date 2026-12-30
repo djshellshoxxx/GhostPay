@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Owner stop-work containment (AGENTS.md 2026-11-25): neither the lean nor the full application shell exposes a route,
 // navigation entry or control of a stopped product unless its activation flag is set, and the lean shell never does.
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { AppLean } from './AppLean';
@@ -73,5 +73,50 @@ describe('stopped-product routes', () => {
     renderWith(<App />);
     expect(screen.getByText(OFFLINE_REVIEW)).toBeTruthy();
     for (const label of navLabels()) expect(label).not.toMatch(STOPPED_LABEL);
+  });
+});
+
+describe('experimental RAILGUN route', () => {
+  const RAILGUN = 'RAILGUN (experimental)';
+
+  it('is in neither profile by default, and a hash or view request leads to Home', () => {
+    for (const shell of [<App key="full" />, <AppLean key="lean" />]) {
+      for (const hash of ['', '#/railgun', '#view=railgun']) {
+        setHash(hash);
+        const { unmount } = renderWith(shell);
+        expect(navLabels()).not.toContain(RAILGUN);
+        expect(screen.getByRole('heading', { name: /^What do you want to do\?$/ })).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/RAILGUN/);
+        unmount();
+      }
+    }
+  });
+
+  it('needs exactly the value 1', () => {
+    for (const value of ['', '0', 'true', '1 ']) {
+      vi.stubEnv('VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', value);
+      const { unmount } = renderWith(<App />);
+      expect(navLabels(), value).not.toContain(RAILGUN);
+      unmount();
+    }
+  });
+
+  it('is never in the lean profile', () => {
+    vi.stubEnv('VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', '1');
+    renderWith(<AppLean />);
+    expect(navLabels()).not.toContain(RAILGUN);
+  });
+
+  it('the full profile shows it before Settings with the flag, and loads the view only when it is opened', async () => {
+    vi.stubEnv('VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', '1');
+    renderWith(<App />);
+    const labels = navLabels();
+    expect(labels.indexOf(RAILGUN)).toBe(labels.indexOf('Settings') - 1);
+    expect(screen.queryByText('Loading…')).toBeNull();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: RAILGUN }));
+    // Until the flow is connected the view itself says the same as the loader.
+    await vi.waitFor(() => { expect(document.querySelector('main [role="status"]')?.textContent).toBe('Loading…'); });
+    // The name of the view is not a claim about safety.
+    expect(RAILGUN).toMatch(/experimental/);
   });
 });
