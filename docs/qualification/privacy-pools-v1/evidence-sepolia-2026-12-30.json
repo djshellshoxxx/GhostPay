@@ -1,0 +1,770 @@
+{
+ "schema": "ghostpay/privacy-pools-v1/sepolia-provenance/1",
+ "generatedAt": "2026-12-30T06:05:38.783Z",
+ "chainId": 11155111,
+ "upstream": {
+  "repo": "0xbow-io/privacy-pools-core",
+  "commit": "6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a"
+ },
+ "block": {
+  "number": "12441184",
+  "hash": "0x53649a12d8fe31ecc21cb23ad650deb5a7c785b1e7ee3e05991b117cd4e52712"
+ },
+ "rpcHosts": [
+  "ethereum-sepolia-rpc.publicnode.com",
+  "sepolia.drpc.org"
+ ],
+ "inputs": {
+  "artifacts": true,
+  "forgeOut": true
+ },
+ "artifactSha256": {
+  "commitment.wasm": "254d2130607182fd6fd1aee67971526b13cfe178c88e360da96dce92663828d8",
+  "commitment.vkey": "7d48b4eb3dedc12fb774348287b587f0c18c3c7254cd60e9cf0f8b3636a570d8",
+  "commitment.zkey": "494ae92d64098fda2a5649690ddc5821fcd7449ca5fe8ef99ee7447544d7e1f3",
+  "withdraw.wasm": "36cda22791def3d520a55c0fc808369cd5849532a75fab65686e666ed3d55c10",
+  "withdraw.vkey": "666bd0983b20c1611543b04f7712e067fbe8cad69f07ada8a310837ff398d21e",
+  "withdraw.zkey": "2a893b42174c813566e5c40c715a8b90cd49fc4ecf384e3a6024158c3d6de677"
+ },
+ "summary": {
+  "checks": 117,
+  "failed": 0
+ },
+ "checks": [
+  {
+   "rpc": "local",
+   "name": "artifact sha256 commitment.wasm",
+   "ok": true,
+   "observed": "254d2130607182fd6fd1aee67971526b13cfe178c88e360da96dce92663828d8"
+  },
+  {
+   "rpc": "local",
+   "name": "artifact sha256 commitment.vkey",
+   "ok": true,
+   "observed": "7d48b4eb3dedc12fb774348287b587f0c18c3c7254cd60e9cf0f8b3636a570d8"
+  },
+  {
+   "rpc": "local",
+   "name": "artifact sha256 commitment.zkey",
+   "ok": true,
+   "observed": "494ae92d64098fda2a5649690ddc5821fcd7449ca5fe8ef99ee7447544d7e1f3"
+  },
+  {
+   "rpc": "local",
+   "name": "artifact sha256 withdraw.wasm",
+   "ok": true,
+   "observed": "36cda22791def3d520a55c0fc808369cd5849532a75fab65686e666ed3d55c10"
+  },
+  {
+   "rpc": "local",
+   "name": "artifact sha256 withdraw.vkey",
+   "ok": true,
+   "observed": "666bd0983b20c1611543b04f7712e067fbe8cad69f07ada8a310837ff398d21e"
+  },
+  {
+   "rpc": "local",
+   "name": "artifact sha256 withdraw.zkey",
+   "ok": true,
+   "observed": "2a893b42174c813566e5c40c715a8b90cd49fc4ecf384e3a6024158c3d6de677"
+  },
+  {
+   "rpc": "both",
+   "name": "RPCs agree on finalized block hash",
+   "ok": true,
+   "observed": [
+    "0x53649a12d8fe31ecc21cb23ad650deb5a7c785b1e7ee3e05991b117cd4e52712",
+    "0x53649a12d8fe31ecc21cb23ad650deb5a7c785b1e7ee3e05991b117cd4e52712"
+   ]
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "chain id",
+   "ok": true,
+   "observed": 11155111
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "entrypoint codehash",
+   "ok": true,
+   "observed": "0xf15a07c54ab3420101c38795fc919a27ffb05f1a0049070ba3b8f10bae32af97"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "implementation codehash",
+   "ok": true,
+   "observed": "0x912bb4cd8b30434861eb5b3dfed3a38fe4cfc6004f2321994073ec0288d29efe"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "EIP-1967 implementation slot",
+   "ok": true,
+   "observed": "0x457f219308fd4f06ffb39dc7b532a51b1580f58b"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "EIP-1967 admin slot empty (UUPS)",
+   "ok": true,
+   "observed": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "withdraw verifier codehash",
+   "ok": true,
+   "observed": "0x54515096fff858166d381897047ecf92c8b6a595c01416cafa7b9b608670ab67"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "commitment verifier codehash",
+   "ok": true,
+   "observed": "0x1045f87f241bb626b24e0156a478cc0a1d018ad7850c728fd93f10c4b03b27cd"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "PoseidonT3 codehash",
+   "ok": true,
+   "observed": "0x4add57adf71c731d63adc03c0d0cb5a99996e24e58d45641809dc6fb8a379372"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "PoseidonT4 codehash",
+   "ok": true,
+   "observed": "0x3398947113cbb65ddfd4bfc2357b43c777e8e04e9fbd674d8db463cc09767161"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC token codehash",
+   "ok": true,
+   "observed": "0xcd3f29e2ea9c61dadd48bfeaf8b2884b6de9dfee7bf45329452c4c33d0868ceb"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT token codehash",
+   "ok": true,
+   "observed": "0xada27a4287f9171a4d23a4d5977c9a583d718906f6aa2d6d7f24739c397306f2"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "latestRoot non-zero",
+   "ok": true,
+   "observed": "3689690005593895389480002367145560417713157086862108698692665986453199502354"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "pinned account holds OWNER_ROLE",
+   "ok": true,
+   "observed": "0x696FE46495688fC9e99BAd2dAF2133B33de364eA"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "pinned account holds ASP_POSTMAN",
+   "ok": true,
+   "observed": "0x696FE46495688fC9e99BAd2dAF2133B33de364eA"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH pool codehash",
+   "ok": true,
+   "observed": "0xd01724d2a831dc90c77eb5f9efacdf4d1642e8fb2722bf580ca0872c8c12e6d7"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH ASSET",
+   "ok": true,
+   "observed": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH SCOPE",
+   "ok": true,
+   "observed": "13541713702858359530363969798588891965037210808099002426745892519913535247342"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH scope recomputed",
+   "ok": true,
+   "observed": "13541713702858359530363969798588891965037210808099002426745892519913535247342"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH scopeToPool",
+   "ok": true,
+   "observed": "0x644d5A2554d36e27509254F32ccfeBe8cd58861f"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "ETH asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x644d5A2554d36e27509254F32ccfeBe8cd58861f",
+    "minimumDepositAmount": "1000000000000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "100"
+   }
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC pool codehash",
+   "ok": true,
+   "observed": "0x470e94353e65e0cf1723dc56a86dd4b9ed3e0d29a20dca2a69a4ee1d5368f1be"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC ASSET",
+   "ok": true,
+   "observed": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC SCOPE",
+   "ok": true,
+   "observed": "18021368285297593722986850677939473668942851500120722179451099768921996600282"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC scope recomputed",
+   "ok": true,
+   "observed": "18021368285297593722986850677939473668942851500120722179451099768921996600282"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC scopeToPool",
+   "ok": true,
+   "observed": "0x0b062Fe33c4f1592D8EA63f9a0177FcA44374C0f"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDC asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x0b062Fe33c4f1592D8EA63f9a0177FcA44374C0f",
+    "minimumDepositAmount": "10000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "3000"
+   }
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT pool codehash",
+   "ok": true,
+   "observed": "0x2da4b26c512fbadd7574df31febc4e3b3cd9bc3b09cc3e3e974b39eb6b88eebc"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT ASSET",
+   "ok": true,
+   "observed": "0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT SCOPE",
+   "ok": true,
+   "observed": "9423591183392302543658559874370404687995075471172962430042059179876435583731"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT scope recomputed",
+   "ok": true,
+   "observed": "9423591183392302543658559874370404687995075471172962430042059179876435583731"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT scopeToPool",
+   "ok": true,
+   "observed": "0x6709277E170DEe3E54101cDb73a450E392ADfF54"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "USDT asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x6709277E170DEe3E54101cDb73a450E392ADfF54",
+    "minimumDepositAmount": "10000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "3000"
+   }
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "withdraw vkey constants in verifier",
+   "ok": true,
+   "observed": "32 of 32 elements found"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "commitment vkey constants in verifier",
+   "ok": true,
+   "observed": "24 of 24 elements found"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode ERC1967Proxy",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode Entrypoint",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode ETH pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode USDC pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode USDT pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode WithdrawalVerifier",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode CommitmentVerifier",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode PoseidonT3",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "ethereum-sepolia-rpc.publicnode.com",
+   "name": "bytecode PoseidonT4",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "chain id",
+   "ok": true,
+   "observed": 11155111
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "entrypoint codehash",
+   "ok": true,
+   "observed": "0xf15a07c54ab3420101c38795fc919a27ffb05f1a0049070ba3b8f10bae32af97"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "implementation codehash",
+   "ok": true,
+   "observed": "0x912bb4cd8b30434861eb5b3dfed3a38fe4cfc6004f2321994073ec0288d29efe"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "EIP-1967 implementation slot",
+   "ok": true,
+   "observed": "0x457f219308fd4f06ffb39dc7b532a51b1580f58b"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "EIP-1967 admin slot empty (UUPS)",
+   "ok": true,
+   "observed": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "withdraw verifier codehash",
+   "ok": true,
+   "observed": "0x54515096fff858166d381897047ecf92c8b6a595c01416cafa7b9b608670ab67"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "commitment verifier codehash",
+   "ok": true,
+   "observed": "0x1045f87f241bb626b24e0156a478cc0a1d018ad7850c728fd93f10c4b03b27cd"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "PoseidonT3 codehash",
+   "ok": true,
+   "observed": "0x4add57adf71c731d63adc03c0d0cb5a99996e24e58d45641809dc6fb8a379372"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "PoseidonT4 codehash",
+   "ok": true,
+   "observed": "0x3398947113cbb65ddfd4bfc2357b43c777e8e04e9fbd674d8db463cc09767161"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC token codehash",
+   "ok": true,
+   "observed": "0xcd3f29e2ea9c61dadd48bfeaf8b2884b6de9dfee7bf45329452c4c33d0868ceb"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT token codehash",
+   "ok": true,
+   "observed": "0xada27a4287f9171a4d23a4d5977c9a583d718906f6aa2d6d7f24739c397306f2"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "latestRoot non-zero",
+   "ok": true,
+   "observed": "3689690005593895389480002367145560417713157086862108698692665986453199502354"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "pinned account holds OWNER_ROLE",
+   "ok": true,
+   "observed": "0x696FE46495688fC9e99BAd2dAF2133B33de364eA"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "pinned account holds ASP_POSTMAN",
+   "ok": true,
+   "observed": "0x696FE46495688fC9e99BAd2dAF2133B33de364eA"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH pool codehash",
+   "ok": true,
+   "observed": "0xd01724d2a831dc90c77eb5f9efacdf4d1642e8fb2722bf580ca0872c8c12e6d7"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH ASSET",
+   "ok": true,
+   "observed": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH SCOPE",
+   "ok": true,
+   "observed": "13541713702858359530363969798588891965037210808099002426745892519913535247342"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH scope recomputed",
+   "ok": true,
+   "observed": "13541713702858359530363969798588891965037210808099002426745892519913535247342"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH scopeToPool",
+   "ok": true,
+   "observed": "0x644d5A2554d36e27509254F32ccfeBe8cd58861f"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "ETH asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x644d5A2554d36e27509254F32ccfeBe8cd58861f",
+    "minimumDepositAmount": "1000000000000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "100"
+   }
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC pool codehash",
+   "ok": true,
+   "observed": "0x470e94353e65e0cf1723dc56a86dd4b9ed3e0d29a20dca2a69a4ee1d5368f1be"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC ASSET",
+   "ok": true,
+   "observed": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC SCOPE",
+   "ok": true,
+   "observed": "18021368285297593722986850677939473668942851500120722179451099768921996600282"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC scope recomputed",
+   "ok": true,
+   "observed": "18021368285297593722986850677939473668942851500120722179451099768921996600282"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC scopeToPool",
+   "ok": true,
+   "observed": "0x0b062Fe33c4f1592D8EA63f9a0177FcA44374C0f"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDC asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x0b062Fe33c4f1592D8EA63f9a0177FcA44374C0f",
+    "minimumDepositAmount": "10000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "3000"
+   }
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT pool codehash",
+   "ok": true,
+   "observed": "0x2da4b26c512fbadd7574df31febc4e3b3cd9bc3b09cc3e3e974b39eb6b88eebc"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT ENTRYPOINT",
+   "ok": true,
+   "observed": "0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT ASSET",
+   "ok": true,
+   "observed": "0xaA8E23Fb1079EA71e0a56F48a2aA51851D8433D0"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT SCOPE",
+   "ok": true,
+   "observed": "9423591183392302543658559874370404687995075471172962430042059179876435583731"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT WITHDRAWAL_VERIFIER",
+   "ok": true,
+   "observed": "0x822f33Ed5Ac1d33ceed4EEC60A99b06e5053A00a"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT RAGEQUIT_VERIFIER",
+   "ok": true,
+   "observed": "0xb4b9cE9aEbD6A2C82A7ba5B64E33Cc7Fb6eC1b60"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT not wound down",
+   "ok": true,
+   "observed": "false"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT scope recomputed",
+   "ok": true,
+   "observed": "9423591183392302543658559874370404687995075471172962430042059179876435583731"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT scopeToPool",
+   "ok": true,
+   "observed": "0x6709277E170DEe3E54101cDb73a450E392ADfF54"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "USDT asset config",
+   "ok": true,
+   "observed": {
+    "pool": "0x6709277E170DEe3E54101cDb73a450E392ADfF54",
+    "minimumDepositAmount": "10000000",
+    "vettingFeeBPS": "100",
+    "maxRelayFeeBPS": "3000"
+   }
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "withdraw vkey constants in verifier",
+   "ok": true,
+   "observed": "32 of 32 elements found"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "commitment vkey constants in verifier",
+   "ok": true,
+   "observed": "24 of 24 elements found"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode ERC1967Proxy",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode Entrypoint",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode ETH pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode USDC pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode USDT pool",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode WithdrawalVerifier",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode CommitmentVerifier",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode PoseidonT3",
+   "ok": true,
+   "observed": "identical"
+  },
+  {
+   "rpc": "sepolia.drpc.org",
+   "name": "bytecode PoseidonT4",
+   "ok": true,
+   "observed": "identical"
+  }
+ ]
+}
