@@ -334,7 +334,9 @@ describe('recovery and review', () => {
   });
 });
 
-describe('a page that dies at any vault write', () => {
+// Each test repeats a whole flow once per vault write, with two scrypt unlocks each time. Under coverage on a CI runner
+// that passes the default 60 s, so the block has its own limit.
+describe('a page that dies at any vault write', { timeout: 240_000 }, () => {
   /** Runs `flow` against storage that stops after k writes, restarts, reconciles, and hands the result to `check`. */
   async function everyInterruption(
     set: (x: World) => Promise<(s: PrivacyPoolsSession) => Promise<unknown>>,
