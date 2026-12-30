@@ -319,7 +319,7 @@ describe('payments', () => {
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
-    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
     expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, error: null });
     r.mine(APPROVAL_HASH, { status: 'reverted' });
     expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval failed' } });
@@ -332,7 +332,7 @@ describe('payments', () => {
     await review(c, 'deposit');
     await go(c);
     await until(() => r.provider.asked.length === 1);
-    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    await advanceUntil(r, () => phase(c).k !== 'wallet');
     expect(phase(c)).toEqual({ k: 'not-sent', index: 1, total: 2, step: 'settlement' });
     expect(c.getSnapshot().payment?.canRetrySend).toBe(true);
     r.mine(APPROVAL_HASH);
