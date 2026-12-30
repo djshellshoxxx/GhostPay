@@ -103,8 +103,8 @@ const DETAIL_TEXT: Readonly<Record<KnownDetail, DetailText>> = freeze({
       'Do not deposit again. Check your balance, and restore again with an app version that can look for deposits.'],
   },
   'possibly-paid-acknowledged': {
-    outcome: 'abandoned-watched', detail: 'All funds of this payment are spent on the chain. You stopped waiting knowing that it may already have been made.',
-    text: [GIVEN_UP_PAID_LABEL, 'warning', 'A final transaction on the chain spent the funds of this payment, and the app cannot tell whether it is this payment.', GIVEN_UP_PAID_NEXT],
+    outcome: 'abandoned-watched', detail: 'You stopped waiting for it knowing that it may already have been made.',
+    text: [GIVEN_UP_PAID_LABEL, 'warning', 'A final transaction on the chain may be this payment, but the app cannot tell for certain.', GIVEN_UP_PAID_NEXT],
   },
 });
 

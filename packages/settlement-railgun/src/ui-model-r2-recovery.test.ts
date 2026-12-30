@@ -411,6 +411,9 @@ describe('AB2-R3-02: a restore entry the user gave up as possibly paid', () => {
     } as never);
     expect(at('abandoned-watched')).toMatchObject({ label: 'Given up, may already be paid', tone: 'warning', watched: true, final: true });
     expect(at('abandoned-watched').nextAction).toMatch(/recipient/);
+    // It also ends a deposit whose transaction could not be matched, and a deposit spends no notes.
+    expect(allStrings(at('abandoned-watched')).join(' ')).not.toMatch(/spent/);
+    expect(at('abandoned-watched').explanation.summary).toMatch(/may be this payment/);
     expect(at('unresolved')).toMatchObject({ label: 'Needs review', tone: 'danger' });
     clean(at('abandoned-watched'));
   });
