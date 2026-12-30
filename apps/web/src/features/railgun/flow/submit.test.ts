@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest';
+import { keccak256, type Address, type Hex } from 'viem';
+import type { AuthorizedSubmission } from '@ghostpay/settlement-railgun';
+import { type AttemptStorage, readAttempts } from '../../../lib/duplicateAttemptJournal';
+import { WalletBroadcastError, WalletRequestRejectedError, WalletSubmissionUnknownError, pollReceipt, sendViaWallet, walletAttemptKey, type WalletSession } from '../../../lib/wallet';
+import type { WalletDeps } from '../contract';
+import { installTestLocks } from '../../../test/locks';
+import { MockWallet } from '../../../test/mockWallet';
+import { SubmitError, approvalState, recordedHash, sendStep, sendableOf, sendScope, type Sendable } from './submit';
+
+const PROXY = `0x${'aa'.repeat(20)}` as Hex;
+const TOKEN = `0x${'bb'.repeat(20)}` as Hex;
+const ID = `sha256:${'cd'.repeat(32)}`;
+const HASH = `0x${'99'.repeat(32)}` as Hex;
+const APPROVE = '0x095ea7b3' as Hex;
+const SHIELD = '0x044a40c3' as Hex;
+const tx = (to: Hex, data: Hex, over: object = {}) => ({ chainId: 31337, to, data, value: 0n, gasLimit: 1n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, ...over });
+const authorized = (txs: readonly object[] = [tx(TOKEN, APPROVE), tx(PROXY, SHIELD)]): AuthorizedSubmission => ({ intentDigest: ID, operation: 'deposit', transactions: txs, fees: { expiresAt: 500 } }) as unknown as AuthorizedSubmission;
+const rules = { proxy: PROXY, token: TOKEN, txKeccak: [keccak256(APPROVE), keccak256(SHIELD)] };
+const session = (over: Partial<WalletSession> = {}): WalletSession => ({ wallet: { id: 'w', name: 'w', kind: 'injected', provider: new MockWallet({ chainId: 31337 }) }, account: `0x${'55'.repeat(20)}` as Address, chainId: 31337, ...over });
+const wallet = (send: WalletDeps['send']) => ({ send: vi.fn(send), attemptKey: walletAttemptKey });
+const live = (): void => undefined;
+
+describe('hand-off to the wallet', () => {
+  it('names the steps and keeps its own copy of the authorized transactions', () => {
+    const source = [tx(TOKEN, APPROVE), tx(PROXY, SHIELD)];
+    const s = sendableOf(authorized(source), rules);
+    expect(s.steps.map((x) => x.kind)).toEqual(['approval', 'settlement']);
+    (source[1] as { data: Hex }).data = '0xdead';
+    expect(s.steps[1]?.tx.data).toBe(SHIELD);
+    expect(sendableOf(authorized([tx(PROXY, SHIELD)]), rules).steps.map((x) => x.kind)).toEqual(['settlement']);
+  });
+
+  it('RT-F06: refuses a wrong target, value, chain or byte before the wallet is asked', async () => {
+    const bad: Record<string, readonly object[]> = {
+      'no transaction': [], 'three transactions': [tx(TOKEN, APPROVE), tx(TOKEN, APPROVE), tx(PROXY, SHIELD)], 'settlement to another contract': [tx(TOKEN, SHIELD)], 'approval to another contract': [tx(PROXY, APPROVE), tx(PROXY, SHIELD)],
+      'wrong order': [tx(PROXY, SHIELD), tx(TOKEN, APPROVE)], value: [tx(PROXY, SHIELD, { value: 1n })], 'another chain': [tx(PROXY, SHIELD, { chainId: 11155111 })], bytes: [tx(PROXY, '0x044a40c4')],
+    };
+    for (const [name, txs] of Object.entries(bad)) expect(() => sendableOf(authorized(txs), rules), name).toThrow(SubmitError);
+
+    // The same checks run again on what is about to leave, against the session of that moment.
+    const s = sendableOf(authorized(), rules);
+    const w = wallet(() => Promise.resolve(HASH));
+    const with1 = (over: object): Sendable => ({ ...s, steps: s.steps.map((x) => ({ ...x, tx: { ...x.tx, ...over } })) });
+    for (const [name, changed, on] of [
+      ['target', with1({ to: `0x${'ee'.repeat(20)}` }), session()], ['value', with1({ value: 1n }), session()], ['chain', with1({ chainId: 1 }), session()], ['bytes', with1({ data: '0xdead' }), session()], ['session', s, session({ chainId: 11155111 })],
+    ] as const) {
+      const r = await sendStep(w, on, changed, 1, live);
+      expect(r, name).toMatchObject({ k: 'not-sent', refused: false });
+      expect(r.k === 'not-sent' && r.error instanceof SubmitError, name).toBe(true);
+    }
+    expect(await sendStep(w, session(), s, 2, live)).toMatchObject({ k: 'not-sent' });
+    expect(w.send).not.toHaveBeenCalled();
+  });
+
+  it('asks the wallet for exactly the authorized call, as one logical action of this payment and step', async () => {
+    const w = wallet(() => Promise.resolve(HASH));
+    const s = sendableOf(authorized(), rules);
+    const on = session();
+    expect(await sendStep(w, on, s, 1, live)).toEqual({ k: 'sent', hash: HASH });
+    expect(w.send.mock.calls[0]).toEqual([on, { to: PROXY, data: SHIELD, value: 0n }, live, { kind: 'transaction', logicalAction: true, scope: `railgun:${ID}:1`, onWalletRequest: expect.any(Function) as unknown }]);
+  });
+
+  it('RT-F07: only a refusal by the wallet and an error before the hand-off count as not sent', async () => {
+    const s = sendableOf(authorized(), rules);
+    const after = (e: Error) => wallet((_s, _t, _c, o) => { o?.onWalletRequest?.(); return Promise.reject(e); });
+    expect(await sendStep(after(new WalletRequestRejectedError()), session(), s, 0, live)).toMatchObject({ k: 'not-sent', refused: true });
+    expect(await sendStep(wallet(() => Promise.reject(new Error('disclosure closed'))), session(), s, 0, live)).toMatchObject({ k: 'not-sent', refused: false });
+    expect(await sendStep(after(new WalletBroadcastError(HASH)), session(), s, 0, live)).toEqual({ k: 'sent', hash: HASH });
+    for (const e of [new WalletSubmissionUnknownError(-32603), new WalletSubmissionUnknownError(undefined, true), new Error('anything')]) expect(await sendStep(after(e), session(), s, 0, live)).toMatchObject({ k: 'unknown' });
+    // A hash is evidence, also when the hand-off was not announced.
+    expect(await sendStep(wallet(() => Promise.reject(new WalletBroadcastError(HASH))), session(), s, 0, live)).toEqual({ k: 'sent', hash: HASH });
+  });
+
+  it('finds the hash of an earlier hand-off in the attempt journal from the payment alone', async () => {
+    installTestLocks();
+    const items = new Map<string, string>();
+    const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => { items.set(k, v); }, removeItem: (k: string) => { items.delete(k); } } as AttemptStorage;
+    const s = sendableOf(authorized(), rules);
+    const w: Pick<WalletDeps, 'send' | 'attemptKey'> = { attemptKey: walletAttemptKey, send: (a, b, c, o) => sendViaWallet(a, b, c, { ...(o as NonNullable<typeof o>), storage }) };
+    expect(await sendStep(w, session(), s, 1, live)).toEqual({ k: 'sent', hash: HASH });
+    const attempts = readAttempts(storage);
+    expect(recordedHash(w, attempts, ID, 1)).toBe(HASH);
+    expect(recordedHash(w, attempts, ID, 0)).toBeNull();
+    expect(recordedHash(w, attempts, `sha256:${'00'.repeat(32)}`, 1)).toBeNull();
+    expect(sendScope(ID, 1)).toBe(`railgun:${ID}:1`);
+    // The same step again is refused by the journal before the wallet is asked.
+    expect(await sendStep(w, session(), s, 1, live)).toMatchObject({ k: 'not-sent', refused: false });
+  });
+});
+
+describe('approval', () => {
+  const on = session();
+  const receipt = (over: object = {}) => ({ transactionHash: HASH, to: TOKEN, from: on.account, status: '0x1', blockNumber: '0x10', blockHash: `0x${'77'.repeat(32)}`, logs: [], ...over });
+  const rpc = (r: unknown) => ({ request: vi.fn((m: string) => Promise.resolve(m === 'eth_getTransactionReceipt' ? r : { hash: `0x${'77'.repeat(32)}`, number: '0x10' })) });
+  const sleep = (): Promise<void> => Promise.resolve();
+
+  it('RT-F05: counts as confirmed only with a successful receipt of this account and token', async () => {
+    const state = (r: unknown): Promise<string> => approvalState(pollReceipt, rpc(r), HASH, TOKEN, on.account, sleep);
+    expect(await state(receipt())).toBe('confirmed');
+    expect(await state(receipt({ status: '0x0' }))).toBe('reverted');
+    expect(await state(null)).toBe('unknown');
+    expect(await state(receipt({ to: PROXY }))).toBe('unknown');
+    expect(await state(receipt({ from: `0x${'66'.repeat(20)}` }))).toBe('unknown');
+    expect(await approvalState(pollReceipt, { request: () => Promise.reject(new Error('down')) }, HASH, TOKEN, on.account, sleep)).toBe('unknown');
+  });
+});
