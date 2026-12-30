@@ -1,9 +1,9 @@
 {
   "schema": "ghostpay/privacy-pools-v1/sepolia-fork-e2e/1",
-  "generatedAt": "2026-12-30T07:44:37.205Z",
+  "generatedAt": "2026-12-30T22:24:59.464Z",
   "passed": true,
   "code": {
-    "commit": "9b676e1f411d1f17a46dfd906c739a4f834acd15",
+    "commit": "987270c4830c70c0497c992ceb75f3f23f035570",
     "dirty": false
   },
   "fork": {
@@ -49,18 +49,18 @@
   "relayGas": {
     "upstreamMaximum": "1200000",
     "estimates": [
-      "1048312",
-      "1044995",
-      "1039297",
       "1048300",
-      "1048288"
+      "1045007",
+      "1039285",
+      "1048300",
+      "1048264"
     ],
     "bufferedLimits": [
-      "1257974",
-      "1253994",
-      "1247156",
       "1257960",
-      "1257945"
+      "1254008",
+      "1247142",
+      "1257960",
+      "1257916"
     ],
     "withinUpstreamMaximum": false
   },
@@ -68,14 +68,14 @@
     {
       "name": "preflight: pinned deployment, artifacts, ASP and state roots on the fork",
       "ok": true,
-      "ms": 853,
+      "ms": 654,
       "observed": {
         "health": {
           "lifecycle": "active"
         },
         "implementation": "0x457F219308Fd4f06ffb39dc7B532a51B1580F58b",
         "artifactDigestsMatch": true,
-        "artifactLoadMs": 420,
+        "artifactLoadMs": 357,
         "pools": {
           "ETH": {
             "scope": "13541713702858359530363969798588891965037210808099002426745892519913535247342",
@@ -99,7 +99,7 @@
     {
       "name": "backup gate: no deposit before a verified encrypted backup (D5)",
       "ok": true,
-      "ms": 5132,
+      "ms": 4711,
       "observed": {
         "before": {
           "code": "ACK_REQUIRED",
@@ -114,16 +114,16 @@
         "tampered": {
           "code": "VAULT_CORRUPT",
           "name": "ExternalPoolError",
-          "message": "the backup file is damaged"
+          "message": "record failed authentication"
         },
         "verified": true,
-        "backupBytes": 1369
+        "backupBytes": 2873
       }
     },
     {
       "name": "deposit A: 0.01 ETH from a one-time address",
       "ok": true,
-      "ms": 1297,
+      "ms": 1791,
       "observed": {
         "depositedAmount": "9900000000000000",
         "vettingFee": "100000000000000",
@@ -134,7 +134,7 @@
     {
       "name": "deposit B: 25 USDC from a one-time address",
       "ok": true,
-      "ms": 931,
+      "ms": 1351,
       "observed": {
         "depositedAmount": "24750000",
         "vettingFee": "250000",
@@ -145,7 +145,7 @@
     {
       "name": "deposit C: 0.005 ETH from a one-time address",
       "ok": true,
-      "ms": 1136,
+      "ms": 1489,
       "observed": {
         "depositedAmount": "4950000000000000",
         "vettingFee": "50000000000000",
@@ -156,7 +156,7 @@
     {
       "name": "deposit D: 0.006 ETH from a one-time address",
       "ok": true,
-      "ms": 1049,
+      "ms": 1613,
       "observed": {
         "depositedAmount": "5940000000000000",
         "vettingFee": "60000000000000",
@@ -167,7 +167,7 @@
     {
       "name": "deposit E: 0.007 ETH from a one-time address",
       "ok": true,
-      "ms": 1020,
+      "ms": 1334,
       "observed": {
         "depositedAmount": "6930000000000000",
         "vettingFee": "70000000000000",
@@ -178,7 +178,7 @@
     {
       "name": "deposit F: 12 USDC from a one-time address",
       "ok": true,
-      "ms": 872,
+      "ms": 1320,
       "observed": {
         "depositedAmount": "11880000",
         "vettingFee": "120000",
@@ -189,7 +189,7 @@
     {
       "name": "deposit H: 0.003 ETH from a one-time address",
       "ok": true,
-      "ms": 1032,
+      "ms": 1295,
       "observed": {
         "depositedAmount": "2970000000000000",
         "vettingFee": "30000000000000",
@@ -200,7 +200,7 @@
     {
       "name": "deposit G: page dies after broadcast, then restart and reconcile (no second send)",
       "ok": true,
-      "ms": 4722,
+      "ms": 5266,
       "observed": {
         "died": "harness: the page is gone",
         "pendingBefore": 1,
@@ -212,7 +212,7 @@
     {
       "name": "fail closed before ASP approval: no relay request, no transaction",
       "ok": true,
-      "ms": 1598,
+      "ms": 1737,
       "observed": {
         "review": "pending",
         "notApproved": {
@@ -232,7 +232,7 @@
     {
       "name": "quotes refused before any proof: fee over cap or pool maximum, substituted recipient, expired",
       "ok": true,
-      "ms": 101,
+      "ms": 102,
       "observed": {
         "overPool": {
           "code": "FEE_TOO_HIGH",
@@ -259,7 +259,7 @@
     {
       "name": "ASP postman publishes a root that includes the approved labels",
       "ok": true,
-      "ms": 1099,
+      "ms": 1207,
       "observed": {
         "root": "3723581077844543534225024058075708933175211287644322172052094564542513310264",
         "approved": [
@@ -281,13 +281,13 @@
     {
       "name": "relayed exit A (ETH): funds at a fresh address, note spent on chain",
       "ok": true,
-      "ms": 7206,
+      "ms": 6818,
       "observed": {
-        "destination": "0x975E3bA3934e9087143a73f8ab45f5AB1D145dbC",
+        "destination": "0xd4995C3269645D8934E8e17149b166111D255d15",
         "feeBps": 10,
         "netAmount": "9890100000000000",
         "feeAmount": "9900000000000",
-        "txHash": "0xcb6677c21f154f62932e372c5128a7339dc0e2a750c29ee2d3436222b99713e2",
+        "txHash": "0xcd467209c46a914ef18940e565ca7e6929998396799296114528c6ebb783dec6",
         "replay": "NullifierAlreadySpent",
         "secondExit": "NOTE_STATE"
       }
@@ -295,13 +295,13 @@
     {
       "name": "relayed exit B (USDC): funds at a fresh address, note spent on chain",
       "ok": true,
-      "ms": 5399,
+      "ms": 5261,
       "observed": {
-        "destination": "0x925A1E8c70A590Aa925D2b86Fd51CBD119E69F9e",
+        "destination": "0xA7E362F61aa34D22459D4D4CeE692eaFac178c5c",
         "feeBps": 10,
         "netAmount": "24725250",
         "feeAmount": "24750",
-        "txHash": "0xd1ca48888ca4b86bf37447b11bb7c698c1c34145bef05ee11144a7d673a84a05",
+        "txHash": "0xab98863bddf86fbfe3bf0d93c688988db495a4b3f10771e6b7eea667c50af5f6",
         "replay": "NullifierAlreadySpent",
         "secondExit": "NOTE_STATE"
       }
@@ -309,7 +309,7 @@
     {
       "name": "interrupted exit D: lost request, then lost answer; restart, reconcile, never resent",
       "ok": true,
-      "ms": 19438,
+      "ms": 17166,
       "observed": {
         "dropped": "the relay may or may not have been sent (connection lost or timed out); do not resend, check the chain",
         "secondExitWhileOpen": "NOTE_STATE",
@@ -323,7 +323,7 @@
     {
       "name": "relayer refuses for gas: nothing sent, note unspent, no attempt left open",
       "ok": true,
-      "ms": 5414,
+      "ms": 5367,
       "observed": {
         "refusal": "RELAYER_REJECTED",
         "noteState": "confirmed",
@@ -333,7 +333,7 @@
     {
       "name": "unapproved deposit C: relayed exit refused, non-depositor refused, depositor ragequits",
       "ok": true,
-      "ms": 1855,
+      "ms": 2254,
       "observed": {
         "relayedExit": "ASP_UNAVAILABLE",
         "nonDepositor": {
@@ -349,7 +349,7 @@
     {
       "name": "unapproved USDC deposit F: ragequit returns the tokens to the depositor",
       "ok": true,
-      "ms": 537,
+      "ms": 618,
       "observed": {
         "returnedToDepositor": "11880000"
       }
@@ -357,7 +357,7 @@
     {
       "name": "interrupted ragequit H: page dies after broadcast; restart and reconcile, never resent",
       "ok": true,
-      "ms": 3461,
+      "ms": 3616,
       "observed": {
         "died": "harness: the page is gone",
         "secondWhileOpen": "NOTE_STATE",
@@ -368,18 +368,18 @@
     {
       "name": "encrypted backup restores into an empty store only, and the restored note E exits (D5)",
       "ok": true,
-      "ms": 18045,
+      "ms": 15538,
       "observed": {
         "wrongPassphrase": "VAULT_BAD_PASSPHRASE",
         "tampered": "VAULT_CORRUPT",
         "nonEmptyStore": "VAULT_CORRUPT",
         "restoredNotes": 8,
         "exit": {
-          "destination": "0xA3954c4A1Ae2798DA7233E0e0D303e870c9126Ac",
+          "destination": "0x0210bA4a78330f5e9d2697fb367E9c613c4f9146",
           "feeBps": 10,
           "netAmount": "6923070000000000",
           "feeAmount": "6930000000000",
-          "txHash": "0x504b85abefb193ed1aba84d40d43c0988129c9f9503ba02e3d36822155585365"
+          "txHash": "0xf027131b28f4a535ad888df59a9f60c239851f939410f585ecaa7091f6829b69"
         },
         "originalVault": "NOTE_STATE"
       }
@@ -387,7 +387,7 @@
     {
       "name": "log-free recovery from a backup holding only the seed: all eight notes, correct states",
       "ok": true,
-      "ms": 13394,
+      "ms": 12277,
       "observed": {
         "recovered": {
           "A": "exited",
@@ -401,11 +401,11 @@
         },
         "logOrReceiptReads": 0,
         "recoveredNoteExited": {
-          "destination": "0xaE7cb75f743BAC2bFcEF59f3481c37A8b342Da58",
+          "destination": "0x8edbE65DF0D5D9fACa7C16345209FcEa7b71A1a2",
           "feeBps": 10,
           "netAmount": "7912080000000000",
           "feeAmount": "7920000000000",
-          "txHash": "0x59d5063d164a046e08318daec2b87785ddff199eeed00ba3e7744165e950c83e"
+          "txHash": "0x9418e2b0be64d6f6b6d132da07b350a179c4330b3d94710a5282836c902f652a"
         },
         "nextDepositUnused": true
       }
@@ -413,7 +413,7 @@
     {
       "name": "upgraded implementation: deposit and relayed exit refused, ragequit still works (D4, D9)",
       "ok": true,
-      "ms": 1943,
+      "ms": 2090,
       "observed": {
         "health": {
           "lifecycle": "unknown",
@@ -447,61 +447,61 @@
   "proofs": [
     {
       "name": "withdraw",
-      "ms": 5325
+      "ms": 4785
     },
     {
       "name": "withdraw",
-      "ms": 4088
+      "ms": 3798
     },
     {
       "name": "withdraw",
-      "ms": 4699
+      "ms": 4180
     },
     {
       "name": "withdraw",
-      "ms": 4985
+      "ms": 3950
     },
     {
       "name": "withdraw",
-      "ms": 4053
+      "ms": 4193
     },
     {
       "name": "ragequit",
-      "ms": 231
+      "ms": 246
     },
     {
       "name": "ragequit",
-      "ms": 243
+      "ms": 275
     },
     {
       "name": "ragequit",
-      "ms": 257
+      "ms": 237
     },
     {
       "name": "ragequit",
-      "ms": 256
+      "ms": 279
     },
     {
       "name": "ragequit",
-      "ms": 283
+      "ms": 275
     },
     {
       "name": "withdraw",
-      "ms": 4572
+      "ms": 4378
     },
     {
       "name": "withdraw",
-      "ms": 4836
+      "ms": 4140
     },
     {
       "name": "ragequit",
-      "ms": 306
+      "ms": 234
     }
   ],
   "transactions": [
     {
       "label": "deposit A:deposit",
-      "hash": "0xc1ca2e02d480f962747bc443fa21f33bea12fa79d2d7637181ee31b5929d1230",
+      "hash": "0x7bee5ee2ef3196e6e388fd7e1cc419ad6f97e127c4403efa6e8e986df1cfd87c",
       "status": "success",
       "gasUsed": "739037",
       "effectiveGasPrice": "1000347059",
@@ -509,7 +509,7 @@
     },
     {
       "label": "deposit B:approve",
-      "hash": "0x376a6d1520c64c279842fe6a8e862214e9641cf3e2a599331ad8c2e0cd34dd4b",
+      "hash": "0xef74365ef7e8338a95c6626fd71cd0c0916a59d7ccd846d7f8f5d6e2d9cfa74f",
       "status": "success",
       "gasUsed": "137769",
       "effectiveGasPrice": "1000203657",
@@ -517,7 +517,7 @@
     },
     {
       "label": "deposit B:deposit",
-      "hash": "0x34ed6ff852d202fbea24ea51a7f5b2491949f72de827d763544f50405a66f43b",
+      "hash": "0x67a7b25533b147d503b54c94b3e3f6eb89925aa9a97e4d3a28153658ec81a0f8",
       "status": "success",
       "gasUsed": "744963",
       "effectiveGasPrice": "1000119405",
@@ -525,7 +525,7 @@
     },
     {
       "label": "deposit C:deposit",
-      "hash": "0x1ac214111669386bf306a60fbb600f21fc378a71a4e234fc0304be2a2f43d87d",
+      "hash": "0x1ab4195126f7f7631e75bb28249eac6da5078c1613ec0bfbae4cf6f993e6e4fb",
       "status": "success",
       "gasUsed": "739037",
       "effectiveGasPrice": "1000070070",
@@ -533,7 +533,7 @@
     },
     {
       "label": "deposit D:deposit",
-      "hash": "0x185423922baa1b25aa5b2fe2c0e825a2214770ce7fbaf3ae521d7403e39d7718",
+      "hash": "0x8cf75e2bf689c54257182ef284978e4d16d2d05ae072a8f702805690e01352fc",
       "status": "success",
       "gasUsed": "747912",
       "effectiveGasPrice": "1000041118",
@@ -541,7 +541,7 @@
     },
     {
       "label": "deposit E:deposit",
-      "hash": "0x84223975978634d592452f045c56453539bd31bc3f624e0e2754efd730ce42aa",
+      "hash": "0x15e7dc68ad4725ee335a0eb937f3a0ac9270bea24b51fa86b23fa518a352f9d5",
       "status": "success",
       "gasUsed": "730163",
       "effectiveGasPrice": "1000024129",
@@ -549,7 +549,7 @@
     },
     {
       "label": "deposit F:approve",
-      "hash": "0x77152cdbc2b15a666b080a70236e97ae86a1b264eab6f07b603edeb6362330da",
+      "hash": "0xeb87f5bc83f789358a20e0dc401b802786a3d4f6ca17f5f4725c6cd8e6d1f6cd",
       "status": "success",
       "gasUsed": "137745",
       "effectiveGasPrice": "1000014161",
@@ -557,7 +557,7 @@
     },
     {
       "label": "deposit F:deposit",
-      "hash": "0x1d8e89feeeae7d51435bccbb7a5acaf65e0c1d2c7c0140c87c4e77eb84891852",
+      "hash": "0xaa2453442554084f46012f61431ebf3a486ab25fcc44679db771ac7f0fa96910",
       "status": "success",
       "gasUsed": "727191",
       "effectiveGasPrice": "1000008304",
@@ -565,7 +565,7 @@
     },
     {
       "label": "deposit H:deposit",
-      "hash": "0xdeaa8f0a6d132eb06daae693b79d1e4dcb274908d81e0b4a91615c633655f271",
+      "hash": "0xdb952b594000391b11bcfee94e0282e931d1f89d3a5bb0528a03e2018cd156e1",
       "status": "success",
       "gasUsed": "739037",
       "effectiveGasPrice": "1000004874",
@@ -573,7 +573,7 @@
     },
     {
       "label": "deposit G:deposit",
-      "hash": "0xa2f1d5ddc49156bf448bb206aba681a1050ad9b2ad74eff5cb2f6cfc325b1098",
+      "hash": "0x72ade21e521c184531d2825c5bfa839bd5913d65943a67e54baa53d005fb9d88",
       "status": "success",
       "gasUsed": "739037",
       "effectiveGasPrice": "1000002862",
@@ -589,31 +589,31 @@
     },
     {
       "label": "relayer:relay",
-      "hash": "0xcb6677c21f154f62932e372c5128a7339dc0e2a750c29ee2d3436222b99713e2",
+      "hash": "0xcd467209c46a914ef18940e565ca7e6929998396799296114528c6ebb783dec6",
       "status": "success",
-      "gasUsed": "1020256",
+      "gasUsed": "1020244",
       "effectiveGasPrice": "1000000987",
       "block": "12441555"
     },
     {
       "label": "relayer:relay",
-      "hash": "0xd1ca48888ca4b86bf37447b11bb7c698c1c34145bef05ee11144a7d673a84a05",
+      "hash": "0xab98863bddf86fbfe3bf0d93c688988db495a4b3f10771e6b7eea667c50af5f6",
       "status": "success",
-      "gasUsed": "1006990",
+      "gasUsed": "1007002",
       "effectiveGasPrice": "1000000581",
       "block": "12441559"
     },
     {
       "label": "relayer:relay",
-      "hash": "0xe9c3ead2bab63252bb235936fa40c1f076a60a9b51825fda816ad0530f8ce14f",
+      "hash": "0x55761fd62d903d2d9322b504c61f7b5dfc23d2d116389a735d7b7755723a814f",
       "status": "success",
-      "gasUsed": "1011381",
+      "gasUsed": "1011369",
       "effectiveGasPrice": "1000000343",
       "block": "12441563"
     },
     {
       "label": "stranger:ragequit",
-      "hash": "0xa3a1fffcdab5d2b5bd04307bf71ca9f8ecffe844a05c9070832f63977ddfb955",
+      "hash": "0xb2996fe84dc62dfad17281c65f23c5de8899a9b7591e18ad463f68cbcb9c4d89",
       "status": "reverted",
       "gasUsed": "39832",
       "effectiveGasPrice": "1000000203",
@@ -621,7 +621,7 @@
     },
     {
       "label": "ragequit C:ragequit",
-      "hash": "0xaceb0451b407ab45b1d6d3fc0efd4e65e2239ac5493123e72b7721accb451dde",
+      "hash": "0xd9bfdda14468b4f7d95029f0ec1ec35b8456daced14786467f35ed0cc88f2c76",
       "status": "success",
       "gasUsed": "364416",
       "effectiveGasPrice": "1000000120",
@@ -629,23 +629,23 @@
     },
     {
       "label": "ragequit F:ragequit",
-      "hash": "0x56d7b6a32613c34415e456b70c6622cca8c1ba63d65cd252afc8a607209eec0d",
+      "hash": "0x8b748528361bb0073ec124668d3b719585d0ecea5124b6258e73403b0b21d2ed",
       "status": "success",
-      "gasUsed": "494691",
+      "gasUsed": "494727",
       "effectiveGasPrice": "1000000072",
       "block": "12441575"
     },
     {
       "label": "ragequit H:ragequit",
-      "hash": "0xd8e8609b1f77b8f0d96e107114a43e9dbb33395399fd5fd8f41427de0692f829",
+      "hash": "0x6ca9a05ab4171b352ef2e82c5ab04ba19d2b1441139aab64e077fc2f6b3dd4bf",
       "status": "success",
-      "gasUsed": "364416",
+      "gasUsed": "364440",
       "effectiveGasPrice": "1000000043",
       "block": "12441579"
     },
     {
       "label": "relayer:relay",
-      "hash": "0x504b85abefb193ed1aba84d40d43c0988129c9f9503ba02e3d36822155585365",
+      "hash": "0xf027131b28f4a535ad888df59a9f60c239851f939410f585ecaa7091f6829b69",
       "status": "success",
       "gasUsed": "1020244",
       "effectiveGasPrice": "1000000027",
@@ -653,15 +653,15 @@
     },
     {
       "label": "relayer:relay",
-      "hash": "0x59d5063d164a046e08318daec2b87785ddff199eeed00ba3e7744165e950c83e",
+      "hash": "0x9418e2b0be64d6f6b6d132da07b350a179c4330b3d94710a5282836c902f652a",
       "status": "success",
-      "gasUsed": "1020232",
+      "gasUsed": "1020208",
       "effectiveGasPrice": "1000000017",
       "block": "12441587"
     },
     {
       "label": "deposit I:deposit",
-      "hash": "0x089195405da27d76867e266a0adf8fd8a7e1ab4b6c697760e763b6c15f52d825",
+      "hash": "0xd5bab77ddc2293ff1502db0c261841c0e4f1eeb1e7d19fda25b4064d2e431f7c",
       "status": "success",
       "gasUsed": "745170",
       "effectiveGasPrice": "1000000012",
@@ -669,9 +669,9 @@
     },
     {
       "label": "ragequit I:ragequit",
-      "hash": "0x560b31003f6ebcfb8bf5aeec576548493f4d6aedddb4b56a3c9341c82132371d",
+      "hash": "0x434558b72ae935cc899f7afdfb355b8f79dedf7b16cec7bb26cb9e20bc2d110c",
       "status": "success",
-      "gasUsed": "364392",
+      "gasUsed": "364416",
       "effectiveGasPrice": "1000000008",
       "block": "12441595"
     }

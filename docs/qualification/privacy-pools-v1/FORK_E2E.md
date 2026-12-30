@@ -10,7 +10,7 @@ On 2026-12-30 all 24 steps passed with 22 fork transactions, in under 3 minutes 
 
 | Item | Value |
 | --- | --- |
-| Harness commit | `9b676e1f411d1f17a46dfd906c739a4f834acd15` |
+| Commit run | `987270c4830c70c0497c992ceb75f3f23f035570` |
 | Fork block | `12441510` (`0x7b4393d22482c19085fdb3a60db2f2df0b1e824a0b786da6b5a3f6f3e768cea4`) |
 | Fork RPC | `sepolia.drpc.org` |
 | Tools | anvil 1.8.5 (hardfork Amsterdam), Node 22.24.0 |
@@ -77,15 +77,15 @@ From the recorded run. Gas moves by a few dozen units between runs because keys 
 | USDC `approve` | 137,745 to 137,769 |
 | USDC deposit | 727,191 to 744,963 |
 | `updateRoot` | 591,069 |
-| `relay` (ETH and USDC) | 1,006,990 to 1,020,256 |
-| `ragequit` ETH | 364,392 to 364,416 |
-| `ragequit` USDC | 494,691 |
+| `relay` (ETH and USDC) | 1,007,002 to 1,020,244 |
+| `ragequit` ETH | 364,416 to 364,440 |
+| `ragequit` USDC | 494,727 |
 
-Withdrawal proofs took 4.1 to 5.3 s and ragequit proofs 0.23 to 0.31 s, in Node on the build machine. That says nothing about a phone or a browser.
+Withdrawal proofs took 3.8 to 4.8 s and ragequit proofs 0.23 to 0.28 s, in Node on the build machine. That says nothing about a phone or a browser.
 
 ## Relay gas and the upstream relayer
 
-The gas estimate for `relay` to a fresh address was 1,039,297 to 1,048,312. The upstream relayer at `6f82c0b` (`packages/relayer/src/providers/sdk.provider.ts`) adds 20% and refuses above 1,200,000. That gives 1,247,156 to 1,257,974, so **this relayer code would refuse every relay in this run** with `RELAY_GAS_TOO_HIGH`. The same code prices its fee quote at 650,000 gas.
+The gas estimate for `relay` to a fresh address was 1,039,285 to 1,048,300. The upstream relayer at `6f82c0b` (`packages/relayer/src/providers/sdk.provider.ts`) adds 20% and refuses above 1,200,000. That gives 1,247,142 to 1,257,960, so **this relayer code would refuse every relay in this run** with `RELAY_GAS_TOO_HIGH`. The same code prices its fee quote at 650,000 gas.
 
 What we don't know: which version and limit the public testnet relayers run, and whether real Sepolia relays cost the same as on the fork. We did not post to them and did not compare with real relay receipts.
 

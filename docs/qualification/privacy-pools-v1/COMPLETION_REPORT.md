@@ -4,21 +4,27 @@
 
 ## Short version
 
-The V1 engineering in the [owner instruction](../../ai/OWNER_SCOPE_20261230_PPV1.md) is built and tested against local chains and a Sepolia fork. It can't be published or called proven on a live network yet. The open items below need either an owner decision or a real testnet transaction.
+The V1 route in the [owner instruction](../../ai/OWNER_SCOPE_20261230_PPV1.md) is built and tested against local chains and a Sepolia fork. It can't be published or called proven on a live network yet.
+
+One limit matters before anyone tries it. The local build as shipped carries no GhostPay deployment manifest for Sepolia, so it cannot scan for received payments, so it never offers a deposit. The deposit path is tested in a copy of the build that carries a test-signed manifest for contracts on a local chain. Open item 1 covers it.
 
 ## Pins
 
 | What | Value |
 | --- | --- |
-| `main` at qualification | `43937dc76735df3cb885709c0c7af08d5081ff92` |
-| Qualified code commit (later commits change docs only) | `3751b3ea5ad30718910989378c2997da89a72257` |
+| `main` the work started from | `6deec10b0d89909f70e57fc72a2728a711217a92` |
+| `main` at the first qualification | `43937dc76735df3cb885709c0c7af08d5081ff92` |
+| Newest `main` merged into the branch | `7f6b73e02f5c8c50ddfdb9ce6e095c9537bbac75` |
+| Last commit that changes pool code (later commits change docs only) | `987270c4830c70c0497c992ceb75f3f23f035570` |
 | Upstream contracts and circuit files | `0xbow-io/privacy-pools-core` at `6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a` |
 | SDK | `@0xbow/privacy-pools-core-sdk` 1.5.0 |
 | Pull request | [#1293](https://github.com/djshellshoxxx/GhostPay/pull/1293) |
 
 The merge commit and the CI run results are recorded on the pull request.
 
-## Merged work
+## What PR #1293 carries
+
+It was not merged when this was written.
 
 - PR #1293: the finished adapter, the web view, the local build, browser tests, the deployment checker, the fork harness and CI.
 - The Session 6 port of closed #926 (`1eb62c0e`): its source hardening and example tests. The seeded fuzz suite from the same old branch is ported as well (`32c909c0`).
@@ -32,42 +38,53 @@ The merge commit and the CI run results are recorded on the pull request.
 | Deployment provenance | 117 checks, 0 failures at block `12441184` on two RPCs. Deployed contracts equal the pinned upstream commit byte for byte. [PROVENANCE.md](PROVENANCE.md) |
 | Artifact integrity | The six circuit files are pinned by SHA-256, checked when the build copies them and again by the app before any proof. None are committed. |
 | Real local proofs | Adapter tests run with the real circuits and upstream contracts on anvil. Browser tests prove in the built worker and the local chain accepts the proofs. |
-| End to end on a fork | All 24 steps passed on a Sepolia fork, with stand-ins for the approval list and relayer. That run was at `9b676e1f`, before the review fixes. [FORK_E2E.md](FORK_E2E.md) |
-| Encrypted recovery | Backup must be saved and read back before a deposit. Restore is tested in package tests and in a second browser context. Notes can be rebuilt from the seed. |
+| End to end on a fork | All 24 steps passed on a Sepolia fork at `987270c4`, with stand-ins for the approval list and relayer. [FORK_E2E.md](FORK_E2E.md) |
+| Deposit through the UI | A browser test scans a payment made through GhostPay's router, deposits ETH and a test USDC, reloads and returns both, on a local chain with the upstream pool contracts. It uses the test build described above. |
+| Provider access from a browser | On 2026-12-30 the approval list and both relayers answered read requests from a `localhost` origin with CORS headers that allow it. Only that origin was tried, and not as a full run of the app. No request was posted to a relayer. |
+| Encrypted recovery | Backup must be saved and read back before a deposit. Restore is tested in package tests and in a second browser context. Notes can be rebuilt from the seed, with the conditions below. |
 | Interrupted transactions | Tests stop the page at every vault write, lose the relayer's request or answer, and restart. Nothing is resent on its own. |
 | Fail-closed behaviour | Wrong chain, wrong Entrypoint implementation, artifact mismatch, approval-list root mismatch, unknown state root, fee above the cap, expired quote and swapped recipient are refused before anything is signed or sent. |
 | Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). The result for the final commit is on the pull request. |
-| Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. |
+| Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. It does need a working RPC, the key of the depositing address and ETH there for gas. |
 
 V2 is not touched and nothing substitutes V2 contracts for V1. There is no new contract, custom cryptography, backend, database or GhostPay relayer.
 
+### What recovery depends on
+
+- A backup file restores notes as they were saved.
+- Rebuilding notes from the seed reads the approval list's public data and the chain. If that fails or misses a deposit, the fallback searches the chain's logs, which needs an RPC that serves them back to the pool's deployment, and the received one-time addresses.
+- A note rebuilt from the seed does not hold what is needed to sign for its depositing address. Returning it also needs the seller keys and a Sepolia scan in the same session.
+
 ## Review
 
-The change went through AI-assisted adversarial review by separate agents: 34 findings (4 high, 5 medium, 25 low, one of them uncertain), then a check of the merged fixes and a last pass over the final changes. All are fixed, apart from two: the storage names under known limits (item 8), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
+The change went through AI-assisted adversarial review by separate agents. The first round reported 34 findings (4 high, 5 medium, 25 low, one of them uncertain). Later rounds, after `main` was merged in and before this report, led to further fixes: sends after a vault lock, saves from another tab, a download with no time limit, missing exit warnings, no test of the UI deposit and mistakes in this report. From the first round, two points remain: the storage names under known limits (item 9), and the shared-code coverage that sits in #1294 until that merges. This is not an independent audit.
 
 ## Open items
 
 ### Owner decisions
 
-1. **Publishing.** The SDK bundle includes GPL-3.0 `snarkjs` and `ffjavascript`, and GhostPay is `UNLICENSED`. The build stays local until there is a licence decision. [LICENCES.md](LICENCES.md)
-2. **Lean review list.** `scripts/tests/lean-core-reachability.test.mjs` lists `external-pools` and `external-pools-privacypools`, among others, as waiting for owner review.
-3. **Scope record.** The broader 2026-12-29 record on `claude/s6-sup-scope-1229` is not landed by this work.
+1. **A Sepolia deployment of GhostPay's own contracts.** Without a signed manifest for chain 11155111 the app cannot scan there, so no one can deposit. That needs the router and sweep relayer deployed and verified, and a release key to sign the manifest. This work did neither: it sends no public transaction.
+2. **Publishing.** The SDK bundle includes GPL-3.0 `snarkjs` and `ffjavascript`, and GhostPay is `UNLICENSED`. The build stays local until there is a licence decision. [LICENCES.md](LICENCES.md)
+3. **Lean review list.** `scripts/tests/lean-core-reachability.test.mjs` lists `external-pools` and `external-pools-privacypools`, among others, as waiting for owner review.
+4. **Scope record.** The broader 2026-12-29 record on `claude/s6-sup-scope-1229` is not landed by this work.
 
 ### Needs a live network
 
-4. **No real Sepolia transaction was sent.** Deposit, relay and ragequit have only run on local chains and a fork.
-5. **Relay gas.** On the fork a relay needed about 1.04M gas. The upstream relayer code at the pinned commit adds 20% and refuses above 1.2M, so it would have refused. We don't know what the public testnet relayers run. One approved testnet relay would settle it, and should happen before relayed exits are offered to anyone.
-6. **Relay gas was not compared with real Sepolia receipts.**
+5. **No real Sepolia transaction was sent.** Deposit, relay and ragequit have only run on local chains and a fork.
+6. **Relay gas.** On the fork a relay needed about 1.04M gas. The upstream relayer code at the pinned commit adds 20% and refuses above 1.2M, so it would have refused. We don't know what the public testnet relayers run. One approved testnet relay would settle it, and should happen before relayed exits are offered to anyone. The fork figures were not compared with real Sepolia receipts.
 7. **One upstream key** can upgrade the Entrypoint and set the approval root. The app discloses this and stops deposits and relayed exits if the implementation changes.
 
 ### Known limits
 
-8. The vault at rest names records by unsalted hashes of depositing addresses and note ids, so someone who can read the browser's storage can match them to public deposits. The backup file does not have this problem. Fixing it means changing the shared `Vault` (DEVIATIONS 38).
-9. A vault above roughly 4 MiB of records can't be exported (DEVIATIONS 37).
-10. If the approval list has not yet listed a fresh deposit, a note search can report itself unfinished and block new deposits until it is run again. That is the safe direction.
-11. Spanish, Japanese and Arabic strings are machine drafted.
-12. No real-device testing and no independent audit.
-13. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
+8. **This does not hide who you are.** Your RPC sees the reads for both the deposit and the withdrawal. A withdrawal takes the whole note, so amount and timing can connect it to its deposit; the app warns before sending and does not block. It does not keep past destinations, so it cannot warn that one is being reused. The pool's requests go to the providers directly, not through the private scan path; where Settings require that path, the app asks before connecting.
+9. The vault at rest names records by unsalted hashes of depositing addresses and note ids, so someone who can read the browser's storage can match them to public deposits. The backup file does not have this problem. Fixing it means changing the shared `Vault` (DEVIATIONS 38).
+10. A vault above roughly 4 MiB of records can't be exported (DEVIATIONS 37).
+11. If the approval list has not yet listed a fresh deposit, a note search can report itself unfinished and block new deposits until it is run again. That is the safe direction.
+12. A deposit or return that was interrupted stays open until the chain shows what happened, or until you abandon it after the app's warning. A relayed withdrawal that a lock stopped before it was sent needs a new quote.
+13. **A proof can stall in WebKit.** CI runs in Playwright's WebKit stalled twice on a proof step; the second time the log showed that the prover worker had started and never answered. The likely cause is [WebKit bug 325822](https://bugs.webkit.org/show_bug.cgi?id=325822), fixed upstream after the builds in use. The app now keeps a timer running while a proof is pending. That this cures it is not proven.
+14. Spanish, Japanese and Arabic strings are machine drafted.
+15. No real-device testing and no independent audit.
+16. Dropdowns elsewhere in the app may trigger the same WebKit style warning under our CSP that the relayer dropdown did here. Not checked.
 
 ## Reproducing
 
