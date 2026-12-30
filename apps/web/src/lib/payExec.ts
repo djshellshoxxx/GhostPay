@@ -225,6 +225,27 @@ export async function submitTx(
   try {
     // Preserve the hash before any RPC request or application-session check can fail.
     onBroadcast?.(hash);
+  } catch (e) {
+    throw new PostBroadcastError(hash, postBroadcastDetail(e, 'rpc'), e);
+  }
+  return followBroadcast(session, tx, hash, rt, status, attempt, receiptExpectation);
+}
+
+/**
+ * Cross-checks a hash the wallet already returned on the user's own RPC and waits for its receipt. Sends nothing, and
+ * every failure is a {@link PostBroadcastError} for that hash. {@link recheckApproval} uses it for a recorded approval.
+ */
+async function followBroadcast(
+  session: WalletSession,
+  tx: TxRequest,
+  hash: Hex,
+  rt: Runtime,
+  status: StatusFn,
+  attempt: WalletAttemptOptions | undefined,
+  receiptExpectation: SubmitReceiptExpectation | { readonly standardApproval: true } | undefined,
+  receiptPolls?: number,
+): Promise<SubmitResult> {
+  try {
     if (rt.rpc === undefined) {
       reportTransactionStatus(status, { phase: 'verification-incomplete', hash, message: { key: 'transaction.status.noRpc' } });
       return { hash, verification: 'no-rpc', receipt: undefined };
@@ -256,7 +277,7 @@ export async function submitTx(
     if (receiptExpectation !== undefined) await assertBuyerChain(rpc, session.chainId);
     const seen = await compare();
     reportTransactionStatus(status, { phase: 'pending-confirmation', hash, message: { key: 'transaction.phase.pending' } });
-    const receipt = await readReceipt();
+    const receipt = await readReceipt(receiptPolls);
     if (seen === 'verified' || receipt === undefined) return { hash, verification: seen, receipt };
     // L2-F3: the wallet decides when to broadcast and can outwait the first check. A mined transaction is fetched and
     // compared again (a mismatch still throws), so a receipt is never reported without that comparison.
@@ -559,6 +580,47 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   }
   if (!HASH_WORD_RE.test(res.hash)) throw new UserFacingError('Invalid revoke transaction hash.');
   return res.hash.toLowerCase() as Hex;
+}
+
+/** Outcome of {@link recheckApproval}. Only `confirmed` lets the payment follow. */
+export type ApprovalRecheck =
+  | { readonly state: 'pending' }
+  | { readonly state: 'reverted' }
+  | { readonly state: 'confirmed'; readonly allowance: bigint };
+
+/** One explicit recheck: about 10 s of receipt polls, enough for a lagging block read, then back to the payer. */
+const RECHECK_RECEIPT_POLLS = 5;
+
+/**
+ * Checks again the approval this checkout already broadcast, by its recorded hash, when its receipt outlasted the wait
+ * in {@link grantApproval}. Sends nothing and starts no attempt. `confirmed` needs the evidence {@link grantApproval}
+ * needs: the compared transaction, a canonical success receipt and the allowance read back. `pending` has no receipt
+ * yet. `reverted` changed no allowance. Any other answer is a {@link PostBroadcastError}.
+ */
+export async function recheckApproval(session: WalletSession, ctx: PayContext, plan: ApprovalPlan, hash: string, rt: Runtime, status: StatusFn, assertCurrent?: () => void): Promise<ApprovalRecheck> {
+  assertWalletChainMatches(session, ctx, rt);
+  assertApprovalMatches(ctx, plan);
+  if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.approvingATokenNeedsAnRPCForThisChainConfigure' });
+  if (!plan.required || plan.have !== 0n || !HASH_WORD_RE.test(hash)) throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+  const recorded = hash.toLowerCase() as Hex;
+  const tx = buildApproveTx(plan.token, plan.spender, plan.need);
+  assertApproveTx(tx, plan.token, plan.spender, plan.need);
+  assertCurrent?.();
+  const res = await followBroadcast(session, tx, recorded, rt, status,
+    { kind: 'approval', scope: approvalScope(ctx, plan) }, { standardApproval: true }, RECHECK_RECEIPT_POLLS);
+  if (res.receipt === undefined) return { state: 'pending' };
+  // A reverted transaction changes no allowance, whatever its calldata was.
+  if (res.receipt.status !== 'success') return { state: 'reverted' };
+  try {
+    assertCurrent?.();
+    if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheApprovalButDid' });
+    const after = await readAllowance(rt.rpc, plan.token, session.account, plan.spender);
+    await assertBuyerChain(rt.rpc, ctx.chain.chainId);
+    if (after < plan.need) throw new UserFacingError({ key: 'error.payExec.theApprovalDidNotTakeEffectNothingWasPaid' });
+    return { state: 'confirmed', allowance: after };
+  } catch (e) {
+    throw new PostBroadcastError(recorded, postBroadcastDetail(e, 'allowance'), e);
+  }
 }
 
 interface PreparedPermitMeta {

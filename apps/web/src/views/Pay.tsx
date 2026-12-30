@@ -48,7 +48,7 @@ import {
 } from '../lib/approvalGeneration';
 import { PaymentProofQr } from '../components/PaymentRequestQr';
 import { PrintBillButton } from '../components/PrintableBill';
-import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
+import { ApprovalAllowanceChangedError, PermitRejectedError, PostBroadcastError, buildReceipt, classifyPayerPermit, grantApproval, paymentAttemptRecorded, planApproval, preparePayment, previousCheckoutApproval, recheckApproval, revalidateAllowance, revokeApproval, sendPayment, type ApprovalPlan, type CheckoutApproval, type Runtime, type SubmitResult } from '../lib/payExec';
 import { TransactionOutcomeError, approvedPaymentOutcome, type TransactionOutcome } from '../lib/transactionOutcome';
 import { DUPLICATE_ATTEMPT_MESSAGE, withAttemptJournal } from '../lib/duplicateAttemptJournal';
 import type { MessageKey } from '../i18n/catalog';
@@ -296,6 +296,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [receiptFileGeneration, setReceiptFileGeneration] = useState(0);
   const [approval, setApproval] = useState<CheckoutApproval | undefined>(undefined);
   const [approvalHash, setApprovalHash] = useState<string | undefined>(undefined);
+  // The send revision of a running "Check approval again"; it ends with that check, also when superseded. The button
+  // stays focusable meanwhile (aria-disabled), and onRecheckApproval ignores a second press.
+  const [approvalRecheck, setApprovalRecheck] = useState<number | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
   /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
@@ -1794,6 +1797,77 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     })();
   };
 
+  // K1: an approval whose receipt outlasted the wait in grantApproval stays 'submitted'. This reads only the outcome of
+  // that recorded hash and asks the wallet for nothing. A confirmed grant returns to the prepared payment as onSend does
+  // after an excess grant: Send then takes the payment stage alone, with its journal and allowance checks.
+  // i18n-use: pay.approval.recheckPending pay.approval.recheckReverted
+  const canRecheckApproval = phase === 'submitted' && broadcastKind === 'approval' && broadcast !== undefined &&
+    broadcast === approvalHash && granted === undefined && approval !== undefined;
+  const onRecheckApproval = (): void => {
+    if (!canRecheckApproval || broadcast === undefined || approval === undefined) return;
+    if (wallet === undefined || ctx === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice) return;
+    if (revoking.current || preparing.current || sending.current) return;
+    const revision = flowRevision.current;
+    const opRevision = ++sendingRevision.current;
+    let privacyScope;
+    try { privacyScope = walletPrivacy.capture(); } catch { return; }
+    const sessionGuard = privacyScope.assertCurrent;
+    const invoice = parsed.invoice;
+    const hash = broadcast;
+    const resumePhase: Phase = built !== undefined ? 'prepared' : 'ready';
+    const isCurrent = (): boolean => sendingRevision.current === opRevision && viewMatches(privacyScope) && flowRevision.current === revision && latest.current.parsed?.invoice === invoice && latest.current.ctx === ctx;
+    const connection = captureConnection();
+    const guard = (): void => {
+      connection.assert();
+      sessionGuard();
+      assertCurrentInvoice(revision, invoice);
+      assertSameSettings();
+      if (!isCurrent()) throw new Error('The wallet or session changed. Review again before continuing.');
+    };
+    const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
+    sending.current = true;
+    setApprovalRecheck(opRevision);
+    void (async () => {
+      try {
+        const rt = await runtime();
+        guard();
+        const checked = await recheckApproval(wallet, ctx, approval, hash, rt, scopedStatus, guard);
+        if (!isCurrent()) return;
+        if (checked.state === 'pending') {
+          // Still the safe broadcast state and its warning: nothing may be approved again yet.
+          setStatus({ key: 'pay.approval.recheckPending' });
+          announce({ key: 'pay.approval.recheckPending' });
+          return;
+        }
+        setStatus('');
+        setBroadcast(undefined);
+        setBroadcastKind('payment');
+        if (checked.state === 'reverted') {
+          // Nothing changed on-chain. The journal still holds this approval, so another one is refused until the payer
+          // clears it there.
+          setApprovalHash(undefined);
+          setError({ key: 'pay.approval.recheckReverted' });
+          setPhase(resumePhase);
+          announce({ key: 'pay.approval.recheckReverted' });
+          return;
+        }
+        setGranted(checked.allowance);
+        setError(undefined);
+        pendingFocus.current = resumePhase === 'prepared' ? 'final' : 'wallet';
+        setPhase(resumePhase);
+        announce({ key: 'pay.approval.confirmed' });
+      } catch (e) {
+        if (!isCurrent()) return;
+        setStatus('');
+        // Still 'submitted': a broadcast approval is never offered again as though nothing was sent.
+        setError(captureUserMessage(e));
+      } finally {
+        if (sendingRevision.current === opRevision) sending.current = false;
+        if (mounted.current) setApprovalRecheck((running) => (running === opRevision ? undefined : running));
+      }
+    })();
+  };
+
   const forget = (): void => {
     resetInvoiceQr();
     setShowWalletChangeNotice(false);
@@ -2279,6 +2353,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           <p>{rich('pay.sent.body', { kind: broadcastKind, hash: broadcast }, monoTag('hash'))}</p>
           <div className="actions">
             <CopyButton text={broadcast} label={t('pay.copyHash')} />
+            {canRecheckApproval && <button type="button" className="btn" onClick={onRecheckApproval} disabled={!online} aria-disabled={approvalRecheck !== undefined || undefined}>{t('pay.approval.recheck')}</button>}
           </div>
         </section>
       )}
