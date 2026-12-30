@@ -451,10 +451,13 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
     fc.assert(fc.property(fc.constantFrom<Operation>('deposit', 'private-transfer', 'withdrawal'), states, fc.constantFrom(...RECONCILE_STATUSES), fc.constantFrom(...RECONCILE_EVIDENCE), fc.boolean(),
       (operation, state, status, evidence, abandonable) => {
         const v = abandonReviewView({ operation, state, everSubmitted: true, reconcile: rc(status, evidence, { abandonable, state }) });
-        const expected = state === 'submitted' && status === 'pending' && abandonable &&
-          (evidence === 'no-receipt' || (evidence === 'reverted-replayable' && operation !== 'deposit'));
-        return v.allowed === expected && (v.allowed || v.acknowledgements.length === 0);
-      }), { numRuns: 600, seed: 404 });
+        const plain = abandonable && (evidence === 'no-receipt' || (evidence === 'reverted-replayable' && operation !== 'deposit'));
+        // AB2-R3-05 / REG-08 (R3): an unfinished deposit search has a review of its own, with its own consent flag.
+        const unsearched = !abandonable && evidence === 'log-range-too-large' && operation === 'deposit';
+        const expected = state === 'submitted' && status === 'pending' && (plain || unsearched);
+        return v.allowed === expected && (v.consent !== null) === expected && (v.allowed || v.acknowledgements.length === 0) &&
+          (v.consent?.acknowledgeUnsearched === true) === (expected && unsearched);
+      }), { numRuns: 6000, seed: 404 });
   });
 
   it('W6-04 end to end: a real RAILGUN spend reverted at depth, the review view, abandon, and the watched status', async () => {
