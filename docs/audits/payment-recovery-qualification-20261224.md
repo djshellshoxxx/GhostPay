@@ -21,6 +21,10 @@ testnet, no public RPC, no real funds.
 | Defects fixed here | 12, each with a test that failed first |
 | Defects open | 13, in files held by other lanes, each with a failing test and a patch |
 
+**Update 2026-12-30:** HD-1 and HD-2 are fixed. The scan now confirms the network before it changes a saved payment or
+says that it finished. W2b and W2c check this strictly and pass on a local chain. The table above and the results below
+stay as they were recorded.
+
 **REC-P1-04 (late payment after expiry): evidence complete.** Payments before, at and after expiry are told apart by
 block time, a late one is never credited without the seller's decision, and the seller can find it, sweep it and decide
 about it. The remaining open items (HD-9, HD-10) are advice texts.
@@ -220,8 +224,8 @@ when the timing hits) and all pass with them. Severity is about the user, not ab
 
 | ID | What goes wrong | Where | Severity | Cases |
 |---|---|---|---|---|
-| HD-1 | An RPC that switches to another chain during a scan makes a good ledger record look reorged, for good | `lib/scanClient.ts` | high | W2b |
-| HD-2 | A first scan that ends on another chain says "Finished. 0 payments found" | `lib/scanClient.ts` | medium | W2c |
+| HD-1 | An RPC that switches to another chain during a scan makes a good ledger record look reorged, for good | `lib/scanClient.ts` | high, fixed 2026-12-30 | W2b |
+| HD-2 | A first scan that ends on another chain says "Finished. 0 payments found" | `lib/scanClient.ts` | medium, fixed 2026-12-30 | W2c |
 | HD-3 | A sweep that was reorged out still says "Included on chain", with no way to check it again | `views/Sweep.tsx`, `lib/sweep.ts` | medium | S6b |
 | HD-4 | A new sweep at the nonce of a reorged one drops the old hash from the record | `lib/sweepAttemptStore.ts` | low | S6b |
 | HD-5 | Two tabs sweeping in the same moment: the refused one can call the intact record invalid | `lib/sweepAttemptStore.ts` | low | T2e |
