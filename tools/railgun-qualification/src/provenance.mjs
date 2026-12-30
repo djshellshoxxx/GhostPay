@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bytecode provenance of the Ethereum Sepolia RAILGUN V2 implementation (read-only).
 //
-//   NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia.json
+//   NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia-<day>.json
 //
 // Builds RailgunSmartWallet from upstream commits with the upstream compiler settings (solc 0.8.17, optimizer 200
 // runs, hardhat.config.ts of each commit) and compares its runtime bytecode with `eth_getCode` of the Sepolia

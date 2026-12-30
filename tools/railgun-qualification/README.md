@@ -169,9 +169,8 @@ the next inventory from `nextInventoryFrom`; see DEVIATIONS.md P1-P11.
 `base` in an evidence file says what the run used: `commit` is the checked-out commit, `changedFiles` lists source files
 that differed from it (an empty list is the normal case, evidence files are left out), and `adapterDistSha256` is one
 digest over the built adapter files, because git does not track `dist/`. Both cover the two adapter packages and every
-workspace that they need, also `packages/secret-box`. The two Sepolia files are older: their digest leaves out that
-package, which these reads do not use. Commit first, build, then run. The evidence is committed after the run, so its own
-commit is always a later one.
+workspace that they need, also `packages/secret-box`. Files of 2026-12-16 have no `base`. Commit first, build, then run.
+The evidence is committed after the run, so its own commit is always a later one.
 
 What the checks of `port-e2e` that the review questioned compare now:
 
@@ -196,7 +195,7 @@ Harness-only choices (none weakens a check in the adapter):
 
 ## Sepolia implementation provenance (read-only)
 
-`node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia.json` (with
+`node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia-<day>.json` (with
 `NODE_USE_ENV_PROXY=1` behind the proxy) compares the runtime bytecode of the Sepolia RAILGUN proxy's
 implementation with local builds of upstream RAILGUN commits. It uses only read-only calls (`eth_chainId`,
 `eth_blockNumber`, `eth_getStorageAt`, `eth_getCode`, one `eth_call` to PoseidonT3) and broadcasts nothing.
@@ -209,15 +208,19 @@ not a byte-identical rebuild. See the evidence file for the commit list, verdict
 
 ## Sepolia read-only verification (`sepolia/verify.mjs`)
 
-`NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs` writes `sepolia/evidence/sepolia-verification.json`. It never signs
-or sends a transaction. Its egress is listed in the script header: the Sepolia RPC (read-only methods through
+`NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs --provenance evidence/provenance-sepolia-<day>.json` writes
+`sepolia/evidence/sepolia-verification-<day>.json`. It never signs or sends a transaction. Its egress is listed in the script header: the Sepolia RPC (read-only methods through
 `cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys and 3 sample zkey/wasm artifacts), and, only with
 `--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off by default; not on the R1 egress allowlist).
-The implementation verdict is read from `evidence/provenance-sepolia.json` and holds only while the live
-implementation has the same address, runtime SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is
+The implementation verdict is read from the `--provenance` file (without the option
+`evidence/provenance-sepolia.json`) and holds only while the live implementation has the same address, runtime SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is
 `null` when no artifact hash check ran, for example with `--skip-download` (W6S-02). Inputs come from the harness
 (`node_modules`, `.cache/sepolia-artifacts`, `.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT`
 and `SEPOLIA_RPC` override them.
+
+`evidence/provenance-sepolia.json` (block 12348244) and `sepolia/evidence/sepolia-verification.json` (block 12349130) are
+the reads of 2026-12-16. The adapter (`SEPOLIA_CANDIDATE.provenance`) and the qualification documents cite them with
+their blocks, and an offline test compares the two. So a later read gets a file with its day in the name.
 
 ### Latest Sepolia reads (2026-12-30, no transaction, no key)
 
