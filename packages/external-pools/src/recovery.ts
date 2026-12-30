@@ -2,13 +2,33 @@ import { SecretBox } from '@ghostpay/secret-box';
 import { isAddress } from 'viem';
 import { ExternalPoolError, fail } from './errors.js';
 import { assertChainAllowed } from './guard.js';
-import type { ExitRouteId, ExternalPoolAdapter, PoolNote, ScanContext } from './types.js';
+import { redactSensitiveText } from './provider-boundary.js';
+import type { ExitRouteId, ExternalPoolAdapter, NoteState, PoolNote, ScanContext } from './types.js';
 import type { Vault } from './vault.js';
 
 /** Result of {@link recoverNotes}. */
 export interface RecoveryReport {
   readonly recovered: readonly PoolNote[];
   readonly errors: readonly { readonly routeId: ExitRouteId; readonly message: string }[];
+}
+
+/** States a rescan may move a stored note to, by its stored state. Final states and `lost-sync` are left alone. */
+const FORWARD: Partial<Record<NoteState, readonly NoteState[]>> = {
+  pending: ['confirmed', 'exited', 'ragequit'],
+  confirmed: ['exited', 'ragequit'],
+  exiting: ['exited', 'ragequit'],
+};
+
+/** Stores a new note, or moves the stored one forward when the chain shows a later state of the same deposit. */
+async function mergeNote(vault: Vault, found: PoolNote): Promise<PoolNote> {
+  const stored = await vault.getNote(found.noteId);
+  if (stored === undefined) {
+    await vault.putNote(found);
+    return found;
+  }
+  const sameDeposit = stored.depositedAmount === found.depositedAmount && stored.depositor.toLowerCase() === found.depositor.toLowerCase();
+  if (!sameDeposit || FORWARD[stored.state]?.includes(found.state) !== true) return stored;
+  return vault.setState(stored.noteId, found.state);
 }
 
 /**
@@ -23,7 +43,8 @@ export interface RecoveryReport {
  * @param vault Destination vault.
  * @returns Notes found and per-route errors.
  * @throws ExternalPoolError CHAIN_NOT_ALLOWED, VAULT_LOCKED, VAULT_CORRUPT, or INVALID_INPUT on bad preconditions.
- * @security Existing notes keep their stored (possibly later) state: recovery never moves a note backwards.
+ * @security A stored note is only moved forward (for example `pending` to `confirmed`): recovery never moves a note
+ *   backwards, out of a final state, or on a different amount. Error text is redacted before it is stored or returned.
  */
 export async function recoverNotes(
   adapters: readonly ExternalPoolAdapter[],
@@ -75,15 +96,12 @@ export async function recoverNotes(
         found.push(n);
       }
       for (const n of found) {
-        const existing = await vault.getNote(n.noteId);
-        if (existing === undefined) await vault.putNote(n);
-        recovered.push(existing ?? n);
+        recovered.push(await mergeNote(vault, n));
       }
       await vault.setScope(scope, 'complete');
     } catch (e) {
       if (e instanceof ExternalPoolError && (e.code === 'VAULT_LOCKED' || e.code === 'VAULT_CORRUPT')) throw e;
-      const rawMessage = e instanceof Error ? e.message : 'scan failed';
-      const message = rawMessage.replace(/[^\x20-\x7e]/g, '?').slice(0, 200);
+      const message = (e instanceof Error ? redactSensitiveText(e.message) : '') || 'scan failed';
       errors.push({ routeId: a.id, message });
       await vault.setScope(scope, 'incomplete', message);
     }

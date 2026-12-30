@@ -7,6 +7,8 @@ import type { EntryQuote, ExitRouteId, ExitRouteInfo, PreparedTx, RouteRequest }
 import type { Vault } from './vault.js';
 
 const MAX_UINT256 = (1n << 256n) - 1n;
+/** Most transactions one entry may need (today: approve and deposit). */
+const MAX_ENTRY_TXS = 16;
 const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})*$/;
 const ZERO_ADDR = '0x0000000000000000000000000000000000000000';
 const isNonZeroAddress = (v: unknown): v is string =>
@@ -116,11 +118,15 @@ export async function planRoute(
 
   const txs = await adapter.prepareEntry(req, quote);
   if (!Array.isArray(txs) || txs.length === 0) return fail('INVALID_INPUT', 'adapter prepared no entry transactions');
+  if (txs.length > MAX_ENTRY_TXS) return fail('SDK_OUTPUT_REJECTED', 'adapter prepared too many entry transactions');
   let totalValue = 0n;
+  const checked: PreparedTx[] = [];
   for (let i = 0; i < txs.length; i++) {
     if (!Object.hasOwn(txs, i)) return fail('INVALID_INPUT', 'prepared transactions array is sparse');
-    const tx = txs[i];
-    if (typeof tx !== 'object' || tx === null) return fail('INVALID_INPUT', 'prepared transaction must be an object');
+    const raw = txs[i];
+    if (typeof raw !== 'object' || raw === null) return fail('INVALID_INPUT', 'prepared transaction must be an object');
+    // One read per field: the plan carries the values that were checked.
+    const tx: PreparedTx = Object.freeze({ ...raw });
     if (tx.kind !== undefined && tx.kind !== 'approve' && tx.kind !== 'deposit' && tx.kind !== 'shield') {
       return fail('SDK_OUTPUT_REJECTED', 'unexpected prepared transaction kind for entry');
     }
@@ -147,8 +153,9 @@ export async function planRoute(
     if (totalValue > req.amount) {
       return fail('ACCOUNTING_MISMATCH', 'prepared transaction value exceeds request amount');
     }
+    checked.push(tx);
   }
-  const steps: PlanStep[] = txs.map((tx) => ({
+  const steps: PlanStep[] = checked.map((tx) => ({
     kind: tx.kind === 'approve' ? 'approve' : tx.kind === 'shield' ? 'shield' : 'deposit',
     description: tx.description,
     tx,

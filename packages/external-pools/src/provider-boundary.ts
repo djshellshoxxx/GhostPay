@@ -13,6 +13,10 @@ const HEX32_ANYCASE_RE = /^0x[0-9a-fA-F]{64}$/;
 const SIGNATURE_HEX_RE = /^0x(?:[0-9a-fA-F]{2})+$/;
 const MAX_SIGNATURE_HEX_LEN = 2 + 8192 * 2;
 const ATTEMPT_ID_RE = /^[a-zA-Z0-9._:-]{1,128}$/;
+/** Most chains or assets one declaration or policy may list. */
+const MAX_LIST = 64;
+/** Longest diagnostic text that is searched for secrets. The rest is dropped. */
+const MAX_DIAGNOSTIC_CHARS = 4_096;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -49,6 +53,23 @@ function snapshotOwnData<T extends object>(
   }
 }
 
+/** Reads a dense array by index, at most `max` items. Never uses the iterator of the input, which could be endless. */
+function snapshotArray(input: unknown, max: number): readonly unknown[] | undefined {
+  try {
+    if (!Array.isArray(input) || input.length === 0 || input.length > max) return undefined;
+    const length = input.length;
+    const out: unknown[] = [];
+    for (let i = 0; i < length; i++) {
+      const desc = Object.getOwnPropertyDescriptor(input, String(i));
+      if (desc === undefined || !('value' in desc)) return undefined;
+      out.push(desc.value);
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeNonZeroAddress(raw: unknown): Address | undefined {
   if (typeof raw !== 'string' || !isAddress(raw, { strict: false })) return undefined;
   const checksummed = getAddress(raw);
@@ -74,7 +95,8 @@ export interface ApprovedStablecoinAsset {
 
 /**
  * Approved initial Circle testnet stablecoin descriptors on `ALLOWED_CHAIN_IDS`
- * (Ethereum Sepolia `11155111` and Base Sepolia `84532`). Dormant reference table only.
+ * (Ethereum Sepolia `11155111` and Base Sepolia `84532`). Dormant reference table only. "Approved" means accepted by
+ * {@link verifyProviderCapabilities}. It is not an owner decision to use an asset with RAILGUN or any other pool.
  */
 export const APPROVED_TESTNET_STABLECOINS: readonly ApprovedStablecoinAsset[] = Object.freeze([
   Object.freeze({
@@ -185,11 +207,10 @@ export function verifyProviderCapabilities(
   policy: CapabilityPolicy,
 ): CapabilityVerificationResult {
   const pol = snapshotOwnData<CapabilityPolicy>(policy, ['approvedAssets'], ['allowPausedOrUnqualified']);
-  if (pol === undefined || !Array.isArray(pol.approvedAssets) || pol.approvedAssets.length === 0) {
-    return rejectCapabilities(['INVALID_DECLARATION']);
-  }
+  const policyAssets = snapshotArray(pol?.approvedAssets, MAX_LIST);
+  if (pol === undefined || policyAssets === undefined) return rejectCapabilities(['INVALID_DECLARATION']);
   const approvedIndex = new Map<string, ApprovedStablecoinAsset>();
-  for (const rawAsset of pol.approvedAssets) {
+  for (const rawAsset of policyAssets) {
     const asset = normalizeAsset(rawAsset);
     if (asset === undefined) return rejectCapabilities(['INVALID_DECLARATION']);
     approvedIndex.set(`${String(asset.chainId)}:${asset.address.toLowerCase()}`, asset);
@@ -228,11 +249,11 @@ export function verifyProviderCapabilities(
 
   const verifiedChains: number[] = [];
   const chainSet = new Set<number>();
-  const rawChainIds: unknown = decl.chainIds;
-  if (!Array.isArray(rawChainIds) || rawChainIds.length === 0) {
+  const rawChainIds = snapshotArray(decl.chainIds, MAX_LIST);
+  if (rawChainIds === undefined) {
     reasons.push('INVALID_DECLARATION');
   } else {
-    for (const id of rawChainIds as readonly unknown[]) {
+    for (const id of rawChainIds) {
       if (typeof id !== 'number' || !isChainAllowed(id) || chainSet.has(id)) {
         reasons.push('CHAIN_NOT_ALLOWED');
       } else {
@@ -243,10 +264,11 @@ export function verifyProviderCapabilities(
   }
 
   const verifiedAssets: ApprovedStablecoinAsset[] = [];
-  if (!Array.isArray(decl.assets) || decl.assets.length === 0) {
+  const rawAssets = snapshotArray(decl.assets, MAX_LIST);
+  if (rawAssets === undefined) {
     reasons.push('ASSET_INVALID');
   } else {
-    for (const rawAsset of decl.assets) {
+    for (const rawAsset of rawAssets) {
       const asset = normalizeAsset(rawAsset);
       if (asset === undefined || !chainSet.has(asset.chainId)) {
         reasons.push('ASSET_INVALID');
@@ -465,6 +487,8 @@ export function verifyProviderConsent(
       return fail('ACK_REQUIRED', 'provider consent signature verification failed');
     }
     if (sigOk !== true) {
+      // The check is synchronous. A promise is refused, and its later rejection must not become an unhandled one.
+      if (sigOk instanceof Promise) sigOk.catch(() => undefined);
       return fail('ACK_REQUIRED', 'provider consent signature verification failed');
     }
   }
@@ -532,9 +556,31 @@ function normalizeTxHash(raw: unknown): Hex {
   return raw.toLowerCase() as Hex;
 }
 
-function assertValidState(state: SettlementReconciliationState): void {
+const STATE_KEYS = ['attemptId', 'phase', 'depositTxHash', 'withdrawalTxHash', 'autoResubmitAllowed', 'settled', 'requiresReconciliation', 'stepCount'] as const;
+
+/** Which hashes a phase must (`true`), must not (`false`) or may (`undefined`) carry: `[deposit, withdrawal]`. */
+const PHASE_HASHES: Readonly<Record<SettlementLifecyclePhase, readonly [boolean | undefined, boolean | undefined]>> = Object.freeze({
+  'deposit-prepared': [false, false],
+  'deposit-submitted': [true, false],
+  'deposit-uncertain': [undefined, false],
+  'deposit-confirmed': [true, false],
+  'withdrawal-prepared': [true, false],
+  'withdrawal-submitted': [true, true],
+  'withdrawal-uncertain': [true, undefined],
+  'withdrawal-confirmed': [true, true],
+  reconciled: [true, true],
+} as const);
+
+function hashFits(value: unknown, required: boolean | undefined): boolean {
+  if (value === null) return required !== true;
+  return required !== false && typeof value === 'string' && HEX32_RE.test(value);
+}
+
+/** Reads the state once and checks it. A stored state is untrusted: a wrong phase could allow a second submission. */
+function checkedState(raw: SettlementReconciliationState): SettlementReconciliationState {
+  const state = snapshotOwnData<SettlementReconciliationState>(raw, STATE_KEYS);
   if (
-    !isPlainRecord(state) ||
+    state === undefined ||
     typeof state.attemptId !== 'string' ||
     !ATTEMPT_ID_RE.test(state.attemptId) ||
     !SETTLEMENT_PHASES.includes(state.phase) ||
@@ -545,13 +591,22 @@ function assertValidState(state: SettlementReconciliationState): void {
     !Number.isSafeInteger(state.stepCount) ||
     state.stepCount < 0
   ) {
-    fail('INVALID_INPUT', 'settlement reconciliation state is invalid');
+    return fail('INVALID_INPUT', 'settlement reconciliation state is invalid');
   }
   const expectedSettled = state.phase === 'reconciled';
   const expectedReconcile = state.phase === 'deposit-uncertain' || state.phase === 'withdrawal-uncertain';
   if (state.settled !== expectedSettled || state.requiresReconciliation !== expectedReconcile) {
     fail('INVALID_INPUT', 'settlement state invariants do not match phase');
   }
+  const [deposit, withdrawal] = PHASE_HASHES[state.phase];
+  if (
+    !hashFits(state.depositTxHash, deposit) ||
+    !hashFits(state.withdrawalTxHash, withdrawal) ||
+    (state.depositTxHash !== null && state.depositTxHash === state.withdrawalTxHash)
+  ) {
+    fail('INVALID_INPUT', 'settlement transaction hashes do not match phase');
+  }
+  return state;
 }
 
 /** Creates an initial prepared settlement state (`deposit-prepared`, `settled: false`). */
@@ -573,8 +628,8 @@ export function createSettlementState(attemptId: string): SettlementReconciliati
 
 /** True ONLY for freshly prepared phases; strictly `false` when uncertain, submitted, confirmed, or reconciled. */
 export function canAttemptSubmission(state: SettlementReconciliationState): boolean {
-  assertValidState(state);
-  return state.phase === 'deposit-prepared' || state.phase === 'withdrawal-prepared';
+  const { phase } = checkedState(state);
+  return phase === 'deposit-prepared' || phase === 'withdrawal-prepared';
 }
 
 function nextState(
@@ -600,11 +655,16 @@ function nextState(
  *   reject submission events) and never marks an unverified submission as settled.
  */
 export function reduceSettlementState(
-  state: SettlementReconciliationState,
-  event: SettlementReconciliationEvent,
+  rawState: SettlementReconciliationState,
+  rawEvent: SettlementReconciliationEvent,
 ): SettlementReconciliationState {
-  assertValidState(state);
-  if (!isPlainRecord(event) || typeof event.type !== 'string') {
+  const state = checkedState(rawState);
+  const event = snapshotOwnData<{ type: string; txHash?: unknown; verifiedOnChain?: unknown; journalSynced?: unknown }>(
+    rawEvent,
+    ['type'],
+    ['txHash', 'verifiedOnChain', 'journalSynced'],
+  );
+  if (event === undefined || typeof event.type !== 'string') {
     return fail('INVALID_INPUT', 'settlement reconciliation event is invalid');
   }
 
@@ -777,20 +837,28 @@ function safeReadProp(obj: unknown, key: string): unknown {
   }
 }
 
+const SECRET_NAME = String.raw`[\w-]*(?:api[_-]?key|private[_-]?key|spending[_-]?key|viewing[_-]?key|encryption[_-]?key|token|secret|passphrase|password|seed|mnemonic|phrase|nullifier|note|commitment|preimage|authorization)`;
+/** `name: value`, also with quotes. The value runs to its closing quote, or to the next separator. */
+const SECRET_PAIR_RE = new RegExp(String.raw`["']?\b${SECRET_NAME}["']?\s*[:=]\s*(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^,;}\n]+)`, 'gi');
+
 /**
  * Strips URLs, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
- * and control characters from arbitrary diagnostic text.
+ * wallet phrases, bearer tokens and control characters from arbitrary diagnostic text.
+ *
+ * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible.
  */
 export function redactSensitiveText(input: string): string {
   if (typeof input !== 'string') return '';
-  return input
+  // A cut may split a secret, so the last, partial word goes too.
+  const text = input.length > MAX_DIAGNOSTIC_CHARS ? input.slice(0, MAX_DIAGNOSTIC_CHARS).replace(/\S+$/, '') : input;
+  return text
     .replace(/\b(?:https?|wss?|socks5h?|file):\/\/[^\s"'<>]+/gi, '[redacted-url]')
-    .replace(
-      /\b(?:api[_-]?key|token|secret|passphrase|password|seed|mnemonic|nullifier|note|commitment|preimage)\s*[:=]\s*[^\s,;]+/gi,
-      '[redacted-secret]',
-    )
+    .replace(SECRET_PAIR_RE, '[redacted-secret]')
+    .replace(/\b(?:bearer|basic)\s+[\w.~+/=-]{8,}/gi, '[redacted-secret]')
+    .replace(/\b(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\b/g, '[redacted-secret]')
+    .replace(/\b0zk[0-9a-z]{8,}/gi, '[redacted-address]')
     .replace(/\b0x[0-9a-fA-F]{8,}\b/g, '[redacted-hex]')
-    .replace(/\b[0-9a-fA-F]{64}\b/g, '[redacted-hex]')
+    .replace(/\b[0-9a-fA-F]{32,}\b/g, '[redacted-hex]')
     .replace(/\b\d+(?:[.,_]\d+)?\s*(?:wei|gwei|eth|usdc|eurc|usd|eur|bps)\b/gi, '[redacted-amount]')
     .replace(/\b\d{4,}(?:[.,_]\d+)?\b/g, '[redacted-amount]')
     .replace(/[^\x20-\x7e]/g, ' ')
@@ -804,6 +872,14 @@ export function redactSensitiveText(input: string): string {
  * Never throws and never includes addresses, hashes, amounts, notes, secrets, or raw URLs.
  */
 export function redactProviderError(error: unknown): RedactedProviderError {
+  try {
+    return classifyProviderError(error);
+  } catch {
+    return makeDiagnostic('UNKNOWN_PROVIDER_ERROR'); // a hostile object, for example a revoked proxy
+  }
+}
+
+function classifyProviderError(error: unknown): RedactedProviderError {
   if (error instanceof ExternalPoolError) {
     switch (error.code) {
       case 'CHAIN_NOT_ALLOWED':
@@ -859,6 +935,10 @@ export function redactProviderError(error: unknown): RedactedProviderError {
   const code = typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode) : '';
   const msg = typeof rawMessage === 'string' ? rawMessage : '';
 
+  // First: a refusal is final, whatever else the text mentions. Reading it as a network fault would invite a second attempt.
+  if (/\brevert|\brejected\b|\bdenied\b|\bunauthorized\b|\bforbidden\b/i.test(msg)) {
+    return makeDiagnostic('PROVIDER_REJECTED');
+  }
   if (name === 'AbortError' || name === 'TimeoutError' || code === 'ETIMEDOUT' || /timeout|timed out/i.test(msg)) {
     return makeDiagnostic('PROVIDER_TIMEOUT');
   }
@@ -871,17 +951,14 @@ export function redactProviderError(error: unknown): RedactedProviderError {
   ) {
     return makeDiagnostic('PROVIDER_NETWORK_ERROR');
   }
-  if (code === '-32005' || /rate.?limit|too many requests|429/i.test(msg)) {
+  if (code === '-32005' || /rate.?limit|too many requests|\b429\b/i.test(msg)) {
     return makeDiagnostic('PROVIDER_RATE_LIMITED');
   }
-  if (/unavailable|offline|503|502|504/i.test(msg)) {
+  if (/unavailable|offline|\b50[234]\b/i.test(msg)) {
     return makeDiagnostic('PROVIDER_UNAVAILABLE');
   }
   if (/malformed|invalid json|unexpected token|schema|invalid response/i.test(msg)) {
     return makeDiagnostic('PROVIDER_INVALID_RESPONSE');
-  }
-  if (/revert|rejected|denied|unauthorized|forbidden/i.test(msg)) {
-    return makeDiagnostic('PROVIDER_REJECTED');
   }
   return makeDiagnostic('UNKNOWN_PROVIDER_ERROR');
 }
