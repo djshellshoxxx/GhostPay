@@ -53,8 +53,8 @@ npm run test:e2e             # deposit, transfer, withdrawal with real proofs, i
    npm run build
    ```
 
-2. Build the web app in the repository root with the flag and that value. The app part (runtime pin, local config,
-   RAILGUN view) is separate work. An app without it ignores the value and does not load the runtime.
+2. Build the web app in the repository root with the flag and that value. The build then has a RAILGUN entry in the
+   navigation.
 
    ```sh
    VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1 VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256=<manifest sha256> npm run build -w @ghostpay/web
@@ -73,6 +73,12 @@ npm run test:e2e             # deposit, transfer, withdrawal with real proofs, i
    npm run serve -- --web ../../apps/web/dist --runtime dist/railgun-runtime --rpc http://127.0.0.1:<port> --config ./railgun-local.json --headers hosting
    ```
 
+5. Open the address that the server printed, in a browser with a wallet extension. Use a test account only.
+   - Add a network to the wallet by hand: chain id 31337 and the anvil address of step 3 as RPC address. The app asks the
+     wallet to switch to this network, but it does not add it.
+   - Connect the account that got the test tokens in step 3 and open the RAILGUN entry.
+   - Make the RAILGUN wallet, write down its recovery words, and make a deposit.
+
 `--headers none` sends no policy header, like GitHub Pages. `--headers hosting` sends the `_headers` file of the web
 build. The runtime page carries its own policy in both cases. The server refuses other hosts, an RPC address that is not
 on this computer and every RPC method that could send a transaction.
@@ -86,7 +92,7 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 | `src/index.html` | Hidden page with the policy: only the own origin, no `eval`, workers only from a Blob |
 | `src/host.mjs` | Checks manifest and worker by SHA-256, starts one worker, passes the message port on, ends the worker |
 | `src/worker.mjs` | Start order: guards, policy self-check, engine lock, chain and proxy check, store, SDK |
-| `src/guards.mjs`, `src/csp.mjs` | Limits `fetch` to the own origin, removes other network functions, proves that the browser enforces exactly the agreed policy |
+| `src/guards.mjs`, `src/csp.mjs` | Limits `fetch` to the own origin, removes other network functions, lets the worker use only the engine database and the engine lock, proves that the browser enforces exactly the agreed policy |
 | `src/protocol.mjs` | Own validator of protocol v1. Every message in and out passes it. |
 | `src/dispatcher.mjs` | Order of operations, one heavy operation at a time, first failure ends the runtime |
 | `src/store.mjs` | Engine database: AES-GCM records and a sealed manifest in IndexedDB |
@@ -106,6 +112,8 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
   for the lock, so `store-locked` for a second open tab also comes after 6 seconds.
 - The policy check finds a page or a server with a wrong policy. It does not help against someone who can change the files
   of the page, because that person can also remove the check.
+- The worker shares the origin, and so the stored data, with the app. The guards refuse every other database and lock, but
+  they run next to the SDK code that they limit. Only a separate origin would be a hard boundary.
 - After each scan the stored notes are compared with the contract through the same RPC path. This finds missing logs. It
   does not find a node that gives wrong logs and wrong contract values that fit them.
 - The engine database holds at most 50,000 records. Every note of the contract since the creation block of the wallet
@@ -122,14 +130,14 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 
 ## Latest full run
 
-2026-12-30, commit `965c19be5ff1a70875dcf5604ffeedf702ea0830`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
+2026-12-30, commit `16b151ee330968ec88919056f2ba5d815d02abfe`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
 159.0.8154.112 through `RG_CHROMIUM` (the Chromium of Playwright 1.64.1 is 156.0.8078.4), 4 vCPU at 2.10 GHz:
 
 | Command | Result |
 |---|---|
-| `npm test` | 129 passed, 0 failed, 0 skipped. Line coverage of all files 99.61 % |
-| `npm run test:browser` | 25 passed, 0 failed, 0 skipped |
-| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.3 to 4.2 seconds |
-| `npm run build`, twice | equal files, manifest SHA-256 `8ccd88e3cae790faf5ef451f9d843c28a9913c0431e20dd4706557ef420fa2c9` |
+| `npm test` | 133 passed, 0 failed, 0 skipped. Line coverage of all files 99.63 % |
+| `npm run test:browser` | 27 passed, 0 failed, 0 skipped |
+| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.4 to 4.7 seconds |
+| `npm run build`, twice | equal files, manifest SHA-256 `d559332b2c60ce09ea6793c80ccd126d0f9c489ec18498ecc820a9512700cac4` |
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).
