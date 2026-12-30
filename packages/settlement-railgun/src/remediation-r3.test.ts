@@ -546,6 +546,19 @@ describe('R3SR-V2-02: an RPC that refuses some calls at random does not shrink t
     c.getLogs = (q) => (q.fromBlock <= 70n && q.toBlock >= 70n ? Promise.reject(new Error('gone')) : base(q));
     expect(await readLogs(c, PROXY, 1n, 5_000n, SHIELD_TOPIC)).toEqual({ logs: [], complete: false });
   });
+  it('R3SR-V2-02: the halves of a refused range are read in the order of the search', async () => {
+    for (const newestFirst of [false, true]) {
+      const read: bigint[] = [];
+      const reader = { getLogs: ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+        if (fromBlock <= 7000n && toBlock >= 7000n && toBlock - fromBlock >= 700n) return Promise.reject(new Error('too many results'));
+        read.push(fromBlock);
+        return Promise.resolve([]);
+      } } as unknown as ChainReader;
+      expect(await readLogs(reader, PROXY, 1n, 15_000n, undefined, undefined, newestFirst)).toEqual({ logs: [], complete: true });
+      expect(read.length).toBeGreaterThan(4);
+      expect(read).toEqual([...read].sort((a, b) => Number(newestFirst ? b - a : a - b)));
+    }
+  });
   it('R3SR-V2-02: a provider that lowers its limit during the search is followed without asking each wide range again', async () => {
     let queries = 0;
     let blocks = 0n;
@@ -638,6 +651,35 @@ describe('R3SR-V2-05: the recorded hash of a copy that reverts, before the rever
     // W6-04: `abandon` still refuses a named receipt that this device did not send; without it, it goes through
     expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [W], userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
     expect(await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true })).toMatchObject({ state: 'abandoned', evidence: 'no-receipt' });
+  });
+  it('R3SR-V2-05: the same for a recorded wrapper that reverts now', async () => {
+    const a = await submitted('withdrawal', pinned);
+    a.chain.txs.set(W, foreignTx(W, '0xdeadbeef', EXIT, EXIT));
+    const wrapped = (status: 'success' | 'reverted', block: bigint): void => {
+      put(a, status, block);
+      a.chain.receipts.set(W, { ...a.chain.receipts.get(W)!, to: EXIT });
+    };
+    wrapped('success', a.chain.block);
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: W })).toMatchObject({ state: 'included' });
+    wrapped('reverted', a.chain.block + 1n);
+    a.chain.block += 200n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: W })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'no-receipt', abandonable: true });
+    // from now on nothing links this hash to the payment, so naming it says that and nothing else
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: W })).toMatchObject({ status: 'needs-scan', evidence: 'receipt-not-bound' });
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', evidence: 'no-receipt', abandonable: true });
+    expect((await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true })).state).toBe('abandoned');
+  });
+  it('R3SR-V2-05: beside the own reverted transaction, a copy whose revert is not final still holds the abandon back', async () => {
+    const a = await included();
+    const own = hashOf('withdrawal');
+    a.chain.receipts.set(own, { ...receiptOf(cap, 'reverted'), logs: [], blockNumber: a.chain.block });
+    a.chain.block += 10n;
+    put(a, 'reverted', a.chain.block);
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: own })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'reverted-replayable', abandonable: false });
+    expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [own], userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: own })).toMatchObject({ evidence: 'reverted-replayable', abandonable: true });
+    expect((await a.provider.abandon({ intentDigest: a.d, txHashes: [own], userAcknowledged: true })).state).toBe('abandoned');
   });
   it('R3SR-V2-05 (control): the copy is ignored only when it reverts for good, carries this calldata to the proxy and can be read', async () => {
     const other = `${cap.transaction.data.slice(0, -2)}${cap.transaction.data.endsWith('00') ? '01' : '00'}` as Hex;

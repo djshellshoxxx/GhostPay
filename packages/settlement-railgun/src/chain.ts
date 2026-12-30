@@ -170,9 +170,8 @@ export interface LogRead {
 
 /** Block spans tried by {@link readLogs}, widest first. They include the usual `eth_getLogs` limits of RPC providers. */
 const LOG_SPANS: readonly bigint[] = [LOG_CHUNK_BLOCKS, 2_000n, 1_000n, 500n, 200n, 100n, 50n, 20n, 10n, 5n, 2n, 1n];
-/** Answers at one span before a wider one is tried again. Doubled each time that the wider one is refused, up to the maximum. */
+/** Answers at one span before a wider one is tried again. Doubled each time that the wider one is refused. */
 const WIDEN_AFTER = 8;
-const MAX_WIDEN_AFTER = 32;
 /** Times a range is asked in a row when its span was answered before, or when it is one block (R3SR-V2-02). */
 const MAX_ASKS = 3;
 
@@ -229,7 +228,7 @@ export async function readLogs(
     asks = 0;
     const unread = raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_QUERY);
     if (unread && n > 1n && half === undefined && n > proven) {
-      if (widening) widenAfter = Math.min(2 * widenAfter, MAX_WIDEN_AFTER);
+      if (widening) widenAfter *= 2;
       widening = false;
       answers = 0;
       level = LOG_SPANS.findIndex((x) => x < n);
