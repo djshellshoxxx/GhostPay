@@ -41,6 +41,7 @@ import {
   type DisclosureText,
   type Tone,
 } from './ui-model-text.js';
+import type { ProgressEvent } from './provider.js';
 
 const freeze = Object.freeze;
 
@@ -101,6 +102,13 @@ export interface ProofProgressInput {
  */
 export function proofProgressView(i: ProofProgressInput): ProgressView {
   const order = PROOF_STAGES as readonly string[];
+  if (i.stage !== 'done' && i.stage !== 'failed' && !order.includes(i.stage)) {
+    return freeze({
+      percent: 0, label: say('Proof progress not known'), valueText: say('Proof progress not known'), estimated: false, done: false, failed: true,
+      steps: freeze(PROOF_STAGES.map((s) => freeze({ id: s, label: say(PROOF_STAGE_TEXT[s]), state: 'pending' as const }))),
+      detail: say('The app cannot tell how far the proof is. Check the transaction status before you try again.'),
+    });
+  }
   const failed = i.stage === 'failed';
   const done = i.stage === 'done';
   const currentIdx = done ? PROOF_STAGES.length : failed ? Math.max(0, order.indexOf(i.failedStage ?? 'load-artifacts')) : order.indexOf(i.stage);
@@ -126,6 +134,27 @@ export function proofProgressView(i: ProofProgressInput): ProgressView {
       ? 'This takes about a second on a fast computer and longer on slower devices. Keep this page open.'
       : 'Keep this page open until the proof is ready. Nothing is sent before you confirm.';
   return freeze({ percent, label: say(label), valueText: say(valueText), steps: freeze(steps), detail: say(detail), estimated, done, failed });
+}
+
+/** Progress of `provider.authorize` (provider.ts `ProgressEvent`); the texts of its two phases. */
+const PHASE_LABEL: Readonly<Record<ProgressEvent['phase'], string>> = freeze({
+  sync: 'Updating your balance from the chain before this payment', prove: PROOF_STAGE_TEXT['generate-proof'],
+});
+
+/**
+ * Plain progress of a running `authorize` call. It never reaches 100: only the returned submission means that the step is
+ * done. An unknown phase or fraction shows that work goes on and nothing more.
+ */
+export function authorizeProgressView(e: ProgressEvent): ProgressView {
+  const known = typeof e === 'object' && e !== null && typeof e.phase === 'string' && Object.hasOwn(PHASE_LABEL, e.phase);
+  const label = known ? PHASE_LABEL[e.phase] : 'Working on this payment';
+  const percent = known && typeof e.fraction === 'number' ? Math.min(99, clampPercent(e.fraction * 100)) : 0;
+  // The engine reports proof progress from a timer (see proofProgressView).
+  const estimated = known && e.phase === 'prove';
+  return freeze({
+    percent, label: say(label), valueText: say(`${label}, ${estimated ? 'about ' : ''}${String(percent)} percent`), steps: freeze([]),
+    detail: say('Keep this page open. Nothing is sent to the chain during this step.'), estimated, done: false, failed: false,
+  });
 }
 
 /** Upstream MerkletreeScanStatus (shared-models 8.2.3): Started, Updated, Complete, Incomplete; plus local states. */
@@ -160,6 +189,12 @@ export function syncProgressView(i: SyncProgressInput): ProgressView & { readonl
     incomplete: ['Scan stopped early', 'The scan did not reach the latest block. Balances may be missing; spending stays blocked until a scan completes.', 'warning'],
     failed: ['Scan failed', 'The chain could not be read. Check the RPC connection and try again. Spending stays blocked.', 'danger'],
   };
+  if (!Object.hasOwn(TEXT, i.status)) {
+    return freeze({
+      percent: 0, label: say('Scan state not known'), valueText: say('Scan state not known'), detail: say('The scan reported a state this app version does not know. Spending stays blocked until a scan completes.'),
+      tone: 'danger', canSpend: false, steps: freeze([]), estimated: false, done: false, failed: true,
+    });
+  }
   const [label, baseDetail, tone] = TEXT[i.status];
   const also = orderedParties([i.alsoContacts]);
   const detail = also.length === 0 ? baseDetail : [
@@ -176,7 +211,8 @@ export function syncProgressView(i: SyncProgressInput): ProgressView & { readonl
 // ---------------------------------------------------------------------------------------------------------------
 // Eligibility
 
-export type EligibilityViewStatus = EligibilityStatus | 'stale' | 'not-checked';
+/** `unknown`: the service returned a status this version does not know. */
+export type EligibilityViewStatus = EligibilityStatus | 'stale' | 'not-checked' | 'unknown';
 
 export interface EligibilityView {
   readonly status: EligibilityViewStatus;
@@ -206,6 +242,7 @@ const ELIGIBILITY_TEXT: Readonly<Record<EligibilityViewStatus, readonly [string,
   unsupported: ['Not supported here', 'neutral', 'This provider cannot check eligibility on this network, so spending is not available here.', []],
   'not-required': ['Not required on this network', 'info', 'The provider declares that no eligibility check is needed on this network.', []],
   stale: ['Check is out of date', 'warning', 'The last eligibility result is too old or has an invalid time. Check again before spending.', []],
+  unknown: ['Result not readable', 'danger', 'The eligibility check returned a status this app version does not know. Spending stays blocked.', []],
   'not-checked': ['Not checked yet', 'neutral', 'Eligibility has not been checked. It must be checked before spending.', []],
 });
 
@@ -218,7 +255,7 @@ export function eligibilityView(result: EligibilityResult | undefined, requireme
   let status: EligibilityViewStatus;
   if (result === undefined || result === null || typeof result !== 'object') status = 'not-checked';
   else if (!authorizes({ ...result, status: 'verified' }, requirement, nowSeconds, maxAgeSeconds)) status = 'stale';
-  else status = result.status;
+  else status = Object.hasOwn(ELIGIBILITY_TEXT, result.status) ? result.status : 'unknown';
   if (status === 'not-required' && requirement === 'required') {
     return freeze({
       status, label: say('Check required'), tone: 'danger', canSpend: false,
@@ -409,7 +446,11 @@ export interface RuntimeSupportView {
 }
 
 export interface RuntimeSupportOptions {
-  /** How `report` was produced. Default `hint` (fail closed: proving features are then "not tested yet"). */
+  /**
+   * How `report` was produced. Default `hint` (fail closed: proving features are then "not tested yet").
+   * REG-INFO-2: a display hint. The view believes what the caller says here. Pass `active` only for a report from
+   * `detectRuntimeAsync` ({@link probeRuntimeSupport} does it), and never use the view as permission to prove or spend.
+   */
   readonly probe?: RuntimeProbe;
 }
 
@@ -444,6 +485,8 @@ const malformedRuntime = (probe: RuntimeProbe, summary: string): RuntimeSupportV
  * Plain explanation of missing browser features, with Tor Browser and Content-Security-Policy guidance when WebAssembly
  * or workers are missing. R1 (W5): a `hint` report never makes a provider that needs WebAssembly or workers
  * supported; only an `active` report ({@link probeRuntimeSupport}) can.
+ * REG-INFO-2: for display only. A wrong `probe` shows a wrong text; it opens nothing, because `authorize` runs its own
+ * activation and recovery checks and the proof checker its own self-test.
  */
 export function runtimeSupportView(required: readonly RuntimeFeature[], report: RuntimeReport, opts: RuntimeSupportOptions = {}): RuntimeSupportView {
   const probe: RuntimeProbe = typeof opts === 'object' && opts !== null && opts.probe === 'active' ? 'active' : 'hint';

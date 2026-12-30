@@ -53,7 +53,7 @@ import {
   type ReconcileViewInput,
 } from './ui-model.js';
 import { LOCAL_PARTY_TEXT, PARTY_TEXT } from './ui-model-text.js';
-import { BANNED_COPY, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
+import { BANNED_COPY, PAYMENT, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
 
 const clean = (v: unknown): void => {
   const texts = allStrings(v);
@@ -388,7 +388,7 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
   const pending = (evidence: ReconcileEvidence, abandonable = true) => rc('pending', evidence, { abandonable, state: 'submitted' });
 
   it('W6-04 (R1-W6-04-DEPOSIT): a submitted deposit with no receipt at depth warns that both shields can execute', () => {
-    const v = abandonReviewView({ operation: 'deposit', state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt') });
+    const v = abandonReviewView({ payment: PAYMENT, operation: 'deposit', state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt') });
     expect(v).toMatchObject({ allowed: true, kind: 'no-receipt', blockedReason: null });
     expect(v.warnings.join(' ')).toMatch(/signed copy may still exist/);
     expect(v.warnings.join(' ')).toMatch(/both shields execute/);
@@ -398,7 +398,7 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
   });
 
   it('W6-04 (R1-W6-04-RETRY): a submitted spend with no receipt warns about retries with other funds and about different payments', () => {
-    const v = abandonReviewView({ operation: 'withdrawal', state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt') });
+    const v = abandonReviewView({ payment: PAYMENT, operation: 'withdrawal', state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt') });
     expect(v).toMatchObject({ allowed: true, kind: 'no-receipt' });
     expect(v.warnings.join(' ')).toMatch(/must spend at least one of the same funds/);
     expect(v.warnings.join(' ')).toMatch(/A different payment[^.]*is not blocked/);
@@ -407,7 +407,7 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
   });
 
   it('W6-04 (R1-INT-W6-04): a reverted-replayable spend warns that anyone can resend the old proof', () => {
-    const v = abandonReviewView({ operation: 'private-transfer', state: 'submitted', everSubmitted: true, reconcile: pending('reverted-replayable') });
+    const v = abandonReviewView({ payment: PAYMENT, operation: 'private-transfer', state: 'submitted', everSubmitted: true, reconcile: pending('reverted-replayable') });
     expect(v).toMatchObject({ allowed: true, kind: 'reverted-replayable' });
     expect(v.warnings.join(' ')).toMatch(/anyone, not only you, can send it again/);
     expect(v.acknowledgements.map((a) => a.id)).toEqual(['replayable-by-anyone', 'retry-same-funds', 'different-payment']);
@@ -416,7 +416,7 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
 
   it('W6-04: before submission, cancelling is final and needs one confirmation', () => {
     for (const state of ['draft', 'quoted', 'authorized', 'proving', 'proved'] as const) {
-      const v = abandonReviewView({ operation: 'deposit', state, everSubmitted: false });
+      const v = abandonReviewView({ payment: PAYMENT, operation: 'deposit', state, everSubmitted: false });
       expect(v).toMatchObject({ allowed: true, kind: 'before-submission' });
       expect(v.summary).toMatch(/Nothing was sent/);
       expect(v.acknowledgements.map((a) => a.id)).toEqual(['cancel']);
@@ -424,7 +424,7 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
   });
 
   it('W6-04: the view refuses unless the provider reported abandonable evidence (fail closed)', () => {
-    const cases: Parameters<typeof abandonReviewView>[0][] = [
+    const cases: Omit<Parameters<typeof abandonReviewView>[0], 'payment'>[] = [
       { operation: 'withdrawal', state: 'submitted', everSubmitted: true },
       { operation: 'withdrawal', state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt', false) },
       { operation: 'withdrawal', state: 'submitted', everSubmitted: true, reconcile: pending('reverted-not-final') },
@@ -437,24 +437,27 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
       { operation: 'nonsense' as Operation, state: 'submitted', everSubmitted: true, reconcile: pending('no-receipt') },
     ];
     for (const c of cases) {
-      const v = abandonReviewView(c);
+      const v = abandonReviewView({ payment: PAYMENT, ...c });
       expect(v, JSON.stringify(c)).toMatchObject({ allowed: false, kind: 'not-allowed', acknowledgements: [] });
       expect(v.blockedReason).toMatch(/\S/);
       clean(v);
     }
-    expect(abandonReviewView(cases[5] as never).blockedReason).toMatch(/in a block/);
-    expect(abandonReviewView(cases[8] as never).blockedReason).toMatch(/Check the chain first/);
+    expect(abandonReviewView({ payment: PAYMENT, ...cases[5] } as never).blockedReason).toMatch(/in a block/);
+    expect(abandonReviewView({ payment: PAYMENT, ...cases[8] } as never).blockedReason).toMatch(/Check the chain first/);
   });
 
   it('W6-04: after submission, abandon is offered only with provider evidence (property)', () => {
     const states = fc.constantFrom<SettlementState>('submitted', 'included', 'confirmed', 'failed', 'abandoned');
     fc.assert(fc.property(fc.constantFrom<Operation>('deposit', 'private-transfer', 'withdrawal'), states, fc.constantFrom(...RECONCILE_STATUSES), fc.constantFrom(...RECONCILE_EVIDENCE), fc.boolean(),
       (operation, state, status, evidence, abandonable) => {
-        const v = abandonReviewView({ operation, state, everSubmitted: true, reconcile: rc(status, evidence, { abandonable, state }) });
-        const expected = state === 'submitted' && status === 'pending' && abandonable &&
-          (evidence === 'no-receipt' || (evidence === 'reverted-replayable' && operation !== 'deposit'));
-        return v.allowed === expected && (v.allowed || v.acknowledgements.length === 0);
-      }), { numRuns: 600, seed: 404 });
+        const v = abandonReviewView({ payment: PAYMENT, operation, state, everSubmitted: true, reconcile: rc(status, evidence, { abandonable, state }) });
+        const plain = abandonable && (evidence === 'no-receipt' || (evidence === 'reverted-replayable' && operation !== 'deposit'));
+        // AB2-R3-05 / REG-08 (R3): an unfinished deposit search has a review of its own, with its own consent flag.
+        const unsearched = !abandonable && evidence === 'log-range-too-large' && operation === 'deposit';
+        const expected = state === 'submitted' && status === 'pending' && (plain || unsearched);
+        return v.allowed === expected && (v.consent !== null) === expected && (v.allowed || v.acknowledgements.length === 0) &&
+          (v.consent?.acknowledgeUnsearched === true) === (expected && unsearched);
+      }), { numRuns: 6000, seed: 404 });
   });
 
   it('W6-04 end to end: a real RAILGUN spend reverted at depth, the review view, abandon, and the watched status', async () => {
@@ -472,13 +475,13 @@ describe('W6-04 abandon flow: residual warnings and acknowledgements', () => {
     const before = (await s.guard.records()).find((x) => x.intentDigest === d);
     expect(before?.state).toBe('submitted');
     expect(reconcileView({ ...r, everSubmitted: before?.everSubmitted }).canAbandon).toBe(true);
-    const review = abandonReviewView({ operation: 'private-transfer', state: before?.state as SettlementState, everSubmitted: before?.everSubmitted === true, reconcile: r });
+    const review = abandonReviewView({ payment: { ...PAYMENT, intentDigest: d }, operation: 'private-transfer', state: before?.state as SettlementState, everSubmitted: before?.everSubmitted === true, reconcile: r });
     expect(review).toMatchObject({ allowed: true, kind: 'reverted-replayable' });
     const ab = await s.provider.abandon({ intentDigest: d, txHashes: [hash], userAcknowledged: true });
     const after = (await s.guard.records()).find((x) => x.intentDigest === d);
     expect(transactionStatusView({ state: after?.state as SettlementState, everSubmitted: after?.everSubmitted }).label).toBe('Stopped waiting, still watched');
     expect(reconcileView({ ...ab, everSubmitted: after?.everSubmitted }).label).toBe('Stopped waiting, still watched');
-    expect(abandonReviewView({ operation: 'private-transfer', state: after?.state as SettlementState, everSubmitted: true, reconcile: ab }).allowed).toBe(false);
+    expect(abandonReviewView({ payment: { ...PAYMENT, intentDigest: d }, operation: 'private-transfer', state: after?.state as SettlementState, everSubmitted: true, reconcile: ab }).allowed).toBe(false);
     void DEPOSITOR;
   });
 });
@@ -523,23 +526,23 @@ describe('C recovery outcomes in the restore report', () => {
       reconciliations: [rec('abandoned-watched', 'not-found'), rec('unresolved', 'journal-missing', { intentDigest: `sha256:${'01'.repeat(32)}` }), rec('confirmed', 'receipt-success', { intentDigest: `sha256:${'02'.repeat(32)}` })],
       unresolved: [`sha256:${'01'.repeat(32)}`], nextInventory: null, journalCoverage: 'complete',
     };
-    const v = restoreReportView(base);
+    const v = restoreReportView(base, null);
     expect(v).toMatchObject({ phase: 'reconciling', phaseLabel: 'Checking earlier payments', canSpend: false, watchedCount: 1, unresolvedCount: 1, journalWarning: null });
     expect(v.summary).toMatch(/Spending is decided by the recovery checks/);
     expect(v.flags).toEqual(['Ethereum Sepolia test network: the first activity block is not recorded, so the scan starts at the contract deployment block.']);
     expect(v.items.map((x) => x.outcome)).toEqual(['abandoned-watched', 'unresolved', 'confirmed']);
     clean(v);
-    expect(restoreReportView({ ...base, journalLost: true }).journalWarning).toMatch(/lost/);
-    expect(restoreReportView({ ...base, journalCoverage: 'lost' }).journalWarning).toMatch(/lost/);
+    expect(restoreReportView({ ...base, journalLost: true }, null).journalWarning).toMatch(/lost/);
+    expect(restoreReportView({ ...base, journalCoverage: 'lost' }, null).journalWarning).toMatch(/lost/);
     const noCoverage = Object.fromEntries(Object.entries(base).filter(([k]) => k !== 'journalCoverage')) as unknown as RestoreReport;
     expect('journalCoverage' in noCoverage).toBe(false);
-    expect(restoreReportView(noCoverage).journalWarning).toMatch(/not known/);
-    for (const phase of ['restore-required', 'balances-unverified', 'restored'] as const) expect(restoreReportView({ ...base, phase }).canSpend).toBe(false);
-    expect(restoreReportView({ ...base, flags: [{ chainId: 11155111, flag: 'odd' } as never] }).flags).toEqual([
+    expect(restoreReportView(noCoverage, null).journalWarning).toMatch(/not known/);
+    for (const phase of ['restore-required', 'balances-unverified', 'restored'] as const) expect(restoreReportView({ ...base, phase }, null).canSpend).toBe(false);
+    expect(restoreReportView({ ...base, flags: [{ chainId: 11155111, flag: 'odd' } as never] }, null).flags).toEqual([
       'A completeness check returned an unknown result; treat this restore as incomplete.',
     ]);
-    expect(restoreReportView({ ...base, phase: 'odd' as never })).toMatchObject({ phaseLabel: 'Unknown restore state', tone: 'danger', canSpend: false });
-    expect(restoreReportView(null as never)).toMatchObject({ phaseLabel: 'Unknown restore state', items: [], canSpend: false });
+    expect(restoreReportView({ ...base, phase: 'odd' as never }, null)).toMatchObject({ phaseLabel: 'Unknown restore state', tone: 'danger', canSpend: false });
+    expect(restoreReportView(null as never, null)).toMatchObject({ phaseLabel: 'Unknown restore state', items: [], canSpend: false });
   });
 });
 

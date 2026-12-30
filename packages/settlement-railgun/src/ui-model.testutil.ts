@@ -43,6 +43,12 @@ export const POLICY = createNetworkPolicy({ chainIds: [31337, 11155111, 84532], 
 export const ENABLED = Object.freeze({ enabled: true, reason: 'owner approval in force', approvalId: 'synthetic-approval-1', authenticated: true });
 export const DORMANT = DEFAULT_ACTIVATION;
 
+/** UI-V2-07: the payment that a review is about (synthetic). */
+export const PAYMENT = Object.freeze({
+  intentDigest: `sha256:${'a1'.repeat(32)}`, chainId: 31337,
+  amount: Object.freeze({ value: 1_500_000n, asset: Object.freeze({ id: SYNTHETIC_TUSD.address, symbol: SYNTHETIC_TUSD.symbol, decimals: SYNTHETIC_TUSD.decimals }) }),
+});
+
 let counter = 0;
 const deterministic = (b: Uint8Array): Uint8Array => {
   counter += 1;

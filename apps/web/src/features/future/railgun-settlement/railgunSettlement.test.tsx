@@ -137,7 +137,7 @@ describe('FeeAuthorizationReview', () => {
   it('stays blocked when fees are blocked, even with every item acknowledged, and offers Cancel', async () => {
     const onContinue = vi.fn();
     const onCancel = vi.fn();
-    const relayed = { ...AUTH, gasPayer: { address: null, text: 'A broadcaster signs this transaction and pays its network gas, and takes a fee from the amount.', linkWarning: 'Your public address does not send this transaction.' }, hiddenOnChain: [] };
+    const relayed = { ...AUTH, gasPayer: { address: null, text: 'A broadcaster signs this transaction and pays its network gas, and takes a fee from the amount.', linkWarning: 'Your public address does not send this transaction.', payeeText: null }, hiddenOnChain: [] };
     const { container } = render(<FeeAuthorizationReview fees={BLOCKED_FEES} authorization={relayed} onContinue={onContinue} onCancel={onCancel} />);
     expect(screen.getByRole('alert').textContent).toMatch(/A fee is unknown or not listed/);
     expect(screen.getByText(/Blocks authorization/)).toBeTruthy();
