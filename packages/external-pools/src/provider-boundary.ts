@@ -849,7 +849,7 @@ const PHRASE_RE = /(?<![a-z])(?:[a-z]{3,8}[\s\d,;:.'"()[\]_/\\-]{1,16}){11,}[a-z
 const BARE_ENDPOINT_RE = /(?<![\w.-])(?:localhost|(?:[\w-]{1,63}\.){1,8}[a-z0-9-]{1,24})(?::\d{1,5})?\/[^\s"'<>]+/gi;
 
 /**
- * Strips URLs, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
+ * Strips URLs, `host/path` endpoints, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
  * wallet phrases, bearer tokens and control characters from arbitrary diagnostic text.
  *
  * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible.
@@ -975,7 +975,8 @@ function classifyProviderError(error: unknown): RedactedProviderError {
     code === 'ENOTFOUND' ||
     code === 'ECONNRESET' ||
     code === 'EAI_AGAIN' ||
-    /fetch failed|failed to fetch|network ?error|network request failed|network (?:is )?unreachable|\bsocket\b/i.test(msg)
+    code === 'NETWORK_ERROR' ||
+    /fetch failed|failed to fetch|network[ _]?error|network request failed|network (?:is )?unreachable|\bsocket\b/i.test(msg)
   ) {
     return makeDiagnostic('PROVIDER_NETWORK_ERROR');
   }

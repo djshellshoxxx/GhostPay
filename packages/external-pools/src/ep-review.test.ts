@@ -197,6 +197,9 @@ describe('recovery (EP-VAULT-2)', () => {
     // Nothing spent: the exit stays open. Nothing being exited: the spent note is the finished one.
     expect(await run([['confirmed', 'confirmed'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exiting']);
     expect(await run([['confirmed', 'exited'], ['pending', 'confirmed']])).toEqual(['exited', 'confirmed']);
+    // A waiting note whose coin was taken stands for the coin that is left.
+    expect(await run([['pending', 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
+    expect(await run([['pending', 'exited'], ['exiting', 'pending']])).toEqual(['pending', 'exited']);
     // Another amount is another coin, and a note new to the vault keeps what the chain shows.
     expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { amounts: [500n, 501n] })).toEqual(['exited', 'exiting']);
     expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['exited', 'exiting']);
@@ -469,6 +472,9 @@ describe('error redaction', () => {
     expect(redactProviderError(new Error('transaction failed: network fee too low'))).toMatchObject({ code: 'UNKNOWN_PROVIDER_ERROR', retryable: false });
     for (const m of ['fetch failed', 'Failed to fetch', 'Network request failed', 'NetworkError when attempting to fetch resource.', 'network error', 'socket hang up']) {
       expect(redactProviderError(new Error(m)), m).toMatchObject({ code: 'PROVIDER_NETWORK_ERROR', retryable: true });
+    }
+    for (const e of [{ code: 'NETWORK_ERROR' }, new Error('could not detect network (code=NETWORK_ERROR)')]) {
+      expect(redactProviderError(e)).toMatchObject({ code: 'PROVIDER_NETWORK_ERROR', retryable: true });
     }
     expect(redactProviderError({ status: 503, message: 'busy' })).toMatchObject({ code: 'PROVIDER_UNAVAILABLE', retryable: true });
     const loop: { cause?: unknown } = {};
