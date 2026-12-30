@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:35:47Z",
+  "updated_at": "2026-12-30T08:50:21Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2241,7 +2241,7 @@
       "id": "GP-1229-S2-SCANID",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "ready_for_review",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/scan-identity-tail-1229",
       "scope": "Port transfer/s2-scan-identity-1228 3f2d5dc27 and transfer/s2-scan-tail-1228 429e9a6bc from held #1252 onto the #1254 stack without the held #1134 change.",
@@ -2254,7 +2254,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T12:02:32Z"
+      "heartbeat_at": "2026-12-30T08:50:21Z",
+      "integration": "PR #1297 aed7640a7"
     },
     {
       "id": "GP-1229-S2-PAYPORT",
