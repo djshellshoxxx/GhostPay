@@ -1,6 +1,8 @@
 # @ghostpay/external-pools
 
-> **Owner scope 2026-12-15:** Only protocol-independent interfaces may be developed, and they stay dormant. Nothing here may claim working confidential settlement. Privacy Pools v2 integration is paused pending official SDK access. See the [owner scope](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) and the [reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md). Content below is preserved as history and may predate this decision.
+> **Owner scope 2026-12-29:** the [supplemental directive](../../docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md) approves the development of a RAILGUN and a Privacy Pools V1 integration, testnet only and disabled for production. Privacy Pools V2 stays paused. For everything that it does not name, the [owner scope of 2026-12-15](../../docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md) still binds ([reconciliation](../../docs/ai/SCOPE_RECONCILIATION_20261216.md)). This package stays dormant and off by default, and nothing here may claim working confidential settlement.
+>
+> New RAILGUN payments go through [`@ghostpay/settlement-provider`](../settlement-provider/README.md) and [`@ghostpay/settlement-railgun`](../settlement-railgun/README.md), not through this package. The reasons are in the table "Two ports for RAILGUN" of [`external-pools-railgun`](../external-pools-railgun/README.md).
 
 Interface and shared machinery for letting a seller send funds from a stealth address `S1` through an **existing third-party private pool** and exit to a fresh address. It does not contain a pool, a relayer or a broadcaster. Spec: [`docs/remote/privacy-specs/external-pools.md`](../../docs/remote/privacy-specs/external-pools.md). Wiring and self review: [`wiring/external-pools.md`](../../docs/remote/privacy-specs/wiring/external-pools.md), [`audit-external-pools.md`](../../docs/remote/privacy-specs/audit-external-pools.md).
 

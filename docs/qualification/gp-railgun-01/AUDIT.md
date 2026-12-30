@@ -1,25 +1,34 @@
-# GP-RAILGUN-01 security review record (W6 pass 1, R1, W6 pass 2)
+# GP-RAILGUN-01 security review record (pass 1, pass 2, pass 3 and their fixes)
 
-Status: review record for the owner. It approves, activates or merges nothing. RAILGUN stays dormant, disabled by
-default (`sp:activation.ts:45`) and synthetic/testnet only.
-Date: 2026-12-16. Repository head described: `2e3b66a1` on `nodata/quirky-franklin-vz6apa`.
+Status: review record for the owner. It approves, activates or merges nothing. RAILGUN stays disabled by default
+(`sp:activation.ts:45`) and limited to synthetic assets and test networks.
+Date: 2026-12-30. First version: 2026-12-16. Sections 1 to 4 are the dated record of pass 1, R1 and pass 2 at
+`2e3b66a1`. Sections 5 to 7 describe `0d8d5d3ba`.
 
 **What this is not.** This is not a professional security audit and not an independent third-party audit. It is an
-AI-assisted, multi-agent review with adversarial verification. The review agents ran in the same project session as the
-agents that wrote and remediated the code (section 1.1). None of the sources records a review of this integration by
-an outside firm or person; `OWNER_DECISIONS.md:200` calls W6 "an internal review". (OD-04 separately records that no
-upstream RAILGUN audit report could be retrieved, `OWNER_DECISIONS.md:196`.) No "audited" or "secure" claim may be
-made from this document. Other qualification documents and briefs call W6 or pass 2 an "independent review"
-(`OWNER_DECISIONS.md:28-29`, `:46`, `EVIDENCE.md:71`, `PRIVACY.md:49`, `sources/REMEDIATION.md:7`,
-`sources/REMEDIATION2.md:9`, `rep:coordinator-facts.md:29`). There it only means separate review agents in the same
-session, not independence from the authors.
+AI-assisted, multi-agent review with adversarial verification. The review agents ran in the same project as the agents
+that wrote and remediated the code (section 1.1). None of the sources records a review of this integration by an
+outside firm or person. Upstream RAILGUN reports exist and were read for their scope on 2026-12-30 (`RESEARCH.md`
+section 11, OD-04); none of them covers this integration, the deployed implementation or the pinned SDK. No "audited"
+or "secure" claim may be made from this document. Some briefs and worker reports call W6 or pass 2 an "independent
+review" (`sources/REMEDIATION.md:7`, `sources/REMEDIATION2.md:9`, `rep:coordinator-facts.md:29`). There it only means
+separate review agents in the same project, not independence from the authors.
+
+**Open findings at `0d8d5d3ba`:** W6-CRYPTO-05, W6S-03 and FV-03 (one question, OD-09) and REG-INFO-1 (harness
+labels). FV2-04 and FV-04 were corrected in the documents on this branch. A review of these documents confirmed that
+(section 6.6).
+Everything else is fixed or a named residual (section 7).
 
 ## How to read this document
 
 Code baseline:
-- Code at `2e3b66a1` is the same as at `6867d3e1`: `git diff 6867d3e1 2e3b66a1 -- packages apps tools` is empty.
-  `b6de12eb` and `2e3b66a1` change only `docs/`.
-- So pass-2 `file:line` references, which were made against `6867d3e1`, are also valid at `2e3b66a1`.
+- Sections 1 to 4: all repository `path:line` references are at `2e3b66a1`. Code at `2e3b66a1` is the same as at
+  `6867d3e1`: `git diff 6867d3e1 2e3b66a1 -- packages apps tools` is empty. So pass-2 references, which were made
+  against `6867d3e1`, are also valid at `2e3b66a1`. Read a line with `git show 2e3b66a1:<path>`. The UI files have
+  moved since to `apps/web/src/features/railgun/ui/`.
+- Sections 5 to 7: references are at `0d8d5d3ba`.
+- In sections 1 to 4, a reference to another qualification document names its section or OD number, because those
+  documents were rewritten.
 
 Shorthand:
 
@@ -32,13 +41,13 @@ Shorthand:
 | `P2 i.n` | fix-verification entry `P2[i].review.checked[n]` (fields `id`, `claimed`, `verdict`, `evidence`) |
 | `P2 i.dn` | verifier spot check `P2[i].verify.checkedDisputes[n]` |
 | `wp-X`, `wp2-X` | `sources/w6/wp-X.json` (R1 work package split), `sources/w6b/wp2-X.json` (R2 work package split) |
-| `ODA`, `ODC` | `OWNER_DECISIONS.md` Appendix A (R1 status per W6 finding) and Appendix C (R1 decision id to OD) |
+| `ODA`, `ODC` | `OWNER_DECISIONS.md` Appendix A (status per W6 finding) and Appendix C (decision id to OD) |
 | `rep:<file>` | worker report `sources/reports/<file>` |
 | `sp:` `rg:` `rec:` | `packages/settlement-provider/src/`, `packages/settlement-railgun/src/`, `packages/settlement-railgun/src/recovery/` |
-| `web:` `h:` | `apps/web/src/features/future/railgun-settlement/`, `tools/railgun-qualification/` |
+| `web:` `h:` | `apps/web/src/features/future/railgun-settlement/` (moved since, see above), `tools/railgun-qualification/` |
 | `sp-dev:n` `rg-dev:n` `h-dev:n` `rec-readme:n` | line n of the settlement-provider, settlement-railgun or harness `DEVIATIONS.md`, or of `rg:recovery/README.md` |
 
-All repository `path:line` references are at `2e3b66a1`. A test is cited by its quoted name (shortened with "…") and
+A test is cited by its quoted name (shortened with "…") and
 the `path:line` of its `it(`/`test(` call.
 
 ---
@@ -48,17 +57,17 @@ the `path:line` of its `it(`/`test(` call.
 ### 1.1 Who reviewed, and how independent it was
 
 - Every agent was an AI agent working in one project session:
-  - The pass-1 reviewers' PoCs are under the session scratch directory `/tmp/claude-0/s/075276588083/scratchpad/w6/`
-    (`P1[1].checked[0]`).
+  - The pass-1 reviewers kept their PoCs in a scratch directory of that session (`P1[1].checked[0]`). The session has
+    ended and the directory is gone.
   - The R1 remediation brief points its workers at the same directory (`sources/REMEDIATION.md` "Inputs").
   - R1 commits carry the trailers `Co-Authored-By: Claude Opus 5.5` and `Claude-Session: …`: required by
-    `sources/REMEDIATION.md` principle 8, and present on every R1 commit named in `OWNER_DECISIONS.md:10-12` and on
+    `sources/REMEDIATION.md` principle 8, and present on every R1 commit named in `ODA` and on
     `48938cc4` (`git log`, read-only).
   - Pass 2 used the same scratch tree (`P2[0..3].review.notes`).
 - What was kept separate:
   - The review agents were separate agent runs from the workers that wrote the code. Those workers used their own
-    worktrees (for example `/home/user/wt/w3-adapter`, `rep:phase2a-2.md`; `/home/user/wt/w5-ui`, `rep:phase2a-3.md`).
-  - The reviewers worked in a separate worktree, `/home/user/wt/w6-audit`. In pass 1 the authz lens states a
+    worktrees (`rep:phase2a-2.md`, `rep:phase2a-3.md`).
+  - The reviewers worked in a separate worktree. These worktrees are gone. In pass 1 the authz lens states a
     read-only review (`P1[1].checked[0]`) and the supply-config lens states that no repository file was edited
     (`P1[3].guidance[5]`); the crypto and recovery-privacy lenses do not say. In pass 2 all four lenses state that
     the worktree was left unmodified (`P2[0..3].review.notes`); one lens removed empty `.vite-temp` directories that
@@ -107,10 +116,10 @@ the `path:line` of its `it(`/`test(` call.
   (`sources/REMEDIATION.md` "Extra").
 - Rules: test first, with the finding id in the test name; fail closed; any finding not fixed gets a documented,
   tested residual (`sources/REMEDIATION.md` "Principles").
-- Merged in `48938cc4`; the last code commit is `6867d3e1` (`OWNER_DECISIONS.md:9-13`).
+- Merged in `48938cc4`; the last code commit is `6867d3e1`.
 - CI on `6867d3e1`, run on its merge ref `bc9244a`: 49 check runs (45 success, 3 skipped, 1 neutral, 0 failure);
   settlement-provider 164/164, settlement-railgun 354/354 (`EVIDENCE.md` section 3.6). CI does not run the harness
-  (`EVIDENCE.md:345-348`).
+  (`EVIDENCE.md` section 3.6).
 
 ### 1.4 Pass 2 (W6b): review of the R1 code
 
@@ -134,20 +143,22 @@ the `path:line` of its `it(`/`test(` call.
   in-package against that `dist`, 221 settlement-railgun tests fail (`P2[2].review.notes`). A consumer of a stale
   `dist` would run the R1 adapter against the pre-R1 guard.
 
-### 1.5 What was not covered
+### 1.5 What passes 1 and 2 did not cover
 
-| Area | Status | Source |
-|---|---|---|
-| Live POI node / PPOI aggregator | Not exercised. The recovery-privacy lens made no network calls (other pass-1 lenses made read-only Sepolia calls); the committed Sepolia run did not run the POI probe. An earlier accidental R1-D run sent one `ppoi_health` POST, which the egress proxy refused | `P1[2].checked[15]`; `P1[0].checked[2]`; `EVIDENCE.md` section 2.3 (`readOnly`, POI probe not run, "Disclosure") |
-| Waku broadcaster | Not installed or run in the harness; only fakes. The waku client tarball was read, not executed | `EVIDENCE.md:111-112`; `P1[2].checked[8]`; `rep:phase2a-2.md:80` |
-| Sepolia transactions | None sent. Sepolia was used only for `eth_call`/`getCode`/`getStorageAt`/`getLogs`; every send targeted local anvil 31337 | `P1[3].checked[13]`; `P2[1].review.notes` |
-| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md:619-623`, `:568` |
-| Circuits and trusted setup | Not reviewed. Vkey digests were matched to on-chain keys (54/54). Circuit soundness, the setup ceremony and its participants were not examined [UNVERIFIED]. No circuit licence was found | `P1[0].checked[2]`; `RESEARCH.md:116`; `EVIDENCE.md` section 1.5; OD-04 |
-| Upstream contract audit | Not performed, and no upstream audit report could be retrieved. The contracts were read only where the adapter depends on them (signal order, fee math, proxy slots). The deployed Sepolia implementation matches upstream `4beb117f`, not the `36bcf5ed` source used in local tests | `RESEARCH.md:184-194`; `P1[0].checked[0]`, `P1[1].checked[14]`, `P1[3].checked[9]`; OD-04, OD-06 |
-| W5 browser harness (`h:browser/`) | Not named as reviewed by either pass (0 matches for `browser/` in `P1` and `P2`). R1 did not change it (OD-11 facts) | grep of both JSON files |
-| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` |
-| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md:687-689` |
-| PoC sources | Kept in session scratch, not committed (no W6 PoC file in `git ls-files`). The committed JSON records the commands and outputs | `P1[1].checked[1]`; `OWNER_DECISIONS.md:51` |
+The column "Since then" gives the state at `0d8d5d3ba`.
+
+| Area | Status at `2e3b66a1` | Source | Since then |
+|---|---|---|---|
+| Live POI node / PPOI aggregator | Not exercised. The recovery-privacy lens made no network calls (other pass-1 lenses made read-only Sepolia calls); the committed Sepolia run did not run the POI probe. An earlier accidental R1-D run sent one `ppoi_health` POST, which the egress proxy refused | `P1[2].checked[15]`; `P1[0].checked[2]`; `EVIDENCE.md` section 2.3 (`readOnly`, POI probe not run, "Disclosure") | unchanged: no POI request is made by this code. A public node answered a status question on 2026-12-30 (`RESEARCH.md` section 8) |
+| Waku broadcaster | Not installed or run in the harness; only fakes. The waku client tarball was read, not executed | `EVIDENCE.md` section 1.1; `P1[2].checked[8]`; `rep:phase2a-2.md:80` | unchanged |
+| Sepolia transactions | None sent. Sepolia was used only for `eth_call`/`getCode`/`getStorageAt`/`getLogs`; every send targeted local anvil 31337 | `P1[3].checked[13]`; `P2[1].review.notes` | unchanged. The pins were read again on 2026-12-30 (`EVIDENCE.md` section 10.3) |
+| Browsers other than headless Chromium 158 | NOT TESTED: headed Chromium, Firefox, WebKit/Safari, Tor Browser, physical mobile. Mobile numbers are CDP emulation only | `EVIDENCE.md` sections 5.4 and 6.1 | other browsers: to be filled by the qualification run (`EVIDENCE.md` section 10.4) |
+| Circuits and trusted setup | Not reviewed. Vkey digests were matched to on-chain keys (54/54). Circuit soundness, the setup ceremony and its participants were not examined [UNVERIFIED]. No circuit licence was found | `P1[0].checked[2]`; `RESEARCH.md` section 5; `EVIDENCE.md` section 1.5; OD-04 | unchanged |
+| Upstream contract audit | Not performed, and no upstream audit report could be retrieved. The contracts were read only where the adapter depends on them (signal order, fee math, proxy slots). The deployed Sepolia implementation matches upstream `4beb117f`, not the `36bcf5ed` source used in local tests | `RESEARCH.md` section 11; `P1[0].checked[0]`, `P1[1].checked[14]`, `P1[3].checked[9]`; OD-04, OD-06 | ten upstream reports were retrieved on 2026-12-30 and read for scope, commit and finding status (`RESEARCH.md` section 11). None names the deployed `4beb117f` |
+| W5 browser harness (`h:browser/`) | Not named as reviewed by either pass (0 matches for `browser/` in `P1` and `P2`). R1 did not change it (OD-11 facts) | grep of both JSON files | unchanged. The isolated runtime replaces it as the browser design; it was reviewed as WP2 (section 6.3) |
+| Anvil E2E re-run in pass 2 | Not re-run by any pass-2 lens (`P2[0]`: not run; `P2[1]`: "Not re-run by me"; `P2[2]`, `P2[3]`: no anvil). `P2[1]` checked only the internal consistency of the committed evidence | `P2[0..3].review.notes` | a reviewer of pass 3 ran it at `25b336b9`; no run on `0d8d5d3ba` is recorded here |
+| Real IndexedDB loss, encrypted persistent engine DB | NOT TESTED (memdown only) | `EVIDENCE.md` section 7.3 | an encrypted engine store exists. A changed, removed or added record is refused in Chromium (`tools/railgun-runtime/test/runtime.browser.test.mjs:188`), and a rescan gives the balance back after a killed worker (`:442`) |
+| PoC sources | Kept in session scratch, not committed (no W6 PoC file in `git ls-files`). The committed JSON records the commands and outputs | `P1[1].checked[1]` | the scratch directory is gone; only the regression tests remain |
 
 ---
 
@@ -174,8 +185,10 @@ Severity order: info < low < medium. Neither the finders nor the verifiers rated
 
 Column notes:
 - **Sev / verdict**: verifier severity and verdict.
-- **R1 status**: from `ODA`, which `OWNER_DECISIONS.md` checked against the code. ACCEPTED-RESIDUAL is R1's label
-  for a kept gap; the owner has accepted none of them (`OWNER_DECISIONS.md:19`; FV-03). R1 ids of kind "default"
+- **R1 status**: from `ODA` as it was at `2e3b66a1` (`git show
+  2e3b66a1:docs/qualification/gp-railgun-01/OWNER_DECISIONS.md`). `ODA` has changed since: W6-CRYPTO-05 and W6S-03 are
+  OPEN there, W6S-07 and the text gap of W6S-01 are fixed. The present status is in `ODA` and in section 7.
+  ACCEPTED-RESIDUAL is R1's label for a kept gap; the owner has accepted none of them (FV-03). R1 ids of kind "default"
   are conservative choices that need owner confirmation (`rg-dev:24`); `ODC` gives each R1 id its kind and its OD.
 - **Commits**: R1 commits named in `ODA`. Where `ODA` names none or fewer (W6-CRYPTO-05, W6S-03, RG-PRIV-03, and
   `55d08397`, `92b54bb8`, `9aeaccc9` for RG-PRIV-02), the commit that added the cited test or DEVIATIONS/README
@@ -217,7 +230,7 @@ Column notes:
 | RG-REC-05 | recovery-privacy | 2.6/6 | low / CONFIRMED | recommendedState cannot be applied through SettlementGuard (submitted to confirmed is illegal) | FIXED | `83af3d8a`, `cdf1ddb9` | "RG-REC-05: submitted -> confirmed is not a direct edge (PoC: ILLEGAL_TRANSITION), advanceTo steps through included" `sp:remediation-r1.test.ts:378` | 0.5 H, 1.3 H (see REG-04) | OD-23 |
 | RG-REC-06 | recovery-privacy | 2.7/7 | low / CONFIRMED | Deposit recovery gaps: no-txHash intent blocks restore; any success receipt confirms; provider reconcile pending forever | FIXED | `55d08397`, `cdf1ddb9` | "RG-REC-06: a deposit without a tx hash reconciles from its Shield log (bound to proxy, calldata and depositor)" `rg:remediation-r1.test.ts:130`; "RG-REC-06: a submitted deposit without a tx hash does not block the scan…" `rec:remediation-r1.test.ts:412` | 0.27 H, 1.4 H (see REG-05/06/08/08b) | OD-18 |
 | RG-PRIV-03 | recovery-privacy | 2.8/8 | info / CONFIRMED | Wallet fingerprint and restore session key can be dictionary-checked against public 0zk addresses | ACCEPTED-RESIDUAL R1-RG-PRIV-03 | `cdf1ddb9` | "RG-PRIV-03: anyone holding the public 0zk address can compute the restore session key (pinned; keep the store encrypted)" `rec:remediation-r1.test.ts:690` | 1.5 H | OD-12 |
-| RG-DOC-01 | recovery-privacy | 2.9/9 | low / CONFIRMED | Research privacy table overclaimed what Waku relaying and self-submission hide, and left the mnemonic-password capability [UNVERIFIED] | FIXED (documentation) | `96f099b3`, `01d001b3` | none (documentation; `RESEARCH.md:230`) | 1.18 H | none |
+| RG-DOC-01 | recovery-privacy | 2.9/9 | low / CONFIRMED | Research privacy table overclaimed what Waku relaying and self-submission hide, and left the mnemonic-password capability [UNVERIFIED] | FIXED (documentation) | `96f099b3`, `01d001b3` | none (documentation; `RESEARCH.md` section 14) | 1.18 H | none |
 | RG-PRIV-04 | recovery-privacy | 2.10/10 | info / CONFIRMED | Error messages include user-activity block numbers | FIXED | `cdf1ddb9` | "RG-PRIV-04: gate and restore messages are fixed text" `rec:remediation-r1.test.ts:646` | 1.6 H | none |
 | RG-INFO-01 | recovery-privacy | 2.11/11 | info / CONFIRMED | Seal/open take no context; inventory encoder has no size cap while the decoder caps at 1 MiB | FIXED | `55d08397`, `cdf1ddb9` | "RG-INFO-01: seal/open get digest, version and state; a payload moved to another record does not open" `rg:remediation-r1.test.ts:486`; "RG-INFO-01: an inventory over the decoder cap is refused at encode time…" `rec:remediation-r1.test.ts:679` | 0.26 H, 1.7 H (see REG-04/04b) | OD-23 |
 | W6S-01 | supply-config | 3.0/0 | low / CONFIRMED | Sepolia implementation is upstream `4beb117`, not the `36bcf5ed` source used locally; provenance check compared the wrong build | FIXED (provenance check, text); one text gap remains at `rg:provider.ts:357` | `0d2ce3a2`, `6867d3e1` | "W6S-01: implementation provenance comes from evidence/provenance-sepolia.json (4beb117, solc 0.8.17), fail closed on any difference" `h:test/sepolia.unit.test.mjs:22` | 1.10 H | OD-06 |
@@ -372,7 +385,7 @@ Notes:
   - FV-01 and REG-3 cite the same function.
   - FV2-04 and FV-04 both concern `OWNER_DECISIONS.md` at `6867d3e1`.
 - **Docs findings.** `OWNER_DECISIONS.md` was rewritten in `b6de12eb` and now names `6867d3e1` as its baseline
-  (`OWNER_DECISIONS.md:9`). Whether this closes FV2-04 and FV-04 has not been re-reviewed.
+  at that time. Their state now is in section 5.2.
 - **Unscored observations.** The regression-provider-adapter lens lists seven info observations without PoC or score,
   (a) to (g) (`P2[2].review.notes`):
   - (a) transport errors map to CALLDATA_INVALID;
@@ -391,50 +404,380 @@ Notes:
 
 ---
 
-## 5. R2 remediation and pass 3
+## 5. Pass 2: fixes and their verification
 
-No R2 or pass-3 result is recorded at `2e3b66a1`.
-- The head holds the R2 brief (`sources/REMEDIATION2.md`) and the R2 work-package split (`sources/w6b/wp2-*.json`),
-  but no R2 code commit: `git log --oneline 6867d3e1..2e3b66a1` lists only `b6de12eb` and `2e3b66a1`, both docs-only
-  (see "How to read this document").
-- No pass-3 result exists in `sources/`.
-- So at `2e3b66a1` every pass-2 finding in section 4.4 is open. This section must be rewritten from the R2 commits
-  and the pass-3 result once they exist.
+### 5.1 How it was done
+
+- The 27 findings of section 4.4 and four of the documentation items (`sources/r2-items-from-docs.md:3-6`) were split
+  into lanes: provider and adapter (AB2), recovery (C2), user interface (UI), release gates (WP6) and owner items.
+- Each code lane had an implementation run, a separate review run and a repair run. For AB2, C2 and the external-pools
+  lane (EP) a fourth run then reviewed the repairs. That fourth run is the start of pass 3 (section 6).
+- All of these agents are AI agents of the same project. Section 1.1 applies to them as well.
+- Rule for a fix: a failing test first, with the finding id in the test name. The tests of section 5.2 use the ids as
+  they are written there (for example `REG-08: …`). `rg-dev` and `sp-dev` list the same items as `R2-REG-08` and so on.
+- The review reports are session files and are not in the repository. The tables below hold their result. A row names
+  one test that carries the id; other tests may carry it too (`git grep -n "REG-08" 0d8d5d3ba -- '*.test.ts*'`).
+- Test files are given without the leading `packages/`. Commits can be read with `git show <id>`; all of them are
+  ancestors of `0d8d5d3ba`.
+- "n/a" and a missing severity column mean that the source gives no severity.
+
+### 5.2 Findings of pass 2 and their status at `0d8d5d3ba`
+
+Provider and adapter:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| REG-01 | low | `authorize` checked one read of the intent and built the transaction from a second read | fixed | `settlement-railgun/src/remediation-r2.test.ts:92` "REG-01 / FV2-01: an intent object changed while authorize awaits never pays the changed …" | `01d6a70c` |
+| FV2-01 | low | Same double read as REG-01, found by another lens | fixed | `settlement-railgun/src/remediation-r2.test.ts:102` "FV2-01 / W6-12: a Proxy intent is read once per field, so it cannot show the review …" | `01d6a70c` |
+| FV2-02 | info | `validateIntent` read fields several times | fixed | `settlement-provider/src/remediation-r2.test.ts:123` "FV2-02: a getter cannot pass the check and store another value" | `8cc40e25` |
+| FV2-03 | info | An `included` spend stayed `included` after a reorg made its receipt read as reverted | fixed | `settlement-railgun/src/remediation-r2.test.ts:543` "FV2-03: an included spend whose receipt re-reads as reverted (reorg) steps back to …" | `01d6a70c`, `53883c23`; UI `f04d785d` |
+| REG-02 | medium | The retry rule was keyed on the raw 0zk string and the submission mode | fixed | `settlement-provider/src/remediation-r2.test.ts:100` "REG-02: self- and relayed-submission of one payment share the key (content encoding v2)" | `8cc40e25`, `01d6a70c` |
+| REG-03 | medium | A watched abandoned spend whose nullifiers were spent later had no exit | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:522` "REG-03: one note spent and another free, or notes spent by two transactions: the …" | `01d6a70c`, `53883c23`; restore side `34c78edd` |
+| REG-04 | medium | `applyReconciliation` could leave a record that no longer opens | fixed | `settlement-provider/src/remediation-r2.test.ts:45` "REG-04: advanceTo with the stored payload records what it was sealed for, over several …" | `8cc40e25`, `01d6a70c`, `53883c23` |
+| REG-04b | medium | `release` moved the version without a new seal | fixed | `settlement-provider/src/remediation-r2.test.ts:64` "REG-04b: release keeps the payload readable, also after a kept multi-step move" | `8cc40e25`, `01d6a70c`, `53883c23` |
+| REG-05 | low | Reconcile without a hash ignored the recorded bound hash | fixed | `settlement-railgun/src/remediation-r2.test.ts:497` "REG-05: an included deposit and an included spend confirm without a hash, also past the …" | `01d6a70c`, `2e4af6e6`, `53883c23` |
+| REG-06 | low | The first Shield log with the same note key was taken, bound or not | fixed | `settlement-railgun/src/remediation-r2.test.ts:563` "REG-06: the reconcile without a hash skips unbound shields and finds the own one" | `01d6a70c`, `53883c23` |
+| REG-07 | low | The known-answer test was not tied to the verifier used for spends | fixed | `settlement-railgun/src/remediation-r2.test.ts:166` "REG-07: a verifier, seal or approval swapped on the options object after construction …" | `01d6a70c` |
+| REG-08 | medium | An unsent deposit older than the log window could never be abandoned | fixed, policy open (OD-14) | `settlement-provider/src/remediation-r2.test.ts:142` "REG-08: searchIncomplete is recorded for deposits and refused for spends, reverted …" | `8cc40e25`, `01d6a70c`, `53883c23` |
+| REG-08b | low | A dense log chunk made abandon and reconcile throw | fixed | `settlement-railgun/src/remediation-r2.test.ts:641` "REG-08b: a chunk with more than 10,000 logs is split; reconcile and abandon still work" | `01d6a70c`, `53883c23` |
+| REG-09 | low | An identical repeat payment was refused with no way on | fixed, policy open (OD-14) | `settlement-provider/src/remediation-r2.test.ts:111` "REG-09: repeatAcknowledged passes a confirmed record only, never one in progress or …" | `8cc40e25`, `01d6a70c`; UI `debee127` |
+| REG-4 | low | The documented export pattern could erase the evidence of a lost journal | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:276` "REG-4: journal wiped, deposit made and confirmed, inventory re-exported: the in-flight …" | `ff334ec9`, `01d6a70c` |
+
+Recovery and view model:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| FV-01 | info | Any well-formed bytes were taken as a backup confirmation, with no default maximum age | fixed for the age (default 90 days); the bytes stay a statement, not a proof | `settlement-railgun/src/recovery/remediation-r2.test.ts:63` "FV-01 / REG-3: decoded bytes with confirmedAt 1 no longer pass the gate without a policy" | `4b4ce318` |
+| REG-3 | info | Same function as FV-01 | fixed as FV-01 | `settlement-railgun/src/ui-model-r2-recovery.test.ts:624` "REG-3: current, missing and impossible times" | `4b4ce318` |
+| REG-1 | info | An own landed spend that could not be bound was called a conflict | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:105` "REG-1: an inventory without txKeccak whose recorded transaction spent the notes is …" | `7fee2672` |
+| REG-2 | low | After a real journal loss spending stayed blocked for good while the view reported success | fixed; accepting a loss does not open spends again without an owner policy (OD-18) | `settlement-railgun/src/recovery/remediation-r2.test.ts:241` "REG-2: a lost journal, a short journal and a stale inventory have distinct details" | `7aa787ea`, `ebe45898`; UI `b41a433a`, `aa140c5a` |
+| REG-5 | low | The scan lower-bound check refused a receive-only wallet for good | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:215` "REG-5: a receive-only wallet scanned from its creation block is refused with …" | `7aa787ea` |
+| REG-INFO-3 | info | Restore sessions written before R1 were replayed | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:165` "REG-INFO-3: the stale confirmation is not replayed; the restore scans and reconciles …" | `ae9b8749` |
+| REG-INFO-2 | info | The view model shows what the caller says about the runtime and the approval | documented; the provider still refuses without a bound approval | `settlement-railgun/src/ui-model-r2.test.ts:534` "REG-INFO-2: a forged activation makes the entry selectable, but the provider still …" | `debee127` |
+
+Release gates, owner items and harness:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| FV-02 | info | The lean build guard did not know `settlement-*`; no list of stopped products | fixed | `apps/web/scripts/localBuildProfile.test.mjs`, `scripts/tests/release-paused-exclusions.test.mjs`, `apps/web/src/scanBundle.test.ts` (names with `RT-G01`, `WP6-V1`) | `00f921a1`, `8823b530`, `e04b228a`, `6071c5f9`, `50b220c9`, `b7133f96` |
+| FV-03 | low | W6-CRYPTO-05 and W6S-03 were labelled accepted, but the owner has accepted nothing | **OPEN** until OD-09 is decided. ADR-0032 is Proposed, not accepted. The `THIRD_PARTY.md` part is closed | none; `node docs/tools/third-party-table.mjs --check` passes | `630642d8` (text of the ADR only) |
+| FV2-04 | info | The owner documents described older code | corrected on this branch by the author of the documents, and confirmed by the review in section 6.6 | none; every cited `path:line` was checked to exist | this branch |
+| FV-04 | info | The decision register described the state before R1 and cited scratch paths | corrected on this branch by the author of the documents, and confirmed by the review in section 6.6 | none | this branch |
+| REG-INFO-1 | info | Two harness check labels promise more than the checks do | **OPEN** at `0d8d5d3ba`. The harness has not changed since `6867d3e1` | none | none |
+
+Documentation items 1 to 4 of `sources/r2-items-from-docs.md`:
+
+| ID | Finding | Status | Test | Commits |
+|---|---|---|---|---|
+| DOC-1 | The provenance text named only `36bcf5ed` | fixed | `settlement-railgun/src/remediation-r2.test.ts:1131` "DOC-1: the descriptor says what the 36bcf5ed reference covers and names the deployment …" | `01d6a70c` |
+| DOC-2 | The fee was labelled with a block later than the one it was read at | fixed | `settlement-railgun/src/remediation-r2.test.ts:1137` "DOC-2: the block a fee is labelled with is never later than the block the fee was read …" | `01d6a70c` |
+| DOC-3 | The disclosure of what the RPC provider learns before submission was not complete | fixed | `settlement-railgun/src/remediation-r2.test.ts:1151` "DOC-3: the RPC provider is listed with everything it learns before submission" | `01d6a70c` |
+| DOC-4 | The payee of a self-submitted transfer can learn the public address of the payer | fixed | `settlement-railgun/src/remediation-r2.test.ts:1162` "DOC-4: the payee of a self-submitted private transfer can learn the payer public address" | `01d6a70c`; UI `debee127` |
+
+The other four items of that file: item 5 is UI-V2-09 (section 6.4). Item 6 is corrected in `rec-readme`
+(`25579718`). Item 7 stays a residual: the package does not measure the artifact digests itself (section 7). Item 8 was
+a note about CI, not a finding.
+
+### 5.3 Findings of the review of the R2 fixes
+
+Provider and adapter (tests carry `AB2-NEW-…`):
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| AB2-NEW-01 | medium | A Shield log whose transaction could not be read was treated as absent, so a second deposit was possible | fixed | `settlement-railgun/src/remediation-r2.test.ts:682` "AB2-NEW-01: the own Shield log is on chain but its transaction cannot be read: null …" | `53883c23` |
+| AB2-NEW-02 | medium | Logs that were read were thrown away when the search could not finish | fixed | `settlement-railgun/src/remediation-r2.test.ts:771` "AB2-NEW-02 / REG-08: an own shield that was read confirms and refuses the acknowledged …" | `53883c23` |
+| AB2-NEW-03 | low | A submitted record that does not open had no exit | fixed | `settlement-provider/src/remediation-r2.test.ts:159` "AB2-NEW-03: replacePayload keeps state, flags and tag, drops the old context and writes …" | `7f4f23d4`, `53883c23` |
+| AB2-NEW-04 | low | Records moved by R1 code did not open after a later write | fixed | `settlement-railgun/src/remediation-r2.test.ts:990` "AB2-NEW-04: an R1 move followed by an R2 advanceTo or release still opens" | `53883c23` |
+| AB2-NEW-05 | low | One missing receipt erased the recorded hash | fixed | `settlement-railgun/src/remediation-r2.test.ts:1021` "AB2-NEW-05: an included deposit or spend keeps its hash when a lagging node returns no …" | `53883c23` |
+| AB2-NEW-06 | info | A retry is not matched with an attempt abandoned under content encoding v1 | documented residual (`sp-dev`, `rg-dev`); no such journal is known | none | `25b336b9` |
+| AB2-NEW-07 | low | A deposit that landed through a wrapper was skipped as foreign | fixed | `settlement-provider/src/remediation-r2.test.ts:149` "AB2-NEW-07: matchingDeposit is recorded for deposits and refused for spends, reverted …" | `7f4f23d4`, `53883c23` |
+| AB2-NEW-08 | info | The recovery README example did not pass `previous` | documented, then corrected in `rec-readme` | none | `25579718` |
+| AB2-NEW-09 | info | The same deposit sent twice: the reverted copy decided the result | fixed | `settlement-railgun/src/remediation-r2.test.ts:1071` "AB2-NEW-09: the landed copy is preferred over the hash of the reverted one; without one …" | `53883c23` |
+
+Recovery:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| RV-C2-01 | medium | A second loss after an accepted loss made the restore throw | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:649` "RV-C2-01: more accepted intents than new records: the restore answers, the inventory …" | `feb0d856` |
+| RV-C2-02 | medium | The next inventory could lose evidence that the previous one had | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:677` "RV-C2-02: a record exported without evidence (unreadable payload) keeps the known …" | `a03dacb4`, `feb0d856` |
+| RV-C2-03 | low | The wait before accepting a loss could be skipped | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:730` "RV-C2-03: a journal that was only unreadable once clears the record of its loss" | `feb0d856` |
+| RV-C2-04 | low | A payment with a successful receipt could be given up | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:836` "RV-C2-04: the acknowledgement does not abandon it, and the report says what is missing" | `feb0d856` |
+| RV-C2-05 | low | The merge of two lanes broke the type check of a test | fixed | none; `npm run typecheck -w @ghostpay/settlement-railgun` | `a03dacb4` |
+| RV-C2-06 | low | A retry confirmed between two exports was not kept | documented residual, then closed by C2V2-04 | `settlement-railgun/src/recovery/remediation-r2.test.ts:898` "RV-C2-06: a confirmed record passed with the intents is kept, and the restore then …" | `a03dacb4`, `95029bde` |
+| RV-C2-07 | low | A loss could be accepted where no full scan is possible | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:921` "RV-C2-07: a chain without a known deployment block refuses the acceptance and leaves …" | `feb0d856` |
+| RV-C2-08 | low | Activity blocks could shrink | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:948` "RV-C2-08: a received note below the recorded first activity lowers it, whatever the …" | `a03dacb4` |
+| RV-C2-09 | low | A missing `everSubmitted` was read as fine | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:990` "RV-C2-09: a view without everSubmitted is refused; with it, a submitted intent that …" | `a03dacb4` |
+| RV-C2-10 | low | An accepted intent that the live journal holds stayed on the accepted list | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:1007` "RV-C2-10: the export follows the journal and takes the intent off the accepted list" | `a03dacb4` |
+| RV-C2-11 | low | An old result was replayed after the journal came back | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:1024` "RV-C2-11: the payment that landed meanwhile is confirmed, and the next inventory says so" | `feb0d856` |
+| RV-C2-12 | info | The one-read copy was shallow | fixed | `settlement-railgun/src/recovery/remediation-r2.test.ts:614` "RV-C2-12: nested deployment tables, journal entries and intents are read once too" | `a03dacb4` |
+| RV-C2-13 | info | Six mutants survived the tests | fixed: three tests added | `settlement-railgun/src/recovery/remediation-r2.test.ts:1015` "RV-C2-13: an accepted intent that the new journal shows as never submitted is a new loss" | `a03dacb4`, `feb0d856` |
+
+### 5.4 External-pools lane
+
+The packages `external-pools` and `external-pools-railgun` were brought in from two older branches (`452a32e1` from
+`c87270bc`, `2912fd27` from `0ebf45e1`) and reviewed. The code of `external-pools-privacypools` was not changed.
+
+First review (the source gives no severity):
+
+| ID | Finding | Status | Test | Commits |
+|---|---|---|---|---|
+| EP-RG-R01 | SDK transactions were read again after the check | fixed | `external-pools-railgun/src/ep-review.test.ts:52` "EP-RG-R01: the checked shield bytes are the bytes handed out, even if the SDK object …" | `1c2388e2` |
+| EP-RG-R02 | A REDIRECT unshield was accepted | fixed | `external-pools-railgun/src/ep-review.test.ts:98` "EP-RG-R02: a REDIRECT unshield is refused, because the proof then binds msg.sender and …" | `1c2388e2` |
+| EP-RG-R03 | An extra private transaction was accepted | fixed | `external-pools-railgun/src/ep-review.test.ts:102` "EP-RG-R03: an extra private transaction next to the unshield is refused" | `1c2388e2` |
+| EP-RG-R04 | Token sub id, relay adapt target and non-canonical calldata were accepted | fixed | `external-pools-railgun/src/ep-review.test.ts:106` "EP-RG-R04: token sub id, relay adapt target and non-canonical calldata are refused" | `1c2388e2` |
+| EP-RG-R05 | The PPOI status failed open | fixed after EP-V03 | `external-pools-railgun/src/ep-review.test.ts:219` "EP-RG-R05: only a valid status is submitted" | `1c2388e2`, `90ef5c25` |
+| EP-RG-R06 | `prepareEntry` trusted the quote for code hash and fee | fixed | `external-pools-railgun/src/ep-review.test.ts:295` "EP-RG-R06: prepareEntry re-reads the code hash and the fee instead of trusting the quote" | `1c2388e2` |
+| EP-RG-R07 | Letter case of an address could block an exit | fixed | `external-pools-railgun/src/ep-review.test.ts:373` "EP-RG-R07: the emergency exit works for a depositor address stored without its checksum" | `1c2388e2` |
+| EP-RG-R08 | The hand-over to a broadcaster counted as an exit | fixed after EP-V04 | `external-pools-railgun/src/ep-review.test.ts:391` "EP-RG-R08: handing the unshield to a broadcaster is not an exit: the note is `exiting` …" | `1c2388e2`, `90ef5c25` |
+| EP-RG-R09 | A mined shield was lost when a wallet call failed | fixed after EP-V02 | `external-pools-railgun/src/ep-review.test.ts:660` "EP-RG-R09: a mined shield is recorded as pending when the wallet cannot be asked" | `1c2388e2`, `90ef5c25` |
+| EP-RG-R10 | SDK and RPC error text crossed the adapter | fixed after EP-V05 | `external-pools-railgun/src/ep-review.test.ts:679` "EP-RG-R10: SDK and RPC error text never crosses the adapter" | `1c2388e2`, `90ef5c25` |
+| EP-RG-R11 | A receipt that does not add up was accepted | fixed | `external-pools-railgun/src/ep-review.test.ts:781` "EP-RG-R11: a receipt that does not add up to the requested amount is refused" | `1c2388e2` |
+| EP-RG-R12 | A rescan had no limit | fixed after EP-V05 and EP-V08 | `external-pools-railgun/src/ep-review.test.ts:788` "EP-RG-R12: an endless scan stops instead of exhausting memory, and the SDK iterator is …" | `1c2388e2`, `90ef5c25` |
+| EP-RG-R13 | Fee limits could change after construction | fixed | `external-pools-railgun/src/ep-review.test.ts:813` "EP-RG-R13: fee caps cannot be changed through the options object after construction" | `1c2388e2` |
+| EP-RG-R14 | Malformed signatures and keys were not refused early | fixed | `external-pools-railgun/src/ep-review.test.ts:175` "EP-RG-R14: malformed signatures, shield keys and wallet records are refused before a …" | `1c2388e2` |
+| EP-RG-R15 | A rescan marked every unspent shield confirmed | fixed after EP-V01 | `external-pools-railgun/src/ep-review.test.ts:821` "EP-RG-R15: a rescan marks a shield below the confirmation depth as pending, and keeps …" | `1c2388e2`, `90ef5c25` |
+| EP-R20 | A stored note never moved forward on a rescan | fixed after EP-V01, EP-V06 and EP-V13 | `external-pools/src/ep-review.test.ts:75` "EP-R20: a rescan moves a stored note forward" | `2b39e2cb`, `4abae824` |
+| EP-R21 | Raw scan errors were stored | fixed after EP-V09 | `external-pools/src/ep-review.test.ts:515` "EP-R21: secrets and endpoints in a scan error do not reach the report" | `2b39e2cb`, `4abae824` |
+| EP-R22 | The planner read transactions again after the check | fixed | `external-pools/src/ep-review.test.ts:611` "EP-R22: the plan carries the transaction fields that were checked" | `2b39e2cb` |
+| EP-R23 | Hostile arrays could throw or loop | fixed | `external-pools/src/ep-review.test.ts:690` "EP-R23: hostile arrays are refused with a reason instead of a throw or an endless loop" | `2b39e2cb` |
+| EP-R24 | A state with hashes that contradict its phase was accepted | fixed | `external-pools/src/ep-review.test.ts:744` "EP-R24: a stored state whose hashes contradict its phase is refused" | `2b39e2cb` |
+| EP-R25 | Refused requests could be marked as retryable | fixed after EP-V07 | `external-pools/src/ep-review.test.ts:776` "EP-R25: a refused or reverted request is never marked as retryable because of digits or …" | `2b39e2cb`, `4abae824` |
+| EP-R26 | Redaction missed quoted and multi-word secrets | fixed after EP-V09; best effort | `external-pools/src/ep-review.test.ts:792` "EP-R26: quoted, multi-word and bearer secrets are removed from diagnostic text" | `2b39e2cb`, `4abae824` |
+| EP-R27 | An async signature check left an unhandled rejection | fixed | `external-pools/src/ep-review.test.ts:716` "EP-R27: an async signature check is refused and leaves no unhandled rejection" | `2b39e2cb` |
+
+Review of those fixes:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| EP-V01 | medium | A rescan moved a note to a final state from an event without depth | fixed | `external-pools-railgun/src/ep-review.test.ts:829` "EP-V01 (EP-RG-R15): a spent shield is final only with a known spend block that is deep …" | `4abae824`, `90ef5c25` |
+| EP-V02 | low | A wallet call that never answers held back the record of a mined shield | fixed | `external-pools-railgun/src/ep-review.test.ts:572` "EP-V02 (EP-RG-R09): a wallet that never answers does not hold back the record of a …" | `90ef5c25` |
+| EP-V03 | medium | The PPOI gate was still partly open (`unsupported`, stale status) | fixed | `external-pools-railgun/src/ep-review.test.ts:234` "EP-V03: the status is read again before the proof and before the hand-over" | `90ef5c25` |
+| EP-V04 | low | One note could be handed over several times | fixed | `external-pools-railgun/src/ep-review.test.ts:408` "EP-V04: one note is handed over once, also when the caller calls twice or keeps the old …" | `90ef5c25` |
+| EP-V05 | low | Error text could leak, and a rescan could hang, through the SDK iterator | fixed | `external-pools-railgun/src/ep-review.test.ts:703` "EP-V05 (EP-RG-R10): SDK objects with throwing getters or missing fields give a fixed …" | `90ef5c25` |
+| EP-V06 | medium | With two equal notes the wrong one was marked as spent | fixed after EP-W01 | `external-pools-railgun/src/ep-review.test.ts:591` "EP-V06: after the wallet spent the coin of an equal note, the money that is left can …" | `4abae824`, `90ef5c25` |
+| EP-V07 | low | The HTTP status won over a refusal | fixed | `external-pools/src/ep-review.test.ts:806` "EP-V07 (EP-R25): a refusal wins over the HTTP status and over words in the text" | `4abae824` |
+| EP-V08 | low | A wallet with many rows could never be recovered | fixed | `external-pools-railgun/src/ep-review.test.ts:759` "EP-V08: shields of other senders do not use up the limit, and notes found before it are …" | `4abae824`, `90ef5c25` |
+| EP-V09 | low | Redaction missed wallet phrases in other shapes | fixed; best effort | `external-pools/src/ep-review.test.ts:504` "EP-V09 (EP-R21): foreign error text is replaced by a fixed message" | `4abae824` |
+| EP-V10 | low | A truthy value that is not a boolean passed the custody check | fixed | `external-pools/src/ep-review.test.ts:711` "EP-V10: anything but an absent or false private-key relay is a custody violation" | `4abae824` |
+| EP-V11 | low | A request could change while a prompt was open | fixed | `external-pools-railgun/src/ep-review.test.ts:312` "EP-V11: a request that changes while the signer prompt or an RPC call is open has no …" | `90ef5c25` |
+| EP-V12 | low | The plan carried the live quote object | fixed | `external-pools/src/ep-review.test.ts:623` "EP-V12: the plan carries the quote that was checked, and later changes of the live …" | `4abae824` |
+| EP-V13 | info | A scan that contradicts a stored note was silent | (a) fixed, (b) documented residual: no event for a reverted request | `external-pools/src/ep-review.test.ts:89` "EP-V13: a scan that contradicts a stored note is reported and keeps deposits blocked" | `4abae824` |
 
 ---
 
-## 6. Residual risks accepted pending owner decisions
+## 6. Pass 3
 
-None of these is accepted yet. The owner must decide each one through the OD named (`OWNER_DECISIONS.md` summary
-table). The "pass-2 note" column names open pass-2 findings that touch the same residual.
+Pass 3 is the review of the repairs of section 5, and the reviews of the new work packages of wave 2.
 
-| Residual | Recorded as (`ODC` source) | Findings | OD | Pass-2 note |
+### 6.1 Provider, adapter and recovery
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| AB2-R3-01 | low | A repaired record trusted the creation block too much, so a deposit could look absent | fixed after R3SR-V2-01 | `settlement-railgun/src/remediation-r3.test.ts:27` "AB2-R3-01: a creation block after the first activity does not hide the deposit" | `aef71d55`, `8d12a932` |
+| AB2-R3-02 | low | A repaired spend whose notes were spent had no exit | fixed: an acknowledged end that says it may already be paid | `settlement-provider/src/remediation-r3.test.ts:21` "AB2-R3-02: it can be abandoned at the depth of that transaction, the evidence says that …" | `82a9e626`, `397f8ef7`, `8c5374a5` |
+| AB2-R3-03 | low | The hash of a reverted foreign copy was kept, so reconcile looped | fixed after R3SR-V2-05 | `settlement-railgun/src/remediation-r3.test.ts:70` "AB2-R3-03: reconcile offers the abandon and the abandon works, with and without a …" | `196f7ea3`, `8d12a932` |
+| AB2-R3-04 | low | An RPC without `eth_getLogs` made reconcile of a reverted deposit fail | fixed | `settlement-railgun/src/remediation-r3.test.ts:99` "AB2-R3-04: an RPC without eth_getLogs gives "not searched", not an error, and the …" | `09e2b659` |
+| AB2-R3-05 | low | The text for a matching deposit said the opposite of what was found | fixed | `settlement-railgun/src/ui-model-r2.test.ts:67` "AB2-R3-05: matchingDeposit has its own text: it is most likely this deposit" | `f04d785d` |
+| AB2-R3-06 | info | The log budget was spent on the wrong end after a repair | fixed after R3SR-V2-02 | `settlement-railgun/src/remediation-r3.test.ts:146` "AB2-R3-06: a whole window is read from an RPC that answers 500 blocks at most" | `39de2bc4`, `8d12a932` |
+| AB2-R3-07 | info | A mutant of the second-copy branch survived | fixed: test added | `settlement-railgun/src/remediation-r3.test.ts:113` "AB2-R3-07 (control): a landed copy that was read from the logs but has no receipt keeps …" | `09e2b659` |
+| AB2-R3-08 | info | A second copy of a reverted deposit that is still in the mempool can land after the record is `failed` | documented residual (OD-14) | none | none |
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| C2V2-01 | low | An accepted loss gave up a payment that the journal, once back, shows as never submitted | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:205` "C2V2-01: accept, journal back, restore, gate: the write-ahead rule applies again" | `75b2f820` |
+| C2V2-02 | low | Activity below the creation block was forgotten while the first block was unknown | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:264` "C2V2-02: two exports: notes at block 70 from a late scan, then own activity at 150" | `742e8f24` |
+| C2V2-03 | low | A stored restore result was replayed for another journal state | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:303` "C2V2-03: a spend given up as notes-spent-elsewhere is judged again once the journal is …" | `dfb797e9`, `e57a959b` |
+| C2V2-04 | low | After an accepted loss a confirmed retry was not exported | fixed | `settlement-railgun/src/remediation-r3.test.ts:392` "C2V2-04: a retry confirmed between two exports is exported, and a restore can then …" | `95029bde` |
+| C2V2-05 | low | A landed deposit could be given up when nobody looked for its note | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:374` "C2V2-05: without the Shield lookup a deposit stays unresolved and the detail names the …" | `7dfd3ab9`, `0fdbefe4` |
+| C2V2-06 | info | The wait before accepting a loss restarts only if a restore or an export saw the journal in between | documented residual (`rec-readme`, OD-18) | none | none |
+| C2V2-07 | info | Two repaired conditions had no test | fixed: tests added | `settlement-railgun/src/recovery/remediation-r3.test.ts:423` "C2V2-07: one chain without a deployment block is enough to refuse the acceptance" | `7dfd3ab9` |
+
+The lane that fixed them also added a model fuzz (`packages/settlement-railgun/src/model.fuzz.test.ts`). It runs 18
+known histories and then 600 random ones of pay, land, lose and restore (`:56`, `:60`, count `:13`).
+
+Review of those fixes:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| R3SR-V2-01 | low | AB2-R3-01 was closed only in part | fixed | `settlement-railgun/src/remediation-r3.test.ts:453` "R3SR-V2-01: an included payment above the creation block does not prove that block …" | `8d12a932` |
+| R3SR-V2-02 | low | An RPC that refuses some calls at random shrank the search | fixed | `settlement-railgun/src/remediation-r3.test.ts:513` "R3SR-V2-02: the covered share stays at least as large as with the search before …" | `8d12a932`, `b1e50b2e` |
+| R3SR-V2-03 | info | The model fuzz did not detect some undone fixes; a reverted deposit was called failed without a search | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:546` "R3SR-V2-03: it is not reported as failed, because nobody looked for a second copy" | `b81dd4e2`, `2821682f` |
+| R3SR-V2-04 | info | Four conditions had no test | fixed: tests added | `settlement-railgun/src/recovery/remediation-r3.test.ts:447` "R3SR-V2-04 (control): a payment that the inventory saw as submitted gets no mark from …" | `8d12a932`, `3bd3e91e` |
+| R3SR-V2-05 | info | Two edges of the AB2-R3-03 fix: a revert that is not final, and a hash given by the caller | fixed | `settlement-railgun/src/remediation-r3.test.ts:615` "R3SR-V2-05: a revert that is not final keeps the hash, offers no abandon, and the copy …" | `8d12a932`, `b1e50b2e` |
+| R3SR-V2-06 | info | A payment already seen included was not bound after a journal loss | fixed | `settlement-railgun/src/recovery/remediation-r3.test.ts:505` "R3SR-V2-06: the recorded transaction with its block still counts as this payment after …" | `3bd3e91e` |
+
+### 6.2 External pools
+
+`EP-W` is the review of the `EP-V` fixes. `EP-X` is the review of the `EP-W` fixes.
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| EP-W01 | medium | With equal notes a partial scan could undo the settlement of EP-V06 | fixed | `external-pools-railgun/src/ep-review.test.ts:620` "EP-W01 EP-W02: a swap survives an interrupted scan, a scan of one address and a note …" | `2fdf3454`, `18e8ef40` |
+| EP-W02 | low | The same with a note that was never recorded | fixed | `external-pools/src/ep-review.test.ts:303` "EP-W02: an unknown note whose coin was spent does not keep the exiting note open" | `2fdf3454`, `18e8ef40` |
+| EP-W03 | low | A self-sent exit was still possible next to a broadcaster exit of the same note | fixed | `external-pools-railgun/src/ep-review.test.ts:463` "EP-W03: a self-sent exit is refused for a note that is not confirmed, and the emergency …" | `18e8ef40` |
+| EP-W04 | info | A text said that the settlement UI has no word for `unsupported`; it has | fixed (text) | none | `a82a0ef7` |
+| EP-W05 | low | The message for the one-time address was signed without a check | fixed | `external-pools-railgun/src/ep-review.test.ts:207` "EP-W05: only the exact message of the pinned SDK reaches the signer of the one-time …" | `18e8ef40` |
+| EP-W06 | info | Invisible characters hid a secret from the redaction | fixed; best effort | `external-pools/src/ep-review.test.ts:844` "EP-W06: invisible characters and long runs of whitespace do not hide a secret from the …" | `d97647c5` |
+| EP-W07 | info | An exit paid with smaller coins leaves its note `exiting` | documented, then closed for normal exits by EP-X04 | `external-pools/src/ep-review.test.ts:292` "EP-W07: known limit: an exit that is paid with coins of other amounts leaves its note …" | `a82a0ef7`, `ecab9d1d` |
+| EP-X01 | low | A partial scan took back the report of a left coin | fixed | `external-pools/src/ep-review.test.ts:327` "EP-X01: only a scan that can decide the amount again takes back the report of a left …" | `6a40344c` |
+| EP-X02 | low | The key of a finished note could be purged while its coin was unspent | fixed | `external-pools/src/ep-review.test.ts:382` "EP-X02: the key of a finished note is kept while its amount still has a coin" | `6a40344c` |
+| EP-X03 | low | A declined self-sent exit left the note `exiting` | fixed for a declined prompt; a reverted one stays open by design | `external-pools-railgun/src/ep-review.test.ts:532` "EP-X03: a self-sent exit that the user declined can be made again, and any other …" | `6a40344c` |
+| EP-X04 | low | The text about how the engine picks coins was wrong | fixed: an exit that uses other coins is refused | `external-pools-railgun/src/ep-review.test.ts:136` "EP-X04: an exit that spends other coins than one of the note amount is refused, and the …" | `ecab9d1d` |
+| EP-X05 | info | The life of a self quote was not limited | fixed | `external-pools-railgun/src/ep-review.test.ts:463` "EP-W03: …" (carries the EP-X05 values) | `ecab9d1d` |
+| EP-X06 | info | An invisible character inside an endpoint saved the secret next to it | fixed; best effort | `external-pools/src/ep-review.test.ts:867` "EP-X06: an invisible character inside an endpoint, a name or a value does not save the …" | `6a40344c` |
+| EP-X07 | low | An open exit could stay open without any sign | fixed | `external-pools/src/ep-review.test.ts:440` "EP-X07: a store that cannot list the notes is reported, and nothing is scanned or …" | `6a40344c` |
+
+### 6.3 New work packages
+
+Runtime protocol and client (`packages/settlement-railgun/src/runtime`):
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| WP1-R1 | medium | A scan that ended early did not wait for its running checkpoint | fixed | `settlement-railgun/src/runtime/client.test.ts:591` "WP1-R1: %s in a scan starts no further checkpoint and waits for the one that runs" | `63028e44` |
+| WP1-R2 | low | The reply with the verification key accepted any JSON text | fixed | `settlement-railgun/src/runtime/protocol.test.ts:176` "WP1-R2: a real key passes, also as an indented file and with the most points" | `b95d385a`, `4c749a3c` |
+| WP1-R3 | low | Depth, buffer and list limits had no test that would fail | fixed: tests added | `settlement-railgun/src/runtime/protocol.test.ts:123` "WP1-R3 RT-P04: %s: depth 6 passes the copy step, depth 7 does not" | `b95d385a` |
+| WP1-R4 | low | The number of keys per object had no limit | fixed | `settlement-railgun/src/runtime/protocol.test.ts:140` "WP1-R4: an object with too many keys is refused before one of its values is read" | `b95d385a` |
+| WP1-R5 | low | `wipe` could end a worker that was started after it | fixed | `settlement-railgun/src/runtime/client.test.ts:329` "WP1-R5: every listener sees the changes in the same order, also when one of them starts …" | `63028e44` |
+| WP1-R6 | low | A checkpoint write that hangs ignored the abort | fixed | `settlement-railgun/src/runtime/client.test.ts:621` "WP1-R6: %s after the answer ends the wait for a checkpoint that hangs, after its time …" | `63028e44` |
+| WP1-R7 | low | A pooled Node Buffer was handed over whole | fixed | `settlement-railgun/src/runtime/client.test.ts:179` "WP1-R7: seed words and a store key in a pooled Node Buffer are copied, and the rest of …" | `63028e44` |
+| WP1-R8 | low | A checksummed proxy address failed the start | fixed | `settlement-railgun/src/runtime/client.test.ts:197` "WP1-R8: a checksummed proxy is sent in lowercase" | `63028e44` |
+| WP1-R9 | info | The queue had no limit | fixed: at most 32 calls wait | `settlement-railgun/src/runtime/client.test.ts:120` "WP1-R9: at most 32 calls wait, one more is refused with busy and the runtime stays …" | `63028e44` |
+| WP1-R10 | info | A stopped `wallet.create` can leave a stored wallet nobody has seen | documented residual: wipe is the only way on | none | none |
+
+Isolated runtime (`tools/railgun-runtime`):
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| WP2-V01 | medium | The scan rules had a test only for an empty store | fixed | `tools/railgun-runtime/test/runtime.browser.test.mjs:272` "RT-W06 WP2-V01: a store that was synced before does not take a failing scan for a …" | `d307cdb0` |
+| WP2-V02 | low | The policy self-check did not see a wider `script-src` | fixed: the text of the enforced policy is compared | `tools/railgun-runtime/test/guards.test.mjs:109` "RT-W02 WP2-V02 policy: only the agreed policy counts, in any order, with or without …" | `0ab55d82` |
+| WP2-V03 | low | An empty log answer was taken as a complete scan | fixed: the scan is compared with the contract | `tools/railgun-runtime/test/runtime.browser.test.mjs:326` "RT-W06 WP2-V03: a log answer that is too short is refused, and an honest answer repairs …" | `d307cdb0` |
+| WP2-V04 | low | A reload during a proof locked the next start out | fixed: the start waits up to 6 s for the lock | `tools/railgun-runtime/test/runtime.browser.test.mjs:413` "RT-W08 WP2-V04: a reload in the middle of a proof does not lock the next start out" | `d307cdb0` |
+| WP2-V05 | low | The README said the recovery words never enter the app page | fixed (text) | none | `3586e2d5` |
+| WP2-V06 | low | One indexer address was still in the bundle | fixed | `tools/railgun-runtime/test/build.test.mjs` (RT-B03) | `b21f4d40` |
+| WP2-V07 | info | A key for another curve ended the runtime | fixed: such a proof is not valid | `tools/railgun-runtime/test/prover.test.mjs:12` "WP2-V07 prover: a key for another curve or protocol is not valid, and snarkjs does not …" | `b21f4d40` |
+
+App storage (`apps/web/src/features/railgun/storage`):
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| WP3-V1 | medium | The vault could be made current by a restore that took the old journal as complete | fixed | `apps/web/src/features/railgun/storage/recovery.test.ts:105` "WP3-V1 T18: after a ${kind} a restore that takes the old journal as complete does not …" | `a2789290` |
+| WP3-V2 | medium | After a backup import a repeated payment gave no warning | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:191` "WP3-V2: a vault whose tag key was already given out takes no backup, because its …" | `a2789290` |
+| WP3-V3 | low | A rolled-back vault still recorded new payments | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:450` "WP3-V3: a vault of unknown age records no new payment, but still reconciles the old …" | `a2789290` |
+| WP3-V4 | low | A full localStorage made the vault unusable after a reload | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:413` "WP3-V4: a vault whose anchor cannot be repaired opens for reading and for a backup, and …" | `a2789290` |
+| WP3-V5 | low | A tab that does not answer made every later open hang | fixed | `apps/web/src/features/railgun/storage/idb.test.ts:133` "WP3-V5: an open that waits for a blocked delete ends as unavailable, and its late …" | `01a542b8` |
+| WP3-V6 | low | Deleting all data waits for the runtime store and gives up after 5 s | documented residual: stop the runtime first | none | `a2789290` |
+| WP3-V7 | low | Four mutants survived the storage tests | fixed: tests added | `apps/web/src/features/railgun/storage/idb.test.ts:96` "WP3-V7 T8: one different byte in the iv is a conflict" | `01a542b8`, `a2789290` |
+| WP3-V8 | info | A copy from right after the creation opened without a warning | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:407` "WP3-V8: a create that fails leaves neither an anchor nor a vault" | `a2789290`, `56be0824` |
+| WP3-V9 | low | A proposed text promised too much about backups | fixed (text in `apps/web/DEVIATIONS.md:301`) | none | `0d8d5d3b` |
+| WP3-V10 | info | The length rule at unlock used the raw text | fixed | `apps/web/src/features/railgun/storage/backup-file.test.ts:127` "WP3-V10: a file opens with another spelling of its passphrase" | `7bf5260e` |
+| WP3-V11 | info | A record was read twice while it was written | fixed | `apps/web/src/features/railgun/storage/vault.test.ts:693` "WP3-V11: a record is read once: what is stored, what is read back and its key are the …" | `a2789290` |
+
+Payment request (`packages/settlement-railgun/src/request`):
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| WP4-V1 | low | A request that does not fit the invoice showed a text about the amount format | fixed | `settlement-railgun/src/request/view.test.ts:40` "WP4-V1 all 15 reasons have their own text, and the view keeps the reason" | `652f29da` |
+| WP4-V2 | low | The request text is readable even when the invoice link has a passphrase | fixed: a disclosure says so | `settlement-railgun/src/request/view.test.ts:153` "WP4-V2 a passphrase on the invoice link hides the terms, the request text shows them" | `652f29da` |
+| WP4-V3 | info | The expiry of a request is checked once | documented residual: match again before the hand-over | `settlement-railgun/src/request/request.test.ts:621` "RT-Q06 WP4-V3 a matched request is refused when it is matched again after its expiry …" | `652f29da` |
+| WP4-V4 | info | The tests use invoice-schema through an undeclared relative import | documented residual (`rg-dev` "WP4-D5") | none | none |
+
+Release and bundle gates:
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| WP6-V1 | low | The full build profile did not refuse runtime files | fixed | `apps/web/src/scanBundle.test.ts:366` "WP6-V1 a build that records a commit for a tarball, a site or an image never gets the …" | `50b220c9`, `b7133f96` |
+| WP6-V2 | low | The path from the environment to the scan had no test | fixed | `apps/web/src/scanBundle.test.ts:344` "WP6-V2 the scanner knows these seven preserved-code markers" | `50b220c9` |
+| WP6-V3 | low | Nothing noticed a lockfile without the new workspace edges | fixed | `scripts/tests/third-party-register.test.mjs:130` "WP6-V3 package-lock.json records the dependencies of every workspace package.json" | `5d087b00` |
+| WP6-V4 | info | A second entry to the bundle scan does not know the allowance | documented residual: it fails closed | none | none |
+| WP6-V5 | info | Three commits carried another model name in the trailer | documented, not changed | none | none |
+
+### 6.4 User interface
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| UI-V2-01 | low | The matching-deposit review did not give the flags that `abandon` needs | fixed | `settlement-railgun/src/ui-model-r2.test.ts:187` "UI-V2-01 real provider: a deposit that landed far after the submission, checked with …" | `3f198cf1` |
+| UI-V2-02 | low | An early refusal kept the loss review waiting for good | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:188` "UI-V2-02: a valid block count that is high enough ends the wait of an earlier refusal …" | `aa140c5a` |
+| UI-V2-03 | low | An unbound smart-account deposit was not named as the reason | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:215` "UI-V2-03 real restore: a deposit of a smart account that cannot be tied to its attempt …" | `aa140c5a` |
+| UI-V2-04 | low | An accepted loss was shown as a new loss | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:292` "UI-V2-04 real restore: a loss that was accepted stays accepted while a later payment is …" | `aa140c5a`, `036c211d` |
+| UI-V2-05 | low | The exhaustiveness test missed lists declared elsewhere | fixed | `settlement-railgun/src/ui-model-exhaustive.test.ts:230` "exhaustive / UI-V2-05: the type checker finds a list however it is written and wherever …" | `4224a79d`, `5c530e55` |
+| UI-V2-06 | low | Unknown values made the payment review throw | fixed: the review is blocked with a text | `settlement-railgun/src/ui-model-r2.test.ts:564` "UI-V2-06: is shown as a payment that cannot be reviewed, with nothing to confirm, and …" | `26abaf4c`, `036c211d` |
+| UI-V2-07 | low | A tick for one payment also counted for the next | fixed | `settlement-railgun/src/ui-model-r2.test.ts:239` "UI-V2-07: every review, allowed or refused, carries the digest and a short payment line" | `3f198cf1`, `036c211d` |
+| UI-V2-08 | info | A limit that the spend gate refuses was shown as a confirmed backup | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:597` "UI-V2-08: a limit that the spend gate refuses is never shown as a confirmed backup, and …" | `26abaf4c` |
+| UI-V2-09 | low | A header pointed to a section that did not exist | fixed; the section is in `rg-dev` "UI model" | `settlement-railgun/src/ui-model-r2.test.ts:656` "UI-V2-09 / r2-items-from-docs item 5: the record of the UI decisions" | `8ca325fc`, `0d8d5d3b` |
+| UI-V2-10 | info | No view collected the consent to give up one possibly paid payment | fixed | `settlement-railgun/src/ui-model-r2-recovery.test.ts:666` "UI-V2-10: only an open entry that a transaction on the chain may have settled offers …" | `26abaf4c`, `036c211d`, `5c530e55` |
+
+### 6.5 Limits of pass 3
+
+- **The last repairs have no second review.** The fixes of `R3SR-V2`, `EP-X`, `UI-V2`, `WP1`, `WP2`, `WP3`, `WP4` and
+  `WP6` were tested by the lane that wrote them. No separate run has reviewed them.
+- **The merge commit** `0d8d5d3ba` (exports, moved UI folder, new boundary test, list of pending packages) has no
+  separate review either.
+- **The app view and its payment flow** are not in `0d8d5d3ba`, so no pass has reviewed them.
+- **The real SDK harness** has no recorded run on `0d8d5d3ba` in this file. Local package runs are in `EVIDENCE.md`
+  section 10.
+- **CI does not run the harness.** Its committed evidence is from 2026-12-16.
+- The table of section 1.5 still holds, except for the rows marked there.
+
+### 6.6 Review of the documents in this folder
+
+After pass 3, another AI agent of the same project compared these documents with the code on 2026-12-30. It read them at
+`2eb10ef76` and the code at `0d8d5d3ba`. This is not an independent audit. The corrections below have no second reader.
+They change text only, so no test in the repository covers them. Their commits come after `0d8d5d3ba`.
+
+| ID | Severity | Finding | Status | Test | Commits |
+|---|---|---|---|---|---|
+| DOCS-V1 | low | OD-20 named the Chromium of Playwright 1.64.1 as the tested browser. That build was not run | corrected: Chrome for Testing 159.0.8154.112 was run | none (text) | `b4f49d76` |
+| DOCS-V2 | low | INFRASTRUCTURE and PRIVACY showed the harness run of 2026-12-16 (73 of 73) as the newest one | corrected: the later run with 72 of 73 is named | none (text) | `b4f49d76` |
+| DOCS-V3 | low | RESEARCH said that some issues of the report `2021-11-03_Zokyo` stayed open. The report left all four open | corrected, and all ten rows now have the findings and their status | none (text) | `a995f296`, `b4f49d76` |
+| DOCS-V4 | info | RESEARCH called the parity of the verification keys both checked and not checked | corrected | none (text) | `a995f296` |
+| DOCS-V5 | info | Three documents could be read as if CI builds the runtime | corrected: no workflow builds it | none (text) | `b4f49d76` |
+| DOCS-V6 | info | PRIVACY cited the line next to the right one for the key of the payment tags | corrected | none (text) | `b4f49d76` |
+| DOCS-V7 | info | The status column of section 2.2 named a source that has changed since | corrected: the column is dated | none (text) | `b4f49d76` |
+| DOCS-V8 | info | EVIDENCE said that sections 1 to 8 were unchanged, but words in them were edited | corrected: the kind of edit is named | none (text) | `b4f49d76` |
+| DOCS-R1 | info | EVIDENCE cited M1 logs in `sources/` that no commit holds. Found while the list above was corrected | corrected: section 9 of EVIDENCE says what CI still shows | none (text) | `d229fb4e` |
+
+---
+
+## 7. Residual risks that wait for the owner
+
+None of these is accepted. The owner decides each one through the OD named (`OWNER_DECISIONS.md`, summary table and
+Appendix C). "Recorded as" gives the id and its line at `0d8d5d3ba`. The last column says what passes 2 and 3 changed.
+
+| Residual | Recorded as | Findings | OD | State at `0d8d5d3ba` |
 |---|---|---|---|---|
-| POI status is asserted by the local wallet engine; a lying port is not detected (list keys and refresh age are pinned) | R1-W1c-D1, ACCEPTED-RESIDUAL (`rg-dev:29`) | W1c D1, W6-05 | OD-07 | 0.30 HOLDS |
-| A signed but unbroadcast tx has no deadline; an abandoned attempt may still land; a retried deposit can pay twice | R1-W6-04 (`sp-dev:34`), R1-W6-04-DEPOSIT (`rg-dev:30`), R1-W6-04-RETRY (`rg-dev:32`), R1-INT-W6-04 (`sp-dev:53`, `rg-dev:57`), R1-INT-RETRY-TREE (`rg-dev:59`), R1-W6-04 restore (`rec-readme:303-304`), R1-F-WATCHED (`rg:ui-model.ts:21`) | W6-04, W6-01, W1c INFO abandon | OD-14 | REG-03, REG-08, REG-08b, FV2-03 open |
-| Duplicate-payment guard is only as atomic as the journal port | R1-W6-09, ACCEPTED-RESIDUAL (`sp-dev:36`) | W6-09 | OD-14 | REG-02, REG-09 open |
-| Approval-record authentication: no scheme or key chosen; the legacy unbound API stays unauthenticated; 0.1.0 approvals void | R1-W6S-10 (`sp-dev:38`), R1-W6-07 (`sp-dev:37`), R1-VERSION (`rg-dev:44`), R1-F-AUTH (`rg:ui-model.ts:18`) | W6S-10, W6-07 | OD-13 | REG-INFO-2 open |
-| `confirmed` means included at depth, not delivered; no payee acknowledgement | R1-W6-CRYPTO-01, ACCEPTED-RESIDUAL (`rg-dev:33`) | W6-CRYPTO-01 | OD-15 | none |
-| Upstream fee governance window: fee can change (cap 50%) between quote and inclusion; reconcile only flags it afterwards | R1-W6-CRYPTO-04, ACCEPTED-RESIDUAL (`rg-dev:36`), R1-F-FEE-BLOCK (`rg:ui-model.ts:22`) | W6-CRYPTO-04 | OD-16 | docs item 2 (`r2-items-from-docs.md:4`) |
-| A verifier that special-cases the KAT inputs is not detectable | R1-W6-CRYPTO-03, ACCEPTED-RESIDUAL (`rg-dev:35`) | W6-CRYPTO-03 | OD-19 | REG-07 open |
-| Artifact digests are port-attested in the package (measured only in the harness port) | R1-W6S-06, ACCEPTED-RESIDUAL (`rg-dev:37`), harness P2 (`h-dev:40`) | W6-CRYPTO-06, W6S-06 | OD-19 | REG-INFO-1 open |
-| Engine keeps decrypted notes in plaintext at rest | R1-RG-PRIV-02 (`rg-dev:40`), R1-INT-RG-PRIV-02 (`sp-dev:52`, `rg-dev:58`), harness P1 (`h-dev:39`), R1-F-OBSERVER, R1-F-DEVICE-ACK, R1-F-ERRORS (`rg:ui-model.ts:12-15`, `:23`) | RG-PRIV-02 | OD-12 | none |
-| Restore session key and wallet fingerprint are computable from the public 0zk address | R1-RG-PRIV-03, ACCEPTED-RESIDUAL (`rec-readme:294-295`) | RG-PRIV-03 | OD-12 | none |
-| Rollback to an older inventory is undetected if the session store is also lost; empty-journal detection needs `journalRecordCount` | R1-RG-REC-01 residual and gate F1b (`rec-readme:288-292`) | RG-REC-01 | OD-18 | REG-4, REG-2 open |
-| Restore binds a receipt by target, calldata and effect, not by sender | R1-W6-03 (`rec-readme:296-302`) | W6-03 | OD-18 (abandon: OD-14) | REG-1 open; docs item 6 (`r2-items-from-docs.md:8`) |
-| Backup confirmations have no default maximum age | R1-RG-REC-03, default (`rec-readme:293`) | RG-REC-03 | OD-18 | FV-01, REG-3 open |
-| Finality floor of 12 confirmations off 31337; spend gate and retry policy defaults | R1-floor, OWNER DECISION (`sp-dev:43`), R1-W6-10 (`rg-dev:39`), R1-RG-REC-02 (`rg-dev:41`) | W6-10, RG-REC-02 | OD-18 | FV2-03 (relates to W6-10) open |
-| Read-only probes (prepare, availability, checkEligibility) may contact services before consent | R1-W6-02, default (`rg-dev:38`), R1-F-CONSENT (`rg:ui-model.ts:16-17`) | W6-02, RG-PRIV-01 | OD-17 | docs items 3 and 4 (`r2-items-from-docs.md:5-6`) |
-| Production CSP blocks the SDK; the synchronous runtime probe is only a hint; watchdog defaults; an aborted SDK call keeps running | R1-W5 (`sp-dev:42`, `rg-dev:42`), harness P3 (`h-dev:41`), R1-F-RUNTIME (`rg:ui-model.ts:19-20`) | W5 findings 1, 2, 4 | OD-10, OD-20 | REG-INFO-2 open |
-| Default proving posts witness data to Web Workers | no R1 id; no in-product prover | W5 finding 3 | OD-11 | none |
-| poseidon-lite 0.3.0 and @scure/base 1.2.6 have no ADR-0004 exception; THIRD_PARTY.md drift | R1-W6-CRYPTO-05 / W6S-03 (`rg-dev:45`) | W6-CRYPTO-05, W6S-03 | OD-09 (blocks merge) | FV-03: not accepted by the owner |
-| GPL-3.0 / LGPL-3.0 licence gate for any shipped client; snarkjs resolution for the CI test | W6S-09 BLOCKER; R1-W6S-05, OWNER DECISION (`rg-dev:43`) | W6S-09, W6S-05 | OD-03 | none |
-| Lean-build guard does not name settlement-* | open (only the own-folder guard exists) | W6S-07 | OD-21 | FV-02 |
-| No audit policy for the harness npm tree | open | W6S-08 | OD-22 | none |
-| Deployed Sepolia implementation (`4beb117f`) differs from the locally tested source (`36bcf5ed`); descriptor provenance text names only `36bcf5ed` (`rg:provider.ts:357`) | open text gap | W6S-01 | OD-06 | docs item 1 (`r2-items-from-docs.md:3`) |
-| BN254 security level (activation blocked by GP-CS-001 D1) | no R1 id | none (`BN254.md`) | OD-02 | none |
-| No audit report and no independently verified trusted-setup transcript | no R1 id | none (section 1.5) | OD-04 | none |
-| Only headless Chromium was tested | no R1 id | none (section 1.5) | OD-20 | none |
+| POI status is asserted by the local wallet engine; a lying port is not detected (list keys and refresh age are pinned) | R1-W1c-D1 (`rg-dev:29`) | W1c D1, W6-05 | OD-07 | unchanged |
+| A signed but unbroadcast transaction has no deadline; an abandoned attempt may still land; a retried deposit can pay twice | R1-W6-04 (`sp-dev:34`), R1-W6-04-DEPOSIT (`rg-dev:30`), R1-W6-04-RETRY (`rg-dev:32`), R1-INT-W6-04 (`sp-dev:53`, `rg-dev:57`), R1-INT-RETRY-TREE (`rg-dev:59`), AB2-R3-08 (`rg-dev:111`) | W6-04, W6-01, REG-03, REG-08, REG-08b, FV2-03, AB2-R3-08 | OD-14 | the dead ends of pass 2 are closed; the open question stays: which acknowledgements are enough |
+| The user can give up a payment that may already have been made | AB2-R3-02 (`rg-dev:107`, `sp-dev:76`) | AB2-R3-02, C2V2-01, C2V2-05 | OD-14, OD-18 | new, with an own flag, an own warning and the mark `possiblyPaid` in the inventory |
+| The guard against duplicate payments is only as atomic as the journal port | R1-W6-09 (`sp-dev:36`) | W6-09, REG-02, REG-09 | OD-14 | REG-02 and REG-09 fixed; the app journal writes in one IndexedDB transaction (`apps/web/src/features/railgun/storage/journal.ts`) |
+| A payment tagged by content encoding v1 is not matched under v2 | R2-NEW-06 (`rg-dev:94`, `sp-dev:67`) | AB2-NEW-06 | OD-14 | new; no such journal is known |
+| Approval records: no scheme and no key chosen; records for 0.1.0 and 0.2.0 are void | R1-W6S-10 (`sp-dev:38`), R1-W6-07 (`sp-dev:37`), R2-VERSION (`rg-dev:69`), R1-F-AUTH (`rg:ui-model.ts:18`) | W6S-10, W6-07, REG-INFO-2 | OD-13 | unchanged; REG-INFO-2 is documented |
+| `confirmed` means included at depth, not delivered; no receipt from the payee | R1-W6-CRYPTO-01 (`rg-dev:33`) | W6-CRYPTO-01 | OD-15 | unchanged |
+| The upstream fee can change (up to 50%) between quote and inclusion; reconcile only reports it afterwards | R1-W6-CRYPTO-04 (`rg-dev:36`), R1-F-FEE-BLOCK (`rg:ui-model.ts:22`) | W6-CRYPTO-04, DOC-2 | OD-16 | the block label is fixed (DOC-2); the window stays |
+| A verifier that knows the test vectors is not detected; the runtime verifies in the same worker that proves | R1-W6-CRYPTO-03 (`rg-dev:35`), WP1-VERIFIER (`rg-dev:155`) | W6-CRYPTO-03, REG-07 | OD-19 | REG-07 fixed; the rest unchanged |
+| The package takes the artifact digests from the port | R1-W6S-06 (`rg-dev:37`), harness P2 (`h-dev:40`) | W6-CRYPTO-06, W6S-06, REG-INFO-1 | OD-19 | the runtime hashes every circuit file before each use (RT-B02); REG-INFO-1 open |
+| Notes are stored on the device | R1-RG-PRIV-02 (`rg-dev:40`), R1-INT-RG-PRIV-02 (`sp-dev:52`, `rg-dev:58`), harness P1 (`h-dev:39`) | RG-PRIV-02 | OD-12 | the runtime store and the app store are encrypted; a weak passphrase, a script in the open page and a rollback of the whole browser profile stay (`PRIVACY.md`) |
+| Restore session key and wallet fingerprint can be computed from the public 0zk address | R1-RG-PRIV-03 (`rec-readme:468-469`) | RG-PRIV-03 | OD-12 | unchanged in the package; the app store does not use them as clear keys |
+| An older inventory is not detected when the session store is also lost; the loss of an empty journal needs `journalRecordCount` | R1-RG-REC-01 (`rec-readme:462-466`) | RG-REC-01, REG-4, REG-2 | OD-18 | REG-4 and REG-2 fixed; the app store adds a generation number and an anchor |
+| Spending stays closed after a journal loss, also after the user accepted it | R2-REG-2 (`rec-readme:490`) | REG-2, C2V2-06 (`rg-dev:117`) | OD-18 | new; opening it again needs an owner policy |
+| Restore ties a receipt to a payment by target, calldata and effect, not by sender | R1-W6-03 (`rec-readme:470-479`) | W6-03, REG-1 | OD-18, OD-14 | REG-1 fixed |
+| A backup confirmation is a statement of the user, valid for 90 days by default | R2-FV-01 (`rec-readme:486-488`) | RG-REC-03, FV-01, REG-3 | OD-18 | the default age is new |
+| Backup file: it holds the key for payment tags; payments made after it was written are unknown after a restore | WP3-V2, WP3-V9 (`apps/web/DEVIATIONS.md:294-304`) | WP3-V2, WP3-V9 | OD-12 | new |
+| Finality depth of 12 confirmations off 31337; defaults of the spend gate and of the retry rule | R1-floor (`sp-dev:43`), R1-W6-10 (`rg-dev:39`), R1-RG-REC-02 (`rg-dev:41`) | W6-10, RG-REC-02, FV2-03 | OD-18 | FV2-03 fixed |
+| Read-only calls (prepare, availability, eligibility) may contact services before consent | R1-W6-02 (`rg-dev:38`), R1-F-CONSENT (`rg:ui-model.ts:16-17`) | W6-02, RG-PRIV-01, DOC-3, DOC-4 | OD-17 | DOC-3 and DOC-4 fixed |
+| The app page policy does not allow the SDK; the runtime needs its own page, its own policy and a loopback address | R1-W5 (`sp-dev:42`, `rg-dev:42`), harness P3 (`h-dev:41`), R1-F-RUNTIME (`rg:ui-model.ts:19-20`) | W5 findings 1, 2, 4 | OD-10, OD-20 | new design; a hosted use stays blocked |
+| Witness data and recovery words are inside a Web Worker | ADR-0032 (Proposed) | W5 finding 3 | OD-11 | the prover starts no further worker; the owner has not accepted the ADR |
+| A stopped `wallet.create` can leave a stored wallet nobody has seen | WP1-CREATE (`rg-dev:153`) | WP1-R10 | OD-23 | new; wiping is the only way on |
+| poseidon-lite 0.3.0 and @scure/base 1.2.6 have no exception from ADR-0004 | R1-W6-CRYPTO-05 / W6S-03 (`rg-dev:45`) | W6-CRYPTO-05, W6S-03, FV-03 | OD-09 (blocks merge) | **OPEN**. ADR-0032 is Proposed. `THIRD_PARTY.md` is up to date |
+| Licences: GPL-3.0 and LGPL-3.0 code, UNLICENSED contracts, circuits without a licence text | R1-W6S-05 (`rg-dev:43`) | W6S-09, W6S-05 | OD-03 | the runtime is a second place with this code; it is built locally only and never published (a CI build would be allowed, but none exists) |
+| No audit policy for the npm trees of the harness and the runtime | none | W6S-08 | OD-22 | open for two trees now |
+| Four packages of the web closure wait for a review | `scripts/tests/lean-core-reachability.test.mjs:67-78` | none | OD-25 | new |
+| Two words are allowed in one named chunk of a flagged build | `apps/web/scripts/scan-bundle.mjs` | WP6-V1, WP6-V4 | OD-24 | new |
+| The deployed Sepolia implementation matches `4beb117f`; the local tests use `36bcf5ed` | R2-DOC-1 (`rg-dev:80`) | W6S-01, DOC-1 | OD-06 | the provenance text says so now; the difference stays |
+| BN254 security level (activation blocked by GP-CS-001 D1) | none | none (`BN254.md`) | OD-02 | unchanged |
+| No upstream report covers the deployed or the pinned version; no independently verified setup transcript | none | none (`RESEARCH.md` sections 5 and 11) | OD-04 | ten reports were read for scope on 2026-12-30 |
+| Only two Chromium builds were tested: 158 (harness) and Chrome for Testing 159 (runtime) | none | none | OD-20 | to be filled by the qualification run (`EVIDENCE.md` section 10) |
 
-Other R1 decision ids (for example the default R1-W6-CRYPTO-02 and the test-only R1-INT-TESTKIT, kind "none") are
-listed with their kind and OD in `ODC`.
+Closed since the first version of this table: the lean build guard that did not name the packages (W6S-07, FV-02,
+OD-21).
+
+Other decision ids are listed with their kind and OD in `ODC`.

@@ -556,3 +556,27 @@ The other tests replay the proofs snarkjs verified at capture time.
 - `runtime/*.test.ts`: protocol vectors, limits and fuzz cases, the client over a real `MessageChannel` with a fake worker, the chain reader and the restore port. The provider conformance suite runs over the fake worker too.
 - `boundary.test.ts`: this package and `external-pools-railgun` share only two ABIs and the field size, and `src/runtime` names no DOM type.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.
+
+## Two ports for RAILGUN
+
+| | `RailgunWalletPort` ([`external-pools-railgun`](../external-pools-railgun/README.md)) | `RailgunEnginePort` (this package) |
+|---|---|---|
+| Purpose | Route review and emergency exit for funds that are already in a pool (GP-CS-01) | Settlement flow: deposit, private transfer, withdrawal |
+| Secrets | `openWallet(entropy)` and `populateShield({ shieldPrivateKey })` pass through the caller | No seed and no private key crosses the port. Recovery words use separate wallet calls of the runtime client |
+| State | Own encrypted note vault, `scanShields`, `ownsShield` | Engine store of the runtime, and the encrypted intent journal |
+| Submission | `quoteBroadcasterFee` and `broadcast` | Returns unsigned transactions. The user's wallet signs and sends |
+| Guard against paying twice | Consent and exit records of the vault | `SettlementGuard` and the content key |
+| Who implements it | Only test fakes | The client of the isolated runtime (`packages/settlement-railgun/src/runtime/client.ts`) and the harness (`tools/railgun-qualification`), both for the local chain 31337 only |
+
+There is no bridge between the two, on purpose:
+
+- A bridge from `RailgunEnginePort` would need a seed and a shield key on the app side. That breaks the boundary of the
+  runtime.
+- It would need `broadcast`. The settlement flow has no broadcaster.
+- Two guards could spend from one wallet without seeing each other.
+- `RailgunWalletPort` has no real implementation, so a bridge would have no caller.
+
+They share three names, in one direction: settlement-railgun takes `railgunAbi`, `erc20Abi` and `SNARK_SCALAR_FIELD` from
+external-pools-railgun. The external-pools packages import nothing from the settlement packages. Both rules are tested in
+[`boundary.test.ts`](src/boundary.test.ts). If the emergency exit gets a real adapter, it has to be a new set of
+operations in the runtime, behind a new protocol version, and not a second host for the SDK.

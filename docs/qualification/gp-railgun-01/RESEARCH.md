@@ -1,21 +1,28 @@
-# GP-RAILGUN-01 upstream RAILGUN research (2026-12-16)
+# GP-RAILGUN-01 upstream RAILGUN research
 
-Scope: research only. Nothing here approves activation, a token, a licence exception or a provider. Every fact carries a source. `[UNVERIFIED]` means I could not fetch or confirm it.
+Scope: research only. Nothing here approves activation, a token, a licence exception or a provider. Every fact carries a
+source. `[UNVERIFIED]` means that it could not be fetched or confirmed.
+Date: 2026-12-30. First version: 2026-12-16.
 
-Source shorthand (all fetched 2026-12-16):
+Everything without a date was read on 2026-12-16. Facts that were read again or for the first time later carry the date
+2026-12-30: headlines 1, 2 and 5, and parts of sections 2, 5 to 11, 13 and 14. No newer npm release of a pinned package
+existed on 2026-12-30 (`npm view <pkg> dist-tags`).
+
+Source shorthand (fetched 2026-12-16):
 - `npm:<pkg>@<ver>` = tarball from the npm registry (`npm pack`/`npm view`), unpacked and read locally.
 - `sm` = `@railgun-community/shared-models@8.2.3`, `wl` = `@railgun-community/wallet@11.3.5`, `eng` = `@railgun-community/engine@9.9.1`, `wk` = `@railgun-community/waku-broadcaster-client-web@10.0.1`.
 - `docs` = https://docs.railgun.org/wiki/... and https://docs.railgun.org/developer-guide/... (`.md` variants).
 - `gh-mcp` = GitHub MCP read tools (`gh api` is blocked for these orgs in this session: HTTP 403 "GitHub access ... not enabled"). `raw` = raw.githubusercontent.com.
-- `fx` = local fixture checkout `/home/user/ghostpay/.integration-fixtures/railgun-contract` (Railgun-Privacy/contract @ `36bcf5ed7cf94bfafb6e1a303e1832c769c16780`, 2026-08-15).
+- `fx` = local fixture checkout `.integration-fixtures/railgun-contract` in the repository root, not committed (Railgun-Privacy/contract @ `36bcf5ed7cf94bfafb6e1a303e1832c769c16780`, 2026-08-15).
 
 ## 0. Headline findings
 
-1. Published npm SDK versions are ahead of public GitHub default branches. gh-mcp shows `Railgun-Community/wallet` main at 10.9.0 (2026-06-19, `5c9d04c8`), `engine` main at 9.6.0 (2026-06-19, `6e2614d5`), `shared-models` main last commit 2026-05-12 (`b37e643e`), against npm wallet 11.3.5 / engine 9.9.1 / shared-models 8.2.3. The `waku-broadcaster-client` repo `package.json` on main says 9.1.1 vs npm 10.0.1. Consequence: npm tarballs for the pinned versions cannot be shown to match a public git commit. Treat the tarball (integrity hash) as the audit unit, not git. `[UNVERIFIED]` whether a private/other branch holds those releases.
-2. Every circuit repo has no licence ("No License is provided for any party under any circumstances", `License.md`). The contract repo is mostly `UNLICENSED`. The SDK packages are MIT, but engine pulls GPL-3.0 `@railgun-community/circomlibjs@0.0.8`.
+1. Published npm SDK versions are ahead of public GitHub default branches. gh-mcp shows `Railgun-Community/wallet` main at 10.9.0 (2026-06-19, `5c9d04c8`), `engine` main at 9.6.0 (2026-06-19, `6e2614d5`), `shared-models` main last commit 2026-05-12 (`b37e643e`), against npm wallet 11.3.5 / engine 9.9.1 / shared-models 8.2.3. The `waku-broadcaster-client` repo `package.json` on main says 9.1.1 vs npm 10.0.1. 
+   **Update 2026-12-30:** the public source moved to GitLab, `https://gitlab.com/railgun-protocol/community/{wallet,engine,shared-models}`, with tags `v11.3.5`, `v9.9.1` and `v8.2.3` for the pinned versions. The GitHub repositories are stale mirrors. The npm tarballs were not compared with these tags, so the tarball and its integrity hash stay the unit of review (OD-19).
+2. Every circuit repo has no licence ("No License is provided for any party under any circumstances", `License.md`). The contract repo is mostly `UNLICENSED`. The SDK packages are MIT, but engine pulls GPL-3.0 `@railgun-community/circomlibjs@0.0.8`. `circuits-ppoi` has the same text as `circuits-v2` (read again on 2026-12-30).
 3. Circuits, contracts, SDK and PPOI all use Groth16 over BN254 (alt_bn128) per every source I could read. I found no V2, V2.1, V3 or PPOI circuit on another curve, and no announced migration. Absence of evidence only; see section 7.
 4. Self-submission (`sendWithPublicWallet = true`) changes the SDK proof flow: no broadcaster fee output and no pre-transaction POI generation (`wl` `tx-generator.js` lines 100-112). The consequence for recipients' later spendability is `[UNVERIFIED]`.
-5. I could not retrieve any audit report, bug-bounty page or security-advisory list (docs, railgun.org SPA pages, gh-mcp searches returned nothing). Section 11 is therefore mostly `[UNVERIFIED]`. Do not cite "audited" for any exact version.
+5. Ten public audit reports of upstream contracts and circuits exist, dated 2021 to 2023 (section 11, retrieved 2026-12-30). None names the version that is deployed on Sepolia, the harness pin, the SDK packages or the PPOI circuits. Do not write "audited" for any exact version used here. No bug-bounty page was found.
 6. No RAILGUN-specific Sepolia stablecoin is documented anywhere I could reach. Sepolia config lists only the wrapped base token (WETH at `0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14`). See section 4.
 
 ## 1. Official SDK packages (npm registry)
@@ -31,7 +38,7 @@ Source shorthand (all fetched 2026-12-16):
 | `@railgun-community/curve25519-scalarmult-wasm` | 0.1.5 | 2023-07-10 | MIT | stale (3.4 years since last publish) |
 | `@railgun-community/cookbook` | 3.0.2 | modified 2026-10-20 | MIT | DeFi "recipes"; not needed for settlement |
 | `@railgun-community/circomlibjs` (fork) | 0.0.8 | n/a | GPL-3.0 | deps `web3 ^1.6`, `blake2b`, `blake-hash`, `@railgun-community/ffjavascript 0.1.0`; repo `Railgun-Community/circomlibjs` |
-| `@railgun-community/deployments` | 0.4.13 | modified 2026-10-20 | not checked | address registry `[UNVERIFIED licence]` |
+| `@railgun-community/deployments` | 0.4.13 | modified 2026-10-20 | not checked | address registry. `UNLICENSED` in `package.json` 0.4.13 (read 2026-12-30): do not bundle |
 | `@railgun-community/quickstart` | 5.1.0 | n/a | not checked | older "Wallet SDK" name |
 | `@railgun-community/waku-relayer-client(-web/-node)`, `dop-*` | old | n/a | | superseded naming (relayer to broadcaster); do not use |
 | `@railgun-community/test-artifacts` 1.0.2, `curve25519-scalarmult-rsjs` 0.2.4 | | | | exist in `npm search`; not evaluated |
@@ -53,6 +60,8 @@ Open issue counts: `[UNVERIFIED]` (repos API blocked; `gh api repos/...` returne
 Notable transitive deps: `ethers 6.14.3` (MIT, exact pin in wallet and engine; viem is NOT used), GPL-3.0 `circomlibjs` fork inside engine, GPL-3.0 `snarkjs` supplied by the integrator, `@graphql-mesh/*` family in wallet (large, quick-sync), `crypto-browserify`/`stream-browserify`/`assert`/`buffer` polyfills in wallet dependencies (Node-flavoured, increases browser bundle).
 
 ## 2. Official repos and licences
+
+Read from GitHub on 2026-12-16. Since the move to GitLab these are mirrors for wallet, engine and shared-models (headline 1).
 
 | Repo | Licence evidence | Source |
 |---|---|---|
@@ -93,26 +102,26 @@ Further fields (same file):
 - V3 fields (`poseidonMerkleAccumulatorV3Contract`, verifier, token vault) are populated only for Hardhat (accumulator `0x2B0d36FACD61B71CC05ab8F3D2355ec3631C0dd5`); production and Sepolia are V2-only (`supportsV3:false`). No production V3 deployment is configured in 8.2.3.
 - Wrapped base tokens: Ethereum WETH `0xc02aaa39...c756cc2`; Sepolia `0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14`; Base `0x4200...0006`; Hardhat `0xA7c59f010700930003b33aB25a7a0679C860f29c`.
 - POI `launchTimestamp` values look inconsistent: Ethereum `1383760800` (a 2013 date) and Polygon `0`; Base `1787238769` (Aug 2026). Treat timestamps as unreliable; `launchBlock` is the field the wallet uses (`wl` `poi-required.js`).
-- Sepolia code check (read-only `eth_getCode`, publicnode, block 0xbc693e): proxy `0xeCFC...3fea` and relay adapt `0x7e3d...214D` both have contract code. This shows deployment exists, nothing about version, owner, verifier state or liveness `[UNVERIFIED]`.
+- Sepolia code check (read-only `eth_getCode`, publicnode, block 0xbc693e): proxy `0xeCFC...3fea` and relay adapt `0x7e3d...214D` both have contract code. Version, code hashes, verifier keys, fees and pause state were read afterwards: `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json`, and again on 2026-12-30 (`EVIDENCE.md` section 10.3).
 - `docs` helpful-links lists the Sepolia proxy etherscan link (`0xecfcf3b4...`), matching `sm`.
 - `POI_SHIELD_PENDING_SEC = 3600` (1 h) mainnet; `POI_SHIELD_PENDING_SEC_TEST_NET = 60` (1 min) (`sm` `proof-of-innocence.js`).
 
 ## 4. Assets
 
-- Model: any ERC-20 can be shielded unless blocklisted. Evidence: `docs` shielding pages and `sm` `blocked-address` model `[blocklist contents UNVERIFIED]`; base token shielded via wrapped token (`baseToken.wrappedAddress`, `wl` `populateShieldBaseToken`, docs "shield base token"). Shield fee `shieldFeeV2`/`unshieldFeeV2` exist in `FeesSerialized` (`sm` network-config.d.ts); actual rates are on-chain/`[UNVERIFIED]` here. Local fixture `fx` previously showed 25 bps fee (GP-CS-01 EVIDENCE: 997500 credited + 2500 to treasury from 1,000,000).
+- Model: any ERC-20 can be shielded unless blocklisted. Evidence: `docs` shielding pages and `sm` `blocked-address` model `[blocklist contents UNVERIFIED]`; base token shielded via wrapped token (`baseToken.wrappedAddress`, `wl` `populateShieldBaseToken`, docs "shield base token"). Shield fee `shieldFeeV2`/`unshieldFeeV2` exist in `FeesSerialized` (`sm` network-config.d.ts). The rates on Sepolia are 25 and 25 bps (read 2026-12-30, `EVIDENCE.md` section 10.3). Local fixture `fx` previously showed 25 bps fee (GP-CS-01 EVIDENCE: 997500 credited + 2500 to treasury from 1,000,000).
 - NFTs supported (not relevant).
 - Sepolia stablecoin: I found no stablecoin address in `sm`, `wl`, `eng`, wallet tests (`wl` `tests/mocks.test.js` has Sepolia provider config only), or `docs` (helpful-links lists only the proxy). So: no RAILGUN-documented Sepolia USDC/DAI/USDT. The only RAILGUN-configured Sepolia asset is wrapped ETH. Any test stablecoin on Sepolia would be a third-party or self-deployed ERC-20 and needs a separate owner decision. Not approving anything.
 - `docs` private-proofs page says POI checks apply to tokens in shields; token eligibility on the contract side (`TokenBlocklist`-style) `[UNVERIFIED]` for this fixture revision.
 
 ## 5. Proof generation
 
-- System: Groth16 (`docs` trusted-setup page: "proved using the Groth16 proof system"). Prover: snarkjs WASM for Node/browser, `@railgun-community/native-prover` (C++) for mobile (`docs` step 6). Curve: BN254 (section 7).
+- System: Groth16 (`docs` trusted-setup page: "proved using the Groth16 proof system"). Prover: snarkjs WASM for Node/browser, `@railgun-community/native-prover` (C++) for mobile (`docs` step 6; the package is not on the public npm registry, 404 on 2026-12-30). Curve: BN254 (section 7).
 - Circuit shapes: one circuit per (nullifiers x commitments) pair: `NNxMM` from `01x01` to `13x01`, up to 13 inputs and 13 outputs, stored as 80 variants in `wl` `artifacts/json/artifact-v2-hashes.json` (keys `01x01 ... 13x01`, `POI_3x3`, `POI_13x13`). Artifact variant string = `nullifiers` padded x `commitments` padded (`artifact-util.js`). POI circuits: `POI_3x3`, `POI_13x13`, mapped to circuit dirs `03x03`, `13x13`.
 - Artifacts per variant: `zkey.br`, `wasm.br` (snarkjs prover), `vkey.json`, `dat.br` (native prover). Distribution: IPFS via gateway `https://ipfs-lb.com` (`wl` `artifact-util.js` constants: master root `QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU`, POI root `QmZ2MyM6TKxffkv6stuo2hFwmUfs3q4xgMYN164Sje8new`). Paths: `circuits/<variant>/zkey.br`, `prover/snarkjs/<variant>.wasm.br`, `prover/native/<variant>.dat.br`; local cache dir `artifacts-v2.1/<variant>` (`artifactDownloadsDir`). Compression: brotli.
 - Sizes measured by HEAD from ipfs-lb.com: `01x02` zkey 3,534,304 B, wasm 891,957 B; `02x02` zkey 4,747,339 B, wasm 901,910 B; POI `03x03` zkey 7,951,125 B, wasm 921,691 B (compressed). Larger shapes not measured.
 - Hash validation: `wl` `artifact-hash.js` computes SHA-256 of the downloaded bytes and compares to the embedded `artifact-v2-hashes.json` value per variant and artifact name (zkey, wasm, dat). `vkey.json` is NOT hash-checked (`validateArtifactDownload` returns true for VKEY). Mismatch: logs an error and returns false (caller rejects). Hashes ship inside the npm package, so trust is rooted in the npm tarball (see headline 1).
 - Download is just-in-time (`artifactGetterDownloadJustInTime`); an `ArtifactStore` (persistent store) is mandatory (`docs` step 4).
-- No hash cross-check against on-chain verifier keys was done here `[UNVERIFIED]`; GP-CS-01 PROTOCOL.md says "Require independently authenticated per-shape digests, setup transcripts, deployed verifier parity".
+- The official verification keys were compared with the keys on Sepolia afterwards: 54 of 54 shapes match (`tools/railgun-qualification/sepolia/evidence/sepolia-verification.json` `verifierParity`; `BN254.md` section 4). Setup transcripts were not checked `[UNVERIFIED]`. GP-CS-01 PROTOCOL.md says "Require independently authenticated per-shape digests, setup transcripts, deployed verifier parity".
 - Trusted setup: Perpetual Powers of Tau plus per-circuit contributions; transcript link `https://ipfs.stibits.com/QmWAySHYhaZqioKi1ufrPJC1n1ZVtHP2w4hLA9XqqJCFne` (`docs` trusted-setup page). Participant count and independent verification `[UNVERIFIED]`. New circuits need a new ceremony (same page).
 - Circuit shape (nullifier x commitment): V2 JoinSplit has private note values, merkle membership, nullifiers, 120-bit output range checks, conservation; public: merkle root, nullifiers, output commitments, bound-params hash (GP-CS-01 PROTOCOL.md citing `circuits-v2@0aa2d13`). Verifier owner sets keys per input/output count (same doc).
 
@@ -120,8 +129,8 @@ Further fields (same file):
 
 - Required: WebAssembly (snarkjs prover, `poseidon-hash-wasm`, `curve25519-scalarmult-wasm`), brotli decompression in JS (`brotli/decompress` in wallet), `crypto`-polyfills. Storage: LevelDOWN-compatible DB; docs say use `level-js` (IndexedDB) in the browser (`docs` step 5: "yarn add level-js"). Artifact store must be provided by the integrator (`createArtifactStore`; browser variant uses `localforage` in docs examples `[UNVERIFIED]`).
 - `startRailgunEngine(walletSource, db, shouldDebug, artifactStore, useNativeArtifacts, skipMerkletreeScans, poiNodeURLs, customPOILists, verboseScanLogging)` signature read from `wl` `core/init.js`. `useNativeArtifacts` false for Node and browser.
-- Web workers: the SDK has no worker abstraction I could see; proving runs in the caller's thread unless the integrator wraps it. Not documented `[UNVERIFIED]`. snarkjs itself uses `ffjavascript` workers/threads (iden3 behaviour, not RAILGUN docs).
-- Bundle size: wallet unpacked 28.7 MB, engine 3.5 MB (unpacked, includes ABIs and JSON; not a bundle measurement). Download per proof: zkey 3.5-8 MB (+0.9 MB wasm) for common shapes (measured above). No official bundle-size numbers `[UNVERIFIED]`.
+- Web workers: the SDK has no worker abstraction; proving runs in the caller's thread unless the integrator wraps it. snarkjs itself uses `ffjavascript` workers (iden3 behaviour, not RAILGUN docs). GhostPay's isolated runtime puts the whole SDK in one worker and lets snarkjs run in that worker without more threads (`tools/railgun-runtime/README.md`, OD-10).
+- Bundle size: wallet unpacked 28.7 MB, engine 3.5 MB (unpacked, includes ABIs and JSON; not a bundle measurement). Download per proof: zkey 3.5-8 MB (+0.9 MB wasm) for common shapes (measured above). No official bundle-size numbers `[UNVERIFIED]`. Own measurements: `EVIDENCE.md` section 5.5.
 - `waku-broadcaster-client-web` uses libp2p/WebSockets: bootstrap peers `/dns4/client-edge.rootedinprivacy.com/tcp/8000/wss/...`, `relay-a.rootedinprivacy.com`, `relay-b.rootedinprivacy.com` hard-coded in `wk` dist; ENR/cluster/shard configuration present (`wk` grep).
 - Tor Browser / mobile: no official guidance for Tor Browser found in `docs` or SDK. Mobile: native prover + `waku-broadcaster-client-node` (`docs` broadcasters page "For mobile projects install ... -node"); Railway wallet is the reference app (`docs` wallets-and-keys). Tor compatibility of WebSocket Waku, WASM threads, IndexedDB persistence in Tor Browser private windows: `[UNVERIFIED]`. Tor does not give on-chain confidentiality.
 
@@ -129,11 +138,11 @@ Further fields (same file):
 
 - Contracts: `fx` `contracts/logic/Snark.sol` uses the BN254 field prime `21888242871839275222246405745257275088696311157297823662689037894645226208583` (`PRIME_Q`, line 8), curve equation y^2 = x^3 + 3, and EVM precompiles 6 (ecAdd), 7 (ecMul), 8 (ecPairing) via `staticcall` (lines 50, 75, 132).
 - Circuits and prover: Groth16 via snarkjs/circom; circom 2.0.6 default prime is BN254 (`circuits-v2` README: circom 2.0.6, circomlib 2.0.5). Keys on Baby Jubjub (BN254 scalar field subgroup) (`docs` wallets-and-keys: spending keys on "Baby Jubjub"); viewing keys Ed25519.
-- Any other curve? In V2, V2.1, the V3 contracts present in `sm`/`eng` (`PoseidonMerkleVerifier__factory`), and PPOI circuits, I found no mention of BLS12-381 or any non-BN254 curve. Engine grep for bls12/bn254/bn128 hits only the typechain factory name. `[UNVERIFIED]` for V3 verifier bytecode and for PPOI circuit internals (not read).
+- Any other curve? In V2, V2.1, the V3 contracts present in `sm`/`eng` (`PoseidonMerkleVerifier__factory`), and PPOI circuits, I found no mention of BLS12-381 or any non-BN254 curve. Engine grep for bls12/bn254/bn128 hits only the typechain factory name. The verification keys of both PPOI circuits (`POI_3x3`, `POI_13x13`) declare Groth16 and `bn128` (`sepolia-verification.json` `verifierParity.poi`; `BN254.md` section 2). `[UNVERIFIED]` for V3 verifier bytecode and for PPOI circuit internals (not read).
 - Announced migration: none found. `docs` pages list no curve change; gh-mcp issue searches for "BN254 curve security migration BLS12-381" (wallet) and "BN254 128-bit security curve upgrade new circuits" (circuits-v2) returned 0 results. GitHub Discussions and Discord/forum `[UNVERIFIED]` (not reachable).
 - Precompiles: BN254 add/mul/pairing = EIP-196 and EIP-197 (https://eips.ethereum.org/EIPS/eip-196, `/eip-197`, both Final on the EIPS site). BLS12-381 precompiles = EIP-2537 (https://eips.ethereum.org/EIPS/eip-2537), listed in EIP-7600 (Pectra meta) at https://eips.ethereum.org/EIPS/eip-7600. Activation on a given chain/Sepolia `[not independently tested here]`.
-- Security estimate: CFRG `draft-irtf-cfrg-pairing-friendly-curves` at commit `8187083d692e489e5bd039a2d014a9b1700dab5d` names BN_SNARK1 (Ethereum/Zcash alt_bn128) and discusses the Kim-Barbulescu exTNFS attack (lines 70, 232, 287); it states parameters >5 bits under the 128-bit level are not candidates (line 255). The "about 100 bits" figure for BN254 comes from GP-CS-01 PROTOCOL.md's reading of the same draft; I did not locate a literal "100" sentence by grep, so treat the exact number as `[UNVERIFIED]` against that commit, though the direction (below 128 bits) is cited. Link: https://github.com/cfrg/draft-irtf-cfrg-pairing-friendly-curves/blob/8187083d692e489e5bd039a2d014a9b1700dab5d/draft-irtf-cfrg-pairing-friendly-curves.md
-- Net: D1 BN254 gate stays open. Upstream has not resolved it; no independent resolution found.
+- Security estimate: CFRG `draft-irtf-cfrg-pairing-friendly-curves` at commit `8187083d692e489e5bd039a2d014a9b1700dab5d` names BN_SNARK1 (Ethereum/Zcash alt_bn128) and discusses the Kim-Barbulescu exTNFS attack (lines 70, 232, 287); it states parameters >5 bits under the 128-bit level are not candidates (line 255). The draft also states the number: "the security level of BN254 is estimated at approximately 100 bits" (lines 70 and 943 at that commit; `BN254.md` section 3). Link: https://github.com/cfrg/draft-irtf-cfrg-pairing-friendly-curves/blob/8187083d692e489e5bd039a2d014a9b1700dab5d/draft-irtf-cfrg-pairing-friendly-curves.md
+- Net: D1 BN254 gate stays open (OD-02). Upstream has not resolved it; no independent resolution found. Looked for again on 2026-12-30 in the docs text and the recent commit subjects: no migration announced.
 
 ## 8. Private Proofs of Innocence (PPOI)
 
@@ -142,7 +151,8 @@ Sources: `docs` assurance/private-proofs-of-innocence; `sm` `proof-of-innocence.
 - What: optional, separate from the core contracts; a ZK proof that shielded funds are not on a List Provider's bad-transaction list; proofs are carried forward through private transfers; a new shield sits in an "Unshield-Only Standby Period" (1 h mainnet, 1 min testnet) in which funds can only be unshielded back. Tokens can always be unshielded.
 - List Providers named in `docs`: Elliptic, ScamSniffer, PureFi, SlowMist, Chainalysis Sanctions Oracle. Required list in SDK: `POI_REQUIRED_LISTS` has one Active list, key `efc6ddb59c098a13fb2b618fdae94c1c3a807abc8fb1837c93620c9143ee9e88`, name "Chainalysis OFAC Sanctions API" (`sm`).
 - Nodes: PPOI aggregator nodes (JSON-RPC `ppoi_*` methods: health, node_status, poi_events, merkletree_leaves, transact_proofs, blocked_shields, pois_per_list, merkle_proofs, validated_txid, validate_txid_merkleroot, validate_poi_merkleroots, submit_*) (`sm` `POIJSONRPCMethod`). Wallets pass `poiNodeURLs` to `startRailgunEngine`, ordered by priority with fallback (`wl` `init.js`, doc comment).
-- Node URLs: the developer docs' example default is `https://ppoi.fdi.network` ("public aggregator node run by the community", `docs` step 5); it answered HTTP 200 on 2026-12-16. Official wallets' production list: `[UNVERIFIED]` (docs say "reach out in the RAILGUN builders groups"). Testnet (Sepolia) aggregator `[UNVERIFIED]`; the SDK carries Sepolia POI settings (launchBlock 5944700, 1-min pending), so testnet POI is intended but I did not confirm a live node.
+- Node URLs: the developer docs' example default is `https://ppoi.fdi.network` ("public aggregator node run by the community", `docs` step 5); it answered HTTP 200 on 2026-12-16. Official wallets' production list: `[UNVERIFIED]` (docs say "reach out in the RAILGUN builders groups"). The SDK carries Sepolia POI settings (launchBlock 5944700, 1-min pending).
+  **Update 2026-12-30:** `https://ppoi.fdi.network` answered `ppoi_node_status` for Ethereum, BNB Chain, Polygon, Arbitrum, Base and Ethereum_Sepolia (Sepolia: transaction index 5542 validated, 1 blocked shield, 0 pending). It serves the list key above and a second one that the SDK does not require. Who runs it, for how long and on which terms is `[UNVERIFIED]`. The docs example is now `https://ppoi-agg.horsewithsixlegs.xyz`, marked by the docs as a test node; it did not answer from here (502). GhostPay configures no node (OD-07).
 - Statuses: `POIStatus` = Valid, ShieldBlocked, ProofSubmitted, Missing. Wallet balance buckets (`RailgunWalletBalanceBucket`): Spendable, ShieldBlocked, ShieldPending, ProofSubmitted, MissingInternalPOI, MissingExternalPOI, Spent (`sm` `balance.d.ts`). `POIEventType`: Shield, Transact, Unshield, LegacyTransact. `BlindedCommitmentType`: Shield, Transact, Unshield. `POIListType`: Active, Gather.
 - How wallets get status: query `ppoi_pois_per_list`/`pois_per_blinded_commitment` from the POI node, sync POI merkletree leaves and txid tree validation (`wl` `wallet-poi-node-interface.js`, `wallet-poi-requester.js`).
 - POI required only when `poi.launchBlock < current block` (`wl` `poi-required.js`); Sepolia has a POI block so it is required there.
@@ -175,46 +185,88 @@ Comparison (rows requested; third column is FORBIDDEN by GhostPay rules and list
 
 ## 10. Wallet init, sync, recovery
 
-- Init (docs steps 1-9; `wl` `init.js`): LevelDOWN DB (`level-js` in browser), artifact store, `startRailgunEngine(...)`, set prover (`getProver().setSnarkJSGroth16`), `loadProvider(fallbackProviderJsonConfig, networkName, pollingInterval)`, optional Waku. Wallet created with `createRailgunWallet(encryptionKey, mnemonic, creationBlockNumberMap)` (`docs` private-wallets/railgun-wallets). Only the wallet record is encrypted in the DB (`putEncrypted`, engine 9.9.1 `database/database.js:132`) with a 32-byte encryption key derived from a password (`docs` encryption-keys); decrypted received/sent notes (value, random, counterparties, memo, nullifier, POI status) are written in plain msgpack (`db.put`, `wallet/abstract-wallet.js:535-576`, `798-802`), so the local database exposes payment history to anyone with access to the browser profile or same-origin script (W6 RG-PRIV-02); mnemonic 12 or 24 words; BIP-32/39 derivation (`docs` wallets-and-keys). Engine commit `7f7f93da` (2026-06-18) moves the optional BIP39 mnemonic password to a supply-on-load model. In 9.9.1 the password is supported: `createRailgunWallet` takes it as its 5th argument and the engine checks it (`assertMnemonicPasswordMatchesID`) (W6 RG-DOC-01; W1c recovery E2E exercised wrong-password refusal).
+- Init (docs steps 1-9; `wl` `init.js`): LevelDOWN DB (`level-js` in browser), artifact store, `startRailgunEngine(...)`, set prover (`getProver().setSnarkJSGroth16`), `loadProvider(fallbackProviderJsonConfig, networkName, pollingInterval)`, optional Waku. Wallet created with `createRailgunWallet(encryptionKey, mnemonic, creationBlockNumberMap)` (`docs` private-wallets/railgun-wallets). Only the wallet record is encrypted in the DB (`putEncrypted`, engine 9.9.1 `database/database.js:132`) with a 32-byte encryption key derived from a password (`docs` encryption-keys); decrypted received/sent notes (value, random, counterparties, memo, nullifier, POI status) are written in plain msgpack (`db.put`, `wallet/abstract-wallet.js:535-576`, `798-802`), so the local database exposes payment history to anyone with access to the browser profile or same-origin script (W6 RG-PRIV-02). GhostPay's runtime does not use such a database: it encrypts every record before IndexedDB (OD-12); mnemonic 12 or 24 words; BIP-32/39 derivation (`docs` wallets-and-keys). Engine commit `7f7f93da` (2026-06-18) moves the optional BIP39 mnemonic password to a supply-on-load model. In 9.9.1 the password is supported: `createRailgunWallet` takes it as its 5th argument and the engine checks it (`assertMnemonicPasswordMatchesID`) (W6 RG-DOC-01; W1c recovery E2E exercised wrong-password refusal).
 - State sync: quick-sync GraphQL endpoints hard-coded in `wl` `quick-sync/V2/graphql/index.js` and `railgun-txids/graphql/index.js`: `https://rail-squid.squids.live/squid-railgun-{ethereum,bsc,polygon,arbitrum,eth-sepolia}-v2/graphql` and `https://base-indexer.railgun.org/graphql` (Base). TXID sync uses squid endpoints for ethereum, eth-sepolia, arbitrum (V2). V3 quick-sync references an old Mumbai subgraph URL on thegraph (`api.thegraph.com/subgraphs/name/railgun-community/railgun-v3-mumbai`), irrelevant. Quick-sync discloses wallet scan scope (chain, start block) and IP to those hosts; viewing keys are not sent (`[UNVERIFIED]` but consistent with request shape: block ranges only). Fallback is a full RPC log scan.
+  **Update 2026-12-30:** the Sepolia indexer answered; its newest transaction was in block 12432698, about 8,400 blocks behind the head that was read (12441075). The Sepolia implementation emits no V2 `Action` event (a comment in `eng` `dist/utils/constants.js`), so the TXID tree on Sepolia depends on this indexer.
 - Artifacts: `https://ipfs-lb.com` gateway only (hard-coded).
 - Recovery/backup: mnemonic (plus optional mnemonic password) is the backup. `creationBlockNumberMap` (per chain) is an optimisation, not required; without it the scan starts from deployment block (`Network.deploymentBlock`). Notes are discovered by scanning contract events and trial-decrypting with the viewing key; `refreshBalances(chain, walletIdFilter)` rescans (`docs` updating-balances). Recoverable offline: keys and addresses (derivation is local). Needs chain/indexer: balances, note set, nullifier status, POI status (POI nodes). Merkle tree state is rebuilt from chain; POI merkle proofs come from POI nodes. Lost mnemonic means no recovery.
 - Viewing keys: separate, shareable, irrevocable, scoping by block range announced as upcoming (`docs` wallets-and-keys).
 
 ## 11. Security audits and incidents
 
-I could not obtain an audit list. Attempts: docs wiki index (28 pages, none titled audits), `docs` helpful-links, `railgun.org/security` and `/audits` (client-rendered SPA with no extractable text), `Railgun-Privacy/contract` repo tree (no audits directory; root listing via gh-mcp), `Railgun-Community/audits` and `Railgun-Privacy/audits` raw (404), gh-mcp issue searches (0 results), GitHub security advisories (`gh api` 403).
+Updated 2026-12-30. The first version of this section said that no audit could be found. That is out of date: ten
+report files of upstream are public. They are reports about upstream contracts and circuits. None of them is about
+GhostPay code.
 
-| Audit | Auditor | Date | Scope commit/version | Link |
-|---|---|---|---|---|
-| none retrieved | - | - | - | `[UNVERIFIED]` |
+### 11.1 Reports that were retrieved
 
-Prior GP-CS-01 PROTOCOL.md also states "No matched professional report or independently established migration for these exact versions" and "Deployed version, migration and audit coverage remain unverified". I do not repeat auditor names from memory, because I cannot cite them.
+Each file was fetched with a public GET from `https://assets.railgun.org/docs/audits/<file>.pdf` on 2026-12-30 (HTTP
+200). The file names came from a web search; whether there are more reports is `[UNVERIFIED]`. Only the scope, commit and
+finding-status parts were read, not the whole reports. The commit dates come from the public repositories.
 
-Known vulnerabilities / advisories / incidents: none found in the sources I could reach, which is not evidence of none. Known upstream bug-fix signals: engine commit `7f7f93da` and wallet `14455df9` (wrong 0x key for password-protected wallets was silently returned before the fix; fixed in wallet main 10.9.x) are correctness/security-relevant for wallets that use a mnemonic password. Recommend the coordinator check `https://github.com/Railgun-Community/*/security/advisories` and the Immunefi/bounty page in a browser with GitHub access `[UNVERIFIED]`.
+| File | Pages | Scope as the report states it | Findings as the report states them | Commit | SHA-256 of the file |
+|---|---|---|---|---|---|
+| `2021-04-01_ABDK` | 41 | circuits (HashInputs, MerkleTree, JoinSplit, Large, Small) and contracts (Commitments, RailgunLogic, Snark, TokenWhitelist, Types, Verifier) | 63 findings: 42 fixed and 21 with the status "Info". Both critical ones are fixed, 3 of 4 major ones are fixed. The fourth major one, CVF-41, has the status "Info"; the client answered that the code stays as it is. The conclusion of the report says that all major findings were fixed | contracts `6281cb`, circuits `2c3c31` | `3b2129ab6440272f8dbe70f843a8a9e61068d644d1a860b61c36ce93339e380a` |
+| `2021-11-02_Hacken` | 12 | 24 files: governance, logic, proxy, token, treasury, stubs | 2 medium and 2 low; no fix status, the report is marked "initial audit" | `d2c63577ddd8310c87dced0d549cf9505b372111` (2021-08-10) | `fa82d1efb24dac15721d5841a3c5d43914597e684d7113ff83f35f7687f86893` |
+| `2021-11-03_Zokyo` | 20 | 17 contracts: the files of the Hacken report without the test stubs | all 4 findings (1 low, 3 informational) were left unresolved, because the contracts were already deployed on mainnet | `d2c63577` | `e7da3a716cce887f3004dcdb94a1ea03f86511dfaedb3ac08261cdfc6367148a` |
+| `2021-11-23_Zokyo` | 14 | Commitments, Globals, RailgunLogic | 2 findings (1 low, 1 informational), both resolved | last `97af307fa1d737d4526323acc3d0ef372c703417` (2021-11-20) | `6d3d3d71008efe10dcb54eab515d6d325c49914c046fc10738ff2883cc4dedfb` |
+| `2022-04-20_Zokyo` | 14 | Globals, Snark, Commitments, Verifier, Poseidon, TokenBlacklist, RailgunLogic | 2 informational findings, both unresolved | `62401e1a64b9af968d85b8f5347f1a72cc56862c` (2022-04-18) | `9c805424b379074153d0b92c09afeb4a5d86ab1576d264ad8f651d7c91effc0b` |
+| `2022-04-21_Zokyo` | 11 | the RAIL token contract, read from Etherscan | 1 informational finding, unresolved | none stated | `61ffab55a71b59dcb3dd9d80d6525e6d4fe533fc0a04367754e0d8c8701ad64f` |
+| `2022-08-29_Hashcloak` | 5 | `src` of circuits-v2, and GovernorRewards.sol and Voting.sol | 7 findings: 3 high, 1 low, 3 informational. The report says that the team resolved all of them, and gives no status per finding | circuits `67cd4ce7f49afd1dfae67c8e2d59ddf87ec3de43` (2022-03-18), contracts `b74eeb69ca2614212c8060a3460fd05c28bb17e3` (2022-08-21) | `3b06fc8487b124da74660a384def96e658f4f0a71082b52272dfff928c6a596a` |
+| `2022-09-14_Zokyo` | 15 | Voting.sol | 8 findings (2 low, 6 informational): 3 resolved, 5 acknowledged | `d73c1da62c624fe083417342ce3e64748572bde9` (not in the public repository) | `982a1dcf9cb8db54bfd0552073548dbe71cfb73b15f4d60dafef4d92a94b4328` |
+| `2022-12-21_Zokyo` | 16 | logic/Commitments, RailgunLogic, RailgunSmartWallet | 2 medium, both resolved; 3 informational: 1 unresolved, 2 marked invalid | `4385ec73bf7d0da283123e8a3ac3900216cfc3f0` (2022-11-13) | `b974caa94f7eee9f3f52e7996e4251ac1581523af161a5c83b7468cb06f3a9a9` |
+| `2023-02-03_Zokyo` | 17 | Sender.sol and Executor.sol (governance between Ethereum and Arbitrum) | 8 findings (2 medium, 3 low, 3 informational): 6 resolved, 2 acknowledged | `a49a82d1589426ece9f6b463c51635002f542e65` (2023-01-23) | `e1486989b575758a1ddef76cf5028e92f1c81ff36632f4157f3bca41c2c0f300` |
+
+### 11.2 What they do not cover
+
+Checked with `git merge-base --is-ancestor`, `git rev-list --count A..B` and `git diff --stat A B -- <dir>` in fresh
+clones of `Railgun-Privacy/contract` and `Railgun-Privacy/circuits-v2`:
+
+- **Pool contracts.** The newest report on them (2022-12-21) names `4385ec73`. The source that matches the Sepolia
+  implementation is `4beb117f`: 90 commits later, 5 files changed in `contracts/logic` (+76, -61). The harness pin
+  `36bcf5ed` is 131 commits later, with 5 changed files (+190, -83). No report names either commit.
+- **Circuits.** The newest report on them names `67cd4ce7`. `main` was at `0aa2d137` (2025-08-22): 51 commits later, 14
+  files changed in `src` (+85, -260). Which commit the published proving keys were built from is `[UNVERIFIED]`.
+- **Not in any of these reports:** the SDK packages (wallet, engine, shared-models), the PPOI circuits and nodes, the
+  relay adapt contract for EIP-7702, the trusted setup, and the broadcaster software.
+
+So no exact version that this lane uses has a report that names it. Do not write "audited" for any of them. This lane's
+own reviews were made by AI agents of the same project (`AUDIT.md`).
+
+### 11.3 Advisories, incidents and bounty
+
+- Known vulnerabilities, advisories and incidents: none found in the sources that could be reached. That is no evidence
+  that there are none. OSV.dev returned no entry for wallet, engine and shared-models on 2026-12-30. GitHub and GitLab
+  advisory pages `[UNVERIFIED]`.
+- Upstream fixes with security weight for wallets with a mnemonic password: engine `7f7f93da` and wallet `14455df9` (a
+  wrong 0x key was returned without an error before the fix). They are from June 2026 (engine 9.x, wallet 10.9.x); the
+  pins are newer. The recovery E2E of the harness checks that a wrong password is refused.
+- Bug bounty: `https://immunefi.com/bug-bounty/railgun/` returned 404 on 2026-12-30. No programme is confirmed.
 
 ## 12. Licensing and redistribution implications (UNLICENSED proprietary static app)
 
 | Component | Licence | Implication |
 |---|---|---|
 | wallet, engine, shared-models, waku clients, poseidon/curve25519 wasm, cookbook | MIT | may be bundled with notice retention |
-| `@railgun-community/circomlibjs` 0.0.8 (engine runtime dep) | GPL-3.0 | bundling into a shipped static app that is distributed to browsers is conveying GPL code; a proprietary UNLICENSED app cannot ship it without GPL-compatible release or exemption. Blocks bundling engine in shipped Pages. Keep in isolated harness (as MISSION already requires) |
+| `@railgun-community/circomlibjs` 0.0.8 (engine runtime dep) | GPL-3.0 | bundling into a shipped static app that is distributed to browsers is conveying GPL code; a proprietary UNLICENSED app cannot ship it without GPL-compatible release or exemption. Blocks bundling engine in shipped Pages. Kept in two private projects outside the workspaces: `tools/railgun-qualification` and `tools/railgun-runtime` (OD-03, ADR-0032, which is Proposed) |
 | `snarkjs` + iden3 libs | GPL-3.0 | integrator supplies it (wallet does not depend on it); same bundling concern for any shipped prover |
 | circuits-v2, circuits-ppoi | no licence (all rights reserved) | no right to copy/modify/redistribute; artifacts (`zkey/wasm`) derived from them are distributed by upstream via IPFS; GhostPay redistributing them (e.g. hosting on Pages) has no licence grant. Client fetching from upstream gateway at runtime is different from redistribution, but legal status `[UNVERIFIED]`, counsel needed |
 | contract repo | UNLICENSED (38 files), 1 MIT | deploying unmodified contracts on local anvil for tests is outside any grant; already done by repo fixtures; do not publish contract source/bytecode or ABIs derived beyond tests without counsel |
-| deployments registry package | `[UNVERIFIED]` | |
+| deployments registry package | `UNLICENSED` (0.4.13) | do not bundle |
 
 Not legal advice. Prior owner/counsel review requirement already recorded in GP-CS-01 PROTOCOL.md D7.
 
 ## 13. Reuse ranking for GhostPay
+
+Written on 2026-12-16, before the browser runtime existed. "Isolated harness" now means the harness and `tools/railgun-runtime`: both are outside the npm workspaces, and neither may be published.
 
 Rank 1 = reuse directly (permissive, no copyleft), rank 5 = keep fully isolated or avoid.
 
 | Rank | Component | Reuse verdict |
 |---|---|---|
 | 1 | `@railgun-community/shared-models` 8.2.3 (types, `NETWORK_CONFIG`, POI enums) | MIT, small, pure data. Reusable as typed reference; copy addresses only with provenance checks. It does import `ethers`. Adding as a runtime dep in `packages/*` is still forbidden by mission rules |
-| 2 | Existing GhostPay `packages/external-pools-railgun` port (shield/unshield through injected `RailgunWalletPort`) | in-repo, already isolated; keep |
-| 3 | `wallet` SDK (MIT) | usable only inside the isolated harness `tools/railgun-qualification/` because its dependency tree includes engine (GPL transitive) and is heavy |
+| 2 | Existing GhostPay `packages/external-pools-railgun` port (shield/unshield through injected `RailgunWalletPort`) | in-repo; kept for the review and the emergency exit. The settlement flow has its own port (`packages/settlement-railgun/README.md`) |
+| 3 | `wallet` SDK (MIT) | usable only inside the isolated projects because its dependency tree includes engine (GPL transitive) and is heavy |
 | 3 | `poseidon-hash-wasm`, `curve25519-scalarmult-wasm` (MIT) | permissive, but crypto primitives; use only via upstream, never reimplement. Stale curve25519 (2023) |
 | 4 | `waku-broadcaster-client-*` (MIT; deps libp2p/waku) | optional; isolate; network surface (hard-coded `rootedinprivacy.com` peers) |
 | 5 | `engine` as bundled artifact (GPL circomlibjs) | isolated harness only; never in shipped bundle |
@@ -222,16 +274,17 @@ Rank 1 = reuse directly (permissive, no copyleft), rank 5 = keep fully isolated 
 
 ## 14. Facts I could not verify
 
-- Any audit report, auditor, date, scope commit (section 11); any security advisory list; bug-bounty terms.
+- Whether there are more audit reports than the ten in section 11; any security advisory list; bug-bounty terms.
 - Open issue counts and release lists of every repo (`gh api` blocked; gh-mcp does not expose counts).
-- Whether public git commits correspond to npm 11.3.5 / 9.9.1 / 8.2.3 / 10.0.1 (gh-mcp shows older default-branch versions).
-- Production PPOI aggregator URL(s) used by official wallets (Railway etc.) and any live Sepolia PPOI node; liveness of Sepolia broadcasters on Waku.
+- Whether the npm tarballs of 11.3.5 / 9.9.1 / 8.2.3 equal the GitLab tags of the same names (not compared), and whether 10.0.1 of the Waku client has a public tag.
+- Production PPOI aggregator URL(s) used by official wallets (Railway etc.); operator and terms of the node in section 8; liveness of Sepolia broadcasters on Waku.
 - Whether self-submitted transfers can spend not-yet-POI-Valid funds (only the pre-transaction-POI skip in the SDK is verified).
 - ~~Mnemonic-password supply model presence in engine 9.9.1~~ resolved: supported in 9.9.1 (see section 10; W6 RG-DOC-01).
-- Tor Browser and mobile browser compatibility of Waku WebSockets, WASM, IndexedDB; worker/threading behaviour; actual bundle sizes.
-- Literal "about 100-bit" statement in the CFRG draft at the pinned commit; EIP-2537 activation status on Sepolia/mainnet beyond its listing in EIP-7600.
-- Contents of POI blocklists and token eligibility rules on the deployed Sepolia contract; shield/unshield fee rates deployed on Sepolia (25 bps seen only in local fixture).
-- Version, owner, upgrade admin and verifier-key state of the Sepolia proxy (`0xeCFC...3fea`) and relay adapt (`0x7e3d...214D`): only "has code" was checked.
-- V3 verifier bytecode and PPOI circuit curve (assumed BN254, not read); any announced curve migration outside docs/GitHub issues.
-- Trusted-setup participant list, independent transcript verification, vkey-to-verifier parity.
-- Licence of `@railgun-community/deployments`, `quickstart`, `native-prover`.
+- Tor Browser and mobile browser compatibility of Waku WebSockets, WASM and IndexedDB (OD-20).
+- EIP-2537 activation status on Sepolia/mainnet beyond its listing in EIP-7600.
+- Contents of the POI lists and token eligibility rules on the deployed Sepolia contract.
+- Who controls the owner and the upgrade admin of the Sepolia proxy (the addresses were read: `sepolia-verification.json`; OD-16). The relay adapt contract has no local build to compare with.
+- V3 verifier bytecode and the source of the PPOI circuits (not read). The PPOI verification keys declare `bn128` and `groth16` (section 7). They were not compared with keys on chain, because the Sepolia proxy holds none for these two shapes.
+- Any announced curve migration outside docs/GitHub issues.
+- Trusted-setup participant list and independent transcript verification. The parity of the verification keys with Sepolia was checked and is no longer in this list: 54 of 54 transaction shapes match (section 5).
+- Licence of `quickstart` and `native-prover`.

@@ -15,9 +15,9 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 | ABI (`shield`, `transact`, `shieldFee`, `unshieldFee`, `Shield` event) | `Railgun-Privacy/contract` master `36bcf5ed7cf94bfafb6e1a303e1832c769c16780` (2026-08-15), compiled with solc 0.8.28, OZ 4.9.6 outside the repo | [RAN] selectors in `reference/abi-reference.json`, compared by `abi.test.ts` |
 | Shield against the real contract code | same commit, deployed on a local anvil | [RAN] `anvil.integration.test.ts`: fee read from the contract, SDK-output check accepts a real-shaped call, the contract executes it, `recordEntry` reads the net value from the real `Shield` log (treasury received the fee) |
 | Fee semantics: inclusive, `credited = value - floor(value * bps / 10000)`; `Shield.commitments[i].value` is the net value; unshield recipient is `address(uint160(npk))` | `RailgunLogic.getFee/transferTokenIn/transferTokenOut` | [P] source + [RAN] shield on anvil; unshield decoding tested with fixtures only |
-| Sepolia proxy `0xeCFC...3fea`, relay adapt `0x7e3d...214D`, WETH `0xfFf9...6B14`, deployment block 5784866 | `Railgun-Community/shared-models` `network-config.ts` | [P] copied; EIP-55 checksum validated by the manifest parser. **Liveness not checked.** |
-| Base Sepolia is not a Railgun network in shared-models (`NetworkName` has Ethereum, BNB Chain, Polygon, Arbitrum, Sepolia, Amoy, Hardhat) | same file | [P] |
-| `@railgun-community/wallet` latest is **11.2.0** (spec said 10.9.0); engine `^9.8.0`, shared-models `^8.2.0`; MIT; `postinstall.js` only patches `cipher-base` for React Native projects and is a no-op otherwise | `npm pack` of the tarball, read without running scripts | [P] |
+| Sepolia proxy `0xeCFC...3fea`, relay adapt `0x7e3d...214D`, WETH `0xfFf9...6B14`, deployment block 5784866 | `Railgun-Community/shared-models` `network-config.ts` | [P] copied; EIP-55 checksum validated by the manifest parser. **Liveness not checked by this package.** The settlement adapter has its own pin of the proxy, with code hashes (`packages/settlement-railgun/src/deployment.ts`). |
+| Base Sepolia is not a Railgun network in shared-models (`NetworkName` of 8.2.3 has Ethereum, BNB Chain, Polygon, Arbitrum, Base, Sepolia, Amoy, Hardhat) | same file; [RESEARCH.md](../../docs/qualification/gp-railgun-01/RESEARCH.md) section 3 | [P] |
+| `@railgun-community/wallet` was at **11.2.0** when the port was written (spec said 10.9.0; the newest version on 2026-12-30 is 11.3.5, which the port was not compared with); engine `^9.8.0`, shared-models `^8.2.0`; MIT; `postinstall.js` only patches `cipher-base` for React Native projects and is a no-op otherwise | `npm pack` of the tarball, read without running scripts | [P] |
 | Shield key message `RAILGUN_SHIELD` | `@railgun-community/engine` 9.9.1 `ShieldNote.getShieldPrivateKeySignatureMessage()`, used by `wallet` 11.3.5 (the versions of `tools/railgun-qualification`) | [RAN] the installed function was called once and gave this text; the constant in `adapter.ts` is compared in `ep-review.test.ts` |
 | SDK function names `startRailgunEngine`, `createRailgunWallet`, `getShieldPrivateKeySignatureMessage`, `populateShield`, `generateUnshieldProof`, `populateProvedUnshield` | 11.2.0 `.d.ts` | [P] |
 
@@ -35,6 +35,30 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 - Text of SDK and RPC errors is replaced by a fixed message, because it can quote keys or endpoints.
 
 Only ERC-20 tokens are supported (native coin would need a wrap step: not implemented).
+
+## Two ports for RAILGUN
+
+| | `RailgunWalletPort` (this package) | `RailgunEnginePort` ([`settlement-railgun`](../settlement-railgun/README.md)) |
+|---|---|---|
+| Purpose | Route review and emergency exit for funds that are already in a pool (GP-CS-01) | Settlement flow: deposit, private transfer, withdrawal |
+| Secrets | `openWallet(entropy)` and `populateShield({ shieldPrivateKey })` pass through the caller | No seed and no private key crosses the port. Recovery words use separate wallet calls of the runtime client |
+| State | Own encrypted note vault, `scanShields`, `ownsShield` | Engine store of the runtime, and the encrypted intent journal |
+| Submission | `quoteBroadcasterFee` and `broadcast` | Returns unsigned transactions. The user's wallet signs and sends |
+| Guard against paying twice | Consent and exit records of the vault | `SettlementGuard` and the content key |
+| Who implements it | Only test fakes | The client of the isolated runtime (`packages/settlement-railgun/src/runtime/client.ts`) and the harness (`tools/railgun-qualification`), both for the local chain 31337 only |
+
+There is no bridge between the two, on purpose:
+
+- A bridge from `RailgunEnginePort` would need a seed and a shield key on the app side. That breaks the boundary of the
+  runtime.
+- It would need `broadcast`. The settlement flow has no broadcaster.
+- Two guards could spend from one wallet without seeing each other.
+- `RailgunWalletPort` has no real implementation, so a bridge would have no caller.
+
+They share three names, in one direction: settlement-railgun takes `railgunAbi`, `erc20Abi` and `SNARK_SCALAR_FIELD` from
+external-pools-railgun. The external-pools packages import nothing from the settlement packages. Both rules are tested in
+[`boundary.test.ts`](../settlement-railgun/src/boundary.test.ts). If the emergency exit gets a real adapter, it has to be
+a new set of operations in the runtime, behind a new protocol version, and not a second host for the SDK.
 
 ## Tests
 
