@@ -12,7 +12,7 @@ export interface ProviderSelectorProps {
 
 /**
  * Provider picker (radio group). Entries that cannot be chosen stay visible, disabled, with their badge and
- * the reason in plain text, so the user can see why. Not imported by App, AppLean or any view.
+ * the reason in plain text, so the user can see why. Only the RAILGUN view uses it.
  */
 export function ProviderSelector({ entries, value, onChange, legend = 'Settlement provider' }: ProviderSelectorProps): ReactNode {
   const name = useId();

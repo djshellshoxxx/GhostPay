@@ -20,8 +20,8 @@ export interface RailgunBackupFacts {
   readonly sequence: number;
 }
 
-/** Documents that move to another device. The profile and the check of the recovery words belong to one device. */
-const isBackupDoc = (key: unknown): boolean => isDocKey(key) && key !== 'profile' && key !== 'backup-confirmation';
+/** Documents that move to another device. How the vault began, the profile and the check of the recovery words belong to one device. */
+const isBackupDoc = (key: unknown): boolean => isDocKey(key) && key !== 'origin' && key !== 'profile' && key !== 'backup-confirmation';
 /** What the payload of `r` was sealed for: `sealedFor` when a later write kept the payload. */
 const contextOf = (r: JournalRecord): SealContext => ({ intentDigest: r.intentDigest, version: r.sealedFor?.version ?? r.version, state: r.sealedFor?.state ?? r.state });
 

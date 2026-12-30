@@ -32,6 +32,7 @@ async function filled(): Promise<AppVault> {
   await put({ ...base, intentDigest: D('2'), version: 6, state: 'confirmed', released: true, sealedFor: { version: 3, state: 'submitted' } },
     await v.seal(utf8('payload two'), { intentDigest: D('2'), version: 3, state: 'submitted' }));
   await put({ ...base, intentDigest: D('3'), version: 3, state: 'submitted' }, new Uint8Array(40).fill(9));
+  await v.docs.put('origin', utf8('how the old vault began'));
   await v.docs.put('profile', utf8('profile of the old vault'));
   await v.docs.put('backup-confirmation', utf8('words were written down'));
   await v.docs.put('inventory', utf8('inventory bytes'));
@@ -62,6 +63,7 @@ async function reseal(file: string, change: (plain: Record<string, unknown>) => 
 describe('backup file', () => {
   it('RT-S11: a backup restores journal and documents into a new vault, resealed, and asks for chain evidence', async () => {
     const { file, v: fresh } = await moved();
+    await fresh.docs.put('origin', utf8('how the new vault began'));
     await fresh.docs.put('profile', utf8('profile of the new vault'));
     expect(await importRailgunBackup(fresh, FILE_PASS, file, ADDRESS)).toEqual({ address: ADDRESS, sequence: 7 });
     const check = async (v: AppVault): Promise<void> => {
@@ -95,9 +97,14 @@ describe('backup file', () => {
     expect(Object.keys(f)).toEqual(['format', 'iter', 'salt', 'iv', 'ct']);
     expect([f.format, f.iter, base64.decode(f.salt as string).length, base64.decode(f.iv as string).length]).toEqual(['ghostpay.railgun-backup/v1', 600_000, 16, 12]);
     expect([parse(second).salt === f.salt, parse(second).iv === f.iv]).toEqual([false, false]);
-    expect(file).not.toMatch(/0zk|sha256:|submitted|inventory|address/);
+    // The three random values are looked at as bytes. Their base64 text holds a short word like "0zk" by chance in about 1 of 100 files.
+    const readable = /0zk1q|sha256:|submitted|inventory|"address"/;
+    const bytes = (b: Uint8Array): string => Array.from(b, (n) => String.fromCharCode(n)).join('');
+    expect(JSON.stringify({ ...f, salt: '', iv: '', ct: '' })).not.toMatch(/0zk|sha256:|submitted|inventory|address/);
+    for (const k of ['salt', 'iv', 'ct'] as const) expect(bytes(base64.decode(f[k] as string)), k).not.toMatch(readable);
     let plain = {};
     await reseal(file, (p) => { plain = p; return p; });
+    for (const word of ['0zk1q', 'sha256:', 'submitted', 'inventory', '"address"']) expect(JSON.stringify(plain)).toContain(word); // the search above finds an open file
     expect(Object.keys(plain).sort()).toEqual(['address', 'contentKey', 'docs', 'journal', 'sequence']);
     const inside = JSON.stringify(plain);
     // WP3-V2: without this key a new vault would not notice that a confirmed payment is made again. It opens no data.

@@ -3,7 +3,7 @@ import type { Tone } from './types';
 import './railgun-settlement.css';
 
 /** Text badge. The text is the signal; `data-tone` only adds colour. */
-export function StatusBadge({ label, tone }: { readonly label: string; readonly tone: Tone }): ReactNode {
+export function StatusBadge({ label, tone }: { readonly label: ReactNode; readonly tone: Tone }): ReactNode {
   return <span className="rg-badge" data-tone={tone}>{label}</span>;
 }
 
