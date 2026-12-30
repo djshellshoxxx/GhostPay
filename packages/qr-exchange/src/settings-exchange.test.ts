@@ -54,7 +54,8 @@ describe('shared safe settings exchange', () => {
   });
 });
 
-// A strict stand-in for the web validators: the package must not depend on web code.
+// A stand-in for the web validators: the package must not depend on web code. It also accepts wss on purpose, which
+// shows that the package floor narrows a lax validator.
 const strictRpc = (raw: string): string => {
   const u = new URL(raw);
   if (u.protocol !== 'https:' && u.protocol !== 'wss:') throw new Error('scheme');
@@ -74,10 +75,31 @@ const rejects = (text: string, opts: DeviceSettingsOptions = options): void => {
   expect(() => parseDeviceSettingsExchange(text, opts)).toThrow(SettingsExchangeError);
 };
 
+describe('RPC endpoints in a settings transfer are https only', () => {
+  const code = (fn: () => unknown): string | undefined => {
+    try { fn(); return undefined; } catch (e) { return e instanceof SettingsExchangeError ? e.code : 'other'; }
+  };
+  it.each(['rpcUrls', 'rpcUrlsSecondary'] as const)('refuses a WebSocket %s entry on import and export, even if the injected validator accepts it', (section) => {
+    for (const url of ['wss://base.example/', 'WSS://base.example/ws', 'ws://localhost:8546/']) {
+      const map = { '1': 'https://eth.example/', '84532': url };
+      expect(code(() => parse(v2({ [section]: map })))).toBe('INVALID_SETTINGS_EXCHANGE');
+      expect(code(() => exportDeviceSettingsExchange({ [section]: map }, options))).toBe('INVALID_SETTINGS_EXCHANGE');
+    }
+  });
+  it.each(['rpcUrls', 'rpcUrlsSecondary'] as const)('refuses a %s entry that the injected validator turns into wss', (section) => {
+    const toWss: DeviceSettingsOptions = { ...options, validateRpcUrl: (u) => u.replace(/^https:/, 'wss:') };
+    rejects(v2({ [section]: { '84532': 'https://base.example/' } }), toWss);
+  });
+  it('still accepts https RPC endpoints', () => {
+    const maps = { rpcUrls: { '84532': 'https://one.example/' }, rpcUrlsSecondary: { '84532': 'https://two.example/' } };
+    expect(parse(v2(maps))).toEqual(maps);
+  });
+});
+
 describe('my-devices settings exchange (v2)', () => {
   const full: DeviceSettings = {
     preferences: settings,
-    rpcUrls: { '1': 'https://eth.example/v3/KEY', '84532': 'wss://base.example/' },
+    rpcUrls: { '1': 'https://eth.example/v3/KEY', '84532': 'https://base.example/' },
     rpcUrlsSecondary: { '84532': 'https://second.example/' },
     relayerUrl: 'https://relay.example/api',
     pinnedSigners: [pin(0), pin(1)],
@@ -225,7 +247,7 @@ describe('my-devices settings exchange (v2)', () => {
     expect(MAX_DEVICE_SETTINGS_EXCHANGE_BYTES).toBeLessThanOrEqual(2953);
     const big: DeviceSettings = { preferences: settings, relayerUrl: 'https://relay.example', pinnedSigners: pubkeys.slice(0, 16),
       rpcUrls: Object.fromEntries(options.allowedChainIds.map((id) => [String(id), `https://rpc-${String(id)}.example/v3/${'k'.repeat(32)}`])),
-      rpcUrlsSecondary: Object.fromEntries(options.allowedChainIds.map((id) => [String(id), `wss://two-${String(id)}.example/${'k'.repeat(32)}`])) };
+      rpcUrlsSecondary: Object.fromEntries(options.allowedChainIds.map((id) => [String(id), `https://two-${String(id)}.example/${'k'.repeat(32)}`])) };
     const text = exportDeviceSettingsExchange(big, options);
     expect(new TextEncoder().encode(text).byteLength).toBeLessThanOrEqual(MAX_DEVICE_SETTINGS_EXCHANGE_BYTES);
     expect(parse(text)).toEqual(big);
@@ -233,7 +255,7 @@ describe('my-devices settings exchange (v2)', () => {
 
   it('round-trips arbitrary valid selections (property)', () => {
     const host = fc.stringMatching(/^[a-z][a-z0-9]{0,12}$/).map((h) => `${h}.example`);
-    const url = fc.tuple(fc.constantFrom('https', 'wss'), host, fc.stringMatching(/^[a-zA-Z0-9_-]{0,24}$/)).map(([s, h, p]) => `${s}://${h}/${p}`);
+    const url = fc.tuple(host, fc.stringMatching(/^[a-zA-Z0-9_-]{0,24}$/)).map(([h, p]) => `https://${h}/${p}`);
     const chainMap = fc.dictionary(fc.constantFrom(...options.allowedChainIds.map(String)), url, { minKeys: 1, maxKeys: 5 });
     const prefs = fc.record({ delayMinSec: fc.integer({ min: 0, max: 1000 }), delayMaxSec: fc.integer({ min: 1000, max: 86_400 }),
       lockTimeoutMin: fc.integer({ min: 1, max: 240 }), theme: fc.constantFrom('system' as const, 'light' as const, 'dark' as const), autoClearFragment: fc.boolean() });

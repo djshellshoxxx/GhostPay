@@ -371,7 +371,7 @@ test.describe('payer', () => {
     await payer.goto(link);
     await button(payer, 'Continue').click();
     await button(payer, `Connect ${wallet.name}`).click();
-    await expect(problem(payer)).toContainText('requires chain 84532');
+    await expect(problem(payer)).toContainText('does not know the network Base Sepolia (chain ID 84532)');
     await expect(problem(payer)).toBeInViewport();
     wallet.chainOverride = undefined;
     await button(payer, `Connect ${wallet.name}`).click();

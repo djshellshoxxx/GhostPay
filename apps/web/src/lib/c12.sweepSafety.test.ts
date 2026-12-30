@@ -278,18 +278,18 @@ describe('C12 sweepAttemptJournal hardening', () => {
 
 describe('C12 opStackFee hardening', () => {
   it('enforces bigint non-negative uint256-safe bounds in sweepFeeFields', () => {
-    expect(sweepFeeFields(0n)).toEqual({ maxFeePerGas: 0n, maxPriorityFeePerGas: 0n });
+    expect(sweepFeeFields(0n, 11155111)).toEqual({ maxFeePerGas: 0n, maxPriorityFeePerGas: 0n });
     const maxSafeGas = (1n << 255n) - 1n;
-    expect(sweepFeeFields(maxSafeGas)).toEqual({
+    expect(sweepFeeFields(maxSafeGas, 11155111)).toEqual({
       maxFeePerGas: maxSafeGas * 2n,
       maxPriorityFeePerGas: maxSafeGas / 10n,
     });
 
-    expect(() => sweepFeeFields(-1n)).toThrow(RangeError);
-    expect(() => sweepFeeFields(1n << 255n)).toThrow(RangeError);
-    expect(() => sweepFeeFields(123 as unknown as bigint)).toThrow(RangeError);
-    expect(() => sweepFeeFields(null as unknown as bigint)).toThrow(RangeError);
-    expect(() => sweepFeeFields(Number.NaN as unknown as bigint)).toThrow(RangeError);
+    expect(() => sweepFeeFields(-1n, 11155111)).toThrow(RangeError);
+    expect(() => sweepFeeFields(1n << 255n, 11155111)).toThrow(RangeError);
+    expect(() => sweepFeeFields(123 as unknown as bigint, 11155111)).toThrow(RangeError);
+    expect(() => sweepFeeFields(null as unknown as bigint, 11155111)).toThrow(RangeError);
+    expect(() => sweepFeeFields(Number.NaN as unknown as bigint, 11155111)).toThrow(RangeError);
   });
 
   it('fails closed in sweepFeeReserve on malformed tx/rpc inputs with zero RPC calls', async () => {

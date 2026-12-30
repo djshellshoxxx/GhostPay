@@ -143,6 +143,10 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
   const [file, setFile] = useState<File | undefined>(undefined);
   const [staged, setStaged] = useState<Staged | undefined>(undefined);
   const [confirm, setConfirm] = useState<'none' | 'rotate' | 'wipe1' | 'wipe2'>('none');
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  const rotateTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const wipeTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const prevConfirm = useRef<'none' | 'rotate' | 'wipe1' | 'wipe2'>('none');
   const operation = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const openedHistory = useRef(new Set<ReconciliationVault>());
@@ -169,6 +173,21 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
     mounted.current = true;
     return () => { mounted.current = false; operation.current?.abort(); closeHistory(); };
   }, []);
+  useEffect(() => {
+    const previous = prevConfirm.current;
+    prevConfirm.current = confirm;
+    if (confirm !== 'none') {
+      confirmRef.current?.focus();
+      return;
+    }
+    if (previous === 'rotate') {
+      const target = rotateTriggerRef.current;
+      if (target !== null && !target.disabled) target.focus();
+    } else if (previous === 'wipe1' || previous === 'wipe2') {
+      const target = wipeTriggerRef.current;
+      if (target !== null && !target.disabled) target.focus();
+    }
+  }, [confirm]);
   const suggest = (): void => { const next = generatePassphrase(); setSuggested(next); setPass(next); setPass2(''); };
   // A different or cleared seller session invalidates every pending action and staged preview.
   useEffect(() => { reset(); suggest(); }, [app.session]);
@@ -434,8 +453,8 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
             </Field>
             <p><button type="button" className="btn" onClick={suggest}>{t('tagArchive.passphrase.another')}</button></p>
             <Field label={t('tagArchive.passphrase.repeat')}>{(id) => <input id={id} type="password" autoComplete="new-password" value={pass2} onChange={(e) => { setPass2(e.target.value); }} />}</Field>
-            <label><input type="checkbox" checked={withHistory} onChange={(e) => { setWithHistory(e.target.checked); }} /> {t('tagArchive.history.include')}</label>
-            <button type="submit" className="btn" disabled={busy}>{t('tagArchive.export')}</button>
+            <label className="check"><input type="checkbox" checked={withHistory} onChange={(e) => { setWithHistory(e.target.checked); }} /> {t('tagArchive.history.include')}</label>
+            <button type="submit" className="btn" aria-busy={busy} disabled={busy}>{t('tagArchive.export')}</button>
           </form>
           <p className="hint">{t('tagArchive.format')}</p>
 
@@ -447,10 +466,10 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
               invalidate(); setImportPass(''); setMessage(undefined); setFile(selected);
             }} />{file !== undefined && <p id={`${id}-selected`} className="hint">{t('upload.selectedFile')}: <bdi dir="ltr"><SafeText value={file.name} dir="ltr" /></bdi></p>}</>}</Field>
             <Field label={t('tagArchive.import.passphrase')}>{(id) => <input id={id} type="password" autoComplete="off" value={importPass} onChange={(e) => { invalidate(); setImportPass(e.target.value); }} />}</Field>
-            <label><input type="radio" name="tag-import-mode" checked={mode === 'merge'} onChange={() => { invalidate(); setMode('merge'); }} /> {t('tagArchive.import.merge')}</label>
-            <label><input type="radio" name="tag-import-mode" checked={mode === 'replace'} onChange={() => { invalidate(); setMode('replace'); }} /> {t('tagArchive.import.replace')}</label>
+            <label className="check"><input type="radio" name="tag-import-mode" checked={mode === 'merge'} onChange={() => { invalidate(); setMode('merge'); }} /> {t('tagArchive.import.merge')}</label>
+            <label className="check"><input type="radio" name="tag-import-mode" checked={mode === 'replace'} onChange={() => { invalidate(); setMode('replace'); }} /> {t('tagArchive.import.replace')}</label>
             <ContextHelp label={t('help.about', { control: t('tagArchive.import.preview') })}>{t('help.archiveMode')}</ContextHelp>
-            <button type="submit" className="btn" disabled={busy}>{t('tagArchive.import.preview')}</button>
+            <button type="submit" className="btn" aria-busy={busy} disabled={busy}>{t('tagArchive.import.preview')}</button>
           </form>
           {staged !== undefined && (
             <div>
@@ -459,36 +478,77 @@ export function TagArchive(props: { readonly onExport?: (result: ArchiveExportRe
                 {staged.history.length > 0 && ` ${t('tagArchive.import.historyNote', { count: String(staged.history.length) })}`}
               </p>
               {staged.history.map((h) => <p key={h.chainId}>{t('tagArchive.import.chainLine', { chain: String(h.chainId), records: String(h.preview.recordCount), invalidated: String(h.preview.invalidatedCount) })}{h.preview.readOnly && ` ${t('tagArchive.import.readOnly')}`}</p>)}
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={onApply}>{t('tagArchive.import.apply')}</button>{' '}
-              <button type="button" className="btn" onClick={reset}>{t('tagArchive.import.discard')}</button>
+              <div className="actions">
+                <button type="button" className="btn btn-primary" aria-busy={busy} disabled={busy} onClick={onApply}>{t('tagArchive.import.apply')}</button>
+                <button type="button" className="btn" onClick={reset}>{t('tagArchive.import.discard')}</button>
+              </div>
             </div>
           )}
 
           <h4>{t('tagArchive.rotate.heading')}</h4>
           {confirm !== 'rotate' ? (
-            <button type="button" className="btn" disabled={busy} onClick={() => { setConfirm('rotate'); }}>{t('tagArchive.rotate.heading')}</button>
+            <button ref={rotateTriggerRef} type="button" className="btn" aria-busy={busy} disabled={busy} onClick={() => { setConfirm('rotate'); }}>{t('tagArchive.rotate.heading')}</button>
           ) : (
-            <div>
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t('tagArchive.rotate.heading')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setConfirm('none');
+                }
+              }}
+            >
               <p>{t('tagArchive.rotate.warning')}</p>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={onRotate}>{t('tagArchive.rotate.confirm')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              <div className="actions">
+                <button type="button" className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={onRotate}>{t('tagArchive.rotate.confirm')}</button>
+                <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              </div>
             </div>
           )}
 
           <h4>{t('tagArchive.wipe.heading')}</h4>
           {confirm !== 'wipe1' && confirm !== 'wipe2' ? (
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { setConfirm('wipe1'); }}>{t('tagArchive.wipe.start')}</button>
+            <button ref={wipeTriggerRef} type="button" className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={() => { setConfirm('wipe1'); }}>{t('tagArchive.wipe.start')}</button>
           ) : confirm === 'wipe1' ? (
-            <div>
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t('tagArchive.wipe.heading')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setConfirm('none');
+                }
+              }}
+            >
               <p>{t('tagArchive.wipe.warning')}</p>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { setConfirm('wipe2'); }}>{t('tagArchive.wipe.continue')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              <div className="actions">
+                <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { setConfirm('wipe2'); }}>{t('tagArchive.wipe.continue')}</button>
+                <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              </div>
             </div>
           ) : (
-            <div>
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t('tagArchive.wipe.heading')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setConfirm('none');
+                }
+              }}
+            >
               <p>{t('tagArchive.wipe.last')}</p>
-              <button type="button" className="btn btn-danger" disabled={busy} onClick={onWipe}>{t('tagArchive.wipe.final')}</button>{' '}
-              <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              <div className="actions">
+                <button type="button" className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={onWipe}>{t('tagArchive.wipe.final')}</button>
+                <button type="button" className="btn" onClick={() => { setConfirm('none'); }}>{t('sellerKeys.cancel')}</button>
+              </div>
             </div>
           )}
         </>

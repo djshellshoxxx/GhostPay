@@ -156,7 +156,7 @@ function openExistingJournal(): Promise<IDBDatabase | undefined> {
 }
 
 /** Read-only view of the committed snapshot for diagnostics: never creates the database, writes, or modifies state. */
-export async function readJournalCopies(): Promise<JournalCopies> {
+export async function readJournalCopies(key: JournalKey = SNAPSHOT): Promise<JournalCopies> {
   const db = await openExistingJournal();
   if (db === undefined) return { snapshot: undefined, dismissed: undefined };
   try {
@@ -164,7 +164,7 @@ export async function readJournalCopies(): Promise<JournalCopies> {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
       let value: JournalCopies | undefined;
-      readCopies(tx, (copies) => { value = copies; });
+      readCopies(tx, (copies) => { value = copies; }, key);
       tx.oncomplete = () => {
         if (value === undefined) reject(new Error('wallet attempt snapshot unavailable'));
         else resolve(value);

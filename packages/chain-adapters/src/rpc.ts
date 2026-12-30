@@ -45,15 +45,64 @@ export interface RpcTransport {
 /** Thrown by transports for non-2xx statuses. `retryable` is true for 429 and 5xx. */
 export class RpcHttpError extends Error {
   public readonly status: number;
-  public constructor(status: number) {
+  /** Wait the server asked for before another attempt, from {@link parseRetryAfter}. */
+  public readonly retryAfterMs: number | undefined;
+  public constructor(status: number, retryAfterMs?: number) {
     super(`HTTP ${String(status)}`);
     this.name = 'RpcHttpError';
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
   /** Whether a retry may help. */
   public get retryable(): boolean {
     return this.status === 429 || this.status >= 500;
   }
+}
+
+const MAX_RETRY_AFTER_MS = 86_400_000;
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+/**
+ * Reads a `Retry-After` header: whole seconds or an HTTP date (RFC 9110, section 10.2.3).
+ *
+ * @remarks The header is untrusted. Any other form, a date that has passed and a wait above one day are ignored.
+ *
+ * @param value Header value, or null when absent.
+ * @param nowMs Current time in ms since the epoch, for the date form.
+ * @returns Milliseconds to wait, or undefined when there is no usable value.
+ */
+export function parseRetryAfter(value: string | null, nowMs: number): number | undefined {
+  const text = value?.trim() ?? '';
+  const ms = /^\d{1,9}$/.test(text) ? Number(text) * 1000 : HTTP_DATE.test(text) ? Date.parse(text) - nowMs : NaN;
+  return ms >= 0 && ms <= MAX_RETRY_AFTER_MS ? ms : undefined;
+}
+
+/** Why an RPC request failed, reduced to facts that are safe to show: never a URL, key, header or response text. */
+export type RpcFailure =
+  /** No complete answer in time; no connection (a browser cannot say why); or an answer that is not usable JSON-RPC. */
+  | { readonly kind: 'timeout' | 'network' | 'unusable' }
+  /** HTTP 429 or a JSON-RPC rate-limit error, with the wait the server asked for when it gave a usable one. */
+  | { readonly kind: 'rate-limited'; readonly retryAfterMs?: number }
+  /** Another HTTP error status. */
+  | { readonly kind: 'http'; readonly status: number };
+
+class RpcFailureError extends ChainAdapterError {
+  public constructor(detail: string, public readonly failure: RpcFailure) {
+    super('RPC_FAILURE', detail);
+  }
+}
+
+/**
+ * Returns why an RPC request failed when the client knows it. `undefined` for every other error, including a wrong
+ * chain, a rejected URL, a cancelled request and any other JSON-RPC error.
+ */
+export function rpcFailure(error: unknown): RpcFailure | undefined {
+  if (error instanceof RpcFailureError) return error.failure;
+  return error instanceof ChainAdapterError && error.code === 'RESPONSE_TOO_LARGE' ? { kind: 'unusable' } : undefined;
+}
+
+function unusable(detail: string): never {
+  throw new RpcFailureError(detail, { kind: 'unusable' });
 }
 
 /** Options for {@link validateRpcUrl}. */
@@ -172,10 +221,12 @@ export const fetchTransport: RpcTransport = {
     if (aborted()) return fail('ABORTED', 'request aborted');
     const ctl = new AbortController();
     const abortErr = new ChainAdapterError('ABORTED', 'request aborted');
+    let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     const cancelled = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
+        timedOut = true;
         ctl.abort();
       }, init.timeoutMs);
       if (init.signal !== undefined) {
@@ -204,8 +255,11 @@ export const fetchTransport: RpcTransport = {
         }
         throw abortErr;
       }
-      if (!res.ok) throw new RpcHttpError(res.status);
-      if (res.body === null) return fail('RPC_FAILURE', 'empty body');
+      if (!res.ok) {
+        const limited = res.status === 429 || res.status === 503;
+        throw new RpcHttpError(res.status, limited ? parseRetryAfter(res.headers.get('retry-after'), Date.now()) : undefined);
+      }
+      if (res.body === null) return unusable('empty body');
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
@@ -238,7 +292,7 @@ export const fetchTransport: RpcTransport = {
     } catch (e) {
       if (aborted()) return fail('ABORTED', 'request aborted');
       if (e instanceof RpcHttpError || (e instanceof Error && e.name === 'ChainAdapterError')) throw e;
-      return fail('RPC_FAILURE', 'transport error or timeout');
+      throw new RpcFailureError('transport error or timeout', { kind: timedOut ? 'timeout' : 'network' });
     } finally {
       clearTimeout(timer);
       if (onAbort !== undefined) init.signal?.removeEventListener('abort', onAbort);
@@ -260,8 +314,8 @@ export interface ClientOptions extends UrlOptions {
   readonly retries?: number;
   /** Base back-off in ms, default 200. */
   readonly baseDelayMs?: number;
-  /** Injected sleep (tests). */
-  readonly sleep?: (ms: number) => Promise<void>;
+  /** Injected sleep (tests). It may end early once `signal` aborts. */
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Injected uniform random in [0,1) for jitter (tests). Default: Web Crypto. */
   readonly random?: () => number;
   /**
@@ -295,7 +349,7 @@ function cryptoRandom(): number {
 }
 
 /** Waits `ms` with `sleep`, but ends at once with `ABORTED` when `signal` fires (the backoff must not outlive a cancel). */
-async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, signal?: AbortSignal): Promise<void> {
+async function abortableSleep(sleep: NonNullable<ClientOptions['sleep']>, ms: number, signal?: AbortSignal): Promise<void> {
   if (signal === undefined) return sleep(ms);
   if (signal.aborted) return fail('ABORTED', 'request aborted');
   let onAbort: (() => void) | undefined;
@@ -304,7 +358,7 @@ async function abortableSleep(sleep: (ms: number) => Promise<void>, ms: number, 
     signal.addEventListener('abort', onAbort, { once: true });
   });
   try {
-    await Promise.race([sleep(ms), aborted]);
+    await Promise.race([sleep(ms, signal), aborted]);
   } finally {
     if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
   }
@@ -382,7 +436,16 @@ export function withSignal(client: RpcClient, signal?: AbortSignal): RpcClient {
   return wrapPlainClientWithSignals(client, [signal]);
 }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** Clears its timer on abort: a server may ask for a wait of many seconds. */
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => {
+  const done = (): void => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  signal?.addEventListener('abort', done, { once: true });
+});
 const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/;
 const HASH = /^0x[0-9a-f]{64}$/;
 
@@ -410,7 +473,9 @@ const SUBMISSION = /^(?:eth|personal|wallet)_send/i;
  *
  * @remarks Retries (bounded, full-jitter exponential back-off) only on transport failures,
  * retryable HTTP statuses and JSON-RPC rate-limit errors (-32005, -32097); never on malformed
- * responses or transaction submissions. Responses larger than the cap, batch responses and id mismatches are rejected.
+ * responses or transaction submissions. A `Retry-After` on HTTP 429 or 503 lengthens the wait before the next attempt
+ * while it fits in the time the request already had; it never adds an attempt.
+ * Responses larger than the cap, batch responses and id mismatches are rejected.
  * A JSON-RPC error keeps only its code, plus `reverted` on the thrown error when the node
  * reported failed execution (code 3, or -32000/-32003/-32015 with a revert, out-of-gas,
  * invalid-opcode or EVM-halt text). `executionReverted` distinguishes a positively identified plain revert
@@ -445,10 +510,23 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
     if (signal?.aborted === true) fail('ABORTED', 'request aborted');
   };
 
+  /**
+   * Wait after a failed `attempt` (from 0): the back-off, plus what the server asked for while that fits in the time the
+   * attempts so far were allowed and did not use. So a request never outlasts its own timeouts and back-offs.
+   */
+  const retryWait = (e: unknown, attempt: number, elapsedMs: number): number => {
+    const backoff = Math.floor(random() * base * 2 ** attempt);
+    const asked = e instanceof RpcHttpError ? e.retryAfterMs ?? 0 : 0;
+    const unusedMs = (attempt + 1) * timeoutMs + base * (2 ** attempt - 1) - elapsedMs;
+    return asked <= unusedMs ? asked + backoff : backoff;
+  };
+
   async function rawRequest(method: string, params: readonly unknown[], signal?: AbortSignal): Promise<{ readonly value: unknown; readonly generation: number }> {
     const id = nextId++;
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     let reconnect = false;
+    const startedAt = clock();
+    let waitedMs = 0;
     for (let attempt = 0; ; attempt++) {
       checkAborted(signal);
       // This flag belongs to this request: another concurrent chain check must not erase its recovery requirement.
@@ -474,7 +552,10 @@ export async function createClient(chain: ChainConfig, url: string, opts: Client
           failureGeneration++;
         }
         if (SUBMISSION.test(method) || attempt >= retries || !isRetryable(e)) return rethrow(e);
-        await abortableSleep(sleep, Math.floor(random() * base * 2 ** attempt), signal);
+        // The device clock may stand still or step back, so waits count on their own too.
+        const wait = retryWait(e, attempt, Math.max(clock() - startedAt, waitedMs));
+        await abortableSleep(sleep, wait, signal);
+        waitedMs += wait;
       }
     }
   }
@@ -561,12 +642,21 @@ class JsonRpcError extends Error {
     super(`JSON-RPC error ${String(rpcCode)}`);
     this.name = 'JsonRpcError';
   }
+  public get rateLimited(): boolean {
+    return this.rpcCode === -32005 || this.rpcCode === -32097;
+  }
 }
 
 /** @internal Normalizes every failure into a ChainAdapterError. */
 function rethrow(e: unknown): never {
   if (e instanceof Error && e.name === 'ChainAdapterError') throw e;
-  if (e instanceof RpcHttpError) return fail('RPC_FAILURE', `http status ${String(e.status)}`);
+  if (e instanceof RpcHttpError) {
+    const failure: RpcFailure = e.status === 429
+      ? { kind: 'rate-limited', ...(e.retryAfterMs === undefined ? {} : { retryAfterMs: e.retryAfterMs }) }
+      : { kind: 'http', status: e.status };
+    throw new RpcFailureError(`http status ${String(e.status)}`, failure);
+  }
+  if (e instanceof JsonRpcError && e.rateLimited) throw new RpcFailureError(`json-rpc error ${String(e.rpcCode)}`, { kind: 'rate-limited' });
   if (e instanceof JsonRpcError) throw new ChainAdapterError('RPC_FAILURE', `json-rpc error ${String(e.rpcCode)}`, { reverted: e.reverted, executionReverted: e.executionReverted });
   return fail('RPC_FAILURE', 'transport failure');
 }
@@ -606,7 +696,7 @@ function reportsExecutionRevert(code: number, err: Readonly<Record<string, unkno
 
 function isRetryable(e: unknown): boolean {
   if (e instanceof RpcHttpError) return e.retryable;
-  if (e instanceof JsonRpcError) return e.rpcCode === -32005 || e.rpcCode === -32097;
+  if (e instanceof JsonRpcError) return e.rateLimited;
   // Transport-level ChainAdapterError RPC_FAILURE (timeout / network) is retryable; size/shape errors are not.
   if (e instanceof Error && e.name === 'ChainAdapterError') return e.message.startsWith('RPC_FAILURE: transport');
   return true; // unknown thrown value from a custom transport: treat as transport failure
@@ -617,18 +707,18 @@ function parseResponse(text: string, id: number): unknown {
   try {
     j = JSON.parse(text);
   } catch {
-    return fail('RPC_FAILURE', 'response is not JSON');
+    return unusable('response is not JSON');
   }
-  if (typeof j !== 'object' || j === null || Array.isArray(j)) return fail('RPC_FAILURE', 'response is not an object');
+  if (typeof j !== 'object' || j === null || Array.isArray(j)) return unusable('response is not an object');
   const o = j as Record<string, unknown>;
-  if (o['jsonrpc'] !== '2.0' || o['id'] !== id) return fail('RPC_FAILURE', 'bad envelope or id');
+  if (o['jsonrpc'] !== '2.0' || o['id'] !== id) return unusable('bad envelope or id');
   if ('error' in o) {
     const err = o['error'];
     const fields = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : {};
     const code = typeof fields['code'] === 'number' ? fields['code'] : 0;
     throw new JsonRpcError(code, reportsRevert(code, fields), reportsExecutionRevert(code, fields));
   }
-  if (!('result' in o)) return fail('RPC_FAILURE', 'missing result');
+  if (!('result' in o)) return unusable('missing result');
   return o['result'];
 }
 

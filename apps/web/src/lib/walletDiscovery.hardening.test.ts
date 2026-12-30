@@ -148,7 +148,7 @@ describe('untrusted wallet error metadata', () => {
     expect(error).toBeInstanceOf(WalletCallError); expect(error).toMatchObject({ method: 'eth_requestAccounts', rpcCode: undefined, message: 'Wallet call failed: eth_requestAccounts' });
     expect(JSON.stringify(error)).not.toContain('secret');
   });
-  it.each([4100, 4200, 4900, 4901, -32700, -32600, -32601, -32602, -32603, -32000, -32099])('retains supported primitive numeric error code %s only', async (code) => {
+  it.each([4100, 4200, 4900, 4901, 4902, -32700, -32600, -32601, -32602, -32603, -32000, -32099])('retains supported primitive numeric error code %s only', async (code) => {
     await expect(connectWallet(wallet({ code, data: { secret: true } }), 84532)).rejects.toMatchObject({ rpcCode: code, message: 'Wallet call failed: eth_requestAccounts' });
   });
   it('preserves numeric 4001 as the existing clear user rejection', async () => {
