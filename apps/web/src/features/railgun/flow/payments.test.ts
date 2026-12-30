@@ -221,6 +221,40 @@ describe('payments', () => {
     expect(r.provider.asked).toHaveLength(1);
   });
 
+  it('V3-FLOW-11: a reverted approval says that no deposit was sent, and the attempt can be closed as the text says', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    r.mine(APPROVAL_HASH, { status: 'reverted' });
+    await go(c);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot().error).toMatchObject({ title: 'Token approval failed', tone: 'warning', retryable: false });
+    expect(c.getSnapshot().error?.summary).toContain('no deposit was sent');
+    expect(c.getSnapshot().error?.nextAction).toContain('stop waiting');
+    r.chain.block += 50n;
+    expect(await c.reconcile()).toEqual(OK);
+    expect(c.openAbandon()).toEqual(OK);
+    const { abandon } = c.getSnapshot();
+    expect(abandon).toMatchObject({ allowed: true });
+    expect(await c.confirmAbandon({ intentDigest: abandon?.payment?.intentDigest ?? '', consent: abandon?.consent ?? { userAcknowledged: true } })).toEqual(OK);
+    c.back();
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+    expect(r.provider.asked).toHaveLength(1);
+  });
+
+  it('V3-FLOW-11: an approval that turns out to be reverted at the retry says the same', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => r.provider.asked.length === 1);
+    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, error: null });
+    r.mine(APPROVAL_HASH, { status: 'reverted' });
+    expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { title: 'Token approval failed' } });
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent', index: 1 }, payment: { canRetrySend: false } });
+    expect(r.provider.asked).toHaveLength(1);
+  });
+
   it('RT-F05: an approval without a receipt is asked for again on the chain before the deposit is sent', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');

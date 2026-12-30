@@ -1,13 +1,13 @@
 import { PRE_SUBMISSION_STATES, SettlementError, canonicalRecipientAddress, createIntent, eligibilityRequirement, formatAmount, isTerminal, type JournalRecord, type PreparedOperation, type SettlementIntent } from '@ghostpay/settlement-provider';
 import {
-  RAILGUN_PROVIDER_ID, RAILGUN_REQUEST_DISCLOSURE, RailgunRequestError, RailgunSettlementError, SEPOLIA_CANDIDATE, authorizationSummary, createChainReader, decodeRailgunRequest, eligibilityView, encodeRailgunRequest, feeDisclosureView, isRailgunError,   matchRequestToInvoice, railgunRequestDigest, railgunRequestErrorView, settlementErrorView, verifyDeployment, type InvoiceFacts, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult, type ReconcileStatus,
+  RAILGUN_PROVIDER_ID, RAILGUN_REQUEST_DISCLOSURE, RailgunRequestError, RailgunSettlementError, SEPOLIA_CANDIDATE, authorizationSummary, createChainReader, decodeRailgunRequest, eligibilityView, encodeRailgunRequest, feeDisclosureView, isRailgunError,   matchRequestToInvoice, railgunRequestDigest, railgunRequestErrorView, settlementErrorView, verifyDeployment, type InvoiceFacts, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult, type ReconcileStatus, type SettlementErrorView,
 } from '@ghostpay/settlement-railgun';
 import { isAddress, type Hex } from 'viem';
 import { UserFacingError } from '../../../lib/errors';
 import type { WalletSession } from '../../../lib/wallet';
 import { LOCAL_CHAIN } from '../config/local-config';
 import type { ActionResult, ComposeOperation, InputProblem, InvoiceInput, MadeRequest, OpenedInvoice, Phase, RailgunController, ReviewSnapshot, ViewSnapshot } from '../contract';
-import { Refused, badInput, hasCode, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
+import { Refused, ShownError, badInput, hasCode, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
 import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type InvoiceAttempt, type SubmissionRecord } from './records';
 import type { Setup } from './setup';
 import { approvalState, attemptKeyOf, recordedHash, sendStep, sendableOf, type StepOutcome } from './submit';
@@ -23,6 +23,12 @@ const CHECK_MS = 15_000;
 const WATCHED_MS = 60_000;
 /** GhostPay does not know a RAILGUN payment, so the payer has to know that. */
 const INVOICE_NOTE = Object.freeze({ id: 'invoice-not-updated', text: 'I understand that the invoice status in GhostPay does not change by this payment, and that the Pay screen does not know it.' });
+
+/** The deposit goes out only after its approval, so nothing of it left the app (V3-FLOW-11). */
+const APPROVAL_REVERTED: SettlementErrorView = Object.freeze({
+  code: 'CAPABILITY_BLOCKED', reason: null, detail: null, title: 'Token approval failed', summary: 'The token approval failed on the chain, so no deposit was sent. Only the network fee of the approval was spent.',
+  nextAction: 'Check the status, then stop waiting for this deposit. After that you can start a new one.', tone: 'warning', retryable: false,
+});
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const fault = (code: ConstructorParameters<typeof SettlementError>[0], message: string): never => { throw new SettlementError(code, message); };
@@ -404,10 +410,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
           return;
         }
         await saveHash(o, s.intentDigest, index, outcome.hash);
-        if (kind === 'approval' && !await isApproved(o, s, index, outcome.hash)) {
+        const approval = kind === 'approval' ? await approvalOf(o, s, index, outcome.hash) : 'confirmed';
+        if (approval !== 'confirmed') {
           index += 1;
           core.send({ t: 'wallet-step', index, step: 'settlement', stage: 'ask' });
-          return notSent(o, index, false, null);
+          return notSent(o, index, false, approval === 'reverted' ? new ShownError(APPROVAL_REVERTED) : null);
         }
       }
       o.unsent = null;
@@ -424,7 +431,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     await saveSubmission(o, id, next).catch(() => { o.submissions.set(id, next); });
   }
   /** The deposit goes out only after its approval is confirmed. A reverted approval ends the attempt. */
-  async function isApproved(o: Open, s: NonNullable<Open['sendable']>, index: number, hash: string, attempts?: number): Promise<boolean> {
+  async function approvalOf(o: Open, s: NonNullable<Open['sendable']>, index: number, hash: string, attempts?: number): ReturnType<typeof approvalState> {
     core.send({ t: 'wallet-step', index, step: 'approval', stage: 'confirming' });
     const sleep = (ms: number): Promise<void> => new Promise((done, stop) => {
       const cancel = core.after(ms, done);
@@ -432,7 +439,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     });
     const state = await approvalState(wallet.pollReceipt, deps.runtime.localRpc(o.config.rpcPath), hash, s.token, s.from as Hex, sleep, attempts);
     if (state === 'reverted') Object.assign(o, { authorized: null, sendable: null });
-    return state === 'confirmed';
+    return state;
   }
 
   const retrySend: RailgunController['retrySend'] = (consent) => core.act('retrySend', async (r) => {
@@ -451,7 +458,9 @@ export function createPayments(core: Core, setup: Setup): Payments {
     }
     const s = await r.of(prepareSend(o));
     const earlier = o.submissions.get(id)?.hashes[unsent.index - 1] ?? null;
-    if (unsent.index > 0 && (earlier === null || !await r.of(isApproved(o, s, unsent.index - 1, earlier, 1)))) fault('RECONCILIATION_REQUIRED', 'the approval is not confirmed');
+    const approval = unsent.index === 0 ? 'confirmed' : earlier === null ? 'unknown' : await r.of(approvalOf(o, s, unsent.index - 1, earlier, 1));
+    if (approval === 'reverted') throw new ShownError(APPROVAL_REVERTED);
+    if (approval !== 'confirmed') fault('RECONCILIATION_REQUIRED', 'the approval is not confirmed');
     // The attempt record keeps a second request away. It is cleared for the one step that the user refused in the wallet.
     if (unsent.refused) await r.of(wallet.clearAttempt(attemptKeyOf(wallet, id, unsent.index), true));
     if (core.phase.k === 'submitted') core.send({ t: 'back', to: { k: 'not-sent', index: unsent.index, total: s.steps.length, step: s.steps[unsent.index]?.kind ?? 'settlement' } });

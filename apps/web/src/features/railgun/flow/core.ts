@@ -28,6 +28,14 @@ export const badInput = (code: InputProblem): never => refuse({ ok: false, why: 
 /** The run was ended (lock, cancel, dispose). Whatever comes back later changes nothing. */
 class Stopped extends Error {}
 
+/** For a cause that no package has a text for. */
+export class ShownError extends Error {
+  public override readonly name = 'ShownError';
+  public constructor(public readonly view: SettlementErrorView) {
+    super(view.title);
+  }
+}
+
 const RUNTIME_REASON: Partial<Record<RuntimeClientErrorCode, RailgunErrorReason>> = {
   rpc: 'RPC_UNAVAILABLE', 'sync-incomplete': 'SYNC_FAILED', timeout: 'PORT_TIMEOUT', aborted: 'ABORTED', stopped: 'ABORTED', 'insufficient-balance': 'INSUFFICIENT_BALANCE', 'prove-failed': 'PROOF_GENERATION_FAILED',
 };
@@ -35,6 +43,7 @@ export const runtimeFailed = (): RailgunSettlementError => new RailgunSettlement
 export const hasCode = (e: unknown, ...codes: readonly RuntimeClientErrorCode[]): boolean => e instanceof RailgunRuntimeError && codes.includes(e.code);
 /** Fixed text only: the message of an error is never shown. */
 export function errorView(e: unknown): SettlementErrorView | RailgunRequestErrorView {
+  if (e instanceof ShownError) return e.view;
   if (e instanceof RailgunRuntimeError) return settlementErrorView(new RailgunSettlementError(RUNTIME_REASON[e.code] ?? 'WALLET_UNAVAILABLE', 'runtime'));
   if (e instanceof RailgunVaultError) return settlementErrorView(new SettlementError(e.code === 'conflict' ? 'JOURNAL_CONFLICT' : 'JOURNAL_UNAVAILABLE', 'vault'));
   return railgunRequestErrorView(e) ?? settlementErrorView(e);
