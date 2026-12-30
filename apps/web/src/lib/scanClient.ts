@@ -806,7 +806,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
         canonicalHash: async (height) => {
-          const hash = await canonicalHashAt(fetchClient, secondaryClient, height);
+          // This page read these hashes before its network check passed.
+          const known = res.cursor.last?.number === height ? res.cursor.last.hash : res.announcements.find((a) => a.blockNumber === height)?.blockHash;
+          const hash = await canonicalHashAt(fetchClient, secondaryClient, height, known);
           recordHashes.set(height, hash);
           return hash;
         },
@@ -948,9 +950,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
 /**
  * The block hash at `height` reported by the primary and, when configured, also by the second provider. After a
  * confirmed rollback it tells orphaned saved observations from unchanged ones; a missing block or any disagreement
- * throws, so nothing is invalidated and the next scan retries.
+ * throws, so nothing is invalidated and the next scan retries. Each provider must also still name this chain, unless
+ * it gives no answer and the hash is `known`: already read on a confirmed network. Naming another chain always throws.
  */
-async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefined, height: bigint): Promise<Hex> {
+async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefined, height: bigint, known?: Hex): Promise<Hex> {
   const [primary, independent] = await Promise.all([client.getBlock(height), secondary?.getBlock(height)]);
   const hash = primary?.hash.toLowerCase();
   if (hash === undefined || (secondary !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
@@ -959,7 +962,11 @@ async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefin
   // Callers invalidate saved records for good on a differing hash, and another chain's blocks always differ. Asked
   // after the reads, so a route that moved during them is caught too.
   const clients = secondary === undefined ? [client] : [client, secondary];
-  await Promise.all(clients.map((c) => assertSameNetwork(c, c.chainId)));
+  // Wait for every answer, so one provider's failure cannot hide that the other one serves a different network.
+  const answers = await Promise.allSettled(clients.map((c) => assertSameNetwork(c, c.chainId)));
+  const failures = answers.flatMap((answer) => (answer.status === 'rejected' ? [answer.reason as unknown] : []));
+  const mismatch = failures.find((cause) => cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH');
+  if (mismatch !== undefined || (failures.length > 0 && hash !== known?.toLowerCase())) throw mismatch ?? failures[0];
   return hash as Hex;
 }
 

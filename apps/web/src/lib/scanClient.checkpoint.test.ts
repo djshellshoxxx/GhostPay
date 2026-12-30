@@ -1323,3 +1323,50 @@ describe.each([['off', false], ['on', true]] as const)('PRIV-06: checkpoint owne
     expect(out.progress.at(-1)).toMatchObject({ nextBlock: BigInt(HEAD) + 1n, caughtUp: true });
   });
 });
+
+describe('HD-1: block hashes for the check of saved records on a page', () => {
+  interface Fault { readonly chainId?: 'unanswered' | 'other'; readonly hash?: string }
+
+  /** An honest provider until `checking`, then as `fault` says. */
+  function faulty(f: Fixture, fault: Fault, checking: () => boolean): MockRpc {
+    const inner = chainWith(HEAD, f.logs);
+    return {
+      ...inner,
+      getBlock: async (n) => {
+        const block = await inner.getBlock(n);
+        return checking() && fault.hash !== undefined && block !== null ? { ...block, hash: fault.hash as Hex } : block;
+      },
+      request: (method, args) => {
+        if (!checking() || method !== 'eth_chainId' || fault.chainId === undefined) return inner.request(method, args);
+        return fault.chainId === 'other' ? Promise.resolve('0x66eee') : Promise.reject(new ChainAdapterError('RPC_FAILURE', 'offline'));
+      },
+    };
+  }
+
+  /** Block 100 holds a payment, so the page reads its hash itself; block 150 holds nothing. */
+  it.each<{ readonly name: string; readonly height: bigint; readonly scan: Fault; readonly second?: Fault; readonly answer: string }>([
+    { name: 'keeps a hash the page read when the chain id goes unanswered', height: 100n, scan: { chainId: 'unanswered' }, answer: canonicalHash(100) },
+    { name: 'gives no changed hash when the chain id goes unanswered', height: 100n, scan: { chainId: 'unanswered', hash: forkHash(100) }, answer: 'RPC_FAILURE' },
+    { name: 'gives no hash the page never read when the chain id goes unanswered', height: 150n, scan: { chainId: 'unanswered' }, answer: 'RPC_FAILURE' },
+    { name: 'gives no hash once the RPC names another chain', height: 100n, scan: { chainId: 'other' }, answer: 'CHAIN_MISMATCH' },
+    { name: 'does not let one unanswered RPC hide that the other names another chain', height: 100n, scan: { chainId: 'unanswered' }, second: { chainId: 'other' }, answer: 'CHAIN_MISMATCH' },
+  ])('$name', async ({ height, scan, second, answer }) => {
+    const f = fixture();
+    let checking = false;
+    let got: string | undefined;
+    const out = await attempt(f, {
+      client: faulty(f, scan, () => checking),
+      ...(second === undefined ? {} : { secondaryClient: faulty(f, second, () => checking) }),
+      cursor: { nextBlock: 100n },
+      onPageMatches: async (_matches, page) => {
+        if (page.from !== 100n) return true;
+        checking = true;
+        got = await page.canonicalHash(height).catch((e: unknown) => (e as ChainAdapterError).code);
+        checking = false;
+        return true;
+      },
+    });
+    expect(out.error).toBeUndefined();
+    expect(got).toBe(answer);
+  });
+});
