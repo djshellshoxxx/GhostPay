@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T14:35:28Z",
+  "updated_at": "2026-12-30T15:04:47Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3638,6 +3638,20 @@
       "claimed_at": "2026-12-30T14:34:29Z",
       "heartbeat_at": "2026-12-30T14:35:28Z",
       "integration": "#1317"
+    },
+    {
+      "id": "GP-1230-S2-TORREASON",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "d1b8236c6",
+      "branch": "fix/tor-control-reason-1230",
+      "scope": "Tor Browser check: print the reason when a harness control is BLOCKED. On top of #1313. No change to what passes or fails.",
+      "paths": [
+        "scripts/qa/tor-driver-probe.patch (new controls.mjs section at the end)"
+      ],
+      "claimed_at": "2026-12-30T15:04:47Z",
+      "heartbeat_at": "2026-12-30T15:04:47Z"
     }
   ],
   "observed_external": [
