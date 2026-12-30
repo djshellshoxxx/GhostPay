@@ -11,7 +11,7 @@ import { openDetails } from '../stealthExportFixtures';
 import { checkKeystore, configureRpc, createPagesInvoice, readSellerVault, storedSettings } from '../devnet/pages';
 import { identityOf, keysView, nav, reviewToFinalCheck, scanMatches, sweepJournal, sweepView, walletJournal } from '../devnet/ui';
 import { reviewSweep } from '../sweep-review';
-import { ACCOUNTS, APP_RPC, FEE, FINALITY, NET, PRICE, expect, openDefect, savedDownload, test, type Chain, type ChainPayment, type Fault, type Matrix, type MatrixNetwork, type MatrixWallet, type Profile } from './fixtures';
+import { ACCOUNTS, APP_RPC, FEE, FINALITY, NET, PRICE, expect, savedDownload, test, type Chain, type ChainPayment, type Fault, type Matrix, type MatrixNetwork, type MatrixWallet, type Profile } from './fixtures';
 
 /* Backups restored into a brand-new browser profile, and an RPC that serves another chain. Synthetic keys only. */
 
@@ -830,7 +830,7 @@ test('[W2a] the RPC serves another chain when a saved scan resumes: nothing is r
   expect(await chain.payments()).toHaveLength(1);
 });
 
-test('[W2b] the RPC switches to another chain in the middle of a resumed scan: money and keys survive, the right RPC finds the payment, and only the earlier ledger backup is sure to verify it again', async ({ matrix }) => {
+test('[W2b] the RPC switches to another chain in the middle of a resumed scan: money and keys survive, the right RPC verifies the saved payment again, and an earlier ledger backup still restores it', async ({ matrix }) => {
   const { chain, net } = matrix;
   const seller = await sellerWithRecordedPayment(matrix, 'switch while resuming');
   const { page, paid } = seller;
@@ -849,9 +849,8 @@ test('[W2b] the RPC switches to another chain in the middle of a resumed scan: m
   await expect(recordOf(own, paid.hash)).toHaveCount(1);
 
   await scanFinds(page, [paid]);
-  await expect(recordOf(own, paid.hash)).toContainText(/Router-verified when scanned|Invalidated after a reorg/);
-  openDefect('HD-1', 'an RPC that switches chain during a scan invalidates a recorded payment for good, as if it was reorged out',
-    (await recordOf(own, paid.hash).innerText()).includes('Invalidated after a reorg'));
+  await expect(recordOf(own, paid.hash)).toContainText('Router-verified when scanned');
+  await expect(recordOf(own, paid.hash)).not.toContainText('Invalidated after a reorg');
   // The backup saved before the switch still restores a verified, linked record in another profile.
   const { page: restored } = await brandNew(matrix, 'restored');
   await importKeystore(restored, seller.keystore);
@@ -877,8 +876,8 @@ test('[W2c] the RPC switches to another chain during the first scan: nothing for
   await expect.poll(wrong.forwarded).toBeGreaterThan(0);
   await scanIdle(page);
   await expect(scanMatches(page)).toHaveCount(0);
-  openDefect('HD-2', 'a scan that ended on another chain says "Finished. 0 payments" instead of naming the switched RPC',
-    await page.getByText(/^Finished\./).count() > 0);
+  await expect(page.getByText(/^Finished\./)).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Blocked by a safety check (CHAIN_MISMATCH).' })).toBeVisible();
   net.fault = undefined;
   expect(await chain.balance(paid.stealth)).toBe(NET);
 
