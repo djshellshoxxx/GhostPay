@@ -861,6 +861,37 @@ async function laterBlocks(r: Rig, c: RailgunController): Promise<void> {
 const LOSS = { words: WORDS, consent: { journalLossAcknowledged: true } } as const;
 const OTHER_ID = `0x${'0'.repeat(64)}`;
 
+describe('CHANGE 7: the wallet disclosure of the app', () => {
+  it('is asked before the wallet connects and before it gets a transaction, and a no keeps the request away', async () => {
+    const { r, c } = await ready();
+    r.provider.account = SUBMITTER;
+    const shown: string[] = [];
+    const seen: number[] = [];
+    let open = false;
+    r.tap.disclose = (q) => {
+      shown.push(q.method);
+      seen.push(r.provider.methods.filter((m) => m === q.method).length);
+      return open ? Promise.resolve() : Promise.reject(new Error('closed by the user'));
+    };
+    await c.findWallets();
+    expect(await c.connectWallet('fake-wallet')).toEqual(refused('wallet-refused'));
+    expect([shown, r.provider.methods.includes('eth_requestAccounts')]).toEqual([['eth_requestAccounts'], false]);
+    open = true;
+    await connect(c);
+    await review(c, 'private-transfer');
+    open = false;
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(r.provider.asked).toHaveLength(0);
+    open = true;
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+    expect(r.provider.asked).toHaveLength(1);
+    expect(shown).toEqual(['eth_requestAccounts', 'eth_requestAccounts', 'eth_sendTransaction', 'eth_sendTransaction']);
+    expect(seen).toEqual([0, 0, 0, 0]);
+  });
+});
+
 describe('a payment that may already be made, after the record was lost', () => {
   it('is given up on its own before the loss is accepted, and only then the restore ends', async () => {
     const { r, c, id } = await maybePaid();

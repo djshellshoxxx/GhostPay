@@ -9,6 +9,7 @@ import { FakeRuntime, Refusal, SEED_TEXT, seed, type FakeRuntimeOptions } from '
 import { DEPOSITOR, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, TOKEN, receiptOf } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { clearAttemptLocked, readAttempts } from '../../../lib/duplicateAttemptJournal';
 import { connectWallet, observeConnectedWallet, pollReceipt, sendViaWallet, walletAttemptKey, type Eip1193Provider, type WalletAttemptOptions, type WalletInfo } from '../../../lib/wallet';
+import type { WalletDisclosureRequest } from '../../../lib/walletDisclosure';
 import { createTestLocks } from '../../../test/locks';
 import { rawLocalConfig, type RawConfig } from '../config/config.testutil';
 import type { FlowPolicy, HostDeps, JsonRpc, OpenedInvoice, PhaseKey, RailgunController, RailgunControllerDeps } from '../contract';
@@ -45,6 +46,8 @@ export interface EngineStore { address: string | null; scanned: number | null; c
 export class FakeProvider implements Eip1193Provider {
   public account: string = DEPOSITOR;
   public chainId = 31337;
+  /** Every request that reached the wallet. */
+  public readonly methods: string[] = [];
   /** Transactions that reached the wallet. */
   public readonly asked: { readonly to: string; readonly data: string; readonly value: string }[] = [];
   /** Answers one `eth_sendTransaction`. Default: the hash of the capture, or the approval hash for the token. */
@@ -61,6 +64,7 @@ export class FakeProvider implements Eip1193Provider {
     for (const f of [...(this.listeners.get(event) ?? [])]) f();
   }
   public request({ method, params }: { readonly method: string; readonly params?: readonly unknown[] | object }): Promise<unknown> {
+    this.methods.push(method);
     switch (method) {
       case 'eth_requestAccounts': case 'eth_accounts': return Promise.resolve([this.account]);
       case 'eth_chainId': return Promise.resolve(`0x${this.chainId.toString(16)}`);
@@ -106,7 +110,7 @@ export interface Rig {
   readonly open: (over?: Partial<RailgunControllerDeps>) => Promise<RailgunController>;
   /** The vault that was opened last, and a hook in front of every write of a document and every opened journal payload. */
   vault: AppVault | null;
-  readonly tap: { put: (key: string) => void; open: (intentDigest: string, payload: Uint8Array) => void; /** The journal looks empty, while the inventory still lists its payments. */ noJournal: boolean; /** After a record has a new state. */ stored: (state: string) => void };
+  readonly tap: { put: (key: string) => void; open: (intentDigest: string, payload: Uint8Array) => void; /** The journal looks empty, while the inventory still lists its payments. */ noJournal: boolean; /** After a record has a new state. */ stored: (state: string) => void; /** The disclosure is shown for this request. */ disclose: (q: WalletDisclosureRequest) => Promise<void> };
   /** The receipt of a transaction, in block `block`. */
   readonly mine: (hash: Hex, o?: { readonly status?: 'success' | 'reverted'; readonly block?: bigint }) => void;
 }
@@ -236,7 +240,7 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
 
   const r: Rig = {
     chain, runtime, engine, idb, locks, provider, attempts, config: await rawLocalConfig(), seller: { signer: await SELLER }, invoice: { status: 'missing' }, page: { visible: true },
-    sepolia: { rpc: undefined }, vault: null, tap: { put: () => undefined, open: () => undefined, noJournal: false, stored: () => undefined },
+    sepolia: { rpc: undefined }, vault: null, tap: { put: () => undefined, open: () => undefined, noJournal: false, stored: () => undefined, disclose: () => Promise.resolve() },
     deps: {
       host: {
         hostname: 'localhost', runtimePin: undefined,
@@ -252,7 +256,7 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
       wallet: {
         discover: () => Promise.resolve([info]), connect: connectWallet, observe: observeConnectedWallet, pollReceipt, attemptKey: walletAttemptKey,
         send: (s, tx, current, options) => sendViaWallet(s, tx, current, { ...(options as WalletAttemptOptions), ...journal }),
-        disclosure: () => Promise.resolve({ assertCurrent: () => undefined }),
+        disclosure: (q) => r.tap.disclose(q).then(() => ({ assertCurrent: () => undefined })),
         readAttempts: () => readAttempts(journal.storage), clearAttempt: (key, ok) => clearAttemptLocked(key, ok, journal),
       },
       invoice: { open: () => Promise.resolve(r.invoice) },
