@@ -1,16 +1,20 @@
 # GP-RAILGUN-01 evidence register
 
-Status: this is the evidence register for the GP-RAILGUN-01 final report. It records what was run, on which commit,
-with which result, and what was not run. It approves, activates or merges nothing. RAILGUN stays dormant, disabled by
-default (`packages/settlement-railgun/src/provider.ts:353`: `maturity: 'research', enabledByDefault: false`) and limited
-to synthetic or testnet use.
-Date: 2026-12-16.
+Status: evidence register for the owner. It records what was run, on which commit, with which result, and what was not
+run. It approves, activates or merges nothing. RAILGUN stays disabled by default (`maturity: 'research',
+enabledByDefault: false` in `packages/settlement-railgun/src/provider.ts`) and limited to synthetic or testnet use.
+Date: 2026-12-30. First version: 2026-12-16.
+
+- **Sections 1 to 8** are the dated record of 2026-12-16 at commit `6867d3e1`. Their `path:line` references are at that
+  commit (`git show 6867d3e1:<path>`). They are kept as they were written.
+- **Section 9** lists which of their statements are out of date.
+- **Section 10** describes `0d8d5d3ba`, and names the values that only the qualification run can fill in.
 
 ## Baseline and how to read this
 
-- **Code.** Integration head `6867d3e1` on `nodata/quirky-franklin-vz6apa` in `/home/user/ghostpay`.
-  - Draft PR #1013 is open and not merged. Its base is `main` and its head is `6867d3e1` (read with `gh api` at
-    2026-12-16T11:17Z, and again at 11:51:11Z and 11:55:58Z: draft, open, not merged, head
+- **Code of sections 1 to 8.** Integration head `6867d3e1` on `nodata/quirky-franklin-vz6apa`.
+  - Draft PR #1013 was open and not merged on 2026-12-16. Its base is `main` and its head is `6867d3e1` (read with `gh
+    api` at 2026-12-16T11:17Z, and again at 11:51:11Z and 11:55:58Z: draft, open, not merged, head
     `6867d3e1167b8e2a9f3965164c68c03cd0ba22a9`, `updated_at` 11:15:03Z).
   - The remediation round 1 (R1) merge is `48938cc4`.
   - `6867d3e1` changes only three files: `BN254.md`, `packages/settlement-railgun/README.md`, and
@@ -31,8 +35,8 @@ Date: 2026-12-16.
   - The evidence shows functional and fail-closed behaviour on a local chain and read-only facts on Sepolia.
   - Tor or Tor Browser compatibility is not on-chain confidentiality.
   - POI and privacy trust are in `PRIVACY.md` and are not restated here.
-- **Out of scope.** A second independent review (W6 pass 2) was running while this file was written. Its results are not
-  described here. W6 below always means the first review, `w6-result.json`.
+- **Reviews.** W6 below always means the first review, `w6-result.json`. Pass 2 and pass 3 are in `AUDIT.md`. All of
+  them were made by AI agents of the same project; none is an independent audit.
 
 ### Commit timeline (from `git log`)
 
@@ -52,7 +56,7 @@ Date: 2026-12-16.
 | `10ae1934` | 10:52:50 | R1-F ui-model and web dormant UI |
 | `0d2ce3a2` | 11:10:31 | R1-D harness on the FINAL API, regenerated evidence |
 | `48938cc4` | 11:11:56 | Merge R1 |
-| `6867d3e1` | 11:14:59 | docs and comments, Sepolia provenance string (current head; PR head; CI 45 success, 3 skipped, 1 neutral, 0 failure, §3.6) |
+| `6867d3e1` | 11:14:59 | docs and comments, Sepolia provenance string (head of sections 1 to 8; PR head; CI 45 success, 3 skipped, 1 neutral, 0 failure, §3.6) |
 
 Facts about the diffs between these commits:
 - `git diff 9aeaccc9 48938cc4 -- packages/ apps/` touches only `ui-model*` files and the apps/web dormant UI (21 files).
@@ -65,14 +69,15 @@ Facts about the diffs between these commits:
 | repo `path:line` | file at `6867d3e1` |
 | `<name>.json key` | harness evidence. The path is `tools/railgun-qualification/evidence/<name>.json` unless another path is given; `key` is the JSON key. |
 | `M1 <log>` | post-merge verification logs `docs/qualification/gp-railgun-01/sources/logs/m1-{sp,rg,web,webtc,build}.log` |
-| `fixd-<log>` | R1-D logs in the same scratch directory |
+| `fixd-<log>` | R1-D logs. They were session files and are gone; the R1-D report holds their numbers |
 | `CI <sha>` | `gh api repos/{owner}/{repo}/commits/<sha>/check-runs`, read-only, at the time stated; job logs via `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`, saved locally (not committed; re-fetch with the job-logs API) as `verif-ci/{rest1,rest2,web,tscheck}.log` |
 | `RPT <name>:line` | worker report `docs/qualification/gp-railgun-01/sources/reports/<name>.md`, for example r1b-d, r1b-integ, r1b-f, r1-a, r1-b, r1-c, phase1-3 (W1a), phase1-4 (W1b), phase2a-1 (W4), phase2a-2 (W3), phase2a-3 (W5), phase2b-1 (W1c), coordinator-facts (CF) |
-| `W6 <id>` | first independent review, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier verdict and severity are used. |
+| `W6 <id>` | first review (separate agents of the same project), `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier verdict and severity are used. |
 | `MISSION §n` | `owner mission prompt 2026-12-16 (not committed; quoted where used)` section n |
 | `OD-nn` | `docs/qualification/gp-railgun-01/OWNER_DECISIONS.md` |
 
-Scratch files can be cleared. Repo files and committed evidence JSON are the durable citations.
+The scratch files and worktrees of that session are gone. Repo files and committed evidence JSON are the durable
+citations.
 
 ---
 
@@ -82,7 +87,8 @@ Scratch files can be cleared. Repo files and committed evidence JSON are the dur
 
 The real RAILGUN SDK exists only in `tools/railgun-qualification`.
 - That directory is not a root workspace and has its own lockfile.
-- `.npmrc` sets `workspaces=false`, `ignore-scripts=true` and `save-exact=true` (`tools/railgun-qualification/.npmrc:2-6`).
+- `.npmrc` sets `workspaces=false`, `ignore-scripts=true` and `save-exact=true`
+  (`tools/railgun-qualification/.npmrc:2-6`).
 - The pins are in `tools/railgun-qualification/package.json:19-25`. Integrity values come from
   `tools/railgun-qualification/package-lock.json`; only the prefix is shown here.
 
@@ -112,7 +118,8 @@ Transitive packages of note, from the same lockfile:
 run (DEVIATIONS S5, `tools/railgun-qualification/DEVIATIONS.md:28`).
 
 Lockfile facts:
-- `tools/railgun-qualification/package-lock.json` has sha256 `4c32e6a5755119c13b58e5cef299a7a01c26c940118be3c7988ec9e0ab2a0928`.
+- `tools/railgun-qualification/package-lock.json` has sha256
+  `4c32e6a5755119c13b58e5cef299a7a01c26c940118be3c7988ec9e0ab2a0928`.
 - It has been committed only once (`533f94a0`). R1-D did not change it (RPT r1b-d:3).
 - It has 859 package entries. Every one resolves from `registry.npmjs.org` with a `sha512` integrity value: 0 are
   non-registry and 0 lack integrity.
@@ -139,14 +146,14 @@ Lockfile facts:
 
 ### 1.3 Provenance gap (SDK)
 
-- **npm is ahead of public GitHub.** Published versions are ahead of the public default branches (`RESEARCH.md:14`).
-  `Railgun-Community/wallet` main is at 10.9.0 (`5c9d04c8`) and `engine` main is at 9.6.0 (`6e2614d5`). The pinned
-  wallet 11.3.5 was published 2026-11-16 and engine 9.9.1 on 2026-10-12 (`RESEARCH.md:25-26`).
+- **npm is ahead of public GitHub.** Published versions are ahead of the public default branches (`RESEARCH.md` section
+  0). `Railgun-Community/wallet` main is at 10.9.0 (`5c9d04c8`) and `engine` main is at 9.6.0 (`6e2614d5`). The pinned
+  wallet 11.3.5 was published 2026-11-16 and engine 9.9.1 on 2026-10-12 (`RESEARCH.md` section 1).
 - **No matched public source.** No public source commit was matched to the pinned 11.3.5 / 9.9.1 tarballs
   [UNVERIFIED that one exists].
 - **What the pins do give.** The lockfile integrity pins fix the exact tarball bytes. W6 reported SLSA provenance on
   wallet, engine and shared-models; that check was finder-only (OD-19).
-- `@railgun-community/curve25519-scalarmult-wasm` 0.1.5 was last published 2023-07-10 (`RESEARCH.md:31`).
+- `@railgun-community/curve25519-scalarmult-wasm` 0.1.5 was last published 2023-07-10 (`RESEARCH.md` section 1).
 
 ### 1.4 Contract provenance
 
@@ -173,10 +180,10 @@ Lockfile facts:
     metadata hash.
   - The 4beb117f build used OpenZeppelin 4.9.2 (`builds[0].why`).
 - **Consequence (W6S-01, CONFIRMED, low).** Every local test ran against the 36bcf5ed source, which is not the code
-  deployed on Sepolia. The R1 follow-up cites @4beb117f in `deployment.ts:157-159`, `BN254.md:42` and
+  deployed on Sepolia. The R1 follow-up cites @4beb117f in `deployment.ts:157-159`, `BN254.md` section 4 and
   `sepolia-verification.json` (OD-06).
 - **Not compared.** RelayAdapt `0x7e3d929EbD5bDC84d02Bd3205c777578f33A214D` has no local build to compare against;
-  parity is [UNVERIFIED] (`BN254.md:60`).
+  parity is [UNVERIFIED] (`BN254.md` section 7).
 
 ### 1.5 Circuit artifacts
 
@@ -219,8 +226,8 @@ Lockfile facts:
   - vkeys are set only for 01x02 and 02x02 (C5)
   - anvil is used instead of a hardhat node (C8)
 - **Size.** Implementation runtime is 23,981 bytes, within EIP-170 (`local-e2e.json` check `contract.size.eip170`).
-- **Addresses (local-e2e).** Proxy `0x610178dA211FEF7D417bC0e6FeD39F05609AD788`, token `0x68B1D87F95878fE05B998F19b66F4baba5De1aed`
-  (`local-e2e.json deployment`, `token`).
+- **Addresses (local-e2e).** Proxy `0x610178dA211FEF7D417bC0e6FeD39F05609AD788`, token
+  `0x68B1D87F95878fE05B998F19b66F4baba5De1aed` (`local-e2e.json deployment`, `token`).
 - **Port E2E deployment.** Registered as `railgun-v2-local-31337` (`port-e2e.json deployment.id`).
 - **POI on 31337.** The FINAL API refuses a POI-required deployment on 31337 (`port-e2e.json` checks
   `f.v.validateDeploymentRefusesPoiOn31337`, `f.v.factoryRefusesPoiRequiredDeploymentOn31337(W1c-D1)`). POI
@@ -291,7 +298,7 @@ Source: `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json`
 
 ### 3.1 Repository suites after the R1 merge (M1 run)
 
-The M1 logs were written at 11:12:43–11:13:59Z, in `/home/user/ghostpay`.
+The M1 logs were written between 11:12:43Z and 11:13:59Z, in the main checkout of that session.
 - That is after `48938cc4` (11:11:56Z) and before `6867d3e1` (11:14:59Z).
 - The logs do not record the tree state. They are attributed to `48938cc4`.
 - `6867d3e1` was not re-run locally. Its diff is docs, comments and two `provenance` strings. `validateDeployment`
@@ -329,7 +336,7 @@ browser.
 
 | Run | Commit | Result | Source |
 |---|---|---|---|
-| W6 review baseline | `45470b92` | settlement-railgun 165/165 (11 files; includes the real-snarkjs test only because `/home/user/wt/w1-sdk` existed on that host), settlement-provider 117/117 (13 files) | W6 (supply-config lens summary; W6S-05 evidence) |
+| W6 review baseline | `45470b92` | settlement-railgun 165/165 (11 files; includes the real-snarkjs test only because another worktree with the SDK existed on that host), settlement-provider 117/117 (13 files) | W6 (supply-config lens summary; W6S-05 evidence) |
 | R1-A | `83af3d8a` | settlement-provider 14 files 156/156; red phase 38 failed / 1 passed of 39; railgun regression 199/199 | RPT r1-a:8, :13, :20 |
 | R1-B | `55d08397`, `84e02a62` | settlement-railgun 14 files 252/252, 0 skipped; same with `REQUIRE_SNARKJS=1`; red phase 47 tests, 45 failed | RPT r1-b:15, :17, :25 |
 | R1-C | `cdf1ddb9`, `8d714535` | settlement-railgun 14 files 245/245; red phase 41 tests, 40 failed | RPT r1-c:9, :14 |
@@ -338,7 +345,7 @@ browser.
 
 ### 3.3 Harness suites (R1-D)
 
-These ran in worktree `/home/user/wt/fix-d` (base `9aeaccc9`) and were committed as `0d2ce3a2`.
+These ran in the worktree of R1-D (base `9aeaccc9`) and were committed as `0d2ce3a2`.
 - The settlement packages were imported from the built `dist` of that worktree (`recovery-e2e.json scope`).
 - Package code outside `ui-model*` and the web UI is the same at `9aeaccc9` and `48938cc4`. The harness tree is the
   same at `0d2ce3a2` and `48938cc4` (Baseline).
@@ -370,11 +377,11 @@ The 167 tests in `test:e2e` break down as 8 offline, 22 unit, 1 local-e2e runner
 | `local-e2e.json` | 11:05:05 | `0d2ce3a2` | PASS 55/55 (`summary`) | label `r1-fix-d`; warm cache |
 | `local-e2e-run1-clean-cache.json` | 06:26:22 | `533f94a0` | PASS 56/56 | W1 run; clean artifact cache; includes `sepoliaVkeyCrossCheck` |
 | `local-e2e-run2-warm-cache.json` | 06:26:46 | `533f94a0` | PASS 55/55 | W1 run |
-| `port-e2e.json` | R1: 11:03:08, 11:03:29, 11:04:31 | `0d2ce3a2` | 73/73 checks, 0 defects; residual `R1-W1c-D1.engineAssertedPoi` (medium) | `runs[]` also keeps 3 pre-R1 runs (08:10–08:12): 57/57 "PASS" with defect `f.v.poiLieNotDetectable` reproduced |
-| `recovery-e2e.json` | R1: 11:03:54, 11:04:08, 11:04:36 | `0d2ce3a2` | 60/60 checks, 0 defects, 0 residuals | `runs[]` also keeps 3 pre-R1 runs (08:11–08:12): 45/45 "PASS" with defects `7b.creationBlockBetweenFirstAndLastActivityUndetected` and `5b.restoreConfirmsDepositFromUnrelatedReceipt` reproduced |
+| `port-e2e.json` | R1: 11:03:08, 11:03:29, 11:04:31 | `0d2ce3a2` | 73/73 checks, 0 defects; residual `R1-W1c-D1.engineAssertedPoi` (medium) | `runs[]` also keeps 3 pre-R1 runs (08:10 to 08:12): 57/57 "PASS" with defect `f.v.poiLieNotDetectable` reproduced |
+| `recovery-e2e.json` | R1: 11:03:54, 11:04:08, 11:04:36 | `0d2ce3a2` | 60/60 checks, 0 defects, 0 residuals | `runs[]` also keeps 3 pre-R1 runs (08:11 to 08:12): 45/45 "PASS" with defects `7b.creationBlockBetweenFirstAndLastActivityUndetected` and `5b.restoreConfirmsDepositFromUnrelatedReceipt` reproduced |
 | `browser/evidence/browser-perf.json` | 08:13:10 | `cc9fc499` | `result` recorded per scenario (§5, §6) | bundles only the pinned SDK |
 | `provenance-sepolia.json` | 07:53:03 | `99456de8` | 5 builds compared (§1.4) | |
-| `sepolia/evidence/sepolia-verification.json` | 11:06:49–11:09:00 | `0d2ce3a2` | read-only verification (§2.3) | |
+| `sepolia/evidence/sepolia-verification.json` | 11:06:49 to 11:09:00 | `0d2ce3a2` | read-only verification (§2.3) | |
 
 ### 3.5 Property-based and fuzz tests (configured case counts)
 
@@ -401,7 +408,7 @@ Review-time checks run by W6 at `45470b92`. These are not repo tests (W6 crypto 
 - `feeFromBps` (floor) against upstream `getFee(isInclusive=true)`: 120,042 cases, 0 mismatches.
 - 0zk address decoding against engine `decodeAddress`/`encodeAddress`: 4,000 cases, 0 disagreements.
 
-### 3.6 CI on PR #1013
+### 3.6 CI on PR #1013 (2026-12-16)
 
 Read-only `gh api` check-runs, first at 2026-12-16T11:17:12Z and repeated at 11:26:10Z with the same result for the
 three pre-R1 heads. `6867d3e1` was read again at 11:51:11Z and 11:55:58Z, after its last check run completed
@@ -420,9 +427,9 @@ Every head above that has check runs has the same non-success checks:
   lean browser suite)". **A skipped check is not a pass.**
 - Neutral: "Mergify Merge Queue".
 
-**The pre-R1 heads do not contain R1.** At `45470b92`, `0bec6764` and `01d001b3`, the real-snarkjs test was
-hard-wired to `/home/user/wt/w1-sdk/…` and skipped in CI (`git show <sha>:packages/settlement-railgun/src/calldata.test.ts`
-lines 223-225; W6S-05, W6-CRYPTO-09).
+**The pre-R1 heads do not contain R1.** At `45470b92`, `0bec6764` and `01d001b3`, the real-snarkjs test was hard-wired
+to a path of another worktree and skipped in CI (`git show <sha>:packages/settlement-railgun/src/calldata.test.ts` lines
+223-225; W6S-05, W6-CRYPTO-09).
 
 **CI on `6867d3e1` (R1 code).** Job logs read with `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs` and saved to
 the CI job logs (not committed; re-fetch with the job-logs API):
@@ -477,7 +484,7 @@ Abbreviations:
 | 1 | Invalid network configuration | `sp/network.test.ts:24` (mainnet refused even when allowlisted), `:33` (junk), `:42` (mainnet, unknown chain, mismatched assets); `rg/provider.test.ts:123` (84532, chain 1), `:143` (code-hash mismatch, implementation swap, pause, fee above pin, chain mismatch, mainnet RPC); `rg/core.test.ts:71`, `:104`; `rg/remediation-r1.test.ts:270` (public deployment without POI refused); `rec/inventory.test.ts:126` | `port:f.v.validateDeploymentRefusesPoiOn31337`, `port:f.v.factoryRefusesPoiRequiredDeploymentOn31337(W1c-D1)`; `local:negative.d1.boundParams.chainID=1` ("ChainID mismatch"), `local:negative.d3.eip155.wrongChainIdSignature` | COVERED |
 | 2 | Unsupported assets | `sp/network.test.ts:42` (mismatched or duplicate assets), `:99`; `rg/provider.test.ts:123` (`ASSET_UNKNOWN`), `:425` (`ASSET_NOT_APPROVED`) | none: the refusal happens before any chain call | COVERED (unit only) |
 | 3 | Incorrect amounts | `rg/provider.test.ts:123` (`AMOUNT_OUT_OF_BOUNDS` for 2^120), `:348` (`AMOUNT_MISMATCH`, 250,001); `sp/fees.test.ts:50` (bigint conservation); `sp/robustness.test.ts` `parseAmount` property; `rg/fuzz.test.ts:154` (fee conservation) | `local:negative.u3.unshieldValueInflation` ("Invalid Withdraw Note"); `local:conservation.noValueCreated` | COVERED |
-| 4 | Invalid proofs | `rg/calldata.test.ts:70`, `:103`, `:212`, `:231`, `:241` (real snarkjs); `rg/provider.test.ts:348` (`PROOF_INVALID`); `rg/remediation-r1.test.ts:595` (a.x + p refused); `rg/fuzz.test.ts:68` (proof and signal mutation, 2 × 2,500 configured) | `local:negative.a1`–`a6` ("Snark: Invalid negation", "Invalid Snark Proof", "Snark: Input > SNARK_SCALAR_FIELD"), `local:negative.u2`; `local-e2e.json snarkjsVerify` (real true, mutatedProof false, mutatedSignal false); `port:f.ii.proofByteRefused(chain gas estimate rejects)` (`CALLDATA_INVALID`), `port:f.iii.commitmentRefused`, `port:f.iv.targetRefused` | COVERED. State was unchanged after every local negative (`local-e2e.json negatives`). |
+| 4 | Invalid proofs | `rg/calldata.test.ts:70`, `:103`, `:212`, `:231`, `:241` (real snarkjs); `rg/provider.test.ts:348` (`PROOF_INVALID`); `rg/remediation-r1.test.ts:595` (a.x + p refused); `rg/fuzz.test.ts:68` (proof and signal mutation, 2 × 2,500 configured) | `local:negative.a1` to `a6` ("Snark: Invalid negation", "Invalid Snark Proof", "Snark: Input > SNARK_SCALAR_FIELD"), `local:negative.u2`; `local-e2e.json snarkjsVerify` (real true, mutatedProof false, mutatedSignal false); `port:f.ii.proofByteRefused(chain gas estimate rejects)` (`CALLDATA_INVALID`), `port:f.iii.commitmentRefused`, `port:f.iv.targetRefused` | COVERED. State was unchanged after every local negative (`local-e2e.json negatives`). |
 | 5 | Failed eligibility verification | `sp/eligibility.test.ts:10` onward; `rg/provider.test.ts:405` (POI buckets; unreachable gives unavailable or degraded), `:425` (`ELIGIBILITY_NOT_MET`, `CONSENT_REQUIRED`); `rg/remediation-r1.test.ts:283` (engine enforces other, missing or stale POI lists) | `port:f.v.statusPoiMismatchRefused(ENGINE_MISMATCH)`, `port:f.v.realPortPoiListsRefusedOnHardhat(engine enforces none)` | **PARTIAL.** No live POI node was contacted (`port-e2e.json egress`: 0 POI requests). Residual R1-W1c-D1 (medium): POI status is asserted by the engine port and a lying port is not detectable (`port-e2e.json residuals`). This cannot run on 31337 (§2.2). |
 | 6 | Failed wallet initialization | `rg/provider.test.ts:311`; `sp/runtime.test.ts:35` (WASM disabled fails closed) | `port:setup.otherPinnedWalletRefused(ENGINE_MISMATCH)`; browser `ghostpayCsp` and `wasmDisabled` (`--jitless`) fail at `engineInit` (`browser-perf.json summary`) | COVERED |
 | 7 | Interrupted proof generation | `rg/provider.test.ts:335` (interrupted gives abandoned; prove failure gives failed), `:348` (implementation swap while proving); `rg/remediation-r1.test.ts:229` (expiry passes while proving), `:634` (a proving call that never returns times out with `DEPENDENCY_UNAVAILABLE`; journal failed); harness `test/port.unit.test.mjs:309` (abort signal) | none: no E2E check aborts a real prover run. The SDK call cannot be cancelled and keeps running in the background (DEVIATIONS P3, `DEVIATIONS.md:41`) | **PARTIAL** (unit and port-unit only) |
@@ -674,7 +681,7 @@ Source: `recovery-e2e.json`, generated at 11:04:36Z and committed in `0d2ce3a2`.
 
 ### 7.2 W1c defects D2 and D3: fixed in R1
 
-| Defect | Pre-R1 (3 runs, 08:11–08:12Z) | R1 (3 runs, 11:03–11:04Z) | Evidence |
+| Defect | Pre-R1 (3 runs, 08:11 to 08:12Z) | R1 (3 runs, 11:03 to 11:04Z) | Evidence |
 |---|---|---|---|
 | D2: a creation block between first and last activity was not detected | reproduced (`7b.creationBlockBetweenFirstAndLastActivityUndetected`) | flagged `creation-block-after-activity`; all notes recovered | `runs[0..2].defectsReproduced`; check `7b.creationBetweenFirstAndLastActivity.flaggedAndAllNotesRecovered(W1c-D2)`; `restores[20]` (235 ms); unit `rec/remediation-r1.test.ts:275`, `:317` |
 | D3: restore confirmed a deposit from an unrelated (approve) receipt | reproduced (`5b.restoreConfirmsDepositFromUnrelatedReceipt`) | approve receipt not bound; deposit not confirmed from it; an abandon naming it is refused (`RECONCILIATION_REQUIRED`); an abandoned deposit is restored as watched | checks `5b.adapterReconcileApproveReceiptNotBound(W6-03)`, `5b.restoreDoesNotConfirmDepositFromApproveReceipt(W1c-D3)`, `5b.abandonNamingApproveReceiptRefused(RECONCILIATION_REQUIRED)`, `5b.abandonedDepositRestoredAsWatched`; unit `rg/remediation-r1.test.ts:120`, `rec/remediation-r1.test.ts:440`, `:491` |
@@ -713,7 +720,7 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
   @railgun-community/ffjavascript 0.1.0, circomlibjs 0.1.7, fastfile, ffjavascript 0.2.63 / 0.3.0 / 0.3.1 (×3),
   r1csfile, snarkjs 0.7.6, wasmbuilder, wasmcurves (`licences.json flagged`; NOTICE.md:24-29).
 - **LGPL-3.0 (21).** web3 1.10.4 and 20 web3-* sub-packages, which come in through the engine's circomlibjs fork
-  (`licences.json rows`; the fork's dependency `web3 ^1.6` is at `RESEARCH.md:33`; the chain
+  (`licences.json rows`; the fork's dependency `web3 ^1.6` is at `RESEARCH.md` section 1; the chain
   `@railgun-community/engine -> @railgun-community/circomlibjs -> web3` is at `NOTICE.md:32-33`).
 - **Flagged packages.** 142 packages are flagged (`flagged`).
   - 110 of them ship no licence file (`licenceFiles` empty): MIT 100, ISC 2, GPL-3.0 4, Apache-2.0 2, BSD-3-Clause 1,
@@ -726,8 +733,8 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
 - **Upstream contracts.** `SPDX-License-Identifier: UNLICENSED`; no LICENSE file. They are compiled and deployed only on
   local 31337; no source is copied or redistributed (NOTICE.md:41-45).
 - **Circuit artifacts.** No licence statement was found [UNVERIFIED]. They are cached under gitignored `.cache/` and
-  never committed (NOTICE.md:46-48). `RESEARCH.md:15` cites the circuit repos' `License.md`: "No License is provided
-  for any party under any circumstances".
+  never committed (NOTICE.md:46-48). `RESEARCH.md` section 0 cites the circuit repos' `License.md`: "No License is
+  provided for any party under any circumstances".
 - **Nothing GPL is committed or bundled.** W6S-09 (CONFIRMED, info) found that nothing GPL is committed or bundled into
   GhostPay. A scan of committed evidence and fixture JSON for bytecode and long hex blobs found 0.
   - The repository's only GPL code is the root dev-time `snarkjs` 0.7.6, already present at `d428dffc`, which the
@@ -761,7 +768,8 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
     5.1.6, 1 suggests shared-models 5.2.2, and 56 say `true` (`packages[*].fixAvailable`).
   - Artifact integrity is unaffected because SHA-256 is checked after download; the exposure is availability and
     proxy-credential handling (W6S-08, CONFIRMED, info).
-- **Root workspace.** CI runs `npm audit --omit=dev --audit-level=high` for the root only (`.github/workflows/ci.yml:114`).
+- **Root workspace.** CI runs `npm audit --omit=dev --audit-level=high` for the root only
+  (`.github/workflows/ci.yml:114`).
   - The step is in the `ts-check` job (`ci.yml:89`). `ts-check` succeeded on the three pre-R1 PR heads and on
     `6867d3e1` (§3.6). On `6867d3e1` the step "Run npm audit --omit=dev --audit-level=high" succeeded and printed
     "found 0 vulnerabilities" (job 153374370548, 11:23:46Z, `tscheck.log`). The PR does not change `.github/`
@@ -771,7 +779,129 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
 
 ---
 
-## Appendix: inconsistencies noticed while compiling this register
+## 9. Where the dated sections are out of date
+
+Sections 1 to 8 stay as they were written on 2026-12-16. This table lists the statements that no longer describe
+`0d8d5d3ba`.
+
+| Section | Statement of 2026-12-16 | State at `0d8d5d3ba` |
+|---|---|---|
+| Baseline | Draft PR #1013 is open | closed on 2026-12-24 without a merge. The commits are in this branch through `ae86c69c0`; the current pull request is draft #1294 (read with `gh api repos/{owner}/{repo}/pulls/<n>` on 2026-12-30) |
+| 1.1 | The SDK exists only in `tools/railgun-qualification` | a second private project has it too: `tools/railgun-runtime`, with the same exact versions and its own lockfile (section 10.5) |
+| 1.2 | `THIRD_PARTY.md` does not name settlement-railgun | it does (`THIRD_PARTY.md:147`, `:252`); `node docs/tools/third-party-table.mjs --check` passes. The exception from ADR-0004 is still open (OD-09) |
+| 1.3 | No public source commit was matched to the pinned SDK versions | public source tags exist on GitLab for all three (`RESEARCH.md` section 0). The npm tarballs were not compared with them |
+| 3.7, 5.5 | The lean build does not list `settlement-*`; the UI folder is `features/future/railgun-settlement` | the lean build refuses the packages, the folder and the runtime (OD-21). The UI folder is `apps/web/src/features/railgun/ui/`; `boundary.test.ts` replaced `dormant.test.ts` |
+| 6.2 | GhostPay's page policy does not allow the SDK | still true for the app page. The runtime has its own page with its own policy (`tools/railgun-runtime/src/csp.mjs:3`), tested in Chromium (RT-W01, RT-W02) |
+| 7.3 | No real browser storage was tested | the runtime keeps the engine store encrypted in IndexedDB (RT-W05), and the app keeps its records in an encrypted vault (RT-S01 to RT-S12). The harness itself still uses memory only |
+| 8.1 | Nothing GPL is committed or bundled | nothing GPL is committed. A local or CI build of the runtime does hold GPL-3.0 and LGPL-3.0 code, and it must not be published (`tools/railgun-runtime/LICENSE-NOTICE.md`, OD-03) |
+| 8.3 | Only the harness has an unaudited npm tree | the runtime tree has findings as well (section 10.5, OD-22) |
+
+The harness directory has not changed since: `git diff --stat 6867d3e1 0d8d5d3ba -- tools/railgun-qualification` is
+empty. Its committed evidence is from 2026-12-16 and was made with the R1 adapter.
+
+---
+
+## 10. State at `0d8d5d3ba` (2026-12-30)
+
+### 10.1 Local package runs
+
+Run by the author of this file in a checkout of `0d8d5d3ba` with only document changes on top, Node v22.24.0, 4 vCPU.
+Coverage is statements / branches / functions / lines. The thresholds are those of the packages and were not changed.
+
+| Workspace | Command | Result | Coverage |
+|---|---|---|---|
+| `@ghostpay/settlement-provider` | `npx vitest run --coverage --maxWorkers=2` | 17 files, 178 passed, 0 skipped | 99.19 / 98.46 / 98.51 / 99.88 |
+| `@ghostpay/settlement-railgun` | same | 34 files, 1268 passed, 0 skipped | 98.94 / 97.04 / 99.77 / 99.93 |
+| `@ghostpay/external-pools` | same | 16 files, 248 passed, 0 skipped | 97.37 / 96.41 / 100 / 99.64 |
+| `@ghostpay/external-pools-railgun` | same, without `RG_CONTRACTS_OUT` | 8 files, 85 passed; 1 file with 1 test skipped (needs anvil and the compiled contracts) | 97.85 / 96.88 / 99.03 / 98.57 |
+| `@ghostpay/web`, RAILGUN part only | `npx vitest run src/features/railgun src/scanBundle.test.ts --coverage=false --maxWorkers=2` | 14 files, 301 passed | not measured |
+| release and build gates | `node --test scripts/tests/lean-core-reachability.test.mjs scripts/tests/third-party-register.test.mjs scripts/tests/release-paused-exclusions.test.mjs apps/web/scripts/localBuildProfile.test.mjs` | 83 tests, 83 passed | not measured |
+
+A skipped test is not a pass.
+
+### 10.2 Other runs of the same day
+
+These runs were made by the coordinating session, not by the author of this file. Their logs are session files and are
+not committed. They are listed so that nobody takes them for the final run.
+
+| What | Code | Result |
+|---|---|---|
+| Harness port E2E (`test/port.e2e.test.mjs`) | `0f0bdcff3`, 05:19 UTC: R1 code on the main of that day, before the fixes of pass 2 | 75 tests, 74 passed, 1 todo |
+| Harness recovery E2E, local E2E | same | 61 of 61; 1 of 1 |
+| Runtime unit tests (`npm test` in `tools/railgun-runtime`) | working tree of `0d8d5d3ba` before its commit, 12:26 UTC | 118 of 118 |
+| Runtime E2E (`npm run test:e2e`), Chromium and local anvil | same, 12:27 UTC | 5 of 5 |
+| `scripts/tests` | same, 12:28 UTC | 589 tests, 578 passed, 11 skipped, 0 failed |
+| `@ghostpay/external-pools-privacypools` | `095e93980` with uncommitted work, 12:04 UTC | 76 passed, 4 skipped |
+| `@ghostpay/web`, all unit tests | `095e93980` with uncommitted work, 12:14 UTC | **3 failed**, 8294 passed, 63 skipped of 8360. All three were in `dormant.test.ts`, the old gate that forbade the settlement packages in the app. `0d8d5d3ba` replaced that gate on purpose (OD-21). The RAILGUN folder passes there (section 10.1), but the whole suite has no recorded run on it |
+
+The harness check `b.reconcileNoHash.needsScan` (`tools/railgun-qualification/src/port-e2e.mjs:220`) expects the
+behaviour from before pass 2. A run against `0d8d5d3ba` fails there until the harness is updated (REG-INFO-1 and
+`OWNER_DECISIONS.md` Appendix B).
+
+### 10.3 Sepolia, read again
+
+Read-only calls on 2026-12-30 through one public RPC (`ethereum-sepolia-rpc.publicnode.com`), at block 12441075. No
+transaction was sent. The result is not committed as a JSON file; `node sepolia/verify.mjs` in the harness repeats it.
+
+| Item | Pin or earlier evidence | Read on 2026-12-30 |
+|---|---|---|
+| Proxy and its code hash | `0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea`, `0xe9bcdc3b…` | same |
+| Implementation and its code hash | `0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3`, `0xd9ed4f83…` | same, not upgraded |
+| Shield and unshield fee | at most 25 and 25 bps (`packages/settlement-railgun/src/deployment.ts`) | 25 and 25: no room below the limit |
+| Paused | false | false |
+| Relay adapt contract code hash | `0x49ad543a…` (harness evidence) | same |
+| Finalized block | not recorded before | 12441013, 62 blocks behind the head. The adapter waits for 12 confirmations off 31337, which is less than finality (OD-18) |
+
+### 10.4 To be filled by the qualification run
+
+These values are not known at `0d8d5d3ba`. The app view and its payment flow come after this commit. Do not guess them.
+
+| Field | Meaning | Value |
+|---|---|---|
+| `finalHead` | commit that is qualified | to be filled by the qualification run |
+| `ci.runId` | id of the CI run on that commit | to be filled by the qualification run |
+| `ci.success` | number of successful check runs | to be filled by the qualification run |
+| `ci.skipped` | number of skipped check runs, with their names | to be filled by the qualification run |
+| `ci.failure` | number of failed check runs | to be filled by the qualification run |
+| `web.unit.passed` | unit tests of `apps/web` that passed, with failed and skipped next to it | to be filled by the qualification run |
+| `harness.localE2e` | checks passed / total of `local-e2e.json` | to be filled by the qualification run |
+| `harness.portE2e` | checks passed / total of `port-e2e.json` | to be filled by the qualification run |
+| `harness.recoveryE2e` | checks passed / total of `recovery-e2e.json` | to be filled by the qualification run |
+| `runtime.e2e` | tests passed / total of `npm run test:e2e` in `tools/railgun-runtime` | to be filled by the qualification run |
+| `runtime.manifestSha256` | SHA-256 of `manifest.json` of the runtime build that was tested | to be filled by the qualification run |
+| `browserMatrix.browser` | one row per browser | to be filled by the qualification run |
+| `browserMatrix.version` | exact version | to be filled by the qualification run |
+| `browserMatrix.runtime` | whether the runtime starts there, with its error code if not | to be filled by the qualification run |
+| `browserMatrix.result` | tested, emulated or not tested, and the outcome | to be filled by the qualification run |
+
+### 10.5 Isolated runtime: dependencies and build
+
+- **Lockfile.** `tools/railgun-runtime/package-lock.json` has sha256
+  `8236342ac7c084d5df2b2a0f805bb06600c26f3f14ee87646e32a037138ea523` and 870 package entries. All of them resolve
+  from `registry.npmjs.org` and have an integrity value (counted with `node -e` over `packages`).
+- **npm audit.** `npm audit --package-lock-only --json` in that directory on 2026-12-30: 89 vulnerable packages, 3
+  critical, 42 high, 28 moderate, 16 low. These are package counts, not advisories. The file is not committed. Which of
+  them can be reached from the bundle was not checked (OD-22).
+- **Licences.** `tools/railgun-runtime/NOTICE.md` lists the parts with another licence than MIT, ISC, BSD or Apache-2.0,
+  among them snarkjs (GPL-3.0) and web3-utils (LGPL-3.0). The exact list of a build is `LICENSES.txt` next to it.
+- **Same build twice.** A test builds the runtime two times and compares the output
+  (`tools/railgun-runtime/test/build.test.mjs`, RT-B04).
+- **CI.** No workflow names `tools/railgun-runtime` or `tools/railgun-qualification`
+  (`git grep -n "railgun-runtime\|railgun-qualification" 0d8d5d3ba -- .github` is empty). Their tests run only by hand.
+
+### 10.6 Test types of the mission: what changed since section 3.7
+
+| Test type | State at `0d8d5d3ba` |
+|---|---|
+| Property-based and fuzz | plus a model fuzz over pay, land, lose and restore: 18 known and 600 random histories (`packages/settlement-railgun/src/model.fuzz.test.ts:13`, `:30`), a fuzz of equal notes (`packages/external-pools/src/equal-notes.fuzz.test.ts`) and one of the payment request (RT-Q07) |
+| Browser | runtime tests in Chromium only. Firefox, WebKit, Tor Browser and physical phones: **NOT TESTED** |
+| Recovery | plus the encrypted runtime store and the app vault. A loss of both on a real device was **NOT TESTED** |
+| Production build | the default and the lean build refuse runtime files (RT-G01). A flagged build with the finished view: to be filled by the qualification run |
+| Stress | unchanged: no load test against a chain |
+
+---
+
+## Appendix: inconsistencies noticed while compiling sections 1 to 8
 
 1. **W6 severity counts.**
    - `w6-result.json` has 43 findings across 4 lenses (crypto 9, authz 12, recovery-privacy 12, supply-config 10).
