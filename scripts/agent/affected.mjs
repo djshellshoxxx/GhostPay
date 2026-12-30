@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local checks for changed workspaces, their dependents, scripts and Foundry projects.
 // Use --direct only during iteration. Run the default scope before review.
+// With --run, changed paths that have no check mapping make the exit code 2 after the mapped checks pass.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -217,7 +218,13 @@ function main() {
       if (tests.length) run('node', ['--test', ...tests]);
     }
   }
-  if (c.unmapped.length) console.log(`\nNot covered by this run (unmapped paths): ${c.unmapped.join(' ')}`);
+  if (c.unmapped.length) {
+    console.error(
+      `\nINCOMPLETE: no check mapping for ${c.unmapped.join(' ')}. ` +
+        'Only the mapped checks ran; run the CI, deploy, infra or integration checks for these paths separately.',
+    );
+    process.exitCode = 2;
+  }
 }
 
 try {
