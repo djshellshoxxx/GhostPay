@@ -125,8 +125,11 @@ export const SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS = 30;
 
 function assertQuoteExpiry(expiresAt: number, nowSeconds: number, phase: 'admission' | 'signing'): void {
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
-  if (phase === 'admission' && expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
-  if (expiresAt <= nowSeconds + SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS) {
+  if (!Number.isSafeInteger(expiresAt)) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
+  const exp = BigInt(expiresAt);
+  const now = BigInt(nowSeconds);
+  if (phase === 'admission' && exp <= now) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
+  if (exp <= now + BigInt(SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS)) {
     throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
   }
 }
@@ -208,6 +211,7 @@ function defaultNonce(): bigint {
 /** Signs the EIP-712 Sweep and the ERC-2612 permit with the in-memory stealth key and hands them to the relayer. */
 export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
   assertSweepChains(i.target.chainId, i.manifest, i.rpc);
+  if (i.relayerUrl === '') throw new UserFacingError({ key: 'error.sweep.setARelayerURLInSettingsOrSweepDirectly' });
   const readNow = (): number => i.nowSeconds();
   const checkQuote = (): void => assertRelayerQuote(i.quote, i.manifest, i.amount, readNow());
   // Validate before doing any RPC reads, key derivation, or signing work. The quote is rechecked after each await.
@@ -738,7 +742,8 @@ async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void
     data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [i.destination, i.amount] });
     const est = await estimateGas(i.rpc, { from: owner, to, data });
     assertCurrent();
-    gas = (est * 12n) / 10n;
+    const buffered = (est * 12n) / 10n;
+    gas = buffered < TRANSFER_GAS ? TRANSFER_GAS : buffered;
     if (nativeBalance < gas * maxFeePerGas) {
       throw new UserFacingError({ key: 'error.sweep.theStealthAddressHasNoNativeCoinForGasUse' });
     }
