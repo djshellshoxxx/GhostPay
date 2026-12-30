@@ -106,7 +106,7 @@ export interface Rig {
   readonly open: (over?: Partial<RailgunControllerDeps>) => Promise<RailgunController>;
   /** The vault that was opened last, and a hook in front of every write of a document and every opened journal payload. */
   vault: AppVault | null;
-  readonly tap: { put: (key: string) => void; open: (intentDigest: string, payload: Uint8Array) => void; /** The journal looks empty, while the inventory still lists its payments. */ noJournal: boolean };
+  readonly tap: { put: (key: string) => void; open: (intentDigest: string, payload: Uint8Array) => void; /** The journal looks empty, while the inventory still lists its payments. */ noJournal: boolean; /** After a record has a new state. */ stored: (state: string) => void };
   /** The receipt of a transaction, in block `block`. */
   readonly mine: (hash: Hex, o?: { readonly status?: 'success' | 'reverted'; readonly block?: bigint }) => void;
 }
@@ -224,7 +224,9 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
   const tapped = async (p: Promise<AppVault>): Promise<AppVault> => {
     const v = raw = await p;
     return r.vault = {
-      ...v, journal: { ...v.journal, get: (id) => (r.tap.noJournal ? Promise.resolve(undefined) : v.journal.get(id)), list: () => (r.tap.noJournal ? Promise.resolve([]) : v.journal.list()) },
+      ...v, journal: {
+        ...v.journal, compareAndSet: async (id, version, next) => { const done = await v.journal.compareAndSet(id, version, next); if (done) r.tap.stored(next.state); return done; }, get: (id) => (r.tap.noJournal ? Promise.resolve(undefined) : v.journal.get(id)), list: () => (r.tap.noJournal ? Promise.resolve([]) : v.journal.list()),
+      },
       get freshness() { return v.freshness; }, contentKeySecret: () => v.contentKeySecret(), engineStoreKey: () => v.engineStoreKey(), acceptFreshness: (a, b) => v.acceptFreshness(a, b), failed: () => v.failed(), lock: () => { v.lock(); },
       open: (bytes, c) => { r.tap.open(c.intentDigest, bytes); return v.open(bytes, c); }, docs: { get: (k) => v.docs.get(k), put: async (k, b) => { r.tap.put(k); return v.docs.put(k, b); } },
     };
@@ -234,7 +236,7 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
 
   const r: Rig = {
     chain, runtime, engine, idb, locks, provider, attempts, config: await rawLocalConfig(), seller: { signer: await SELLER }, invoice: { status: 'missing' }, page: { visible: true },
-    sepolia: { rpc: undefined }, vault: null, tap: { put: () => undefined, open: () => undefined, noJournal: false },
+    sepolia: { rpc: undefined }, vault: null, tap: { put: () => undefined, open: () => undefined, noJournal: false, stored: () => undefined },
     deps: {
       host: {
         hostname: 'localhost', runtimePin: undefined,

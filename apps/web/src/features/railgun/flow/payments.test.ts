@@ -575,6 +575,34 @@ describe('stopping', () => {
     expect(r.provider.asked).toHaveLength(1);
   });
 
+  it('T9: cancelWork at the moment the proof is done keeps the payment as sent for the record, and nothing went to the wallet', async () => {
+    const { r, c } = await funded();
+    await review(c, 'private-transfer');
+    let stop: Promise<unknown> = Promise.resolve();
+    r.tap.stored = (state) => { if (state === 'submitted') stop = c.cancelWork(); };
+    expect(await go(c)).toEqual({ ok: false, why: 'cancelled' });
+    expect(await stop).toEqual(OK);
+    expect(phase(c)).toMatchObject({ k: 'not-sent' });
+    expect(r.provider.asked).toHaveLength(0);
+    expect(c.getSnapshot()).toMatchObject({ busy: null, payment: { status: { state: 'submitted' }, canRetrySend: true }, wallet: { blocks: { deposit: 'payment-open' } } });
+    expect(c.startCompose('deposit')).toEqual(NOT_ALLOWED);
+    expect(await c.retrySend({ understood: true })).toEqual(OK); // only when the user asks for it
+    await at(c, 'submitted');
+    expect(r.provider.asked).toHaveLength(1);
+    expect(c.back()).toEqual(OK);
+    expect(c.startCompose('deposit')).toEqual(refused('operation-blocked'));
+  });
+
+  it('T9: an authorize that fails after its record says sent is shown as sent, never as failed', async () => {
+    const { r, c } = await funded();
+    await review(c, 'private-transfer');
+    r.tap.stored = (state) => { if (state === 'submitted') throw new Error('the answer of the store got lost'); };
+    expect(await go(c)).toMatchObject({ ok: false, why: 'error' });
+    expect(phase(c)).toMatchObject({ k: 'submitted' });
+    expect(r.provider.asked).toHaveLength(0);
+    expect(c.getSnapshot()).toMatchObject({ payment: { status: { state: 'submitted' }, canRetrySend: false }, wallet: { blocks: { deposit: 'payment-open' } } });
+  });
+
   it('cancelWork ends a quote, and there is nothing to cancel anywhere else', async () => {
     let hang = true;
     const { c } = await funded({ on: { 'engine.estimateGas': () => (hang ? NEVER : { gasLimit: '1000000', maxFeePerGas: '2000000000', maxPriorityFeePerGas: '1000000000' }) } });
