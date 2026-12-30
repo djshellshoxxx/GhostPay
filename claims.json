@@ -3555,7 +3555,7 @@
       "base_sha": "43937dc76735df3cb885709c0c7af08d5081ff92",
       "status": "ready_for_review",
       "claimed_at": "2026-12-30T12:08:26.548Z",
-      "heartbeat_at": "2026-12-30T20:10:19.052Z",
+      "heartbeat_at": "2026-12-30T20:15:44.858Z",
       "scope": "Transport deadline/abort/redirect/cancel safety, UTF-8 & nesting caps, compareProviders request budget (Audit 24 AR2), SDK merchant HTTP hardening, Esplora non-cooperative stream/fetch bounding, net-transport handshake/probe abort propagation, CLI wrapTransport precheck/budget hygiene. Zero overlap with active Dec 28-30 claims (#1120/#1220 merged; #1133 partly superseded in session8 ledger).",
       "paths": [
         "packages/chain-adapters/src/rpc.ts",
@@ -3576,7 +3576,7 @@
         "docs/ai/ACTIVE_WORK.md (GP-1230-AG-TRANSPORT-HARDEN additive entry)"
       ],
       "pr": 1314,
-      "head_sha": "64be32a0"
+      "head_sha": "e2855d1e"
     },
     {
       "id": "GP-1230-AG-VALIDATION-CAPS",
@@ -3586,7 +3586,7 @@
       "base_sha": "43937dc76735df3cb885709c0c7af08d5081ff92",
       "status": "ready_for_review",
       "claimed_at": "2026-12-30T12:13:06.251Z",
-      "heartbeat_at": "2026-12-30T20:10:19.052Z",
+      "heartbeat_at": "2026-12-30T20:15:44.858Z",
       "scope": "Calldata length caps (router.ts, tx-review decode.ts), ux-receipts truncation bounds/Unicode hygiene/canonicalJson cycle+DAG node cap, payment-uri mixed-script alignment, invoice-schema receipt MAX_INVOICE_TIME and canonicalize DAG node cap.",
       "paths": [
         "packages/chain-adapters/src/router.ts",
@@ -3604,7 +3604,7 @@
         "docs/ai/ACTIVE_WORK.md (GP-1230-AG-VALIDATION-CAPS additive entry)"
       ],
       "pr": 1315,
-      "head_sha": "d4df4f46"
+      "head_sha": "4304103c"
     },
     {
       "id": "GP-1230-S2-APPROVALCHECK",
@@ -3765,7 +3765,7 @@
       "base_sha": "50d67fb93cb7fbea552dfae9eafd7bb1132161a9",
       "branch": "fix/reconciliation-cutoff-max-time-1230",
       "pr": 1328,
-      "head_sha": "ab8a7eaa",
+      "head_sha": "cb5c1b4a",
       "scope": "Clamp reconciliation tombstone overflow cutoffs at MAX_TIME_MS (live bug on main surfaced by #1292 Codex review), reject ambiguous multi-late imported decisions order-independently (#1308 follow-up), and restore missing Check this file step in payment-journal-reader README.",
       "paths": [
         "packages/ux-vault/src/reconciliation-portable.ts",
@@ -3774,7 +3774,26 @@
         "docs/ai/ACTIVE_WORK.md (GP-1230-AG-RECON-MAXTIME additive entry)"
       ],
       "claimed_at": "2026-12-30T20:10:19.052Z",
-      "heartbeat_at": "2026-12-30T20:10:19.052Z"
+      "heartbeat_at": "2026-12-30T20:15:44.858Z"
+    },
+    {
+      "id": "GP-1230-AG-DOCS-RECONCILE",
+      "owner": "Antigravity",
+      "status": "ready_for_review",
+      "base_sha": "7f6b73e02f5c8c50ddfdb9ce6e095c9537bbac75",
+      "branch": "fix/docs-reconcile-stale-records-1230",
+      "pr": 1331,
+      "head_sha": "3e8272ce",
+      "scope": "Reconcile stale Mythril gate, C5-PAY-1/RX-1/RX-2/R2-BK-2/R2-TOR-1, gh-pages, private-vulnerability-reporting, and wss:// RPC records.",
+      "paths": [
+        "README.md",
+        "SECURITY.md",
+        "docs/engineering/SECURITY_FINDINGS.md",
+        "docs/operators/mirror-hosting.md",
+        "docs/threat-model/PRIVACY_THREAT_MODEL.md"
+      ],
+      "claimed_at": "2026-12-30T20:15:44.858Z",
+      "heartbeat_at": "2026-12-30T20:15:44.858Z"
     }
   ],
   "observed_external": [
