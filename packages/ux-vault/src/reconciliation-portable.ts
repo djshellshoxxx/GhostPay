@@ -1755,7 +1755,8 @@ class ReconciliationVault {
         return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
       };
       const at = this.now();
-      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
+      const cutoffAt = Number.isSafeInteger(at) && at > 0 && at <= MAX_TIME_MS ? at : null;
+      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at: cutoffAt });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [
         ...new Set([
