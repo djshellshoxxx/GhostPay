@@ -563,6 +563,75 @@ describe('PRIV-06: reorg under a saved checkpoint', () => {
     expect(idsOf(out.result?.matches ?? [])).toEqual([`${forkHash(100)}:100`]);
   });
 
+  // HD-1: the client checks the chain when it opens and then at most once a minute, so a route that starts serving
+  // another network in between looks exactly like a reorg. Invalidation is permanent, so it only starts, and is only
+  // given a block hash, while each provider still names this chain.
+  /** Forked blocks throughout; from the first read of block `at` the chain id is another network's. */
+  function movingAt(at: bigint): MockRpc {
+    const other = chainWith(HEAD, [], forkHash);
+    let moved = false;
+    return {
+      ...other,
+      getBlock: (n) => { moved ||= n === at; return other.getBlock(n); },
+      request: (method, args) => (method === 'eth_chainId' && moved ? Promise.resolve('0x66eee') : other.request(method, args)),
+    };
+  }
+
+  it.each(['scan', 'second'] as const)('does not start invalidation once the %s RPC serves another chain', async (which) => {
+    const f = fixture();
+    const store = spyStore(stale);
+    const onReorg = vi.fn();
+    const onUnresolvedEvidence = vi.fn();
+    // It moves as the checkpoint block is read: the read that makes the checkpoint look reorged.
+    const moving = movingAt(8000n);
+    const out = await attempt(f, {
+      ...(which === 'scan' ? { client: moving } : { client: chainWith(HEAD, [], forkHash), secondaryClient: moving }),
+      cursor: stale, checkpoints: store.store, onReorg, onUnresolvedEvidence,
+    });
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(onUnresolvedEvidence).toHaveBeenCalledWith(0n);
+    expect(out.error).toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+  });
+
+  it('starts no invalidation when the scan is cancelled during that check', async () => {
+    const f = fixture();
+    const store = spyStore(stale);
+    const controller = new AbortController();
+    const other = chainWith(HEAD, [], forkHash);
+    let checkpointRead = false;
+    const client: MockRpc = {
+      ...other,
+      getBlock: (n) => { checkpointRead ||= n === 8000n; return other.getBlock(n); },
+      // The first chain id asked for after the checkpoint read is the one before the reorg handler.
+      request: (method, args) => { if (method === 'eth_chainId' && checkpointRead) controller.abort(); return other.request(method, args); },
+    };
+    const onReorg = vi.fn();
+    const onUnresolvedEvidence = vi.fn();
+    await attempt(f, { client, cursor: stale, checkpoints: store.store, onReorg, onUnresolvedEvidence, signal: controller.signal });
+    expect(controller.signal.aborted).toBe(true);
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+  });
+
+  it.each(['scan', 'second'] as const)('gives invalidation no block hash when the %s RPC moves during that read', async (which) => {
+    const f = fixture();
+    const given: string[] = [];
+    let started = false;
+    const moving = movingAt(100n);
+    const out = await attempt(f, {
+      ...(which === 'scan' ? { client: moving } : { client: chainWith(HEAD, [], forkHash), secondaryClient: moving }),
+      cursor: stale, checkpoints: spyStore(stale).store,
+      onReorg: async (_to, canonical) => { started = true; given.push(await canonical(100n)); },
+    });
+    expect(started).toBe(true);
+    expect(given).toEqual([]);
+    expect(out.error).toMatchObject({ code: 'CHAIN_MISMATCH' });
+  });
+
   it('a failing durable invalidation stops the run: no matches, no saves, no clear', async () => {
     const f = fixture();
     const store = spyStore(stale);

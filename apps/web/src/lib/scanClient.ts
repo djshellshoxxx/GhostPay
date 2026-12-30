@@ -529,6 +529,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         // not passed back to onCheckpoint / unreplayedBlocks ahead of a rolled-back cursor.
         for (const block of unreplayed) if (block >= res.reorg.rolledBackTo) unreplayed.delete(block);
         try {
+          // Invalidation saves a permanent cutoff even when no saved block needs a hash, so it only starts while each
+          // provider still names this chain: another chain's blocks look exactly like a deep reorg.
+          await Promise.all([fetchClient, ...(secondaryClient === undefined ? [] : [secondaryClient])].map((client) => assertSameNetwork(client, p.chain.chainId)));
+          if (p.signal.aborted) break;
           await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height));
         } catch (cause) {
           if (isAbortedError(cause)) throw ABORTED;
@@ -952,6 +956,10 @@ async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefin
   if (hash === undefined || (secondary !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
     throw new ChainAdapterError('RPC_FAILURE', 'canonical block hash unavailable');
   }
+  // Callers invalidate saved records for good on a differing hash, and another chain's blocks always differ. Asked
+  // after the reads, so a route that moved during them is caught too.
+  const clients = secondary === undefined ? [client] : [client, secondary];
+  await Promise.all(clients.map((c) => assertSameNetwork(c, c.chainId)));
   return hash as Hex;
 }
 
