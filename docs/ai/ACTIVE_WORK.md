@@ -8616,3 +8616,6 @@ S4 worker on `fix/s4-receipt-qr-ux-1229`, base `77d31166a30320d7f8f7724e7aab4df4
 ### 2026-12-29 · GP-1229-S4-BACKUP-INV · BackupInventory mobile layout & aria-busy
 
 S4 worker on `fix/s4-backup-inventory-layout-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned: `apps/web/src/components/BackupInventory.tsx`, `apps/web/src/components/BackupInventory.layout.test.tsx`. Wrap temporary-session checkbox label and hint in `.field` with `.check` on `<label>`, link hint via `useId()`/`aria-describedby`, and set `aria-busy` on submit button while busy. Acceptance: typecheck, lint, BackupInventory layout + unit tests, lean build + scan-bundle, scan-secrets, git diff --check.
+### 2026-12-29 · GP-1229-S4-DOCS2 · docs sync wave 2
+
+S4 worker on `fix/s4-docs-sync-wave2-1229`, base `77d31166a30320d7f8f7724e7aab4df4a8dd4c10`. Owned paths: `README.md`, `apps/web/README.md`, `docs/user/sweep-and-gas-privacy.md`, `docs/developer/README.md`, `docs/developer/testing.md`. Code-vs-doc accuracy fixes verified against source and workflows; docs-only verification via check-links, scan-secrets, and git diff --check.
