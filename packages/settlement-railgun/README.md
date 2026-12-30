@@ -189,14 +189,14 @@ The way on for such a record that may be on chain, or that is watched, is `recon
    authenticated by `approvalVerifier` off 31337), `requireOperation` (consent), and the reviewed quote
    (`assertPreparedOperation`; missing -> `CONSENT_REQUIRED`). A recorded intent -> `DUPLICATE_AUTHORIZATION`.
 2. Fresh quote: asset, amount bounds (uint120), recipient (0zk for deposit and transfer; withdrawal through
-   settlement-provider `canonicalRecipientAddress`, EIP-55 checked, zero and the proxy refused), `verifyDeployment`
+   settlement-provider `canonicalRecipientAddress`, EIP-55 checked, zero, the proxy and every token of the policy refused, W4-FUNDS-1), `verifyDeployment`
    (including token `decimals()`), the gas estimate, and the broadcaster quote when relayed. It must be covered by the
    reviewed quote (`assertQuoteUnchanged`, plus deployment, fee bps and broadcaster terms): otherwise `QUOTE_CHANGED`
    before any journal write (W6-08). The authorized expiry is never later than the reviewed one.
 3. Engine status (ready, same chain, proxy and POI mode as the pin) and the wallet pin: the engine's wallet must be
    `expectedWallet` (`ENGINE_MISMATCH`, W6-CRYPTO-02). The same payment already confirmed -> `REPEAT_PAYMENT`, unless
    `repeatPayment: true`.
-4. Deposit: exclusive `guard.acquire` (refused while another intent may be on chain), `populateShield`,
+4. Deposit: `balanceOf` of the public wallet covers the amount (`INSUFFICIENT_BALANCE`, W4-FUNDS-3), exclusive `guard.acquire` (refused while another intent may be on chain), `populateShield`,
    `checkShieldTx`, gas ceiling (disclosed bound) and gas floor (chain estimate for the approval or shield, engine
    estimate for a shield behind an approval), allowance, `verifyDeployment` again (shield fee unchanged), then the
    activation and expiry re-check, then `authorized -> submitted`.
@@ -234,7 +234,7 @@ Deposits have no nullifiers: a deposit retry after abandon can shield twice (own
 at the given hash, then at the hash recorded by an earlier reconcile (R2, REG-05), then at the logs. A receipt counts only
 when its transaction is **bound** to the intent (W6-03): sent to the proxy, `keccak256(input)` is one of the recorded
 calldata digests, and for self-submission `from` is the recorded submitter. A deposit without a hash is found from
-its `Shield` log (note public key) between the submission block and head (RG-REC-06). Anyone can shield to a public note
+its `Shield` log (note public key) between the start of the search (below) and head (RG-REC-06). Anyone can shield to a public note
 key, so a shield of another token or amount in somebody else's transaction is skipped (R2, REG-06). Two cases are not skipped:
 
 - A shield with the same token and the same amount before fees (AB2-NEW-07). A wallet that wraps calls (a smart account) can have sent
@@ -242,7 +242,12 @@ key, so a shield of another token or amount in somebody else's transaction is sk
 - A shield whose transaction the RPC does not return (AB2-NEW-01). With the same token and amount it is a match as above; otherwise the
   search counts as not complete.
 
-Log searches are bounded (R2, REG-08, REG-08b): at most 100,000 blocks from the submission block or `searchFromBlock`,
+The search starts `minConfirmations` blocks below the submission block, because a reorganisation can put the transaction
+below it (W4-FUNDS-2). For a spend whose notes are spent, the blocks after the first window are searched too, the newest first, in at
+most four more windows (about 8 weeks at 12 s): a wallet can send a transaction long after it was handed out. This stops at the first window that
+the provider does not serve in full, and does not run when `searchFromBlock` is given. The limits below count for each window.
+
+Log searches are bounded (R2, REG-08, REG-08b): at most 100,000 blocks from that start or from `searchFromBlock`,
 256 queries and 10,000 logs per query. The first queries find the widest span that the provider answers (5,000 blocks at
 most), and the later ones keep it (AB2-R3-06). A refused range of a span that was answered before is asked up to three times
 in a row, without a pause, and then split in half; the next range has the old span again (R3SR-V2-02). A single block that
@@ -389,7 +394,7 @@ Every refusal is a `SettlementError`. `RailgunSettlementError.reason` gives the 
 | reason | code | meaning |
 |---|---|---|
 | PORT_OUTPUT_INVALID, ADDRESS_INVALID, DEPLOYMENT_INVALID, CALLDATA_INVALID, TARGET_MISMATCH, VKEY_MISMATCH, ARTIFACT_MISMATCH, PROOF_INVALID, COMMITMENT_MISMATCH, RECIPIENT_MISMATCH, ROOT_UNKNOWN, RECEIPT_INVALID, GAS_BELOW_ESTIMATE | INVALID_INPUT | untrusted data failed a check |
-| RECIPIENT_INVALID | RECIPIENT_INVALID | withdrawal recipient not a canonical 0x address (bad EIP-55 checksum, zero, the proxy, a 0zk address) |
+| RECIPIENT_INVALID | RECIPIENT_INVALID | withdrawal recipient not a canonical 0x address (bad EIP-55 checksum, zero, the proxy, a token contract of the policy, a 0zk address) |
 | TOKEN_DECIMALS_MISMATCH | ASSET_INVALID | the token's `decimals()` differs from the asset policy |
 | AMOUNT_MISMATCH | FEE_CONSERVATION | value or gas differs from the intent or disclosure |
 | REPEAT_PAYMENT | DUPLICATE_AUTHORIZATION | the same payment is already confirmed; needs `repeatPayment: true` (R2, REG-09) |
@@ -401,7 +406,7 @@ Every refusal is a `SettlementError`. `RailgunSettlementError.reason` gives the 
 | CONTRACT_PAUSED, ABORTED | CAPABILITY_BLOCKED | the contract is paused, or the caller aborted |
 | RPC_UNAVAILABLE, WALLET_UNAVAILABLE, SYNC_FAILED, BROADCASTER_UNAVAILABLE, PROOF_GENERATION_FAILED, PORT_TIMEOUT | DEPENDENCY_UNAVAILABLE | a dependency is unavailable or a port call exceeded its watchdog |
 | NULLIFIER_SPENT, RETRY_NOT_EXCLUSIVE | RECONCILIATION_REQUIRED | an input is already spent, or a retry would not exclude the abandoned attempt |
-| INSUFFICIENT_BALANCE, BROADCASTER_FEE_TOO_HIGH | AMOUNT_OUT_OF_BOUNDS | |
+| INSUFFICIENT_BALANCE, BROADCASTER_FEE_TOO_HIGH | AMOUNT_OUT_OF_BOUNDS | `INSUFFICIENT_BALANCE`: the shielded balance for a spend, the tokens of the public wallet for a deposit |
 | QUOTE_EXPIRED | QUOTE_EXPIRED | intent, quote or broadcaster quote expired |
 | POSEIDON_VECTOR_MISMATCH, VERIFIER_KAT_FAILED | RUNTIME_UNSUPPORTED | the Poseidon library or the injected verifier failed its known-answer test |
 
@@ -510,6 +515,13 @@ package dependency) against the capture and the verifier known-answer test. When
 is reported as **skipped** with the reason in its name; `REQUIRE_SNARKJS=1` turns the skip into a failure (W6S-05).
 The other tests replay the proofs snarkjs verified at capture time.
 
+### Upstream verification key
+
+The package holds the official RAILGUN 01x02 verification key (W4-GATES-1) in `src/verifier-kat.ts`, `src/fixtures/anvil-capture.json` and
+`src/runtime/protocol.vectors.json`. The first one is production code, so every build that holds the provider holds the key too. The
+key is also public on chain. No licence was found for the RAILGUN circuit files, so the owner has to decide whether the copies may
+stay (OD-03). `remediation-w4.test.ts` fails when another file of this package holds it. zkey and wasm files are never committed.
+
 ## Not verified locally
 
 - **Ciphertext recoverability**: the shield and commitment ciphertexts are not decrypted here (that needs viewing
@@ -542,6 +554,7 @@ The other tests replay the proofs snarkjs verified at capture time.
 - `calldata.test.ts`: decoding, every refusal, proofs, chain state.
 - `provider.test.ts`: conformance and negative cases.
 - `remediation-r1.test.ts`: one regression test per R1 finding id (W6, RG, W6S, W1c extras, W5).
+- `remediation-w4.test.ts`: one regression test per finding of the wave 4 review.
 - `integration-r1.test.ts`: the provider wired to `src/recovery` (branded backup, local fields, journal view and
   count, `recoveryBindings` round trip through `buildInventory` and `restoreRailgunWallet`, Sepolia-shaped depth),
   the reverted-replayable abandon and retry rule, and `atRest`.
