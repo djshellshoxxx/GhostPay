@@ -561,6 +561,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic fuzz campaigns (6 domains)', () => 
             linkedIdx: fc.option(fc.integer({ min: 1, max: 3 }), { nil: undefined }),
             late: fc.boolean(),
             sameTx: fc.boolean(),
+            accepted: fc.boolean(),
           }),
           { minLength: 1, maxLength: 8 },
         ),
@@ -593,6 +594,8 @@ describe('GP-SYSTEM-INVARIANTS deterministic fuzz campaigns (6 domains)', () => 
             amountMinorUnits: o.amount,
             viewTagMatched: true,
             ...(o.linkedIdx === undefined ? {} : { invoiceDigest: deterministicHex32(500 + o.linkedIdx) }),
+            // A seller's recorded late decision, so the invariant sees invoices that are already decided.
+            ...(o.accepted && o.late && o.linkedIdx !== undefined ? { lateAcceptedAt: (baseTime + 7200) * 1000 } : {}),
             recordedAt: (baseTime + 120) * 1000,
             evidenceStatus: o.status,
             evidenceSource: 'verified-router-scan',
@@ -612,6 +615,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic fuzz campaigns (6 domains)', () => 
               // The one proposal a linked payment can get is the late decision it lacks, for its own invoice only.
               const own = invoices.find((i) => i.invoiceDigest === rec.invoiceDigest)!;
               expect(prop).toEqual({ kind: 'ambiguous', reason: 'late-observation', candidates: [own] });
+              expect(rec.lateAcceptedAt).toBeUndefined();
               expect(rec.amountMinorUnits).toBe(own.expectedNetMinorUnits);
               expect(Number(rec.blockTimestamp)).toBeGreaterThanOrEqual(own.expiresAt);
               // Anything else that holds or could take that invoice is itself a verified late payment.
@@ -620,6 +624,7 @@ describe('GP-SYSTEM-INVARIANTS deterministic fuzz campaigns (6 domains)', () => 
                 const holds = other.invoiceDigest === own.invoiceDigest;
                 if (!holds && (other.invoiceDigest !== undefined || other.amountMinorUnits !== own.expectedNetMinorUnits)) continue;
                 expect(other.evidenceStatus).toBe('verified-at-scan');
+                expect(other.lateAcceptedAt).toBeUndefined();
                 expect(Number(other.blockTimestamp)).toBeGreaterThanOrEqual(own.expiresAt);
               }
             }
