@@ -164,8 +164,9 @@ Encrypted backup:
   backups (UI hint in `ReconciliationLedger.tsx`).
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
   has no link of its own, states the same transfer, neither copy is invalidated for a confirmed replaced block and no
-  payment that only this vault linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
-  belongs to. One exception: a link without a late decision is not taken over when the invoice is registered here (or in
+  payment that only this vault linked holds that invoice. It also takes the backup's block time if it has none. Unless
+  another payment was linked to the invoice here, the order of restoring and scanning therefore does not change which
+  invoice a payment belongs to. One further exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
 - A link that arrives only in a backup is untrusted history until a scan verifies its payment (see "Links restored
   from a backup").
@@ -259,7 +260,8 @@ not involved.
   by a reorg cutoff (for example after `discardUnreadable`). The seller can still link another on-time payment by hand,
   as with a link this vault made itself (partial and top-up payments stay possible), and can accept a late one by the
   explicit late decision. That decision is offered only when no other matching invoice is open, exactly one matching
-  invoice is held by restored links, and no on-time or unverified payment competes for it.
+  invoice is held by restored links, and no other matching payment is on time, pending, or has lost its
+  verification.
 - Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
   index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
   `confirmProposal` elsewhere). The link and late decision survive only under the `withImportedLink` rules: same block
@@ -274,8 +276,10 @@ not involved.
   releases the same links the vault does.
 
 Accepted residual: if the seller links another payment to an invoice (by hand or by a late decision) while the original
-payment's restored link is still unverified, or before restoring the backup that carries it, both links are kept after
-verification and the invoice shows an amount above the expected one. Nothing is hidden or dropped.
+payment's restored link is still unverified, or before restoring a backup while this device does not yet hold the
+original payment, both links are kept after verification and the invoice shows an amount above the expected one. If the
+original payment is already saved here without a link, the backup's link is not taken and the other payment keeps the
+invoice.
 
 Known limits:
 

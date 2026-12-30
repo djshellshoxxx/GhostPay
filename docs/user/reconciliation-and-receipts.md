@@ -25,10 +25,12 @@ confirming invalidates the pending action; refresh and review the result before 
 
 An invoice link restored from a backup is not payment evidence and is not counted, but it holds its invoice: GhostPay
 does not suggest or confirm a different payment for that invoice. Scan the block of the linked payment again to verify
-it. A scan that finds the block replaced releases the invoice. If a different payment arrived at or after the invoice
-expired, you can still accept it by your own decision, and you can link another on-time payment by hand. If both payments
-are later verified, the invoice shows as above the expected amount. A link whose payment cannot be verified stays until
-you delete the saved observations. The command-line tool does not scan, so it does not release these links.
+it. A scan that finds the block replaced releases the invoice. You can link another on-time payment to it by hand.
+If a different payment arrived at or after the invoice expired, the web app lets you accept it by your own decision only
+when no other matching invoice is still open or waiting on a restored link, and no other matching payment is on time,
+pending or no longer verified. The command-line tool cannot accept late payments. If both payments are later verified,
+the invoice shows as above the expected amount. A link whose payment cannot be verified stays until you delete the saved
+observations. The command-line tool does not scan, so it does not release these links.
 
 ## Compare linked invoice amounts
 
@@ -113,6 +115,7 @@ unreadable data held. The **Scan and receive** screen resumes from its saved che
 already past the payments that were lost, so a plain rescan does not record them again. To record earlier payments, untick
 **Resume from checkpoint** (or choose **Clear checkpoint**) on that screen and scan from the block of your first payment.
 Because that invalidation history is gone, the empty ledger treats every observation in a backup made before the discard
-as invalidated when you restore it; a new verified scan can record it again. An invoice link on such an observation
-still holds its invoice until then. The marking uses this device's clock, so a
-device whose clock was set back after that backup was made may not mark all of its observations.
+as invalidated when you restore it. To record such a payment again, scan its block and choose **Add verified payment to
+ledger**. An observation that carries an invoice link holds its invoice in the meantime, and a scan of its block verifies
+it without that step. The marking uses this device's clock, so a device whose clock was set back after that backup was
+made may not mark all of its observations.
