@@ -97,7 +97,7 @@ test('encrypted reconciliation keeps invoice identity through language changes a
 });
 
 const KEYSTORE_PASS = 'restored-link-synthetic-passphrase';
-const RESTORED_LINK = 'A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment\'s block again before matching.';
+const RESTORED_LINK = 'A restored backup already links each candidate invoice to another payment that this vault has not verified. Scan the block of each linked payment again before matching.';
 
 /** A browser profile of its own, with a mock chain that only this test controls. */
 async function profile(browser: Browser, chain: MockNetworkState): Promise<Page> {

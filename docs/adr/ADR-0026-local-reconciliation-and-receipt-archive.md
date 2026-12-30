@@ -283,8 +283,8 @@ not involved.
 Accepted residual: if the seller links another payment to an invoice (by hand or by a late decision) while the original
 payment's restored link is still unverified, or before restoring a backup while this device does not yet hold the
 original payment, both links are kept after verification and the invoice shows an amount above the expected one. If the
-original payment is already saved here without a link, the backup's link is not taken and the other payment keeps the
-invoice.
+original payment is already saved here without a link, and the backup does not also link the other payment to that
+invoice, the backup's link is not taken and the other payment keeps the invoice.
 
 Known limits:
 
