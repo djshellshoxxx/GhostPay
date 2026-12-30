@@ -25,8 +25,8 @@ import {
 } from './port.js';
 import { assertPoseidonVectors } from './poseidon.js';
 import {
-  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, intentClass, isVerifiedInventory, railgunWalletFingerprint, type InventoryIntent, type JournalView,
-  type LocalEngineState, type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
+  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, effectiveFirstActivity, intentClass, isVerifiedInventory, railgunWalletFingerprint, type InventoryIntent,
+  type JournalView, type LocalEngineState, type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
 import { address, isObj, seconds, toBytes32, type Hex } from './util.js';
 import { verifyTransactChainState, verifyTransactProof } from './verify.js';
@@ -758,12 +758,16 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (known === undefined || (npk === null && known.nullifiers.length === 0) || known.nullifiers.some((n) => n.treeNumber !== tree)) {
       return fail('RECONCILIATION_REQUIRED', 'the previous inventory has no evidence for this intent');
     }
+    // AB2-R3-01: the rule of the recovery scan plan (`checkInventoryCompleteness`). A creation block above the first
+    // activity, or with no activity to check it against, does not bound the search.
     const created = previous.chains.find((c) => c.chainId === d.chainId)?.creationBlock ?? null;
+    const active = effectiveFirstActivity(previous, d.chainId);
+    const searchFrom = created === null || active === null || created > active ? null : created.toString();
     const p: JournalPayload = {
       // The inventory does not say which spend it was; both are reconciled by their nullifiers.
       ...stub(npk === null ? 'private-transfer' : 'deposit'), tree, nullifiers: known.nullifiers.map((n) => n.nullifier as Hex), npk: npk as Hex | null,
       txKeccak: [...(known.txKeccak ?? [])] as Hex[], submittedAtBlock: head.toString(), txHash: known.txHash as Hex | null,
-      includedBlock: r.state === 'included' && known.includedBlock !== null ? known.includedBlock.toString() : null, searchFrom: created === null ? null : created.toString(),
+      includedBlock: r.state === 'included' && known.includedBlock !== null ? known.includedBlock.toString() : null, searchFrom,
     };
     return { rec: await rewrite(r, p), p };
   }
