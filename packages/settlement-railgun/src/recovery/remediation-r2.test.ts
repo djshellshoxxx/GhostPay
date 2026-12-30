@@ -576,3 +576,31 @@ describe('REG-03 (recovery side): an abandoned spend whose notes a retry spent d
     expect(n.intents.map((i) => [i.intentDigest, i.state])).toEqual([[digestN(5), 'abandoned'], [digestN(6), 'confirmed']]);
   });
 });
+
+// ------------------------------------------------------------------------------------ one read (REMEDIATION2, FV-01)
+
+describe('R2 one read: the gate, the restore and the export read each caller field once', () => {
+  /** `o` with every field behind a getter that answers once. */
+  const once = <T extends object>(o: T): T => {
+    const seen = new Set<string>();
+    return Object.defineProperties({}, Object.fromEntries(Object.entries(o).map(([k, v]) => [k, {
+      enumerable: true,
+      get: (): unknown => {
+        if (seen.has(k)) throw new Error(`${k} was read twice`);
+        seen.add(k);
+        return v;
+      },
+    }]))) as T;
+  };
+
+  it('R2 one read: a field that changes between the check and the use has no effect', async () => {
+    const s = setup();
+    const r = await R.restoreRailgunWallet(once(await s.args({ deploymentBlocks: { 31337: 0 }, leaseSeconds: 60 })));
+    expect(r.phase).toBe('restored');
+    const ok = await gate(await verified(), s, { policy: once({ ...R.DEFAULT_SPEND_SAFEGUARD_POLICY }), local: once(await s.port.readLocalState(31337)), deploymentBlocks: { 31337: 0 } });
+    expect(await errReason(() => R.assertRailgunSpendSafeguards(once(ok)))).toBe('NO_ERROR');
+    const input = { chainId: 31337, journal: [], journalRecordCount: 0, intents: [], ownActivity: once({ firstBlock: 90, lastBlock: 95 }), deploymentBlocks: { 31337: 0 },
+      receivedActivity: once({ firstBlock: 90, lastBlock: 95, scannedFromBlock: 0 }), fullScan: once({ block: 200, at: NOW }) };
+    expect(await errReason(async () => R.nextInventoryFrom(await verified({ intents: [] }), once(input)))).toBe('NO_ERROR');
+  });
+});

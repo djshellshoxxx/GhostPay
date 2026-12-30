@@ -518,7 +518,6 @@ function confirmationDepths(v: unknown, chainIds: readonly number[]): ReadonlyMa
 }
 
 function options(a: RestoreArgs): Options {
-  if (typeof a !== 'object' || a === null) return fail('INVALID_INPUT', 'restore arguments must be an object');
   const p = a.port as Partial<RailgunRestorePort> | null;
   const s = a.sessions as Partial<RestoreSessionPort> | null;
   if (typeof p !== 'object' || p === null || typeof s !== 'object' || s === null || typeof a.now !== 'function') fail('INVALID_INPUT', 'restore needs a port, a session store and a clock');
@@ -767,7 +766,10 @@ function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportCon
  *
  * @throws RailgunRecoveryError (see `RECOVERY_REASON_CODES`) or SettlementError INVALID_INPUT for bad arguments.
  */
-export async function restoreRailgunWallet(args: RestoreArgs): Promise<RestoreReport> {
+export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreReport> {
+  if (typeof input !== 'object' || input === null) return fail('INVALID_INPUT', 'restore arguments must be an object');
+  // One read of the caller's object: a field cannot change between its check and its use.
+  const args: RestoreArgs = { ...input };
   const o = options(args);
   const { port, sessions } = args;
   const inv = args.inventory;

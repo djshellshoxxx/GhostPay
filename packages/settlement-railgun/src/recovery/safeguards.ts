@@ -91,6 +91,11 @@ export interface SpendSafeguardResult {
    * policy: a retry is allowed), but a signed copy may still land: keep reconciling them and tell the user.
    */
   readonly watchedIntents?: readonly string[];
+  /**
+   * R2 (REG-2): the gate passed on an accepted journal loss (`allowAcceptedJournalLoss`). Before each payment, tell the
+   * user that an earlier copy of the same payment may still land and that paying again can pay twice.
+   */
+  readonly journalLossAccepted?: boolean;
 }
 
 function policyOf(v: unknown): Required<SpendSafeguardPolicy> {
@@ -134,6 +139,11 @@ function incompleteDetail(c: CompletenessReport): RecoveryDetail {
  */
 export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendSafeguardResult {
   if (typeof input !== 'object' || input === null) return fail('INVALID_INPUT', 'spend safeguard input must be an object');
+  // One read of the caller's object: a field cannot change between its check and its use.
+  return assertSafeguards({ ...input });
+}
+
+function assertSafeguards(input: SpendSafeguardInput): SpendSafeguardResult {
   const chainId = assertChainAllowed(input.chainId);
   if (!isBlock(input.headBlock) || !isTime(input.now)) fail('INVALID_INPUT', 'head block or time is invalid');
   const local = checkLocalState(input.local);
