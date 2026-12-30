@@ -23,7 +23,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node stamp-build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --coverage",
+    "test": "vitest run --coverage && vitest run --config vitest.nocov.config.ts",
     "test:compiled": "node --test test/compiled.test.mjs test/operators.test.mjs test/build-info.test.mjs",
     "lint": "eslint --config ../../eslint.config.js src"
   },
