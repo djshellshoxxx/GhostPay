@@ -84,7 +84,8 @@ written explicitly (`"npk":null`) is not canonical and is refused. `encodeInvent
 
 Moving from a pre-R1 inventory (R2, REG-1): while the live journal exists, export again with `nextInventoryFrom` before
 the next restore. The bindings carry `txKeccak` and `npk`. Without `txKeccak` a payment that did land is reported as
-`unresolved` with `detail: 'spender-unbindable'`, and spending stays blocked.
+`unresolved`, and spending stays blocked. A spend found by its spent notes has `detail: 'spender-unbindable'`; a deposit,
+or a spend without recorded nullifiers, has `detail: 'receipt-unbindable'`.
 
 Byte form (`encodeInventory`): line 1 `ghostpay.railgun-recovery-inventory/v1`, line 2 `sha256:<hex>` over line 1 + `\n` +
 body, then canonical JSON. `decodeInventory` re-encodes and requires identical bytes, and only then returns a
@@ -96,22 +97,38 @@ digest. Confidentiality and authenticity come from the encrypted store the calle
 ### Exporting the next inventory (R2, REG-4)
 
 After every journal write, call
-`nextInventoryFrom(previous, { chainId, ...(await provider.recoveryBindings()) })`, then encode, store and decode the
-result. `previous` is the verified inventory read back from the store.
+`nextInventoryFrom(previous, { chainId, ...(await provider.recoveryBindings({ previous })) })`, then encode, store and
+decode the result. `previous` is the verified inventory read back from the store. The provider uses it for a record whose
+payload cannot be opened any more; a provider whose `recoveryBindings` takes no argument ignores it.
 
 Do not build an inventory from the bindings alone. The bindings describe the live journal only. After a lost or replaced
 journal they look complete, and a payment that is still in flight is forgotten. `nextInventoryFrom`:
 
 - keeps every previous intent until the live journal shows it final;
+- keeps what only `previous` knows of an intent: hash, block, notes, note key and calldata digests (R2, RV-C2-02). The
+  live hash and block win, and calldata digests add up;
 - records `journalCoverage: 'lost'` when the journal has fewer records than recorded, lacks a previous intent, or shows a
   submitted intent as never submitted. `lost` stays, and `journalRecordCount` never goes down;
-- refuses (`INVENTORY_MALFORMED`) a journal list that is not the whole journal, or intents that do not match it. Keep
-  `previous` then;
-- keeps a final intent while it shares a nullifier with an abandoned one that is still watched;
-- widens the activity blocks.
+- refuses (`INVENTORY_MALFORMED`) a journal list that is not the whole journal, a record without `everSubmitted`
+  (RV-C2-09), intents that do not match the journal, or a submitted intent whose notes or note key differ from
+  `previous`. Keep `previous` then;
+- keeps a final intent while it shares a nullifier with an abandoned one that is still watched, and every final intent
+  passed in `intents`;
+- widens the activity blocks, never narrows them. The included blocks of an intent that leaves go into the chain record,
+  on every chain (RV-C2-08).
+
+A retry can be submitted and confirmed between two exports, for example when the tab closed after the journal write. Then
+no inventory lists it, and a restore cannot tell who spent the notes of the abandoned payment: it stays a `conflict` and
+the restore stays at `reconciling` (RV-C2-06). Two ways on while the journal is alive:
+
+- pass the confirmed record that shares the nullifier in `intents` as well. The provider's bindings leave final records
+  out today;
+- call the provider's `reconcile` for the abandoned payment. It finds the retry in the journal or in the `Nullified` logs
+  and records the abandoned payment as `failed` at the finality depth. The next export drops it.
 
 Received notes (R2, REG-5): the journal knows only what this wallet sent. Pass the first and last block of the received
-notes the engine found as `receivedActivity`, with the block that scan started from. The first block counts only when
+notes the engine found as `receivedActivity`, with the block that scan started from. A first block below the recorded first
+activity always counts: it proves that activity began earlier. While no first activity is recorded, it counts only when
 that scan started at or below the deployment block. A scan from the creation block cannot show that the creation block is
 early enough. Set `creationBlock` only for a wallet this app created from a new seed; use `null` for an imported seed.
 
@@ -150,7 +167,8 @@ FV-01, REG-3, RG-REC-03). The user then re-enters the seed phrase once.
   `INVALID_INPUT` before any scan. Default 12. Success and reverted receipts become final at the same depth.
 - `journalLossAcknowledged` (R2): `true` only from the user's own answer. See "Lost journal".
 
-1. Requires a verified inventory and a scan start for every chain (`INVENTORY_INCOMPLETE` otherwise). An intent with
+1. Requires a verified inventory and a scan start for every chain (`INVENTORY_INCOMPLETE` / `scan-start-unknown`
+   otherwise). An intent with
    no reconcilable evidence no longer refuses the restore (R1, RG-REC-06): the view-only scan runs, the intent stays
    unresolved, and the spend gate keeps refusing.
 2. Re-derives the address through `port.deriveRailgunAddress()` and compares fingerprints **before** it writes anything
@@ -190,8 +208,12 @@ FV-01, REG-3, RG-REC-03). The user then re-enters the seed phrase once.
      `txKeccak` in the inventory, no proxy for the chain, or no `to`, `input` or `logs` from the adapter. `unresolved`
      with `detail: 'spender-unbindable'`. Supply the input and restore again. It is a `conflict` when the inventory
      recorded another transaction hash, or when a known input differs.
+   - The recorded transaction, or the one the Shield lookup named, succeeded and cannot be bound because an input is
+     missing (R2, RV-C2-04): one of the inputs above, or the intent has neither a nullifier nor an `npk` to look for.
+     `unresolved` with `detail: 'receipt-unbindable'`, also for an abandoned intent. The payment may have landed.
    - Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
-     `failed` at the finality depth. Foreign or unbound receipts: `unresolved` (`receipt-unbound`), never `failed`.
+     `failed` at the finality depth, unless the Shield lookup names another transaction with its note. Foreign or unbound
+     receipts: `unresolved` (`receipt-unbound`), never `failed`.
    - Abandoned after submission with nothing pointing to an inclusion: `abandoned-watched` (final for restore, no
      move; keep watching it, A's `classifyRecord` policy).
    - Abandoned after submission and one of its notes was spent by another transaction at the finality depth (R2, REG-03):
@@ -212,9 +234,10 @@ FV-01, REG-3, RG-REC-03). The user then re-enters the seed phrase once.
    always `false` in the report; only `assertRailgunSpendSafeguards` can allow a spend.
 
 Re-running is idempotent. A finished session with the same inventory returns the same report, but only while the engine
-still holds this wallet over every scanned range from the plan start, and the journal names nothing the inventory
-lacks. After a second storage loss, a re-created engine wallet, or a foreign engine wallet it rescans. Failure paths
-never set `restored`.
+still holds this wallet over every scanned range from the plan start, the journal names nothing the inventory lacks, and
+the journal is neither newly lost nor back (R2, RV-C2-03, RV-C2-11). A result that gave intents up because the journal was
+lost is not returned once the journal is there again: the intents are reconciled anew. After a second storage loss, a
+re-created engine wallet, or a foreign engine wallet it rescans. Failure paths never set `restored`.
 
 ## Spend gate
 
@@ -252,10 +275,10 @@ never set `restored`.
 | `INVENTORY_INCOMPLETE` | `journal-behind`, `intents-missing-from-journal` | The gate did not get the whole journal, or it was lost. Pass every record. If it is gone, restore without `journal`; then "Lost journal". |
 | `INVENTORY_INCOMPLETE` | `intents-missing-from-inventory` | The inventory is older than the journal. Export with `nextInventoryFrom`. |
 | `INVENTORY_INCOMPLETE` | `intent-unreconcilable` | An intent has no hash, nullifier or npk. Export again from the journal. |
-| `INVENTORY_INCOMPLETE` | `chain-not-covered`, `scan-start-unknown` | Add the chain, or supply its deployment block. |
+| `INVENTORY_INCOMPLETE` | `chain-not-covered`, `scan-start-unknown` | Add the chain, or supply its deployment block (`deploymentBlocks`). Restore gives the second one too, also when a loss is to be accepted. |
 | `SCAN_INCOMPLETE` | null | Sync again. |
 | `SCAN_INCOMPLETE` | `scan-starts-too-late` | Syncing again never clears it. Run `restoreRailgunWallet`: it asks the adapter to scan from the plan start (the deployment block when no creation block is usable), and the adapter re-creates the engine wallet at that block. A wallet that has only received needs this once. |
-| `SCAN_INCOMPLETE` | `journal-loss-too-recent` | Wait for more blocks (see "Lost journal"). |
+| `SCAN_INCOMPLETE` | `journal-loss-too-recent` | Restore once with this inventory and without the acknowledgement, if not done yet; then wait for more blocks (see "Lost journal"). |
 
 After the gate checks it also runs settlement-provider `assertRecoverySafeguards` over the requirement statuses. Stale
 local state never authorizes a spend. PPOI/eligibility checks are separate and are not weakened here.
@@ -269,22 +292,35 @@ included later. So `lost` blocks spending, and no restore, scan or export clears
 The way on has two locks. **It is off by default, and turning it on is an owner decision (OD-18, option C).**
 
 1. The user accepts the loss:
-   - Run `restoreRailgunWallet` without `journal` (or with the new one). The session records the head of each chain when a
-     restore first finds the loss.
+   - Run `restoreRailgunWallet`. When a new journal exists, pass it as `journal`, here and in the next step: an intent it
+     holds is settled there, not given up here (RV-C2-10). Omit `journal` only when there is none. The session records the
+     head of each chain when a restore first finds the loss.
    - Tell the user: "Payments made after your last recovery record are not known here. One of them may still go through.
      If you make the same payment again, it can be paid twice. Check with the recipient first."
    - At least `minConfirmations` blocks later, and only on their explicit answer, run it again with
      `journalLossAcknowledged: true`. Earlier it fails with `SCAN_INCOMPLETE` / `journal-loss-too-recent`.
+   - The wait belongs to this loss and this inventory (RV-C2-03). It starts again when the journal was there in between,
+     when the inventory was exported later (it may list a newer payment), or when the new journal lost records. The
+     `nextInventory` of the restore that found the loss counts as the same one, so storing it costs nothing.
+   - Every chain needs a known deployment block, otherwise `INVENTORY_INCOMPLETE` / `scan-start-unknown` and nothing
+     changes (RV-C2-07). An acceptance forgets the creation blocks, so nothing could be restored without one. Chain 84532
+     has none here: pass `deploymentBlocks`, then and in every later call.
    - Intents whose record is gone and that nothing on chain points to become `abandoned` and stay watched
-     (`detail: 'journal-loss-accepted'`). An intent that is included, contradictory, or whose notes were spent by a
-     transaction that cannot be matched keeps the phase at `reconciling`, and nothing is accepted.
+     (`detail: 'journal-loss-accepted'`). An intent that is included, contradictory, whose notes were spent by a
+     transaction that cannot be matched, whose own transaction succeeded but cannot be matched, or (deposits) whose note
+     the Shield lookup found, keeps the phase at `reconciling`, and nothing is accepted (RV-C2-04).
    - Store `nextInventory`. Its coverage is still `lost`, with `journalLossAcceptance` set and creation blocks removed.
 2. The owner enables it: `SpendSafeguardPolicy.allowAcceptedJournalLoss: true`. Without it the gate still answers
    `journal-lost`. With it every other check applies, now with a full scan from the deployment block. The gate result has
    `journalLossAccepted: true` and lists the abandoned intents in `watchedIntents`; warn before each payment.
 
 After that, pass the new journal to every restore and export with `nextInventoryFrom`. A second loss ends the acceptance,
-and the wait starts again. If the accepted report is lost before it is stored, restore again and repeat the steps.
+and the wait starts again: the restore then reports `journalCoverage: 'lost'` with `journalLossAccepted: false`. An
+accepted intent that the live journal lists after all leaves the accepted list. If the accepted report is lost before it
+is stored, restore again and repeat the steps.
+
+The wait covers what a restore or an export saw. A payment made with a new journal that is lost again before any restore or
+export read it leaves no trace here (residual). Export after every journal write.
 
 What stays true after an acceptance: a copy of a payment that only the lost journal knew can still be included. The
 contract never lets one note be spent twice, but a repeated payment from other notes can be paid twice.
@@ -377,9 +413,13 @@ nullifiers) must exist before broadcast.
   dropped-transaction rule. With a live journal the way on is the provider's `abandon` (chain evidence plus user
   consent), then `nextInventoryFrom`. Without one (`not-found`, or `journal-missing` for a snapshot taken before
   submission) it is "Lost journal".
-- An intent whose notes were all spent by one transaction that cannot be matched, and whose journal is lost, has no way on
-  in this module. It may have been paid, so it is neither confirmed nor abandoned. Provider-made inventories carry
-  `txKeccak`, so this needs a pre-R1 inventory, an adapter that omits data, or a payment sent in another wrapping.
+- An intent whose notes were all spent by one transaction that cannot be matched, whose own successful transaction cannot
+  be matched, or whose deposit note was found in other calldata, and whose journal is lost, has no way on in this module.
+  It may have been paid, so it is neither confirmed nor abandoned. Provider-made inventories carry `txKeccak`, so this
+  needs a pre-R1 inventory, an adapter that omits data, or a payment sent in another wrapping. Somebody who shields to the
+  note key of a pending deposit can force the last case; the money goes to the user.
+- With a live journal, a confirmed retry that no export ever listed leaves the abandoned payment a `conflict` until one of
+  the two steps under "Exporting the next inventory" is taken (RV-C2-06).
 - An inventory is a snapshot. Intents created after the last export are only found by the journal or on chain.
 - The session key (`railgun-restore:<fingerprint hex>`) lets anyone who knows the 0zk address recognise the session
   record. Keep the session store encrypted at rest (residual R1-RG-PRIV-03 below).
@@ -424,6 +464,9 @@ only by an owner decision recorded in the package DEVIATIONS.md (outside this mo
   would accept a creation block that is too late.
 - **R2-REG-INFO-3**: restore sessions are format `v2`. Whoever restored before needs one more restore.
 - **R2-REG-03** (restore side): an abandoned spend ends when one of its notes was provably spent elsewhere.
+- **R2-RV-C2** (independent review of this lane): the tests are named `RV-C2-01` to `RV-C2-13`. The wait before accepting a
+  loss is bound to the content of the inventory, not to its sequence number, because two exports can carry the same
+  number. The session record of a loss changed inside format `v2`; no earlier `v2` was released.
 
 This document makes no statement about on-chain confidentiality: recovery reads public chain data and indexers, and those
 reads can be observed.

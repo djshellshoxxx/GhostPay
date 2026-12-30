@@ -70,7 +70,7 @@ export type RecoveryDetail =
   | 'intent-unreconcilable'
   /** SCAN_INCOMPLETE: the engine did not decrypt from the scan plan start. Repeating the same scan never clears it. */
   | 'scan-starts-too-late'
-  /** SCAN_INCOMPLETE: accepting a journal loss needs more blocks scanned after the restore that found it. */
+  /** SCAN_INCOMPLETE: accepting a journal loss needs more blocks scanned after the restore that found it with this inventory. */
   | 'journal-loss-too-recent';
 
 /**
