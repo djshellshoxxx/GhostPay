@@ -5,6 +5,7 @@ import { ChainAdapterError, classifyPermit, eip712DomainSeparator, parseQuantity
 import { PreparedPaymentStaleError, UserFacingError, type MessageDescriptor } from './errors';
 import { TransactionOutcomeError, reportTransactionStatus, type TransactionStatusFn } from './transactionOutcome';
 import { formatUnits } from './format';
+import { FUNDS_REFUSAL_KEYS, answer, assertFundsSufficient, fundsNoteStatus, type FundsPlan, type FundsTx, type FundsVerification } from './payFunds';
 import { guardApprove, guardPermit, guardRouterPayment, simulateCall } from './txGuard';
 import {
   assertApproveTx,
@@ -24,7 +25,8 @@ import {
   type BufferQuote,
   type PayContext,
 } from './pay';
-import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, type AttemptStorage } from './duplicateAttemptJournal';
+import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, withAttemptJournal, type AttemptStorage } from './duplicateAttemptJournal';
+import { approvalGenerationKey, readApprovalGeneration } from './approvalGeneration';
 import {
   WalletBroadcastError,
   assertSubmissionMatches,
@@ -514,14 +516,22 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: plan.need }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.approve', values: { amount: formatUnits(plan.need, ctx.review.token?.decimals ?? 18), symbol: ctx.review.token?.symbol ?? '' } } });
   assertCurrent?.();
+  // GP-1230-S7-FUNDS: never approve for a payment the account cannot then send, as far as a lower bound can tell.
+  // Counts the approval (estimated) and the prepared payment's value and gas buffer, with its fee at intrinsic gas only:
+  // its estimate can only revert until this approval is mined. Rechecked after disclosure, when the balance may have
+  // moved; the payment is checked again, estimated, before its own wallet request.
+  const fundsTxs = [tx, ...checkoutPaymentTxs(ctx, true)];
+  const fundsOptions = { attemptKey: walletAttemptKey(session, tx, { kind: 'approval', scope: approvalScope(ctx, plan) }) };
+  let funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent, fundsOptions);
   // L2-I3: scoped to this invoice, so the identical approval for a later invoice is not refused as a duplicate.
-  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast, {
+  const res = await submitTx(session, tx, rt, fundsNoteStatus(status, () => funds), assertCurrent, onBroadcast, {
     kind: 'approval',
     scope: approvalScope(ctx, plan),
     // Disclosure can stay open while another transaction changes the allowance. Never overwrite a nonzero value.
     beforeAttemptReservation: async () => {
       const live = await revalidateAllowance(ctx, session, plan, rt);
       if (live.state !== 'zero') throw new ApprovalAllowanceChangedError(live.have);
+      funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent, fundsOptions);
     },
     // Another tab can pay during disclosure. Check the authoritative snapshot under the same lock as the reservation.
     beforeAttemptStart: (_key, store) => {
@@ -554,8 +564,12 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: 0n }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.revoke', values: { spender: plan.spender } } });
   assertCurrent?.();
-  const res = await submitTx(session, tx, rt, status, assertCurrent, onBroadcast,
-    { kind: 'approval', scope: approvalScope(ctx, plan) }, { standardApproval: true });
+  // GP-1230-S7-FUNDS: a revocation needs only gas, checked before and after its disclosure.
+  const fundsOptions = { withToken: false, attemptKey: walletAttemptKey(session, tx, { kind: 'approval', scope: approvalScope(ctx, plan) }) };
+  let funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, fundsOptions);
+  const beforeAttemptReservation = async (): Promise<void> => { funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, fundsOptions); };
+  const res = await submitTx(session, tx, rt, fundsNoteStatus(status, () => funds), assertCurrent, onBroadcast,
+    { kind: 'approval', scope: approvalScope(ctx, plan), beforeAttemptReservation }, { standardApproval: true });
   try {
     if (res.receipt === undefined || res.receipt.status !== 'success') throw new UserFacingError({ key: 'error.payExec.theRevokeWasNotConfirmedCheckYourAllowancesInYour' });
     if (res.verification !== 'verified') throw new UserFacingError({ key: 'error.payExec.yourRPCReportsAReceiptForTheRevokeButDid' });
@@ -642,6 +656,150 @@ async function assertLivePermitTerms(td: PermitTypedData, reader: ReturnType<typ
   if (liveNonce !== nonce) throw new UserFacingError({ key: 'pay.error.reviewChanged' });
 }
 
+/**
+ * GP-1230-S7-FUNDS: the payment last prepared for a checkout context, so the approval step can count that payment's
+ * fee and gas buffer. Weakly held, like the other prepared-payment maps; never persisted.
+ */
+const preparedCheckoutPayments = new WeakMap<PayContext, BuiltPayment>();
+
+function rememberCheckoutPayment(ctx: PayContext, built: BuiltPayment): BuiltPayment {
+  preparedCheckoutPayments.set(ctx, built);
+  return built;
+}
+
+/** `afterUnminedStep`: the payment runs after a transaction not yet mined (its approval), so it is priced at its floor. */
+function checkoutPaymentTxs(ctx: PayContext, afterUnminedStep = false): FundsTx[] {
+  const built = preparedCheckoutPayments.get(ctx);
+  if (built === undefined) return [];
+  return [{ to: built.tx.to, data: built.tx.data, value: built.tx.value, ...(afterUnminedStep ? { estimate: false } : {}) }];
+}
+
+/** The affordability plan for the remaining `txs` of this checkout; `withToken: false` for a step that pulls no token. */
+function fundsPlanFor(session: WalletSession, ctx: PayContext, txs: readonly FundsTx[], withToken: boolean): FundsPlan {
+  const token = ctx.review.token;
+  return {
+    account: session.account,
+    chainId: ctx.chain.chainId,
+    native: { symbol: ctx.chain.nativeSymbol, decimals: ctx.chain.nativeDecimals },
+    ...(withToken && token !== undefined && token.address !== 'native'
+      ? { token: { address: token.address, symbol: token.symbol, decimals: token.decimals, amount: ctx.request.grossAmount } }
+      : {}),
+    txs,
+  };
+}
+
+/**
+ * Read-only affordability check on the user's RPC, inside the buyer-chain and session guard. Throws the localized
+ * refusal on a proven shortfall, so the wallet is never asked; otherwise reports how complete the check was.
+ */
+interface CheckFundsOptions {
+  /** False for a step that pulls no token (a revocation). Only a step that pulls one is a payment step. */
+  readonly withToken?: boolean;
+  /** The journal key of this step's own wallet attempt (approval or revocation), checked like the payment attempt. */
+  readonly attemptKey?: string;
+}
+
+async function checkFunds(
+  session: WalletSession, ctx: PayContext, rt: Runtime, txs: readonly FundsTx[], check?: () => void, options: CheckFundsOptions = {},
+): Promise<FundsVerification> {
+  const withToken = options.withToken ?? true;
+  const rpc = rt.rpc;
+  if (rpc === undefined) return 'unavailable';
+  // A chain pin with no usable answer (transport failure, malformed eth_chainId) leaves the check incomplete, like any
+  // other unread value: the step's own guards still fail closed. A proven chain change, an abort or a refusal propagates.
+  const guard = currencyGuard(check);
+  let checked: FundsVerification | undefined;
+  try {
+    checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, guard.check)));
+  } catch (e) {
+    guard.rethrow();
+    // A step already attempted (a payment attempt for this invoice on a payment step, or this step's own approval or
+    // revocation attempt): the duplicate guard, its advice and the unknown-outcome warning come first. Never ask for
+    // funds for an attempt that may already be on its way.
+    if (isFundsRefusal(e)) await assertNotAttempted(ctx, withToken, options.attemptKey);
+    throw e;
+  }
+  guard.rethrow();
+  return checked ?? 'unavailable';
+}
+
+function isFundsRefusal(e: unknown): boolean {
+  return e instanceof UserFacingError && e.translation !== undefined && FUNDS_REFUSAL_KEYS.includes(e.translation.key);
+}
+
+/**
+ * Throws the duplicate-attempt refusal when the journal holds the payment attempt (payment steps) or this step's own
+ * attempt. With no journal in this runtime nothing is journaled, so nothing can be recorded (as sendViaWallet). A
+ * journal that exists but cannot be read throws its own refusal: the funds refusal must not hide that state, and the
+ * wallet request would be refused for it anyway.
+ */
+async function assertNotAttempted(ctx: PayContext, payment: boolean, attemptKey: string | undefined): Promise<void> {
+  if (browserAttemptStorage() === undefined) return;
+  const recorded = await withAttemptJournal((store) =>
+    (payment && paymentAttemptRecorded(ctx.review.invoice, store))
+    || (attemptKey !== undefined && readAttempts(store).some((attempt) => attempt.key === attemptKey)));
+  if (recorded) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
+}
+
+/**
+ * The caller's currency guard may throw a plain Error (the Pay view's stale-session refusals), which `answer` would
+ * read as an RPC non-answer. Its first refusal is kept and rethrown, so a stale checkout never reports 'unavailable'.
+ */
+function currencyGuard(check?: () => void): { readonly check: () => void; readonly rethrow: () => void } {
+  let refusal: { readonly error: unknown } | undefined;
+  return {
+    check: () => {
+      try {
+        check?.();
+      } catch (error) {
+        refusal ??= { error };
+        throw error;
+      }
+    },
+    rethrow: () => { if (refusal !== undefined) throw refusal.error; },
+  };
+}
+
+/**
+ * Before the payer is offered any wallet request: the prepared payment, plus the approval it still needs. With a
+ * partial or larger allowance already in place nothing is refused here: the preview must still offer to revoke it, and
+ * each later step (revoke, approve, pay) is checked before its own wallet request. An exact allowance checks the payment
+ * alone. An unreadable allowance adds no step: the bound stays a lower bound.
+ */
+async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, check?: () => void): Promise<void> {
+  const txs: FundsTx[] = [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
+  let attemptKey: string | undefined;
+  const token = ctx.review.token;
+  const rpc = rt.rpc;
+  if (rpc !== undefined && token !== undefined && token.address !== 'native' && built.preview.method !== 'payERC20WithPermit') {
+    const address = token.address;
+    const spender = ctx.manifest.router;
+    // As planApproval reads it, but a chain pin or transport with no answer only leaves the step out (lower bound).
+    const guard = currencyGuard(check);
+    const have = await answer(() => readOnBuyerChain(rpc, ctx.chain.chainId, () => readAllowance(rpc, address, session.account, spender), guard.check));
+    guard.rethrow();
+    // A partial or larger allowance is offered for revocation in the preview: nothing is refused here.
+    if (have !== undefined && have > 0n && have !== ctx.request.grossAmount) return;
+    if (have === 0n) {
+      // The payment can only revert in an estimate until its approval is mined: price it at its floor.
+      txs.splice(0, 1, { to: built.tx.to, data: built.tx.data, value: built.tx.value, estimate: false });
+      const approve = buildApproveTx(address, spender, ctx.request.grossAmount);
+      txs.unshift(approve);
+      // The approval grantApproval would send next: its generation is the last verified revoke the view recorded for
+      // this payer, invoice, token and spender (none before the first). An earlier attempt at that same approval, with
+      // an unknown outcome, makes this a duplicate, as grantApproval would say; an older generation's attempt does not.
+      const generation = readApprovalGeneration(approvalGenerationKey(ctx.chain.chainId, session.account, bytesToHex(invoiceDigest(ctx.review.invoice)), address, spender));
+      attemptKey = walletAttemptKey(session, approve, { kind: 'approval', scope: approvalScope(ctx, generation === undefined ? {} : { generation }) });
+    }
+  }
+  await checkFunds(session, ctx, rt, txs, check, attemptKey === undefined ? {} : { attemptKey });
+}
+
+/** Stands in for the permit payment before its signature exists: priced at intrinsic gas, never estimated. */
+function permitPaymentStandIn(ctx: PayContext): FundsTx {
+  return { to: ctx.manifest.router, data: '0x', value: 0n, estimate: false };
+}
+
 export interface PrepareOptions {
   readonly usePermit: boolean;
   readonly buffer?: BufferQuote;
@@ -657,7 +815,9 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
   const token = ctx.review.token;
   if (opts.usePermit && opts.buffer !== undefined) throw new UserFacingError({ key: 'error.payExec.aGasBufferCannotBeCombinedWithAPermitPayment' });
   if (!opts.usePermit || token === undefined || token.address === 'native') {
-    return buildFinal(ctx, { nowSeconds: now, ...(opts.buffer === undefined ? {} : { buffer: opts.buffer }) });
+    const built = buildFinal(ctx, { nowSeconds: now, ...(opts.buffer === undefined ? {} : { buffer: opts.buffer }) });
+    await checkPreparedFunds(session, ctx, built, rt, assertCurrent);
+    return rememberCheckoutPayment(ctx, built);
   }
   if (rt.rpc === undefined) throw new UserFacingError({ key: 'error.payExec.aPermitPaymentNeedsAnRPCToReadTheToken' });
   if (token.config?.permit !== true) throw new PermitRejectedError('unsupported_token');
@@ -689,7 +849,10 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
     ctx.manifest,
     reviewNow,
   );
-  reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.permit', values: { amount: formatUnits(ctx.request.grossAmount, token.decimals), symbol: token.symbol } } });
+  // GP-1230-S7-FUNDS: no permit signature for a token amount the account does not hold or a payment it cannot send.
+  let funds = await checkFunds(session, ctx, rt, [permitPaymentStandIn(ctx)], assertCurrent);
+  const noted = fundsNoteStatus(status, () => funds);
+  reportTransactionStatus(noted, { phase: 'awaiting-authorization', message: { key: 'transaction.status.permit', values: { amount: formatUnits(ctx.request.grossAmount, token.decimals), symbol: token.symbol } } });
   assertCurrent?.();
   const reader = checkoutPermitReader(rpc, ctx.request.grossAmount, assertCurrent);
   const sig = await signTypedDataViaWallet(session, typedDataJson(td), () => {
@@ -702,7 +865,10 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
       key: paymentAttemptKey(ctx.chain.chainId, bytesToHex(invoiceDigest(ctx.review.invoice))),
       chainId: ctx.chain.chainId, account: session.account,
     }, store);
-  }, (check) => readOnBuyerChain(rpc, ctx.chain.chainId, () => assertLivePermitTerms(td, reader, check), check));
+  }, async (check) => {
+    await readOnBuyerChain(rpc, ctx.chain.chainId, () => assertLivePermitTerms(td, reader, check), check);
+    funds = await checkFunds(session, ctx, rt, [permitPaymentStandIn(ctx)], check);
+  });
   assertCurrent?.();
   // The wallet may have held the request open: re-read the clock before using the signature.
   assertInvoiceStillPayable(ctx.review.invoice, rt.nowSeconds());
@@ -726,10 +892,10 @@ export async function preparePayment(session: WalletSession, ctx: PayContext, op
   if (state === 'already_allowed') {
     reportTransactionStatus(status, { phase: 'signed', message: permitStateDescriptor('already_allowed') });
     // This build sets a new router deadline, and the prompt and reads above can take minutes: read the clock again.
-    return buildFinal(ctx, { nowSeconds: rt.nowSeconds() });
+    return rememberCheckoutPayment(ctx, buildFinal(ctx, { nowSeconds: rt.nowSeconds() }));
   }
   if (state !== 'ok_to_permit') throw new PermitRejectedError(state);
-  const built = buildFinal(ctx, { nowSeconds: rt.nowSeconds(), deadlineSeconds: deadline, permitSignature: sig });
+  const built = rememberCheckoutPayment(ctx, buildFinal(ctx, { nowSeconds: rt.nowSeconds(), deadlineSeconds: deadline, permitSignature: sig }));
   preparedPermits.set(built, {
     token: address,
     permitCapable: token.config?.permit === true,
@@ -799,15 +965,26 @@ export async function sendPayment(
   }
   await assertBufferStillSufficient(built, rt.rpc);
   guard();
+  // GP-1230-S7-FUNDS: the payment's own amount, fee and buffer, before disclosure and again after it (after any
+  // approval or permit recheck), never inside the journal lock.
+  const paymentTxs: readonly FundsTx[] = [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
+  let funds = await checkFunds(session, ctx, rt, paymentTxs, guard);
+  guard();
+  const recheckBefore = beforeAttemptReservation;
+  beforeAttemptReservation = async () => {
+    await recheckBefore?.();
+    funds = await checkFunds(session, ctx, rt, paymentTxs, guard);
+  };
+  const noted = fundsNoteStatus(status, () => funds);
   const dryRun = rt.rpc === undefined ? undefined : await simulateCall(rt.rpc, { from: session.account, to: built.tx.to, data: built.tx.data, value: built.tx.value });
   guard();
   // A node that cannot run the dry run is no refusal (a revert is), but the user sees it while the wallet asks.
   const report: StatusFn = dryRun === 'unavailable' ? (message, outcome) => {
-    reportTransactionStatus(status, {
+    reportTransactionStatus(noted, {
       ...(outcome ?? { phase: 'verification-incomplete' }),
       message: { key: 'transaction.status.unsimulated', values: { status: outcome?.message ?? message } },
     });
-  } : status;
+  } : noted;
   return submitTx(session, { to: built.tx.to, data: built.tx.data, value: built.tx.value }, rt, report, guard, undefined, {
     kind: 'payment',
     scope: bytesToHex(invoiceDigest(ctx.review.invoice)),

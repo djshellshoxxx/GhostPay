@@ -3,9 +3,17 @@
 Claim: `GP-1230-S8-CONSOLIDATION` on `automation/ghostpay-work-claims`. Takes over Session 1's merge queue and yields it
 back if Session 1 returns. Merges go through `automation/ghostpay-integration-lock`.
 
-Companion files: [open pull requests](open-prs.md) and [branch classification](branches.tsv).
+Companion files: [open pull requests](open-prs.md), [branch classification](branches.tsv) and
+[release readiness](RELEASE_READINESS.md).
 
 ## Batch 1
+
+Merged on 2026-12-30 as `43937dc76735df3cb885709c0c7af08d5081ff92` through #1296, under lock generation 106. The merged
+tree matches the tested head `a2aab777d`: 43 checks passed, 3 deploy or release jobs skipped, 1 neutral.
+`ts-test (web)` finished in 19 minutes (the previous `main` run was cancelled at the 30 minute limit). The `main` run after the merge passed all 29 checks,
+with `ts-test (web)` at 24 minutes.
+27 source pull requests closed as merged. #1284 stays open: its only unmerged work is the held Solana and TRON scan work
+(#1121, #1124, #1125), and its tweak wipe fix is already on `main` with tests.
 
 Base `6deec10b0d89909f70e57fc72a2728a711217a92`. Source heads are merged with merge commits, so their history is kept.
 
@@ -15,21 +23,36 @@ Contents:
   assertion fix from #1292 in `Sweep.recoveryUx.test.tsx`.
 - Pull requests #1258, #1265 to #1283, #1285 to #1291.
 - Lanes `integration/s1-{agbatch,old,dec24,stack1225,1252rest}-1229`.
-- Session 6 branches: relayer fee floor, small fixes, wallet add chain, seller keys UX, print QR CSS, mobile shell.
+- Session 6 branches: relayer fee floor, small fixes, wallet add chain, seller keys UX, print QR CSS, mobile shell,
+  portable bundle and sweep records backup.
 - Ported during consolidation: Solana tweak wipe and memo caps (from #1214 and #1212), sweep priority fee floor for
   Polygon and BNB Smart Chain (from `integration/ux-recovery-stack-20261203-r2`).
 
 Not included, on purpose: the Solana scan-window feature (#1121, #1124, #1125) and everything listed under owner
 decisions.
 
+## Batch 2
+
+- #1297 (scan confirms the network before payments are shown or saved) and #1300 (CLI key-derivation tests run without
+  coverage).
+- #1295 insufficient-funds preflight (Session 7), after three review rounds.
+- #1298, #1299 and #1302 (Session 2): the direct sweep review shows the fee cap and is used once, and the second RPC
+  cross-check is kept after direct consent in checkout and Sweep. #1298 and #1299 were first sent back and fixed.
+- The first head of this batch failed two browser tests (`core-journey.spec.ts`, accepted late payment after a reorg),
+  caused by #1297. Session 2 fixed it in `641ce7efa`; reproduced and confirmed locally (2 failed before, 9 of 9 after).
+- parse5 8.0.1 to 8.1.1 (from #1070), which clears the one high `npm audit` finding, plus `@testing-library/user-event`,
+  `@types/react` and `axe-core` patch updates (from #1105 and #1244). All dev only.
+- Left out of #1244: viem (needs its own change), tooling and noble or scure updates (frozen and canceled workspaces pin
+  the old versions), and updates with no need behind them.
+
 ## Ownership of work outside batch 1
 
 | Work | Owner | State |
 |---|---|---|
-| #1295 insufficient-funds preflight | Session 7 | under review, batch 2 |
 | #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
+| #1308 restore from backup | reconciliation session | review asks for one fix, batch 3 |
+| #1301, #1303, #1304, #1305, #1307 | Session 2 | ready, batch 3 |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
-| Scan identity, sweep fee review, journal backup check, first-scan start, second-RPC check, Start-scan focus | Session 2 | claimed |
 | Pay resume | Session 6 | claimed |
 
 ## Owner decisions
@@ -52,10 +75,12 @@ decisions.
 
 - Relayed sweep ignores the relayer's quote lifetime and deadline window (relayer paused).
 - Vault import allows 10,000,000 PBKDF2 iterations before authentication; an older branch capped it at 1,000,000.
+  Fixed in open #1305.
 - Relayer per-client and per-peer limits, high-S signature refusal (relayer paused).
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
-- Unsaved settings leave guard (#780), deploy smoke origin check (#209), bidi source guard (#835).
-- Dependencies: #1070 after `THIRD_PARTY.md` regeneration; #1244 to be split; #1065 not mergeable as is.
+- Unsaved settings leave guard (#780, open #1307) and bidi source guard (#835, open #1305).
+- Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
+  is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
 
 ## Method and limits
 
