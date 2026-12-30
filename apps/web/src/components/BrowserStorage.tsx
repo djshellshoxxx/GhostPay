@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { MessageKey } from '../i18n/catalog';
 import type { MessageValues } from '../i18n/message';
 import { checkStorageHealth, requestPersistentStorage, type PersistRequestOutcome, type StorageHealth } from '../lib/storageHealth';
@@ -12,6 +12,9 @@ const t = (id: MessageKey, values?: MessageValues): ReactNode => (values === und
  * keep it. This is deliberately not a checklist item: nothing here is a copy outside the browser, it never turns an item
  * Done and it says so. The browser is only read on load (persisted() and estimate()); persist() runs only when the
  * button is pressed, and the browser may agree, ask the person or refuse.
+ *
+ * While it is asked, the button is only marked as disabled: a button that gets `disabled` loses the focus. When the browser
+ * agrees, the button goes away, and the heading takes the focus if the button had it (V4-FIXAPP-2).
  */
 export function BrowserStorage({ nested = false }: { readonly nested?: boolean }): ReactNode {
   const Heading = nested ? 'h4' : 'h3';
@@ -20,14 +23,24 @@ export function BrowserStorage({ nested = false }: { readonly nested?: boolean }
   const [health, setHealth] = useState<StorageHealth | undefined>();
   const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<PersistRequestOutcome | undefined>();
+  const heading = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const hadFocus = useRef(false);
   useEffect(() => { void checkStorageHealth().then(setHealth); }, []);
+  useLayoutEffect(() => {
+    if (hadFocus.current && button.current === null) heading.current?.focus();
+    hadFocus.current = false;
+  }, [health]);
 
   const ask = (): void => {
     if (asking) return;
     setAsking(true);
     // A new question ends the last answer: the panel must not say it is waiting and still show an older refusal.
     setOutcome(undefined);
-    void requestPersistentStorage().then((result) => { setOutcome(result.outcome); setHealth(result.health); setAsking(false); });
+    void requestPersistentStorage().then((result) => {
+      hadFocus.current = button.current !== null && document.activeElement === button.current;
+      setOutcome(result.outcome); setHealth(result.health); setAsking(false);
+    });
   };
   const label = { persistent: t('backup.storage.label.persistent'), notPersistent: t('backup.storage.label.notPersistent'), unsupported: t('backup.storage.label.unsupported') };
   const note = { persistent: t('backup.storage.persistent'), notPersistent: t('backup.storage.notPersistent'), unsupported: t('backup.storage.unsupported') };
@@ -36,7 +49,7 @@ export function BrowserStorage({ nested = false }: { readonly nested?: boolean }
 
   return (
     <section className={nested ? 'stack' : 'panel stack'} aria-labelledby={headingId} data-testid="backup-storage">
-      <Heading id={headingId}>{t('backup.storage.heading')}</Heading>
+      <Heading id={headingId}><span ref={heading} tabIndex={-1}>{t('backup.storage.heading')}</span></Heading>
       <p>{t('backup.storage.notBackup')}</p>
       {health === undefined ? <p role="status">{t('backup.storage.checking')}</p> : (
         <>
@@ -45,7 +58,7 @@ export function BrowserStorage({ nested = false }: { readonly nested?: boolean }
           {health.persistence !== 'persistent' && health.canRequestPersistence && (
             <>
               <div className="actions">
-                <button type="button" className="btn" disabled={asking} aria-busy={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
+                <button ref={button} type="button" className="btn" aria-disabled={asking || undefined} aria-busy={asking} aria-describedby={hintId} onClick={ask}>{t('backup.storage.request')}</button>
               </div>
               <p className="hint" id={hintId}>{t('backup.storage.requestHint')}</p>
             </>
