@@ -1,4 +1,9 @@
-import { parseAbi } from 'viem';
+import { fail, type ExternalPoolErrorCode } from '@ghostpay/external-pools';
+import {
+  decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, parseAbi,
+  type Abi, type Address, type Hex,
+} from 'viem';
+import { assertNonZeroAddress } from './validate.js';
 
 /**
  * Minimal ABIs for the Privacy Pools contracts, transcribed from the upstream interfaces
@@ -46,3 +51,70 @@ export const relayDataParams = [
   { name: 'feeRecipient', type: 'address' },
   { name: 'relayFeeBPS', type: 'uint256' },
 ] as const;
+
+const RELAY_DATA_HEX = /^0x[0-9a-fA-F]{192}$/;
+const CALLDATA_HEX = /^0x(?:[0-9a-fA-F]{2}){4,}$/;
+
+/**
+ * Canonically ABI-encodes `RelayData`, rejecting malformed/zero addresses and out-of-range BPS (`0..10000`).
+ */
+export function encodeRelayData(recipient: Address, feeRecipient: Address, relayFeeBPS: bigint): Hex {
+  const rec = assertNonZeroAddress(recipient, 'recipient');
+  const feeRec = assertNonZeroAddress(feeRecipient, 'feeRecipient');
+  if (typeof relayFeeBPS !== 'bigint' || relayFeeBPS < 0n || relayFeeBPS > 10_000n) {
+    return fail('INVALID_INPUT', 'relayFeeBPS must be in 0..10000');
+  }
+  return encodeAbiParameters(relayDataParams, [rec, feeRec, relayFeeBPS]);
+}
+
+/**
+ * Strictly decodes `RelayData`, rejecting malformed hex, non-96-byte payloads, dirty high address bits,
+ * zero addresses, and `relayFeeBPS > 10000`.
+ */
+export function decodeRelayData(
+  data: unknown,
+  code: ExternalPoolErrorCode = 'RELAYER_SCHEMA_DRIFT',
+): { readonly recipient: Address; readonly feeRecipient: Address; readonly relayFeeBPS: bigint } {
+  if (typeof data !== 'string' || !RELAY_DATA_HEX.test(data)) {
+    return fail(code, 'withdrawal data is not canonical 96-byte RelayData');
+  }
+  const [recRaw, feeRecRaw, relayFeeBPS] = decodeAbiParameters(relayDataParams, data as Hex) as [Address, Address, bigint];
+  const recipient = assertNonZeroAddress(recRaw, 'recipient', code);
+  const feeRecipient = assertNonZeroAddress(feeRecRaw, 'feeRecipient', code);
+  if (relayFeeBPS < 0n || relayFeeBPS > 10_000n) {
+    return fail(code, 'relayFeeBPS is out of range');
+  }
+  if (encodeAbiParameters(relayDataParams, [recipient, feeRecipient, relayFeeBPS]).toLowerCase() !== data.toLowerCase()) {
+    return fail(code, 'withdrawal data is not canonically ABI-encoded');
+  }
+  return { recipient, feeRecipient, relayFeeBPS };
+}
+
+/**
+ * Strictly decodes calldata against `abi`, verifying the 4-byte selector matches `expectedFunctionName`
+ * and rejecting trailing bytes or non-canonical padding.
+ */
+export function decodeCalldataWithSelector(
+  abi: Abi,
+  expectedFunctionName: string,
+  data: unknown,
+): readonly unknown[] {
+  if (typeof data !== 'string' || !CALLDATA_HEX.test(data)) {
+    return fail('INVALID_INPUT', 'calldata must be hex with a 4-byte selector');
+  }
+  try {
+    const decoded = decodeFunctionData({ abi, data: data as Hex });
+    if (decoded.functionName !== expectedFunctionName) {
+      return fail('INVALID_INPUT', `unexpected function selector: expected ${expectedFunctionName}`);
+    }
+    const args = decoded.args ?? [];
+    const canonical = encodeFunctionData({ abi, functionName: expectedFunctionName, args });
+    if (canonical.toLowerCase() !== data.toLowerCase()) {
+      return fail('INVALID_INPUT', 'calldata is not canonically ABI-encoded');
+    }
+    return args;
+  } catch (e) {
+    if (e instanceof Error && e.name === 'ExternalPoolError') throw e;
+    return fail('INVALID_INPUT', 'calldata does not match ABI or selector');
+  }
+}

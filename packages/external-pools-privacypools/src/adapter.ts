@@ -8,20 +8,46 @@ import {
 import type { SecretBox } from '@ghostpay/secret-box';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import {
-  decodeAbiParameters, decodeEventLog, decodeFunctionResult, encodeAbiParameters, encodeFunctionData, getAddress, pad, toEventSelector,
+  decodeEventLog, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, pad, toEventSelector,
   type Abi, type Address, type Hex,
 } from 'viem';
-import { NATIVE_ASSET, entrypointAbi, erc20Abi, poolAbi, relayDataParams } from './abi.js';
+import { NATIVE_ASSET, decodeRelayData, encodeRelayData, entrypointAbi, erc20Abi, poolAbi } from './abi.js';
 import { withEntropy } from './derive.js';
 import { RelayerClient, type FeeCommitment } from './relayer.js';
 import { readStateLeaves, decodeProofCache } from './state.js';
 import type { AspSource, PpNoteData, PrivacyPoolsCrypto, ProofBundle } from './types.js';
+import {
+  BN254_BASE_FIELD,
+  MAX_TREE_DEPTH,
+  MAX_TREE_LEAVES,
+  MAX_UINT256,
+  SNARK_SCALAR_FIELD,
+  assertDenseArray,
+  assertFieldElement,
+  assertNonZeroAddress,
+  assertSafePlainObject,
+  cloneRegularUint8Array,
+  parseCanonicalUint,
+  parseSafeJson,
+} from './validate.js';
 
 const DEPOSITED_TOPIC = toEventSelector('Deposited(address indexed _depositor, uint256 _commitment, uint256 _label, uint256 _value, uint256 _precommitmentHash)');
 const WITHDRAWN_TOPIC = toEventSelector('Withdrawn(address indexed _processooor, uint256 _value, uint256 _spentNullifier, uint256 _newCommitment)');
 const RAGEQUIT_TOPIC = toEventSelector('Ragequit(address indexed _ragequitter, uint256 _commitment, uint256 _label, uint256 _value)');
 const SCAN_CHUNK = 10_000n;
 const GAP_LIMIT = 5;
+const MAX_PROBES_LIMIT = 1024;
+const MAX_NOTE_BYTES = 16 * 1024;
+const HEX_32 = /^0x[0-9a-fA-F]{64}$/;
+const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})+$/;
+const NOTE_FIELDS = [
+  'v', 'entrypoint', 'pool', 'scope', 'label', 'value', 'nullifier', 'secret',
+  'commitment', 'nullifierHash', 'index', 'newNullifier', 'newSecret',
+] as const;
+const NOTE_BIGINT_FIELDS = [
+  'scope', 'label', 'value', 'nullifier', 'secret',
+  'commitment', 'nullifierHash', 'newNullifier', 'newSecret',
+] as const;
 
 /** Dependencies of {@link PrivacyPoolsAdapter}. Everything that touches the outside world is injected (EP-GEN-2). */
 export interface PrivacyPoolsDeps {
@@ -58,11 +84,42 @@ interface Ctx {
 }
 
 const assetKey = (a: AssetId): string => (a === 'native' ? 'pool:native' : `pool:${a.toLowerCase()}`);
-const assetAddress = (a: AssetId): Address => (a === 'native' ? NATIVE_ASSET : a);
-const big = (s: string | undefined, what: string): bigint => {
-  if (s === undefined || !/^\d{1,78}$/.test(s)) return fail('INVALID_INPUT', `${what} is missing or malformed`);
-  return BigInt(s);
+const assetAddress = (a: AssetId): Address => (a === 'native' ? NATIVE_ASSET : assertNonZeroAddress(a, 'asset'));
+const big = (s: string | undefined, what: string, max: bigint = MAX_UINT256): bigint => {
+  if (s === undefined) return fail('INVALID_INPUT', `${what} is missing or malformed`);
+  return parseCanonicalUint(s, what, 'INVALID_INPUT', max);
 };
+
+function validateNoteObject(raw: Record<string, unknown>): PpNoteData {
+  for (const k of Object.keys(raw)) {
+    if (!(NOTE_FIELDS as readonly string[]).includes(k)) return fail('INVALID_INPUT', `unexpected note field ${k}`);
+  }
+  if (raw['v'] !== 1) return fail('INVALID_INPUT', 'unsupported note version');
+  const entrypoint = assertNonZeroAddress(raw['entrypoint'], 'entrypoint');
+  const pool = assertNonZeroAddress(raw['pool'], 'pool');
+  const idx = raw['index'];
+  if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0) {
+    return fail('INVALID_INPUT', 'note index is invalid');
+  }
+  for (const k of NOTE_BIGINT_FIELDS) {
+    assertFieldElement(raw[k], k);
+  }
+  return {
+    v: 1,
+    entrypoint,
+    pool,
+    scope: raw['scope'] as bigint,
+    label: raw['label'] as bigint,
+    value: raw['value'] as bigint,
+    nullifier: raw['nullifier'] as bigint,
+    secret: raw['secret'] as bigint,
+    commitment: raw['commitment'] as bigint,
+    nullifierHash: raw['nullifierHash'] as bigint,
+    index: idx,
+    newNullifier: raw['newNullifier'] as bigint,
+    newSecret: raw['newSecret'] as bigint,
+  };
+}
 
 /**
  * Serialises note data. Secrets inside: the result is only ever stored in the encrypted vault.
@@ -70,7 +127,8 @@ const big = (s: string | undefined, what: string): bigint => {
  * @param d Note data.
  */
 export function encodeNoteData(d: PpNoteData): Uint8Array {
-  return utf8ToBytes(JSON.stringify(d, (_k, v: unknown) => (typeof v === 'bigint' ? { $b: v.toString() } : v)));
+  const clean = validateNoteObject(assertSafePlainObject(d, 'note data'));
+  return utf8ToBytes(JSON.stringify(clean, (_k, v: unknown) => (typeof v === 'bigint' ? { $b: v.toString() } : v)));
 }
 
 /**
@@ -79,15 +137,35 @@ export function encodeNoteData(d: PpNoteData): Uint8Array {
  */
 export function decodeNoteData(bytes: Uint8Array): PpNoteData {
   try {
-    const o = JSON.parse(new TextDecoder().decode(bytes), (_k, v: unknown) => {
-      if (typeof v === 'object' && v !== null && '$b' in v && typeof (v).$b === 'string') return BigInt((v as { $b: string }).$b);
-      return v;
-    }) as Record<string, unknown>;
-    const ok =
-      o['v'] === 1 && typeof o['entrypoint'] === 'string' && typeof o['pool'] === 'string' && typeof o['index'] === 'number' &&
-      ['scope', 'label', 'value', 'nullifier', 'secret', 'commitment', 'nullifierHash', 'newNullifier', 'newSecret'].every((k) => typeof o[k] === 'bigint');
-    if (!ok) throw new Error('shape');
-    return o as unknown as PpNoteData;
+    const clean = cloneRegularUint8Array(bytes, 'note data', 'INVALID_INPUT', { maxLength: MAX_NOTE_BYTES });
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(clean);
+    const parsed = parseSafeJson(text, 'INVALID_INPUT', 'bad Privacy Pools note data', 6);
+    const raw = assertSafePlainObject(parsed, 'note data');
+    const converted: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    for (const key of Object.keys(raw)) {
+      const val = raw[key];
+      if ((NOTE_BIGINT_FIELDS as readonly string[]).includes(key)) {
+        const box = assertSafePlainObject(val, key);
+        const boxKeys = Object.keys(box);
+        if (boxKeys.length !== 1 || boxKeys[0] !== '$b' || typeof box['$b'] !== 'string') {
+          throw new Error('shape');
+        }
+        Object.defineProperty(converted, key, {
+          value: parseCanonicalUint(box['$b'], key, 'INVALID_INPUT', SNARK_SCALAR_FIELD - 1n),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      } else {
+        Object.defineProperty(converted, key, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+    return validateNoteObject(converted);
   } catch {
     return fail('INVALID_INPUT', 'bad Privacy Pools note data');
   }
@@ -131,7 +209,14 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
   private async read(chainId: number, to: Address, abi: Abi, functionName: string, args: readonly unknown[] = []): Promise<unknown> {
     const data = encodeFunctionData({ abi, functionName, args });
     const out = await this.d.chain.call(chainId, to, data);
-    return decodeFunctionResult({ abi, functionName, data: out });
+    if (typeof out !== 'string' || !HEX_BYTES.test(out)) {
+      return fail('STATE_UNAVAILABLE', `malformed RPC call output for ${functionName}`);
+    }
+    try {
+      return decodeFunctionResult({ abi, functionName, data: out });
+    } catch {
+      return fail('STATE_UNAVAILABLE', `undecodable RPC output for ${functionName}`);
+    }
   }
 
   private entryFor(chainId: number): ManifestEntry {
@@ -159,6 +244,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     ])) as [bigint, Address, Address, boolean];
     assertSameAddress('pool asset', a, poolAsset);
     assertSameAddress('pool entrypoint', entrypoint, poolEntry);
+    assertFieldElement(scope, 'pool scope', 'MANIFEST_MISMATCH', true);
     if (dead && opts.requireAlive) return fail('POOL_NOT_ACTIVE', 'pool has been wound down');
     if (cfg[2] >= 10_000n || cfg[3] >= 10_000n) return fail('MANIFEST_MISMATCH', 'pool fee configuration is out of range');
     return { entry, entrypoint, pool: pinnedPool, asset: a, scope, minimumDeposit: cfg[1], vettingFeeBps: Number(cfg[2]), maxRelayFeeBps: Number(cfg[3]) };
@@ -200,14 +286,25 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   public async quoteEntry(r: RouteRequest): Promise<EntryQuote> {
     assertChainAllowed(r.chainId);
+    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount >= SNARK_SCALAR_FIELD) {
+      return fail('INVALID_INPUT', 'deposit amount is out of range');
+    }
+    const start = this.d.startIndex ?? 0;
+    const probes = this.d.maxProbes ?? 3;
+    if (!Number.isSafeInteger(start) || start < 0) return fail('INVALID_INPUT', 'startIndex must be a non-negative integer');
+    if (!Number.isSafeInteger(probes) || probes < 1 || probes > MAX_PROBES_LIMIT) {
+      return fail('INVALID_INPUT', `maxProbes must be an integer in 1..${String(MAX_PROBES_LIMIT)}`);
+    }
+    if (!Number.isSafeInteger(start + probes)) {
+      return fail('INVALID_INPUT', 'startIndex + maxProbes exceeds safe integer range');
+    }
     const c = await this.resolve(r.chainId, r.asset, { verifyCode: true, requireAlive: true });
     if (r.amount < c.minimumDeposit) return fail('NOT_SUPPORTED', 'amount is below the pool minimum deposit');
     const feeAmount = feeFloor(r.amount, c.vettingFeeBps);
-    const start = this.d.startIndex ?? 0;
-    const probes = this.d.maxProbes ?? 3;
     let found: { index: number; precommitment: bigint } | undefined;
     for (let i = start; i < start + probes && found === undefined; i++) {
       const p = withEntropy(r.rootSeed, (e) => this.d.crypto.depositSecrets(e, c.scope, BigInt(i))).precommitment;
+      assertFieldElement(p, 'precommitment', 'SDK_OUTPUT_REJECTED', true);
       const used = (await this.read(r.chainId, c.entrypoint, entrypointAbi, 'usedPrecommitments', [p])) as boolean;
       if (!used) found = { index: i, precommitment: p };
     }
@@ -233,22 +330,28 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
   private checkQuote(r: RouteRequest, q: EntryQuote): { entrypoint: Address; pool: Address; precommitment: bigint; scope: bigint; index: number } {
     if (q.routeId !== 'privacy-pools' || q.chainId !== r.chainId || q.asset !== r.asset || q.amount !== r.amount) return fail('INVALID_INPUT', 'quote does not match the request');
     const entry = this.entryFor(r.chainId);
-    const entrypoint = getAddress(q.adapterData['entrypoint'] ?? '0x');
-    const pool = getAddress(q.adapterData['pool'] ?? '0x');
+    const entrypoint = assertNonZeroAddress(q.adapterData['entrypoint'], 'entrypoint');
+    const pool = assertNonZeroAddress(q.adapterData['pool'], 'pool');
     const pinnedEntrypoint = entry.contracts['entrypoint'];
     const pinnedPool = entry.contracts[assetKey(r.asset)];
     if (pinnedEntrypoint === undefined || pinnedPool === undefined) return fail('MANIFEST_MISMATCH', 'manifest lacks the contracts of this quote');
     assertSameAddress('entrypoint', pinnedEntrypoint, entrypoint);
     assertSameAddress('pool', pinnedPool, pool);
-    return { entrypoint, pool, precommitment: big(q.adapterData['precommitment'], 'precommitment'), scope: big(q.adapterData['scope'], 'scope'), index: Number(big(q.adapterData['index'], 'index')) };
+    const precommitment = big(q.adapterData['precommitment'], 'precommitment', SNARK_SCALAR_FIELD - 1n);
+    const scope = big(q.adapterData['scope'], 'scope', SNARK_SCALAR_FIELD - 1n);
+    const indexBig = big(q.adapterData['index'], 'index', BigInt(Number.MAX_SAFE_INTEGER));
+    return { entrypoint, pool, precommitment, scope, index: Number(indexBig) };
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- async so that failures are rejections, never synchronous throws
   public async prepareEntry(r: RouteRequest, q: EntryQuote): Promise<PreparedTx[]> {
     assertChainAllowed(r.chainId);
-    if (r.stealth.signer.address.toLowerCase() !== r.stealth.address.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
+    const from = assertNonZeroAddress(r.stealth.address, 'stealth.address');
+    const signerAddr = assertNonZeroAddress(r.stealth.signer.address, 'stealth.signer.address');
+    if (signerAddr.toLowerCase() !== from.toLowerCase()) return fail('DEPOSITOR_MISMATCH', 'signer is not the one-time address');
+    if (typeof r.amount !== 'bigint' || r.amount <= 0n || r.amount > MAX_UINT256) return fail('INVALID_INPUT', 'amount out of range');
+    if (r.asset !== 'native') assertNonZeroAddress(r.asset, 'asset');
     const k = this.checkQuote(r, q);
-    const from = r.stealth.address;
     if (r.asset === 'native') {
       const data = encodeFunctionData({ abi: entrypointAbi, functionName: 'deposit', args: [k.precommitment] });
       return [{ kind: 'deposit', from, to: k.entrypoint, data, value: r.amount, chainId: r.chainId, description: 'Deposit into Privacy Pools from your one-time address' }];
@@ -271,31 +374,59 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
    */
   public async prepareAllowanceCleanup(chainId: number, token: Address, owner: Address): Promise<PreparedTx[]> {
     assertChainAllowed(chainId);
+    const cleanToken = assertNonZeroAddress(token, 'token');
+    const cleanOwner = assertNonZeroAddress(owner, 'owner');
     const entrypoint = this.entryFor(chainId).contracts['entrypoint'];
     if (entrypoint === undefined) return fail('MANIFEST_MISMATCH', 'manifest has no entrypoint');
-    const left = (await this.read(chainId, token, erc20Abi, 'allowance', [owner, entrypoint])) as bigint;
+    const left = (await this.read(chainId, cleanToken, erc20Abi, 'allowance', [cleanOwner, entrypoint])) as bigint;
     if (left === 0n) return [];
-    return [{ kind: 'approve', from: owner, to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [entrypoint, 0n] }), value: 0n, chainId, description: 'Reset the leftover allowance to zero' }];
+    return [{ kind: 'approve', from: cleanOwner, to: cleanToken, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [entrypoint, 0n] }), value: 0n, chainId, description: 'Reset the leftover allowance to zero' }];
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- async so that failures are rejections, never synchronous throws
   public async recordEntry(r: RouteRequest, q: EntryQuote, receipt: TxReceiptLike): Promise<PoolNote> {
     assertChainAllowed(r.chainId);
     if (receipt.status !== 'success') return fail('RECEIPT_INVALID', 'deposit transaction reverted');
-    if (receipt.from.toLowerCase() !== r.stealth.address.toLowerCase() || r.stealth.signer.address.toLowerCase() !== r.stealth.address.toLowerCase()) {
+    const stealthAddr = assertNonZeroAddress(r.stealth.address, 'stealth.address');
+    const signerAddr = assertNonZeroAddress(r.stealth.signer.address, 'stealth.signer.address');
+    if (receipt.from.toLowerCase() !== stealthAddr.toLowerCase() || signerAddr.toLowerCase() !== stealthAddr.toLowerCase()) {
       return fail('DEPOSITOR_MISMATCH', 'deposit was not sent from the one-time address');
     }
+    if (!HEX_32.test(receipt.transactionHash)) return fail('RECEIPT_INVALID', 'invalid receipt transaction hash');
+    const minConf = this.d.minConfirmations ?? 2;
+    if (!Number.isSafeInteger(minConf) || minConf < 0) return fail('INVALID_INPUT', 'invalid minConfirmations');
+    if (typeof receipt.confirmations !== 'number' || !Number.isFinite(receipt.confirmations) || receipt.confirmations < 0) {
+      return fail('RECEIPT_INVALID', 'invalid receipt confirmations');
+    }
     const k = this.checkQuote(r, q);
-    const depositor = pad(r.stealth.address.toLowerCase() as Hex, { size: 32 });
-    const log = receipt.logs.find((l) => l.address.toLowerCase() === k.pool.toLowerCase() && l.topics[0] === DEPOSITED_TOPIC && l.topics[1]?.toLowerCase() === depositor);
-    if (log === undefined) return fail('RECEIPT_INVALID', 'no Deposited log from the pinned pool for this depositor');
-    const ev = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] });
+    const depositor = pad(stealthAddr.toLowerCase() as Hex, { size: 32 });
+    const candidates = receipt.logs.filter(
+      (l) => l.address.toLowerCase() === k.pool.toLowerCase() && l.topics[0]?.toLowerCase() === DEPOSITED_TOPIC.toLowerCase() && l.topics[1]?.toLowerCase() === depositor,
+    );
+    if (candidates.length === 0) return fail('RECEIPT_INVALID', 'no Deposited log from the pinned pool for this depositor');
+    const decoded = candidates.map((l) => {
+      try {
+        return { log: l, ev: decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: l.data, topics: [...l.topics] as [Hex, Hex] }) };
+      } catch {
+        return fail('RECEIPT_INVALID', 'undecodable Deposited log');
+      }
+    });
+    const matched = decoded.length === 1 ? decoded : decoded.filter((d) => d.ev.args._precommitmentHash === k.precommitment);
+    if (matched.length !== 1) return fail('RECEIPT_INVALID', 'ambiguous or missing Deposited log for precommitment');
+    const { log, ev } = matched[0]!;
+    if (!Number.isSafeInteger(log.logIndex) || log.logIndex < 0) return fail('RECEIPT_INVALID', 'invalid logIndex');
     if (ev.args._precommitmentHash !== k.precommitment) return fail('RECEIPT_INVALID', 'deposit log does not match the derived precommitment');
-    if (ev.args._value > r.amount) return fail('RECEIPT_INVALID', 'committed value exceeds the amount sent');
+    if (ev.args._value <= 0n || ev.args._value >= SNARK_SCALAR_FIELD || ev.args._value > r.amount) {
+      return fail('RECEIPT_INVALID', 'committed value is invalid or exceeds the amount sent');
+    }
+    assertFieldElement(ev.args._label, 'Deposited._label', 'RECEIPT_INVALID', true);
+    assertFieldElement(ev.args._commitment, 'Deposited._commitment', 'RECEIPT_INVALID', true);
     const secrets = withEntropy(r.rootSeed, (e) => ({
       dep: this.d.crypto.depositSecrets(e, k.scope, BigInt(k.index)),
     }));
     const c = this.d.crypto.commitment(ev.args._value, ev.args._label, secrets.dep.nullifier, secrets.dep.secret);
+    assertFieldElement(c.hash, 'commitment', 'SDK_OUTPUT_REJECTED', true);
+    assertFieldElement(c.nullifierHash, 'nullifierHash', 'SDK_OUTPUT_REJECTED', true);
     if (c.hash !== ev.args._commitment) return fail('RECEIPT_INVALID', 'derived commitment differs from the on-chain commitment');
     const w = withEntropy(r.rootSeed, (e) => this.d.crypto.withdrawalSecrets(e, ev.args._label, 0n));
     const data: PpNoteData = {
@@ -309,10 +440,10 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
       chainId: r.chainId,
       asset: r.asset,
       depositedAmount: ev.args._value,
-      depositor: r.stealth.address,
+      depositor: stealthAddr,
       depositTx: receipt.transactionHash,
       depositBlock: receipt.blockNumber,
-      state: receipt.confirmations >= (this.d.minConfirmations ?? 2) ? 'confirmed' : 'pending',
+      state: receipt.confirmations >= minConf ? 'confirmed' : 'pending',
       adapterData: encodeNoteData(data),
       createdAt: roundToHour(Math.floor(this.clock() / 1000)),
     };
@@ -331,16 +462,27 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
   }
 
   private encodeData(recipient: Address, feeRecipient: Address, bps: bigint): Hex {
-    return encodeAbiParameters(relayDataParams, [recipient, feeRecipient, bps]);
+    return encodeRelayData(recipient, feeRecipient, bps);
+  }
+
+  private checkNoteConsistency(n: PoolNote, d: PpNoteData, c: Ctx): void {
+    assertSameAddress('pool', c.pool, d.pool);
+    assertSameAddress('entrypoint', c.entrypoint, d.entrypoint);
+    if (d.scope !== c.scope) fail('MANIFEST_MISMATCH', 'note scope differs from the pool scope');
+    if (n.depositedAmount !== d.value || d.value <= 0n) fail('ACCOUNTING_MISMATCH', 'note amount does not match adapter data');
   }
 
   public async quoteExit(n: PoolNote, o: ExitOptions): Promise<ExitQuote> {
     assertChainAllowed(n.chainId);
+    if (n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'note does not belong to privacy-pools');
     if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
+    const dest = assertNonZeroAddress(o.destination, 'destination');
+    if (o.maxFeeBps !== undefined && (!Number.isInteger(o.maxFeeBps) || o.maxFeeBps < 0 || o.maxFeeBps > 10_000)) {
+      return fail('INVALID_INPUT', 'maxFeeBps must be an integer in 0..10000');
+    }
     const d = decodeNoteData(n.adapterData);
     const c = await this.resolve(n.chainId, n.asset, { verifyCode: false, requireAlive: false });
-    assertSameAddress('pool', c.pool, d.pool);
-    const dest = getAddress(o.destination);
+    this.checkNoteConsistency(n, d, c);
     if (o.selfBroadcast === true) {
       if (o.ackN3 !== true) return fail('ACK_REQUIRED', 'self-broadcast links the gas funding of the sending address to the destination (N3); acknowledge it first');
       return {
@@ -355,6 +497,11 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     for (const url of urls) {
       try {
         const det = await this.client(c.entry, url, this.d.transport).details(n.chainId, c.asset);
+        if (urls.length > 1) {
+          if (det.chainId !== undefined && det.chainId !== n.chainId) continue;
+          if (det.assetAddress !== undefined && det.assetAddress.toLowerCase() !== c.asset.toLowerCase()) continue;
+          if (det.minWithdrawAmount !== undefined && d.value < det.minWithdrawAmount) continue;
+        }
         if ((best === undefined || det.feeBPS < best.fee) && det.feeBPS <= BigInt(c.maxRelayFeeBps)) best = { url, fee: det.feeBPS };
       } catch (e) {
         if (urls.length === 1) throw e;
@@ -366,13 +513,15 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (det.chainId !== undefined && det.chainId !== n.chainId) return fail('RELAYER_REJECTED', 'relayer details are for another chain');
     if (det.assetAddress !== undefined) assertSameAddress('relayer asset', c.asset, det.assetAddress);
     if (det.minWithdrawAmount !== undefined && d.value < det.minWithdrawAmount) return fail('NOT_SUPPORTED', 'amount is below the relayer minimum');
+    if (det.feeBPS > BigInt(c.maxRelayFeeBps)) return fail('FEE_TOO_HIGH', 'relayer fee exceeds the pool maximum');
     const quote = await client.quote(n.chainId, d.value, c.asset, dest);
     const fc = quote.feeCommitment;
     if (fc === undefined) return fail('RELAYER_SCHEMA_DRIFT', 'relayer returned no fee commitment');
     if (quote.feeBPS > BigInt(c.maxRelayFeeBps)) return fail('FEE_TOO_HIGH', 'relayer fee exceeds the pool maximum');
     if (o.maxFeeBps !== undefined && quote.feeBPS > BigInt(o.maxFeeBps)) return fail('FEE_TOO_HIGH', 'relayer fee exceeds your limit');
     this.checkCommitment(fc, { value: d.value, asset: c.asset, dest, feeReceiver: det.feeReceiverAddress, bps: quote.feeBPS });
-    if (fc.expiration <= this.clock()) return fail('RELAYER_REJECTED', 'quote already expired');
+    const now = this.clock();
+    if (!Number.isFinite(now) || !(fc.expiration > now)) return fail('RELAYER_REJECTED', 'quote already expired');
     const bps = Number(quote.feeBPS);
     const fee = feeFloor(d.value, bps);
     return {
@@ -390,12 +539,10 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
   private checkCommitment(fc: FeeCommitment, w: { value: bigint; asset: Address; dest: Address; feeReceiver: Address; bps: bigint }): void {
     assertSameAddress('fee commitment asset', w.asset, fc.asset);
     if (fc.amount !== w.value || fc.extraGas) return fail('RELAYER_REJECTED', 'fee commitment is for another amount or requests extra gas');
-    let rec: Address, feeRec: Address, bps: bigint;
-    try {
-      [rec, feeRec, bps] = decodeAbiParameters(relayDataParams, fc.withdrawalData) as [Address, Address, bigint];
-    } catch {
-      return fail('RELAYER_SCHEMA_DRIFT', 'withdrawal data does not decode as RelayData');
+    if (typeof fc.signedRelayerCommitment !== 'string' || !HEX_BYTES.test(fc.signedRelayerCommitment)) {
+      return fail('RELAYER_SCHEMA_DRIFT', 'signedRelayerCommitment is malformed');
     }
+    const { recipient: rec, feeRecipient: feeRec, relayFeeBPS: bps } = decodeRelayData(fc.withdrawalData, 'RELAYER_SCHEMA_DRIFT');
     if (rec.toLowerCase() !== w.dest.toLowerCase()) return fail('RELAYER_REJECTED', 'relayer substituted the recipient');
     if (feeRec.toLowerCase() !== w.feeReceiver.toLowerCase()) return fail('RELAYER_REJECTED', 'relayer substituted the fee receiver');
     if (bps !== w.bps) return fail('RELAYER_REJECTED', 'relayer substituted the fee');
@@ -404,59 +551,91 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     }
   }
 
-  private async proofInputs(n: PoolNote, c: Ctx, d: PpNoteData): Promise<{ stateLeaves: readonly bigint[]; aspLeaves: readonly bigint[] }> {
+  private async proofInputs(n: PoolNote, c: Ctx, d: PpNoteData): Promise<{ stateLeaves: readonly bigint[]; aspLeaves: readonly bigint[]; fromCache: boolean }> {
     const cached = await this.d.cache?.(n.noteId);
-    if (cached !== undefined) return decodeProofCache(cached);
+    if (cached !== undefined) {
+      const parsed = decodeProofCache(cached);
+      return { ...parsed, fromCache: true };
+    }
     const from = BigInt(c.entry.deploymentBlock ?? 0);
     const { leaves, lastRoot } = await readStateLeaves(this.d.chain, n.chainId, c.pool, from, SCAN_CHUNK);
     const onChain = (await this.read(n.chainId, c.pool, poolAbi, 'currentRoot')) as bigint;
+    assertFieldElement(onChain, 'currentRoot', 'STATE_UNAVAILABLE');
     if (lastRoot !== onChain) return fail('STATE_UNAVAILABLE', 'state leaves do not match the on-chain root; retry');
     const asp = await this.d.asp.getAssociationSet(n.chainId, d.scope);
-    return { stateLeaves: leaves, aspLeaves: asp.leaves };
+    if (typeof asp !== 'object' || asp === null) return fail('ASP_UNAVAILABLE', 'association set is malformed');
+    const aspLeaves = assertDenseArray<bigint>(asp.leaves, 'asp.leaves', 'ASP_UNAVAILABLE');
+    for (const leaf of aspLeaves) assertFieldElement(leaf, 'asp leaf', 'ASP_UNAVAILABLE');
+    return { stateLeaves: leaves, aspLeaves, fromCache: false };
   }
 
   private async buildProof(n: PoolNote, d: PpNoteData, c: Ctx, withdrawalData: Hex): Promise<{ bundle: ProofBundle; withdrawal: { processooor: Address; data: Hex } }> {
     assertArtifactHashes(c.entry, await this.d.crypto.artifactDigests());
     const withdrawal = { processooor: c.entrypoint, data: withdrawalData };
     const inputs = await this.proofInputs(n, c, d);
+    if (inputs.stateLeaves.length === 0 || inputs.stateLeaves.length > MAX_TREE_LEAVES) {
+      return fail('STATE_UNAVAILABLE', 'state tree leaves are empty or exceed max depth');
+    }
+    if (!inputs.stateLeaves.includes(d.commitment)) {
+      return fail('STATE_UNAVAILABLE', 'note commitment is missing from state tree leaves');
+    }
+    if (inputs.aspLeaves.length === 0 || inputs.aspLeaves.length > MAX_TREE_LEAVES) {
+      return fail('ASP_UNAVAILABLE', 'association set is empty or exceeds max depth');
+    }
     if (!inputs.aspLeaves.includes(d.label)) return fail('ASP_UNAVAILABLE', 'this deposit is not in the association set; use the emergency exit (ragequit)');
     const context = this.d.crypto.calculateContext(withdrawal, d.scope);
+    assertFieldElement(context, 'context', 'PROOF_INVALID');
     const bundle = await this.d.crypto.proveWithdrawal({
       value: d.value, label: d.label, nullifier: d.nullifier, secret: d.secret, context, withdrawalAmount: d.value,
       stateLeaves: inputs.stateLeaves, aspLeaves: inputs.aspLeaves, newNullifier: d.newNullifier, newSecret: d.newSecret,
     });
     if (!(await this.d.crypto.verifyWithdrawal(bundle))) return fail('PROOF_INVALID', 'the withdrawal proof did not verify locally');
-    const s = bundle.publicSignals;
-    if (s.length !== 8 || BigInt(s[2] ?? '-1') !== d.value || BigInt(s[7] ?? '-1') !== context) return fail('PROOF_INVALID', 'proof public signals do not match the withdrawal');
-    if (!(this.d.cache !== undefined && (await this.d.cache(n.noteId)) !== undefined)) {
+    const fp = formatProof(bundle, 8);
+    const ps = fp.pubSignals;
+    if (ps[1] !== d.nullifierHash || ps[2] !== d.value || ps[7] !== context || ps[4]! > BigInt(MAX_TREE_DEPTH) || ps[6]! > BigInt(MAX_TREE_DEPTH)) {
+      return fail('PROOF_INVALID', 'proof public signals do not match the withdrawal');
+    }
+    if (!inputs.fromCache) {
       const poolRoot = (await this.read(n.chainId, c.pool, poolAbi, 'currentRoot')) as bigint;
       const aspRoot = (await this.read(n.chainId, c.entrypoint, entrypointAbi, 'latestRoot')) as bigint;
-      if (BigInt(s[3] ?? '-1') !== poolRoot) return fail('STATE_UNAVAILABLE', 'proof state root differs from the on-chain root');
-      if (BigInt(s[5] ?? '-1') !== aspRoot) return fail('ASP_UNAVAILABLE', 'proof association root differs from Entrypoint.latestRoot');
+      assertFieldElement(poolRoot, 'poolRoot', 'STATE_UNAVAILABLE');
+      assertFieldElement(aspRoot, 'aspRoot', 'ASP_UNAVAILABLE');
+      if (ps[3] !== poolRoot) return fail('STATE_UNAVAILABLE', 'proof state root differs from the on-chain root');
+      if (ps[5] !== aspRoot) return fail('ASP_UNAVAILABLE', 'proof association root differs from Entrypoint.latestRoot');
     }
     return { bundle, withdrawal };
   }
 
   public async executeExit(n: PoolNote, q: ExitQuote, t: ExitTransport): Promise<ExitResult> {
     assertChainAllowed(n.chainId);
-    if (q.noteId !== n.noteId || q.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'quote belongs to another note');
+    if (q.noteId !== n.noteId || q.routeId !== 'privacy-pools' || n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'quote belongs to another note');
     if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     if (q.via === 'self') return fail('NOT_SUPPORTED', 'use prepareSelfRelayExit for self-broadcast exits');
-    if (t.now() > q.expiresAt) return fail('RELAYER_REJECTED', 'quote expired');
+    const now = t.now();
+    if (!Number.isFinite(now) || !Number.isSafeInteger(q.expiresAt) || now > q.expiresAt) {
+      return fail('RELAYER_REJECTED', 'quote expired');
+    }
+    const dest = assertNonZeroAddress(q.destination, 'destination');
     const d = decodeNoteData(n.adapterData);
     const c = await this.resolve(n.chainId, n.asset, { verifyCode: false, requireAlive: false });
-    assertSameAddress('pool', c.pool, d.pool);
+    this.checkNoteConsistency(n, d, c);
+    if (!Number.isInteger(q.feeBps) || q.feeBps < 0 || q.feeBps > c.maxRelayFeeBps) {
+      return fail('FEE_TOO_HIGH', 'quote fee exceeds pool maximum');
+    }
     const ad = q.adapterData;
+    const expBig = big(ad['expiration'], 'expiration', BigInt(Number.MAX_SAFE_INTEGER));
+    const expiration = Number(expBig);
+    if (expiration !== q.expiresAt) return fail('RELAYER_REJECTED', 'quote expiration mismatch');
     const fc: FeeCommitment = {
-      expiration: Number(big(ad['expiration'], 'expiration')),
+      expiration,
       withdrawalData: (ad['withdrawalData'] ?? '0x') as Hex,
-      asset: getAddress(ad['asset'] ?? '0x'),
+      asset: assertNonZeroAddress(ad['asset'], 'asset'),
       signedRelayerCommitment: (ad['signed'] ?? '0x') as Hex,
       extraGas: false,
       amount: big(ad['amount'], 'amount'),
     };
-    const feeReceiver = getAddress(ad['feeReceiver'] ?? '0x');
-    this.checkCommitment(fc, { value: d.value, asset: c.asset, dest: q.destination, feeReceiver, bps: BigInt(q.feeBps) });
+    const feeReceiver = assertNonZeroAddress(ad['feeReceiver'], 'feeReceiver');
+    this.checkCommitment(fc, { value: d.value, asset: c.asset, dest, feeReceiver, bps: BigInt(q.feeBps) });
     if (q.grossAmount !== d.value || q.feeAmount !== feeFloor(d.value, q.feeBps) || q.netAmount !== d.value - q.feeAmount) return fail('ACCOUNTING_MISMATCH', 'quote amounts are inconsistent');
     const { bundle, withdrawal } = await this.buildProof(n, d, c, fc.withdrawalData);
     const client = this.client(c.entry, ad['relayer'] ?? '', t);
@@ -464,7 +643,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (!res.success) return fail('RELAYER_REJECTED', `relayer refused the request${res.error === undefined ? '' : `: ${res.error.replace(/[^\x20-\x7e]/g, '?')}`}`);
     if (res.txHash === undefined) return fail('RELAYER_SCHEMA_DRIFT', 'relayer reported success without a transaction hash');
     assertAccounting(d.value, q.netAmount, q.feeAmount);
-    return { noteId: n.noteId, txHash: res.txHash, destination: q.destination, exitedAmount: q.netAmount, feeAmount: q.feeAmount, newState: 'exited' };
+    return { noteId: n.noteId, txHash: res.txHash, destination: dest, exitedAmount: q.netAmount, feeAmount: q.feeAmount, newState: 'exited' };
   }
 
   /**
@@ -478,33 +657,43 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
    */
   public async prepareSelfRelayExit(n: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
-    if (q.via !== 'self' || q.noteId !== n.noteId) return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
+    if (q.via !== 'self' || q.noteId !== n.noteId || n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
+    const sender = assertNonZeroAddress(from, 'from');
+    const dest = assertNonZeroAddress(q.destination, 'destination');
     const d = decodeNoteData(n.adapterData);
     const c = await this.resolve(n.chainId, n.asset, { verifyCode: false, requireAlive: false });
-    assertSameAddress('pool', c.pool, d.pool);
-    const data = this.encodeData(q.destination, q.destination, 0n);
-    if (q.adapterData['withdrawalData'] !== data) return fail('RELAYER_REJECTED', 'quote withdrawal data does not match the destination');
+    this.checkNoteConsistency(n, d, c);
+    const data = this.encodeData(dest, dest, 0n);
+    if ((q.adapterData['withdrawalData'] ?? '').toLowerCase() !== data.toLowerCase()) {
+      return fail('RELAYER_REJECTED', 'quote withdrawal data does not match the destination');
+    }
     const { bundle, withdrawal } = await this.buildProof(n, d, c, data);
     const call = encodeFunctionData({ abi: entrypointAbi, functionName: 'relay', args: [withdrawal, formatProof(bundle, 8) as never, d.scope] });
-    return [{ kind: 'exit', from, to: c.entrypoint, data: call, value: 0n, chainId: n.chainId, description: 'Withdraw from Privacy Pools to your destination (self-broadcast)' }];
+    return [{ kind: 'exit', from: sender, to: c.entrypoint, data: call, value: 0n, chainId: n.chainId, description: 'Withdraw from Privacy Pools to your destination (self-broadcast)' }];
   }
 
   public async prepareEmergencyExit(n: PoolNote): Promise<PreparedTx[]> {
     assertChainAllowed(n.chainId);
+    if (n.routeId !== 'privacy-pools') return fail('NOTE_STATE', 'note does not belong to privacy-pools');
+    const depositor = assertNonZeroAddress(n.depositor, 'depositor');
     const d = decodeNoteData(n.adapterData);
+    if (n.depositedAmount !== d.value || d.value <= 0n) return fail('ACCOUNTING_MISMATCH', 'note amount does not match adapter data');
     const entry = this.entryFor(n.chainId);
     const pinned = entry.contracts[assetKey(n.asset)];
-    if (pinned === undefined) return fail('MANIFEST_MISMATCH', 'manifest has no pool for this note');
+    const pinnedEntrypoint = entry.contracts['entrypoint'];
+    if (pinned === undefined || pinnedEntrypoint === undefined) return fail('MANIFEST_MISMATCH', 'manifest has no pool for this note');
     assertSameAddress('pool', pinned, d.pool);
+    assertSameAddress('entrypoint', pinnedEntrypoint, d.entrypoint);
     assertArtifactHashes(entry, await this.d.crypto.artifactDigests());
     const bundle = await this.d.crypto.proveRagequit({ value: d.value, label: d.label, nullifier: d.nullifier, secret: d.secret });
-    const s = bundle.publicSignals;
-    if (s.length !== 4 || BigInt(s[0] ?? '-1') !== d.commitment || BigInt(s[2] ?? '-1') !== d.value || BigInt(s[3] ?? '-1') !== d.label) {
+    const fp = formatProof(bundle, 4);
+    const ps = fp.pubSignals;
+    if (ps[0] !== d.commitment || ps[1] !== d.nullifierHash || ps[2] !== d.value || ps[3] !== d.label) {
       return fail('PROOF_INVALID', 'ragequit proof public signals do not match the note');
     }
-    const data = encodeFunctionData({ abi: poolAbi, functionName: 'ragequit', args: [formatProof(bundle, 4) as never] });
+    const data = encodeFunctionData({ abi: poolAbi, functionName: 'ragequit', args: [fp as never] });
     return [
-      { kind: 'ragequit', from: n.depositor, to: pinned, data, value: 0n, chainId: n.chainId, description: 'Emergency exit (ragequit): return the funds to the one-time address that deposited them (public)' },
+      { kind: 'ragequit', from: depositor, to: pinned, data, value: 0n, chainId: n.chainId, description: 'Emergency exit (ragequit): return the funds to the one-time address that deposited them (public)' },
     ];
   }
 
@@ -512,8 +701,12 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   public async *recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
     assertChainAllowed(scan.chainId);
+    if (typeof scan.fromBlock !== 'bigint' || scan.fromBlock < 0n) return fail('INVALID_INPUT', 'fromBlock must be non-negative');
+    if (scan.toBlock !== undefined && (typeof scan.toBlock !== 'bigint' || scan.toBlock < scan.fromBlock)) {
+      return fail('INVALID_INPUT', 'toBlock must be >= fromBlock');
+    }
+    const mine = new Set(scan.stealthAddresses.map((a) => assertNonZeroAddress(a, 'stealthAddress').toLowerCase()));
     const entry = this.entryFor(scan.chainId);
-    const mine = new Set(scan.stealthAddresses.map((a) => a.toLowerCase()));
     const head = scan.toBlock ?? (await scan.chain.getBlockNumber(scan.chainId));
     for (const [name, pool] of Object.entries(entry.contracts)) {
       if (!name.startsWith('pool:')) continue;
@@ -521,6 +714,7 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
       const entrypoint = entry.contracts['entrypoint'];
       if (entrypoint === undefined) return fail('MANIFEST_MISMATCH', 'manifest has no entrypoint');
       const scope = (await this.read(scan.chainId, pool, poolAbi, 'SCOPE')) as bigint;
+      assertFieldElement(scope, 'pool scope', 'STATE_UNAVAILABLE', true);
       const logs = [];
       for (const depositor of mine) {
         for (let from = scan.fromBlock; from <= head; from += SCAN_CHUNK) {
@@ -533,16 +727,38 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
       for (let from = scan.fromBlock; from <= head; from += SCAN_CHUNK) {
         const to = from + SCAN_CHUNK - 1n > head ? head : from + SCAN_CHUNK - 1n;
         for (const l of await scan.chain.getLogs(scan.chainId, { address: pool, topics: [WITHDRAWN_TOPIC], fromBlock: from, toBlock: to })) {
-          spent.add(decodeEventLog({ abi: poolAbi, eventName: 'Withdrawn', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._spentNullifier);
+          try {
+            spent.add(decodeEventLog({ abi: poolAbi, eventName: 'Withdrawn', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._spentNullifier);
+          } catch {
+            return fail('STATE_UNAVAILABLE', 'undecodable Withdrawn log');
+          }
         }
         for (const l of await scan.chain.getLogs(scan.chainId, { address: pool, topics: [RAGEQUIT_TOPIC], fromBlock: from, toBlock: to })) {
-          quit.add(decodeEventLog({ abi: poolAbi, eventName: 'Ragequit', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._label);
+          try {
+            quit.add(decodeEventLog({ abi: poolAbi, eventName: 'Ragequit', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._label);
+          } catch {
+            return fail('STATE_UNAVAILABLE', 'undecodable Ragequit log');
+          }
         }
       }
       const byPre = new Map<bigint, { log: (typeof logs)[number]; ev: { _commitment: bigint; _label: bigint; _value: bigint; _depositor: Address } }>();
       for (const log of logs) {
-        const ev = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] });
-        byPre.set(ev.args._precommitmentHash, { log, ev: ev.args });
+        let ev;
+        try {
+          ev = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] });
+        } catch {
+          return fail('STATE_UNAVAILABLE', 'undecodable Deposited log');
+        }
+        const prev = byPre.get(ev.args._precommitmentHash);
+        const curBlock = log.blockNumber ?? 0n;
+        const prevBlock = prev?.log.blockNumber ?? 0n;
+        if (
+          prev === undefined ||
+          curBlock < prevBlock ||
+          (curBlock === prevBlock && log.logIndex < prev.log.logIndex)
+        ) {
+          byPre.set(ev.args._precommitmentHash, { log, ev: ev.args });
+        }
       }
       let misses = 0;
       for (let i = 0; misses < GAP_LIMIT; i++) {
@@ -553,7 +769,17 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
           continue;
         }
         misses = 0;
+        if (
+          hit.ev._value <= 0n || hit.ev._value >= SNARK_SCALAR_FIELD ||
+          hit.ev._label <= 0n || hit.ev._label >= SNARK_SCALAR_FIELD ||
+          hit.ev._commitment <= 0n || hit.ev._commitment >= SNARK_SCALAR_FIELD ||
+          !isAddress(hit.ev._depositor, { strict: false })
+        ) {
+          continue;
+        }
         const c = this.d.crypto.commitment(hit.ev._value, hit.ev._label, dep.nullifier, dep.secret);
+        assertFieldElement(c.hash, 'commitment', 'SDK_OUTPUT_REJECTED', true);
+        assertFieldElement(c.nullifierHash, 'nullifierHash', 'SDK_OUTPUT_REJECTED', true);
         if (c.hash !== hit.ev._commitment) continue;
         const w = withEntropy(seed, (e) => this.d.crypto.withdrawalSecrets(e, hit.ev._label, 0n));
         const data: PpNoteData = {
@@ -561,7 +787,8 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
           nullifierHash: c.nullifierHash, index: i, newNullifier: w.nullifier, newSecret: w.secret,
         };
         const txHash = hit.log.transactionHash;
-        if (txHash === undefined) return fail('RECEIPT_INVALID', 'log without transaction hash');
+        if (txHash === undefined || !HEX_32.test(txHash)) return fail('RECEIPT_INVALID', 'log without transaction hash');
+        if (!Number.isSafeInteger(hit.log.logIndex) || hit.log.logIndex < 0) return fail('RECEIPT_INVALID', 'log with invalid index');
         yield {
           noteId: computeNoteId('privacy-pools', scan.chainId, txHash, hit.log.logIndex),
           routeId: 'privacy-pools',
@@ -585,19 +812,56 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
  *
  * @param p Proof bundle.
  * @param nSignals Expected public signal count (8 for withdrawals, 4 for ragequit).
- * @throws ExternalPoolError PROOF_INVALID when the shape is wrong.
+ * @throws ExternalPoolError PROOF_INVALID when the shape or BN254 field bounds are wrong.
  */
 export function formatProof(p: ProofBundle, nSignals: 4 | 8): { pA: [bigint, bigint]; pB: [[bigint, bigint], [bigint, bigint]]; pC: [bigint, bigint]; pubSignals: bigint[] } {
-  const a = p.proof.pi_a, b = p.proof.pi_b, cc = p.proof.pi_c;
-  if (a.length < 2 || b.length < 2 || (b[0]?.length ?? 0) < 2 || (b[1]?.length ?? 0) < 2 || cc.length < 2 || p.publicSignals.length !== nSignals) return fail('PROOF_INVALID', 'proof has an unexpected shape');
-  const n = (s: string | undefined): bigint => {
-    if (s === undefined || !/^\d{1,78}$/.test(s)) return fail('PROOF_INVALID', 'proof element is not a decimal integer');
-    return BigInt(s);
+  let aRaw: unknown;
+  let bRaw: unknown;
+  let cRaw: unknown;
+  let psRaw: unknown;
+  try {
+    if (typeof p !== 'object' || p === null) return fail('PROOF_INVALID', 'proof has an unexpected shape');
+    const pr = p.proof;
+    if (typeof pr !== 'object' || pr === null) return fail('PROOF_INVALID', 'proof has an unexpected shape');
+    aRaw = pr.pi_a;
+    bRaw = pr.pi_b;
+    cRaw = pr.pi_c;
+    psRaw = p.publicSignals;
+  } catch {
+    return fail('PROOF_INVALID', 'proof has an unexpected shape');
+  }
+  const dense = (arr: unknown): readonly string[] => {
+    try {
+      return assertDenseArray<string>(arr, 'proof array', 'PROOF_INVALID');
+    } catch {
+      return fail('PROOF_INVALID', 'proof has an unexpected shape');
+    }
   };
+  const a = dense(aRaw);
+  const b = assertDenseArray<readonly string[]>(bRaw, 'pi_b', 'PROOF_INVALID');
+  const cc = dense(cRaw);
+  const ps = dense(psRaw);
+  if (a.length < 2 || b.length < 2 || cc.length < 2 || ps.length !== nSignals) {
+    return fail('PROOF_INVALID', 'proof has an unexpected shape');
+  }
+  const b0 = dense(b[0]);
+  const b1 = dense(b[1]);
+  if (b0.length < 2 || b1.length < 2) return fail('PROOF_INVALID', 'proof has an unexpected shape');
+
+  const parseEl = (s: unknown, max: bigint): bigint => {
+    try {
+      return parseCanonicalUint(s, 'proof element', 'PROOF_INVALID', max);
+    } catch {
+      return fail('PROOF_INVALID', 'proof element is not a decimal integer in the BN254 field');
+    }
+  };
+  const coord = (s: unknown): bigint => parseEl(s, BN254_BASE_FIELD - 1n);
+  const sig = (s: unknown): bigint => parseEl(s, SNARK_SCALAR_FIELD - 1n);
+
   return {
-    pA: [n(a[0]), n(a[1])],
-    pB: [[n(b[0]?.[1]), n(b[0]?.[0])], [n(b[1]?.[1]), n(b[1]?.[0])]],
-    pC: [n(cc[0]), n(cc[1])],
-    pubSignals: p.publicSignals.map(n),
+    pA: [coord(a[0]), coord(a[1])],
+    pB: [[coord(b0[1]), coord(b0[0])], [coord(b1[1]), coord(b1[0])]],
+    pC: [coord(cc[0]), coord(cc[1])],
+    pubSignals: ps.map(sig),
   };
 }
