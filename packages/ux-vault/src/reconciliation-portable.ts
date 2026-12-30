@@ -905,17 +905,16 @@ function mergeImport(document: Document, imported: Document): Document {
   );
   const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
     .map((r) => r.invoiceDigest));
-  // A backup never adds a late decision to a kept link beside one this vault already holds for that invoice.
+  // A backup never adds a late decision to a saved payment beside one this vault already holds for that invoice.
   const decidedHere = new Set(records.filter((r) => r.lateAcceptedAt !== undefined && reservesInvoice(r, released))
     .map((r) => r.invoiceDigest));
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
     if (index !== undefined) {
-      const prior = records[index]!;
       const held = heldHere.has(record.invoiceDigest) ||
-        (prior.invoiceDigest !== undefined && decidedHere.has(record.invoiceDigest));
-      if (!saturated) records[index] = withImportedLink(prior, record, held, invoices, released);
+        (record.lateAcceptedAt !== undefined && decidedHere.has(record.invoiceDigest));
+      if (!saturated) records[index] = withImportedLink(records[index]!, record, held, invoices, released);
       continue;
     }
     const next: VaultRecord = { ...record, provenance: 'imported-history' };

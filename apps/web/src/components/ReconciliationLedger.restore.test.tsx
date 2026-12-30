@@ -28,6 +28,8 @@ const LATE_MESSAGE = 'A restored backup links this invoice to a different paymen
 const CONFIRM = 'Confirm proposed invoice match';
 const ADD = 'Add verified payment to ledger';
 const MANUAL_DIGEST = 'Invoice digest (optional, manual link)';
+// Activating a backup decrypts, merges and re-proposes; on a busy runner that can pass the 1 s default.
+const AFTER_RESTORE = { timeout: 5_000 };
 const BLOCK = `0x${'c'.repeat(64)}`;
 const ADDRESS = `0x${'d'.repeat(40)}`;
 const now = Math.floor(Date.now() / 1000);
@@ -108,7 +110,8 @@ describe('restored-link proposal in the ledger', () => {
     const user = await open({});
     expect(await screen.findByRole('button', { name: 'Confirm proposed invoice match' })).toBeTruthy();
     await restoreThroughLedger(user);
-    expect((await screen.findByText((text) => text.includes(MESSAGE))).textContent).toContain(invoice.invoiceDigest);
+    expect((await screen.findByText((text) => text.includes(MESSAGE), undefined, AFTER_RESTORE)).textContent)
+      .toContain(invoice.invoiceDigest);
     expect(screen.queryByRole('button', { name: 'Confirm proposed invoice match' })).toBeNull();
     expect(screen.queryByText(/Exact local match proposed/)).toBeNull();
   });
@@ -199,7 +202,8 @@ describe('restored-link proposal in the ledger', () => {
     factory.create.mockResolvedValue(damaged);
     const user = await open({});
     await restoreThroughLedger(user);
-    expect((await screen.findByText((text) => text.includes(MESSAGE))).textContent).toContain(invoice.invoiceDigest);
+    expect((await screen.findByText((text) => text.includes(MESSAGE), undefined, AFTER_RESTORE)).textContent)
+      .toContain(invoice.invoiceDigest);
     expect(screen.getByText('Invalidated after a reorg; do not rely on this observation.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: CONFIRM })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();

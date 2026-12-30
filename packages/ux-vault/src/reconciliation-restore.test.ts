@@ -1038,6 +1038,20 @@ describe('a late link without a decision is the seller\'s annotation', () => {
       expect(await credited(vault)).toMatchObject(paidOnce);
     });
 
+    it.each([
+      ['after this vault took one from an earlier backup', (vault: Vault) => restore(vault, decided)],
+      ['after the seller decided it here', (vault: Vault) => decide(vault, late)],
+    ])('does not decide a second saved payment %s', async (_name, decideFirst) => {
+      const second = payment(2, { blockTimestamp: '2600' });
+      const { vault } = await profile({ backup: undecided });
+      await vault.save(late);
+      await vault.save(second);
+      await decideFirst(vault);
+      await restore(vault, backupOf([linked(late), linked(second, A, { lateAcceptedAt: AT - 5 })]));
+      expect(await stored(vault, second.id)).toEqual({ ...second, provenance: 'live-scan' });
+      expect(await credited(vault)).toMatchObject(paidOnce);
+    });
+
     it('is not taken over for a link to another invoice', async () => {
       const { vault } = await profile();
       await vault.save({ ...late, invoiceDigest: B.invoiceDigest });

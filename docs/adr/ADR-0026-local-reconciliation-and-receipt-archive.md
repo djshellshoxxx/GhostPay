@@ -167,8 +167,8 @@ Encrypted backup:
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
   has no link of its own, or the late decision alone when both carry the same link and only the backup has one. Either
   way the copies must state the same transfer, neither may be invalidated for a confirmed replaced block, and no
-  payment that only this vault linked may hold that invoice. A decision is not added to a kept link when this vault
-  already holds one for that invoice. It also takes the backup's block time if it has none. Unless
+  payment that only this vault linked may hold that invoice. A backup's decision, with its link, is not taken over when
+  this vault already holds a decision for that invoice. It also takes the backup's block time if it has none. Unless
   another payment was linked to the invoice here, the order of restoring and scanning therefore does not change which
   invoice a payment belongs to. One further exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
