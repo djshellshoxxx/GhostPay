@@ -5,8 +5,8 @@ import type { SecretBox } from '@ghostpay/secret-box';
 import { decodeEventLog, getAddress, isAddress, pad, toEventSelector, type Abi, type Address, type Hex } from 'viem';
 import { entrypointAbi, poolAbi } from './abi.js';
 import { withEntropy } from './derive.js';
-import { encodeNoteData } from './note-data.js';
-import type { AspDeposit, PpChainReader, PpDepositHistory, PpNoteData, PrivacyPoolsCrypto } from './types.js';
+import { buildNote, commitmentOf } from './note-build.js';
+import type { AspDeposit, PpChainReader, PpDepositHistory, PrivacyPoolsCrypto } from './types.js';
 import { SNARK_SCALAR_FIELD, assertFieldElement, assertNonZeroAddress } from './validate.js';
 
 export const DEPOSITED_TOPIC = toEventSelector('Deposited(address indexed _depositor, uint256 _commitment, uint256 _label, uint256 _value, uint256 _precommitmentHash)');
@@ -14,8 +14,8 @@ const WITHDRAWN_TOPIC = toEventSelector('Withdrawn(address indexed _processooor,
 const RAGEQUIT_TOPIC = toEventSelector('Ragequit(address indexed _ragequitter, uint256 _commitment, uint256 _label, uint256 _value)');
 /** Blocks per `eth_getLogs` request. */
 export const SCAN_CHUNK = 10_000n;
-const GAP_LIMIT = 5;
-const HEX_32 = /^0x[0-9a-fA-F]{64}$/;
+/** Unused deposit indexes in a row after which recovery stops looking. */
+export const GAP_LIMIT = 5;
 
 /** What recovery borrows from the adapter. */
 export interface RecoveryDeps {
@@ -224,34 +224,17 @@ export async function* recoverPoolNotes(d: RecoveryDeps, seed: SecretBox, scan: 
       if (hit === undefined) continue;
       const { ev, log } = hit;
       if (!inField(ev._value) || !inField(ev._label) || !inField(ev._commitment) || !isAddress(ev._depositor, { strict: false })) continue;
-      const c = d.crypto.commitment(ev._value, ev._label, dep.nullifier, dep.secret);
-      assertFieldElement(c.hash, 'commitment', 'SDK_OUTPUT_REJECTED', true);
-      assertFieldElement(c.nullifierHash, 'nullifierHash', 'SDK_OUTPUT_REJECTED', true);
+      const c = commitmentOf(d.crypto, ev._value, ev._label, dep.nullifier, dep.secret);
       if (c.hash !== ev._commitment) continue;
-      const w = withEntropy(seed, (e) => d.crypto.withdrawalSecrets(e, ev._label, 0n));
-      const data: PpNoteData = {
-        v: 1, entrypoint, pool, scope, label: ev._label, value: ev._value, nullifier: dep.nullifier, secret: dep.secret, commitment: c.hash,
-        nullifierHash: c.nullifierHash, index: i, newNullifier: w.nullifier, newSecret: w.secret,
-      };
       const txHash = log.transactionHash;
-      if (txHash === undefined || !HEX_32.test(txHash)) return fail('RECEIPT_INVALID', 'log without transaction hash');
+      if (txHash === undefined) return fail('RECEIPT_INVALID', 'log without transaction hash');
       if (!Number.isSafeInteger(log.logIndex) || log.logIndex < 0) return fail('RECEIPT_INVALID', 'log with invalid index');
-      yield {
-        noteId: computeNoteId('privacy-pools', scan.chainId, txHash, log.logIndex),
-        routeId: 'privacy-pools',
-        chainId: scan.chainId,
-        asset,
-        depositedAmount: ev._value,
-        depositor: getAddress(ev._depositor),
-        depositTx: txHash,
-        depositBlock: log.blockNumber ?? 0n,
-        state: await source.stateOf({
-          label: ev._label, commitment: c.hash, nullifierHash: c.nullifierHash,
-          change: () => d.crypto.commitment(0n, ev._label, w.nullifier, w.secret).hash,
-        }),
-        adapterData: encodeNoteData(data),
-        createdAt: 0,
-      };
+      const { note, change } = buildNote(d.crypto, seed, {
+        noteId: computeNoteId('privacy-pools', scan.chainId, txHash, log.logIndex), chainId: scan.chainId, asset, entrypoint, pool, scope,
+        index: i, value: ev._value, label: ev._label, nullifier: dep.nullifier, secret: dep.secret, depositor: ev._depositor,
+        depositTx: txHash, depositBlock: log.blockNumber ?? 0n,
+      });
+      yield { ...note, state: await source.stateOf({ label: ev._label, commitment: c.hash, nullifierHash: c.nullifierHash, change }) };
     }
   }
 }

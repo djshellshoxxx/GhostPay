@@ -89,9 +89,11 @@ export interface PpStateSource {
 /** The ASP's review of one deposit. Only `approved` deposits are in the association set; the others can ragequit. */
 export type DepositReview = 'approved' | 'pending' | 'declined' | 'poi_required';
 
-/** One deposit as the ASP lists it. Only a locator: recovery takes every value from the chain. */
+/** One deposit as the ASP lists it. Only a locator and a hint: recovery takes nothing from it that the chain cannot confirm. */
 export interface AspDeposit {
   readonly precommitment: bigint;
+  /** Committed amount as the list reports it. Believed only when the commitment it implies is in the state tree. */
+  readonly value?: bigint;
   readonly txHash: Hex;
   /** `unrecognised` is a status this version does not know; it is never reported as any of the known ones. */
   readonly reviewStatus: DepositReview | 'unrecognised';

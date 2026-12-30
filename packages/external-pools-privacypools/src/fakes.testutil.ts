@@ -1,9 +1,9 @@
 import { json, type LogLike, type PreparedTx, type TxReceiptLike, type RecordedCall } from '@ghostpay/external-pools';
 import {
-  concatHex, decodeAbiParameters, getAddress, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, pad, toHex, type Address, type Hex,
+  concatHex, decodeAbiParameters, decodeEventLog, getAddress, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, pad, toEventSelector, toHex, type Address, type Hex,
 } from 'viem';
 import { NATIVE_ASSET, entrypointAbi, erc20Abi, poolAbi, relayDataParams } from './abi.js';
-import type { AspSource, PpChainReader, PrivacyPoolsCrypto, ProofBundle } from './types.js';
+import type { AspDeposit, AspSource, PpChainReader, PpDepositHistory, PpStateSource, PrivacyPoolsCrypto, ProofBundle } from './types.js';
 
 export const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 export const ENTRYPOINT: Address = getAddress('0x00000000000000000000000000000000000e0001');
@@ -97,8 +97,8 @@ export class FakeCrypto implements PrivacyPoolsCrypto {
   }
 }
 
-/** In-memory Entrypoint + pools + ASP + chain reader. */
-export class PoolEnv implements AspSource {
+/** In-memory Entrypoint + pools + ASP, indexer, deposit list + chain reader. */
+export class PoolEnv implements AspSource, PpStateSource, PpDepositHistory {
   public readonly crypto = new FakeCrypto();
   public block = 1000n;
   public dead = false;
@@ -122,7 +122,12 @@ export class PoolEnv implements AspSource {
   public balances = new Map<string, bigint>();
   public spent = new Set<bigint>();
   public depositors = new Map<bigint, Address>();
-  public nonce = 0n;
+  /** `State.nonce` of each pool: labels come from it, per pool as on chain. */
+  public nonces: Record<string, bigint> = {};
+  /** What the deposit list reports, honest by default. */
+  public editDeposits: (d: AspDeposit[]) => AspDeposit[] = (d) => d;
+  /** Set to freeze the indexer of the native pool at these leaves. */
+  public indexerLeaves: bigint[] | undefined;
   public txCounter = 0n;
   public staleLeaves = false;
   public calls: string[] = [];
@@ -185,6 +190,7 @@ export class PoolEnv implements AspSource {
       if (f?.functionName === 'SCOPE') return encodeFunctionResult({ abi: poolAbi, functionName: 'SCOPE', result: scope });
       if (f?.functionName === 'ASSET') return encodeFunctionResult({ abi: poolAbi, functionName: 'ASSET', result: to === POOL.toLowerCase() ? NATIVE_ASSET : TOKEN });
       if (f?.functionName === 'ENTRYPOINT') return encodeFunctionResult({ abi: poolAbi, functionName: 'ENTRYPOINT', result: ENTRYPOINT });
+      if (f?.functionName === 'nonce') return encodeFunctionResult({ abi: poolAbi, functionName: 'nonce', result: this.nonces[to] ?? 0n });
       if (f?.functionName === 'dead') return encodeFunctionResult({ abi: poolAbi, functionName: 'dead', result: this.dead });
       if (f?.functionName === 'currentRoot') {
         const ls = this.leaves[to] ?? [];
@@ -215,6 +221,27 @@ export class PoolEnv implements AspSource {
   }
   public balance(a: Address): bigint {
     return this.balances.get(a.toLowerCase()) ?? 0n;
+  }
+
+  private poolOf(scope: bigint): Address {
+    return scope === this.scopeOf[POOL.toLowerCase()] ? POOL : TOKEN_POOL;
+  }
+
+  public getStateLeaves(_chainId: number, scope: bigint): Promise<readonly bigint[]> {
+    const pool = this.poolOf(scope);
+    const frozen = pool === POOL ? this.indexerLeaves : undefined;
+    return Promise.resolve([...(frozen ?? this.leaves[pool.toLowerCase()] ?? [])]);
+  }
+
+  public getDeposits(_chainId: number, scope: bigint): Promise<readonly AspDeposit[]> {
+    const pool = this.poolOf(scope);
+    const out: AspDeposit[] = [];
+    for (const l of this.logs.filter((x) => x.address === pool)) {
+      if (l.topics[0] !== toEventSelector('Deposited(address,uint256,uint256,uint256,uint256)')) continue;
+      const { args } = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: l.data, topics: l.topics as [Hex, Hex] });
+      out.push({ precommitment: args._precommitmentHash, value: args._value, txHash: l.transactionHash!, reviewStatus: 'approved' });
+    }
+    return Promise.resolve(this.editDeposits(out));
   }
 
   public getAssociationSet(): Promise<{ leaves: readonly bigint[] }> {
@@ -253,8 +280,9 @@ export class PoolEnv implements AspSource {
         if (value < this.config.min) throw new Error('MinimumDepositAmount');
         this.used.add(pre);
         const credited = value - (value * this.config.vetting) / 10_000n;
-        this.nonce += 1n;
-        const label = BigInt(keccak256(concatHex([pad(toHex(this.scopeOf[pool.toLowerCase()] ?? 0n), { size: 32 }), pad(toHex(this.nonce), { size: 32 })]))) % FIELD;
+        const nonce = (this.nonces[pool.toLowerCase()] ?? 0n) + 1n;
+        this.nonces[pool.toLowerCase()] = nonce;
+        const label = BigInt(keccak256(concatHex([pad(toHex(this.scopeOf[pool.toLowerCase()] ?? 0n), { size: 32 }), pad(toHex(nonce), { size: 32 })]))) % FIELD;
         const commitment = this.commitFn(credited, label, pre);
         this.depositors.set(label, tx.from);
         (this.leaves[pool.toLowerCase()] ??= []).push(commitment);

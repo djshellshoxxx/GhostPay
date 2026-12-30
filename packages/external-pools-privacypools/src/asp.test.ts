@@ -114,14 +114,21 @@ describe('OxbowAsp deposit list', () => {
     const { a, seen } = asp(eventsServer(events));
     const got = await a.getDeposits(31337, 111n);
     expect(got).toEqual([
-      { precommitment: 1n, txHash: HASH, reviewStatus: 'approved' },
-      { precommitment: 2n, txHash: HASH, reviewStatus: 'pending' },
-      { precommitment: 3n, txHash: HASH, reviewStatus: 'declined' },
-      { precommitment: 4n, txHash: HASH, reviewStatus: 'poi_required' },
-      { precommitment: 5n, txHash: HASH, reviewStatus: 'unrecognised' },
+      { precommitment: 1n, value: 990000n, txHash: HASH, reviewStatus: 'approved' },
+      { precommitment: 2n, value: 990000n, txHash: HASH, reviewStatus: 'pending' },
+      { precommitment: 3n, value: 990000n, txHash: HASH, reviewStatus: 'declined' },
+      { precommitment: 4n, value: 990000n, txHash: HASH, reviewStatus: 'poi_required' },
+      { precommitment: 5n, value: 990000n, txHash: HASH, reviewStatus: 'unrecognised' },
     ]);
     expect(seen.map((s) => `${s.url.pathname}${s.url.search}`)).toEqual([1, 2, 3, 4].map((p) => `/31337/public/events?page=${String(p)}&perPage=500`));
     expect(seen.every((s) => !s.url.href.includes('deposits-by-label'))).toBe(true);
+  });
+
+  it('reads the committed amount when the list has one: recovery checks it against the tree', async () => {
+    const without = deposit(1n);
+    delete without['amount'];
+    const got = await asp(() => ({ page: 0, perPage: 1, total: 1, events: [without] })).a.getDeposits(31337, 111n);
+    expect(got).toEqual([{ precommitment: 1n, txHash: HASH, reviewStatus: 'approved' }]);
   });
 
   it('keeps one entry when a new event shifts a deposit onto the next page', async () => {
@@ -148,6 +155,8 @@ describe('OxbowAsp deposit list', () => {
     ['unknown deposit field', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { secret: 1 })] }],
     ['bad precommitment', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { precommitmentHash: '0x1' })] }],
     ['bad hash', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { txHash: '0x12' })] }],
+    ['a fractional amount', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { amount: '1.5' })] }],
+    ['a numeric amount', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { amount: 1 })] }],
     ['non-string status', { page: 0, perPage: 1, total: 1, events: [deposit(1n, { reviewStatus: 1 })] }],
     ['absurd total', { page: 0, perPage: 500, total: 10_000_000, events: [deposit(1n)] }],
   ])('refuses %s', async (_n, body) => {

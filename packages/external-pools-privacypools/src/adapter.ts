@@ -479,7 +479,8 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   /**
    * State-tree leaves that include `commitment` where possible: from the indexer when their root is one the pool still
-   * accepts (`current`: exactly its latest), otherwise from a chunked log scan checked the same way.
+   * accepts (`current`: exactly its latest), otherwise from a chunked log scan checked the same way. A list without the
+   * commitment is taken only when it is the latest tree: then the commitment really is not there.
    */
   private async stateLeaves(chainId: number, entry: ManifestEntry, pool: Address, scope: bigint, commitment: bigint, current = false): Promise<readonly bigint[]> {
     const accepted = async (root: bigint): Promise<boolean> =>
@@ -488,7 +489,8 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
       try {
         const listed = assertDenseArray<bigint>(await this.d.stateSource.getStateLeaves(chainId, scope), 'state leaves', 'STATE_UNAVAILABLE');
         for (const leaf of listed) assertFieldElement(leaf, 'state leaf', 'STATE_UNAVAILABLE');
-        if (listed.includes(commitment) && (await accepted(this.d.crypto.merkleRoot(listed)))) return listed;
+        const root = this.d.crypto.merkleRoot(listed);
+        if (listed.includes(commitment) ? await accepted(root) : (await this.read(chainId, pool, poolAbi, 'currentRoot')) === root) return listed;
       } catch {
         // The indexer is only an accelerator: fall through to the chain.
       }
@@ -696,6 +698,24 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     const spent = await this.isSpent(n.chainId, pool, d.nullifierHash);
     const leaves = await this.stateLeaves(n.chainId, entry, pool, d.scope, d.commitment);
     return { spent, inStateTree: leaves.includes(d.commitment) };
+  }
+
+  /**
+   * D8: what the note is now, from chain evidence alone. `pending` means the deposit is not in the pool's tree. A spent
+   * note was withdrawn if the tree holds the change commitment of a full withdrawal; `ragequit` is concluded only from
+   * the pool's latest tree, so that a lagging list cannot turn a withdrawal into one.
+   *
+   * @throws ExternalPoolError STATE_UNAVAILABLE when the tree needed to decide cannot be read.
+   */
+  public async noteState(n: PoolNote): Promise<'pending' | 'confirmed' | 'exited' | 'ragequit'> {
+    const { d, entry, pool } = this.pinned(n);
+    const tree = (current: boolean): Promise<readonly bigint[]> => this.stateLeaves(n.chainId, entry, pool, d.scope, d.commitment, current);
+    if (!(await this.isSpent(n.chainId, pool, d.nullifierHash))) return (await tree(false)).includes(d.commitment) ? 'confirmed' : 'pending';
+    const change = this.d.crypto.commitment(0n, d.label, d.newNullifier, d.newSecret).hash;
+    if ((await tree(false)).includes(change)) return 'exited';
+    const latest = await tree(true);
+    if (!latest.includes(d.commitment)) return fail('STATE_UNAVAILABLE', 'the state tree does not hold this note; retry');
+    return latest.includes(change) ? 'exited' : 'ragequit';
   }
 
   /**

@@ -41,6 +41,7 @@ export function manifestFor(over: Record<string, unknown> = {}): PoolManifest {
 
 export interface Rig {
   env: PoolEnv;
+  deps: PrivacyPoolsDeps;
   adapter: PrivacyPoolsAdapter;
   req: RouteRequest;
   transport: ExitTransport;
@@ -57,7 +58,7 @@ export function rig(opts: { manifest?: PoolManifest; deps?: Partial<PrivacyPools
   const clock = { now: 1_700_000_000_000 };
   let ro = opts.relayer ?? {};
   const st = stubTransport((c) => relayerHandler(env, () => clock.now, ro)(c), clock);
-  const adapter = new PrivacyPoolsAdapter({
+  const deps: PrivacyPoolsDeps = {
     manifest: opts.manifest ?? manifestFor(),
     chain: env.reader(),
     transport: st.transport,
@@ -65,10 +66,11 @@ export function rig(opts: { manifest?: PoolManifest; deps?: Partial<PrivacyPools
     asp: env,
     clock: () => clock.now,
     ...opts.deps,
-  });
+  };
+  const adapter = new PrivacyPoolsAdapter(deps);
   const req = makeRequest({ amount: 1_000_000n, rootSeed: makeSeed(3), destination: D1 });
   const r: Rig = {
-    env, adapter, req, transport: st.transport, calls: st.calls, clock,
+    env, deps, adapter, req, transport: st.transport, calls: st.calls, clock,
     setRelayer: (o) => { ro = o; },
     async enter(over = {}, confirmations = 5) {
       const rq = { ...req, ...over };

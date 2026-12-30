@@ -26,6 +26,7 @@ export const entrypointAbi = parseAbi([
 
 export const poolAbi = parseAbi([
   'function SCOPE() view returns (uint256 _scope)',
+  'function nonce() view returns (uint256 _nonce)',
   'function ASSET() view returns (address _asset)',
   'function ENTRYPOINT() view returns (address _entrypoint)',
   'function dead() view returns (bool _dead)',

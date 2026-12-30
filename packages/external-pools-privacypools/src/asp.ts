@@ -135,7 +135,8 @@ export class OxbowAsp implements AspSource, PpStateSource, PpDepositHistory {
         if (typeof txHash !== 'string' || !TX_HASH.test(txHash)) return bad('deposit has no transaction hash');
         if (typeof reviewStatus !== 'string') return bad('deposit has no review status');
         const precommitment = fieldString(e['precommitmentHash'], 'precommitmentHash');
-        found.set(precommitment, { precommitment, txHash: txHash as Hex, reviewStatus: REVIEWS.find((r) => r === reviewStatus) ?? 'unrecognised' });
+        const amount = e['amount'] === undefined ? {} : { value: fieldString(e['amount'], 'amount') };
+        found.set(precommitment, { precommitment, ...amount, txHash: txHash as Hex, reviewStatus: REVIEWS.find((r) => r === reviewStatus) ?? 'unrecognised' });
       }
       if (events.length === 0 || page * perPage >= total) return [...found.values()];
     }
