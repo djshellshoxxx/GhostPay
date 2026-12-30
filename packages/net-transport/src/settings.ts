@@ -154,7 +154,7 @@ export function validateRpcMode(mode: RpcMode, urls: readonly string[], o: RpcMo
   if (mode === 'own-node' && urls.length !== 1) return invalid('own-node mode needs exactly one URL');
   if (mode === 'quorum' && urls.length < 2) return invalid('quorum mode needs at least two URLs');
   const out = urls.map((u) => {
-    if (mode === 'own-node' && /^https?:\/\/[^/?#]*\.onion(?:[:/?#]|$)/i.test(u)) return validateOnionUrl(u, { allowHttp: true });
+    if (mode === 'own-node' && /^https?:\/\/[^/?#]*\.onion\.*(?:[:/?#]|$)/i.test(u)) return validateOnionUrl(u, { allowHttp: true });
     if (mode === 'own-node') {
       const checked = validateRpcUrl(u, { allowInsecureLocalhost: o.allowInsecureLocalhost === true });
       const host = new URL(checked).hostname;

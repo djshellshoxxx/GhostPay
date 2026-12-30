@@ -367,7 +367,7 @@ test('[B1c] a sweep is still pending when the browser dies: the restored profile
   const hash = await checkSignedSweep(net.sentRaw[0] ?? '0x', { owner: paid.stealth, destination: ACCOUNTS.destination, value: review.net, nonce: 0 });
   await seller.profile.kill();
 
-  // No backup file holds the sweep record, so only the chain can tell the new profile about the pending sweep.
+  // This restore brings no sweep records file, so only the chain can tell the new profile about the pending sweep.
   const { page } = await brandNew(matrix, 'restored');
   await importKeystore(page, seller.keystore);
   await configureRpc(page, APP_RPC);

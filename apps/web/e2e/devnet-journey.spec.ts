@@ -315,13 +315,13 @@ test('real chain: a wallet on the wrong chain cannot connect, and a network chan
     const p = payer.page;
     const nonce = await anvil.nonce(ANVIL_ACCOUNTS.wrongChainPayer);
 
-    // The wallet sits on 31337 and cannot switch: connection is refused.
+    // The wallet sits on 31337 and answers the switch with 4902 (unknown network): connection is refused.
     payer.wallet.chainOverride = '0x7a69';
     await openFresh(p, link);
     await expect(p.getByRole('heading', { level: 2, name: 'Review payment' })).toBeVisible();
     await p.getByRole('button', { name: 'Continue' }).click();
     await p.getByRole('button', { name: `Connect ${payer.wallet.name}` }).click();
-    await expect(p.getByText('Your wallet is on chain 31337 but this invoice requires chain 84532.', { exact: false })).toBeVisible();
+    await expect(p.getByText('Your wallet does not know the network Base Sepolia (chain ID 84532).', { exact: false })).toBeVisible();
     await expect(p.getByRole('button', { name: 'Prepare payment' })).toHaveCount(0);
 
     // Connected on the right chain, then the wallet changes network before the send click: refused, nothing sent.

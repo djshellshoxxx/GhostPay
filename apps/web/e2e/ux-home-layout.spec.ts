@@ -20,7 +20,7 @@ async function openHome(page: Page, theme: typeof THEMES[number], width: number)
   await expect(page.getByRole('heading', { level: 2, name: 'What do you want to do?' })).toBeVisible();
 }
 
-async function layout(page: Page): Promise<{ readonly viewport: number; readonly page: number; readonly headingTop: number; readonly navRows: number; readonly smallTargets: string[] }> {
+async function layout(page: Page): Promise<{ readonly viewport: number; readonly page: number; readonly headingTop: number; readonly navRows: number; readonly navHeight: number; readonly smallTargets: string[] }> {
   return page.evaluate(() => {
     const viewport = document.documentElement.clientWidth;
     const navButtons = [...document.querySelectorAll<HTMLElement>('nav .nav-btn')];
@@ -36,6 +36,7 @@ async function layout(page: Page): Promise<{ readonly viewport: number; readonly
       page: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
       headingTop: Math.round(document.querySelector('main h2')?.getBoundingClientRect().top ?? -1),
       navRows: rows.size,
+      navHeight: Math.round(document.querySelector('nav .nav')?.getBoundingClientRect().height ?? -1),
       smallTargets: controls,
     };
   });
@@ -53,10 +54,13 @@ for (const theme of THEMES) {
       const destinations = await page.getByRole('navigation', { name: 'Main' }).getByRole('button').count();
       if (LEAN) expect(destinations).toBe(9);
       else expect(destinations).toBeGreaterThanOrEqual(12);
-      if (width < 640) expect(m.navRows, 'compact three-column grid on small screens').toBe(Math.ceil(destinations / 3));
-      // Wide screens use a wrapping row, never the phone grid. The lean nav fits one row with Inter-like system fonts
-      // (952 of 960 px) but wraps to two with DejaVu Sans, the Linux default on CI runners, so two rows is the bound.
-      if (width >= 1024) expect(m.navRows, 'desktop navigation rows').toBeLessThanOrEqual(2);
+      const gridRows = Math.ceil(destinations / 3);
+      if (width < 640) expect(m.navRows, 'compact three-column grid on small screens').toBe(gridRows);
+      // Every lean grid row stays one 44px target tall, two-line labels included (4px row gap).
+      if (LEAN && width < 640) expect(m.navHeight, 'compact grid height').toBeLessThanOrEqual(gridRows * 44 + (gridRows - 1) * 4);
+      // Wide screens use a wrapping row, never the phone grid. The lean nav needs at most 862 of 960 px (DejaVu Sans, the
+      // Linux default on CI runners; 823 with Inter), so it keeps one row; the full shell's extra views may take two.
+      if (width >= 1024) expect(m.navRows, 'desktop navigation rows').toBeLessThanOrEqual(LEAN ? 1 : 2);
       // Before this design system the lean Home heading started at 552px (320px wide) and 289px (desktop).
       if (LEAN) expect(m.headingTop, 'task hub heading position').toBeLessThan(width < 640 ? 520 : 340);
     });

@@ -156,6 +156,13 @@ export function AppShell(props: AppShellProps): ReactNode {
   }, []);
   const [sweepTarget, selectForSweep] = useState<AppState['sweepTarget']>(undefined);
   const [live, setLive] = useState<string | { readonly key: MessageKey }>('');
+  // The status region reports what happened on the selected view, so choosing another view (tab, Back/Forward)
+  // clears it. A lock changes only the displayed view (suspension shows Seller keys) and keeps its message.
+  const [liveView, setLiveView] = useState(selectedView);
+  if (liveView !== selectedView) {
+    setLiveView(selectedView);
+    setLive('');
+  }
   // Show the wipe notice until a new seller is loaded or the user dismisses it.
   const [idleWipedAfterMinutes, setIdleWipedAfterMinutes] = useState<number>();
   const [lockWiped, setLockWiped] = useState(false);
@@ -260,6 +267,8 @@ export function AppShell(props: AppShellProps): ReactNode {
       const f = readInvoiceFragment(window.location);
       if (f === undefined) return;
       setFragment(f);
+      // A new invoice is a new page even when Pay is already selected.
+      setLive('');
       replaceView('pay');
       if (settings.autoClearFragment) clearFragment(window.location, window.history);
     };

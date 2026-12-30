@@ -92,7 +92,7 @@ export const CONTENT_RULES = Object.freeze([
   rule('P07-name', 'P07 Device sync', phrase('device', 'sync(?:ing|ed|hronisation|hronization)?')),
   {
     id: 'stopped-route', product: 'stopped-product route', kind: 'route',
-    re: /(?:#\/|[?&#]view=)(?:ghost[-_]?)?(?:tips?|store|storefront|catalog|dashboard|analytics|id|identity|pos|terminal|teams?|bridge|off[-_]?ramp|fiat|sync|device[-_]?sync|routing|multichain)\b/gi,
+    re: /(?:#\/|[?&#]view=)(?:ghost[-_]?)?(?:tips?(?:jar)?|store|storefront|catalog|dashboard|analytics|id|identity|pos|terminal|teams?|bridge|off[-_]?ramp|fiat|sync|device[-_]?sync|routing|multi[-_]?chain)\b/gi,
   },
   { id: 'build-flag', product: 'build-time activation switch', kind: 'flag', re: /\bVITE_[A-Z0-9_]+\b/g },
 ].map((r) => Object.freeze(r)));
@@ -197,6 +197,18 @@ function regionCoversHit(matches, hit) {
  */
 export function scanSiteContent(siteDir, { allowlist = CONTENT_ALLOWLIST, rules = CONTENT_RULES } = {}) {
   const problems = [];
+  let rootStat;
+  try {
+    rootStat = lstatSync(siteDir);
+  } catch (e) {
+    return { problems: [`cannot inspect site directory ${siteDir}: ${e instanceof Error ? e.message : String(e)}`], unusedAllow: [], files: 0, hits: 0 };
+  }
+  if (rootStat.isSymbolicLink()) {
+    return { problems: [`site directory is a symlink (refused): ${siteDir}`], unusedAllow: [], files: 0, hits: 0 };
+  }
+  if (!rootStat.isDirectory()) {
+    return { problems: [`site directory is not a directory: ${siteDir}`], unusedAllow: [], files: 0, hits: 0 };
+  }
   const used = new Set();
   let hitCount = 0;
   const files = [];

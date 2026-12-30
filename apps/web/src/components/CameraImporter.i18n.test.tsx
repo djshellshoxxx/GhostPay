@@ -42,7 +42,7 @@ const NEUTRAL = [
 // Consent outcomes, rejected input and transfer-integrity verdicts need reviewed translations.
 const CRITICAL = [
   'camera.consent', 'camera.preview', 'camera.status.tooLarge', 'camera.status.accepted', 'camera.status.rejected', 'camera.status.unusable', 'camera.error.denied', 'camera.error.unavailable', 'camera.error.scanFailed', 'camera.error.startFailed',
-  'camera.error.notFound', 'camera.error.inUse', 'camera.error.insecure', 'camera.file.tooLarge', 'camera.file.notImage', 'camera.file.unreadable', 'camera.file.noQr',
+  'camera.error.notFound', 'camera.error.inUse', 'camera.error.insecure', 'camera.file.tooLarge', 'camera.file.notImage', 'camera.file.unreadable', 'camera.file.noQr', 'camera.file.readbackUnreliable',
   'camera.multipart.otherTransfer', 'camera.multipart.conflict', 'camera.multipart.integrity', 'camera.multipart.expired',
 ] as const;
 

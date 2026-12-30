@@ -1,4 +1,4 @@
-import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, zeroize } from '@ghostpay/core-crypto';
+import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, unsafeRevealSecret, zeroize } from '@ghostpay/core-crypto';
 import { parseStrictJson, signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -359,30 +359,64 @@ async function encryptKeystore(
   const { r, p } = DEFAULT_SCRYPT;
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });
-  const salt = randomBytes(16);
-  const iv = randomBytes(12);
-  const key = await derive(passphrase, salt, N, r, p);
-  const plain = utf8ToBytes(
-    JSON.stringify({
-      spendingKey: bytesToHex(secrets.spendingKey),
-      viewingKey: bytesToHex(secrets.viewingKey),
-      signingKey: bytesToHex(secrets.signingKey),
-    }),
-  ) as Uint8Array<ArrayBuffer>;
+  const readKey = (bytes: Uint8Array): { readonly pub: string; readonly copy: Uint8Array } => {
+    let scalar: ReturnType<typeof secretScalarFromBytes>;
+    try { scalar = secretScalarFromBytes(bytes); } catch { throw new UserFacingError({ key: 'error.keystore.invalidKeys' }); }
+    try {
+      return { pub: signerPublicKeyHex(scalar), copy: unsafeRevealSecret(scalar) };
+    } finally {
+      zeroize(scalar);
+    }
+  };
+  let spendBytes: Uint8Array | undefined;
+  let viewBytes: Uint8Array | undefined;
+  let signBytes: Uint8Array | undefined;
   try {
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
-    const file: KeystoreFile = {
-      v: 1,
-      kdf: 'scrypt',
-      kdfParams: { N, r, p, salt: bytesToHex(salt) },
-      cipher: 'AES-256-GCM',
-      iv: bytesToHex(iv),
-      meta: metaSnapshot,
-      ciphertext: bytesToHex(ct),
-    };
-    return JSON.stringify(file, null, 2);
+    const spend = readKey(secrets.spendingKey); spendBytes = spend.copy;
+    const view = readKey(secrets.viewingKey); viewBytes = view.copy;
+    const sign = readKey(secrets.signingKey); signBytes = sign.copy;
+    // Compare the keys first: encodeMetaAddress reports two equal keys with an error this API's callers do not handle.
+    if (
+      spend.pub === view.pub ||
+      sign.pub === spend.pub ||
+      sign.pub === view.pub ||
+      sign.pub !== metaSnapshot.signer ||
+      encodeMetaAddress({
+        spendingPublicKey: parseCompressedPoint(hexToBytes(spend.pub)),
+        viewingPublicKey: parseCompressedPoint(hexToBytes(view.pub)),
+      }) !== metaSnapshot.metaAddress
+    ) {
+      throw new UserFacingError({ key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+    }
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await derive(passphrase, salt, N, r, p);
+    const plain = utf8ToBytes(
+      JSON.stringify({
+        spendingKey: bytesToHex(spendBytes),
+        viewingKey: bytesToHex(viewBytes),
+        signingKey: bytesToHex(signBytes),
+      }),
+    ) as Uint8Array<ArrayBuffer>;
+    try {
+      const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
+      const file: KeystoreFile = {
+        v: 1,
+        kdf: 'scrypt',
+        kdfParams: { N, r, p, salt: bytesToHex(salt) },
+        cipher: 'AES-256-GCM',
+        iv: bytesToHex(iv),
+        meta: metaSnapshot,
+        ciphertext: bytesToHex(ct),
+      };
+      return JSON.stringify(file, null, 2);
+    } finally {
+      plain.fill(0);
+    }
   } finally {
-    plain.fill(0);
+    if (spendBytes !== undefined) zeroize(spendBytes);
+    if (viewBytes !== undefined) zeroize(viewBytes);
+    if (signBytes !== undefined) zeroize(signBytes);
   }
 }
 
