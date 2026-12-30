@@ -43,6 +43,8 @@ Before you can pay, save an RPC endpoint for the invoice's chain in **Settings**
 5. The app compares the transaction your wallet actually sends with the reviewed preview. If your wallet or its provider changes the target, amount or data, the app reports it as a refusal or failure instead of success. If it cannot read the transaction through your RPC, it says that it could not verify it.
 6. If offered, choose **Download local receipt**. "Included" means the transaction was mined, not that it is final.
 
+If a token approval takes longer than about 40 seconds, the page shows that the approval was sent but not confirmed. Wait a moment, then choose **Check approval again**. This only reads the result from your RPC. It does not ask your wallet for anything and does not send the payment. When the approval is confirmed, the page shows the payment step and you decide whether to send it. Do not approve a second time while the first approval can still confirm.
+
 ## After paying
 
 The seller needs their viewing key to see your payment. The seller may ask for your transaction hash; with the transaction hash a seller can confirm the payment in one step. Paying the same invoice twice is possible; the invoice is not single-use on-chain (ADR-0003).
