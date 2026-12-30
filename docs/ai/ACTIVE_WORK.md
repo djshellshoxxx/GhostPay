@@ -8779,7 +8779,7 @@ Acceptance requires a read-only lower-bound check through the selected RPC befor
 - Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.
 ## GP-1230-S2-FLAKYWEB · Two web tests that fail at random in CI · 2026-12-30
 
-Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns one entry in `keyDerivationTests` in `apps/web/vite.config.ts` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
+Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns the `keyDerivationTests` list in `apps/web/vite.config.ts`, its description in `apps/web/DEVIATIONS.md` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
 
 Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
 ## GP-1229-S2-SCANSTART · Start a first scan at the router deployment block · 2026-12-29
@@ -8823,3 +8823,4 @@ Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper
 Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.

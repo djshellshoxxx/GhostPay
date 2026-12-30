@@ -289,7 +289,8 @@ them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks th
 - The files listed as `keyDerivationTests` in `vite.config.ts`: ordinary tests that spend most of their time in scrypt. Under coverage
   they took 1,547 s of the 3,915 s of test time in a hosted run that ended 16 s before the job's 30 minute limit. All their tests still
   run; they no longer add to the coverage figures, and their source files are still covered by other tests. A plain
-  `vitest run <file> --coverage=false` also still runs them.
+  `vitest run <file> --coverage=false` also still runs them. The list was extended on 2026-12-30: on the slowest hosted runners the first
+  pass alone took 25 minutes, so the job reached its 30 minute limit before the second pass had finished.
 Excluded from the coverage denominator, each with its own evidence instead:
 - `src/main.tsx`: bootstraps React with real globals (exercised by every e2e test).
 - `src/lib/scanner.worker.ts`: a 10-line `onmessage` forwarder; all logic is in `scannerCore.ts` (tested in-process, including a source scan
