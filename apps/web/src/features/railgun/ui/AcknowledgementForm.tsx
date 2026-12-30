@@ -9,6 +9,8 @@ export interface AcknowledgementFormProps {
   readonly onConfirm: () => void;
   readonly cancelText: string;
   readonly onCancel?: (() => void) | undefined;
+  /** What else the confirmation needs, for example a field. It stands between the ticks and the buttons. */
+  readonly children?: ReactNode;
 }
 
 function hintText(total: number, done: number): string {
@@ -19,7 +21,7 @@ function hintText(total: number, done: number): string {
 }
 
 /** One tick per acknowledgement. The confirm button stays disabled until each is ticked. */
-export function AcknowledgementForm({ scope, items, confirmText, onConfirm, cancelText, onCancel }: AcknowledgementFormProps): ReactNode {
+export function AcknowledgementForm({ scope, items, confirmText, onConfirm, cancelText, onCancel, children }: AcknowledgementFormProps): ReactNode {
   const ackBase = useId();
   const hintId = useId();
   const [prevScope, setPrevScope] = useState(scope);
@@ -59,6 +61,7 @@ export function AcknowledgementForm({ scope, items, confirmText, onConfirm, canc
         </fieldset>
       )}
       <p className="status" aria-live="polite">{resetNote}</p>
+      {children}
       <p id={hintId} className="hint">{hintText(total, done)}</p>
       <div className="actions">
         {confirmText !== null && (

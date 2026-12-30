@@ -9,16 +9,25 @@ const STATE_MARK: Readonly<Record<StepState, string>> = { done: '✔', current: 
 /** Clamp to an integer 0..100 so a bad prop can never render an indeterminate or overflowing bar. */
 const pct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
 
+export interface SettlementProgressPanelProps {
+  /** Heading of the panel. Leave it out when `labelledBy` names a heading that is already there. */
+  readonly title?: string;
+  readonly labelledBy?: string;
+  readonly progress: ProgressProps;
+}
+
 /**
  * Determinate progress panel for proof generation or chain sync. The stage label is announced politely
  * (once per change); the numeric value is on the progress bar for assistive technology to read on demand.
  */
-export function SettlementProgressPanel({ title, progress: p }: { readonly title: string; readonly progress: ProgressProps }): ReactNode {
-  const headingId = useId();
+export function SettlementProgressPanel({ title, labelledBy, progress: p }: SettlementProgressPanelProps): ReactNode {
+  const own = useId();
+  const headingId = labelledBy ?? own;
   const value = pct(p.percent);
+  const Box = title === undefined ? 'div' : 'section';
   return (
-    <section aria-labelledby={headingId} className="panel rg-progress">
-      <h3 id={headingId}>{title}</h3>
+    <Box aria-labelledby={title === undefined ? undefined : headingId} className={title === undefined ? 'rg-progress' : 'panel rg-progress'}>
+      {title !== undefined && <h3 id={own}>{title}</h3>}
       <progress max={100} value={value} aria-labelledby={headingId} aria-valuetext={p.valueText} />
       <p className="status" aria-live="polite" aria-atomic="true">
         {p.label}{p.estimated ? ' (estimated)' : ''}
@@ -35,6 +44,6 @@ export function SettlementProgressPanel({ title, progress: p }: { readonly title
         </ol>
       )}
       {p.failed ? <Notice kind="error" title="Stopped"><p>{p.detail}</p></Notice> : <p className="hint">{p.detail}</p>}
-    </section>
+    </Box>
   );
 }
