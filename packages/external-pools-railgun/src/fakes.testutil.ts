@@ -70,7 +70,7 @@ export class FakeWallet implements RailgunWalletPort {
   public digests: Record<string, string> = {};
 
   public shieldMessage(): string {
-    return 'Railgun shield test message';
+    return 'RAILGUN_SHIELD';
   }
   public shieldKeyFromSignature(sig: Hex): Hex {
     this.signatures.push(sig);

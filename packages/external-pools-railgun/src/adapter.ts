@@ -27,6 +27,13 @@ const MAX_UINT256 = (1n << 256n) - 1n;
 /** 65-byte ECDSA signature (r, s, v). */
 const SIGNATURE_RE = /^0x[0-9a-fA-F]{130}$/;
 const ZERO_HEX32 = `0x${'0'.repeat(64)}`;
+/**
+ * `getShieldPrivateKeySignatureMessage()` of `@railgun-community/wallet` 11.3.5 (engine 9.9.1, `ShieldNote`), read on
+ * 2026-12-30. The SDK marks it as a constant that must not change. The one-time address signs nothing else here.
+ */
+const SHIELD_KEY_MESSAGE = 'RAILGUN_SHIELD';
+/** Life of a self-broadcast quote. It covers a proof on a slow device. */
+const SELF_QUOTE_TTL_MS = 600_000;
 /** Longest wait for a proof-of-innocence status that is only shown, not needed. */
 const POI_DISPLAY_TIMEOUT_MS = 5_000;
 /** Longest wait for the wallet to confirm that it owns a shield that is already mined. */
@@ -83,6 +90,15 @@ function rgData(bytes: Uint8Array): RgNoteData {
     position: o['position'] as string,
     shieldFee: o['shieldFee'] as string,
   };
+}
+
+function checkedNow(nowMs: number): number {
+  if (!Number.isFinite(nowMs) || nowMs < 0) return fail('INVALID_INPUT', 'clock returned an invalid timestamp');
+  return nowMs;
+}
+
+function assertFresh(q: ExitQuote, nowMs: number): void {
+  if (!Number.isFinite(q.expiresAt) || checkedNow(nowMs) > q.expiresAt) fail('RELAYER_REJECTED', 'quote expired');
 }
 
 /** Reads the request once. A later change by the caller, for example while the signer prompt is open, has no effect. */
@@ -284,7 +300,9 @@ export class RailgunAdapter implements ExternalPoolAdapter {
       return fail('ACCOUNTING_MISMATCH', 'the shield fee differs from the quote; ask for a new quote');
     }
     await this.verifyArtifacts(entry);
-    const signature = await signer.signMessage(await guarded('shieldMessage', () => this.wallet.shieldMessage()));
+    const message: unknown = await guarded('shieldMessage', () => this.wallet.shieldMessage());
+    if (message !== SHIELD_KEY_MESSAGE) return sdkReject('the shield key message is not the one of the pinned SDK');
+    const signature = await signer.signMessage(SHIELD_KEY_MESSAGE);
     if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature)) return fail('INVALID_INPUT', 'the stealth signer returned a malformed signature');
     const shieldPrivateKey = await guarded('shieldKeyFromSignature', () => this.wallet.shieldKeyFromSignature(signature));
     if (!isHex32(shieldPrivateKey) || shieldPrivateKey === ZERO_HEX32) return sdkReject('shield key is malformed');
@@ -377,10 +395,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
       return fail('RECEIPT_INVALID', 'missing or negative shield fee');
     }
     if (credited + fee !== r.amount) return fail('RECEIPT_INVALID', 'the shielded value plus its fee is not the requested amount');
-    const nowMs = this.clock();
-    if (!Number.isFinite(nowMs) || nowMs < 0) {
-      return fail('INVALID_INPUT', 'clock returned an invalid timestamp');
-    }
+    const nowMs = checkedNow(this.clock());
     const data: RgNoteData = { v: 1, proxy, token, treeNumber: args.treeNumber.toString(), position: (args.startPosition + BigInt(hit.i)).toString(), shieldFee: fee.toString() };
     // The shield is mined. If the wallet does not answer in time, keep the note as `pending` instead of losing track of it.
     const owned = await within(OWNERSHIP_TIMEOUT_MS, () => this.ownsShield(r.rootSeed, r.chainId, receipt.transactionHash, token), false);
@@ -458,18 +473,17 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const unshieldBps = await this.fee(n.chainId, proxy, 'unshieldFee', true);
     const unshieldFee = feeFloor(n.depositedAmount, unshieldBps);
     const { walletId } = await this.openWallet(this.seedFrom(o.rootSeed));
+    const nowMs = checkedNow(this.clock());
     if (o.selfBroadcast === true) {
       if (o.ackN3 !== true) return fail('ACK_REQUIRED', 'self-broadcast links the gas funding of the sending address to the destination (N3); acknowledge it first');
       const shown = await this.shownPoiStatus(walletId, n.chainId, token);
       return {
         noteId: n.noteId, routeId: 'railgun', destination: dest, grossAmount: n.depositedAmount, feeAmount: unshieldFee, netAmount: n.depositedAmount - unshieldFee,
-        feeBps: unshieldBps, via: 'self', expiresAt: Number.MAX_SAFE_INTEGER,
+        feeBps: unshieldBps, via: 'self', expiresAt: nowMs + SELF_QUOTE_TTL_MS,
         destinationSeen: 'The unshield transaction shows the destination, the amount and the gas-funding address on chain.',
         adapterData: { walletId, ppoiStatus: shown },
       };
     }
-    const nowMs = this.clock();
-    if (!Number.isFinite(nowMs) || nowMs < 0) return fail('INVALID_INPUT', 'clock returned an invalid timestamp');
     const offer = await guarded('quoteBroadcasterFee', () => this.wallet.quoteBroadcasterFee({ chainId: n.chainId, token, amount: n.depositedAmount }));
     if (offer === undefined) return fail('RELAYER_NOT_ALLOWED', 'no broadcaster is reachable; use the emergency exit');
     const bf = this.checkBroadcasterFee(offer, token, n.depositedAmount, o.maxFeeBps);
@@ -527,12 +541,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     if (typeof t !== 'object' || t === null || typeof t.now !== 'function') {
       return fail('INVALID_INPUT', 'exit transport must provide now()');
     }
-    const assertFresh = (): void => {
-      const nowMs = t.now();
-      if (!Number.isFinite(nowMs) || nowMs < 0) fail('INVALID_INPUT', 'transport clock returned an invalid timestamp');
-      if (!Number.isFinite(q.expiresAt) || nowMs > q.expiresAt) fail('RELAYER_REJECTED', 'quote expired');
-    };
-    assertFresh();
+    assertFresh(q, t.now());
     const dest = checkedAddress(q.destination, 'destination', 'INVALID_INPUT');
     const walletId = q.adapterData['walletId'];
     if (typeof walletId !== 'string' || walletId.length === 0) return fail('INVALID_INPUT', 'quote is missing walletId');
@@ -561,7 +570,7 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     assertAccounting(n.depositedAmount, received, unshieldFee + bf.feeAmount);
     // A proof can take minutes: check again what may have changed.
     this.assertPoiValid(await this.poiStatus(walletId, n.chainId, token));
-    assertFresh();
+    assertFresh(q, t.now());
     this.assertNotHandedOver(n.noteId);
     this.handedOver.add(n.noteId);
     const reported: unknown = await within(BROADCAST_REPLY_TIMEOUT_MS, async () => {
@@ -605,37 +614,42 @@ export class RailgunAdapter implements ExternalPoolAdapter {
   }
 
   /**
-   * Self-broadcast unshield for a quote made with `selfBroadcast` and `ackN3` (EP-RG-6).
+   * Self-broadcast unshield for a quote made with `selfBroadcast` and `ackN3` (EP-RG-6). Like {@link executeExit}, it
+   * needs a `confirmed` note that no broadcaster has, and a fresh quote: the wallet picks coins by amount, so a second
+   * exit of the same note could spend the coin of an equal note. {@link prepareEmergencyExit} has no such limit.
    *
-   * @param note Note.
-   * @param q Quote with `via: 'self'`.
+   * @param note Note. Store it as `exiting` before the transaction is sent.
+   * @param quote Quote with `via: 'self'`.
    * @param from Gas-funded address that will send the transaction (funding it links it to its funder, N3).
    */
-  public async prepareSelfUnshield(note: PoolNote, q: ExitQuote, from: Address): Promise<PreparedTx[]> {
+  public async prepareSelfUnshield(note: PoolNote, quote: ExitQuote, from: Address): Promise<PreparedTx[]> {
     if (typeof note !== 'object' || note === null) return fail('NOTE_STATE', 'note is missing');
-    const n = { ...note };
+    const [n, q] = [{ ...note }, { ...quote, adapterData: { ...quote?.adapterData } }];
     assertChainAllowed(n.chainId);
     if (typeof n.depositedAmount !== 'bigint' || n.depositedAmount <= 0n || n.depositedAmount >= SNARK_SCALAR_FIELD) {
       return fail('NOTE_STATE', 'note amount is outside valid range');
     }
     if (
       n.routeId !== 'railgun' ||
-      typeof q !== 'object' ||
-      q === null ||
-      typeof q.adapterData !== 'object' ||
-      q.adapterData === null ||
       q.via !== 'self' ||
       q.noteId !== n.noteId ||
       q.routeId !== 'railgun'
     ) {
       return fail('NOTE_STATE', 'quote is not a self-broadcast quote for this note');
     }
+    if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
+    this.assertNotHandedOver(n.noteId);
+    assertFresh(q, this.clock());
     const sender = checkedAddress(from, 'sender', 'INVALID_INPUT');
     const dest = checkedAddress(q.destination, 'destination', 'INVALID_INPUT');
     const walletId = q.adapterData['walletId'];
     if (typeof walletId !== 'string' || walletId.length === 0) return fail('INVALID_INPUT', 'quote is missing walletId');
     const resolved = await this.resolveSelfUnshield(n);
-    return this.selfUnshield(n, resolved, walletId, dest, sender);
+    const txs = await this.selfUnshield(n, resolved, walletId, dest, sender);
+    // A proof can take minutes: check again what may have changed.
+    this.assertNotHandedOver(n.noteId);
+    assertFresh(q, this.clock());
+    return txs;
   }
 
   public async prepareEmergencyExit(note: PoolNote, seed?: SecretBox): Promise<PreparedTx[]> {
