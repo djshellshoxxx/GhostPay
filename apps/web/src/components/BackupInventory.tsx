@@ -39,6 +39,7 @@ function failedCheck(result: BackupCheckResult): Message {
 /** The inventory proves file matches only. Neither path changes the seller backup gate or any payment journal. */
 export function BackupInventory(): ReactNode {
   const t = useExportT();
+  const titleId = useId();
   const temporaryHintId = useId();
   const details = useRef<HTMLDetailsElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -131,8 +132,8 @@ export function BackupInventory(): ReactNode {
   };
 
   return (
-    <details ref={details} className="panel" onToggle={(e) => { if (!e.currentTarget.open) clear(); }}>
-      <summary>{t('backupInventory.title')}</summary>
+    <details ref={details} className="panel" role="group" aria-labelledby={titleId} onToggle={(e) => { if (!e.currentTarget.open) clear(); }}>
+      <summary id={titleId}>{t('backupInventory.title')}</summary>
       <p>{t('backupInventory.intro')}</p>
       <Notice kind="warn">{t('backupInventory.limits')}</Notice>
       <div className="actions">

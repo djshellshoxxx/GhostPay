@@ -86,6 +86,7 @@ describe('Scan localization (neutral vs critical)', () => {
     const read = privateScanStore.read.bind(privateScanStore);
     privateScanStore.read = async (key) => { historyRequested = true; await historyReady; return read(key); };
     await user.clear(screen.getByLabelText('Start block'));
+    await user.type(screen.getByLabelText('Start block'), 'x');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     await waitFor(() => { expect(historyRequested).toBe(true); });
     expect(rpcRequested).toBe(false);
