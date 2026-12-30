@@ -291,7 +291,12 @@ export interface PaymentSnapshot {
   readonly status: TransactionStatusView;
   /** Null until the first check in this session. */
   readonly reconcile: ReconcileView | null;
-  /** The signed-off transactions are only in memory, so this is false after a lock or reload. */
+  /**
+   * The wallet did not send the last step, and the chain does not say otherwise. The record says `submitted` all the same, so its text
+   * ("was sent") must not be shown then (ASMV-F2). Only in memory: false after a lock or reload.
+   */
+  readonly notSent: boolean;
+  /** True only together with `notSent`. The signed-off transactions are only in memory, so this is false after a lock or reload. */
   readonly canRetrySend: boolean;
 }
 

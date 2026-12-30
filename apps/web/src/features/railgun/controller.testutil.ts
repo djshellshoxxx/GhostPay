@@ -98,7 +98,7 @@ export function fakePayment(intent: string, state: SettlementState, status: Reco
     intentDigest: intent, op: 'private-transfer', asset: ASSET, amountText: AMOUNT_TEXT, txHashes: [hash('c1')],
     status: transactionStatusView({ state, everSubmitted, ...(state === 'included' ? { confirmations: 3, requiredConfirmations: 12 } : {}) }),
     reconcile: status === null ? null : reconcileView({ status, state, evidence: status === 'confirmed' ? 'receipt' : 'no-receipt', abandonable: status === 'pending', feeCheck: status === 'confirmed' ? 'match' : 'not-applicable', everSubmitted, intentDigest: intent }),
-    canRetrySend: false, ...over,
+    notSent: false, canRetrySend: false, ...over,
   };
 }
 

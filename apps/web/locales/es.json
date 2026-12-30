@@ -3186,6 +3186,7 @@
     "railgun.activity.check": "Comprobar la cadena ahora",
     "railgun.activity.stop": "Dejar de esperar…",
     "railgun.activity.notSent": "El paso {n} de {total} no se envió. La cartera lo rechazó, o la app se detuvo antes de preguntarle. Antes de eso el pago se anotó como enviado, así que la app lo sigue vigilando.",
+    "railgun.activity.notSentOpen": "Este pago no se envió. La cartera lo rechazó, o la app se detuvo antes de pedírselo. El pago ya estaba anotado como enviado, así que la app sigue buscándolo en la cadena, y los demás pagos quedan bloqueados hasta que lo envíes o dejes de esperar.",
     "railgun.activity.maybeOpen": "He mirado en mi cartera. Entiendo que la primera petición puede seguir abierta allí y que puedo pagar dos veces si confirmo ambas.",
     "railgun.activity.stopped": "Este pago se detuvo antes de enviar nada, y ya nada trabaja en él. Los demás pagos siguen bloqueados hasta que lo cierres con «Dejar de esperar…».",
     "railgun.activity.retry": "Volver a pedirlo a la cartera",

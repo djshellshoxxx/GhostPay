@@ -140,8 +140,8 @@ export interface Open {
   /** What `authorize` returned, for this account, and the request that it pays. Only in memory. */
   authorized: { readonly signed: AuthorizedSubmission; readonly from: string; readonly request: OpenedRequest | null } | null;
   sendable: Sendable | null;
-  /** The step that the wallet did not send. */
-  unsent: { readonly index: number; readonly refused: boolean } | null;
+  /** The step that the wallet did not send, and its payment. */
+  unsent: { readonly id: string; readonly index: number; readonly refused: boolean } | null;
 }
 
 /** Phases without an open vault: a lock changes nothing there. */

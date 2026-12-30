@@ -2724,6 +2724,7 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.activity.check',
     'railgun.activity.stop',
     'railgun.activity.notSent',
+    'railgun.activity.notSentOpen',
     'railgun.activity.maybeOpen',
     'railgun.activity.retry',
     'railgun.activity.noRetry',

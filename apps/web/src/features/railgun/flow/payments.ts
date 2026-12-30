@@ -339,7 +339,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
       problem = e;
     }
     toWallet(o);
-    if (ready === null) notSent(o, 0, false, problem);
+    if (ready === null) notSent(o, intentDigest, 0, false, problem);
     else void sendFrom(o, ready, 0);
     return null;
   });
@@ -385,9 +385,9 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (clock.now() >= authorized.signed.fees.expiresAt) fault('QUOTE_EXPIRED', 'the quote has expired');
   }
 
-  function notSent(o: Open, index: number, refused: boolean, error: unknown): void {
+  function notSent(o: Open, id: string, index: number, refused: boolean, error: unknown): void {
     if (!core.alive(o)) return;
-    o.unsent = { index, refused };
+    o.unsent = { id, index, refused };
     core.send({ t: 'wallet-rejected' });
     if (error !== null) core.show(error);
     core.changed();
@@ -404,7 +404,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         assertSendable(o, session);
         const outcome: StepOutcome = await sendStep(wallet, session as WalletSession, s, index, () => { assertSendable(o, session); }, () => setup.assertApproved(o, o.life));
         if (!core.alive(o)) return; // the hash is in the attempt record of the app, and the next unlock finds it
-        if (outcome.k === 'not-sent') return notSent(o, index, outcome.refused, outcome.refused ? null : outcome.error);
+        if (outcome.k === 'not-sent') return notSent(o, s.intentDigest, index, outcome.refused, outcome.refused ? null : outcome.error);
         if (outcome.k === 'unknown') {
           o.unsent = null;
           core.send({ t: 'wallet-unknown' });
@@ -416,13 +416,13 @@ export function createPayments(core: Core, setup: Setup): Payments {
         if (approval !== 'confirmed') {
           index += 1;
           core.send({ t: 'wallet-step', index, step: 'settlement', stage: 'ask' });
-          return notSent(o, index, false, approval === 'reverted' ? new ShownError(APPROVAL_REVERTED) : null);
+          return notSent(o, s.intentDigest, index, false, approval === 'reverted' ? new ShownError(APPROVAL_REVERTED) : null);
         }
       }
       o.unsent = null;
       core.send({ t: 'all-sent' });
     } catch (e) {
-      notSent(o, index, false, e);
+      notSent(o, s.intentDigest, index, false, e);
     }
   }
   /** The full store must not hide a transaction that is out: the hash stays in memory and in the attempt record. */
@@ -591,7 +591,8 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const result = await r.of(o.serial(async () => {
       const x = await providerOf(o).abandon({ ...view.consent as NonNullable<typeof view.consent>, intentDigest: id, ...(txHashes.length === 0 ? {} : { txHashes }) });
       o.checks.set(id, x);
-      if (o.authorized?.signed.intentDigest === id) Object.assign(o, { authorized: null, sendable: null, unsent: null });
+      if (o.authorized?.signed.intentDigest === id) Object.assign(o, { authorized: null, sendable: null });
+      if (o.unsent?.id === id) o.unsent = null;
       await setup.follow(o);
       return x;
     }));
@@ -628,11 +629,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
       }
       const d = draftOf(o);
       const left = doing === 'authorizing' && id !== null ? await r.of(closeAttempt(o, id)) : 'closed';
-      if (left === 'submitted') {
+      if (left === 'submitted' && id !== null) {
         // The proof was done first. Nothing went to the wallet, and the user can still send it or stop waiting for it.
         o.current = id;
         toWallet(o);
-        o.unsent = o.authorized === null ? null : { index: 0, refused: false };
+        o.unsent = { id, index: 0, refused: false };
         core.send({ t: 'wallet-rejected' });
         return null;
       }

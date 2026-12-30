@@ -108,10 +108,11 @@ function paymentOf(o: Open, r: JournalRecord, now: number): PaymentSnapshot {
   const known = o.submissions.get(id) ?? null;
   const asset = known === null ? null : assetOf(o, known.asset);
   const checked = o.checks.get(id);
+  const notSent = o.unsent?.id === id && state === 'submitted' && (checked === undefined || checked.evidence === 'no-receipt');
   return {
     intentDigest: id, op: operationOf(o, id), asset, amountText: known === null || asset === null ? null : amountText(known.amount, asset), txHashes: known?.hashes ?? [],
     status: transactionStatusView({ state, everSubmitted }), reconcile: checked === undefined ? null : reconcileView({ ...checked, everSubmitted }),
-    canRetrySend: o.authorized?.signed.intentDigest === id && o.unsent !== null && now < o.authorized.signed.fees.expiresAt,
+    notSent, canRetrySend: notSent && o.authorized?.signed.intentDigest === id && now < o.authorized.signed.fees.expiresAt,
   };
 }
 const byAge = (o: Open) => (a: JournalRecord, b: JournalRecord): number => (o.submissions.get(b.intentDigest)?.createdAt ?? 0) - (o.submissions.get(a.intentDigest)?.createdAt ?? 0);

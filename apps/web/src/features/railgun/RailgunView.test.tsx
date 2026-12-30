@@ -290,6 +290,92 @@ describe('RT-U02: keyboard only, on the real flow', () => {
   });
 });
 
+describe('ASM-3, ASMV-F2: a step that the wallet refused is never shown as sent, on the real flow', () => {
+  const SAYS_SENT = /transaction was sent|Do not send it again|>Sent/;
+  const shown = (v: Shown): string => v.container.querySelector('.rg-view')?.innerHTML.replace(/<\/?strong>/g, '') ?? '';
+  async function refused(): Promise<Shown & { readonly r: Rig }> {
+    const v = await readyView();
+    await connect(v.c);
+    v.c.startCompose('private-transfer');
+    await v.c.quote(INPUT['private-transfer']);
+    v.r.provider.answer = rejects;
+    expect(await authorize(v.c)).toEqual(OK);
+    await visit(v, 'not-sent');
+    return v;
+  }
+
+  it('after a second refusal, after a check of the chain, and in the list', async () => {
+    const v = await refused();
+    const { c, r } = v;
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(r.provider.asked).toHaveLength(2);
+    await waitFor(() => { button(tx('activity.retry')); });
+    expect(c.getSnapshot().payment?.reconcile).not.toBeNull(); // the chain was asked before the second request
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+    expect(button(tx('activity.stop')).disabled).toBe(false);
+
+    expect(await c.reconcile()).toEqual(OK);
+    await at(c, 'submitted');
+    await waitFor(() => { expect(mainHeading(v.container).textContent).toBe(tx('h.notSent')); });
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+    expect(v.container.textContent).toContain(tx('activity.notSentOpen'));
+    button(tx('activity.retry'));
+    expect(button(tx('activity.stop')).disabled).toBe(false);
+    await expectAccessible(v.container);
+
+    c.back();
+    await idle(c);
+    await waitFor(() => { button(/^Open .*TST/); });
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+    expect(v.container.textContent).toContain(tx('h.notSent'));
+  });
+
+  it('variant: also when the reviewed fees have expired, and until the chain says something else', async () => {
+    const v = await refused();
+    const { c, r } = v;
+    await act(async () => { await r.advance(700_000); });
+    expect(await c.reconcile()).toEqual(OK);
+    await at(c, 'submitted');
+    await waitFor(() => { expect(v.container.textContent).toContain(tx('activity.noRetry')); });
+    expect(screen.queryByRole('button', { name: tx('activity.retry') })).toBeNull();
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+    // The wallet said no and sent it all the same.
+    r.mine(TRANSFER_HASH);
+    for (const n of transferProved().nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+    expect(await c.reconcile()).toEqual(OK);
+    await visit(v, 'result');
+    expect(c.getSnapshot()).toMatchObject({ phase: { status: 'confirmed' }, payment: { notSent: false } });
+  });
+
+  it('variant: a payment that the wallet did send is still shown as sent', async () => {
+    const v = await refused();
+    v.r.provider.answer = () => Promise.resolve(TRANSFER_HASH);
+    expect(await v.c.retrySend({ understood: true })).toEqual(OK);
+    await visit(v, 'submitted');
+    expect(v.c.getSnapshot().payment?.notSent).toBe(false);
+    expect(shown(v)).toMatch(SAYS_SENT);
+    expect(v.container.textContent).not.toContain(tx('activity.notSentOpen'));
+  });
+
+  it('variant: a deposit whose approval reverted is not shown as sent in the list', async () => {
+    const v = await readyView();
+    const { c, r } = v;
+    r.provider.account = DEPOSITOR;
+    await connect(c);
+    c.startCompose('deposit');
+    await c.quote(INPUT.deposit);
+    r.mine(`0x${'a1'.repeat(32)}`, { status: 'reverted' });
+    expect(await authorize(c)).toEqual(OK);
+    await at(c, 'not-sent');
+    c.back();
+    await idle(c);
+    await waitFor(() => { button(/^Open .*TST/); });
+    expect(shown(v)).not.toMatch(SAYS_SENT);
+  });
+});
+
 describe('RT-U07: the recovery words and the lock, on the real flow', () => {
   /** The words in the page, in text, attributes and fields. The words of the fake wallet repeat, so the list on screen is counted. */
   const wordsInDom = (): boolean => document.querySelector('.rg-seed') !== null || /abandon/.test(document.documentElement.outerHTML) || [...document.querySelectorAll<HTMLInputElement>('input, textarea')].some((f) => /abandon/.test(f.value));

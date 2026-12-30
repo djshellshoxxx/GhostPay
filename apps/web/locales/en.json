@@ -3186,6 +3186,7 @@
     "railgun.activity.check": "Check the chain now",
     "railgun.activity.stop": "Stop waiting…",
     "railgun.activity.notSent": "Step {n} of {total} was not sent. The wallet refused it, or the app stopped before it asked the wallet. The payment was noted as sent before that, so the app still watches it.",
+    "railgun.activity.notSentOpen": "This payment was not sent. The wallet refused it, or the app stopped before it asked the wallet. The payment was noted as sent before that, so the app still looks for it on the chain, and other payments stay blocked until you send it or stop waiting.",
     "railgun.activity.maybeOpen": "I looked in my wallet. I understand that the first request may still be open there, and that I can pay twice if I confirm both.",
     "railgun.activity.stopped": "This payment was stopped before anything was sent, and nothing works on it now. Other payments stay blocked until you close it with \"Stop waiting…\".",
     "railgun.activity.retry": "Ask the wallet again",

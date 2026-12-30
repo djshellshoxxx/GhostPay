@@ -18,7 +18,7 @@ export function PaymentList({ controller, view }: PanelProps): ReactNode {
           {view.activity.map((p, i) => (
             <li key={p.intentDigest}>
               <span id={`${id}-${String(i)}`}>{t(OP_TITLE[p.op])}{p.amountText !== null && <> <Ltr>{p.amountText}</Ltr></>}</span>{' '}
-              <span lang="en" dir="ltr"><StatusBadge label={p.status.label} tone={p.status.tone} /></span>
+              {p.notSent ? <StatusBadge label={t('railgun.h.notSent')} tone="warning" /> : <span lang="en" dir="ltr"><StatusBadge label={p.status.label} tone={p.status.tone} /></span>}
               <div className="actions">
                 <button type="button" id={`${id}-${String(i)}-b`} className="btn" aria-labelledby={`${id}-${String(i)}-b ${id}-${String(i)}`} disabled={view.busy !== null} onClick={() => { void act.run(controller.openPayment(p.intentDigest)); }}>{t('railgun.activity.open')}</button>
               </div>
@@ -77,29 +77,32 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
   if (phase.k !== 'not-sent' && phase.k !== 'submitted' && phase.k !== 'reconciling' && phase.k !== 'result') return null;
   const stop = (): void => { void act.run(controller.openAbandon()); };
   const checking = phase.k === 'reconciling';
-  // The state of the record says "generating proof" or "sent" for a payment that stopped there. Nothing works on it now, and nothing was
-  // sent, so these two cases have their own text in its place.
+  // The state of the record says "generating proof" or "sent" for a payment that stopped there, and the check of the chain says "do not
+  // send it again". Nothing works on it now, and nothing was sent, so these cases have their own text in its place (ASM-3, ASMV-F2).
   const stopped = phase.k === 'result' && phase.status === 'not-submitted';
   // The chain result has its own button to stop, but only when the provider can say that the wait is over. A payment that was not sent,
   // or that is still too young, has none there. Its review says what is possible (V3-PANELS-1).
-  const stopsAbove = payment !== null && payment.reconcile !== null && (payment.reconcile.canAbandon || payment.reconcile.acknowledgedExit !== null);
+  const notSent = phase.k === 'not-sent' || payment?.notSent === true;
+  const checked = notSent ? null : payment?.reconcile ?? null;
+  const stopsAbove = checked !== null && (checked.canAbandon || checked.acknowledgedExit !== null);
   return (
-    <MainPanel view={view} flat title={t(TITLE[phase.k])}>
+    <MainPanel view={view} flat title={t(TITLE[phase.k === 'submitted' && notSent ? 'not-sent' : phase.k])}>
       {phase.k === 'not-sent' && <p className="notice notice-warn">{t('railgun.activity.notSent', { n: phase.index + 1, total: phase.total })}</p>}
       {stopped && <p className="notice notice-warn">{t('railgun.activity.stopped')}</p>}
+      {phase.k !== 'not-sent' && notSent && <p className="notice notice-warn">{t('railgun.activity.notSentOpen')}</p>}
       {phase.k === 'submitted' && <p>{t('railgun.activity.auto')}</p>}
       {checking && <p>{t('railgun.activity.reconciling')}</p>}
       {payment !== null && (
         <>
           <Payment payment={payment} />
           <English>
-            {!stopped && phase.k !== 'not-sent' && <TransactionStatus status={payment.status} />}
-            {payment.reconcile !== null && <ReconcileStatus status={payment.reconcile} {...(checking || busy ? {} : { onStopWaiting: stop })} />}
+            {!stopped && !notSent && <TransactionStatus status={payment.status} />}
+            {checked !== null && <ReconcileStatus status={checked} {...(checking || busy ? {} : { onStopWaiting: stop })} />}
           </English>
         </>
       )}
       {(phase.k === 'not-sent' || phase.k === 'submitted') && payment?.canRetrySend === true && <Retry controller={controller} view={view} />}
-      {phase.k === 'not-sent' && payment?.canRetrySend !== true && <p>{t('railgun.activity.noRetry')}</p>}
+      {(phase.k === 'not-sent' || phase.k === 'submitted') && notSent && payment?.canRetrySend !== true && <p>{t('railgun.activity.noRetry')}</p>}
       {!checking && (
         <div className="actions">
           <button type="button" className="btn" disabled={busy} onClick={() => { void act.run(controller.reconcile()); }}>{t('railgun.activity.check')}</button>
