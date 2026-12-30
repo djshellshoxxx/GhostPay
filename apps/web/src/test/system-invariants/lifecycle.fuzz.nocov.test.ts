@@ -607,8 +607,21 @@ describe('GP-SYSTEM-INVARIANTS deterministic fuzz campaigns (6 domains)', () => 
 
           for (const rec of records) {
             const prop = proposeInvoiceMatch(rec, invoices, records);
-            if (rec.evidenceStatus !== 'verified-at-scan' || rec.invoiceDigest !== undefined) {
-              expect(prop.kind).toBe('none');
+            if (rec.evidenceStatus !== 'verified-at-scan') expect(prop.kind).toBe('none');
+            if (rec.invoiceDigest !== undefined && prop.kind !== 'none') {
+              // The one proposal a linked payment can get is the late decision it lacks, for its own invoice only.
+              const own = invoices.find((i) => i.invoiceDigest === rec.invoiceDigest)!;
+              expect(prop).toEqual({ kind: 'ambiguous', reason: 'late-observation', candidates: [own] });
+              expect(rec.amountMinorUnits).toBe(own.expectedNetMinorUnits);
+              expect(Number(rec.blockTimestamp)).toBeGreaterThanOrEqual(own.expiresAt);
+              // Anything else that holds or could take that invoice is itself a verified late payment.
+              for (const other of records) {
+                if (other.id === rec.id || other.evidenceStatus === 'invalidated-after-reorg') continue;
+                const holds = other.invoiceDigest === own.invoiceDigest;
+                if (!holds && (other.invoiceDigest !== undefined || other.amountMinorUnits !== own.expectedNetMinorUnits)) continue;
+                expect(other.evidenceStatus).toBe('verified-at-scan');
+                expect(Number(other.blockTimestamp)).toBeGreaterThanOrEqual(own.expiresAt);
+              }
             }
             if (prop.kind === 'exact') {
               // Exact proposal must match exact net minor units, be unreserved, and not be late
