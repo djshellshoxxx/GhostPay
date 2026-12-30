@@ -42,6 +42,7 @@ function Delete({ controller, view }: PanelProps): ReactNode {
     return (
       <>
         <p>{t('railgun.danger.text')}</p>
+        <p>{t('railgun.restore.viewOnly')}</p>
         <button ref={trigger} type="button" className="btn btn-danger" disabled={view.busy !== null} onClick={() => { setOpen(true); }}>{t('railgun.danger.button')}</button>
         <Refused of={act} />
       </>
@@ -49,7 +50,10 @@ function Delete({ controller, view }: PanelProps): ReactNode {
   }
   return (
     <div role="alertdialog" aria-labelledby={`${id}-go`} aria-describedby={`${id}-text`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
-      <p id={`${id}-text`}>{t('railgun.danger.text')}</p>
+      <div id={`${id}-text`}>
+        <p>{t('railgun.danger.text')}</p>
+        <p>{t('railgun.restore.viewOnly')}</p>
+      </div>
       <Tick checked={understood} onChange={setUnderstood}>{t('railgun.danger.understood')}</Tick>
       <div className="actions">
         <button ref={cancel} type="button" className="btn" onClick={close}>{t('railgun.cancel')}</button>

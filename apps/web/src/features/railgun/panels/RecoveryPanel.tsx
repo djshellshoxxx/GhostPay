@@ -284,6 +284,7 @@ function BackupFile({ controller, view, file }: PanelProps & { readonly file: Re
   return (
     <Panel title={t('railgun.h.backupFile')}>
       <p>{t('railgun.backup.text')}</p>
+      <p className="notice notice-warn">{t('railgun.restore.viewOnly')}</p>
       {/* The number is noted before the browser gets the file. So after a refused download it says nothing (V3-PANELS-4). */}
       {saved !== 'refused' && <p className={file.behind ? 'notice notice-warn' : 'hint'}>{exported === null ? t('railgun.backup.never') : file.behind ? t('railgun.backup.behind', { exported, current }) : t('railgun.backup.current', { current })}</p>}
       <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void save(); })}>

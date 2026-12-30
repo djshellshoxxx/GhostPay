@@ -134,6 +134,7 @@ function RestoreForm({ controller, view }: PanelProps): ReactNode {
             </label>
           ))}
         </fieldset>
+        <p className="notice notice-warn">{t('railgun.restore.viewOnly')}</p>
         {!withFile && <p className="notice notice-warn">{t('railgun.restore.wordsOnly')}</p>}
         <WordsField words={words} />
         {withFile && (

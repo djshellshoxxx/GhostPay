@@ -31,6 +31,7 @@ function SeedShow({ controller, view }: PanelProps): ReactNode {
     <MainPanel view={view} title={t('railgun.h.seedShow')}>
       <p><strong>{t('railgun.seed.why')}</strong></p>
       <p>{t('railgun.seed.once')}</p>
+      <p className="notice notice-warn">{t('railgun.restore.viewOnly')}</p>
       {words !== null && <ol className="rg-seed" lang="en" dir="ltr">{words.map((w, i) => <li key={String(i)}>{w}</li>)}</ol>}
       <p className="hint">{t('railgun.seed.noCopy')}</p>
       <div className="actions">

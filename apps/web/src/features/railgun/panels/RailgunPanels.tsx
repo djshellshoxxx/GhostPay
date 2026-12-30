@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { SOURCE_TRANSLATOR, useI18nOptional } from '../../../i18n/context';
+import { SOURCE_LOCALE } from '../../../i18n/languages';
 import { subscribeAppLock } from '../../../lib/appLock';
 import { ACTION_PHASES, PHASE_PANEL, type PanelName, type Phase, type RailgunController, type Refusal, type ViewSnapshot } from '../contract';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -39,6 +41,7 @@ const CLOSED: ReadonlySet<Phase['k']> = new Set(['checking', 'unsupported', 'una
 /** The RAILGUN view on a controller. It shows the snapshot and calls actions; it decides nothing itself. */
 export function RailgunPanels({ controller }: { readonly controller: RailgunController }): ReactNode {
   const view = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const { locale, t: say } = useI18nOptional() ?? SOURCE_TRANSLATOR;
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [locks, setLocks] = useState(0);
@@ -69,6 +72,8 @@ export function RailgunPanels({ controller }: { readonly controller: RailgunCont
     <AnswersContext value={answers}>
       <div ref={root} className="rg-view">
         <h2>{t('railgun.nav')}</h2>
+        {/* A safety text without a reviewed translation stays English. The reader is told so in the chosen language (V3-ASM-F7). */}
+        {locale !== SOURCE_LOCALE && <p>{say('railgun.englishOnly')}</p>}
         <p className="notice notice-warn">{t('railgun.intro')}</p>
         {(provider !== undefined || open) && (
           <div className="actions rg-head">

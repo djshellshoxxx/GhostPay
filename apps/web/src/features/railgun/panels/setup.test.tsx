@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LOCK_REASONS, UNAVAILABLE_REASONS, type ActionResult, type Phase, type RailgunController } from '../contract';
+import { createRailgunDeps } from '../flow/deps';
 import { FAKE_WORDS, createFakeController } from '../controller.testutil';
 import { RailgunView } from '../RailgunView';
 import { button, mount, tx, type Mounted } from './panels.testutil';
@@ -83,6 +84,29 @@ describe('UnlockPanel', () => {
     type(tx('pass.repeat'), 'short', form);
     await m.user.click(button(tx('create.button')));
     expect((await within(form).findByRole('alert')).textContent).toBe(tx('vault.weakPassphrase'));
+  });
+
+  it('V3-ASM-F1: before a restore, the first look at the words and a deletion, the view says that a restored wallet is for looking only', async () => {
+    // The text and the switch belong together. When the owner allows the loss to be accepted, this test and the text have to change.
+    const side = (): never => { throw new Error('not used'); };
+    expect(createRailgunDeps(side).policy).toEqual({ allowAcceptedJournalLoss: false });
+    expect(tx('restore.viewOnly')).toMatch(/In this version a restored wallet can only be viewed, with or without a backup file.*does not send payments from it.*another RAILGUN wallet app/);
+    expect(tx('danger.understood')).toMatch(/this version cannot pay from a restored wallet/);
+    expect(tx('backup.text')).toMatch(/does not bring back the ability to pay/);
+    const m = await mount('no-vault');
+    const form = region('h.restore');
+    for (const how of ['restore.fromFile', 'restore.fromWords']) {
+      await m.user.click(within(form).getByRole('radio', { name: tx(how) }));
+      expect(form.textContent, how).toContain(tx('restore.viewOnly'));
+    }
+    m.show('seed-show');
+    expect(m.container.textContent).toContain(tx('restore.viewOnly'));
+    m.show('ready');
+    expect(region('h.backupFile').textContent).toContain(tx('restore.viewOnly'));
+    expect(region('h.danger').textContent).toContain(tx('restore.viewOnly'));
+    await m.user.click(button(tx('danger.button')));
+    const ask = screen.getByRole('alertdialog');
+    expect(document.getElementById(ask.getAttribute('aria-describedby') ?? '')?.textContent).toContain(tx('restore.viewOnly'));
   });
 
   it('restores from the words alone and says what is lost', async () => {

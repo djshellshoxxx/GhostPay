@@ -607,6 +607,25 @@ describe('T18: restore', () => {
     expect(phase(d)).toEqual({ k: 'ready' }); // the vault is fresh again
   });
 
+  it('V3-ASM-F1: with the policy of this version the words and the newest backup file give a wallet that can only be viewed', async () => {
+    const { r, c } = await ready();
+    const made = await c.exportBackup(FILE_PASS);
+    if (!made.ok) throw new Error('no file');
+    expect(await c.wipeAll({ understood: true })).toEqual(ok);
+    expect(await c.restore({ kind: 'file', words: WORDS, passphrase: PASS, file: { text: made.value.text, passphrase: FILE_PASS } })).toEqual(ok);
+    r.chain.block = 1012n;
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.blocksSinceFound === 12);
+    expect(c.getSnapshot().recovery?.loss?.review).toMatchObject({ kind: 'switched-off', allowed: false });
+    expect(await c.acceptLoss({ words: WORDS, consent: { journalLossAcknowledged: true } })).toEqual({ ok: false, why: 'stale' });
+    expect(c.continueViewOnly()).toEqual(ok);
+    await idle(c);
+    const blocks = c.getSnapshot().wallet?.blocks;
+    expect(Object.values(blocks ?? {})).toHaveLength(3);
+    for (const [op, why] of Object.entries(blocks ?? {})) expect(why, op).not.toBeNull();
+    for (const op of ['deposit', 'private-transfer', 'withdrawal'] as const) expect(c.startCompose(op), op).toEqual({ ok: false, why: 'input', code: 'operation-blocked' });
+  });
+
   it('cancelWork ends a restore at needs-recovery, with the runtime ready again', async () => {
     let hang = false;
     const { r, c } = await ready({ on: { 'restore.scan': (_a, x) => { x.event('checkpoint', 500); if (hang) return NEVER; r.engine.scanned = 1000; return { scannedToBlock: 1000 }; } } });

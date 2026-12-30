@@ -155,6 +155,15 @@ describe('languages', () => {
     return out;
   };
 
+  it('V3-ASM-F7: says in the chosen language that the safety texts are in English, and says nothing of it in English', async () => {
+    const m = await mount('no-vault', inArabic);
+    const note = await screen.findByText(ar.messages['railgun.englishOnly']);
+    expect([note.textContent, near(note, 'dir')]).toEqual([expect.stringMatching(/[\u0600-\u06ff]/), 'rtl']);
+    m.unmount();
+    const en = await mount('no-vault');
+    expect(en.container.textContent).not.toContain(tx('englishOnly'));
+  });
+
   it.each(EVERY_SNAPSHOT)('RT-U06 Arabic, %s: translated text runs right to left, English text and addresses left to right', async (name) => {
     const m = await mount(name, inArabic);
     await screen.findAllByText(ar.messages['railgun.nav']);
