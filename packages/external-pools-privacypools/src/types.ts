@@ -93,7 +93,8 @@ export type DepositReview = 'approved' | 'pending' | 'declined' | 'poi_required'
 export interface AspDeposit {
   readonly precommitment: bigint;
   readonly txHash: Hex;
-  readonly reviewStatus: DepositReview;
+  /** `unrecognised` is a status this version does not know; it is never reported as any of the known ones. */
+  readonly reviewStatus: DepositReview | 'unrecognised';
 }
 
 /** Deposit list of a pool. Implementations must fetch all of it: asking for one deposit would reveal which is ours. */

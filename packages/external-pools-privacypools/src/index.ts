@@ -3,6 +3,8 @@ export { RelayerHttpError, RelayOutcomeUnknownError, RelayFeeAboveCapError } fro
 export { createViemPpChainReader, assertImplementation, isKnownStateRoot, EIP1967_IMPLEMENTATION_SLOT, ROOT_HISTORY_SIZE } from './chain.js';
 export type { PpViemLike } from './chain.js';
 export { leanImtRoot, poseidon2 } from './merkle.js';
+export { OxbowAsp, DEFAULT_ASP_BASE_URL } from './asp.js';
+export type { OxbowAspOptions } from './asp.js';
 export type { PrivacyPoolsDeps } from './adapter.js';
 export { entrypointAbi, poolAbi, erc20Abi, NATIVE_ASSET, relayDataParams, encodeRelayData, decodeRelayData, decodeCalldataWithSelector } from './abi.js';
 export { RelayerClient, parseDetails, parseQuote, parseResult } from './relayer.js';

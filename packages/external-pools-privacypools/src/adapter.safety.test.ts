@@ -276,3 +276,70 @@ describe('Entrypoint implementation pin (D4)', () => {
     expect(await code(adapter.quoteEntry(r.req))).toBe('STATE_UNAVAILABLE');
   });
 });
+
+describe('indexer state leaves are an accelerator, never trusted', () => {
+  const leavesOf = (r: Rig): bigint[] => r.env.leaves[POOL.toLowerCase()]!;
+  const withSource = (source: (r: Rig) => Promise<readonly bigint[]>): Rig => {
+    const holder: { r?: Rig } = {};
+    holder.r = rig({ deps: { stateSource: { getStateLeaves: () => source(holder.r!) } } });
+    return holder.r;
+  };
+  const exit = async (r: Rig): Promise<{ state: string; scans: number }> => {
+    const { note, q } = await quoted(r);
+    const before = r.env.logCalls;
+    const res = await r.adapter.executeExit(note, q, r.transport);
+    return { state: res.newState, scans: r.env.logCalls - before };
+  };
+
+  it('uses listed leaves whose root the pool knows, without scanning logs', async () => {
+    expect(await exit(withSource((r) => Promise.resolve([...leavesOf(r)])))).toEqual({ state: 'exited', scans: 0 });
+  });
+
+  it.each([
+    ['the root is unknown to the pool', (r: Rig) => Promise.resolve([...leavesOf(r), 9n])],
+    ['the note is missing', () => Promise.resolve([9n])],
+    ['a leaf is not a field element', (r: Rig) => Promise.resolve([...leavesOf(r), -1n])],
+    ['the indexer is down', () => Promise.reject(new Error('down'))],
+  ] as const)('falls back to the chain when %s', async (_n, source) => {
+    const out = await exit(withSource(source));
+    expect(out.state).toBe('exited');
+    expect(out.scans).toBeGreaterThan(0);
+  });
+});
+
+describe('deposit review status, filtered locally', () => {
+  const HISTORY_HASH: Hex = `0x${'cd'.repeat(32)}`;
+  const reviewed = async (status: 'approved' | 'declined' | 'poi_required' | 'pending' | 'unrecognised' | undefined): Promise<{ r: Rig; note: PoolNote; asked: unknown[] }> => {
+    const asked: unknown[] = [];
+    let pre = 0n;
+    const r = rig({
+      deps: {
+        history: {
+          getDeposits: (...args) => {
+            asked.push(args);
+            return Promise.resolve(status === undefined ? [] : [{ precommitment: pre, txHash: HISTORY_HASH, reviewStatus: status }]);
+          },
+        },
+      },
+    });
+    const note = await r.enter();
+    const d = decodeNoteData(note.adapterData);
+    pre = r.env.crypto.precommitment(d.nullifier, d.secret);
+    return { r, note, asked };
+  };
+
+  it.each(['approved', 'declined', 'poi_required', 'pending'] as const)('reports %s, asking only for the whole list', async (status) => {
+    const { r, note, asked } = await reviewed(status);
+    expect(await r.adapter.depositReview(note)).toBe(status);
+    expect(asked).toEqual([[31337, 111n]]);
+  });
+
+  it('reports not-listed, and fails on a status it does not know or without a list', async () => {
+    const missing = await reviewed(undefined);
+    expect(await missing.r.adapter.depositReview(missing.note)).toBe('not-listed');
+    const odd = await reviewed('unrecognised');
+    expect(await code(odd.r.adapter.depositReview(odd.note))).toBe('ASP_UNAVAILABLE');
+    const plain = rig();
+    expect(await code(plain.adapter.depositReview(await plain.enter()))).toBe('ASP_UNAVAILABLE');
+  });
+});

@@ -798,7 +798,8 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (this.d.history === undefined) return fail('ASP_UNAVAILABLE', 'no ASP deposit list is configured');
     const precommitment = this.d.crypto.precommitment(d.nullifier, d.secret);
     const all = await this.d.history.getDeposits(n.chainId, d.scope);
-    return all.find((x) => x.precommitment === precommitment)?.reviewStatus ?? 'not-listed';
+    const status = all.find((x) => x.precommitment === precommitment)?.reviewStatus ?? 'not-listed';
+    return status === 'unrecognised' ? fail('ASP_UNAVAILABLE', 'the ASP reports a review status this version does not know') : status;
   }
 
   /* ---------- recovery ---------- */
