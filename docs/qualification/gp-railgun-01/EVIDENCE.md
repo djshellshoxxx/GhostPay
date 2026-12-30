@@ -70,7 +70,7 @@ Facts about the diffs between these commits:
 |---|---|
 | repo `path:line` | file at `6867d3e1` |
 | `<name>.json key` | harness evidence. The path is `tools/railgun-qualification/evidence/<name>.json` unless another path is given; `key` is the JSON key. |
-| `M1 <log>` | post-merge verification logs `docs/qualification/gp-railgun-01/sources/logs/m1-{sp,rg,web,webtc,build}.log` |
+| `M1 <log>` | post-merge verification logs `m1-{sp,rg,web,webtc,build}.log`. They were never committed (`.gitignore:10` leaves out `*.log`) and are gone; section 9 says what can still be checked |
 | `fixd-<log>` | R1-D logs. They were session files and are gone; the R1-D report holds their numbers |
 | `CI <sha>` | `gh api repos/{owner}/{repo}/commits/<sha>/check-runs`, read-only, at the time stated; job logs via `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`, saved locally (not committed; re-fetch with the job-logs API) as `verif-ci/{rest1,rest2,web,tscheck}.log` |
 | `RPT <name>:line` | worker report `docs/qualification/gp-railgun-01/sources/reports/<name>.md`, for example r1b-d, r1b-integ, r1b-f, r1-a, r1-b, r1-c, phase1-3 (W1a), phase1-4 (W1b), phase2a-1 (W4), phase2a-2 (W3), phase2a-3 (W5), phase2b-1 (W1c), coordinator-facts (CF) |
@@ -433,8 +433,8 @@ Every head above that has check runs has the same non-success checks:
 to a path of another worktree and skipped in CI (`git show <sha>:packages/settlement-railgun/src/calldata.test.ts` lines
 223-225; W6S-05, W6-CRYPTO-09).
 
-**CI on `6867d3e1` (R1 code).** Job logs read with `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs` and saved to
-the CI job logs (not committed; re-fetch with the job-logs API):
+**CI on `6867d3e1` (R1 code).** Job logs read with `gh api repos/{owner}/{repo}/actions/jobs/<id>/logs`. They are not
+committed; the same command reads them again:
 
 | Job (id) | What ran | Result |
 |---|---|---|
@@ -793,6 +793,7 @@ The results in sections 1 to 8 are those of 2026-12-16. This table lists the sta
 | 1.2 | `THIRD_PARTY.md` does not name settlement-railgun | it does (`THIRD_PARTY.md:147`, `:252`); `node docs/tools/third-party-table.mjs --check` passes. The exception from ADR-0004 is still open (OD-09) |
 | 1.3 | No public source commit was matched to the pinned SDK versions | public source tags exist on GitLab for all three (`RESEARCH.md` section 0). The npm tarballs were not compared with them |
 | 3.7, 5.5 | The lean build does not list `settlement-*`; the UI folder is `features/future/railgun-settlement` | the lean build refuses the packages, the folder and the runtime (OD-21). The UI folder is `apps/web/src/features/railgun/ui/`; `boundary.test.ts` replaced `dormant.test.ts` |
+| 3.1 | The M1 logs are the source of the local runs | the logs are gone. The CI jobs 153374370952 and 153374370915 on `6867d3e1` print the same test counts and the same coverage percentages for both settlement packages (read again with `gh api` on 2026-12-30). The web count of 121 tests is also in `sources/reports/r1b-f.md:31`. The durations and the covered and total numbers behind the percentages rest on this file alone |
 | 6.2 | GhostPay's page policy does not allow the SDK | still true for the app page. The runtime has its own page with its own policy (`tools/railgun-runtime/src/csp.mjs:3`), tested in Chrome for Testing 159 (RT-W01, RT-W02) |
 | 7.3 | No real browser storage was tested | the runtime keeps the engine store encrypted in IndexedDB (RT-W05), and the app keeps its records in an encrypted vault (RT-S01 to RT-S12). The harness itself still uses memory only |
 | 8.1 | Nothing GPL is committed or bundled | nothing GPL is committed. A build of the runtime does hold GPL-3.0 and LGPL-3.0 code, and it must not be published (`tools/railgun-runtime/LICENSE-NOTICE.md`, OD-03). Only local builds exist (section 10.5) |
