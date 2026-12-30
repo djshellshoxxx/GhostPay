@@ -25,7 +25,7 @@ import {
 } from './port.js';
 import { assertPoseidonVectors } from './poseidon.js';
 import {
-  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, effectiveFirstActivity, intentClass, isVerifiedInventory, railgunWalletFingerprint, type InventoryIntent,
+  RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, checkInventoryCompleteness, intentClass, isVerifiedInventory, railgunWalletFingerprint, type InventoryIntent,
   type JournalView, type LocalEngineState, type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
 import { address, isObj, seconds, toBytes32, type Hex } from './util.js';
@@ -367,8 +367,8 @@ interface JournalPayload {
   readonly possiblyPaid?: true;
 }
 
-/** Whether a transaction is the one handed out for an intent (W6-03). */
-type Binding = 'bound' | 'foreign' | 'unknown';
+/** Whether a transaction is the one handed out for an intent (W6-03). `copy` (R3SR-V2-05): its calldata, from another sender. */
+type Binding = 'bound' | 'copy' | 'foreign' | 'unknown';
 /** What the transaction that spent a spend's notes did to it (R2, REG-03; `indistinct`: AB2-R3-02). */
 type Verdict = 'landed' | 'superseded' | 'indistinct';
 interface Spender {
@@ -783,11 +783,10 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (known === undefined || (npk === null && known.nullifiers.length === 0) || known.nullifiers.some((n) => n.treeNumber !== tree)) {
       return fail('RECONCILIATION_REQUIRED', 'the previous inventory has no evidence for this intent');
     }
-    // AB2-R3-01: the rule of the recovery scan plan (`checkInventoryCompleteness`). A creation block above the first
-    // activity, or with no activity to check it against, does not bound the search.
-    const created = previous.chains.find((c) => c.chainId === d.chainId)?.creationBlock ?? null;
-    const active = effectiveFirstActivity(previous, d.chainId);
-    const searchFrom = created === null || active === null || created > active ? null : created.toString();
+    // AB2-R3-01, R3SR-V2-01: the creation block bounds the search only where the recovery scan plan starts from it. One above the
+    // first activity, or without a recorded first activity (an included payment is none), may be too late.
+    const plan = checkInventoryCompleteness(previous, { journal: [] }).scanPlan.find((c) => c.chainId === d.chainId);
+    const searchFrom = plan?.source === 'creation-block' ? plan.startBlock.toString() : null;
     const p: JournalPayload = {
       // The inventory does not say which spend it was; both are reconciled by their nullifiers.
       ...stub(npk === null ? 'private-transfer' : 'deposit'), tree, nullifiers: known.nullifiers.map((n) => n.nullifier as Hex), npk: npk as Hex | null,
@@ -1113,7 +1112,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
   async function bindingOf(h: Hex, p: JournalPayload): Promise<Binding> {
     const tx = await readTransaction(o.reader, h);
     if (tx === null || tx.hash !== h || p.txKeccak.length === 0) return 'unknown';
-    return tx.to === d.proxy && p.txKeccak.includes(keccak256(tx.input)) && (p.submitter === null || tx.from === p.submitter) ? 'bound' : 'foreign';
+    if (tx.to !== d.proxy || !p.txKeccak.includes(keccak256(tx.input))) return 'foreign';
+    return p.submitter === null || tx.from === p.submitter ? 'bound' : 'copy';
   }
 
   /** Whether the receipt carries this intent's effect: our nullifiers (transact) or our note (shield) from the proxy. */
@@ -1343,23 +1343,39 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     let recorded = p.txHash ?? null; // the hash this record keeps
     let recordedGone = false;
     let incomplete = false;
+    let settling = false; // another sender's copy reverts, not final yet: `abandon` still refuses because of its hash
+    /**
+     * Another sender's transaction with this payment reverts. It moved nothing. AB2-R3-03: `abandon` reads the stored hash, so a
+     * recorded one is dropped. R3SR-V2-05: only at the pinned depth, because until then it may be mined again with success.
+     */
+    const copyReverted = async (rc: ChainReceipt): Promise<void> => {
+      const kept = rc.transactionHash === recorded;
+      recordedGone ||= kept;
+      if (!isFinal(rc.blockNumber)) settling = true;
+      else if (kept) {
+        recorded = null;
+        if (cur.state !== 'included') cur = await rewrite(cur, (p = { ...p, txHash: null }));
+      }
+    };
     if (given !== undefined) {
       const rc = await receiptFor(given);
-      if (rc !== null && (await attributed(rc, p)) === 'bound') own = rc;
-      else misnamed = unbound = rc !== null;
-      matching = misnamed && p.op === 'deposit' && rc?.logs.some((l) => l.address === d.proxy && matchesDeposit(l, p)) === true;
-      recordedGone = rc === null && given === recorded;
+      const b = rc === null ? null : await attributed(rc, p);
+      if (rc === null) recordedGone = given === recorded;
+      else if (b === 'bound') own = rc;
+      else if (rc.status === 'reverted' && (b === 'copy' || (b === 'foreign' && given === recorded))) await copyReverted(rc);
+      else {
+        misnamed = unbound = true;
+        matching = p.op === 'deposit' && rc.logs.some((l) => l.address === d.proxy && matchesDeposit(l, p));
+      }
     }
-    if (own === null && recorded !== null && recorded !== given) {
+    if ((own === null || own.status === 'reverted') && recorded !== null && recorded !== given) {
       const rc = await receiptFor(recorded);
       const b = rc === null ? null : await attributed(rc, p);
-      if (rc === null) recordedGone = true; // AB2-NEW-05: the hash is kept, one node without the receipt proves nothing
-      else if (b === 'bound') own = rc;
-      else if (rc.status === 'success' || b === 'unknown') unbound = true;
-      else {
-        recordedGone = true; // another sender's copy of the proof, which now reverts
-        recorded = null;
-        if (cur.state !== 'included') cur = await rewrite(cur, (p = { ...p, txHash: null })); // AB2-R3-03: `abandon` reads the stored hash
+      if (rc?.status === 'reverted' && (b === 'copy' || b === 'foreign')) await copyReverted(rc);
+      else if (own === null) {
+        if (rc === null) recordedGone = true; // AB2-NEW-05: the hash is kept, one node without the receipt proves nothing
+        else if (b === 'bound') own = rc;
+        else unbound = true;
       }
     }
     if (own === null && !misnamed) {
@@ -1394,8 +1410,8 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
       // The proof stays valid while its nullifiers are unspent: anyone holding the calldata can resend it. Never `failed`.
       // R1-INT (W6-04): `abandon` can record the reverted-bound evidence; the intent then stays watched.
       // R2 (FV2-03): after a reorg the record may still say `included`; it no longer is.
-      if (cur.state === 'included') await advanceTo('submitted', { ...p, includedBlock: null });
-      return result(id, pendingStatus(cur), cur, 'reverted-replayable', cur.state === 'submitted' && submittedDeep(p, head));
+      if (cur.state === 'included') await advanceTo('submitted', { ...p, txHash: recorded, includedBlock: null });
+      return result(id, pendingStatus(cur), cur, 'reverted-replayable', cur.state === 'submitted' && !settling && submittedDeep(p, head));
     }
     // No receipt (unknown hash, not mined, or dropped): nullifier state decides whether a retry could double-spend.
     if (p.op !== 'deposit' && (await anySpent(p))) return spentElsewhere();
@@ -1404,7 +1420,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     if (cur.state === 'included' && incomplete && !recordedGone) return result(id, 'needs-scan', cur, matching ? 'receipt-not-bound' : 'log-range-too-large', false, 'not-applicable', matching);
     if (matching || incomplete) return undecided();
     if (cur.state === 'included') await advanceTo('submitted', { ...p, txHash: recorded, includedBlock: null });
-    return result(id, pendingStatus(cur), cur, 'no-receipt', cur.state === 'submitted' && submittedDeep(p, head));
+    return result(id, pendingStatus(cur), cur, 'no-receipt', cur.state === 'submitted' && !settling && submittedDeep(p, head));
   }
 
   /** At least `minConfirmations` blocks since `submitted` was recorded (the abandon evidence floor). */
