@@ -109,6 +109,10 @@ export function DepositSection(): ReactNode {
         setLeftover(undefined);
         setDone(true);
       } catch (e) {
+        // Refused before anything was signed: the review is older than what the vault now knows.
+        if (!approved && !deposited && e instanceof ExternalPoolError && e.code === 'INVALID_INPUT') {
+          throw new UserFacingError({ key: 'privacyPools.error.planStale' });
+        }
         // Only when the deposit certainly did not happen: one with an unknown outcome may still use the allowance.
         const reverted = e instanceof ExternalPoolError && e.code === 'RECEIPT_INVALID';
         if (!approved || (deposited && !reverted)) throw e;

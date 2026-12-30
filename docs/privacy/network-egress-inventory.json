@@ -1431,7 +1431,7 @@
         "poolEngine",
         "ExitForm"
       ],
-      "trigger": "Opt-in local build only: unlocking a pool vault that has unfinished notes or deposits (reconciliation reads the approval list), checking the chain, recovery, approval status, and relayed exit.",
+      "trigger": "Opt-in local build only: unlocking a pool vault that has unfinished notes or deposits (reconciliation reads the approval list), checking the chain, depositing (confirmation reads the pool state from the approval list), recovery, approval status, and relayed exit.",
       "destination": "The third-party 0xbow approval-list service (GET mt-roots, mt-leaves and events, whole lists only) and the user-chosen relayer from the pinned manifest (details, quote and request).",
       "transport": "https",
       "sensitiveData": [

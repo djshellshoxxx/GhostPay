@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Field, Notice, downloadText } from '../../components/Common';
 import { TaskError } from './common';
 import { usePoolText, useTask } from './hooks';
-import { backupFileError } from './messages';
+import { backupExportError, backupFileError } from './messages';
 import { useWorkspace } from './workspace';
 
 export function BackupSection(): ReactNode {
@@ -15,7 +15,7 @@ export function BackupSection(): ReactNode {
 
   const save = (): void => {
     void task.run(async () => {
-      downloadText('ghostpay-pool-backup.json', await ws.session.exportBackup(password), 'application/json');
+      downloadText('ghostpay-pool-backup.json', await ws.session.exportBackup(password).catch(backupExportError), 'application/json');
     });
   };
   const verify = (): void => {

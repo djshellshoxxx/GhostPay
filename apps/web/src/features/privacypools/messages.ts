@@ -17,6 +17,7 @@ const BY_CODE: Partial<Record<ExternalPoolErrorCode, MessageKey>> = {
   ASP_UNAVAILABLE: 'privacyPools.error.asp',
   STATE_UNAVAILABLE: 'privacyPools.error.state',
   NOT_SUPPORTED: 'privacyPools.error.unsupported',
+  PRECOMMITMENT_EXHAUSTED: 'privacyPools.error.noIndex',
   ACK_REQUIRED: 'privacyPools.error.needBackup',
   NOTE_STATE: 'privacyPools.error.earlier',
   SCOPE_INCOMPLETE: 'privacyPools.error.scopeIncomplete',
@@ -32,6 +33,12 @@ export function backupFileError(e: unknown): never {
   if (e instanceof ExternalPoolError && (e.code === 'VAULT_CORRUPT' || e.code === 'VAULT_BAD_PASSPHRASE')) {
     throw new UserFacingError({ key: 'privacyPools.error.backup' });
   }
+  throw e;
+}
+
+/** An export is unsupported only when the vault does not fit in one backup file. */
+export function backupExportError(e: unknown): never {
+  if (e instanceof ExternalPoolError && e.code === 'NOT_SUPPORTED') throw new UserFacingError({ key: 'privacyPools.error.backupTooLarge' });
   throw e;
 }
 

@@ -326,15 +326,25 @@ describe('recovery and review', () => {
   });
 
   const down = (): Promise<never> => Promise.reject(new Error('asp down'));
-  it.each([
+  const OUTAGES: [string, NonNullable<NonNullable<Parameters<typeof vaultRig>[0]>['deps']>][] = [
     ['the list provider is down', { history: { getDeposits: down }, stateSource: { getStateLeaves: down } }],
     ['only its state leaves are down', { stateSource: { getStateLeaves: down } }],
-  ])('stays incomplete when %s and the scanned addresses do not explain a used deposit', async (_name, deps) => {
+  ];
+  it.each(OUTAGES)('stays incomplete when %s and the scanned addresses do not explain a used deposit', async (_name, deps) => {
+    const x = await world({ deps });
+    const early = await x.s.exportBackup(PASS);
+    await deposited(x);
+    const s = await sessionOn(x.r, await restoreBackup(new MemoryVaultStorage(), early, PASS), false);
+    expect(await s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: false, unverified: 1, failures: [] });
+    await expect(s.prepareDeposit(ASK)).rejects.toMatchObject({ code: 'SCOPE_INCOMPLETE' });
+    expect(await s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
+  });
+
+  it.each(OUTAGES)('does not count a deposit the vault already holds when %s', async (_name, deps) => {
     const x = await world({ deps });
     await deposited(x);
-    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: false, unverified: 1, failures: [] });
-    await expect(x.s.prepareDeposit(ASK)).rejects.toMatchObject({ code: 'SCOPE_INCOMPLETE' });
-    expect(await x.s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
+    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: true, unverified: 0, failures: [] });
+    await expect(x.s.prepareDeposit(ASK)).resolves.toBeDefined();
   });
 
   it('does not count a deposit that one path rebuilt while the other pool needed the logs', async () => {

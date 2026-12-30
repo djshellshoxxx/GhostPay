@@ -43,13 +43,18 @@ export async function recover(ctx: Context, chainId: number, opts: { readonly st
       try {
         const logged = await fromLogs(ctx, seed, chainId, addresses);
         found.push(...logged.notes);
-        const rebuilt = new Set(
-          found.map((n) => {
-            const d = decodeNoteData(n.adapterData);
-            return withEntropy(seed, (e) => ctx.deps.crypto.depositSecrets(e, d.scope, BigInt(d.index))).precommitment;
-          }),
+        const precommitmentOf = (n: PoolNote): bigint => {
+          const d = decodeNoteData(n.adapterData);
+          return withEntropy(seed, (e) => ctx.deps.crypto.depositSecrets(e, d.scope, BigInt(d.index))).precommitment;
+        };
+        // The scan cannot explain a deposit paid by an address it was not given. One the vault already holds is not missing.
+        const held = new Set(
+          (await withVault(ctx.vault, () => ctx.vault.listNotes()))
+            .filter((n) => n.routeId === 'privacy-pools' && n.chainId === chainId)
+            .map(precommitmentOf),
         );
-        unverified = [...new Set([...unverified, ...logged.unexplained])].filter((p) => !rebuilt.has(p));
+        const rebuilt = new Set(found.map(precommitmentOf));
+        unverified = [...new Set([...unverified, ...logged.unexplained.filter((p) => !held.has(p))])].filter((p) => !rebuilt.has(p));
         failures = [];
       } catch (e) {
         failures.push({ message: printable(e, 'the log scan failed') });
