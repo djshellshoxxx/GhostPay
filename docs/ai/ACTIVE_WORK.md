@@ -8818,3 +8818,8 @@ Acceptance: the input QA script runs to the end, and no current guide tells a us
 Session 2 on `fix/experience-checks-1230` from #1304 (`783c825a4`). Owns `apps/web/e2e/experience/{a11y.exp,states.exp,known-defects}.ts`, the group name in `apps/web/src/components/{PortableSeller,BackupInventory}.tsx` with one test in `BackupInventory.layout.test.tsx`, and one list rule in `apps/web/src/styles/app.css`.
 
 Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper. In Arabic the About page does not scroll sideways at 320 and 390 px. The two "Clear selection" buttons in Seller keys belong to groups with different names.
+## GP-1230-S2-TORLOCK · Tor Browser check leaves the idle lock at 1 minute · 2026-12-30
+
+Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
+
+Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
