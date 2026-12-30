@@ -289,10 +289,15 @@ The view in `src/features/privacypools/` follows `docs/qualification/privacy-poo
   catalog keys; the full build keeps those strings.
 - The local build runs no `postbuild` bundle scan, which rejects pool markers by design.
 - `assert` is aliased to `assert-shim.ts` for the SDK's browser build.
-- The CSP is not changed. Proving runs in a same-origin module worker under `vite preview`. It fails if the worker
-  script is served with the `public/_headers` policy, which does not allow WebAssembly. An SDK dependency also tries to
-  compile WebAssembly on the page when imported; the page CSP refuses it, the console shows one unhandled rejection and
-  nothing on the page uses that module.
+- The tracked CSP (`index.html`, `public/_headers`) is not changed. Proving runs in a same-origin module worker, which
+  takes its policy from its own script's response headers, so this build's copy `dist-privacypools/_headers` alone gets
+  `script-src 'self' 'wasm-unsafe-eval'` (`scripts/privacy-pools/hosting-headers.mjs`). The page also enforces the
+  unchanged meta policy, so WebAssembly stays refused there. A server that sends `public/_headers` itself cannot prove.
+- An SDK dependency compiles an unused WebAssembly module when imported. The page policy refuses it and the console
+  shows one unhandled rejection per load.
+- `npm run test:e2e:privacy-pools -w @ghostpay/web` (`e2e-privacypools/`) checks the built output under those headers
+  against a local chain. Its phone projects are emulation on desktop engines; no real device, public relayer or public
+  approval list is used.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the

@@ -5,12 +5,13 @@
 // Usage: npm run build:privacy-pools -w @ghostpay/web [-- --from <privacy-pools-core checkout>]
 //   Without --from the circuit files are downloaded at the pinned upstream commit (NODE_USE_ENV_PROXY=1 behind a proxy).
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { bundleNotices } from '../../../scripts/privacy-pools/bundle-notices.mjs';
+import { allowWorkerWasm } from '../../../scripts/privacy-pools/hosting-headers.mjs';
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = 'dist-privacypools';
@@ -31,4 +32,6 @@ run([bin('typescript', 'bin/tsc'), '-p', 'tsconfig.json', '--noEmit']);
 run([bin('vite', 'bin/vite.js'), 'build', '--outDir', OUT]);
 run([resolve(WEB, '../../scripts/privacy-pools/stage-artifacts.mjs'), join(WEB, OUT), ...process.argv.slice(2)]);
 writeFileSync(join(WEB, OUT, 'THIRD_PARTY_LICENSES.txt'), bundleNotices());
+const headers = join(WEB, OUT, '_headers');
+writeFileSync(headers, allowWorkerWasm(readFileSync(headers, 'utf8')));
 console.log(`Privacy Pools V1 local build in apps/web/${OUT}. Do not publish it (see THIRD_PARTY_LICENSES.txt).`);
