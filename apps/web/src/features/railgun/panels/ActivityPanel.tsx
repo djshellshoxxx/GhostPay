@@ -4,7 +4,7 @@ import { AbandonReview } from '../ui/AbandonReview';
 import { ReconcileStatus, TransactionStatus } from '../ui/SettlementStatus';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { PaymentSnapshot } from '../contract';
-import { English, Ltr, MainPanel, Panel, Refused, Tick, t, useAction, type PanelProps } from './shared';
+import { English, Local, Ltr, MainPanel, Panel, Refused, Tick, t, useAction, type PanelProps } from './shared';
 import { OP_TITLE } from './texts';
 
 /** All payments that are not released. */
@@ -55,22 +55,31 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
   if (phase.k === 'abandon-review') {
     return (
       <MainPanel view={view} flat title={t('railgun.h.abandon')}>
-        <Refused of={act} />
         {abandon !== null && (
           <English>
             <AbandonReview
               review={abandon} onCancel={back}
               onConfirm={(consent) => { if (abandon.payment !== null) void act.run(controller.confirmAbandon({ intentDigest: abandon.payment.intentDigest, consent })); }}
-            />
+            >
+              <Local><Refused of={act} /></Local>
+            </AbandonReview>
           </English>
         )}
-        {abandon?.allowed !== true && <div className="actions"><button type="button" className="btn" onClick={back}>{t('railgun.back')}</button></div>}
+        {abandon?.allowed !== true && (
+          <>
+            <div className="actions"><button type="button" className="btn" onClick={back}>{t('railgun.back')}</button></div>
+            <Refused of={act} />
+          </>
+        )}
       </MainPanel>
     );
   }
   if (phase.k !== 'not-sent' && phase.k !== 'submitted' && phase.k !== 'reconciling' && phase.k !== 'result') return null;
   const stop = (): void => { void act.run(controller.openAbandon()); };
   const checking = phase.k === 'reconciling';
+  // The chain result has its own button to stop, but only when the provider can say that the wait is over. A payment that was not sent,
+  // or that is still too young, has none there. Its review says what is possible (V3-PANELS-1).
+  const stopsAbove = payment !== null && payment.reconcile !== null && (payment.reconcile.canAbandon || payment.reconcile.acknowledgedExit !== null);
   return (
     <MainPanel view={view} flat title={t(TITLE[phase.k])}>
       {phase.k === 'not-sent' && <p className="notice notice-warn">{t('railgun.activity.notSent', { n: phase.index + 1, total: phase.total })}</p>}
@@ -90,8 +99,7 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
       {!checking && (
         <div className="actions">
           <button type="button" className="btn" disabled={busy} onClick={() => { void act.run(controller.reconcile()); }}>{t('railgun.activity.check')}</button>
-          {/* With a chain result the panel above decides whether stopping is possible. Without one the review says it. */}
-          {payment !== null && payment.reconcile === null && !payment.status.terminal && <button type="button" className="btn" disabled={busy} onClick={stop}>{t('railgun.activity.stop')}</button>}
+          {payment !== null && !stopsAbove && !payment.status.terminal && <button type="button" className="btn" disabled={busy} onClick={stop}>{t('railgun.activity.stop')}</button>}
           <button type="button" className="btn" disabled={busy} onClick={back}>{t('railgun.activity.toWallet')}</button>
         </div>
       )}

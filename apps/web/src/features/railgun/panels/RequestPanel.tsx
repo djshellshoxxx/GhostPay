@@ -7,7 +7,7 @@ import { Alert, Copy, English, Panel, Refused, TextField, onSubmit, t, timeText,
 export function RequestPanel({ controller, view }: PanelProps): ReactNode {
   const act = useAction();
   const id = useId();
-  const invoice = useInvoice(act.refusal);
+  const invoice = useInvoice(act);
   const [made, setMade] = useState<MadeRequest | null>(null);
   const [notSaved, setNotSaved] = useState(false);
   const off = view.wallet?.canRequest !== true;
@@ -32,7 +32,7 @@ export function RequestPanel({ controller, view }: PanelProps): ReactNode {
       {off && <p className="notice notice-warn">{t('railgun.request.off')}</p>}
       <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void make(); })}>
         {invoice.fields}
-        <Refused of={act} />
+        <Refused of={invoice} />
         <button type="submit" className="btn btn-primary" disabled={off || view.busy !== null}>{t('railgun.request.make')}</button>
       </form>
       {made !== null && (

@@ -28,6 +28,8 @@ export interface Mounted extends Omit<FakeController, 'show' | 'patch'>, RenderR
   readonly user: UserEvent;
   readonly show: (s: Shown) => void;
   readonly patch: FakeController['patch'];
+  /** Changes the snapshot as the flow does it: React renders when it wants to, not at once as in `patch`. */
+  readonly patchLikeFlow: FakeController['patch'];
   /** Names of the actions so far, without the ones that every view may use. */
   readonly called: () => string[];
 }
@@ -41,6 +43,7 @@ export async function mount(start: Shown = 'ready', wrap: (ui: ReactNode) => Rea
     ...fake, ...view, user,
     show: (s) => { act(() => { fake.show(s); }); },
     patch: (s) => { act(() => { fake.patch(s); }); },
+    patchLikeFlow: fake.patch,
     called: () => fake.actions.map((a) => a.name),
   };
 }
@@ -62,7 +65,8 @@ export async function expectAccessible(container: Element): Promise<void> {
 export const button = (name: string | RegExp): HTMLButtonElement => screen.getByRole<HTMLButtonElement>('button', { name });
 /** The heading that owns the focus after a phase change. */
 export const mainHeading = (container: Element): HTMLElement => {
-  const all = [...container.querySelectorAll<HTMLElement>('h3[tabindex="-1"]')];
+  // The recovery section also has a heading that can take the focus, after a record of it is gone.
+  const all = [...container.querySelectorAll<HTMLElement>('h3[tabindex="-1"]:not(#railgun-recovery)')];
   expect(all).toHaveLength(1);
   return all[0] as HTMLElement;
 };

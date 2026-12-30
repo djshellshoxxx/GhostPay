@@ -9,10 +9,12 @@ export interface UnreadableRecordsComponentProps {
   readonly onRepair?: (intentDigest: string) => void;
   /** Opens the abandon review of an attempt that was never sent; it cancels nothing itself. */
   readonly onCancelAttempt?: (intentDigest: string) => void;
+  /** What stands below the button of a record: the answer of its repair, or the opened abandon review. */
+  readonly below?: (record: UnreadableRecordsProps['records'][number]) => ReactNode;
 }
 
 /** List of payment records that do not open any more (REG-04, AB2-NEW-03), each with what can be done for it. */
-export function UnreadableRecords({ records: r, onRepair, onCancelAttempt }: UnreadableRecordsComponentProps): ReactNode {
+export function UnreadableRecords({ records: r, onRepair, onCancelAttempt, below }: UnreadableRecordsComponentProps): ReactNode {
   const headingId = useId();
   const digestBase = useId();
   return (
@@ -36,6 +38,7 @@ export function UnreadableRecords({ records: r, onRepair, onCancelAttempt }: Unr
                 {x.action === 'cancel' && onCancelAttempt !== undefined && (
                   <button type="button" className="btn" aria-describedby={digestId} onClick={() => onCancelAttempt(x.intentDigest)}>Cancel this attempt…</button>
                 )}
+                {below?.(x)}
               </li>
             );
           })}

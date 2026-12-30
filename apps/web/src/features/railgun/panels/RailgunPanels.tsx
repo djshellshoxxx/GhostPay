@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { subscribeAppLock } from '../../../lib/appLock';
-import { ACTION_PHASES, PHASE_PANEL, type PanelName, type Phase, type RailgunController, type Refusal } from '../contract';
+import { ACTION_PHASES, PHASE_PANEL, type PanelName, type Phase, type RailgunController, type Refusal, type ViewSnapshot } from '../contract';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ActivityPanel, PaymentList } from './ActivityPanel';
 import { ComposePanel } from './ComposePanel';
@@ -44,15 +44,20 @@ export function RailgunPanels({ controller }: { readonly controller: RailgunCont
   const [locks, setLocks] = useState(0);
   // A lock of the app also locks here. The new key makes every panel again, so nothing that was typed or shown stays.
   useEffect(() => subscribeAppLock(() => { controller.lock(); setLocks((n) => n + 1); }), [controller]);
-  const { phase } = view;
+  const { phase, error } = view;
   const key = focusKey(phase);
   useMainFocus(key, root, heading);
   const [late, setLate] = useState<{ readonly refusal: Refusal; readonly at: string } | null>(null);
   if (late !== null && late.at !== key) setLate(null);
+  const [placed, setPlaced] = useState<ViewSnapshot['error']>(null);
+  const place = useCallback((e: NonNullable<ViewSnapshot['error']>) => {
+    setPlaced(e);
+    return () => { setPlaced((now) => (now === e ? null : now)); };
+  }, []);
   const answers = useMemo((): Answers => {
     const now = (): string => focusKey(controller.getSnapshot().phase);
-    return { key, now, late: late?.refusal ?? null, setLate: (r) => { setLate(r === null ? null : { refusal: r, at: now() }); } };
-  }, [controller, key, late]);
+    return { key, now, late: late?.refusal ?? null, setLate: (r) => { setLate(r === null ? null : { refusal: r, at: now() }); }, error, placed, place };
+  }, [controller, key, late, error, placed, place]);
 
   const name = phase.k === 'compose' && phase.from === 'request' ? 'PayRequestPanel' : PHASE_PANEL[phase.k];
   const Main = MAIN[name];

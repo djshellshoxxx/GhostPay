@@ -11,6 +11,8 @@ export interface FeeAuthorizationReviewProps {
   readonly onCancel?: () => void;
   /** Why the payment cannot go on, whatever is ticked. Set: Continue stays disabled and this text is its description. */
   readonly stopped?: ReactNode;
+  /** Answer of the last try. It stands between the ticks and the buttons. */
+  readonly children?: ReactNode;
 }
 
 /** Anything the user confirmed. When it changes, every confirmation is cleared. */
@@ -31,7 +33,7 @@ function scopeKey(f: FeeDisclosureProps, a: AuthorizationProps): string {
  * UI-V2-07: the ticks are for the payment with the shown id only. UI-V2-06: a payment that this version cannot show in
  * full says why and has no Continue. One heading level below the view: its title is an h3, like each panel of the view.
  */
-export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel, stopped = null }: FeeAuthorizationReviewProps): ReactNode {
+export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onCancel, stopped = null, children }: FeeAuthorizationReviewProps): ReactNode {
   const headingId = useId();
   const keptId = useId();
   const ackBase = useId();
@@ -60,6 +62,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       <section aria-labelledby={headingId} className="panel">
         <h3 id={headingId}>Review before you continue</h3>
         <Notice kind="error" title="Cannot be authorized"><p>{a.blockedReason ?? 'This payment could not be read, so it cannot be reviewed.'}</p></Notice>
+        {children}
         {onCancel !== undefined && <div className="actions"><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>}
       </section>
     );
@@ -187,6 +190,7 @@ export function FeeAuthorizationReview({ fees, authorization: a, onContinue, onC
       </fieldset>
       <p className="status" aria-live="polite">{resetNote}</p>
       {stopped === null ? <p id={continueHintId} className="hint">{continueHint}</p> : <p id={continueHintId} className="notice notice-warn">{stopped}</p>}
+      {children}
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={!ready} aria-describedby={continueHintId} onClick={() => { if (ready) onContinue(a.consent); }}>
           Continue

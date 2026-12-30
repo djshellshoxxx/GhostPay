@@ -585,6 +585,10 @@ describe('RecoveryPanel', () => {
     m.patch({ recovery: { ...r, unreadable: { ...r.unreadable, records: [{ ...one, action: 'cancel' }] } } });
     m.answer('cancelRecord', { ok: false, why: 'busy' });
     await m.user.click(button('Cancel this attempt…'));
+    // It only opens the review. The repair above is still the last action (V3-PANELS-5).
+    expect(last(m)).toMatchObject({ name: 'repairRecord' });
+    await m.user.click(screen.getByRole('checkbox', { name: 'I want to cancel this attempt.' }));
+    await m.user.click(button('Cancel attempt'));
     expect(last(m)).toMatchObject({ name: 'cancelRecord', args: [OTHER_PAYMENT] });
     expect((await screen.findAllByRole('alert')).map((a) => a.textContent)).toContain(tx('refusal.busy'));
   });

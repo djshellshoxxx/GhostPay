@@ -5,7 +5,7 @@ import { Ltr, MainPanel, Panel, Refused, TextField, onSubmit, t, timeText, useAc
 /** Payer side, first step: the request and its invoice. */
 export function OpenRequest({ controller, view }: PanelProps): ReactNode {
   const act = useAction();
-  const invoice = useInvoice(act.refusal);
+  const invoice = useInvoice(act);
   const [requestText, setRequestText] = useState('');
   return (
     <Panel title={t('railgun.h.pay')}>
@@ -14,7 +14,7 @@ export function OpenRequest({ controller, view }: PanelProps): ReactNode {
       <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void act.run(controller.openRequest({ requestText, invoice: invoice.take() })); })}>
         <TextField kind="long" label={t('railgun.request.label')} value={requestText} onChange={setRequestText} />
         {invoice.fields}
-        <Refused of={act} />
+        <Refused of={invoice} />
         <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.pay.open')}</button>
       </form>
     </Panel>

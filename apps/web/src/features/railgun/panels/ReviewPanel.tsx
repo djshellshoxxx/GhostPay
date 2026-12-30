@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { FeeAuthorizationReview } from '../ui/FeeAuthorizationReview';
 import { EligibilityStatus } from '../ui/SettlementStatus';
 import type { ReviewSnapshot } from '../contract';
-import { English, MainPanel, Refused, t, timeText, useAction, type PanelProps } from './shared';
+import { English, Local, MainPanel, Refused, t, timeText, useAction, type PanelProps } from './shared';
 import { BLOCK_TEXT } from './texts';
 import { PublicWallet } from './WalletPanel';
 
@@ -30,14 +30,15 @@ export function ReviewPanel({ controller, view }: PanelProps): ReactNode {
         <>
           <p>{t('railgun.review.ends', { time: timeText(review.expiresAt) })}</p>
           <p>{t('railgun.review.gas')}</p>
-          <Refused of={act} />
           <English>
             {review.eligibility !== null && <EligibilityStatus eligibility={review.eligibility} />}
             <FeeAuthorizationReview
               fees={review.fees} authorization={review.authorization} stopped={whyStopped(review, view.busy !== null)}
               onContinue={(consent) => { void act.run(controller.authorize({ intentDigest: review.intentDigest, consent })); }}
               onCancel={() => { void act.run(controller.back()); }}
-            />
+            >
+              <Local><Refused of={act} /></Local>
+            </FeeAuthorizationReview>
           </English>
         </>
       )}

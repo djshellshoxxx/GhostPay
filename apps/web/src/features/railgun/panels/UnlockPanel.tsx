@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { SafeText } from '../../../components/Common';
 import { SettlementErrorNotice } from '../ui/SettlementErrorNotice';
 import { Alert, English, MainPanel, NO_WORDS, Panel, Refused, TextField, WordsField, onSubmit, refusalText, t, useAction, useNewPassphrase, useSecret, type PanelProps } from './shared';
@@ -51,6 +51,8 @@ function UnlockForm({ controller, view }: PanelProps): ReactNode {
           error={given}
         />
         <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.unlock.button')}</button>
+        {/* Every other answer is the error of the field above. */}
+        {act.refusal?.why === 'error' && <Refused of={act} />}
       </form>
     </MainPanel>
   );
@@ -75,47 +77,59 @@ function CreateForm({ controller, view }: PanelProps): ReactNode {
   );
 }
 
+/** The chosen backup file. Only the text of a file that was read completely can be sent. */
+type BackupFile = { readonly title: string } & ({ readonly is: 'reading' | 'unread' | 'too-large' } | { readonly is: 'read'; readonly text: string });
+
 function RestoreForm({ controller, view }: PanelProps): ReactNode {
   const act = useAction();
   const name = useId();
   const fileId = useId();
   const [withFile, setWithFile] = useState(true);
-  const [file, setFile] = useState<File | null>(null);
-  const [fileProblem, setFileProblem] = useState<'needFile' | 'fileUnread' | null>(null);
+  const [file, setFile] = useState<BackupFile | null>(null);
+  const [needFile, setNeedFile] = useState(false);
+  const chosen = useRef(0);
   const words = useSecret();
   const filePass = useSecret();
   const pass = useNewPassphrase(t('railgun.pass.hint'));
+  const reading = withFile && file?.is === 'reading';
+  const fileProblem = needFile ? 'railgun.restore.needFile' : file === null || file.is === 'read' || file.is === 'reading' ? null : file.is === 'unread' ? 'railgun.restore.fileUnread' : VAULT_TEXT.corrupt;
 
-  const restore = async (): Promise<void> => {
-    setFileProblem(null);
+  // The file is read when it is chosen, before any secret leaves its field. So the restore starts in the step in which it is pressed, and
+  // a lock in between leaves nothing that could start it later (V3-PANELS-3). The text of the file is encrypted.
+  const choose = async (f: File | null): Promise<void> => {
+    chosen.current += 1;
+    const mine = chosen.current;
+    setNeedFile(false);
+    if (f === null) { setFile(null); return; }
+    const { name: title } = f;
+    if (f.size > MAX_BACKUP_BYTES) { setFile({ title, is: 'too-large' }); return; }
+    setFile({ title, is: 'reading' });
+    const text = await f.text().catch(() => null);
+    // The answer for an earlier file says nothing about this one.
+    if (chosen.current === mine) setFile(text === null ? { title, is: 'unread' } : { title, is: 'read', text });
+  };
+
+  const restore = (): void => {
     act.set(null);
-    if (withFile && file === null) { setFileProblem('needFile'); return; }
+    if (reading) return;
+    const text = withFile && file?.is === 'read' ? file.text : null;
+    if (withFile && text === null) { setNeedFile(file === null); return; }
     if (words.value.trim() === '') { act.set(NO_WORDS); return; }
     const passphrase = pass.take();
     if (passphrase === null) return;
-    // Every secret leaves the page here, before the first wait.
     const [w, fp] = [words.take(), filePass.take()];
-    if (!withFile || file === null) { await act.run(controller.restore({ kind: 'words', words: w, passphrase })); return; }
-    if (file.size > MAX_BACKUP_BYTES) { act.set({ ok: false, why: 'vault', code: 'corrupt' }); return; }
-    let text: string;
-    try {
-      text = await file.text();
-    } catch {
-      setFileProblem('fileUnread');
-      return;
-    }
-    await act.run(controller.restore({ kind: 'file', words: w, passphrase, file: { text, passphrase: fp } }));
+    void act.run(controller.restore(text === null ? { kind: 'words', words: w, passphrase } : { kind: 'file', words: w, passphrase, file: { text, passphrase: fp } }));
   };
 
   // i18n-use: railgun.restore.needFile railgun.restore.fileUnread railgun.restore.fromFile railgun.restore.fromWords
   return (
     <Panel title={t('railgun.h.restore')}>
-      <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void restore(); })}>
+      <form className="stack" autoComplete="off" onSubmit={onSubmit(restore)}>
         <fieldset>
           <legend>{t('railgun.restore.how')}</legend>
           {([[true, 'railgun.restore.fromFile'], [false, 'railgun.restore.fromWords']] as const).map(([value, key]) => (
             <label key={key} className="check">
-              <input type="radio" name={name} checked={withFile === value} onChange={() => { setWithFile(value); setFileProblem(null); }} />
+              <input type="radio" name={name} checked={withFile === value} onChange={() => { setWithFile(value); setNeedFile(false); }} />
               <span>{t(key)}</span>
             </label>
           ))}
@@ -126,15 +140,16 @@ function RestoreForm({ controller, view }: PanelProps): ReactNode {
           <>
             <div className="field">
               <label htmlFor={fileId}>{t('railgun.restore.file')}</label>
-              <input id={fileId} type="file" accept=".json,application/json" aria-describedby={fileProblem === null ? undefined : `${fileId}-e`} onChange={(e) => { setFile(e.currentTarget.files?.[0] ?? null); setFileProblem(null); }} />
-              {file !== null && <p className="hint"><SafeText value={file.name} /></p>}
-              <Alert id={`${fileId}-e`}>{fileProblem === null ? null : t(`railgun.restore.${fileProblem}`)}</Alert>
+              <input id={fileId} type="file" accept=".json,application/json" aria-describedby={fileProblem === null ? undefined : `${fileId}-e`} onChange={(e) => { void choose(e.currentTarget.files?.[0] ?? null); }} />
+              {file !== null && <p className="hint"><SafeText value={file.title} /></p>}
+              {reading && <p className="hint" role="status">{t('railgun.unlocking.import')}</p>}
+              <Alert id={`${fileId}-e`}>{fileProblem === null ? null : t(fileProblem)}</Alert>
             </div>
             <TextField kind="pass" label={t('railgun.restore.filePass')} value={filePass.value} onChange={filePass.set} />
           </>
         )}
         {pass.fields}
-        <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.restore.button')}</button>
+        <button type="submit" className="btn btn-primary" disabled={view.busy !== null || reading}>{t('railgun.restore.button')}</button>
         <Refused of={act} />
       </form>
     </Panel>

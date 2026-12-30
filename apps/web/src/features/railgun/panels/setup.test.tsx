@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // RAILGUN view: start, create, unlock, restore, recovery words, delete, Sepolia.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LOCK_REASONS, UNAVAILABLE_REASONS, type ActionResult, type Phase, type RailgunController } from '../contract';
 import { FAKE_WORDS, createFakeController } from '../controller.testutil';
@@ -104,7 +104,7 @@ describe('UnlockPanel', () => {
     expect([valueOf(tx('words.label'), form), valueOf(tx('pass.new'), form), valueOf(tx('pass.repeat'), form)]).toEqual(['', '', '']);
   });
 
-  it('restores from a file with its own passphrase, and empties every field before the file is read', async () => {
+  it('restores from a file with its own passphrase, and empties every field in the step that starts it', async () => {
     const m = await mount('no-vault');
     const form = region('h.restore');
     const file = new File(['{"synthetic":"backup"}'], 'x.json', { type: 'application/json' });
@@ -121,11 +121,13 @@ describe('UnlockPanel', () => {
     expect(within(form).getByRole('alert').textContent).toBe(tx('restore.needFile'));
     expect(m.called()).not.toContain('restore');
     fill();
+    // The file is read when it is chosen, not after the words were taken (V3-PANELS-3).
     await m.user.upload(within(form).getByLabelText(tx('restore.file')), file);
+    await act(async () => { read?.('{"synthetic":"backup"}'); await Promise.resolve(); });
+    m.answer('restore', () => new Promise(() => undefined));
     await m.user.click(button(tx('restore.button')));
     expect(['words.label', 'pass.new', 'pass.repeat', 'restore.filePass'].map((k) => valueOf(tx(k), form))).toEqual(['', '', '', '']);
-    await act(async () => { read?.('{"synthetic":"backup"}'); await Promise.resolve(); });
-    await waitFor(() => { expect(last(m)).toMatchObject({ name: 'restore', args: [{ kind: 'file', words: WORDS, passphrase: PASS, file: { text: '{"synthetic":"backup"}', passphrase: 'file passphrase' } }] }); });
+    expect(last(m)).toMatchObject({ name: 'restore', args: [{ kind: 'file', words: WORDS, passphrase: PASS, file: { text: '{"synthetic":"backup"}', passphrase: 'file passphrase' } }] });
   });
 
   it('reads no file that is far too large, and says when a file cannot be read', async () => {

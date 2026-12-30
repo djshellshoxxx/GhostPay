@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { CopyButton } from '../../../components/Common';
 import { RichText } from '../../../components/RichText';
 import type { MessageKey } from '../../../i18n/catalog';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../../../i18n/context';
+import { directionOf } from '../../../i18n/languages';
 import type { MessageValues } from '../../../i18n/message';
-import type { ActionResult, InvoiceInput, RailgunController, Refusal, ViewSnapshot } from '../contract';
+import type { ActionResult, InputProblem, InvoiceInput, RailgunController, Refusal, ViewSnapshot } from '../contract';
 import { SettlementErrorNotice } from '../ui/SettlementErrorNotice';
 import { INPUT_TEXT, REFUSAL_TEXT, VAULT_TEXT } from './texts';
 
@@ -23,6 +24,12 @@ export function English({ children }: { readonly children: ReactNode }): ReactNo
   return <div lang="en" dir="ltr">{children}</div>;
 }
 
+/** Text or fields of the app inside an {@link English} block: the language and direction of the app again. */
+export function Local({ children }: { readonly children: ReactNode }): ReactNode {
+  const { locale } = useI18nOptional() ?? SOURCE_TRANSLATOR;
+  return <div lang={locale} dir={directionOf(locale)}>{children}</div>;
+}
+
 /** Address, hash, amount or time: left to right in every language. */
 export function Ltr({ children }: { readonly children: ReactNode }): ReactNode {
   return <bdi dir="ltr">{children}</bdi>;
@@ -39,9 +46,17 @@ export const MainHeading = createContext<RefObject<HTMLHeadingElement | null> | 
 /**
  * Where an answer belongs. `key` names the phase on screen and `now` the phase of the controller. `late` is a refusal whose form is gone,
  * because the phase changed while its action ran; the main panel shows it.
+ *
+ * `error` is the error of the snapshot. While `placed` is the same object, a {@link Refused} shows it next to the control that was used,
+ * and the main panel does not repeat it. In every other case the main panel shows it, so an error is never on the page zero times.
  */
-export interface Answers { readonly key: string; readonly now: () => string; readonly late: Refusal | null; readonly setLate: (r: Refusal | null) => void }
-export const AnswersContext = createContext<Answers>({ key: '', now: () => '', late: null, setLate: () => undefined });
+export interface Answers {
+  readonly key: string; readonly now: () => string; readonly late: Refusal | null; readonly setLate: (r: Refusal | null) => void;
+  readonly error: ViewSnapshot['error']; readonly placed: ViewSnapshot['error'];
+  /** Says that this error is shown somewhere below, until the returned function is called. */
+  readonly place: (e: NonNullable<ViewSnapshot['error']>) => () => void;
+}
+export const AnswersContext = createContext<Answers>({ key: '', now: () => '', late: null, setLate: () => undefined, error: null, placed: null, place: () => () => undefined });
 
 /** Only what the user can correct. A stop or a lock was the user's own step, and the phase shows it. */
 const LATE: ReadonlySet<Refusal['why']> = new Set(['input', 'vault', 'stale']);
@@ -57,20 +72,22 @@ export function Panel({ title, flat = false, children }: { readonly title: React
   );
 }
 
-/** The panel of the phase: its heading takes the focus, and the problem of the last action is the first thing in it. */
+/** The panel of the phase: its heading takes the focus, and a problem that no control below shows is the first thing in it. */
 export function MainPanel({ title, view, flat = false, id: given, children }: {
   readonly title: ReactNode; readonly view: ViewSnapshot; readonly flat?: boolean; readonly id?: string; readonly children: ReactNode;
 }): ReactNode {
   const own = useId();
   const id = given ?? own;
   const heading = useContext(MainHeading);
-  const { late } = useContext(AnswersContext);
+  const { late, placed } = useContext(AnswersContext);
+  // The answer of the action comes a moment after its error. Without the wait the error would first be announced here and then below.
+  const settled = useDeferredValue(view.error);
   // The phase or the error can already say what went wrong. Then it is said once.
   const said = view.error !== null || ((view.phase.k === 'locked' || view.phase.k === 'no-vault') && view.phase.error !== null);
   return (
     <section aria-labelledby={id} className={flat ? 'rg-flat' : 'panel'}>
       <h3 id={id} ref={heading} tabIndex={-1}>{title}</h3>
-      {view.error !== null && <English><SettlementErrorNotice error={view.error} /></English>}
+      {view.error !== null && view.error === settled && view.error !== placed && <English><SettlementErrorNotice error={view.error} /></English>}
       <Alert>{said ? null : refusalText(late)}</Alert>
       {children}
     </section>
@@ -111,7 +128,7 @@ export function useAction(): Action {
   };
 }
 
-/** Text of a refusal, or null when nothing is said here: a closed view, or a problem that is at the top of the panel. */
+/** Text of a refusal, or null when it has none here: a closed view, or an error view, which {@link Refused} shows as a whole. */
 export function refusalText(r: Refusal | null): ReactNode {
   if (r === null || r.why === 'disposed' || r.why === 'error') return null;
   return r.why === 'input' ? t(INPUT_TEXT[r.code]) : r.why === 'vault' ? t(VAULT_TEXT[r.code]) : t(REFUSAL_TEXT[r.why]);
@@ -121,7 +138,28 @@ export function Alert({ id, children }: { readonly id?: string; readonly childre
   return children === null ? null : <p className="notice notice-error" role="alert" id={id}>{children}</p>;
 }
 
-export const Refused = ({ of }: { readonly of: Action }): ReactNode => <Alert>{refusalText(of.refusal)}</Alert>;
+/** The error of the snapshot when it is the answer of this action, or null. The controller gives both as the same object, and clears its own when the next action starts. */
+export function useOwnError({ refusal }: Pick<Action, 'refusal'>): ViewSnapshot['error'] {
+  const { error } = useContext(AnswersContext);
+  return error !== null && refusal?.why === 'error' && refusal.view === error ? error : null;
+}
+
+/** Answer of an action. It stands next to the control that was used and is brought into the visible area. */
+export function Refused({ of }: { readonly of: Pick<Action, 'refusal'> }): ReactNode {
+  const { place } = useContext(AnswersContext);
+  const box = useRef<HTMLDivElement>(null);
+  const { refusal } = of;
+  const error = useOwnError(of);
+  const text = refusalText(refusal);
+  const shown = error !== null || text !== null;
+  useLayoutEffect(() => (error === null ? undefined : place(error)), [error, place]);
+  useEffect(() => {
+    const at = document.activeElement;
+    // Not while the user already works in another panel.
+    if (shown && box.current !== null && (at === null || at === document.body || at.closest('section')?.contains(box.current) === true || box.current.closest('section')?.contains(at) === true)) box.current.scrollIntoView?.({ block: 'nearest' });
+  }, [refusal, shown]);
+  return shown ? <div ref={box} className="rg-answer">{error === null ? <Alert>{text}</Alert> : <English><SettlementErrorNotice error={error} /></English>}</div> : null;
+}
 
 export const onSubmit = (run: () => void) => (e: FormEvent): void => {
   e.preventDefault();
@@ -203,26 +241,38 @@ export const WordsField = ({ words }: { readonly words: Secret }): ReactNode => 
 );
 export const NO_WORDS: Refusal = { ok: false, why: 'input', code: 'words-malformed' };
 
-/** Invoice of a request: the open one of the app, or a pasted link. The passphrase field comes only after the link asked for it. */
-export interface InvoiceFields { readonly fields: ReactNode; readonly take: () => InvoiceInput }
-export function useInvoice(refusal: Refusal | null): InvoiceFields {
+/**
+ * Invoice of a request: the open one of the app, or a pasted link. The passphrase field comes only after the link asked for it, and it
+ * belongs to that link: another text empties it, so a passphrase is never sent with a link it was not typed for.
+ */
+export interface InvoiceFields {
+  readonly fields: ReactNode; readonly take: () => InvoiceInput;
+  /** The refusal of the form, without a problem of a link that is no longer in the field. */
+  readonly refusal: Refusal | null;
+}
+export function useInvoice({ refusal }: Action): InvoiceFields {
   const [text, setText] = useState('');
-  const [locked, setLocked] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [lockedLink, setLockedLink] = useState<string | null>(null);
   const pass = useSecret();
-  if (!locked && refusal?.why === 'input' && refusal.code === 'invoice-passphrase-needed') setLocked(true);
+  const code = refusal?.why === 'input' ? refusal.code : null;
+  if (code === 'invoice-passphrase-needed' && lockedLink !== sent) setLockedLink(sent);
   return {
+    refusal: sent !== text && code !== null && ABOUT_LINK.has(code) ? null : refusal,
     take: () => {
       const passphrase = pass.take();
+      setSent(text);
       return { text: text.trim() === '' ? null : text, passphrase: passphrase === '' ? null : passphrase };
     },
     fields: (
       <>
-        <TextField kind="long" label={t('railgun.invoice.label')} hint={t('railgun.invoice.hint')} value={text} onChange={(v) => { setText(v); setLocked(false); }} />
-        {locked && <TextField kind="pass" label={t('railgun.invoice.pass')} value={pass.value} onChange={pass.set} />}
+        <TextField kind="long" label={t('railgun.invoice.label')} hint={t('railgun.invoice.hint')} value={text} onChange={(v) => { setText(v); pass.set(''); }} />
+        {lockedLink === text && <TextField kind="pass" label={t('railgun.invoice.pass')} value={pass.value} onChange={pass.set} />}
       </>
     ),
   };
 }
+const ABOUT_LINK: ReadonlySet<InputProblem> = new Set(['invoice-missing', 'invoice-invalid', 'invoice-passphrase-needed', 'invoice-passphrase-wrong', 'invoice-already-used']);
 
 /** One tick. The button next to it stays disabled without it. */
 export function Tick({ checked, onChange, children }: { readonly checked: boolean; readonly onChange: (v: boolean) => void; readonly children: ReactNode }): ReactNode {
