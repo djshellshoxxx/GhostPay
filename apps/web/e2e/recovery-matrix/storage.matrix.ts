@@ -126,7 +126,9 @@ async function restoreAttempts(page: Page, text: string, outcome: string): Promi
   if (!(await file.isVisible())) await page.getByRole('button', { name: 'Restore wallet attempts' }).click();
   await file.setInputFiles({ name: 'ghostpay-wallet-attempts.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
   await page.getByLabel('Wallet attempts passphrase', { exact: true }).fill(BACKUP_PASS);
-  await page.getByRole('button', { name: 'Restore and merge attempts' }).click();
+  await page.getByRole('button', { name: 'Check this file' }).click();
+  // A file that is refused never offers the merge.
+  if (outcome.startsWith('Wallet attempts restored')) await page.getByRole('button', { name: 'Restore and merge attempts' }).click({ timeout: 60_000 });
   await expect(page.getByText(outcome)).toBeVisible({ timeout: 60_000 });
 }
 

@@ -8598,6 +8598,12 @@ Acceptance: a scan shows and saves nothing from a provider that changed networks
 - Paths: `apps/web/src/lib/sweep.ts` (review lifetime only), `apps/web/src/views/Sweep.tsx`, their tests, new `apps/web/src/lib/sweep.opStackFee.anvil.test.ts`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/user/sweep-and-gas-privacy.md`.
 - Acceptance: the direct sweep review shows the gas limit, the price cap, the most to pay and where unused fees stay; a review expires after 120 s on the device clock and on a clock that cannot be set back, counted from its first read, and works for one confirmation only.
 - No change to fee math, quote margins, relayer path, sweep journal or the gas shortfall errors.
+## GP-1229-S2-JOURNALCHECK · Check a wallet-attempt backup before relying on it or merging it · 2026-12-29
+
+- Branch `fix/journal-backup-check-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` (#1254 stack). Donor `tor/w2-journal-backup` at `e9552d3d0`.
+- Paths: `apps/web/src/components/WalletAttemptsBackup{,.test}.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (read-only open and compare, split of the import only), its new `backupCheck` test, `apps/web/src/i18n/securityKeys.ts` and `apps/web/locales/*.json` (`walletAttempts.backup.*` only), `apps/web/e2e/flows.spec.ts`, `apps/web/e2e/recovery-matrix/{restore,storage,tabs}.matrix.ts`, `docs/guides/getting-started-payers.md`.
+- Acceptance: a new backup is reopened in memory before download; a chosen file is compared without writing; a merge needs a second, explicit click after counts are shown and uses the records as they are at that moment. Merge, admission, clear and capacity rules do not change.
+- Left out: the donor's payment gate and its stored marker. Both need an owner decision.
 ## GP-1229-S2-CITIME · Run key-derivation-heavy tests in the pass without coverage · 2026-12-29
 
 Session 2 on `fix/test-time-key-derivation-1229` from main `6deec10b0d` (contains #1254). Own only `apps/web/vite.config.ts` (test settings), `apps/web/vitest.nocov.config.ts`, `apps/web/DEVIATIONS.md` (coverage section), `packages/cli/{package.json,tsconfig.json,vitest.config.ts,vitest.nocov.config.ts}`, `scripts/tests/test-passes.test.mjs` and this claim.
