@@ -127,7 +127,11 @@ export function useViewHistory(allowed: readonly ViewId[]) {
       step.current = visited ?? step.current;
       if (visited === shownStep.current && target === current.current) leaveGuard?.(undefined);
       else if (isSessionSuspended()) replaceView('seller');
-      else if (target === current.current) show(target);
+      else if (target === current.current) {
+        // Another entry of the shown view, reached past an undecided one: that question no longer applies.
+        leaveGuard?.(undefined);
+        show(target);
+      }
       else requestViewChange({ leave: () => { show(target); }, stay: returnToShown });
     };
     window.addEventListener('popstate', onPop);

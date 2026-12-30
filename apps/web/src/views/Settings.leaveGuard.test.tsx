@@ -88,6 +88,27 @@ describe('leaving Settings', () => {
     expect(rpcField().value).toBe('');
   });
 
+  it('withdraws the question when Back goes on to an earlier entry of Settings', async () => {
+    openWith(() => undefined);
+    fireEvent.click(nav('Pay'));
+    fireEvent.click(nav('Settings'));
+    type(rpcField(), RPC);
+    act(() => { window.history.back(); });
+    await waitFor(() => { expect(question()).not.toBeNull(); });
+    act(() => { window.history.back(); });
+    await waitFor(() => { expect(question()).toBeNull(); });
+    expect(selected()).toBe('Settings');
+    expect(entry()).toBe('settings /app/');
+    expect(rpcField().value).toBe(RPC);
+
+    // The shown view and the browser's entry still agree, so Forward asks about Pay and leaves to it.
+    act(() => { window.history.forward(); });
+    await waitFor(() => { expect(question()).not.toBeNull(); });
+    answer('Discard and leave');
+    expect(selected()).toBe('Pay');
+    expect(entry()).toBe('pay /app/');
+  });
+
   it('saves both forms and leaves', () => {
     openWith(() => { type(rpcField(), RPC); type(windowField(), '2000'); });
     fireEvent.click(nav('Pay'));
