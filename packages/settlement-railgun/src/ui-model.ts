@@ -504,6 +504,13 @@ export interface AcknowledgementItem {
 }
 
 export interface AuthorizationSummary {
+  /** UI-V2-07: the payment that is reviewed; null when it could not be read. Drop every tick when it changes. */
+  readonly intentDigest: string | null;
+  /**
+   * UI-V2-06: why this payment cannot be reviewed, or null. When it is set, there is nothing to confirm: show the reason
+   * and no way to continue.
+   */
+  readonly blockedReason: string | null;
   readonly headline: string;
   readonly operationText: string;
   readonly submissionText: string;
@@ -547,12 +554,47 @@ const STEP_KIND_TEXT: Readonly<Record<PreparedStep['kind'], string>> = freeze({
 const W_REPEAT = 'A payment with the same recipient, token and amount is already confirmed on the chain, or may already have been made. If you continue, you pay it again: this pays twice.';
 const W_JOURNAL_LOSS = 'A payment record was lost on this wallet. Payments made after your last recovery record are not known here, and one of them may still go through. If this repeats such a payment, it can be paid twice.';
 
+const INTENT_DIGEST = /^sha256:[0-9a-f]{64}$/;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const knownIn = (texts: object) => (v: unknown): boolean => typeof v === 'string' && Object.hasOwn(texts, v);
+const listOf = (v: unknown, ok: (x: unknown) => boolean): boolean => Array.isArray(v) && Array.from<unknown>(v).every(ok);
+
+/** UI-V2-06: whether every value of the input has a text, so the review can name everything that it must name. */
+function canReview(i: unknown): i is AuthorizationInput {
+  if (!isObj(i) || !isObj(i['prepared']) || !isObj(i['prepared']['guarantees'])) return false;
+  const p = i['prepared'];
+  const g = i['prepared']['guarantees'];
+  const item = knownIn(DATA_ITEM_TEXT);
+  const seenBy = (parties: object) => (v: unknown): boolean => isObj(v) && knownIn(parties)(v['party']) && listOf(v['items'], item);
+  try {
+    validateFeeDisclosure(p['fees']);
+  } catch {
+    return false;
+  }
+  return typeof p['intentDigest'] === 'string' && INTENT_DIGEST.test(p['intentDigest']) && Number.isSafeInteger(i['chainId']) && typeof i['recipient'] === 'string' && knownIn(OPERATION_TEXT)(p['operation']) &&
+    knownIn(SUBMISSION_TEXT)(p['submission']) && listOf(p['steps'], (s) => isObj(s) && knownIn(STEP_KIND_TEXT)(s['kind'])) && (p['steps'] as readonly unknown[]).length > 0 &&
+    listOf(g['hiddenOnChain'], item) && listOf(g['publiclyObservable'], item) && listOf(g['visibleTo'], seenBy(PARTY_TEXT)) && listOf(g['assumptions'], (x) => typeof x === 'string') &&
+    (g['atRest'] === undefined || listOf(g['atRest'], seenBy(LOCAL_PARTY_TEXT))) && (i['externalServices'] === undefined || listOf(i['externalServices'], knownIn(EXTERNAL_SERVICE_TEXT)));
+}
+
+const CANNOT_REVIEW = 'This payment holds something that this app version does not know, so it cannot be shown in full and cannot be approved. Nothing was sent. Use a newer app version.';
+const NOT_KNOWN = 'Not known';
+const cannotReview = (): AuthorizationSummary => freeze({
+  intentDigest: null, blockedReason: say(CANNOT_REVIEW), headline: say('This payment cannot be reviewed.'), operationText: say(NOT_KNOWN), submissionText: say(NOT_KNOWN), signs: freeze([]), warnings: freeze([]),
+  gasPayer: freeze({ address: null, text: say('Who pays the network gas is not known.'), linkWarning: say('Assume that your public address would be linked to this payment.'), payeeText: null }),
+  hiddenOnChain: freeze([]), observers: freeze([]), contacts: freeze([]), atRest: freeze([]), atRestNote: say('What this device would keep is not known.'), assumptions: freeze([]), acknowledgements: freeze([]),
+  consent: freeze({}), details: freeze([]),
+});
+
 /**
  * What the user is about to authorize: what they sign, which public address pays gas and becomes linked, and what
  * the public chain and each outside party can observe (from the provider's per-operation guarantees).
+ * UI-V2-06: a value without a text (an unknown operation, step, party, service or data item) or a malformed input gives a
+ * summary with `blockedReason` and nothing to confirm.
  * @throws SettlementError INVALID_INPUT when provider text fails the wording check.
  */
 export function authorizationSummary(i: AuthorizationInput): AuthorizationSummary {
+  if (!canReview(i)) return cannotReview();
   const p = i.prepared;
   const g = p.guarantees;
   const self = p.submission === 'self-submission';
@@ -605,6 +647,8 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     { id: 'testnet-experimental', text: 'I understand this is an experimental, pre-audit feature on a test network with test tokens only.' },
   ];
   return freeze({
+    intentDigest: p.intentDigest,
+    blockedReason: null,
     headline: say(headline),
     operationText: say(OPERATION_TEXT[p.operation]),
     submissionText: say(SUBMISSION_TEXT[p.submission]),

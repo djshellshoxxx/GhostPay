@@ -547,6 +547,61 @@ describe('REG-INFO-2: probe and authenticated only choose what the UI shows', ()
   });
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+describe('UI-V2-06: a prepared payment with a value that this version does not know', () => {
+  const UNKNOWN = ['new-value', '', 'constructor', '__proto__', undefined, null, 7] as const;
+  const input = async (over: Partial<AuthorizationInput> = {}): Promise<AuthorizationInput> => ({
+    prepared: await preparedFor('private-transfer', 'self-submission'), chainId: 31337, recipient: '0zk1synthetic', gasPayerAddress: SUBMITTER, ...over,
+  });
+  const blocked = (v: ReturnType<typeof authorizationSummary>, name: string): void => {
+    expect(v.blockedReason, name).toMatch(/does not know/);
+    expect(v, name).toMatchObject({ acknowledgements: [], consent: {}, signs: [], observers: [], contacts: [], hiddenOnChain: [], atRest: [] });
+    expect(v.gasPayer).toMatchObject({ address: null, payeeText: null });
+    for (const s of allStrings(v)) expect(s, name).not.toMatch(/new-value|constructor|__proto__|undefined|null/);
+    clean(v);
+  };
+
+  it('UI-V2-06: is shown as a payment that cannot be reviewed, with nothing to confirm, and does not throw', async () => {
+    const i = await input();
+    const p = i.prepared;
+    const g = p.guarantees;
+    for (const x of UNKNOWN) {
+      const cases: readonly (readonly [string, object])[] = [
+        ['operation', { prepared: { ...p, operation: x } }], ['submission', { prepared: { ...p, submission: x } }], ['step', { prepared: { ...p, steps: [...p.steps, { ...p.steps[0], kind: x }] } }],
+        ['hidden item', { prepared: { ...p, guarantees: { ...g, hiddenOnChain: [...g.hiddenOnChain, x] } } }], ['public item', { prepared: { ...p, guarantees: { ...g, publiclyObservable: [x] } } }],
+        ['party', { prepared: { ...p, guarantees: { ...g, visibleTo: [...g.visibleTo, { party: x, items: ['amount'] }] } } }],
+        ['item a party sees', { prepared: { ...p, guarantees: { ...g, visibleTo: [{ party: 'rpc-provider', items: ['amount', x] }] } } }],
+        ['device party', { prepared: { ...p, guarantees: { ...g, atRest: [{ party: x, items: ['amount'] }] } } }], ['device item', { prepared: { ...p, guarantees: { ...g, atRest: [{ party: 'local-device', items: [x] }] } } }],
+        ['service', { externalServices: ['rpc-provider', x] }],
+      ];
+      for (const [name, over] of cases) blocked(authorizationSummary({ ...i, ...over } as never), `${name} ${String(x)}`);
+    }
+  });
+
+  it('UI-V2-06: a malformed payment, network or recipient is blocked in the same way', async () => {
+    const i = await input();
+    const p = i.prepared;
+    const bad: readonly (readonly [string, unknown])[] = [
+      ['nothing', null], ['no payment', { ...i, prepared: undefined }], ['no steps', { ...i, prepared: { ...p, steps: [] } }], ['steps', { ...i, prepared: { ...p, steps: 'x' } }], ['a step', { ...i, prepared: { ...p, steps: [null] } }],
+      ['fees', { ...i, prepared: { ...p, fees: { ...p.fees, grossAmount: 5 } } }], ['no guarantees', { ...i, prepared: { ...p, guarantees: null } }], ['assumptions', { ...i, prepared: { ...p, guarantees: { ...p.guarantees, assumptions: undefined } } }],
+      ['device list', { ...i, prepared: { ...p, guarantees: { ...p.guarantees, atRest: 'x' } } }], ['digest', { ...i, prepared: { ...p, intentDigest: 'x' } }], ['network', { ...i, chainId: '31337' }], ['recipient', { ...i, recipient: undefined }],
+      ['services', { ...i, externalServices: 'rpc-provider' }],
+    ];
+    for (const [name, x] of bad) blocked(authorizationSummary(x as never), name);
+  });
+
+  it('UI-V2-06 / UI-V2-07: a payment that can be reviewed has no blocking reason and names its digest', async () => {
+    const i = await input();
+    const v = authorizationSummary(i);
+    expect(v).toMatchObject({ blockedReason: null, intentDigest: i.prepared.intentDigest });
+    expect(v.acknowledgements.length).toBeGreaterThan(0);
+    const other = await preparedFor('private-transfer', 'self-submission');
+    expect(other.intentDigest).not.toBe(i.prepared.intentDigest);
+    expect(authorizationSummary({ ...i, prepared: other })).toMatchObject({ headline: v.headline, intentDigest: other.intentDigest });
+    expect(authorizationSummary({ ...i, chainId: '1' as never }).intentDigest).toBeNull();
+  });
+});
+
 // The provider side of AB2-R3-02 is another lane. These are its shapes: `ReconcileResult.possiblyPaidIn` and
 // `AbandonQuery.acknowledgePossiblyPaid`.
 describe('AB2-R3-02: a spend whose funds are gone and that may already be paid', () => {

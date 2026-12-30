@@ -22,6 +22,7 @@ import {
   CONFIRMED_SUMMARY,
   GIVEN_UP_PAID_LABEL,
   GIVEN_UP_PAID_NEXT,
+  MAYBE_PAID_ACKS,
   OPERATION_TEXT,
   WATCHED_LABEL,
   WATCHED_NEXT,
@@ -325,8 +326,7 @@ const ACK = {
   'not-fully-searched': 'I understand the search did not finish and this deposit may already be on the chain.',
   'deposit-twice': 'I understand that if I deposit again, both amounts can leave my public address.',
   'search-may-miss-it': 'I understand the app searches once more and may not find that deposit again.',
-  'maybe-paid': 'I understand this payment may already have been made.',
-  'pay-twice': 'I understand that if I make this payment again, I may pay twice.',
+  ...MAYBE_PAID_ACKS,
   'replayable-by-anyone': 'I understand anyone can send the failed transaction again while its funds are unspent.',
 } as const;
 type AckId = keyof typeof ACK;

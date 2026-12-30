@@ -11,7 +11,7 @@ import { CAPTURE } from './fixtures.testutil.js';
 import type { SealContext } from './provider.js';
 import { DEPOSITOR, NOW as PROVIDER_NOW, PAYER_0ZK, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment } from './testkit.testutil.js';
 import {
-  backupStatusView, journalLossReviewView, localStateView, reconcileView, reconciliationItemView, restoreReportView as reportViewOf, settlementErrorView, unreadableRecordsView,
+  backupStatusView, journalLossReviewView, localStateView, possiblyPaidReviewView, reconcileView, reconciliationItemView, restoreReportView as reportViewOf, settlementErrorView, unreadableRecordsView,
   type JournalLossReviewInput, type RestoreInputs, type UnreadableRecordsInput,
 } from './ui-model.js';
 import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
@@ -594,6 +594,33 @@ describe('FV-01 / REG-3: the backup confirmation has an age', () => {
     }
   });
 
+  it('UI-V2-08: a limit that the spend gate refuses is never shown as a confirmed backup, and the text blames the setting, not the phrase', async () => {
+    const inventory = await R.decodeInventory(await R.encodeInventory(R.buildInventory(baseInput())));
+    const port = new FakeRestorePort();
+    const TEN_YEARS = 315_360_000;
+    for (const [max, ok] of [[1, true], [TEN_YEARS, true], [TEN_YEARS + 1, false], [400_000_000, false], [0, false], [-1, false], [1.5, false], [Number.POSITIVE_INFINITY, false], [Number.NaN, false], ['90' as never, false], [null as never, false]] as const) {
+      const backupConfirmation = await R.confirmRailgunBackup({ walletFingerprint: inventory.walletFingerprint, port, now: NOW });
+      const gate = (): unknown => R.assertRailgunSpendSafeguards({
+        inventory, chainId: 31337, backupConfirmation, openJournal: [], journalRecordCount: 0, now: NOW, headBlock: 200, restorePhase: null, policy: { ...R.DEFAULT_SPEND_SAFEGUARD_POLICY, maxBackupAgeSeconds: max },
+        local: { walletLoaded: true, scannedToBlock: 200, scannedAt: NOW, walletFingerprint: inventory.walletFingerprint, scannedFromBlock: 10 },
+      });
+      const v = at(NOW, max);
+      expect(v.blocksSpending, String(max)).toBe(!ok);
+      if (ok) {
+        expect(gate, String(max)).not.toThrow();
+        expect(v.status).toBe('current');
+      } else {
+        expect(gate, String(max)).toThrow();
+        expect(v).toMatchObject({ status: 'unknown', tone: 'danger', label: 'Backup limit not valid' });
+        expect(v.explanation.summary).toMatch(/setting of this app/);
+        expect(v.nextAction).not.toMatch(/recovery phrase/);
+        clean(v);
+      }
+    }
+    // Without a confirmation the same setting is still the reason.
+    expect(at(null, TEN_YEARS + 1)).toMatchObject({ label: 'Backup limit not valid', blocksSpending: true });
+  });
+
   it('REG-3: current, missing and impossible times', () => {
     expect(at(NOW - 86_400)).toMatchObject({ status: 'current', tone: 'success', blocksSpending: false });
     expect(at(NOW - 86_400).explanation.summary).toMatch(/89 days/);
@@ -619,6 +646,99 @@ describe('AB2-R3-02: a restore entry the user gave up as possibly paid', () => {
     expect(at('abandoned-watched').explanation.summary).toMatch(/may be this payment/);
     expect(at('unresolved')).toMatchObject({ label: 'Needs review', tone: 'danger' });
     clean(at('abandoned-watched'));
+  });
+});
+
+// The restore option `possiblyPaidAcknowledged` comes from another lane (AB2-R3-02). A restore without it ignores the list.
+describe('UI-V2-10: giving up one payment of a lost record that may already be made', () => {
+  const live = (n: number) => ({ intentDigest: digestN(n), state: 'submitted' as const, everSubmitted: true });
+  /** Real restore of a lost record: one payment whose funds are spent by a transaction that cannot be tied to it. */
+  const openSpend = async (journal?: RestoreArgs['journal']) => {
+    const s = setup({ intents: [spendIntent(5, { txKeccak: [] })], journalRecordCount: 5 });
+    s.chain.spent.set(txN(55), 150);
+    s.chain.spentBy.set(txN(55), txN(5));
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    const args = await s.args(journal === undefined ? {} : { journal });
+    const rep = await R.restoreRailgunWallet(args);
+    return { s, args, rep };
+  };
+
+  it('UI-V2-10: only an open entry that a transaction on the chain may have settled offers this exit', () => {
+    const exits = (over: Partial<Reconciliation>) => reconciliationItemView(rec({ outcome: 'unresolved', recommendedState: null, ...over })).acknowledgedExit;
+    expect(exits({ evidence: 'nullifiers-spent' })).toBe('possibly-paid');
+    expect(exits({ evidence: 'nullifiers-spent', outcome: 'conflict' })).toBe('possibly-paid');
+    expect(exits({ evidence: 'nullifiers-spent', detail: 'spender-unbindable' })).toBe('possibly-paid');
+    expect(exits({ evidence: 'receipt-unbound' })).toBe('possibly-paid');
+    expect(exits({ evidence: 'receipt-unbound', detail: 'receipt-unbindable' })).toBe('possibly-paid');
+    for (const over of [
+      { evidence: 'not-found' }, { evidence: 'nullifiers-partially-spent', outcome: 'conflict' }, { evidence: 'receipt-reverted' }, { evidence: 'journal-missing' }, { evidence: 'receipt-success', outcome: 'included' },
+      { evidence: 'nullifiers-spent', outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' }, { evidence: 'nullifiers-spent', outcome: 'new' }, { evidence: 'nullifiers-spent', detail: 'new' },
+    ]) expect(exits(over as never), JSON.stringify(over)).toBeNull();
+  });
+
+  it('UI-V2-10 real restore: the review names one payment, the risk of paying twice, and the list with this payment only', async () => {
+    const { args, rep } = await openSpend();
+    const item = restoreReportView(rep, args).items[0];
+    expect(item).toMatchObject({ intentDigest: digestN(5), acknowledgedExit: 'possibly-paid', final: false });
+    const v = possiblyPaidReviewView({ report: rep, inputs: args, intentDigest: digestN(5) });
+    expect(v).toMatchObject({
+      allowed: true, kind: 'possibly-paid', needsLossAcceptance: true, blockedReason: null, consent: { possiblyPaidAcknowledged: [digestN(5)] },
+      payment: { intentDigest: digestN(5), text: 'Payment on Local test chain (31337), amount not known' },
+    });
+    expect(v.acknowledgements.map((a) => a.id)).toEqual(['maybe-paid', 'pay-twice']);
+    expect(v.warnings.join(' ')).toMatch(/you pay twice/);
+    expect(v.warnings.join(' ')).toMatch(/only together with accepting the lost payment record/);
+    clean(v);
+  });
+
+  it('UI-V2-10 real restore: with both answers the restore takes the payment as given up, or, without the option, leaves it open as before', async () => {
+    const { s, args, rep } = await openSpend();
+    s.chain.head += 5;
+    const v = possiblyPaidReviewView({ report: rep, inputs: args, intentDigest: digestN(5) });
+    const after = restoreReportView(await R.restoreRailgunWallet({ ...args, journalLossAcknowledged: true, ...v.consent }), args);
+    expect(after.items).toHaveLength(1);
+    expect(['Given up, may already be paid', 'Funds spent, not matched']).toContain(after.items[0]?.label);
+    expect(after.items[0]?.final).toBe(after.phase === 'restored');
+    clean(after);
+  });
+
+  it('UI-V2-10 real restore: a payment that the record of this device holds is stopped there, not here', async () => {
+    const { args, rep } = await openSpend([live(5)]);
+    const v = possiblyPaidReviewView({ report: rep, inputs: args, intentDigest: digestN(5) });
+    expect(v).toMatchObject({ allowed: false, kind: 'not-allowed', consent: null, confirmText: null });
+    expect(v.blockedReason).toMatch(/still has its record on this device/);
+    clean(v);
+  });
+
+  it('UI-V2-10: another payment, a settled one, or inputs that are missing or of another restore give no consent', async () => {
+    const { args, rep } = await openSpend();
+    const settled = report({ ...lost, phase: 'reconciling' });
+    const bad: readonly unknown[] = [
+      null, {}, { report: rep, inputs: args, intentDigest: digestN(6) }, { report: rep, inputs: args, intentDigest: 'x' }, { report: rep, inputs: null, intentDigest: digestN(5) }, { report: rep, intentDigest: digestN(5) },
+      { report: null, inputs: args, intentDigest: digestN(5) }, { report: settled, inputs: args, intentDigest: DIGEST }, { report: { ...rep, inventorySequence: 9 }, inputs: args, intentDigest: digestN(5) },
+      { report: { ...rep, journalCoverage: 'new' }, inputs: args, intentDigest: digestN(5) }, { report: { ...rep, journalLost: false, journalCoverage: 'complete' }, inputs: args, intentDigest: digestN(5) },
+    ];
+    for (const [k, i] of bad.entries()) {
+      const v = possiblyPaidReviewView(i as never);
+      expect(v, String(k)).toMatchObject({ allowed: false, consent: null, acknowledgements: [] });
+      expect(v.blockedReason).toMatch(/\S/);
+      clean(v);
+    }
+  });
+
+  it('UI-V2-10 real restore: after an accepted loss, a payment that was given up needs only this answer', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += 5;
+    const n = (await R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: true }))).nextInventory!;
+    s.chain.spent.set(txN(55), s.chain.head);
+    const args = await s.args({ inventory: await R.decodeInventory(await R.encodeInventory(n)), journal: [] });
+    s.chain.head += 5;
+    const rep = await R.restoreRailgunWallet(args);
+    expect(rep.reconciliations[0]).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'unresolved' });
+    const v = possiblyPaidReviewView({ report: rep, inputs: args, intentDigest: digestN(5) });
+    expect(v).toMatchObject({ allowed: true, needsLossAcceptance: false });
+    expect(v.warnings.join(' ')).not.toMatch(/lost payment record/);
   });
 });
 

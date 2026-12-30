@@ -143,14 +143,19 @@ const DAY = 86_400;
 const daysText = (seconds: number): string => (seconds < DAY ? 'less than a day' : seconds < 2 * DAY ? '1 day' : `${String(Math.floor(seconds / DAY))} days`);
 const WHY = 'Entering the phrase again shows that you still have it. Without it, a lost browser storage means lost funds.';
 const ASK = 'Enter your recovery phrase again to confirm the backup.';
+/** UI-V2-08: the largest limit that the spend gate takes (recovery/safeguards.ts, `policyOf`); a test compares the two. */
+const MAX_BACKUP_LIMIT = 315_360_000;
 
 /** Whether the recovery phrase confirmation still counts. Blocks spending only: balances and status checks go on. */
 export function backupStatusView(i: BackupStatusInput): BackupStatusView {
   const out = (status: BackupStatus, label: string, tone: Tone, summary: string, next: string | null): BackupStatusView =>
     freeze({ status, label: say(label), tone, explanation: disclosure(summary, [WHY]), nextAction: next === null ? null : say(next), blocksSpending: status !== 'current' });
-  const max = isObj(i) ? i.maxBackupAgeSeconds ?? DEFAULT_MAX_BACKUP_AGE_SECONDS : null;
+  const max: unknown = isObj(i) && i.maxBackupAgeSeconds !== undefined ? i.maxBackupAgeSeconds : DEFAULT_MAX_BACKUP_AGE_SECONDS;
+  if (!isTime(max) || max > MAX_BACKUP_LIMIT) {
+    return out('unknown', 'Backup limit not valid', 'danger', 'The setting of this app for how long a backup confirmation counts is not valid, so payments are blocked. Your balance stays visible.', 'Use an app version with a valid setting.');
+  }
   const at: unknown = isObj(i) ? i.confirmedAt : undefined;
-  if (!isTime(max) || !isTime(i.now) || (at !== null && (!isTime(at) || at > i.now))) {
+  if (!isObj(i) || !isTime(i.now) || (at !== null && (!isTime(at) || at > i.now))) {
     return out('unknown', 'Backup status not known', 'danger', 'The time of your last confirmation could not be read, so payments are blocked. Your balance stays visible.', ASK);
   }
   if (at === null) return out('missing', 'Backup not confirmed', 'warning', 'You have not confirmed your recovery phrase for this wallet, so payments are blocked. Your balance stays visible.', ASK);

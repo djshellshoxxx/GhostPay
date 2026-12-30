@@ -12,7 +12,10 @@ import type {
 } from './recovery/restore.js';
 import { RESTORE_PHASES, type RestorePhase } from './recovery/state.js';
 import type { AcknowledgementItem } from './ui-model.js';
-import { CONFIRMED_LABEL, CONFIRMED_SUMMARY, GIVEN_UP_PAID_LABEL, GIVEN_UP_PAID_NEXT, WATCHED_LABEL, disclosure, networkName, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
+import type { ReviewedPaymentView } from './ui-model-reconcile.js';
+import {
+  CONFIRMED_LABEL, CONFIRMED_SUMMARY, GIVEN_UP_PAID_LABEL, GIVEN_UP_PAID_NEXT, MAYBE_PAID_ACKS, WATCHED_LABEL, disclosure, networkName, say, sayAll, type DisclosureText, type Tone,
+} from './ui-model-text.js';
 
 const freeze = Object.freeze;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -38,6 +41,11 @@ export interface ReconciliationItemView {
   readonly final: boolean;
   /** Abandoned after submission: the intent keeps being checked for late inclusion (W6-04). */
   readonly watched: boolean;
+  /**
+   * UI-V2-10: set when a transaction on the chain may be this payment and nothing here can tell. The user may then end it
+   * with {@link possiblyPaidReviewView}, which also checks whether that is allowed now. Null otherwise.
+   */
+  readonly acknowledgedExit: 'possibly-paid' | null;
 }
 
 /** [label, tone, summary, next action]. */
@@ -120,6 +128,10 @@ function itemText(rec: unknown): readonly [OutcomeText, string] | null {
   return d.outcome === rec['outcome'] ? [d.text, d.detail] : null;
 }
 
+/** The restore can end such an entry as possibly paid (AB2-R3-02). */
+const maybePaid = (x: Reconciliation): boolean =>
+  (x.evidence === 'nullifiers-spent' && (x.outcome === 'unresolved' || x.outcome === 'conflict')) || (x.evidence === 'receipt-unbound' && x.outcome === 'unresolved');
+
 /** One restore reconciliation. Malformed or unknown entries are "needs review", never final (fail closed). */
 export function reconciliationItemView(rec: Reconciliation): ReconciliationItemView {
   const t = itemText(rec);
@@ -127,7 +139,7 @@ export function reconciliationItemView(rec: Reconciliation): ReconciliationItemV
     const [label, tone, summary, next] = NEEDS_REVIEW;
     return freeze({
       intentDigest: isObj(rec) && typeof rec['intentDigest'] === 'string' && DIGEST.test(rec['intentDigest']) ? rec['intentDigest'] : '',
-      outcome: 'unknown', label: say(label), tone, final: false, watched: false, nextAction: say(next ?? ''),
+      outcome: 'unknown', label: say(label), tone, final: false, watched: false, acknowledgedExit: null, nextAction: say(next ?? ''),
       explanation: disclosure(summary, ['It needs review before any spend and is checked again on the next restore.']),
     });
   }
@@ -135,6 +147,7 @@ export function reconciliationItemView(rec: Reconciliation): ReconciliationItemV
   return freeze({
     intentDigest: rec.intentDigest, outcome: rec.outcome, label: say(label), tone, explanation: disclosure(summary, [evidence]),
     nextAction: next === null ? null : say(next), final: FINAL_OUTCOMES.includes(rec.outcome), watched: rec.outcome === 'abandoned-watched',
+    acknowledgedExit: maybePaid(rec) ? 'possibly-paid' : null,
   });
 }
 
@@ -494,5 +507,79 @@ export function journalLossReviewView(i: JournalLossReviewInput): JournalLossRev
     kind, subject, allowed: true, title: say('Accept the lost payment record?'), summary: say('Without the lost record the app cannot know every payment you made. Accept this only if you know what it means.'), tone: 'warning',
     warnings: sayAll([...LOSS_WARNINGS, ...extra]), waitingRules: sayAll(WAITING_RULES), acknowledgements: LOSS_ACKS,
     consent: freeze({ journalLossAcknowledged: true }), confirmText: say('Accept the loss and restore'), blockedReason: null,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Giving up one payment that may already be made (AB2-R3-02, UI-V2-10)
+
+export interface PossiblyPaidReviewInput {
+  readonly report: RestoreReport;
+  /** What the restore that gave `report` was called with. */
+  readonly inputs: RestoreInputs;
+  /** The entry of the report: one with `acknowledgedExit: 'possibly-paid'`. */
+  readonly intentDigest: string;
+}
+
+/**
+ * Argument for the next `restoreRailgunWallet` call: one digest per review. The caller joins the lists of several
+ * reviews, each confirmed on its own. The option is new in R3; a restore without it ignores the list.
+ */
+export interface PossiblyPaidConsent {
+  readonly possiblyPaidAcknowledged: readonly string[];
+}
+
+/** Same shape as the abandon review, so one component can show both. */
+export interface PossiblyPaidReviewView {
+  readonly payment: ReviewedPaymentView | null;
+  readonly allowed: boolean;
+  readonly kind: 'possibly-paid' | 'not-allowed';
+  readonly title: string;
+  readonly summary: string;
+  readonly warnings: readonly string[];
+  /** The loss of the payment record is not accepted yet: the restore needs {@link journalLossReviewView} consent too. */
+  readonly needsLossAcceptance: boolean;
+  /** Every item must be explicitly acknowledged before the UI enables the confirm button. */
+  readonly acknowledgements: readonly AcknowledgementItem[];
+  /** Valid only after every acknowledgement; null when not allowed. */
+  readonly consent: PossiblyPaidConsent | null;
+  readonly confirmText: string | null;
+  readonly blockedReason: string | null;
+}
+
+const PAID_WARNINGS: readonly string[] = freeze([
+  'Ask the recipient first, or look for this payment in your wallet history. You may be able to tell what the app cannot.',
+  'If it was made and you make it again, you pay twice.',
+  'The restore checks the chain again. It does not use this answer while that transaction is not final, or when it can tell by then.',
+]);
+const W_NEEDS_LOSS = 'This answer counts only together with accepting the lost payment record. Confirm that review as well.';
+const PAID_ACKS: readonly AcknowledgementItem[] = freeze(Object.entries(MAYBE_PAID_ACKS).map(([id, text]) => freeze({ id, text: say(text) })));
+
+/**
+ * UI-V2-10: whether and how the user can give up one payment of a lost record that may already be made. The view never
+ * decides: the restore looks at the chain again and uses the answer only where the record of the payment is gone and its
+ * loss is accepted, now or before.
+ */
+export function possiblyPaidReviewView(i: PossiblyPaidReviewInput): PossiblyPaidReviewView {
+  const refuse = (reason: string, payment: ReviewedPaymentView | null = null): PossiblyPaidReviewView => freeze({
+    payment, allowed: false, kind: 'not-allowed', title: say('Cannot give up this payment'), summary: say(reason), warnings: freeze([]), needsLossAcceptance: false,
+    acknowledgements: freeze([]), consent: null, confirmText: null, blockedReason: say(reason),
+  });
+  if (!isObj(i) || !readable(i.report)) return refuse('The restore report could not be read. Restore again.');
+  const inputs = inputsOf(i.report, i.inputs);
+  const recs: readonly Reconciliation[] = Array.isArray(i.report.reconciliations) ? i.report.reconciliations : [];
+  const entry = recs.find((x) => isObj(x) && x.intentDigest === i.intentDigest);
+  if (inputs === null || entry === undefined) return refuse('This payment is not in the last restore report. Restore again.');
+  const { intentDigest, acknowledgedExit } = reconciliationItemView(entry);
+  if (!DIGEST.test(intentDigest) || !Number.isSafeInteger(entry.chainId) || acknowledgedExit === null) return refuse('Nothing on the chain says that this payment may already be made, so it is not given up like this.');
+  const payment = freeze({ intentDigest, text: say(`Payment on ${networkName(entry.chainId)}, amount not known`) });
+  if (inputs.journal?.some((j) => j.intentDigest === intentDigest) === true) return refuse('This payment still has its record on this device. Check its status and stop waiting for it there.', payment);
+  const journal = journalStatus(i.report, inputs);
+  if (journal !== 'lost' && journal !== 'loss-accepted') return refuse('This is only for payments whose record on this device was lost.', payment);
+  return freeze({
+    payment, allowed: true, kind: 'possibly-paid', title: say('Give up a payment that may already be made?'),
+    summary: say('A transaction on the chain may be this payment. The app cannot tell whether it is.'), needsLossAcceptance: journal === 'lost',
+    warnings: sayAll([...PAID_WARNINGS, ...(journal === 'lost' ? [W_NEEDS_LOSS] : [])]), acknowledgements: PAID_ACKS,
+    consent: freeze({ possiblyPaidAcknowledged: freeze([intentDigest]) }), confirmText: say('Give up this payment'), blockedReason: null,
   });
 }

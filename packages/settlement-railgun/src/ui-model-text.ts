@@ -145,6 +145,11 @@ export const WATCHED_NEXT = 'If it is included, its status changes here. Check i
 /** AB2-R3-02: a spend given up although it may already have been paid. */
 export const GIVEN_UP_PAID_LABEL = 'Given up, may already be paid';
 export const GIVEN_UP_PAID_NEXT = 'Ask the recipient before you make this payment again.';
+/** The two items to confirm before that, in the abandon review and in the restore (UI-V2-10). */
+export const MAYBE_PAID_ACKS = Object.freeze({
+  'maybe-paid': 'I understand this payment may already have been made.',
+  'pay-twice': 'I understand that if I make this payment again, I may pay twice.',
+});
 
 /** "a, b and c". */
 export function listText(items: readonly string[]): string {
