@@ -4,11 +4,11 @@ import { keccak256, stringToBytes } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_RAILGUN_REQUEST_BYTES, RAILGUN_REQUEST_DOMAIN, RailgunRequestError, decodeRailgunRequest, encodeRailgunRequest, railgunRequestDigest,
-  signRailgunRequest, type RailgunRequestReason, type SignedRailgunRequest,
+  isVerifiedRailgunRequest, matchRequestToInvoice, signRailgunRequest, type InvoiceFacts, type RailgunRequestReason, type SignedRailgunRequest,
 } from './index.js';
 import {
   AMOUNT, ATTACKER_0ZK, ATTACKER_KEY, LOCAL, NOW, PAYEE_0ZK, SELLER_KEY, TOKEN, bodyFor, bytesOf, factsOf, forChain, realInvoice, reference,
-  scalar, schema,
+  scalar, schema, type RealSignedInvoice,
 } from './request.testutil.js';
 
 const ORDER = ['v', 'invoiceDigest', 'chainId', 'token', 'amount', 'railgunAddress', 'issuedAt', 'expiresAt', 'signer', 'signature'];
@@ -365,5 +365,167 @@ describe('RT-Q03 a changed request does not verify', () => {
     // A signer that is no curve point (x = 5 has no y).
     expect(reference.decompress(bytesOf(`02${'0'.repeat(63)}5`))).toBeUndefined();
     expect(await decodeRefusal(patched({ signer: `02${'0'.repeat(63)}5` }))).toBe('signature');
+  });
+});
+
+const matchRefusal = (r: SignedRailgunRequest, i: unknown, now = NOW): Promise<RailgunRequestReason> => refusal(() => matchRequestToInvoice(r, i as InvoiceFacts, now));
+/** A request by the invoice signer for `facts`, with changes. */
+const bySeller = (overrides: Record<string, unknown> = {}, i: InvoiceFacts = facts): Promise<SignedRailgunRequest> => signRailgunRequest(bodyFor(i, overrides), SELLER_KEY);
+
+describe('RT-Q03 match with the invoice', () => {
+  it('RT-Q03 a request for a real signed invoice gives the exact payment', async () => {
+    const decoded = await decodeRailgunRequest(goodText);
+    const match = matchRequestToInvoice(decoded, facts, NOW);
+    expect(match).toEqual({ recipient: PAYEE_0ZK, token: TOKEN, amount: BigInt(AMOUNT), expiresAt: facts.expiresAt });
+    expect(Object.isFrozen(match)).toBe(true);
+    // The payee can check its own request before it hands it out.
+    expect(matchRequestToInvoice(good, facts, NOW)).toEqual(match);
+  });
+
+  it('RT-Q03 a shorter request keeps its own expiry', async () => {
+    expect(matchRequestToInvoice(await bySeller({ expiresAt: NOW + 60 }), facts, NOW).expiresAt).toBe(NOW + 60);
+  });
+
+  it('RT-Q03 the request of one invoice does not fit another invoice with the same terms', async () => {
+    const other = factsOf(realInvoice({}, 'another nonce'));
+    expect({ ...other, digest: facts.digest }).toEqual(facts);
+    expect(await matchRefusal(good, other)).toBe('invoice-mismatch');
+  });
+
+  it('RT-Q03 a request whose signed terms differ from the invoice is refused, even when the seller signed it', async () => {
+    const cases: [Record<string, unknown>, RailgunRequestReason][] = [
+      [{ invoiceDigest: `0x${'22'.repeat(32)}` }, 'invoice-mismatch'],
+      [{ chainId: 11155111 }, 'chain-mismatch'],
+      [{ token: `0x${'11'.repeat(20)}` }, 'token-mismatch'],
+      [{ amount: '1250001' }, 'amount-mismatch'],
+      [{ amount: '1' }, 'amount-mismatch'],
+      [{ expiresAt: facts.expiresAt + 1 }, 'invoice-mismatch'],
+    ];
+    for (const [change, reason] of cases) expect(await matchRefusal(await bySeller(change), facts), JSON.stringify(change)).toBe(reason);
+  });
+
+  it('RT-Q03 a changed invoice fact is refused', async () => {
+    const cases: [Record<string, unknown>, RailgunRequestReason][] = [
+      [{ digest: facts.digest.toUpperCase() }, 'invoice-mismatch'],
+      [{ digest: facts.digest.slice(2) }, 'invoice-mismatch'],
+      [{ digest: undefined }, 'invoice-mismatch'],
+      [{ chainId: 11155111 }, 'chain-mismatch'],
+      [{ chainId: '31337' }, 'chain-mismatch'],
+      [{ token: `0x${'11'.repeat(20)}` }, 'token-mismatch'],
+      [{ amountPolicy: { mode: 'fixed_token', tokenAmount: '1250001' } }, 'amount-mismatch'],
+      [{ amountPolicy: { mode: 'fixed_token', tokenAmount: '01250000' } }, 'amount-mismatch'],
+      [{ amountPolicy: { mode: 'fixed_token', tokenAmount: 1250000 } }, 'amount-mismatch'],
+      [{ expiresAt: facts.expiresAt - 1 }, 'invoice-mismatch'],
+    ];
+    for (const [change, reason] of cases) expect(await matchRefusal(good, { ...facts, ...change }), JSON.stringify(change)).toBe(reason);
+  });
+
+  it('RT-Q03 only an object that was verified here is matched', async () => {
+    for (const r of [{ ...good }, { ...good, railgunAddress: ATTACKER_0ZK }, structuredClone(good), new Proxy(good, {}), JSON.parse(goodText), goodText, null, undefined, 1]) {
+      expect(isVerifiedRailgunRequest(r)).toBe(false);
+      expect(await matchRefusal(r as SignedRailgunRequest, facts)).toBe('signature');
+    }
+    expect(isVerifiedRailgunRequest(good)).toBe(true);
+  });
+
+  it('RT-Q03 invoice facts with accessors, traps, wrong types or missing fields are refused', async () => {
+    let runs = 0;
+    for (const key of Object.keys(facts)) {
+      const o: Record<string, unknown> = { ...facts };
+      const value = o[key];
+      Object.defineProperty(o, key, { enumerable: true, get: () => (runs++, value) });
+      expect(await matchRefusal(good, o), key).toBe('malformed');
+      delete o[key];
+      expect(await matchRefusal(good, o), key).toBe('malformed');
+    }
+    const policy: Record<string, unknown> = { mode: 'fixed_token' };
+    Object.defineProperty(policy, 'tokenAmount', { enumerable: true, get: () => (runs++, AMOUNT) });
+    const trap = new Proxy({ ...facts }, { getOwnPropertyDescriptor: () => { throw new Error('trap text'); } });
+    for (const i of [
+      null, undefined, 1, [], trap, Object.create(facts),
+      { ...facts, amountPolicy: policy }, { ...facts, amountPolicy: null }, { ...facts, amountPolicy: 'fixed_token' }, { ...facts, amountPolicy: { mode: 'fixed_token' } },
+      { ...facts, amountPolicy: {} }, { ...facts, expiresAt: Number.NaN }, { ...facts, expiresAt: Number.POSITIVE_INFINITY }, { ...facts, expiresAt: String(facts.expiresAt) }, { ...facts, expiresAt: 1.5 },
+    ]) expect(await matchRefusal(good, i)).toBe('malformed');
+    expect(runs).toBe(0);
+  });
+
+  it('RT-Q03 the whole opened invoice may be spread into the facts', () => {
+    const { invoice } = realInvoice();
+    expect(matchRequestToInvoice(good, { ...invoice, digest: facts.digest, signatureValid: true }, NOW).recipient).toBe(PAYEE_0ZK);
+  });
+});
+
+describe('RT-Q04 signer', () => {
+  it('RT-Q04 a request signed by another key is refused, also for the right invoice (T10)', async () => {
+    const forged = await decodeRailgunRequest(encodeRailgunRequest(await signRailgunRequest(bodyFor(facts, { railgunAddress: ATTACKER_0ZK }), ATTACKER_KEY)));
+    expect(isVerifiedRailgunRequest(forged)).toBe(true);
+    expect(await matchRefusal(forged, facts)).toBe('signer-mismatch');
+    for (const signer of [facts.signer.toUpperCase(), `0x${facts.signer}`, '', forged.signer]) expect(await matchRefusal(good, { ...facts, signer })).toBe('signer-mismatch');
+  });
+
+  it('RT-Q04 an unsigned invoice, or one with a broken signature, is refused', async () => {
+    const signed = realInvoice();
+    const broken: RealSignedInvoice[] = [
+      { ...signed, signature: '' },
+      { ...signed, signature: realInvoice({}, 'another nonce').signature },
+      { invoice: { ...signed.invoice, expiresAt: signed.invoice.expiresAt + 1 }, signature: signed.signature },
+    ];
+    for (const b of broken) {
+      const f = factsOf(b);
+      expect(f.signatureValid).toBe(false);
+      expect(await matchRefusal(await bySeller({}, f), f)).toBe('invoice-unsigned');
+    }
+    for (const signatureValid of [false, undefined, null, 1, 'true', {}]) expect(await matchRefusal(good, { ...facts, signatureValid })).toBe('invoice-unsigned');
+  });
+});
+
+describe('RT-Q05 amount policy and token', () => {
+  it('RT-Q05 a real fiat_quote invoice is refused', async () => {
+    const f = factsOf(realInvoice({ amountPolicy: { mode: 'fiat_quote' } }));
+    expect(f).toMatchObject({ signatureValid: true, amountPolicy: { mode: 'fiat_quote' } });
+    expect(await matchRefusal(await bySeller({ amount: AMOUNT }, f), f)).toBe('amount-not-fixed');
+    for (const mode of ['', 'FIXED_TOKEN', 'fixed', undefined, 1]) expect(await matchRefusal(good, { ...facts, amountPolicy: { mode, tokenAmount: AMOUNT } })).toBe('amount-not-fixed');
+  });
+
+  it('RT-Q05 a real native-token invoice is refused by sign and by match', async () => {
+    const f = factsOf(realInvoice({ token: 'native' }));
+    expect(f).toMatchObject({ signatureValid: true, token: 'native' });
+    expect(await refusal(() => bySeller({}, f))).toBe('native-token');
+    expect(await matchRefusal(await bySeller({ token: TOKEN }, f), f)).toBe('native-token');
+  });
+
+  it('RT-Q05 an invoice amount that no RAILGUN note can hold cannot be requested', async () => {
+    const f = factsOf(realInvoice({ amountPolicy: { mode: 'fixed_token', tokenAmount: (2n ** 120n).toString() } }));
+    expect(f.signatureValid).toBe(true);
+    expect(await refusal(() => bySeller({}, f))).toBe('malformed');
+  });
+});
+
+describe('RT-Q06 expiry', () => {
+  it('RT-Q06 the request and the invoice expire at the same unix second as in invoice-schema', async () => {
+    const { invoice } = realInvoice();
+    for (const [now, expired] of [[facts.expiresAt - 1, false], [facts.expiresAt, true], [facts.expiresAt + 1, true]] as const) {
+      expect(schema.checkExpiry(invoice, now).invoiceExpired).toBe(expired);
+      if (expired) expect(await matchRefusal(good, facts, now)).toBe('expired');
+      else expect(matchRequestToInvoice(good, facts, now).recipient).toBe(PAYEE_0ZK);
+    }
+    const short = await bySeller({ expiresAt: NOW + 60 });
+    expect(matchRequestToInvoice(short, facts, NOW + 59).expiresAt).toBe(NOW + 60);
+    expect(await matchRefusal(short, facts, NOW + 60)).toBe('expired');
+  });
+
+  it('RT-Q06 the issue time may be at most 300 s ahead of the clock', async () => {
+    const ahead = await bySeller({ issuedAt: NOW + 300 });
+    expect(matchRequestToInvoice(ahead, facts, NOW).recipient).toBe(PAYEE_0ZK);
+    expect(await matchRefusal(ahead, facts, NOW - 1)).toBe('not-yet-valid');
+    expect(await matchRefusal(await bySeller({ issuedAt: NOW + 301 }), facts)).toBe('not-yet-valid');
+  });
+
+  it('RT-Q06 milliseconds or a broken clock never pass', async () => {
+    expect(await matchRefusal(good, facts, NOW * 1000)).toBe('malformed');
+    for (const now of [Number.NaN, Number.POSITIVE_INFINITY, -1, NOW + 0.5, String(NOW) as unknown as number, undefined as unknown as number]) {
+      expect(await refusal(() => matchRequestToInvoice(good, facts, now))).toBe('malformed');
+    }
+    expect(await refusal(() => bySeller({ issuedAt: NOW * 1000, expiresAt: facts.expiresAt * 1000 }))).toBe('malformed');
   });
 });
