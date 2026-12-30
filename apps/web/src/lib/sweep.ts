@@ -700,7 +700,7 @@ async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void
   const { owner, chainId, token } = i.target;
   const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
   assertCurrent();
-  const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice);
+  const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice, chainId);
   const nonce = await sweepNonce(i);
   assertCurrent();
   const nativeBalance = parseQuantity(await i.rpc.request('eth_getBalance', [owner, 'latest']));
