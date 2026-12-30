@@ -8749,3 +8749,9 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 Branch `fix/first-scan-start-1229` from `aed7640a7` (scan identity branch on main `43937dc76`). Source: `334dcd2fb`, the port of #1084 inside #1252.
 Paths: `apps/web/src/lib/scanStart.ts`, `apps/web/src/views/Scan.tsx` (default start block), the Scan RPC row in `apps/web/src/lib/scanPrivacy.ts`, `scan.start*` texts in four locales and `securityKeys.ts`, the scan view tests, and two end-to-end expectations of the empty field.
 Acceptance: a typed start and a saved position always win, an unusable or disputed deployment receipt starts at block 0, the page says where the scan starts, and the extra RPC read goes only to the providers the user already chose.
+
+## GP-1229-S2-SCANFOCUS · Start scan keeps keyboard focus · 2026-12-30
+
+Branch `fix/scan-start-focus-1230` from `f6d30f983` (first scan start branch). Source: the scan button part of #1155 at `e1fe465ba` and the matching test waits of #1207 at `df02da69c`.
+Paths: the Start scan button in `apps/web/src/views/Scan.tsx`, `.btn[aria-disabled]` in `apps/web/src/styles/app.css`, `sweep.vaultPass.hint` and the manual link hint in four locales, `Scan.{c01Race,flood.nocov,privateCheckpoint,test}` tests.
+Acceptance: focus stays on Start scan while a scan runs, a press during a scan does nothing, and both hints match what the app does.
