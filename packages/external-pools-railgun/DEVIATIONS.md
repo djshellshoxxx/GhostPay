@@ -20,6 +20,19 @@ Spec: `external-pools.md` sections 3.2, 6.4. Date 2026-10-21.
 11. EP-VAULT-2 for Railgun depends on `scanShields` from an engine rescan (glue); if it throws, `recoverNotes` marks the scope incomplete (tested). The spec's `lost-sync` fallback is the vault's scope status, not a note state written by this adapter.
 12. `ExitQuote.expiresAt` for broadcaster quotes is a 60 s clock window set by the adapter (the real broadcaster fee commitment lifetime is unknown).
 
+## Review of 2026-12-30 (findings EP-RG-R01 to EP-RG-R15, tests in `ep-review.test.ts`)
+
+13. `ExitResult.newState` is `exiting` after a broadcast, where the mock and Privacy Pools adapters report `exited`. `exited` is final in the vault and allows the key of the one-time address to be purged, so it needs a receipt or a rescan.
+14. New dependency edge: `@ghostpay/secret-box` (workspace), used to check the root seed before it is lent out.
+
+Known limits:
+
+- The code hash pins the bytecode of the proxy, not the implementation behind it. `ChainReader` has no storage read. `@ghostpay/settlement-railgun` checks the implementation.
+- Private outputs (change, broadcaster fee) of an unshield are not checked against note preimages here. `@ghostpay/settlement-railgun` does that. A wrong private output from the SDK is not detected by this package.
+- If a broadcaster never submits, the note stays `exiting`. The emergency exit still works for it; a new broadcaster quote does not.
+- The emergency exit needs a `verified` manifest entry and matching artifact digests. An entry that is set back to `unverified` also blocks it.
+- Calls into the SDK port have no time limit, except the status that is only shown. The glue must bound them.
+
 ## Coverage
 
 No file is excluded; thresholds unchanged. The glue that would need the real SDK does not exist, so there is nothing to exclude.

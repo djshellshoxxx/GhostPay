@@ -29,7 +29,17 @@ Spec: `docs/remote/privacy-specs/external-pools.md`. Date 2026-10-21.
 - EP-3 and EP-4: slots in `EXIT_ROUTE_INFO` only.
 - No Solidity is authored in these packages, so `forge fmt`, Slither and Echidna do not apply to them. Contracts used in tests are upstream code compiled outside the repo.
 
+## Review of 2026-12-30 (findings EP-R20 to EP-R27, tests in `ep-review.test.ts`)
+
+14. `recoverNotes` moves a stored note forward when the chain shows a later state (`pending` to `confirmed`, `exiting` to `exited`). It never moves a note back, out of a final state, or on a different amount. Scan errors are redacted before they are stored or returned.
+15. `reduceSettlementState` and `canAttemptSubmission` refuse a stored state whose transaction hashes do not fit its phase, and any extra key.
+16. `redactProviderError` treats a refused or reverted request as final, whatever else the text mentions.
+
 ## Open points
+
+- `restoreVaultSnapshot` has no time limit for the validator of the caller. A validator that never settles keeps the staging vault unlocked in memory.
+- The settlement state machine cannot follow a replacement transaction (fee bump): the new hash conflicts with the recorded one and the state stays unresolved until the app handles it.
+- `redactSensitiveText` is best effort. Prefer a fixed message.
 
 - Vault records are only as safe as the passphrase (minimum 10 characters, scrypt 2^17 by default; tests use 2^14).
 - `Vault.putNote` refuses to move a note to an earlier state, so a stale writer cannot undo `exited` or `ragequit`; two concurrent writers are not serialised (single-page assumption).
