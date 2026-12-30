@@ -37,6 +37,12 @@ const INPUT: Readonly<Record<ComposeOperation, ComposeInput>> = {
   'private-transfer': { asset: TOKEN, amountText: '0.00000000000025', recipient: PAYEE_0ZK },
   withdrawal: { asset: TOKEN, amountText: '0.0000000000001', recipient: EXIT },
 };
+/** Another valid 0zk address: another wallet of the seller. */
+const otherAddress = (n: number): string => {
+  const data = bech32m.fromWords(bech32m.decode(PAYEE_0ZK as `0zk1${string}`, 127).words);
+  data[32] = ((data[32] ?? 0) + n) & 0xff; // last byte of the master public key
+  return bech32m.encode('0zk', bech32m.toWords(data), 127);
+};
 /** What the runtime answers for the proving files. The provider asks for them after the proof, before it writes `submitted`. */
 const artifacts = (): Promise<unknown> => fakePort().artifacts({ nullifiers: 1, commitments: 2 }).then(({ vkey, ...d }) => ({ vkey: JSON.stringify(vkey), ...d }));
 async function connect(c: RailgunController): Promise<void> {
@@ -430,6 +436,50 @@ describe('review', () => {
     r.provider.answer = () => Promise.resolve(`0x${'7b'.repeat(32)}`);
     expect(await go(c)).toEqual(OK);
     await at(c, 'submitted');
+  });
+});
+
+describe('V3-FLOW-10: the question about a payment that was made before', () => {
+  const REPEAT = { k: 'review', repeat: true };
+  const asks = (c: RailgunController): boolean => c.getSnapshot().review?.authorization.acknowledgements.some((x) => x.id === 'repeat-payment') === true;
+  /** The payment is confirmed, and the review of the same one asks for one more tick. */
+  async function asked(): Promise<{ readonly r: Rig; readonly c: RailgunController }> {
+    const x = await sent();
+    x.r.mine(TRANSFER_HASH);
+    await x.c.reconcile();
+    x.c.back();
+    await idle(x.c);
+    await review(x.c, 'private-transfer');
+    expect(await go(x.c)).toMatchObject({ ok: false, view: { reason: 'REPEAT_PAYMENT' } });
+    expect([phase(x.c), asks(x.c)]).toEqual([REPEAT, true]);
+    return x;
+  }
+
+  it('is gone for another payment after the quote ended', async () => {
+    const { r, c } = await asked();
+    await r.advance(((c.getSnapshot().review?.expiresAt ?? 0) - NOW) * 1000);
+    expect(phase(c).k).toBe('compose');
+    expect(await c.quote({ asset: TOKEN, amountText: '0.0000000000001', recipient: otherAddress(3) })).toEqual(OK);
+    expect([phase(c), asks(c)]).toEqual([{ k: 'review', repeat: false }, false]);
+    expect(c.getSnapshot().review?.authorization.consent).toEqual({});
+  });
+
+  it('is asked again for the same payment after a new quote', async () => {
+    const { c } = await asked();
+    vi.setSystemTime((c.getSnapshot().review?.expiresAt ?? 0) * 1000);
+    expect(await go(c)).toMatchObject({ ok: false, view: { code: 'QUOTE_EXPIRED' } });
+    expect(phase(c).k).toBe('compose');
+    expect(await c.quote(INPUT['private-transfer'])).toEqual(OK);
+    expect([phase(c), asks(c)]).toEqual([{ k: 'review', repeat: false }, false]);
+    expect(await go(c)).toMatchObject({ ok: false, view: { reason: 'REPEAT_PAYMENT' } });
+    expect([phase(c), asks(c)]).toEqual([REPEAT, true]);
+  });
+
+  it('stays when only the public wallet changed: it is the same payment', async () => {
+    const { r, c } = await asked();
+    r.provider.emit('accountsChanged');
+    await until(() => c.getSnapshot().busy === null && phase(c).k === 'review');
+    expect([phase(c), asks(c)]).toEqual([REPEAT, true]);
   });
 });
 
@@ -952,13 +1002,6 @@ describe('T10: a request to pay an invoice', () => {
     await at(c, 'submitted');
   });
 });
-
-/** Another valid 0zk address: another wallet of the seller. */
-const otherAddress = (n: number): string => {
-  const data = bech32m.fromWords(bech32m.decode(PAYEE_0ZK as `0zk1${string}`, 127).words);
-  data[32] = ((data[32] ?? 0) + n) & 0xff; // last byte of the master public key
-  return bech32m.encode('0zk', bech32m.toWords(data), 127);
-};
 
 describe('V3-FLOW-1: an invoice is paid once, also when the user stopped waiting for the first payment', () => {
   const USED = refused('invoice-already-used');

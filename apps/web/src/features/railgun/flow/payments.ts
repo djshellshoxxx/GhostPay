@@ -159,6 +159,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const o = core.session;
     const d = draftOf(o);
     if ((input === null) !== (d.request !== null)) return badInput('fields-invalid');
+    d.repeat = false; // the question belongs to the payment of the last review, and this may be another one
     if (input !== null) {
       Object.assign(d, { input: { ...input }, check: checkCompose(o, d.op, input) });
       core.changed();
