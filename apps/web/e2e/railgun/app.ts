@@ -170,18 +170,19 @@ async function openSite(o: { build: BuildName; chain: Chain; browser: Browser; s
   return site;
 }
 
+// Numbers, signs, line ends and tags that can stand between two words, and the cut word that can follow the last one.
+const GAP = '(?:[^a-zA-Z<]|<[^<>]*>|listitem)';
+const CUT = '(?:\\s*[a-z]{1,8}…)?';
 const LISTED = `(?:${[...english].sort((a, b) => b.length - a.length).join('|')})`;
-/** `word` at least `min` times, with numbers, signs, line ends, tags or nothing between, and the cut word that can follow. */
-const listOf = (word: string, min: number): string => `${word}(?:(?:[^a-zA-Z<]|<[^<>]*>|listitem){0,24}${word}){${String(min - 1)},}(?:\\s*[a-z]{1,8}…)?`;
-/** Three words of the BIP-39 list in a row. It needs no knowledge of the words. */
-const ANY_WORDS = new RegExp(`(?<![a-z])${listOf(LISTED, 3)}`, 'g');
+/** Four separate words of the BIP-39 list in a row, or five without a space. It needs no knowledge of the words. */
+const ANY_WORDS = new RegExp(`(?<![a-z])(?:${LISTED}(?![a-z])(?:${GAP}{1,24}${LISTED}(?![a-z])){3,}|${LISTED}{5,})${CUT}`, 'g');
 
 /** Takes recovery words and passphrases out of a text. */
 export function cleaner(people: readonly Pick<Person, 'words'>[]): (text: string) => string {
   const words = people.flatMap((p) => p.words);
   const one = `(?:${words.join('|')})`;
   // A list on the page can come as one text without spaces, and Playwright cuts a long text in the middle of a word.
-  const known = new RegExp(`${listOf(one, 2)}|\\b${one}\\b`, 'g');
+  const known = new RegExp(`${one}(?:${GAP}{0,24}${one})+${CUT}|\\b${one}\\b`, 'g');
   return (text) => {
     const t = text.replaceAll(PASS, '[passphrase]').replaceAll(FILE_PASS, '[passphrase]');
     return (words.length === 0 ? t : t.replace(known, '[words]')).replace(ANY_WORDS, '[words]');
@@ -196,13 +197,14 @@ function redact(info: TestInfo, clean: (text: string) => string): void {
   }
 }
 
+export const NOT_KEPT = 'The page may show recovery words that the test did not read, so its text is not kept.';
 /**
  * Text of an open page for a failed test, without words and passphrases. Typed text is no part of it. There is no
  * picture: the masks of Playwright landed next to the fields on a scrolled page, so a picture could show the words.
  * V4E2E-5: while the page may show words that the test has not read, nothing of the page is kept.
  */
 export async function keptText(person: Person, page: Page, clean: (text: string) => string): Promise<string> {
-  if (person.unreadWords) return 'The page may show recovery words that the test did not read, so its text is not kept.';
+  if (person.unreadWords) return NOT_KEPT;
   return clean(await page.locator('main').innerText({ timeout: 5_000 }).catch(() => 'no page'));
 }
 async function keepPages(info: TestInfo, people: readonly Person[], clean: (text: string) => string): Promise<void> {

@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cleaner, expect, keptText, test, type App } from './railgun/app';
+import { NOT_KEPT, cleaner, expect, keptText, test, type App } from './railgun/app';
 import { WEB, distOf } from './railgun/setup';
 
 const files = (build: 'default' | 'lean' | 'flag'): string[] => readdirSync(distOf(build), { recursive: true, encoding: 'utf8' });
@@ -81,15 +81,23 @@ for (const [what, change] of [
     const kept = await keptText(visitor, app.page, cleaner([visitor]));
     // Only booleans go into the messages here, because a text in them could be the words.
     expect(error !== null, 'create() stops').toBe(true);
-    expect(words.some((w) => new RegExp(`\\b${w}\\b`).test(kept)), 'the kept text has a word').toBe(false);
+    expect(kept === NOT_KEPT, 'nothing of the page is kept').toBe(true);
     // The second line of defence knows no words at all.
     const raw = await app.page.locator('main').innerText();
     const cleaned = cleaner([])(raw);
-    const row = words.map((_, i) => words.slice(i, i + 3)).filter((r) => r.length === 3).map((r) => new RegExp(r.join('[^a-z]*')));
+    const row = words.map((_, i) => words.slice(i, i + 2)).filter((r) => r.length === 2).map((r) => new RegExp(`\\b${r.join('[^a-z]+')}\\b`));
     expect(row.some((r) => r.test(raw)), 'the page has the words in a row').toBe(true);
-    expect(row.some((r) => r.test(cleaned) || r.test(cleaner([])(error ?? ''))), 'three words in a row are left').toBe(false);
+    expect(row.some((r) => r.test(cleaned) || r.test(cleaner([])(error ?? ''))), 'two words in a row are left').toBe(false);
   });
 }
+test('control: words are taken out of a text in every form, and other text stays', () => {
+  const clean = cleaner([]);
+  for (const text of ['abandon about zoo able', 'abandonaboutzooableacid', '1. abandon\n2. about\n3. zoo\n4. able', '- listitem: abandon\n- listitem: about\n- listitem: zoo\n- listitem: able', '<li>abandon</li><li>about</li><li>zoo</li><li>able</li>', 'abandon about zoo able aci…']) {
+    expect(clean(text)).toMatch(/^(?:\d\. |- listitem: |<li>)?\[words\](?:<\/li>)?$/);
+  }
+  for (const text of ['Failed to load resource: net::ERR_NAME_NOT_RESOLVED', 'apps/web/e2e/railgun-payments.spec.ts:11:3', 'Nothing was sent. The wallet refused it.']) expect(clean(text)).toBe(text);
+  expect(cleaner([{ words: ['abandon', 'about'] }])('the abandon aboutabandon ab… and about')).toBe('the [words] and [words]');
+});
 /** Changes the list of words as soon as it is on the page. The result reads the words that the list had. */
 async function changeSeed({ page }: App, change: 'drop' | 'paragraph' | 'number'): Promise<() => Promise<string[]>> {
   await page.evaluate((how) => {
