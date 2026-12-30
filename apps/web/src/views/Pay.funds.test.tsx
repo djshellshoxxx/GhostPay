@@ -5,8 +5,9 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { erc20Abi, type Hex } from '@ghostpay/chain-adapters';
-import { decodeFunctionData } from 'viem/utils';
+import { decodeFunctionData, formatEther, parseAbi, parseTransaction } from 'viem/utils';
 import { ATTEMPT_JOURNAL_KEY, readAttempts } from '../lib/duplicateAttemptJournal';
+import { intrinsicGas } from '../lib/payFunds';
 import { clearAllApprovalGenerations } from '../lib/approvalGeneration';
 import { resetPrivacyModeForTests } from '../lib/privacyMode';
 import { clearSession } from '../lib/session';
@@ -52,6 +53,27 @@ const walletInfo = (w: MockWallet): WalletInfo => ({ id: 'mock', name: 'Mock Wal
 const hex = (v: bigint): string => `0x${v.toString(16)}`;
 const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
 const walletRequests = (w: MockWallet): string[] => w.calls.map((c) => c.method).filter((m) => WALLET_REQUESTS.includes(m));
+const routerEstimates = (rpc: { readonly calls: readonly { method: string; params: readonly unknown[] }[] }): unknown[] =>
+  rpc.calls.filter((c) => c.method === 'eth_estimateGas' && (c.params[0] as { to?: string }).to?.toLowerCase() === FAKE_ROUTER.toLowerCase());
+const FEES_UNVERIFIED = 'Your RPC did not report every network fee';
+const ORACLE_ABI = parseAbi(['function getL1Fee(bytes _data) view returns (uint256)', 'function getOperatorFee(uint256 _gasUsed) view returns (uint256)']);
+/**
+ * The intrinsic gas of the checkout's router payment calldata, read from the transaction the funds check priced with the
+ * L1-fee oracle: the floor its fee is counted at before the approval is mined. The invoice nonce is random, so the
+ * calldata's zero-byte count (and this floor) varies by run.
+ */
+function payIntrinsicGas(rpc: { readonly calls: readonly { method: string; params: readonly unknown[] }[] }): bigint {
+  const priced = rpc.calls.flatMap((c) => {
+    const call = c.params[0] as { to?: string; data?: Hex } | undefined;
+    if (c.method !== 'eth_call' || call?.to?.toLowerCase() !== OP_ORACLE || call.data === undefined) return [];
+    const decoded = decodeFunctionData({ abi: ORACLE_ABI, data: call.data });
+    if (decoded.functionName !== 'getL1Fee') return [];
+    const tx = parseTransaction(decoded.args[0]);
+    return tx.to?.toLowerCase() === FAKE_ROUTER.toLowerCase() && tx.data !== undefined ? [tx.data] : [];
+  });
+  expect(priced.length).toBeGreaterThan(0);
+  return intrinsicGas(priced[0] ?? '0x');
+}
 
 interface ChainState {
   /** eth_getBalance answer, as the node returns it. */
@@ -60,6 +82,8 @@ interface ChainState {
   tokenBalance?: bigint;
   /** Router allowance of the invoice token (default zero); a mined approve sets it. */
   allowance?: bigint;
+  /** A real node: an estimate of the router payment reverts while the router holds no allowance. */
+  paymentEstimateRevertsUnapproved?: boolean;
 }
 
 /** The user's RPC: answers the checkout's funds, fee, dry-run and confirmation reads; anything else is a test failure. */
@@ -68,7 +92,12 @@ function fundsChain(wallet: MockWallet, state: ChainState) {
     if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getBalance') return state.nativeBalance;
     if (method === 'eth_gasPrice') return hex(GAS_PRICE);
-    if (method === 'eth_estimateGas') return hex(GAS);
+    if (method === 'eth_estimateGas') {
+      const call = params[0] as { to?: string };
+      const toRouter = call.to?.toLowerCase() === FAKE_ROUTER.toLowerCase();
+      if (state.paymentEstimateRevertsUnapproved === true && toRouter && (state.allowance ?? 0n) === 0n) throw new Error('execution reverted');
+      return hex(GAS);
+    }
     if (method === 'eth_call') {
       const call = params[0] as { to?: string; data?: string };
       if (call.to?.toLowerCase() === OP_ORACLE) return word(0n);
@@ -188,13 +217,22 @@ describe('Pay: insufficient funds are refused before the wallet is asked (GP-123
 
   it('ERC-20 invoice: exact token balance but native gas short for approve plus pay is a gas refusal; no approval is requested', async () => {
     const wallet = new MockWallet();
-    // Approve and payment each cost at least 0.000065 ETH; the account holds 0.0001 ETH.
-    await openAndPrepare(wallet, { nativeBalance: hex(10n ** 14n), tokenBalance: 100n * USDC }, {});
+    // R1 lowered the bound: the approve costs 0.000065 ETH (estimated) and the payment, priced at its intrinsic gas until
+    // the approval is mined, about 0.000024 ETH (formerly 0.000065 estimated, total 0.00013). The account holds 0.00008 ETH.
+    const balance = 8n * 10n ** 13n;
+    const { rpc } = await openAndPrepare(wallet, { nativeBalance: hex(balance), tokenBalance: 100n * USDC, paymentEstimateRevertsUnapproved: true }, {});
     const text = await refusal(/network fees for the remaining steps/);
+    const floor = payIntrinsicGas(rpc);
+    expect(floor).toBeGreaterThan(21_000n);
+    expect(floor).toBeLessThan(GAS);
+    const fees = FEE + floor * GAS_PRICE;
     expect(text).toContain(
-      'Your account holds 0.0001 ETH, but the network fees for the remaining steps are estimated at 0.00013 ETH or more. Add at least 0.00003 ETH for fees. Your wallet was not asked to sign or send anything for this step.',
+      `Your account holds 0.00008 ETH, but the network fees for the remaining steps are estimated at ${formatEther(fees)} ETH or more. Add at least ${formatEther(fees - balance)} ETH for fees. Your wallet was not asked to sign or send anything for this step.`,
     );
     expect(text).not.toContain('USDC');
+    expect(text).not.toContain(FEES_UNVERIFIED);
+    // The payERC20 calldata is never sent for an estimate that can only revert before the approval is mined.
+    expect(routerEstimates(rpc)).toEqual([]);
     expectNoWalletRequest(wallet);
   });
 
@@ -204,6 +242,34 @@ describe('Pay: insufficient funds are refused before the wallet is asked (GP-123
     await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 });
     expect(document.body.textContent).not.toMatch(/Your account holds/);
     expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('ERC-20 invoice: a funded approval carries no fee note and never estimates the unapproved payment (R1)', async () => {
+    const wallet = new MockWallet();
+    const statusAtWallet: string[] = [];
+    const estimatesAtApprove: number[] = [];
+    const sentTo: string[] = [];
+    const request = wallet.request.bind(wallet);
+    const opened: { rpc?: { readonly calls: readonly { method: string; params: readonly unknown[] }[] } } = {};
+    wallet.request = (args) => {
+      if (args.method === 'eth_sendTransaction') {
+        statusAtWallet.push([...document.querySelectorAll('p.status')].map((p) => p.textContent ?? '').join(' | '));
+        estimatesAtApprove.push(opened.rpc === undefined ? -1 : routerEstimates(opened.rpc).length);
+        sentTo.push(String((args.params as { to?: string }[] | undefined)?.[0]?.to).toLowerCase());
+      }
+      return request(args);
+    };
+    // One wei below two estimated fees: affordable only with the payment priced at its floor (below GAS).
+    const state: ChainState = { nativeBalance: hex(2n * FEE - 1n), tokenBalance: 100n * USDC, paymentEstimateRevertsUnapproved: true };
+    const { user, rpc } = await openAndPrepare(wallet, state, {});
+    opened.rpc = rpc;
+    await user.click(await screen.findByRole('button', { name: APPROVE }, { timeout: 5000 }));
+    await waitFor(() => { expect(statusAtWallet.length).toBeGreaterThanOrEqual(1); }, { timeout: 5000 });
+    expect(sentTo[0]).toBe(USDC_84532);
+    expect(statusAtWallet[0]).not.toBe('');
+    expect(statusAtWallet[0]).not.toContain(FEES_UNVERIFIED);
+    expect(statusAtWallet[0]).not.toMatch(/Your account holds|could not be read/);
+    expect(estimatesAtApprove[0]).toBe(0);
   });
 
   it('native invoice: a malformed balance (0x) is not a refusal; the payment reaches the wallet with the unverified note', async () => {
@@ -247,6 +313,7 @@ const DUPLICATE = 'A previous wallet attempt for this action already exists in t
 const NEW_INVOICE = 'If you still need to pay, ask the seller for a new invoice.';
 const UNKNOWN_OUTCOME = /unknown outcome and may already have been submitted/i;
 const FUNDS_DETAIL = 'Your balance did not cover the next step, so your wallet was not asked for it.';
+const JOURNAL_UNAVAILABLE = 'The wallet attempt journal is unavailable or invalid. No new wallet request was started.';
 
 const sends = (w: MockWallet): RecordedCall[] => w.calls.filter((c) => c.method === 'eth_sendTransaction');
 const alerts = (): string => screen.getAllByRole('alert').map((a) => a.textContent ?? '').join(' | ');
@@ -339,19 +406,22 @@ describe('Pay: a recorded payment attempt is refused as a duplicate, not as miss
     expect(walletRequests(again)).toEqual([]);
   });
 
-  it('an unreadable journal on the retry keeps the unknown-outcome warning with the insufficient-funds detail', async () => {
+  it('an unreadable journal on the retry shows the unknown-outcome warning, not the insufficient-funds detail (R4)', async () => {
     const { user, wallet } = await sendWithUnknownOutcome();
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
     await user.click(screen.getByRole('button', { name: SEND }));
-    await waitFor(() => { expect(alerts()).toContain(FUNDS_DETAIL); }, { timeout: 5000 });
-    expect(alerts()).toMatch(UNKNOWN_OUTCOME);
-    // Restated without the refusal's own "not asked" claim for this step, and with no duplicate proof to show.
+    // R4: the journal refusal now propagates instead of the funds refusal; after an earlier request the view shows it
+    // as the unknown-outcome warning (formerly the warning plus FUNDS_DETAIL).
+    await waitFor(() => { expect(alerts()).toMatch(UNKNOWN_OUTCOME); }, { timeout: 5000 });
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: SEND }).disabled).toBe(false); }, { timeout: 5000 });
+    expect(alerts()).toContain('do not send again blindly');
+    expect(alerts()).not.toContain(FUNDS_DETAIL);
     expect(document.body.textContent).not.toMatch(/Your account holds/);
     expect(document.body.textContent).not.toContain(DUPLICATE);
     expect(sends(wallet)).toHaveLength(1);
   });
 
-  it('an unreadable journal at the first Send fails closed: unknown-outcome warning with the insufficient-funds detail', async () => {
+  it('an unreadable journal at the first Send fails closed with the journal-unavailable message (R4)', async () => {
     const wallet = new MockWallet();
     const state: ChainState = { nativeBalance: hex(ETH) };
     const { user } = await openAndPrepare(wallet, state, NATIVE);
@@ -360,9 +430,23 @@ describe('Pay: a recorded payment attempt is refused as a duplicate, not as miss
     window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
     state.nativeBalance = hex(ETH / 10n);
     await user.click(screen.getByRole('button', { name: SEND }));
-    await waitFor(() => { expect(alerts()).toContain(FUNDS_DETAIL); }, { timeout: 5000 });
-    expect(alerts()).toMatch(UNKNOWN_OUTCOME);
+    // R4: the journal's own refusal now propagates (formerly the unknown-outcome warning with FUNDS_DETAIL).
+    await waitFor(() => { expect(alerts()).toContain(JOURNAL_UNAVAILABLE); }, { timeout: 5000 });
+    expect(alerts()).not.toMatch(UNKNOWN_OUTCOME);
+    expect(alerts()).not.toContain(FUNDS_DETAIL);
     expect(document.body.textContent).not.toMatch(/Your account holds/);
     expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('Prepare with an unreadable journal and short funds shows the journal-unavailable message, not an add-funds message (R4)', async () => {
+    const wallet = new MockWallet();
+    window.localStorage.setItem(ATTEMPT_JOURNAL_KEY, '{corrupt');
+    await openAndPrepare(wallet, { nativeBalance: hex(ETH / 10n) }, NATIVE);
+    expect((await screen.findAllByText(JOURNAL_UNAVAILABLE, { exact: false }, { timeout: 5000 })).length).toBeGreaterThan(0);
+    // The journal panel's own text says an earlier transaction "may be missing here"; the funds texts say "ETH is missing".
+    expect(document.body.textContent).not.toMatch(/Your account holds|Add .* or use another account|ETH is missing/);
+    expect(document.body.textContent).not.toContain(FUNDS_DETAIL);
+    expect(screen.queryByRole('heading', { name: 'Final check before your wallet' })).toBeNull();
+    expectNoWalletRequest(wallet);
   });
 });

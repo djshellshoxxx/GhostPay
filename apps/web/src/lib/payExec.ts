@@ -471,9 +471,11 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.approve', values: { amount: formatUnits(plan.need, ctx.review.token?.decimals ?? 18), symbol: ctx.review.token?.symbol ?? '' } } });
   assertCurrent?.();
   // GP-1230-S7-FUNDS: never approve for a payment the account cannot then send. Counts the approval and the prepared
-  // payment (its fee and any gas buffer); rechecked after disclosure, when the balance may have moved.
-  const fundsTxs = [tx, ...checkoutPaymentTxs(ctx)];
-  let funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent);
+  // payment (its fee and any gas buffer); rechecked after disclosure, when the balance may have moved. The payment is
+  // priced at its floor: its estimate can only revert until this approval is mined.
+  const fundsTxs = [tx, ...checkoutPaymentTxs(ctx, true)];
+  const fundsOptions = { attemptKey: walletAttemptKey(session, tx, { kind: 'approval', scope: approvalScope(ctx, plan) }) };
+  let funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent, fundsOptions);
   // L2-I3: scoped to this invoice, so the identical approval for a later invoice is not refused as a duplicate.
   const res = await submitTx(session, tx, rt, fundsNoteStatus(status, () => funds), assertCurrent, onBroadcast, {
     kind: 'approval',
@@ -482,7 +484,7 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
     beforeAttemptReservation: async () => {
       const live = await revalidateAllowance(ctx, session, plan, rt);
       if (live.state !== 'zero') throw new ApprovalAllowanceChangedError(live.have);
-      funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent);
+      funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent, fundsOptions);
     },
     // Another tab can pay during disclosure. Check the authoritative snapshot under the same lock as the reservation.
     beforeAttemptStart: (_key, store) => {
@@ -517,8 +519,9 @@ export async function revokeApproval(session: WalletSession, ctx: PayContext, pl
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.revoke', values: { spender: plan.spender } } });
   assertCurrent?.();
   // GP-1230-S7-FUNDS: a revocation needs only gas, checked before and after its disclosure.
-  let funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, false);
-  const beforeAttemptReservation = async (): Promise<void> => { funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, false); };
+  const fundsOptions = { withToken: false, attemptKey: walletAttemptKey(session, tx, { kind: 'approval', scope: approvalScope(ctx, plan) }) };
+  let funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, fundsOptions);
+  const beforeAttemptReservation = async (): Promise<void> => { funds = await checkFunds(session, ctx, rt, [tx], assertCurrent, fundsOptions); };
   const res = await submitTx(session, tx, rt, fundsNoteStatus(status, () => funds), assertCurrent, onBroadcast,
     { kind: 'approval', scope: approvalScope(ctx, plan), beforeAttemptReservation }, { standardApproval: true });
   try {
@@ -578,9 +581,11 @@ function rememberCheckoutPayment(ctx: PayContext, built: BuiltPayment): BuiltPay
   return built;
 }
 
-function checkoutPaymentTxs(ctx: PayContext): FundsTx[] {
+/** `afterUnminedStep`: the payment runs after a transaction not yet mined (its approval), so it is priced at its floor. */
+function checkoutPaymentTxs(ctx: PayContext, afterUnminedStep = false): FundsTx[] {
   const built = preparedCheckoutPayments.get(ctx);
-  return built === undefined ? [] : [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
+  if (built === undefined) return [];
+  return [{ to: built.tx.to, data: built.tx.data, value: built.tx.value, ...(afterUnminedStep ? { estimate: false } : {}) }];
 }
 
 /** The affordability plan for the remaining `txs` of this checkout; `withToken: false` for a step that pulls no token. */
@@ -601,9 +606,17 @@ function fundsPlanFor(session: WalletSession, ctx: PayContext, txs: readonly Fun
  * Read-only affordability check on the user's RPC, inside the buyer-chain and session guard. Throws the localized
  * refusal on a proven shortfall, so the wallet is never asked; otherwise reports how complete the check was.
  */
+interface CheckFundsOptions {
+  /** False for a step that pulls no token (a revocation). Only a step that pulls one is a payment step. */
+  readonly withToken?: boolean;
+  /** The journal key of this step's own wallet attempt (approval or revocation), checked like the payment attempt. */
+  readonly attemptKey?: string;
+}
+
 async function checkFunds(
-  session: WalletSession, ctx: PayContext, rt: Runtime, txs: readonly FundsTx[], check?: () => void, withToken = true,
+  session: WalletSession, ctx: PayContext, rt: Runtime, txs: readonly FundsTx[], check?: () => void, options: CheckFundsOptions = {},
 ): Promise<FundsVerification> {
+  const withToken = options.withToken ?? true;
   const rpc = rt.rpc;
   if (rpc === undefined) return 'unavailable';
   // A chain pin with no usable answer (transport failure, malformed eth_chainId) leaves the check incomplete, like any
@@ -614,9 +627,10 @@ async function checkFunds(
     checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, guard.check)));
   } catch (e) {
     guard.rethrow();
-    // A payment step (not a revocation) for an invoice that already has a payment attempt: the duplicate guard, its
-    // new-invoice advice and the unknown-outcome warning come first. Never ask for funds for an attempted invoice.
-    if (withToken && isFundsRefusal(e)) await assertNoRecordedPayment(ctx);
+    // A step already attempted (a payment attempt for this invoice on a payment step, or this step's own approval or
+    // revocation attempt): the duplicate guard, its advice and the unknown-outcome warning come first. Never ask for
+    // funds for an attempt that may already be on its way.
+    if (isFundsRefusal(e)) await assertNotAttempted(ctx, withToken, options.attemptKey);
     throw e;
   }
   guard.rethrow();
@@ -628,14 +642,16 @@ function isFundsRefusal(e: unknown): boolean {
 }
 
 /**
- * Throws the duplicate-attempt refusal when the journal holds a payment attempt for this invoice. An unreadable or absent
- * journal proves nothing here: the funds refusal stands and the caller's journal handling fails closed as before.
+ * Throws the duplicate-attempt refusal when the journal holds the payment attempt (payment steps) or this step's own
+ * attempt. With no journal in this runtime nothing is journaled, so nothing can be recorded (as sendViaWallet). A
+ * journal that exists but cannot be read throws its own refusal: the funds refusal must not hide that state, and the
+ * wallet request would be refused for it anyway.
  */
-async function assertNoRecordedPayment(ctx: PayContext): Promise<void> {
-  let recorded: boolean;
-  try {
-    recorded = await withAttemptJournal((store) => paymentAttemptRecorded(ctx.review.invoice, store));
-  } catch { return; }
+async function assertNotAttempted(ctx: PayContext, payment: boolean, attemptKey: string | undefined): Promise<void> {
+  if (browserAttemptStorage() === undefined) return;
+  const recorded = await withAttemptJournal((store) =>
+    (payment && paymentAttemptRecorded(ctx.review.invoice, store))
+    || (attemptKey !== undefined && readAttempts(store).some((attempt) => attempt.key === attemptKey)));
   if (recorded) throw new UserFacingError({ key: DUPLICATE_ATTEMPT_MESSAGE });
 }
 
@@ -659,10 +675,10 @@ function currencyGuard(check?: () => void): { readonly check: () => void; readon
 }
 
 /**
- * Before the payer is offered any wallet request: the prepared payment, plus the approval it still needs. With an
- * allowance already in place (partial or more than enough) nothing is refused here: the preview must still offer to
- * revoke it, and each later step (revoke, approve, pay) is checked before its own wallet request. An unreadable
- * allowance adds no step: the bound stays a lower bound.
+ * Before the payer is offered any wallet request: the prepared payment, plus the approval it still needs. With a
+ * partial or larger allowance already in place nothing is refused here: the preview must still offer to revoke it, and
+ * each later step (revoke, approve, pay) is checked before its own wallet request. An exact allowance checks the payment
+ * alone. An unreadable allowance adds no step: the bound stays a lower bound.
  */
 async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, check?: () => void): Promise<void> {
   const txs: FundsTx[] = [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
@@ -675,8 +691,13 @@ async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built
     const guard = currencyGuard(check);
     const have = await answer(() => readOnBuyerChain(rpc, ctx.chain.chainId, () => readAllowance(rpc, address, session.account, spender), guard.check));
     guard.rethrow();
-    if (have !== undefined && have > 0n) return;
-    if (have === 0n) txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
+    // A partial or larger allowance is offered for revocation in the preview: nothing is refused here.
+    if (have !== undefined && have > 0n && have !== ctx.request.grossAmount) return;
+    if (have === 0n) {
+      // The payment can only revert in an estimate until its approval is mined: price it at its floor.
+      txs.splice(0, 1, { to: built.tx.to, data: built.tx.data, value: built.tx.value, estimate: false });
+      txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
+    }
   }
   await checkFunds(session, ctx, rt, txs, check);
 }

@@ -11,7 +11,7 @@ import { mockRpc, type MockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
 import { DUPLICATE_ATTEMPT_MESSAGE, beginAttempt, readAttempts, withAttemptJournal } from './duplicateAttemptJournal';
 import { createPayContext, reviewInvoice, type PayContext } from './pay';
-import { FUNDS_ERROR_KEYS } from './payFunds';
+import { FUNDS_ERROR_KEYS, intrinsicGas } from './payFunds';
 import { grantApproval, planApproval, preparePayment, revokeApproval, sendPayment, type Runtime } from './payExec';
 import { clearSession } from './session';
 import type { TransactionOutcome } from './transactionOutcome';
@@ -42,7 +42,12 @@ function chainRpc(wallet: MockWallet, chain: Chain, balance?: () => unknown): Mo
       case 'eth_chainId': return '0x14a34';
       case 'eth_getBalance': return balance === undefined ? qty(chain.native) : balance();
       case 'eth_gasPrice': return chain.gasPrice;
-      case 'eth_estimateGas': if (chain.estimate instanceof Error) throw chain.estimate; return chain.estimate === undefined ? qty(GAS) : chain.estimate;
+      case 'eth_estimateGas': {
+        // A function answers per call (by target), so the router and the token can be estimated differently.
+        const estimate = typeof chain.estimate === 'function' ? (chain.estimate as (tx: { to: string }) => unknown)(params[0] as { to: string }) : chain.estimate;
+        if (estimate instanceof Error) throw estimate;
+        return estimate === undefined ? qty(GAS) : estimate;
+      }
       // The payer account: plain (no code) unless a test gives it code (a smart or EIP-7702 account).
       case 'eth_getCode': if (chain.code instanceof Error) throw chain.code; return chain.code === undefined ? '0x' : chain.code;
       case 'eth_getTransactionByHash': {
@@ -68,10 +73,16 @@ function chainRpc(wallet: MockWallet, chain: Chain, balance?: () => unknown): Mo
   });
 }
 
-async function checkout(patch: Parameters<typeof makeParsed>[0], wallet = new MockWallet()): Promise<{ ctx: PayContext; session: WalletSession; wallet: MockWallet }> {
-  stubJournalWindow(vi.stubGlobal);
+/** A checkout context for a fresh invoice, without touching the journal stub. */
+async function contextFor(patch: Parameters<typeof makeParsed>[0]): Promise<PayContext> {
   const { parsed } = await makeParsed(patch);
-  const ctx = await createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
+  return createPayContext(reviewInvoice(parsed, NOW, { status: 'loaded', manifest: fakeManifest(84532) }), undefined, { nowSeconds: NOW });
+}
+
+/** `journal: false` leaves `window` unstubbed: a Node runtime, where no wallet attempt journal exists. */
+async function checkout(patch: Parameters<typeof makeParsed>[0], wallet = new MockWallet(), { journal = true } = {}): Promise<{ ctx: PayContext; session: WalletSession; wallet: MockWallet }> {
+  if (journal) stubJournalWindow(vi.stubGlobal);
+  const ctx = await contextFor(patch);
   const session = await connectWallet(winfo(wallet), 84532);
   return { ctx, session, wallet };
 }
@@ -457,6 +468,9 @@ describe('a funds refusal never pre-empts the duplicate-attempt guard (B2)', () 
     await withAttemptJournal((s) => beginAttempt({ key, chainId: 84532, account: session.account, kind: 'payment' }, s));
   };
   const duplicate = { translation: { key: DUPLICATE_ATTEMPT_MESSAGE } };
+  const journalRefusal = { translation: { key: 'error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew' } };
+  /** The journal store still exists but every read of it fails. */
+  const breakJournal = (): void => { stubJournalWindow(vi.stubGlobal, { getItem: () => { throw new Error('storage denied'); }, setItem: () => undefined }); };
 
   it('refuses a prepare that is short of funds as a duplicate when the invoice has a payment attempt', async () => {
     const { ctx, session, wallet } = await checkout({ token: 'native', tokenAmount: '0.5' });
@@ -512,14 +526,59 @@ describe('a funds refusal never pre-empts the duplicate-attempt guard (B2)', () 
     expect(walletRequests(wallet)).toEqual([]);
   });
 
-  it('keeps the funds refusal when the journal cannot be read (Pay then fails closed on it)', async () => {
+  it('refuses with the journal refusal at prepare when the journal exists but cannot be read (R4)', async () => {
     const { ctx, session, wallet } = await checkout({ token: 'native', tokenAmount: '0.5' });
-    stubJournalWindow(vi.stubGlobal, { getItem: () => { throw new Error('storage denied'); }, setItem: () => undefined });
+    breakJournal();
     await expect(withAttemptJournal((s) => readAttempts(s))).rejects.toThrow();
     const rt: Runtime = { rpc: chainRpc(wallet, { ...plenty(), native: 0n }), nowSeconds: () => NOW, sleep };
-    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus))
-      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.native } });
+    // R4: an unreadable journal now fails closed with its own refusal instead of hiding behind the funds refusal.
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus)).rejects.toMatchObject(journalRefusal);
     expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('refuses with the journal refusal at send when the journal became unreadable and the funds drained (R4)', async () => {
+    const { ctx, session, wallet } = await checkout({ token: 'native', tokenAmount: '0.5' });
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    breakJournal();
+    chain.native = 0n;
+    const disclosure = vi.fn<WalletDisclosureGate>(approved);
+    await expect(sendPayment({ ...session, disclosure }, ctx, built, rt, noStatus)).rejects.toMatchObject(journalRefusal);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('refuses with the journal refusal at approval when the journal became unreadable and the funds drained (R4)', async () => {
+    const { ctx, session, wallet } = await checkout({});
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    breakJournal();
+    chain.native = 0n;
+    const disclosure = vi.fn<WalletDisclosureGate>(approved);
+    await expect(grantApproval({ ...session, disclosure }, ctx, plan, rt, noStatus)).rejects.toMatchObject(journalRefusal);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('keeps the funds refusal where no browser journal exists (Node runtime): nothing can be recorded (R4)', async () => {
+    const native = await checkout({ token: 'native', tokenAmount: '0.5' }, new MockWallet(), { journal: false });
+    expect(typeof window).toBe('undefined');
+    const nativeRt: Runtime = { rpc: chainRpc(native.wallet, { ...plenty(), native: 0n }), nowSeconds: () => NOW, sleep };
+    await expect(preparePayment(native.session, native.ctx, { usePermit: false }, nativeRt, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.native } });
+    expect(walletRequests(native.wallet)).toEqual([]);
+    clearSession();
+    const erc20 = await checkout({}, new MockWallet(), { journal: false });
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(erc20.wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(erc20.session, erc20.ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(erc20.ctx, erc20.session, USDC_84532, rt);
+    chain.native = 0n;
+    await expect(grantApproval(erc20.session, erc20.ctx, plan, rt, noStatus)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    expect(walletRequests(erc20.wallet)).toEqual([]);
   });
 });
 
@@ -559,5 +618,131 @@ describe('an allowance already in place is never refused at prepare (B1)', () =>
     expect(walletRequests(wallet)).toEqual([]);
     await revokeApproval(session, ctx, await planApproval(ctx, session, USDC_84532, rt), rt, noStatus);
     expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+});
+
+/** Rejects every transaction request with an internal error after the attempt is reserved: an unknown outcome. */
+class UnknownOutcomeWallet extends MockWallet {
+  public override request(args: { readonly method: string; readonly params?: readonly unknown[] | object }): Promise<unknown> {
+    if (args.method !== 'eth_sendTransaction') return super.request(args);
+    this.calls.push({ method: args.method, params: args.params });
+    return Promise.reject(Object.assign(new Error('internal error'), { code: -32603 }));
+  }
+}
+
+describe('a retried approval or revocation whose earlier request has an unknown outcome (R3)', () => {
+  const duplicate = { translation: { key: DUPLICATE_ATTEMPT_MESSAGE } };
+  const unknownAttempts = async (): Promise<string[]> => (await withAttemptJournal((s) => readAttempts(s))).map((a) => `${a.kind}:${a.status}`);
+
+  it('refuses a drained approval retry as a duplicate, with no wallet request', async () => {
+    const { ctx, session, wallet } = await checkout({}, new UnknownOutcomeWallet());
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow();
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    expect(await unknownAttempts()).toEqual(['approval:unknown']);
+    chain.native = 0n;
+    const disclosure = vi.fn<WalletDisclosureGate>(approved);
+    await expect(grantApproval({ ...session, disclosure }, ctx, plan, rt, noStatus)).rejects.toMatchObject(duplicate);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+
+  it('refuses a drained revocation retry as a duplicate, with no wallet request', async () => {
+    const { ctx, session, wallet } = await checkout({}, new UnknownOutcomeWallet());
+    const chain = { ...plenty(), allowance: 5n };
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(revokeApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow();
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    expect(await unknownAttempts()).toEqual(['approval:unknown']);
+    chain.native = 0n;
+    const disclosure = vi.fn<WalletDisclosureGate>(approved);
+    await expect(revokeApproval({ ...session, disclosure }, ctx, plan, rt, noStatus)).rejects.toMatchObject(duplicate);
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+
+  it('keeps the funds refusal for the same approval on another invoice', async () => {
+    const { ctx, session, wallet } = await checkout({}, new UnknownOutcomeWallet());
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    await expect(grantApproval(session, ctx, await planApproval(ctx, session, USDC_84532, rt), rt, noStatus)).rejects.toThrow();
+    expect(await unknownAttempts()).toEqual(['approval:unknown']);
+    const other = await contextFor({ memo: 'another invoice' });
+    await preparePayment(session, other, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(other, session, USDC_84532, rt);
+    chain.native = 0n;
+    await expect(grantApproval(session, other, plan, rt, noStatus)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+});
+
+describe('the payment after an unmined approval is priced at its floor (R1, R2)', () => {
+  const isRouter = (tx: { to: string }): boolean => tx.to.toLowerCase() === FAKE_ROUTER.toLowerCase();
+  /** Until the approval is mined, the node can only revert an estimate of the router payment. */
+  const revertsForRouter = (tx: { to: string }): unknown => (isRouter(tx) ? new Error('execution reverted') : qty(GAS));
+  const routerEstimates = (rpc: MockRpc): number => rpc.calls
+    .filter((c) => c.method === 'eth_estimateGas' && isRouter(c.params[0] as { to: string })).length;
+  const L1 = 10n ** 12n;
+
+  it('prepares and grants a funded approval with no router estimate and no fee note', async () => {
+    const chain: Chain = { ...plenty(), estimate: revertsForRouter };
+    const { ctx, session, wallet } = await checkout({}, new MockWallet({ mutateTx(tx) { chain.allowance = 10n ** 12n; return tx; } }));
+    const rpc = chainRpc(wallet, chain);
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    expect(routerEstimates(rpc)).toBe(0);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const seen: TransactionOutcome[] = [];
+    await grantApproval(session, ctx, plan, rt, (_m, o) => { if (o !== undefined) seen.push(o); });
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    expect(keysOf(seen)).not.toContain('transaction.status.feesUnverified');
+    expect(keysOf(seen)).toContain('transaction.status.approve');
+    expect(routerEstimates(rpc)).toBe(0);
+    // The approval itself is still estimated for real.
+    expect(rpc.calls.some((c) => c.method === 'eth_estimateGas' && (c.params[0] as { to: string }).to.toLowerCase() === USDC_84532.toLowerCase())).toBe(true);
+  });
+
+  it('refuses the approval one wei below approve fee plus payment intrinsic-gas fee, and grants it at exactly that', async () => {
+    // A large router estimate: if the payment were estimated, the exact balance below would be refused.
+    const chain: Chain = { ...plenty(), estimate: (tx: { to: string }) => qty(isRouter(tx) ? 10_000_000n : GAS) };
+    const { ctx, session, wallet } = await checkout({}, new MockWallet({ mutateTx(tx) { chain.allowance = 10n ** 12n; return tx; } }));
+    const rpc = chainRpc(wallet, chain);
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const exact = GAS * GAS_PRICE + L1 + intrinsicGas(built.tx.data) * GAS_PRICE + L1 + built.tx.value;
+    chain.native = exact - 1n;
+    await expect(grantApproval(session, ctx, plan, rt, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas, values: { short: '0.000000000000000001' } } });
+    expect(walletRequests(wallet)).toEqual([]);
+    await noJournal();
+    chain.native = exact;
+    const seen: TransactionOutcome[] = [];
+    await grantApproval(session, ctx, plan, rt, (_m, o) => { if (o !== undefined) seen.push(o); });
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    expect(keysOf(seen)).not.toContain('transaction.status.feesUnverified');
+    expect(routerEstimates(rpc)).toBe(0);
+  });
+
+  it('checks the payment alone, with its real estimate, at prepare when the allowance is exact (R2)', async () => {
+    const PAY_GAS = 200_000n;
+    const chain: Chain = { ...plenty(), estimate: (tx: { to: string }) => qty(isRouter(tx) ? PAY_GAS : GAS) };
+    const { ctx, session, wallet } = await checkout({});
+    chain.allowance = ctx.request.grossAmount;
+    const rpc = chainRpc(wallet, chain);
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    chain.native = PAY_GAS * GAS_PRICE + L1 - 1n;
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas, values: { short: '0.000000000000000001' } } });
+    expect(routerEstimates(rpc)).toBe(1);
+    expect(walletRequests(wallet)).toEqual([]);
+    chain.native = PAY_GAS * GAS_PRICE + L1;
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus)).resolves.toBeDefined();
+    expect(routerEstimates(rpc)).toBe(2);
   });
 });
