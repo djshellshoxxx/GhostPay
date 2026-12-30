@@ -11,7 +11,7 @@ import {
 } from '@ghostpay/chain-adapters';
 import { parseOpsConfig, type Env, type OpsConfig } from './config.js';
 import { MonitorError, requireConfig } from './errors.js';
-import { defaultFetch } from './fetcher.js';
+import { assertRoutableHost, defaultFetch } from './fetcher.js';
 import { MAX_METRICS_BYTES, extractRelayerChainMetrics, parsePrometheusText, type RelayerChainMetrics } from './metrics.js';
 import { MAX_DEDUPE_ENTRIES, toPrometheus, toWebhook, createDedupeState } from './output.js';
 import { runOnce } from './run.js';
@@ -77,6 +77,7 @@ export const defaultDeps: CliDeps = {
     return createClient(chain, url, { timeoutMs: 10_000 });
   },
   postJson: async (url, body) => {
+    assertRoutableHost(url);
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(10_000) });
     try { void r.body?.cancel().catch(() => undefined); } catch { /* Best-effort body cleanup. */ }
     return r.ok;

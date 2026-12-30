@@ -237,6 +237,8 @@ const MAX_LEDGER_BYTES = 2_000_000;
 
 const MAX_UINT256 = (1n << 256n) - 1n;
 
+const MAX_TIME_MS = 8_640_000_000_000_000;
+
 
 function isObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -272,7 +274,7 @@ function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
   if (typeof value.amountMinorUnits !== 'string' || !/^[1-9][0-9]{0,77}$/.test(value.amountMinorUnits) || BigInt(value.amountMinorUnits) > MAX_UINT256) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidAmount' });
   if (typeof value.viewTagMatched !== 'boolean') return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidViewTagFlag' });
   if (value.invoiceDigest !== undefined && (typeof value.invoiceDigest !== 'string' || !hex32.test(value.invoiceDigest) || value.invoiceDigest !== value.invoiceDigest.toLowerCase())) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidInvoiceDigest' });
-  if (!Number.isSafeInteger(value.recordedAt) || (value.recordedAt as number) <= 0 || (value.recordedAt as number) > 8_640_000_000_000_000) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidTimestamp' });
+  if (!Number.isSafeInteger(value.recordedAt) || (value.recordedAt as number) <= 0 || (value.recordedAt as number) > MAX_TIME_MS) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidTimestamp' });
   if (value.evidenceStatus !== 'verified-at-scan' && value.evidenceStatus !== 'invalidated-after-reorg' &&
       value.evidenceStatus !== 'pending-at-scan' && value.evidenceStatus !== 'unverified-at-scan')
     return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryHasAnInvalidEvidenceStatus' });
@@ -283,7 +285,7 @@ function validateReconciliationRecord(rawValue: unknown): ReconciliationRecord {
   if (value.lateAcceptedAt !== undefined &&
       (value.invoiceDigest === undefined || value.blockTimestamp === undefined || value.evidenceSource !== 'verified-router-scan' ||
        typeof value.lateAcceptedAt !== 'number' || !Number.isSafeInteger(value.lateAcceptedAt) ||
-       value.lateAcceptedAt <= 0 || value.lateAcceptedAt > 8_640_000_000_000_000))
+       value.lateAcceptedAt <= 0 || value.lateAcceptedAt > MAX_TIME_MS))
     return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const expectedId = `${value.sellerKeyId}:${String(value.chainId)}:${value.transactionHash}:${value.stealthAddress}:${value.blockHash}:${String(value.logIndex)}`;
   if (value.id !== expectedId) return fail({ key: 'error.reconciliationLedger.aLocalLedgerEntryIdentityDoesNotMatchItsEvidence' });
@@ -335,8 +337,6 @@ const MATCH_CLOCK_SKEW_MS = 5 * 60_000;
 
 
 const KEYS = 'asset|chainId|createdAt|expectedNetMinorUnits|expiresAt|invoiceDigest|nonce|registeredAt|version';
-
-const MAX_TIME_MS = 8_640_000_000_000_000;
 
 
 function validateRegisteredInvoice(value: unknown): RegisteredInvoice {
@@ -692,7 +692,7 @@ function validateDocument(value: unknown, scope: ReconciliationScope): Document 
     (value.invalidatedFrom === null ||
       !Number.isSafeInteger(invalidatedAt) ||
       (invalidatedAt as number) <= 0 ||
-      (invalidatedAt as number) > 8_640_000_000_000_000)
+      (invalidatedAt as number) > MAX_TIME_MS)
   )
     fail({ key: 'error.reconciliationVault.invalidReconciliationReorgCutoffTime' });
   const records = value.records.map((item: unknown): VaultRecord => {
@@ -748,7 +748,7 @@ function validateArchivedReceipt(value: unknown, scope: ReconciliationScope): Ar
   if (typeof signature !== 'string' || !/^[0-9a-f]{128}$/.test(signature)) return fail({ key: 'error.reconciliationVault.invalidArchivedReceipt' });
   if (clean.chainId !== scope.chainId) fail({ key: 'error.reconciliationVault.archivedReceiptHasAnotherScope' });
   const at = value.archivedAt;
-  if (!Number.isSafeInteger(at) || (at as number) <= 0 || (at as number) > 8_640_000_000_000_000)
+  if (!Number.isSafeInteger(at) || (at as number) <= 0 || (at as number) > MAX_TIME_MS)
     fail({ key: 'error.reconciliationVault.invalidArchivedReceiptTimestamp' });
   return { receipt: { ...clean, signature }, archivedAt: at as number };
 }
@@ -832,6 +832,23 @@ function mergeCutoffs(a: Cutoff | undefined, b: Cutoff | undefined): Cutoff | un
   return { from: a.from < b.from ? a.from : b.from, at: a.at === null || b.at === null ? null : Math.max(a.at, b.at) };
 }
 
+/**
+ * Next valid cutoff time strictly after `maxRecordedAt` (and at least `now`). Returns `null` when the bound cannot
+ * be represented within `[1, MAX_TIME_MS]` so `covers()` conservatively invalidates every record at or above `from`.
+ */
+function overflowCutoffAt(now: number, maxRecordedAt: number | undefined): number | null {
+  if (
+    maxRecordedAt === undefined ||
+    !Number.isSafeInteger(maxRecordedAt) ||
+    maxRecordedAt < 0 ||
+    maxRecordedAt >= MAX_TIME_MS
+  ) {
+    return null;
+  }
+  const candidate = Math.max(now, maxRecordedAt + 1);
+  return Number.isSafeInteger(candidate) && candidate > 0 && candidate <= MAX_TIME_MS ? candidate : null;
+}
+
 const invalidated = (record: VaultRecord): VaultRecord => ({ ...record, evidenceStatus: 'invalidated-after-reorg' });
 
 /**
@@ -905,15 +922,24 @@ function mergeImport(document: Document, imported: Document): Document {
   );
   const heldHere = new Set(records.filter((r) => reservesInvoice(r, released) && !linkedThere.has(`${r.id} ${r.invoiceDigest}`))
     .map((r) => r.invoiceDigest));
-  // A backup never adds a late decision to a saved payment beside one this vault already holds for that invoice.
+  // A backup never adds a late decision to a saved payment beside one this vault already holds for that invoice,
+  // nor when the backup itself carries accepted late decisions for more than one reserving payment of that invoice.
   const decidedHere = new Set(records.filter((r) => r.lateAcceptedAt !== undefined && reservesInvoice(r, released))
     .map((r) => r.invoiceDigest));
+  const decidedThere = new Map<string, number>();
+  for (const r of imported.records) {
+    if (r.lateAcceptedAt !== undefined && r.invoiceDigest !== undefined && reservesInvoice(r, released)) {
+      decidedThere.set(r.invoiceDigest, (decidedThere.get(r.invoiceDigest) ?? 0) + 1);
+    }
+  }
   const known = new Map(records.map((r, index) => [r.id, index]));
   for (const record of imported.records) {
     const index = known.get(record.id);
     if (index !== undefined) {
       const held = heldHere.has(record.invoiceDigest) ||
-        (record.lateAcceptedAt !== undefined && decidedHere.has(record.invoiceDigest));
+        (record.lateAcceptedAt !== undefined &&
+          (decidedHere.has(record.invoiceDigest) ||
+            (record.invoiceDigest !== undefined && (decidedThere.get(record.invoiceDigest) ?? 0) > 1)));
       if (!saturated) records[index] = withImportedLink(records[index]!, record, held, invoices, released);
       continue;
     }
@@ -954,8 +980,7 @@ function mergeImport(document: Document, imported: Document): Document {
         const b = BigInt(rec.blockNumber);
         if (minBlock === undefined || b < minBlock) minBlock = b;
         if (at !== null) {
-          const neededAt = rec.recordedAt < Number.MAX_SAFE_INTEGER ? rec.recordedAt + 1 : null;
-          at = neededAt === null ? null : Math.max(at ?? neededAt, neededAt);
+          at = overflowCutoffAt(at ?? 0, rec.recordedAt);
         }
       }
     }
@@ -1467,10 +1492,7 @@ class ReconciliationVault {
           if (minBlock === undefined || b < minBlock) minBlock = b;
           if (maxRecordedAt === undefined || rec.recordedAt > maxRecordedAt) maxRecordedAt = rec.recordedAt;
         }
-        const overflowAt =
-          maxRecordedAt !== undefined && maxRecordedAt < Number.MAX_SAFE_INTEGER
-            ? Math.max(this.now(), maxRecordedAt + 1)
-            : null;
+        const overflowAt = overflowCutoffAt(this.now(), maxRecordedAt);
         cutoff = mergeCutoffs(cutoff, { from: minBlock ?? 0n, at: overflowAt });
       }
       return {
@@ -1733,7 +1755,8 @@ class ReconciliationVault {
         return BigInt(r.blockNumber) >= block && hash !== undefined && hash !== r.blockHash;
       };
       const at = this.now();
-      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at });
+      const cutoffAt = Number.isSafeInteger(at) && at > 0 && at <= MAX_TIME_MS ? at : null;
+      let cutoff = mergeCutoffs(cutoffOf(document), { from: block, at: cutoffAt });
       const records = document.records.map((r): VaultRecord => (replaced(r) ? invalidated(r) : r));
       const tombstones = [
         ...new Set([
@@ -1766,10 +1789,7 @@ class ReconciliationVault {
             if (maxRecordedAt === undefined || rec.recordedAt > maxRecordedAt) maxRecordedAt = rec.recordedAt;
           }
         }
-        const overflowAt =
-          maxRecordedAt !== undefined && maxRecordedAt < Number.MAX_SAFE_INTEGER
-            ? Math.max(at, maxRecordedAt + 1)
-            : null;
+        const overflowAt = overflowCutoffAt(at, maxRecordedAt);
         cutoff = mergeCutoffs(cutoff, { from: minBlock ?? 0n, at: overflowAt });
       }
       saturated = document.saturated || overflowed;
@@ -1961,7 +1981,7 @@ function recordFromObservedMatch(
   if (transactionHash === undefined) return fail({ key: 'error.reconciliationLedger.thisVerifiedScanMatchHasNoTransactionHashAndCannot' });
   if (typeof sellerKeyId !== 'string' || !/^[0-9a-f]{64}$/.test(sellerKeyId)) return fail({ key: 'error.reconciliationLedger.theCurrentSellerKeyScopeIsInvalid' });
   if (invoiceDigest !== undefined && (typeof invoiceDigest !== 'string' || !/^0x[0-9a-f]{64}$/.test(invoiceDigest))) return fail({ key: 'error.reconciliationLedger.invoiceDigestMustBeALowercase32ByteHexValue' });
-  if (!Number.isSafeInteger(recordedAt) || recordedAt <= 0 || recordedAt > 8_640_000_000_000_000) return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
+  if (!Number.isSafeInteger(recordedAt) || recordedAt <= 0 || recordedAt > MAX_TIME_MS) return fail({ key: 'error.reconciliationLedger.theLedgerTimestampIsInvalid' });
   const chainId = match.chainId;
   if (
     typeof match.stealthAddress !== 'string' ||

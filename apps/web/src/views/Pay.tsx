@@ -304,6 +304,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
   /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
   const [broadcast, setBroadcast] = useState<string | undefined>(undefined);
+  // The warning shown with the sent approval, before a failed check of it put its own error there.
+  const approvalWarning = useRef<{ readonly message: CheckoutError | undefined } | undefined>(undefined);
+  useEffect(() => { approvalWarning.current = undefined; }, [broadcast]);
   const [broadcastKind, setBroadcastKind] = useState<'approval' | 'payment'>('payment');
   // A public reconnect reason can outlive a cleared private invoice without retaining its contents or an outcome claim.
   const [showWalletChangeNotice, setShowWalletChangeNotice] = useState(false);
@@ -1831,6 +1834,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const scopedStatus = (message: string, outcome?: TransactionOutcome): void => { if (isCurrent()) setStatus(outcome?.message ?? message); };
     sending.current = true;
     setApprovalRecheck(opRevision);
+    // The error of an earlier check is over; the warning about the approval itself is not.
+    approvalWarning.current ??= { message: error };
+    setError(approvalWarning.current.message);
     void (async () => {
       try {
         const rt = await runtime();
@@ -1864,7 +1870,12 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if (!isCurrent()) return;
         setStatus('');
         // Still 'submitted': a broadcast approval is never offered again as though nothing was sent.
-        setError(captureUserMessage(e));
+        const failure = captureUserMessage(e);
+        // A transaction that differs from the preview is about the approval, not about this check: the warning stays.
+        if (e instanceof PostBroadcastError && e.cause instanceof UserFacingError && e.cause.translation?.key === 'transaction.submissionMismatch') {
+          approvalWarning.current = { message: failure };
+        }
+        setError(failure);
       } finally {
         if (sendingRevision.current === opRevision) sending.current = false;
         if (mounted.current) setApprovalRecheck((running) => (running === opRevision ? undefined : running));

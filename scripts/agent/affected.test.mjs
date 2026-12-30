@@ -1,7 +1,7 @@
 // Run the real CLI in a small, local Git repo. No npm install, remote, or mutable origin/main needed.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -177,6 +177,27 @@ test('iteration skips only repeated TypeScript builds and preserves custom comma
   consumer({ build: nested });
   manifest('a', { prebuild: 'hook', build: tsc });
   assert.equal(prepare().at(-1), 'stub npm run build -w packages/c');
+});
+
+test('a run with unmapped paths still runs the mapped checks but exits 2, never 0', (t) => {
+  const { cwd, env, write } = fixture(t);
+  mkdirSync(join(cwd, 'node_modules'));
+  write('package.json', JSON.stringify({ private: true, workspaces: ['packages/*'] }));
+  write('packages/c/package.json', JSON.stringify({
+    name: 'c', version: '1.0.0', scripts: { test: `node -e "require('node:fs').writeFileSync('ran','')"` },
+  }));
+  const run = (files) => spawnSync(process.execPath, ['scripts/agent/affected.mjs', '--files', files, '--run', '--checks', 'test'], {
+    cwd, env, encoding: 'utf8',
+  });
+  const mapped = run('packages/c/x.ts');
+  assert.equal(mapped.status, 0, mapped.stderr);
+  rmSync(join(cwd, 'packages/c/ran'));
+
+  const mixed = run('packages/c/x.ts,infra/web/nginx.conf');
+  assert.equal(mixed.status, 2, mixed.stderr);
+  assert.match(mixed.stderr, /INCOMPLETE: no check mapping for infra\/web\/nginx\.conf\./);
+  assert.ok(existsSync(join(cwd, 'packages/c/ran')));
+  assert.equal(run('infra/web/nginx.conf').status, 2);
 });
 
 test('web checks include test-only receipt imports and the relayer harness dependencies', () => {

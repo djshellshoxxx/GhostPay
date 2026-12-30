@@ -48,7 +48,8 @@ export interface FetchResult {
   /**
    * Present when above zero: skipped records that cannot be placed or read, or that contradict the answer, and may sit in
    * the requested range at or below the observed head. Each could be an announcement missing from this result. What
-   * anyone can post to the announcer is not counted. Only the indexer source reports it.
+   * anyone can post to the announcer is not counted. The indexer, range and pir2 sources report it; the light and
+   * quorum sources pass it on. A caller must not move its checkpoint past such an answer.
    */
   readonly rejected?: number;
   /**
