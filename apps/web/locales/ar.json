@@ -207,6 +207,7 @@
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
     "sweep.direct.gasPrivacyWarning": "يربط تمويل الغاز من محفظة معروفة تلك المحفظة علناً بهذه الدفعة.",
     "sweep.direct.rpcDisclosure": "ترسل المراجعة العنوان أحادي الاستخدام والوجهة وعقد الرمز في حال تحويل الرموز إلى مزوّد RPC الذي حددته. لا توقّع المراجعة أي معاملة ولا تبثّها.",
+    "sweep.direct.reviewAgain": "لم يُرسَل شيء. راجع التحويل مجددًا قبل التوقيع. وإذا تغيّر الرصيد، فاقرأه مجددًا أولًا.",
     "sweep.vaultCancelled": "أُلغي فحص الخزنة.",
     "sweep.chain": "السلسلة",
     "sweep.oneTimeAddress": "عنوان للاستخدام مرة واحدة",

@@ -485,6 +485,8 @@ describe('Sweep', () => {
     const expectedHash = keccak256(sink.raw as `0x${string}`);
     expect(screen.getByText(expectedHash)).toBeTruthy();
     expect(screen.queryByText('Submitted')).toBeNull();
+    // The bytes may be on the network, so the page must not say that nothing was sent.
+    expect(screen.queryByText(/Nothing was sent/)).toBeNull();
     const sends = countOf('eth_sendRawTransaction');
     const nonceReads = countOf('eth_getTransactionCount');
     expect(sends).toBe(1);
@@ -717,6 +719,26 @@ describe('Sweep', () => {
       expect(JSON.parse(window.localStorage.getItem(SWEEP_JOURNAL_KEY) ?? '[]')).toEqual([]);
       await submitDirect(user);
       expect(await screen.findByText('Submitted')).toBeTruthy();
+    });
+
+    it('a confirmation that fails on a read leads back to a fresh review, which can then be signed', async () => {
+      const sink: RawSink = { calls: [], raws: [] };
+      const user = await toSweep({ raw: sink });
+      await screen.findByText('5 USDC');
+      await fill(user);
+      await user.click(screen.getByRole('button', { name: 'Review direct sweep' }));
+      await screen.findByRole('region', { name: 'Review direct sweep' });
+      sink.gasPriceHold = () => Promise.reject(new ChainAdapterError('RPC_FAILURE', 'connection reset'));
+      await user.click(screen.getByRole('button', { name: 'Sign and broadcast directly' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Nothing was sent\. Review the sweep again before signing\./);
+      expect(screen.queryByRole('region', { name: 'Review direct sweep' })).toBeNull();
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign and broadcast directly' }).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Review direct sweep' }).disabled).toBe(false);
+      expect(sink.raws).toEqual([]);
+      delete sink.gasPriceHold;
+      await submitDirect(user);
+      expect(await screen.findByText('Submitted')).toBeTruthy();
+      expect(sink.raws).toHaveLength(1);
     });
 
     it('B-R3: an ERC-20 sweep whose native coin covers the gas but not the L1 data fee is refused before signing, so no lock jams', async () => {

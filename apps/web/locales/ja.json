@@ -207,6 +207,7 @@
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
     "sweep.direct.gasPrivacyWarning": "既知のウォレットからガス代を送ると、そのウォレットがこの支払いと公開で結び付きます。",
     "sweep.direct.rpcDisclosure": "確認すると、ワンタイムアドレスと送金先、トークン送金の場合はトークンのコントラクトも、設定した RPC プロバイダーに送信されます。確認時にトランザクションの署名やブロードキャストは行われません。",
+    "sweep.direct.reviewAgain": "何も送信されていません。署名の前にスイープの内容を再度確認してください。残高が変わった場合は、先に残高をもう一度読み取ってください。",
     "sweep.vaultCancelled": "保管庫の確認を取り消しました。",
     "sweep.chain": "チェーン",
     "sweep.oneTimeAddress": "ワンタイムアドレス",

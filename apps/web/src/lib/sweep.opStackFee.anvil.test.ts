@@ -20,6 +20,7 @@ const word = (value: bigint): string => toHex(value, { size: 32 }).slice(2);
 /** Runtime code that answers `getOperatorFee(uint256)` with `operator` and every other call with `l1`. */
 const oracleCode = (l1: bigint, operator: bigint): Hex =>
   `0x60003560e01c63275aedd214603857${`7f${word(l1)}60005260206000f3`}5b${`7f${word(operator)}60005260206000f3`}`;
+/** Seeds here must stay clear of the funded accounts in KEYS. */
 const freshAccount = (seed: string): ReturnType<typeof privateKeyToAccount> => privateKeyToAccount(`0x${seed.repeat(32)}`);
 interface Receipt { readonly status: Hex; readonly gasUsed: Hex; readonly effectiveGasPrice: Hex }
 
@@ -37,7 +38,7 @@ describe.skipIf(!erc20AnvilAvailable)('direct sweep of native coin against a rea
     await setL1BaseFee(100n * 10n ** 9n);
     const payer = privateKeyToAccount(KEYS.payer).address;
     const payerBefore = await local.ethBalance(payer);
-    const plain = await local.send(KEYS.payer, { to: freshAccount('a1').address, value: 1n });
+    const plain = await local.send(KEYS.payer, { to: freshAccount('c1').address, value: 1n });
     await local.mine(1);
     const l1Charge = payerBefore - await local.ethBalance(payer) - gasPaid((await receiptOf(plain))!) - 1n;
     const gasPrice = BigInt(await local.raw('eth_gasPrice') as Hex);
@@ -49,7 +50,7 @@ describe.skipIf(!erc20AnvilAvailable)('direct sweep of native coin against a rea
       const signer = freshAccount(seed);
       await local.setBalance(signer.address, 10n ** 16n);
       const raw = await signer.signTransaction({ type: 'eip1559', chainId: 84532, nonce: 0, gas: 21_000n, maxFeePerGas: gasPrice * 2n,
-        maxPriorityFeePerGas: gasPrice / 10n, to: freshAccount('a2').address, value: 10n ** 16n - 42_000n * gasPrice });
+        maxPriorityFeePerGas: gasPrice / 10n, to: freshAccount('c2').address, value: 10n ** 16n - 42_000n * gasPrice });
       let hash: Hex;
       try { hash = await local.raw('eth_sendRawTransaction', [raw]) as Hex; } catch { return null; }
       await local.mine(1);
@@ -58,9 +59,9 @@ describe.skipIf(!erc20AnvilAvailable)('direct sweep of native coin against a rea
       return receipt;
     };
     await setL1BaseFee(0n);
-    expect((await gasOnly('b1'))?.status).toBe('0x1');
+    expect((await gasOnly('c4'))?.status).toBe('0x1');
     await setL1BaseFee(100n * 10n ** 9n);
-    expect((await gasOnly('b2'))?.status).not.toBe('0x1');
+    expect((await gasOnly('c5'))?.status).not.toBe('0x1');
 
     await local.raw('anvil_setCode', [OP_STACK_GAS_PRICE_ORACLE, oracleCode(l1Charge, OPERATOR_FEE)]);
     const payment = deriveStealthPayment(generateSession().metaAddress);
@@ -70,7 +71,7 @@ describe.skipIf(!erc20AnvilAvailable)('direct sweep of native coin against a rea
     } };
     await local.setBalance(owner, 10n ** 16n);
     const before = await readBalance(local.rpc, owner, 'native');
-    const destination = getAddress(freshAccount('a3').address);
+    const destination = getAddress(freshAccount('c3').address);
     const input = { target, manifest: local.manifest, destination, amount: before, rpc: local.rpc };
 
     const review = await reviewDirectSweep(input);

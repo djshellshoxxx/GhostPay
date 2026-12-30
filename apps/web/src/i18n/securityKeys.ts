@@ -1387,6 +1387,7 @@ export const SECURITY_KEY_GROUPS = {
     'sweep.reviewNeedsBalance',
     'sweep.direct.gasPrivacyWarning',
     'sweep.direct.rpcDisclosure',
+    'sweep.direct.reviewAgain',
     'sweep.vaultCancelled',
     'sweep.balanceUnknown',
     'sweep.noManifest',
