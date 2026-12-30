@@ -8665,3 +8665,8 @@ Accept when the six step cases fail before and pass after, with every existing P
 - Paths: `apps/web/src/lib/settings.ts`, `apps/web/src/lib/settings*.test.ts`, `packages/qr-exchange/src/settings-exchange.ts` and its test.
 - Sources: `fix/pay-bughunt-20261203-followup` 39fc1c082 and `fix/settings-import-https-only-20261203` 47948e37b.
 - Acceptance: a stored second RPC that is unreadable or holds credentials or a fragment stays blocked after reload without its text; the transfer library refuses WebSocket RPC entries in both maps. Held PR #1139 lines are untouched.
+## GP-1229-S2-CRASHTEST · Crash-in-the-middle-of-a-write tests and truthful anvil fixtures · 2026-12-29
+- Branch test/crash-midwrite-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee (PR 1254 head).
+- Paths: apps/web/e2e/crash-midwrite.spec.ts, apps/web/src/lib/erc20Anvil.testutil.ts, scripts/beta/browser-devnet.sh.
+- Acceptance: browser SIGKILL during and after the first vault write is covered; the anvil fixture charges no L1 fee it claims to be zero.
+- Tests and test fixtures only, no product change.
