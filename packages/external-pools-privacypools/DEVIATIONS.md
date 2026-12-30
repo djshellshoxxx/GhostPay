@@ -1,25 +1,57 @@
 # Deviations and open points (@ghostpay/external-pools-privacypools)
 
-Spec: `external-pools.md` section 6.3. Date 2026-10-21.
+Spec: `external-pools.md` section 6.3. Design: [privacy-pools-v1](../../docs/qualification/privacy-pools-v1/DESIGN.md). Date 2026-12-30.
 
-## Unverified ([UNVERIFIED] in code comments and docs)
+## Trust and limits
 
-1. **No public Privacy Pools deployment on Sepolia or Base Sepolia.** Searched: contracts README, deploy scripts (`script/Deploy.s.sol` has an `EthereumSepolia` configuration), relayer `config.example.json` (local test addresses only). Entry in `manifest-data.ts` is `unverified`; `health()` returns `unknown`.
-2. **ASP endpoint and format** (spec Q3) are not documented in the sources read. `AspSource` is an injected port. The adapter never trusts it: the proof's ASP root must equal `Entrypoint.latestRoot()` and the label must be in the supplied set.
-3. **Live relayer.** Parsers follow the upstream relayer source at `main`; the real relayer package was not run. The anvil test uses an in-test stand-in that follows the same API.
-4. **Audit scope.** Reports exist upstream (see README); their scope commits are older than the commit built here, findings were not reviewed. `info().auditStatus` therefore links a report but the UI text still says GhostPay has not audited the code (N6).
-5. **Transitive licence status.** `maci-crypto@2.5.0` has no `license` field in its package.json (repository licence not checked). `@zk-kit/poseidon-cipher@0.3.2` is MIT (read from package.json).
-6. ERC-20 deposit and approval-cleanup are tested with fakes and the viem encoders; the anvil test covers the native pool only (no ERC-20 pool was registered).
-7. EP-4337/7702 sponsored deposit (spec Q4): not implemented; only direct deposits from `S1`.
+1. **Third-party deployment.** The Sepolia Entrypoint is an upgradeable proxy and one key holds both the owner and the ASP postman roles (design research, 2026-12-30). It can upgrade the logic, change fees, wind a pool down and set the association root. An upgrade blocks deposits and relayed exits here until the pin is reviewed; ragequit stays available.
+2. **ASP.** `OxbowAsp` reads a third-party service whose API has no stability promise: unknown fields fail closed. Its association set is checked against the on-chain root, its state leaves against the pool's roots. Review statuses cannot be checked.
+3. **RPC linkage.** Spent state is read per nullifier hash (`noteEvidence`, `reconcile`, exit confirmation, recovery, ragequit preflight), which lets the RPC provider link a note to its exit. Not mitigated.
+4. **Recovery without logs depends on the ASP.** It needs the whole deposit list (with amounts) and state leaves (from the ASP, or a full log scan). Without the list, old receipts or logs must be available from the RPC. It searches all labels of a pool per deposit and refuses a pool with more than 2^20 deposits. It stops after five unused indexes.
+5. `recoverNotes` of `@ghostpay/external-pools` stores nothing from an adapter that throws and dedupes by note id only. The session facade does not use it: it merges by commitment.
+6. **Live relayer.** `/relayer/details` answered for both listed relayers on 2026-12-30. No withdrawal was ever sent to one; `/relayer/request` behaviour is taken from the upstream source and the in-test stand-in.
+7. **Audit scope.** Reports exist upstream; findings were not reviewed against the deployed revision. GhostPay has not audited the contracts, circuits or SDK.
+8. **Licence.** `@0xbow/privacy-pools-core-sdk` 1.5.0 declares Apache-2.0 but its bundle contains GPL-3.0 `snarkjs` and `ffjavascript`. The repository is `UNLICENSED`. OWNER DECISION, not resolved here. The SDK is imported only dynamically, from the `./sdk-crypto` entry. `maci-crypto@2.5.0` has no `license` field.
+9. ERC-20 deposit, approval cleanup and USDC exits are tested with fakes and the viem encoders; the anvil test covers the native pool only.
+
+## Not implemented
+
+10. Direct `pool.withdraw` for a pool the Entrypoint has removed: only ragequit works then.
+11. Relayer choice compares the advertised base fee, not the quoted fee. The quoted fee is still capped.
+12. EP-4337/7702 sponsored deposit (spec Q4): only direct deposits from `S1`.
+13. Partial withdrawals (non-goal G1). Recovery would call a note partially withdrawn by another tool `ragequit`.
+14. Browser bundling (assert shim, proving worker, artifact provider) belongs to the application.
 
 ## Differences from the spec
 
-8. No Entrypoint `deposit` retry loop beyond `maxProbes` (default 3, option `startIndex`): the spec's "retry up to 3" is `maxProbes`; callers that already hold notes pass `startIndex`.
-9. Partial withdrawals are not exposed (non-goal G1): the proof withdraws the whole note and the change note has value 0.
-10. `stateTreeDepth` and `ASPTreeDepth` public signals are the true lean-IMT depth (`ceil(log2 n)`), not the SDK's 32-padded sibling count. The circuit only requires `<= 32` and the contract only checks `<= MAX_TREE_DEPTH`; both versions verified, the real depth is what the signal means.
-11. The SDK package pins `viem 2.22.14`. Since 2026-10-28 the root `package.json` `overrides` maps the SDK's `viem` to the workspace `viem 2.57.7` (owner-approved; fixes the Nightly `npm sbom` failure on the `abitype@1.0.8` → `zod ^3` optional-peer mismatch and the `npm audit` chain through `viem < 2.37.2`). Its nested second copies of `viem`, `abitype`, `ox`, `@noble/*` 1.x and `@scure/*` are gone; only `snarkjs 0.7.5`, `dotenv` and `@zk-kit/*` stay nested under `node_modules/@0xbow/privacy-pools-core-sdk/node_modules` (EP-SUP-2). The SDK's offline derivation tests (`sdk-crypto.test.ts`) pass unchanged (73 passed / 4 skipped, same as before the override).
-12. **GPL-3.0 in the closure: `snarkjs` 0.7.5 and seven iden3 packages.** The repository is `UNLICENSED`. OWNER DECISION, not resolved here (same open item as the pool packages). This package imports the SDK only dynamically so it stays out of the default web chunk; a bundle test needs `apps/web` and is not written.
-13. `@scure/bip39` 1.6.0 and `@zk-kit/poseidon-cipher` 0.3.2 are declared direct dependencies because the glue imports them (they were already hoisted transitive dependencies of `viem` and `maci-crypto`).
-14. Install used `npm install --ignore-scripts`; the SDK tarball declares no install scripts that matter here (its scripts are build and test only).
-15. EP-PP-2 specifies `Entrypoint.usedPrecommitments`; implemented as such.
-16. Coverage: no file excluded; thresholds unchanged. The tests that need 20 MB of circuit artifacts or the upstream contract build skip with a reason unless the environment variables in the README are set; a mocked-SDK test (`sdk-crypto.mock.test.ts`) covers the glue's argument mapping without them.
+15. A note is `exited` only on chain evidence; a relayer's success alone gives `exiting`.
+16. Proofs may use any of the pool's last 64 state roots, as the contract does, not only the current one.
+17. Cached proof inputs (EP-VAULT-5) still need the chain: their roots are compared with it.
+18. The client caps the relay fee at 100 bps by default, below the pool maximum.
+19. No Entrypoint `deposit` retry loop beyond `maxProbes` (default 3, option `startIndex`): the spec's "retry up to 3" is `maxProbes`; callers that already hold notes pass `startIndex`.
+20. The proof withdraws the whole note and the change note has value 0.
+21. `stateTreeDepth` and `ASPTreeDepth` public signals are the true lean-IMT depth (`ceil(log2 n)`), not the SDK's 32-padded sibling count. The circuit only requires `<= 32` and the contract only checks `<= MAX_TREE_DEPTH`.
+22. EP-PP-2 specifies `Entrypoint.usedPrecommitments`; implemented as such.
+
+## Corrections found while building (also in code comments)
+
+23. `LeafInserted._index` is the tree size after insertion (first leaf = 1).
+24. The SDK's `Commitment.nullifierHash` field is the precommitment, not the circuit's `Poseidon(nullifier)`.
+25. The relayer quote lasts 60 s in code (its README says 20 s); the quote body needs `extraGas`.
+26. Solidity proof encoding swaps the G2 coordinates of `pB` (`formatProof`, as the SDK does).
+
+## Dependencies and tests
+
+27. The SDK package pins `viem 2.22.14`. The root `package.json` `overrides` maps it to the workspace `viem` (owner-approved, 2026-10-28; fixes `npm sbom` and `npm audit` failures). Only `snarkjs`, `dotenv` and `@zk-kit/*` stay nested under the SDK.
+28. `@scure/bip39` 1.6.0 and `@zk-kit/poseidon-cipher` 0.3.2 are direct dependencies because the glue imports them.
+29. No file is excluded from coverage and thresholds are unchanged. Tests that need circuit artifacts or the upstream contract build skip unless the environment variables in the README are set; `sdk-crypto.mock.test.ts` covers the glue without them.
+30. `scripts/integration/external-fixtures.pins.json` still builds upstream `d494b63`; the Sepolia bytecode matches `6f82c0b`. The anvil test passed with both on 2026-12-30.
+
+## Session facade
+
+31. A note recovered or reconciled without its receipt has `noteId = computeNoteId(route, chain, precommitment, 0)`, `depositBlock = 0` and the ASP list's transaction hash (a hint). The same deposit can therefore carry different ids in different vaults.
+32. Locks are per vault instance. **Two tabs or processes on one vault storage are not excluded** and could both send; the application must prevent that.
+33. `abandon` forgets an attempt, it cancels nothing. A later deposit can reuse an abandoned index; if the old transaction is then mined from another address, `reconcile` reports it and `recover` finds it.
+34. A verified backup is required once per root seed. A later backup is not forced; signer references added after it are not in it.
+35. A restore cut short by the process dying leaves records without a header. Clear that store before restoring again.
+36. The `ragequit` receipt is taken from the caller's sender; only the pool's own event with the note's label moves the note. Otherwise `reconcile` decides.

@@ -1,5 +1,7 @@
 import { fail, type ExitTransport } from '@ghostpay/external-pools';
 import { type Address, type Hex } from 'viem';
+import { RelayOutcomeUnknownError, RelayerHttpError } from './errors.js';
+import { normaliseBaseUrl, readBoundedText } from './http.js';
 import type { ProofBundle } from './types.js';
 import {
   MAX_UINT256,
@@ -14,6 +16,22 @@ import {
 const MAX_BODY = 64 * 1024;
 const HEX = /^0x(?:[0-9a-fA-F]{2})*$/;
 const FORBIDDEN_DETAIL_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const RELAYER_CODE = /^[A-Z0-9_]{1,64}$/;
+const PENDING_HASH = /"hash"\s*:\s*"(0x[0-9a-fA-F]{64})"/;
+const DETAILS_TIMEOUT_MS = 15_000;
+/** The relayer answers `/request` only after the receipt (viem waits up to 180 s), so this must be longer than that. */
+const REQUEST_TIMEOUT_MS = 240_000;
+
+/**
+ * `success:false` codes of the upstream relayer that mean no withdrawal happened: rejected before broadcasting, rejected
+ * by the node, or mined and reverted. Every other answer, known or not, leaves the outcome open.
+ */
+const NOTHING_SENT: ReadonlySet<string> = new Set([
+  'INVALID_INPUT', 'INVALID_DATA', 'INVALID_ABI', 'PROCESSOOOR_MISMATCH', 'FEE_RECEIVER_MISMATCH', 'FEE_MISMATCH', 'FEE_TOO_LOW',
+  'FEE_TOO_HIGH', 'CONTEXT_MISMATCH', 'RELAYER_COMMITMENT_REJECTED', 'RELAY_REVERT_LIMIT', 'RELAY_GAS_TOO_HIGH',
+  'INSUFFICIENT_WITHDRAWN_VALUE', 'MISMATCHING_WITHDRAWN_VALUE', 'ASSET_NOT_SUPPORTED', 'INVALID_CONFIG', 'FEE_BPS_OUT_OF_BOUNDS',
+  'CHAIN_NOT_SUPPORTED', 'MAX_GAS_PRICE', 'INVALID_PROOF', 'RELAYER_OUT_OF_FUNDS', 'TRANSACTION_REVERTED',
+]);
 
 /** `GET /relayer/details` response (upstream `DetailsMarshall`). */
 export interface RelayerDetails {
@@ -50,6 +68,7 @@ export interface RelayerResult {
   readonly requestId?: string;
   readonly txHash?: Hex;
   readonly txSwap?: Hex;
+  readonly swapError?: string;
   readonly error?: string;
 }
 
@@ -189,7 +208,7 @@ export function parseQuote(raw: unknown): RelayerQuote {
  */
 export function parseResult(raw: unknown): RelayerResult {
   const o = obj(raw, 'result');
-  only(o, ['success', 'timestamp', 'requestId', 'txHash', 'txSwap', 'error'], 'result');
+  only(o, ['success', 'timestamp', 'requestId', 'txHash', 'txSwap', 'swapError', 'error'], 'result');
   if (typeof o['success'] !== 'boolean') return drift('success is not a boolean');
   const r: { -readonly [K in keyof RelayerResult]: RelayerResult[K] } = { success: o['success'] };
   if (o['timestamp'] !== undefined) {
@@ -207,11 +226,41 @@ export function parseResult(raw: unknown): RelayerResult {
     r.txHash = h;
   }
   if (o['txSwap'] !== undefined) r.txSwap = hex(o['txSwap'], 'txSwap', true);
-  if (o['error'] !== undefined) {
-    if (typeof o['error'] !== 'string') return drift('error is not a string');
-    r.error = o['error'].slice(0, 200);
+  for (const k of ['error', 'swapError'] as const) {
+    const v = o[k];
+    if (v === undefined) continue;
+    if (typeof v !== 'string') return drift(`${k} is not a string`);
+    r[k] = v.slice(0, 200);
   }
   return r;
+}
+
+/** Error body of a refused call, `{code, details}` or `{error: {code}}`; anything unexpected is simply omitted. */
+async function httpError(res: Response): Promise<RelayerHttpError> {
+  let code: string | undefined;
+  let min: bigint | undefined;
+  try {
+    // The relayer writes JSON; anything else (a proxy page, an endless stream) is dropped unread.
+    if (!(res.headers.get('content-type') ?? '').startsWith('application/json')) throw new Error('not JSON');
+    const text = await readBoundedText(res, MAX_BODY, drift);
+    const body = assertSafePlainObject(parseSafeJson(text, 'RELAYER_SCHEMA_DRIFT', 'not JSON'), 'error body');
+    const inner = body['error'] === undefined ? body : assertSafePlainObject(body['error'], 'error');
+    if (typeof inner['code'] === 'string' && RELAYER_CODE.test(inner['code'])) code = inner['code'];
+    if (inner['details'] !== undefined) {
+      const details = assertSafePlainObject(inner['details'], 'details');
+      if (details['suggestedMinAmount'] !== undefined) min = uint(details['suggestedMinAmount'], 'suggestedMinAmount');
+    }
+  } catch {
+    // The status alone is still a usable answer.
+    await res.body?.cancel().catch(() => undefined);
+  }
+  return new RelayerHttpError(res.status, code, min);
+}
+
+/** A 4xx is a refusal by definition; a 503 only when the relayer itself wrote it (a proxy 503 may follow forwarding). */
+function nothingWasSent(e: RelayerHttpError): boolean {
+  if (e.status === 503) return e.relayerCode !== undefined;
+  return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 409;
 }
 
 /** Options for {@link RelayerClient}. */
@@ -222,71 +271,10 @@ export interface RelayerClientOptions {
   readonly allowed: readonly string[];
   /** Developer flag (EP-PP-9); default false. */
   readonly allowCustomRelayer?: boolean;
+  /** Timeout of `/details` and `/quote`. Default 15 s. */
   readonly timeoutMs?: number;
-}
-
-function stripTrailingSlashes(path: string): string {
-  let end = path.length;
-  while (end > 0 && path.charCodeAt(end - 1) === 0x2f) end -= 1;
-  return end === path.length ? path : path.slice(0, end);
-}
-
-function normUrl(u: string): string {
-  if (typeof u !== 'string') return fail('RELAYER_NOT_ALLOWED', 'relayer URL is not a URL');
-  let url: URL;
-  try {
-    url = new URL(u);
-  } catch {
-    return fail('RELAYER_NOT_ALLOWED', 'relayer URL is not a URL');
-  }
-  if (url.hostname === '' || url.hostname.endsWith('.')) {
-    return fail('RELAYER_NOT_ALLOWED', 'relayer URL hostname is invalid');
-  }
-  const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
-    return fail('RELAYER_NOT_ALLOWED', 'relayer URL must use https (http only for localhost)');
-  }
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    return fail('RELAYER_NOT_ALLOWED', 'relayer URL has credentials, query or fragment');
-  }
-  return `${url.origin}${stripTrailingSlashes(url.pathname)}`;
-}
-
-async function readBoundedText(res: Response): Promise<string> {
-  if (res.body !== null && typeof res.body.getReader === 'function') {
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      for (;;) {
-        const step = await reader.read();
-        if (step.done) break;
-        const val = step.value;
-        total += val.byteLength;
-        if (total > MAX_BODY) {
-          await reader.cancel().catch(() => undefined);
-          return drift('is too large');
-        }
-        chunks.push(val);
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const merged = new Uint8Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
-    }
-    try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(merged);
-    } catch {
-      return drift('is not JSON');
-    }
-  }
-  const text = await res.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY) return drift('is too large');
-  return text;
+  /** Timeout of `/request`. Default 240 s. */
+  readonly requestTimeoutMs?: number;
 }
 
 /**
@@ -298,34 +286,32 @@ async function readBoundedText(res: Response): Promise<string> {
 export class RelayerClient {
   private readonly base: string;
   private readonly timeout: number;
+  private readonly requestTimeout: number;
 
   /** @throws ExternalPoolError RELAYER_NOT_ALLOWED when the URL is not a manifest relayer and custom relayers are off. */
   public constructor(private readonly o: RelayerClientOptions) {
-    this.base = normUrl(o.baseUrl);
+    const norm = (u: unknown): string => normaliseBaseUrl(u, 'relayer', 'RELAYER_NOT_ALLOWED');
+    this.base = norm(o.baseUrl);
     if (o.allowCustomRelayer !== true) {
-      const allowed = assertDenseArray<string>(o.allowed, 'allowed', 'RELAYER_NOT_ALLOWED').map(normUrl);
+      const allowed = assertDenseArray<string>(o.allowed, 'allowed', 'RELAYER_NOT_ALLOWED').map(norm);
       if (!allowed.includes(this.base)) fail('RELAYER_NOT_ALLOWED', 'relayer is not in the pinned manifest');
     }
-    const timeout = o.timeoutMs ?? 15_000;
-    if (typeof timeout !== 'number' || !Number.isSafeInteger(timeout) || timeout <= 0) {
-      fail('INVALID_INPUT', 'timeoutMs must be a positive integer');
-    }
-    this.timeout = timeout;
+    const positive = (v: unknown, what: string): number =>
+      typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : fail('INVALID_INPUT', `${what} must be a positive integer`);
+    this.timeout = positive(o.timeoutMs ?? DETAILS_TIMEOUT_MS, 'timeoutMs');
+    this.requestTimeout = positive(o.requestTimeoutMs ?? REQUEST_TIMEOUT_MS, 'requestTimeoutMs');
   }
 
-  private async send(path: string, init: { method: 'GET' | 'POST'; body?: string }): Promise<unknown> {
+  private async send(path: string, init: { method: 'GET' | 'POST'; body?: string }, timeoutMs: number = this.timeout): Promise<unknown> {
     const res = await this.o.transport.fetch(`${this.base}${path}`, {
       method: init.method,
       headers: init.body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
       ...(init.body === undefined ? {} : { body: init.body }),
       redirect: 'error',
-      signal: AbortSignal.timeout(this.timeout),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
-      return fail('RELAYER_REJECTED', `relayer answered HTTP ${String(res.status)}`);
-    }
-    const text = await readBoundedText(res);
+    if (!res.ok) throw await httpError(res);
+    const text = await readBoundedText(res, MAX_BODY, drift);
     return parseSafeJson(text, 'RELAYER_SCHEMA_DRIFT', 'relayer response is not JSON');
   }
 
@@ -346,7 +332,13 @@ export class RelayerClient {
     return parseQuote(await this.send('/relayer/quote', { method: 'POST', body }));
   }
 
-  /** `POST /relayer/request`. */
+  /**
+   * `POST /relayer/request`.
+   *
+   * @returns The relayer's answer: a success with a hash, or a refusal that is known to have sent nothing.
+   * @throws RelayerHttpError when the relayer refused over HTTP.
+   * @throws RelayOutcomeUnknownError for every other failure: the proof left the device and may be used. Never retried.
+   */
   public async request(b: RelayRequestBody): Promise<RelayerResult> {
     if (!Number.isSafeInteger(b.chainId) || b.chainId < 1) return fail('INVALID_INPUT', 'chainId must be a positive integer');
     if (typeof b.scope !== 'bigint' || b.scope < 0n || b.scope >= SNARK_SCALAR_FIELD) return fail('INVALID_INPUT', 'scope out of range');
@@ -362,6 +354,21 @@ export class RelayerClient {
       publicSignals: b.publicSignals,
       ...(b.feeCommitment === undefined ? {} : { feeCommitment: { ...b.feeCommitment, amount: b.feeCommitment.amount.toString() } }),
     });
-    return parseResult(await this.send('/relayer/request', { method: 'POST', body }));
+    let out: RelayerResult;
+    try {
+      out = parseResult(await this.send('/relayer/request', { method: 'POST', body }, this.requestTimeout));
+    } catch (e) {
+      if (e instanceof RelayerHttpError && nothingWasSent(e)) throw e;
+      if (e instanceof RelayerHttpError) throw new RelayOutcomeUnknownError(`HTTP ${String(e.status)}`);
+      const unreadable = (e as { code?: unknown }).code === 'RELAYER_SCHEMA_DRIFT';
+      throw new RelayOutcomeUnknownError(unreadable ? 'unreadable relayer answer' : 'connection lost or timed out');
+    }
+    if (out.success) {
+      if (out.txHash === undefined) throw new RelayOutcomeUnknownError('success without a transaction hash');
+      return out;
+    }
+    const code = /::([A-Z0-9_]{1,64})\(/.exec(out.error ?? '')?.[1];
+    if (code !== undefined && NOTHING_SENT.has(code)) return out;
+    throw new RelayOutcomeUnknownError(code ?? 'unrecognised refusal', PENDING_HASH.exec(out.error ?? '')?.[1] as Hex | undefined);
   }
 }

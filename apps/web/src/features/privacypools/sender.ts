@@ -1,0 +1,157 @@
+/**
+ * The only place this feature signs and broadcasts. The depositing (stealth) key is derived just before signing from the
+ * public announcement and wiped right after (D10); it is never stored, shown or posted to a worker.
+ */
+import { signDigest, type RpcClient } from '@ghostpay/chain-adapters';
+import { zeroize, type PublicAnnouncement } from '@ghostpay/core-crypto';
+import type { PreparedTx, TxReceiptLike } from '@ghostpay/external-pools';
+import { TxNotSentError, type TxSender } from '@ghostpay/external-pools-privacypools';
+import { keccak256, parseTransaction, serializeTransaction, type Address, type Hex } from 'viem';
+import { UserFacingError, type MessageDescriptor } from '../../lib/errors';
+import { sweepFeeFields, sweepFeeReserve } from '../../lib/opStackFee';
+import { captureSessionGuard, trackEphemeralSecret, untrackEphemeralSecret } from '../../lib/session';
+import { deriveVerifiedSweepKey, isUnresolvedAttempt } from '../../lib/sweep';
+import { simulateCall } from '../../lib/txGuard';
+import { getSweepAttempt, isSweepJournalBroken } from '../../state';
+import { assertSameTx, type TxFields } from './review';
+
+/** Nothing was broadcast, so the deposit or ragequit can simply be tried again. */
+export class NotSentError extends TxNotSentError {
+  public constructor(public readonly translation: MessageDescriptor) {
+    super(new UserFacingError(translation).message);
+    this.name = 'NotSentError';
+  }
+}
+
+export interface SenderOptions {
+  readonly rpc: Pick<RpcClient, 'chainId' | 'request'>;
+  /** S1, the depositing address. */
+  readonly owner: Address;
+  readonly announcement: PublicAnnouncement;
+  /** Exactly what the user approved, in send order. */
+  readonly reviewed: readonly TxFields[];
+  /** Seller vault step-up, when the loaded keys require it. */
+  readonly assertAuthorized?: () => void;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly maxPolls?: number;
+}
+
+const POLL_MS = 4000;
+const POLLS = 75;
+const CONFIRMATIONS = 2;
+
+interface RawReceipt {
+  readonly transactionHash: Hex;
+  readonly status: Hex;
+  readonly blockNumber: Hex;
+  readonly from: Address;
+  readonly to: Address;
+  readonly logs: readonly { address: Address; topics: Hex[]; data: Hex; logIndex: Hex; blockNumber: Hex; transactionHash: Hex }[];
+}
+
+export function depositorSender(o: SenderOptions): TxSender {
+  const assertSession = captureSessionGuard();
+  const assertCurrent = (): void => { assertSession(); o.assertAuthorized?.(); };
+  let next = 0;
+  const quantity = async (method: string, params: unknown[]): Promise<bigint> => BigInt(await o.rpc.request(method, params) as Hex);
+
+  async function sign(tx: PreparedTx): Promise<{ raw: Hex; hash: Hex }> {
+    const approved = o.reviewed[next];
+    if (approved === undefined) throw new NotSentError({ key: 'privacyPools.error.reviewMismatch' });
+    assertSameTx(tx, approved);
+    next += 1;
+    assertCurrent();
+    const chainId = o.rpc.chainId;
+    const attempt = getSweepAttempt(chainId, o.owner);
+    if (isSweepJournalBroken() || (attempt !== undefined && isUnresolvedAttempt(attempt))) {
+      throw new NotSentError({ key: 'privacyPools.error.sweepBusy' });
+    }
+    const pending = await quantity('eth_getTransactionCount', [o.owner, 'pending']);
+    if (pending !== await quantity('eth_getTransactionCount', [o.owner, 'latest'])) throw new NotSentError({ key: 'privacyPools.error.pendingTx' });
+    const call = { from: o.owner, to: tx.to, data: tx.data, value: `0x${tx.value.toString(16)}` };
+    const gas = (await quantity('eth_estimateGas', [call]) * 12n) / 10n;
+    const { maxFeePerGas, maxPriorityFeePerGas } = sweepFeeFields(await quantity('eth_gasPrice', []));
+    const unsigned = {
+      type: 'eip1559' as const, chainId, nonce: Number(pending), maxFeePerGas, maxPriorityFeePerGas, gas, to: tx.to, value: tx.value, data: tx.data,
+    };
+    const reserve = await sweepFeeReserve(o.rpc, unsigned);
+    if (await quantity('eth_getBalance', [o.owner, 'latest']) < tx.value + gas * maxFeePerGas + reserve) {
+      throw new NotSentError({ key: 'privacyPools.error.funds' });
+    }
+    await simulateCall(o.rpc, { from: o.owner, to: tx.to, data: tx.data, value: tx.value, gas });
+    const serialized = serializeTransaction(unsigned);
+    // What is signed must parse back to what was reviewed.
+    const parsed = parseTransaction(serialized);
+    assertSameTx({ from: o.owner, chainId: parsed.chainId ?? 0, to: parsed.to ?? '0x', data: parsed.data ?? '0x', value: parsed.value ?? 0n }, approved);
+    assertCurrent();
+    const secret = deriveVerifiedSweepKey({ chainId, token: 'native', owner: o.owner, announcement: o.announcement });
+    trackEphemeralSecret(secret);
+    try {
+      const sig = await signDigest(keccak256(serialized), secret);
+      assertCurrent();
+      const raw = serializeTransaction(unsigned, { r: sig.r, s: sig.s, yParity: sig.v - 27 });
+      return { raw, hash: keccak256(raw) };
+    } finally {
+      zeroize(secret);
+      untrackEphemeralSecret(secret);
+    }
+  }
+
+  async function receiptFor(hash: Hex): Promise<TxReceiptLike> {
+    for (let poll = 0; poll < (o.maxPolls ?? POLLS); poll++) {
+      const r = await o.rpc.request('eth_getTransactionReceipt', [hash]).catch(() => null) as RawReceipt | null;
+      if (r !== null && r.transactionHash.toLowerCase() === hash.toLowerCase()) {
+        const blockNumber = BigInt(r.blockNumber);
+        const confirmations = Number(await quantity('eth_blockNumber', []) - blockNumber) + 1;
+        if (confirmations >= CONFIRMATIONS || r.status !== '0x1') {
+          return {
+            transactionHash: hash, blockNumber, from: r.from, to: r.to, status: r.status === '0x1' ? 'success' : 'reverted', confirmations,
+            logs: r.logs.map((l) => ({ ...l, logIndex: Number(l.logIndex), blockNumber: BigInt(l.blockNumber) })),
+          };
+        }
+      }
+      await o.sleep(POLL_MS);
+    }
+    throw new UserFacingError({ key: 'privacyPools.error.unknownOutcome' });
+  }
+
+  return async (tx, onBroadcast) => {
+    let signed: { raw: Hex; hash: Hex };
+    try {
+      signed = await sign(tx);
+      await onBroadcast(signed.hash);
+      assertCurrent();
+    } catch (e) {
+      if (e instanceof TxNotSentError) throw e;
+      throw new NotSentError(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'privacyPools.error.notSent' });
+    }
+    try {
+      const sent = await o.rpc.request('eth_sendRawTransaction', [signed.raw]);
+      if (typeof sent !== 'string' || sent.toLowerCase() !== signed.hash.toLowerCase()) throw new Error('hash mismatch');
+    } catch {
+      throw new UserFacingError({ key: 'privacyPools.error.unknownOutcome' });
+    }
+    return receiptFor(signed.hash);
+  };
+}
+
+/** The non-secret reference the vault keeps so S1 can be derived again for a ragequit: the public announcement. */
+export function encodeSignerRef(a: PublicAnnouncement): string {
+  return JSON.stringify({
+    schemeId: String(a.schemeId ?? 1n), stealthAddress: a.stealthAddress, ephemeralPublicKey: a.ephemeralPublicKey, metadata: a.metadata,
+  });
+}
+
+export function parseSignerRef(ref: string): PublicAnnouncement {
+  const bad = (): never => { throw new UserFacingError({ key: 'privacyPools.error.signerRef' }); };
+  let v: Record<string, unknown>;
+  try {
+    v = JSON.parse(ref) as Record<string, unknown>;
+  } catch {
+    return bad();
+  }
+  const { schemeId, stealthAddress, ephemeralPublicKey, metadata } = v;
+  const hex = (x: unknown): x is Hex => typeof x === 'string' && /^0x[0-9a-fA-F]*$/.test(x);
+  if (typeof schemeId !== 'string' || !/^\d+$/.test(schemeId) || !hex(stealthAddress) || !hex(ephemeralPublicKey) || !hex(metadata)) return bad();
+  return { schemeId: BigInt(schemeId), stealthAddress, ephemeralPublicKey, metadata };
+}

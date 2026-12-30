@@ -1,0 +1,128 @@
+/** An in-memory Sepolia node and pool (the adapter package's fakes), plus the app context the view needs. */
+import { MemoryVaultStorage, parseManifest, type PoolManifest } from '@ghostpay/external-pools';
+import { keccak256, parseTransaction, recoverTransactionAddress, type Address, type Hex, type TransactionSerialized } from 'viem';
+import { render } from '@testing-library/react';
+import {
+  ENTRYPOINT, ENTRYPOINT_IMPL, ENTRY_CODE, IMPL_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts,
+} from '../../../../../packages/external-pools-privacypools/src/fakes.testutil';
+import { ServicesContext, type Services } from '../../lib/services';
+import { AppContext, type AppState } from '../../state';
+import { makeServices } from '../../test/render';
+import { mockRpc } from '../../test/mockRpc';
+import type { ScanMatch } from '../../lib/scanClient';
+import { getSessionPublic } from '../../lib/session';
+import PrivacyPoolsView from './PrivacyPoolsView';
+import { PoolRuntimeContext, type PoolRuntime } from './runtime';
+import { SEPOLIA } from './review';
+import { receivedPayment } from './depositor.testutil';
+
+export const DIGESTS = Object.fromEntries(['commitment', 'withdraw'].flatMap((c) => ['wasm', 'zkey', 'vkey'].map((k) => [`${c}.${k}`, 'a'.repeat(64)])));
+
+export function testManifest(over: Record<string, unknown> = {}): PoolManifest {
+  return parseManifest({
+    schema: 1, retrieved: '2026-12-30', entries: [{
+      route: 'privacy-pools', chainId: SEPOLIA, status: 'verified',
+      contracts: { entrypoint: ENTRYPOINT, entrypointImpl: ENTRYPOINT_IMPL, 'pool:native': POOL, [`pool:${TOKEN.toLowerCase()}`]: TOKEN_POOL },
+      codeHashes: { entrypoint: keccak256(ENTRY_CODE), entrypointImpl: keccak256(IMPL_CODE), 'pool:native': keccak256(POOL_CODE), [`pool:${TOKEN.toLowerCase()}`]: keccak256(TOKEN_POOL_CODE) },
+      artifactSha256: DIGESTS, relayers: ['https://testnet-relayer.privacypools.com'], deploymentBlock: 0, sources: ['test'], ...over,
+    }],
+  });
+}
+
+export function envRpc(env: PoolEnv) {
+  const receipts = new Map<string, unknown>();
+  const counts = new Map<string, number>();
+  const raws: Hex[] = [];
+  const reader = env.reader();
+  const hex = (n: bigint | number) => `0x${n.toString(16)}`;
+  /** Transactions the relayer made never passed through this node's `eth_sendRawTransaction`. */
+  const relayed = (hash: Hex) => {
+    const logs = env.logs.filter((l) => l.transactionHash === hash);
+    return logs.length === 0 ? null : {
+      transactionHash: hash, status: '0x1', blockNumber: hex(env.block), from: ENTRYPOINT, to: ENTRYPOINT,
+      logs: logs.map((l) => ({ ...l, logIndex: hex(l.logIndex), blockNumber: hex(env.block) })),
+    };
+  };
+  const rpc = mockRpc(SEPOLIA, (method, params) => {
+    const [a, b] = params as [never, never];
+    switch (method) {
+      case 'eth_getCode': return reader.getCode(SEPOLIA, a);
+      case 'eth_getStorageAt': return reader.getStorageAt(SEPOLIA, a, b);
+      case 'eth_call': {
+        const call = a as { to: Address; data: Hex; from?: Address };
+        return call.from === undefined ? reader.call(SEPOLIA, call.to, call.data) : reader.callFrom(SEPOLIA, call.from, call.to, call.data);
+      }
+      case 'eth_blockNumber': return hex(env.block + 5n);
+      case 'eth_getLogs': {
+        const f = a as { address: Address; topics?: (Hex | null)[]; fromBlock: Hex; toBlock: Hex };
+        return reader.getLogs(SEPOLIA, { address: f.address, ...(f.topics === undefined ? {} : { topics: f.topics }), fromBlock: BigInt(f.fromBlock), toBlock: BigInt(f.toBlock) })
+          .then((logs) => logs.map((l) => ({ ...l, logIndex: hex(l.logIndex), blockNumber: hex(l.blockNumber!) })));
+      }
+      case 'eth_getBalance': return hex(env.balance(a));
+      case 'eth_getTransactionCount': return hex(counts.get((a as string).toLowerCase()) ?? 0);
+      case 'eth_estimateGas': return '0x30000';
+      case 'eth_gasPrice': return '0x1';
+      case 'eth_sendRawTransaction': {
+        const raw = a as TransactionSerialized;
+        raws.push(raw);
+        return recoverTransactionAddress({ serializedTransaction: raw }).then((from) => {
+          const tx = parseTransaction(raw);
+          const hash = keccak256(raw);
+          const receipt = env.execute({ from, to: tx.to!, data: tx.data ?? '0x', value: tx.value ?? 0n, chainId: SEPOLIA, description: '' });
+          for (const log of receipt.logs) Object.assign(log, { transactionHash: hash });
+          counts.set(from.toLowerCase(), (counts.get(from.toLowerCase()) ?? 0) + 1);
+          receipts.set(hash, {
+            transactionHash: hash, status: '0x1', blockNumber: hex(receipt.blockNumber), from, to: receipt.to,
+            logs: receipt.logs.map((l) => ({ ...l, logIndex: hex(l.logIndex), blockNumber: hex(receipt.blockNumber) })),
+          });
+          return hash;
+        });
+      }
+      case 'eth_getTransactionReceipt': return receipts.get(a) ?? relayed(a);
+      default: throw new Error(`unexpected ${method}`);
+    }
+  });
+  return { rpc, raws };
+}
+
+export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts } = {}) {
+  const { announcement, owner } = receivedPayment();
+  const env = new PoolEnv();
+  env.crypto.digests = { ...DIGESTS };
+  env.implementation = over.implementation ?? ENTRYPOINT_IMPL;
+  env.fund(owner, 10n ** 18n);
+  const { rpc, raws } = envRpc(env);
+  const storage = new MemoryVaultStorage();
+  const runtime: PoolRuntime = {
+    manifest: over.manifest ?? testManifest(),
+    createCrypto: () => Promise.resolve(env.crypto),
+    storage: () => storage,
+    kdf: { N: 1 << 14, r: 8, p: 1 },
+    sources: () => ({ asp: env, stateSource: env, history: env }),
+  };
+  const match = {
+    chainId: SEPOLIA, stealthAddress: owner, viaRouter: false, tagMatches: false, receipt: 'claimed',
+    metadata: { viewTag: 0, kind: 'native', token: undefined, netAmount: 10n ** 17n },
+    announcement: { ...announcement, transactionHash: `0x${'ab'.repeat(32)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: 'm1' },
+  } as unknown as ScanMatch;
+  const app = {
+    view: 'privacypools', matches: over.matches === false ? [] : [match], session: getSessionPublic(), settings: { rpcUrls: {}, rpcUrlsSecondary: {} },
+    getRpc: () => Promise.resolve(over.rpc === false ? undefined : rpc), announce: () => undefined,
+  } as unknown as AppState;
+  const relayerCalls: string[] = [];
+  const services: Services = makeServices({
+    fetchFn: (url, init) => {
+      relayerCalls.push(new URL(url).pathname);
+      const handle = relayerHandler(env, () => services.nowMs(), over.relayer ?? {});
+      return Promise.resolve(handle({ url, body: typeof init.body === 'string' ? init.body : undefined } as never));
+    },
+  });
+  const view = () => render(
+    <ServicesContext.Provider value={services}>
+      <PoolRuntimeContext.Provider value={runtime}>
+        <AppContext.Provider value={app}><PrivacyPoolsView /></AppContext.Provider>
+      </PoolRuntimeContext.Provider>
+    </ServicesContext.Provider>,
+  );
+  return { env, rpc, raws, storage, owner, app, runtime, services, relayerCalls, view };
+}

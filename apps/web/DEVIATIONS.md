@@ -281,6 +281,24 @@ Keep original files and browser data until the restored identity and history hav
     Exact tests, independent AI-assisted review and remaining qualification limits are recorded in
     `docs/handoffs/btc-spent-20261118/README.md`.
 
+## Privacy Pools V1: opt-in local build only
+The view in `src/features/privacypools/` follows `docs/qualification/privacy-pools-v1/DESIGN.md` (testnet, default off).
+- Only `npm run build:privacy-pools -w @ghostpay/web` mounts it (`VITE_GHOSTPAY_PRIVACY_POOLS_V1=1`, output
+  `dist-privacypools/`). That output is never deployed, uploaded or released: its circuit files and prover are GPL-3.0.
+  Lean and full builds do not contain the view, the SDK or the circuit files. Lean also strips its `privacyPools.`
+  catalog keys; the full build keeps those strings.
+- The local build runs no `postbuild` bundle scan, which rejects pool markers by design.
+- `assert` is aliased to `assert-shim.ts` for the SDK's browser build.
+- The tracked CSP (`index.html`, `public/_headers`) is not changed. Proving runs in a same-origin module worker, which
+  takes its policy from its own script's response headers, so this build's copy `dist-privacypools/_headers` alone gets
+  `script-src 'self' 'wasm-unsafe-eval'` (`scripts/privacy-pools/hosting-headers.mjs`). The page also enforces the
+  unchanged meta policy, so WebAssembly stays refused there. A server that sends `public/_headers` itself cannot prove.
+- An SDK dependency compiles an unused WebAssembly module when imported. The page policy refuses it and the console
+  shows one unhandled rejection per load.
+- `npm run test:e2e:privacy-pools -w @ghostpay/web` (`e2e-privacypools/`) checks the built output under those headers
+  against a local chain. Its phone projects are emulation on desktop engines; no real device, public relayer or public
+  approval list is used.
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
 them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks this). The second pass runs two groups:
