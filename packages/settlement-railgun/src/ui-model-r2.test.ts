@@ -574,7 +574,7 @@ describe('UI-V2-06: a prepared payment with a value that this version does not k
         ['device party', { prepared: { ...p, guarantees: { ...g, atRest: [{ party: x, items: ['amount'] }] } } }], ['device item', { prepared: { ...p, guarantees: { ...g, atRest: [{ party: 'local-device', items: [x] }] } } }],
         ['service', { externalServices: ['rpc-provider', x] }],
       ];
-      for (const [name, over] of cases) blocked(authorizationSummary({ ...i, ...over } as never), `${name} ${String(x)}`);
+      for (const [name, over] of cases) blocked(authorizationSummary({ ...i, ...over }), `${name} ${String(x)}`);
     }
   });
 

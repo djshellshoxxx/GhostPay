@@ -1,90 +1,28 @@
-// Exhaustiveness of the UI texts (GP-RAILGUN-01, lane UI; REG-2, AB2-R3-05). The test reads the source of provider.ts and
-// recovery/** with the TypeScript parser and collects every closed list of text values that an export can return or name.
-// Each list must either have a reviewed UI text per value, or be named below with the reason why no user sees it. A new
-// list or a new value fails here until someone writes its text.
+// Exhaustiveness of the UI texts (GP-RAILGUN-01, lane UI; REG-2, AB2-R3-05, UI-V2-05). The TypeScript type checker reads
+// provider.ts and recovery/** and lists every closed set of text values that an export can return, take or name, wherever
+// it is declared (ui-model-lists.testutil.ts). Each list must either have a reviewed UI text per value, or be named below
+// with the reason why no user sees it. A new list or a new value fails here until someone writes its text.
 import { readFileSync, readdirSync } from 'node:fs';
-import { ELIGIBILITY_STATUSES, SETTLEMENT_ERROR_CODES, SETTLEMENT_STATES, SettlementError, isTerminal, type EligibilityResult } from '@ghostpay/settlement-provider';
-import ts from 'typescript';
+import {
+  ELIGIBILITY_STATUSES, RUNTIME_FEATURES, SETTLEMENT_ERROR_CODES, SETTLEMENT_STATES, SettlementError, isTerminal, type EligibilityResult, type RuntimeReport,
+} from '@ghostpay/settlement-provider';
 import { describe, expect, it } from 'vitest';
 import { RAILGUN_ERROR_MAP, RailgunSettlementError, type RailgunErrorReason } from './errors.js';
 import { RECOVERY_REASON_CODES, RailgunRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
 import type { Reconciliation, ReconciliationDetail, RestoreReport } from './recovery/restore.js';
+import { closedLists } from './ui-model-lists.testutil.js';
 import {
-  authorizeProgressView, eligibilityView, localStateView, reconcileView, reconciliationItemView, restoreReportView, settlementErrorView, transactionStatusView, type ReconcileViewInput, type Tone,
+  authorizationSummary, authorizeProgressView, eligibilityView, feeDisclosureView, localStateView, providerSelectionEntries, reconcileView, reconciliationItemView, recoveryChecklistView,
+  restoreReportView, runtimeSupportView, settlementErrorView, transactionStatusView, type AuthorizationSummary, type ReconcileViewInput, type Tone,
 } from './ui-model.js';
-import { BANNED_COPY, SYNTHETIC_NOW, allStrings } from './ui-model.testutil.js';
+import { BANNED_COPY, ENABLED, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // What the source can return
 
 const SRC = new URL('./', import.meta.url);
 const FILES = ['provider.ts', ...readdirSync(new URL('recovery/', SRC)).filter((f) => f.endsWith('.ts') && !/\.(test|testutil)\.ts$/.test(f)).map((f) => `recovery/${f}`)].sort();
-
-const literals = (t: ts.TypeNode): readonly string[] =>
-  ts.isUnionTypeNode(t) ? t.types.flatMap(literals) : ts.isParenthesizedTypeNode(t) ? literals(t.type) : ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal) ? [t.literal.text] : [];
-/** `T['key']`, `Pick<T, 'key'>` and `Omit<T, 'key'>` name fields, not values. */
-const namesFields = (n: ts.Node): boolean =>
-  ts.isIndexedAccessTypeNode(n.parent) || (ts.isTypeReferenceNode(n.parent) && ['Pick', 'Omit', 'Exclude', 'Extract'].includes(n.parent.typeName.getText()));
-const stringArray = (n: ts.Expression): readonly string[] | null => {
-  if (ts.isCallExpression(n) && n.expression.getText() === 'Object.freeze' && n.arguments[0] !== undefined) return stringArray(n.arguments[0]);
-  if (ts.isAsExpression(n)) return n.type.getText() === 'const' ? stringArray(n.expression) : null;
-  return ts.isArrayLiteralExpression(n) && n.elements.length > 0 && n.elements.every((e) => ts.isStringLiteral(e)) ? n.elements.map((e) => (e as ts.StringLiteral).text) : null;
-};
-const named = (n: ts.Node): string | null =>
-  (ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isPropertySignature(n) || ts.isFunctionDeclaration(n) || ts.isVariableDeclaration(n) || ts.isParameter(n)) && n.name !== undefined
-    ? n.name.getText() : null;
-
-type Declared = ts.InterfaceDeclaration | ts.TypeAliasDeclaration | ts.FunctionDeclaration | ts.VariableStatement;
-const isDeclared = (n: ts.Node): n is Declared => ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isFunctionDeclaration(n) || ts.isVariableStatement(n);
-const isExported = (n: Declared): boolean => n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-const declaredNames = (n: Declared): readonly string[] => (ts.isVariableStatement(n) ? n.declarationList.declarations.map((d) => d.name.getText()) : [n.name?.getText() ?? '']);
-/** Types and signatures only: a function body and the fields inside it cannot be named by a caller. */
-const isBody = (n: ts.Node): boolean => ts.isBlock(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n);
-
-/** The exported declarations and every local type they refer to. */
-function returnable(sf: ts.SourceFile): readonly Declared[] {
-  const all = sf.statements.filter(isDeclared);
-  const out = all.filter(isExported);
-  for (const d of out) {
-    const visit = (n: ts.Node): void => {
-      if (isBody(n)) return;
-      if (ts.isTypeReferenceNode(n) || ts.isTypeQueryNode(n)) {
-        const name = (ts.isTypeReferenceNode(n) ? n.typeName : n.exprName).getText();
-        for (const local of all) if (!out.includes(local) && declaredNames(local).includes(name)) out.push(local); // `out` grows: visited in turn
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(d);
-  }
-  return out;
-}
-
-/** `file:path.to.type` -> its values, for each closed list that the exports of one source text can return or name. */
-function closedLists(file: string, text: string): ReadonlyMap<string, ReadonlySet<string>> {
-  const out = new Map<string, Set<string>>();
-  const add = (path: readonly string[], values: readonly string[]): void => {
-    const key = `${file}:${path.join('.')}`;
-    out.set(key, new Set([...(out.get(key) ?? []), ...values]));
-  };
-  const visit = (n: ts.Node, path: readonly string[]): void => {
-    if (isBody(n)) return;
-    const name = named(n);
-    const here = name === null ? path : [...path, name];
-    if (ts.isVariableDeclaration(n) && n.initializer !== undefined && n.type === undefined) {
-      const values = stringArray(n.initializer);
-      if (values !== null) return add(here, values);
-    }
-    if ((ts.isUnionTypeNode(n) || ts.isLiteralTypeNode(n)) && !namesFields(n)) {
-      const values = literals(n);
-      if (values.length > 0) return add(here, values);
-    }
-    if (ts.isIndexedAccessTypeNode(n)) return visit(n.objectType, here);
-    ts.forEachChild(n, (c) => visit(c, here));
-  };
-  for (const d of returnable(ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true))) visit(d, []);
-  return out;
-}
-const LISTS = new Map(FILES.flatMap((f) => [...closedLists(f, readFileSync(new URL(f, SRC), 'utf8'))]));
+const { lists: LISTS, unresolved: UNRESOLVED, outside: OUTSIDE } = closedLists(FILES);
 const valuesOf = (key: string): readonly string[] => [...(LISTS.get(key) ?? [])];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -109,6 +47,22 @@ const DETAIL_OUTCOME: Readonly<Record<ReconciliationDetail | 'possibly-paid-ackn
   'possibly-paid-acknowledged': 'abandoned-watched', 'shield-search-missing': 'unresolved',
 };
 
+const PREPARED = await preparedFor('deposit', 'self-submission');
+/** The review of a payment with one value replaced. Unknown values give the review that offers nothing (UI-V2-06). */
+const summaryOf = (over: object, guarantees: object = {}, services: readonly string[] = []): AuthorizationSummary => authorizationSummary({
+  prepared: { ...PREPARED, ...over, guarantees: { ...PREPARED.guarantees, ...guarantees } }, chainId: 31337, recipient: '0zk1synthetic', externalServices: services as never,
+});
+const reviewed = (v: AuthorizationSummary, part: string | undefined): Shown => shown({ part: v.blockedReason ?? part ?? '' }, null);
+/** The view of one fee line. */
+const feeLine = (over: object, pick: 'label' | 'amountText' | 'payerText' | 'sourceText'): Shown => {
+  const [first] = PREPARED.fees.components;
+  const v = feeDisclosureView({ ...PREPARED.fees, components: [{ ...first, ...over }] } as never, { requiredKinds: [], nowSeconds: SYNTHETIC_NOW });
+  return shown({ part: v.lines[0]?.[pick] ?? v.summary }, null);
+};
+const selection = (descriptor: object, availability?: object) =>
+  providerSelectionEntries([{ descriptor: { ...RAILGUN_DESCRIPTOR, ...descriptor }, activation: ENABLED, ...(availability === undefined ? {} : { availability: availability as never }) }], 31337)[0]!;
+const checklist = (kind: string, status: string) => recoveryChecklistView([{ id: 'x', kind: kind as 'chain-state', description: 'Synthetic item', mandatory: true, offlineCapable: false }], { x: status as 'verified' });
+
 /** The view of each list a user can see. The part that must differ between values is selected here. */
 const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
   'provider.ts:ProgressEvent.phase': (phase) => shown({ label: authorizeProgressView({ phase: phase as 'sync', fraction: 0.5 }).label }),
@@ -123,6 +77,10 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
   'provider.ts:FeeCheck': (feeCheck) => {
     const v = reconcileView(rc({ status: 'included', evidence: 'receipt', feeCheck }));
     return shown({ fee: v.feeText ?? v.explanation.summary }, v.tone);
+  },
+  'recovery/errors.ts:RecoveryReason': (reason) => {
+    const v = settlementErrorView(new RailgunRecoveryError(reason as RecoveryReason, 'fixed'));
+    return shown({ title: v.title, summary: v.summary }, v.tone);
   },
   'recovery/errors.ts:RecoveryDetail': (detail) => {
     const v = settlementErrorView(new RailgunRecoveryError('INVENTORY_INCOMPLETE', 'fixed', detail as RecoveryDetail));
@@ -140,6 +98,7 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
     const v = restoreReportView(report({ chains: [{ chainId: 31337, startBlock: 1, source, checkpointBlock: 2, scannedToBlock: 2, scannedAt: 3 }] }), null);
     return shown({ networks: v.networks }, v.tone);
   },
+  'recovery/restore.ts:RestoreChainStatus.source': (source) => VIEWS['recovery/inventory.ts:ScanPlanEntry.source']!(source),
   'recovery/restore.ts:ReconciliationEvidence': (evidence) => {
     const v = reconciliationItemView(rec({ evidence }));
     return shown({ label: v.label, explanation: v.explanation }, v.tone);
@@ -160,10 +119,95 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
     const v = restoreReportView(report({ phase }), null);
     return shown({ label: v.phaseLabel, summary: v.summary }, v.tone);
   },
+  'settlement-provider:SETTLEMENT_ERROR_CODES': (code) => {
+    // Not with the constructor, which turns an unknown code into INVALID_INPUT.
+    const v = settlementErrorView(Object.create(SettlementError.prototype, { code: { value: code } }));
+    return shown({ title: v.title, summary: v.summary }, v.tone);
+  },
+  'settlement-provider:SETTLEMENT_STATES': (state) => {
+    const v = transactionStatusView({ state: state as 'draft' });
+    return shown({ label: v.label, summary: v.explanation.summary }, v.tone);
+  },
+  'settlement-provider:ELIGIBILITY_STATUSES': (status) => {
+    const v = eligibilityView({ status, reason: 'synthetic', source: 'synthetic', checkedAt: SYNTHETIC_NOW } as EligibilityResult, 'not-required', SYNTHETIC_NOW, 60);
+    return shown({ label: v.label, summary: v.explanation.summary }, v.tone);
+  },
+  'settlement-provider:OPERATIONS': (operation) => {
+    const v = summaryOf({ operation });
+    return reviewed(v, v.operationText);
+  },
+  'settlement-provider:SUBMISSION_MODES': (submission) => {
+    const v = summaryOf({ submission });
+    return reviewed(v, v.submissionText);
+  },
+  'settlement-provider/provider:PreparedStep.kind': (kind) => {
+    const v = summaryOf({ steps: [{ kind, description: 'Synthetic step' }] });
+    return reviewed(v, v.signs[0]?.kindText);
+  },
+  'settlement-provider:DATA_ITEMS': (item) => {
+    const v = summaryOf({}, { hiddenOnChain: [item] });
+    return reviewed(v, v.hiddenOnChain[0]);
+  },
+  'settlement-provider/provider:Observer': (party) => {
+    const v = summaryOf({}, { visibleTo: [{ party, items: ['amount'] }] });
+    return reviewed(v, v.observers.find((o) => o.party === party)?.partyText);
+  },
+  'settlement-provider:EXTERNAL_PARTIES': (party) => {
+    const v = summaryOf({}, { visibleTo: [] }, [party]);
+    return reviewed(v, v.acknowledgements.find((a) => a.id === 'external-services')?.text);
+  },
+  'settlement-provider/provider:PrivacyGuarantees.atRest.party': (party) => {
+    const v = summaryOf({}, { atRest: [{ party, items: ['amount'] }] });
+    return reviewed(v, v.atRest[0]?.partyText);
+  },
+  'settlement-provider:FEE_KINDS': (kind) => feeLine({ kind }, 'label'),
+  'settlement-provider/fees:FeeAmount.kind': (kind) => feeLine({ amount: { kind, value: 5n, min: 1n, max: 2n } }, 'amountText'),
+  'settlement-provider/fees:FeeComponent.payer': (payer) => feeLine({ payer }, 'payerText'),
+  'settlement-provider/fees:FeeComponent.source': (source) => feeLine({ source }, 'sourceText'),
+  'settlement-provider/provider:ProviderFamily': (family) => {
+    const v = selection({ family });
+    return shown({ name: v.name }, null);
+  },
+  'settlement-provider/provider:ProviderMaturity': (maturity) => {
+    const v = selection({ maturity });
+    return shown({ maturity: v.maturityText }, null);
+  },
+  'settlement-provider/provider:ProviderAvailability.status': (status) => {
+    const v = selection({}, { status, reason: 'synthetic reason' });
+    return shown({ badge: v.badgeText, summary: v.why.summary }, v.selectable && status === 'available' ? null : v.tone);
+  },
+  'settlement-provider:RUNTIME_FEATURES': (feature) => {
+    const all = Object.fromEntries(RUNTIME_FEATURES.map((f) => [f, true])) as unknown as RuntimeReport;
+    const v = runtimeSupportView([feature as 'bigint'], { ...all, [feature]: false }, { probe: 'active' });
+    return shown({ missing: v.missing.map((m) => m.text).join(' ') || v.summary }, null);
+  },
+  'settlement-provider/recovery:RecoveryKind': (kind) => {
+    const v = checklist(kind, 'verified');
+    return shown({ kind: v.items[0]?.kindText ?? v.summary }, null);
+  },
+  'settlement-provider/recovery:InventoryStatus': (status) => {
+    const v = checklist('chain-state', status);
+    return shown({ status: v.items[0]?.statusText ?? v.summary }, null);
+  },
 };
 
 /** Closed lists that no view renders, each with the reason. */
 const NOT_SHOWN: Readonly<Record<string, string>> = {
+  'artifacts.ts:Sha256Port.digest.algorithm': 'name of the hash for the browser',
+  'deployment.ts:DeploymentStatus': 'the provider refuses a deployment that does not fit before it starts',
+  'port.ts:ChainReceipt.status': 'engine port; the user sees the reconcile evidence',
+  'port.ts:GasEstimateRequest.operation': 'engine port; the user sees the settlement operation',
+  'port.ts:OutputPoiStatus': 'engine port; the user sees the eligibility status',
+  'port.ts:OutputRole': 'engine port; checked against the reviewed payment',
+  'port.ts:PoiNodeStatus': 'engine port; the user sees the eligibility status',
+  'port.ts:SnarkjsProof.curve': 'proof format',
+  'port.ts:SnarkjsProof.pi_a': 'proof format',
+  'port.ts:SnarkjsProof.pi_b': 'proof format',
+  'port.ts:SnarkjsProof.protocol': 'proof format',
+  'settlement-provider:CAPABILITIES': 'for the caller; the review names the operation and the services',
+  'settlement-provider/lifecycle:RevertedReplayableAbandonEvidence.receiptFound': 'one fixed value in the journal',
+  'settlement-provider/lifecycle:DigestPort.digest.algorithm': 'name of the hash for the browser',
+  'settlement-provider/provider:CapabilityStatus': 'for the caller; the provider entry says why it cannot be used',
   'recovery/backup.ts:MnemonicBackupConfirmation.method': 'one fixed value: how the backup was confirmed',
   'recovery/inventory.ts:IntentClass': 'internal grouping of settlement states; the user sees the state',
   'recovery/restore.ts:ReceiptEvidence.status': 'adapter input; the user sees the reconciliation evidence',
@@ -180,14 +224,50 @@ const check = (key: string, value: string, s: Shown): void => {
 };
 
 describe('REG-2 / AB2-R3-05: every value that provider.ts and recovery/** can return has its own reviewed text', () => {
-  it('exhaustive: the parser finds the closed lists it is meant to find', () => {
-    const text = [
-      "export type A = 'a' | ('b' | 'c');", "interface Local { readonly s: 'd' | null; readonly p: A['length']; q: Pick<Local, 's'>; }", "export const P = Object.freeze(['e', 'f'] as const);",
-      "export function g(x: 'h'): readonly Local[] { type Inner = 'i'; return [] as Inner[] as never; }", "type Unused = 'j';", "const KEYS = ['k'] as const;",
-      "export const h = (o: { kind: 'l' }): void => undefined;",
-    ].join('\n');
-    expect([...closedLists('x.ts', text)].map(([k, v]) => [k, [...v]])).toEqual([['x.ts:A', ['a', 'b', 'c']], ['x.ts:P', ['e', 'f']], ['x.ts:g.x', ['h']], ['x.ts:Local.s', ['d']]]);
+  const plain = (lists: ReadonlyMap<string, ReadonlySet<string>>): Record<string, string> => Object.fromEntries([...lists].map(([k, v]) => [k, [...v].sort().join(' ')]));
+
+  it('exhaustive / UI-V2-05: the type checker finds a list however it is written and wherever it is declared', () => {
+    const r = closedLists(['zz-a.ts'], {
+      'zz-a.ts': [
+        "import type { Far, FarShape } from './zz-b.js'; import { TABLE } from './zz-b.js';", "export type A = 'a' | ('b' | 'c');", "interface Local { readonly s: 'd' | 'd2' | null; readonly p: A['length']; q: Pick<Local, 's'>; }",
+        "export const P = Object.freeze(['e', 'f'] as const);", "export const ONE = 'one';", 'export const SETTINGS = { mode: ONE } as const;',
+        "export function g(x: 'h'): readonly Local[] { type Inner = 'i'; return [] as Inner[] as never; }", "type Unused = 'j' | 'j2';", "const KEYS = ['k', 'k2'] as const;", "export const h = (o: { kind: 'l' }): void => undefined;",
+        'export interface Uses { far: Far; keys: keyof typeof TABLE; shape: Promise<FarShape>; map: ReadonlyMap<string, readonly FarShape[]>; same: A; table: Record<string, "n" | "o"> }',
+        "type Hidden = 'p' | 'q'; interface HiddenShape { deep: { x?: 'r' | 's' } }", 'export { type Hidden as Shown, type HiddenShape };', "export type { Passed } from './zz-b.js';",
+        'export class C { #own: "t" | "u" = "t"; private old: "v" | "w" = "v"; get(): "x" | "y" { return "x"; } }', 'export type Text = `z-${"1" | "2"}`; export type Open = string;',
+      ].join('\n'),
+      'zz-b.ts': "export type Far = 'far1' | 'far2'; export const TABLE = { k1: 1, k2: 2 } as const; export interface FarShape { readonly kind: 'fs1' | 'fs2' } export type Passed = 'pa1' | 'pa2'; export type NotUsed = 'nu1' | 'nu2';",
+    });
+    expect(r.unresolved).toEqual([]);
+    expect(plain(r.lists)).toEqual({
+      'zz-a.ts:A': 'a b c', 'zz-a.ts:P': 'e f', 'zz-a.ts:Local.s': 'd d2', 'zz-a.ts:Local.q.s': 'd d2', 'zz-a.ts:g.x': 'h', 'zz-a.ts:h.o.kind': 'l', 'zz-b.ts:Far': 'far1 far2', 'zz-a.ts:Uses.keys': 'k1 k2', 'zz-b.ts:FarShape.kind': 'fs1 fs2',
+      'zz-a.ts:Uses.table.[key]': 'n o', 'zz-a.ts:Hidden': 'p q', 'zz-a.ts:HiddenShape.deep.x': 'r s', 'zz-b.ts:Passed': 'pa1 pa2', 'zz-a.ts:C.get': 'x y', 'zz-a.ts:Text': 'z-1 z-2',
+    });
+  });
+
+  it('exhaustive / UI-V2-05: a place that the checker cannot resolve is reported, so no list can hide there', () => {
+    const r = closedLists(['zz-a.ts'], { 'zz-a.ts': "import type { Gone } from './zz-gone.js'; export interface A { gone: Gone; open: any; fine: unknown }\nexport { Nothing } from './zz-gone.js';" });
+    expect(r.unresolved).toEqual(expect.arrayContaining(['zz-a.ts:A.gone', 'zz-a.ts:A.open']));
+    expect(r.unresolved.length).toBeGreaterThan(2);
+    expect(r.unresolved).not.toContain('zz-a.ts:A.fine');
+    expect(closedLists(['zz-missing.ts']).unresolved).toEqual(['zz-missing.ts']);
+  });
+
+  it('exhaustive / UI-V2-05: a list added to provider.ts in any of these ways fails the check below (changed copy of the real source)', () => {
+    const provider = readFileSync(new URL('provider.ts', SRC), 'utf8');
+    const changed = closedLists(FILES, {
+      'provider.ts': `${provider}\nimport type { FarReason } from './zz-far.js'; import { FAR_TABLE } from './zz-far.js';\nexport interface AddedResult { readonly why: FarReason; readonly which: keyof typeof FAR_TABLE }\ntype AddedKind = 'ak1' | 'ak2';\nexport { type AddedKind };\n`,
+      'zz-far.ts': "export type FarReason = 'fr1' | 'fr2'; export const FAR_TABLE = { t1: 1, t2: 2 } as const;",
+    });
+    expect([...changed.lists.keys()].filter((k) => !LISTS.has(k)).sort()).toEqual(['provider.ts:AddedKind', 'provider.ts:AddedResult.which', 'zz-far.ts:FarReason']);
+    expect(changed.unresolved).toEqual([]);
+  });
+
+  it('exhaustive: the whole source resolves, and no object type of another package is skipped', () => {
     expect(FILES).toEqual(expect.arrayContaining(['provider.ts', 'recovery/errors.ts', 'recovery/inventory.ts', 'recovery/restore.ts', 'recovery/state.ts']));
+    expect(UNRESOLVED).toEqual([]);
+    expect(OUTSIDE).toEqual([]);
+    expect(LISTS.size).toBeGreaterThan(40);
   });
 
   it('exhaustive: each closed list in the source is rendered by a view or named with a reason, and nothing stale is listed', () => {
