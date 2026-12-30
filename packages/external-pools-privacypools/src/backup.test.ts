@@ -2,7 +2,7 @@
 import { MemoryVaultStorage, S1, Vault, type PoolNote } from '@ghostpay/external-pools';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bundleRecordId, exportBackup, isBackupVerified, restoreBackup, verifyBackup } from './backup.js';
 import { beginAttempt, depositIds, openAttempts } from './journal.js';
 import { loadRootSeed } from './seed.js';
@@ -205,5 +205,69 @@ describe('backup', () => {
     await verifyBackup(vault, await exportBackup(vault, PASS), PASS);
     await vault.putCache('ppv1-seed', new Uint8Array(32).fill(1));
     expect(await isBackupVerified(vault)).toBe(false);
+  });
+});
+
+describe('the vaults a backup opens in memory', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  /** Every vault created or imported from now on: each holds a copy of the key until it is locked. */
+  const watch = (): Vault[] => {
+    const made: Vault[] = [];
+    const create = Vault.create.bind(Vault);
+    const importBundle = Vault.importBundle.bind(Vault);
+    const keep = (v: Vault): Vault => (made.push(v), v);
+    vi.spyOn(Vault, 'create').mockImplementation(async (...args) => keep(await create(...args)));
+    vi.spyOn(Vault, 'importBundle').mockImplementation(async (...args) => keep(await importBundle(...args)));
+    return made;
+  };
+  const unlocked = (made: readonly Vault[]): Vault[] => made.filter((v) => v.unlocked);
+
+  it('are locked after export, check and restore, which leaves only the restored one open', async () => {
+    const { r } = await filled();
+    const made = watch();
+    const file = await exportBackup(r.vault, PASS);
+    expect(made.length).toBeGreaterThan(0);
+    expect(unlocked(made)).toEqual([]);
+    await verifyBackup(r.vault, file, PASS);
+    expect(unlocked(made)).toEqual([]);
+    const back = await restoreBackup(new MemoryVaultStorage(), file, PASS);
+    expect(unlocked(made)).toEqual([back]);
+    expect(r.vault.unlocked).toBe(true);
+  });
+
+  it('are locked when the check or the restore fails', async () => {
+    const { r } = await filled();
+    const file = await exportBackup(r.vault, PASS);
+    await storedNote(r);
+    const counted = new MemoryVaultStorage();
+    const set = vi.spyOn(counted, 'set');
+    await restoreBackup(counted, file, PASS);
+    const writes = set.mock.calls.length;
+    // seals around a vault whose seed record does not decrypt, and around no vault at all
+    const inner = JSON.parse(await r.vault.exportBundle()) as { entries: Record<string, string> };
+    const seed = `cache:${slotHash('ppv1-seed')}`;
+    inner.entries[seed] = inner.entries[seed]!.replace(/("ct":")(.)/, (_m, head: string, c: string) => `${head}${c === '0' ? '1' : '0'}`);
+    const sealed = async (text: string): Promise<string> => {
+      const seal = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
+      await seal.putCache(bundleRecordId(0, 1), utf8ToBytes(text));
+      return JSON.stringify({ format: 'ghostpay-ppv1-backup', v: 2, bundle: await seal.exportBundle() });
+    };
+    const damaged = await sealed(JSON.stringify(inner));
+    const hollow = await sealed('not a vault');
+
+    const made = watch();
+    await expect(verifyBackup(r.vault, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+    await restoreFails(damaged);
+    await restoreFails(hollow);
+    // the last write is the backup mark, made after the restored vault was opened
+    const target = new MemoryVaultStorage();
+    const write = target.set.bind(target);
+    let n = 0;
+    target.set = (k, v) => (++n === writes ? Promise.reject(new Error('quota exceeded')) : write(k, v));
+    await expect(restoreBackup(target, file, PASS)).rejects.toThrow('quota exceeded');
+    expect(made.length).toBeGreaterThan(0);
+    expect(unlocked(made)).toEqual([]);
   });
 });

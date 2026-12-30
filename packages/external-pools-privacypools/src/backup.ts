@@ -67,24 +67,33 @@ function kdfOf(bundle: string): { N: number; r: number; p: number } {
   return typeof N === 'number' && typeof r === 'number' && typeof p === 'number' ? { N, r, p } : corrupt();
 }
 
+/** Runs `use` on a vault that exists only in memory, then wipes its copy of the key. */
+async function scratch<T>(vault: Vault, use: (vault: Vault) => Promise<T>): Promise<T> {
+  try {
+    return await use(vault);
+  } finally {
+    vault.lock();
+  }
+}
+
 /** Decrypts the bundle a seal holds. */
 async function unseal(seal: string, passphrase: string): Promise<string> {
   const storage = new MemoryVaultStorage();
-  const vault = await Vault.importBundle(storage, seal, passphrase);
-  // Everything but the header must be a record of the bundle.
-  const n = (await storage.keys()).length - 1;
-  const decoder = new TextDecoder();
-  let bundle = '';
-  for (let i = 0; i < n; i++) bundle += decoder.decode((await vault.getCache(bundleRecordId(i, n))) ?? corrupt(), { stream: true });
-  return bundle + decoder.decode();
+  return scratch(await Vault.importBundle(storage, seal, passphrase), async (vault) => {
+    // Everything but the header must be a record of the bundle.
+    const n = (await storage.keys()).length - 1;
+    const decoder = new TextDecoder();
+    let bundle = '';
+    for (let i = 0; i < n; i++) bundle += decoder.decode((await vault.getCache(bundleRecordId(i, n))) ?? corrupt(), { stream: true });
+    return bundle + decoder.decode();
+  });
 }
 
 /** Opens the file, then restores into scratch memory and reads everything back. */
-async function scratchRestore(text: string, passphrase: string): Promise<{ bundle: string; copy: Vault }> {
+async function scratchRestore(text: string, passphrase: string): Promise<{ bundle: string; content: string }> {
   const bundle = await unseal(parseFile(text), passphrase);
-  const copy = await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase);
-  await contentOf(copy);
-  return { bundle, copy };
+  const content = await scratch(await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase), contentOf);
+  return { bundle, content };
 }
 
 /** SHA-256 of the root seed: what a backup mark refers to, without keeping a copy of the seed around. */
@@ -117,15 +126,16 @@ export async function exportBackup(vault: Vault, passphrase: string): Promise<st
   (await ensureRootSeed(vault)).dispose();
   // Under the write lock, so no note or journal write lands between two records of the snapshot.
   const bundle = await withVault(vault, () => vault.exportBundle());
-  await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase);
-  const seal = await Vault.create(new MemoryVaultStorage(), passphrase, kdfOf(bundle));
-  const bytes = utf8ToBytes(bundle);
-  const n = Math.ceil(bytes.length / CHUNK);
-  for (let i = 0; i < n; i++) await seal.putCache(bundleRecordId(i, n), bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
-  const file = JSON.stringify({ format: FORMAT, v: VERSION, bundle: await seal.exportBundle() });
-  // Never hand out a file that restoring would refuse.
-  if (file.length > MAX_FILE) return fail('NOT_SUPPORTED', 'the vault is too large for a backup file');
-  return file;
+  (await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase)).lock();
+  return scratch(await Vault.create(new MemoryVaultStorage(), passphrase, kdfOf(bundle)), async (seal) => {
+    const bytes = utf8ToBytes(bundle);
+    const n = Math.ceil(bytes.length / CHUNK);
+    for (let i = 0; i < n; i++) await seal.putCache(bundleRecordId(i, n), bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
+    const file = JSON.stringify({ format: FORMAT, v: VERSION, bundle: await seal.exportBundle() });
+    // Never hand out a file that restoring would refuse.
+    if (file.length > MAX_FILE) return fail('NOT_SUPPORTED', 'the vault is too large for a backup file');
+    return file;
+  });
 }
 
 /**
@@ -135,9 +145,9 @@ export async function exportBackup(vault: Vault, passphrase: string): Promise<st
  * @throws ExternalPoolError VAULT_BAD_PASSPHRASE; VAULT_CORRUPT when damaged or behind the vault.
  */
 export async function verifyBackup(vault: Vault, text: string, passphrase: string): Promise<void> {
-  const { copy } = await scratchRestore(text, passphrase);
+  const { content } = await scratchRestore(text, passphrase);
   await withVault(vault, async () => {
-    if ((await contentOf(copy)) !== (await contentOf(vault))) fail('VAULT_CORRUPT', 'the backup does not match this vault; export it again');
+    if (content !== (await contentOf(vault))) fail('VAULT_CORRUPT', 'the backup does not match this vault; export it again');
     await markVerified(vault);
   });
 }
@@ -150,11 +160,13 @@ export async function verifyBackup(vault: Vault, text: string, passphrase: strin
 export async function restoreBackup(storage: VaultStorage, text: string, passphrase: string): Promise<Vault> {
   if ((await storage.keys()).length !== 0) return fail('VAULT_CORRUPT', 'target storage is not empty');
   const { bundle } = await scratchRestore(text, passphrase);
+  let vault: Vault | undefined;
   try {
-    const vault = await Vault.importBundle(storage, headerLast(bundle), passphrase);
+    vault = await Vault.importBundle(storage, headerLast(bundle), passphrase);
     await markVerified(vault);
     return vault;
   } catch (e) {
+    vault?.lock();
     // The store was empty, so everything in it now is ours to remove.
     for (const key of await storage.keys()) await storage.delete(key);
     throw e;
