@@ -303,6 +303,24 @@ Keep original files and browser data until the restored identity and history hav
 - "Delete all RAILGUN data" removes the app database, the worker database and the counter. If another tab or a running worker holds a database open, it reports a failure after five seconds. The data is then not fully removed. Close the other tabs and try again.
 - The storage was checked in Chromium. Firefox and Safari were not checked.
 
+## RAILGUN view (experimental, local test chain only)
+
+- The view is in the build only with `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1`. The flag is written out in `App.tsx`, so a default build has no RAILGUN chunk and no navigation entry. The text catalogs in `locales/` are one file per language, so the default and lean bundles still contain the texts of the view. The texts hold no secret and no address.
+- The app page does not run the support probe of the runtime. Its policy forbids to compile WebAssembly and to start a worker from a blob, so that probe would always say no. The runtime frame has its own policy and checks these features at each start. The policy of the app page was not changed.
+- Before the runtime starts, the provider details leave out the line with the SDK versions. A test pins that this is the only difference to the details of the provider.
+- A restored wallet can only be viewed, with or without a backup file: balances are visible and every operation is blocked. The policy value `allowAcceptedJournalLoss` is `false` while owner decision OD-18 is open. The view says so on the restore form, with the recovery words, at the backup file and at the deletion. A test ties these texts to the value.
+- Paying from a restored wallet would need another RAILGUN wallet app that accepts the 12 words. This was not tested.
+- Some texts of `@ghostpay/settlement-railgun` in the review and in the recovery checklist are replaced by texts of this app (`flow/this-app.ts`), because the package texts name items that this app does not have or does not show.
+- A new vault first stores whether it was made for a new wallet or for a restore. A restore that was stopped before the address was stored cannot go on. The user deletes the remains and starts the restore again.
+- A wallet with payment records that cannot be read still opens. Every operation stays closed until the records are repaired.
+- An invoice is paid only once per browser vault. After a deletion or on another device the links between invoices and payments are gone, and only the checks of the provider and of the restore remain.
+- If a wallet names a wrong transaction hash, the chain check still finds the payment. The page can keep showing the hash that the wallet named.
+- "Delete all RAILGUN data" is the only action that deletes this data. Records of wallet requests, which the app keeps for all payment types, stay after it.
+- The backup file and the payment request are saved under fixed names (`src/lib/downloadNames.ts`).
+- The guard for the wallet disclosure (`src/lib/walletDisclosure.callsites.test.ts`) skips one call by exact file and name: `controller.connectWallet(` in `panels/WalletPanel.tsx`. It is an action of the flow. The wallet connection behind it is tested in `flow/payments.test.ts`.
+- Safety texts in Spanish, Arabic and Japanese are shown in English until a native speaker has reviewed the translation, and the view says so in the chosen language. Texts of the settlement packages are English only.
+- Checked in Chromium only, with a local chain, a scripted wallet and synthetic invoices. Not checked: Firefox, Safari, real phones, a real wallet extension and any public test network.
+
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
 `npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
 them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks this). The second pass runs two groups:

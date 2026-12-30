@@ -118,7 +118,7 @@ describe('every download call site requests a fixed name', () => {
       'components/SweepAttemptsBackup.tsx: SWEEP_BACKUP_FILENAME',
     ]);
     // Exact, so that a new call site, or one the pattern stops matching after a rewrite, has to be looked at here.
-    expect(calls).toHaveLength(24);
+    expect(calls).toHaveLength(26);
     for (const call of calls) {
       const name = literal.exec(call)?.[1];
       if (name !== undefined) expect(DOWNLOAD_NAMES, call).toContain(name);

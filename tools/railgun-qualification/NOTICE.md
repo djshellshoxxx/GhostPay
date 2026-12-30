@@ -33,8 +33,8 @@ BlueOak-1.0.0, (MIT OR Apache-2.0), (AFL-2.1 OR BSD-3-Clause), (MIT AND BSD-3-Cl
   `@railgun-community/engine -> @railgun-community/circomlibjs -> web3`.
 - **MPL-2.0 (5, file-level copyleft):** @ethereumjs/rlp 4.0.1, @ethereumjs/tx 3.5.2, @ethereumjs/util 8.1.0,
   ethereumjs-util 7.1.5, rlp 2.2.7.
-- **No licence file shipped:** 142 packages are flagged in `evidence/licences.json`. 102 of them declare MIT or ISC
-  in `package.json` but ship no licence text.
+- **No licence file shipped:** `evidence/licences.json` flags 142 packages. 110 of them ship no licence file (102 of
+  these declare MIT or ISC in `package.json`). The other 32 are flagged for LGPL-3.0 (21) or GPL-3.0 (11).
 
 ## Not npm packages
 
@@ -69,6 +69,6 @@ runs, but that does NOT mean only JavaScript runs (W6S-04):
 
 ## Known advisories
 
-`npm audit` (2026-12-16) reports 95 advisories: 3 critical, 42 high, 29 moderate, 21 low. Summary in
-`evidence/npm-audit.json`. Notable ones: axios 1.7.2 (the wallet's exact pin, used for artifact download),
+`npm audit` (2026-12-16) reports 95 vulnerable packages: 3 critical, 42 high, 29 moderate, 21 low. They rest on 85
+advisory entries. Summary in `evidence/npm-audit.json`. Notable ones: axios 1.7.2 (the wallet's exact pin, used for artifact download),
 the web3 1.x / request / tar / form-data tree, @graphql-mesh/*, and elliptic.

@@ -24,7 +24,7 @@ Limits, please read them first:
 | Upstream contract source and test token | `node scripts/integration/prepare-external-fixtures.mjs` in the repository root. `RG_FIXTURES` names another folder. |
 | Dependencies of the qualification harness | `npm ci --ignore-scripts` in `tools/railgun-qualification`. `RG_HARNESS` names another copy. |
 | Built packages | `npm run build:libs` in the repository root |
-| Chromium | The one of Playwright 1.64.1. `RG_CHROMIUM` names another executable. No other browser was tested. |
+| Chromium | The default is the build that Playwright 1.64.1 pins (156.0.8078.4). `RG_CHROMIUM` names another executable. The recorded runs used Chrome for Testing 159.0.8154.112 through `RG_CHROMIUM`. The pinned build and other browsers were not run. |
 
 Nothing is skipped when one of these is missing. The command fails and says what is missing.
 

@@ -1,6 +1,7 @@
 /**
- * Pure view-models (no DOM, no SDK, no network) for a future RAILGUN settlement UI. Built only on
- * `@ghostpay/settlement-provider` types and validators. Dormant: nothing in the app imports this yet.
+ * Pure view-models (no DOM, no SDK, no network) for a RAILGUN settlement UI. Built only on
+ * `@ghostpay/settlement-provider` types and validators. In the web app only the flagged RAILGUN view uses them
+ * (`apps/web/src/features/railgun`, off by default).
  *
  * Every function returns frozen, plain-language data that a component renders as summary + details. Amounts are
  * formatted from exact base units with `formatAmount` (bigint string arithmetic, never floating point).

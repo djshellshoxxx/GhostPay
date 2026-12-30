@@ -1206,6 +1206,49 @@
       ]
     },
     {
+      "id": "railgun-local-rail",
+      "flows": [
+        "startup",
+        "payment",
+        "recovery"
+      ],
+      "sourcePaths": [
+        "apps/web/src/features/railgun/config/local-config.ts",
+        "apps/web/src/features/railgun/flow/deps.ts",
+        "apps/web/src/features/railgun/flow/setup.ts",
+        "apps/web/src/features/railgun/runtime/frame.ts"
+      ],
+      "symbols": [
+        "readLocalConfig",
+        "loadLocalConfig",
+        "createRailgunDeps",
+        "checkRuntimeFiles",
+        "createSetup"
+      ],
+      "trigger": "Opening the RAILGUN view reads the manifest, page and host script of the local runtime build. On a loopback origin it also reads railgun-local.json, and after unlock it sends JSON-RPC to the path that this file names.",
+      "destination": "Current hosting origin only. The local config and the local JSON-RPC path are used only when the page itself is on a loopback origin. The optional Sepolia check is a read through the RPC of the user's settings and starts only on a click.",
+      "transport": "fetch",
+      "automatic": true,
+      "sensitiveData": [
+        "source IP",
+        "request timing",
+        "on loopback only: account, calldata and chain reads of the local test chain"
+      ],
+      "authorization": "The view exists only in a build with the RAILGUN flag. Reads need no approval; every transaction goes through the wallet disclosure and the wallet.",
+      "privatePath": "Not applied. A public origin sends no chain request for this view, apart from the Sepolia read that the user starts.",
+      "failureBehavior": "Closed. A missing or changed file, another chain id, another path or a redirect stops the view with a reason. There is no other endpoint.",
+      "profile": [
+        "full"
+      ],
+      "ownership": "apps/web/src/features/railgun",
+      "status": "experimental, local test chain only",
+      "testPaths": [
+        "apps/web/src/features/railgun/config/local-config.test.ts",
+        "apps/web/src/features/railgun/runtime/frame.test.ts",
+        "apps/web/src/features/railgun/flow/useRailgun.test.ts"
+      ]
+    },
+    {
       "id": "local-invoice-and-qr",
       "flows": [
         "invoice-create",

@@ -487,9 +487,9 @@ version and each already listed in `THIRD_PARTY.md`:
 - `@scure/base` **1.2.6** (MIT; the same version the RAILGUN engine uses). Only `bech32m` decoding of 0zk addresses;
   it is checked against the engine's own encoding of the captured wallets.
 
-No hash, curve or proof code is implemented here. `package-lock.json` changed only in the `packages/settlement-railgun`
-dependency entry (two lines). **`THIRD_PARTY.md` must be regenerated** (`node docs/tools/third-party-table.mjs --write`).
-Its `--check` was already failing before this change.
+No hash, curve or proof code is implemented here. `THIRD_PARTY.md` lists both libraries for this package
+(`node docs/tools/third-party-table.mjs --check` passes). The exception from ADR-0004 is still open: ADR-0032 is Proposed
+(OD-09).
 
 ## Fixtures
 
@@ -518,7 +518,9 @@ The other tests replay the proofs snarkjs verified at capture time.
   annotationData are bounded. `confirmed` is therefore worded as included, not delivered (W6-CRYPTO-01, R1 owner
   decision).
 - **Private POI**: `verified` comes from the engine's POI balance buckets (port output). The adapter checks the
-  engine's pinned list keys and refresh time but does not verify POI proofs itself. The documented Sepolia aggregator was unreachable in phase 1, and the SDK has no default POI node.
+  engine's pinned list keys and refresh time but does not verify POI proofs itself. The SDK has no default POI node. One
+  community node answered a status request for Sepolia on 2026-12-30; its operator and terms are not known
+  (`docs/qualification/gp-railgun-01/RESEARCH.md` section 8).
   [UNVERIFIED end to end on Sepolia]
 - **Sepolia candidate**: the pins come from a read-only snapshot (block 12349130). The implementation bytecode
   matches upstream @4beb117f (solc 0.8.17) modulo library links and metadata (`evidence/provenance-sepolia.json`,
