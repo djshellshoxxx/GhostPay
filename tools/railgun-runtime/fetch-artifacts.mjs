@@ -19,13 +19,14 @@ const FILES = Object.freeze({
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const good = (file, digest) => existsSync(file) && sha256(readFileSync(file)) === digest;
 
-export async function fetchArtifacts({ log = () => {} } = {}) {
-  for (const [shape, pins] of Object.entries(ARTIFACTS)) {
+/** The options other than `log` are for the tests. */
+export async function fetchArtifacts({ log = () => {}, cache = CACHE, harness = HARNESS, pins: all = ARTIFACTS, fetch = globalThis.fetch } = {}) {
+  for (const [shape, pins] of Object.entries(all)) {
     for (const [kind, { name, url, brotli }] of Object.entries(FILES)) {
-      const target = join(CACHE, shape, name);
+      const target = join(cache, shape, name);
       if (good(target, pins[kind])) continue;
-      mkdirSync(join(CACHE, shape), { recursive: true });
-      const shared = join(HARNESS, '.cache', 'artifacts', 'artifacts-v2.1', shape, name);
+      mkdirSync(join(cache, shape), { recursive: true });
+      const shared = join(harness, '.cache', 'artifacts', 'artifacts-v2.1', shape, name);
       let bytes;
       if (good(shared, pins[kind])) bytes = readFileSync(shared);
       else {

@@ -318,6 +318,12 @@ test('wallet: create, import, load and derive refuse what does not fit, and a re
   assert.equal((await p.call('r', 'wallet.create', { creationBlock: 0 })).code, 'wallet-exists');
   assert.deepEqual(await p.ok('r', 'engine.walletAddress'), { address });
   assert.equal(await p.rg('fatal', 'r'), null);
+  // A wipe while the engine runs: the store is gone and the worker takes no further call.
+  assert.deepEqual(await p.ok('r', 'wallet.wipe'), {});
+  assert.equal((await p.call('r', 'engine.walletAddress')).code, 'not-booted');
+  await p.rg('terminate', 'r');
+  const fresh = await p.boot('r', key);
+  assert.deepEqual([fresh.store, fresh.wallet], ['empty', false]);
 });
 
 test('restore.scan: checkpoints rise to the head, and a start below the creation block is refused', LATER, async (t) => {
