@@ -1,3 +1,10 @@
+## PR 1314 review fixes: no default request cap on the second-provider comparison (2026-12-30)
+
+- Worker: Claude Code session. Branch `s8/fix-1314`, base: merge of PR head `e2855d1eb` into `238fd2e64` (`1bfeb9f49`).
+- Owned paths: `packages/chain-adapters/src/{scanVerify.ts,transportBudget.test.ts}` and this additive claim.
+- Change: `compareProviders` has no default `maxRequests`; the cap is opt-in. This supersedes the `[50, 1000]` default named in the GP-1230-AG-TRANSPORT-HARDEN claim.
+- Acceptance: a second provider with a small range or result limit compares the whole page as on main; the new tests fail with the default cap and pass without it; `apps/web` scan tests pass.
+
 ## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
 
 - Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.

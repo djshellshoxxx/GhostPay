@@ -226,7 +226,7 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
     expect(logCalls).toBe(12);
   });
 
-  it('caps default maxRequests at 50 when a hostile secondary returns -32005 across a 5001-block range', async () => {
+  it('has no default cap: a -32005 secondary is walked to the end of a 5001-block range unless maxRequests is set', async () => {
     let logCalls = 0;
     const sec = await createClient(SEPOLIA, RPC_URL, {
       retries: 0,
@@ -240,7 +240,7 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
         throw new FakeRpcError(-32005);
       }),
     });
-    const res = await compareProviders({
+    const request = {
       chain: SEPOLIA,
       secondary: sec,
       announcer: FAKE.announcer,
@@ -249,9 +249,67 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
       primaryAnnouncements: [],
       primarySkipped: 0,
       router: FAKE.router,
-    });
-    expect(res.discrepancies.map((d) => d.kind)).toEqual(['secondary_error']);
+    };
+
+    const capped = await compareProviders({ ...request, maxRequests: 50 });
+    expect(capped.discrepancies.map((d) => d.kind)).toEqual(['secondary_error']);
     expect(logCalls).toBe(50);
+
+    logCalls = 0;
+    const res = await compareProviders(request);
+    expect(res.discrepancies).toEqual([]);
+    // Every block ends on its router lane, so the walk visits each of them and then stops.
+    expect(logCalls).toBeGreaterThanOrEqual(5001);
+    expect(logCalls).toBeLessThanOrEqual(4 * 5001);
+  });
+
+  // Each of these needed more calls than the former default cap, which turned a readable page into secondary_error.
+  it.each([
+    { label: 'range limit 100 over 5000 blocks', totalBlocks: 5_000n, refused: (from: bigint, to: bigint) => to - from + 1n > 100n },
+    { label: 'range limit 100 over 50000 blocks', totalBlocks: 50_000n, refused: (from: bigint, to: bigint) => to - from + 1n > 100n },
+    { label: 'range limit 10 over 1000 blocks', totalBlocks: 1_000n, refused: (from: bigint, to: bigint) => to - from + 1n > 10n },
+    {
+      label: 'three spam blocks above the result cap',
+      totalBlocks: 5_000n,
+      refused: (from: bigint, to: bigint) => [100n, 2_000n, 4_000n].some((b) => b >= from && b <= to),
+    },
+  ])('compares the whole page by default against a secondary with $label', async ({ totalBlocks, refused }) => {
+    let logCalls = 0;
+    const served: (readonly [bigint, bigint])[] = [];
+    const sec = await createClient(SEPOLIA, RPC_URL, {
+      retries: 0,
+      sleep: noSleep,
+      transport: fakeTransport((method, params) => {
+        if (method === 'eth_chainId') return '0xaa36a7';
+        if (method === 'eth_blockNumber') return `0x${(totalBlocks + 10n).toString(16)}`;
+        logCalls++;
+        const f = params[0] as { fromBlock: string; toBlock: string; topics: readonly (string | null)[] };
+        const from = BigInt(f.fromBlock);
+        const to = BigInt(f.toBlock);
+        if (f.topics[3] == null && refused(from, to)) throw new FakeRpcError(-32602);
+        served.push([from, to]);
+        return [];
+      }),
+    });
+    const res = await compareProviders({
+      chain: SEPOLIA,
+      secondary: sec,
+      announcer: FAKE.announcer,
+      fromBlock: 0n,
+      toBlock: totalBlocks - 1n,
+      primaryAnnouncements: [],
+      primarySkipped: 0,
+      router: FAKE.router,
+    });
+    expect(res.discrepancies).toEqual([]);
+    expect(logCalls).toBeGreaterThan(50);
+    // The served ranges cover the page without a gap.
+    let next = 0n;
+    for (const [from, to] of served) {
+      expect(from).toBe(next);
+      next = to + 1n;
+    }
+    expect(next).toBe(totalBlocks);
   });
 
   it.each([

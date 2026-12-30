@@ -62,8 +62,6 @@ function rawSkippedSignature(log: RpcLog): string {
   return `${log.address.toLowerCase()}|${log.blockNumber}|${topics}|${data}|${txHash}`;
 }
 
-const DEFAULT_MIN_COMPARE_REQUESTS = 50n;
-const DEFAULT_MAX_COMPARE_REQUESTS = 1_000n;
 const MAX_EXPLICIT_COMPARE_REQUESTS = 10_000;
 
 /**
@@ -100,7 +98,11 @@ export async function compareProviders(o: {
   readonly primaryRouterOnlyBlocks?: readonly bigint[];
   /** Optional cancellation signal for secondary RPC reads. */
   readonly signal?: AbortSignal;
-  /** Maximum `eth_getLogs` calls against the secondary provider (default: derived from range windows and router-only blocks, clamped to `[50, 1000]`; explicit override clamped to `[1, 10000]`). */
+  /**
+   * Optional cap on `eth_getLogs` calls to the secondary provider, clamped to `[1, 10000]`; reaching it is a
+   * `secondary_error`. No cap by default: a provider with a small range or result limit can need many calls for one
+   * page, and the loop ends without one (every step moves forward or asks for a smaller range).
+   */
   readonly maxRequests?: number;
 }): Promise<ProviderComparison> {
   if (
@@ -131,20 +133,10 @@ export async function compareProviders(o: {
     // Blocks compared on their router lane only; an unfiltered request never spans one of them.
     const routerOnly = new Set((o.primaryRouterOnlyBlocks ?? []).filter((b) => b >= o.fromBlock && b <= o.toBlock));
     if (routerOnly.size > 0 && router === undefined) throw new ChainAdapterError('INVALID_INPUT', 'router lane needs the router');
-    const span = o.toBlock - o.fromBlock + 1n;
-    const windows = (span + cap - 1n) / cap;
-    const derived = windows * 8n + BigInt(routerOnly.size) * 2n;
-    const defaultMaxRequests = Number(
-      derived < DEFAULT_MIN_COMPARE_REQUESTS
-        ? DEFAULT_MIN_COMPARE_REQUESTS
-        : derived > DEFAULT_MAX_COMPARE_REQUESTS
-          ? DEFAULT_MAX_COMPARE_REQUESTS
-          : derived,
-    );
     const maxRequests =
       o.maxRequests !== undefined && Number.isSafeInteger(o.maxRequests)
         ? Math.max(1, Math.min(MAX_EXPLICIT_COMPARE_REQUESTS, o.maxRequests))
-        : defaultMaxRequests;
+        : Number.POSITIVE_INFINITY;
     let requests = 0;
     const takeRequest = (): void => {
       if (++requests > maxRequests) throw new ChainAdapterError('RPC_FAILURE', 'secondary comparison request budget exhausted');
