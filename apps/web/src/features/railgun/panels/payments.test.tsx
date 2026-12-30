@@ -689,7 +689,14 @@ describe('refusals', () => {
     m.patch({ busy: 'refreshBalances' });
     const names: ComposeOperation[] = ['deposit', 'private-transfer', 'withdrawal'];
     expect(names).toHaveLength(3);
-    for (const b of [tx('h.deposit'), tx('wallet.refresh'), tx('request.make'), tx('pay.open'), tx('backup.button'), tx('danger.button'), tx('sepolia.button')]) expect(button(b).disabled, b).toBe(true);
+    for (const b of [tx('h.deposit'), tx('danger.button')]) expect(button(b).disabled, b).toBe(true);
+    // W4-PEOPLE-04: these keep the focus, so they are marked as disabled and ignore the press.
+    const before = m.called();
+    for (const b of [tx('wallet.refresh'), tx('request.make'), tx('pay.open'), tx('backup.button'), tx('sepolia.button')]) {
+      expect(button(b).getAttribute('aria-disabled'), b).toBe('true');
+      await m.user.click(button(b));
+    }
+    expect(m.called()).toEqual(before);
     expect(button(tx('lock')).disabled).toBe(false);
     expect(mainHeading(m.container)).toBeTruthy();
   });

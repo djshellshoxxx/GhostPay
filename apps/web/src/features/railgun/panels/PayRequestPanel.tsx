@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Mono } from '../../../components/Common';
-import { Ltr, MainPanel, Panel, Refused, TextField, onSubmit, t, timeText, useAction, useInvoice, type PanelProps } from './shared';
+import { BusyButton, Ltr, MainPanel, Panel, Refused, TextField, onSubmit, t, timeText, useAction, useInvoice, type PanelProps } from './shared';
 import { BLOCK_TEXT } from './texts';
 
 /** Payer side, first step: the request and its invoice. */
@@ -20,7 +20,7 @@ export function OpenRequest({ controller, view }: PanelProps): ReactNode {
         {invoice.fields}
         <Refused of={invoice} />
         {blocked !== null && <p id={id} className="notice notice-warn">{t(BLOCK_TEXT[blocked])}</p>}
-        <button type="submit" className="btn btn-primary" disabled={blocked !== null || view.busy !== null} aria-describedby={blocked === null ? undefined : id}>{t('railgun.pay.open')}</button>
+        <BusyButton type="submit" className="btn btn-primary" disabled={blocked !== null} busy={view.busy !== null} describedBy={blocked === null ? undefined : id}>{t('railgun.pay.open')}</BusyButton>
       </form>
     </Panel>
   );

@@ -48,6 +48,8 @@ function ComposeForm({ controller, view, op }: PanelProps & { readonly op: Compo
   return (
     <MainPanel view={view} title={t(OP_TITLE[op])}>
       <p>{t(OP_TEXT[op])}</p>
+      {/* Shielding stays possible without the words, and nothing would come out again then (W4-PEOPLE-06). */}
+      {op === 'deposit' && view.recovery !== null && view.recovery.backup.status !== 'current' && <p className="notice notice-warn">{t('railgun.compose.wordsFirst')}</p>}
       <form className="stack" autoComplete="off" onSubmit={onSubmit(quote)}>
         <div className="field">
           <label htmlFor={id}>{t('railgun.compose.token')}</label>

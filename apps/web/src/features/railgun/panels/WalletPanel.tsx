@@ -1,8 +1,8 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Mono } from '../../../components/Common';
 import { sanitizeDisplayText } from '../../../lib/sanitize';
 import { COMPOSE_OPERATIONS, type ShieldedWalletSnapshot } from '../contract';
-import { Copy, Ltr, MainPanel, Panel, Refused, t, useAction, type PanelProps } from './shared';
+import { BusyButton, Copy, Ltr, MainPanel, Panel, Refused, t, useAction, type PanelProps } from './shared';
 import { BLOCK_TEXT, BUCKET_TEXT, OP_TEXT, OP_TITLE } from './texts';
 
 /** Address, balances with the reason why a part cannot be spent, and the three operations. */
@@ -45,10 +45,13 @@ function Balances({ controller, view, wallet }: PanelProps & { readonly wallet: 
           ))}
         </dl>
       ))}
-      <p className="hint">{wallet.asOfBlock === null ? t('railgun.wallet.noScan') : t('railgun.wallet.asOf', { block: String(wallet.asOfBlock) })}</p>
-      {wallet.refreshing && <p className="hint">{t('railgun.wallet.refreshing')}</p>}
+      {/* Always there: a screen reader reads out a change in it, and not an element that comes with its text. */}
+      <div role="status">
+        <p className="hint">{wallet.asOfBlock === null ? t('railgun.wallet.noScan') : t('railgun.wallet.asOf', { block: String(wallet.asOfBlock) })}</p>
+        {wallet.refreshing && <p className="hint">{t('railgun.wallet.refreshing')}</p>}
+      </div>
       <div className="actions">
-        <button type="button" className="btn" disabled={view.busy !== null} onClick={() => { void act.run(controller.refreshBalances()); }}>{t('railgun.wallet.refresh')}</button>
+        <BusyButton busy={view.busy !== null} onClick={() => { void act.run(controller.refreshBalances()); }}>{t('railgun.wallet.refresh')}</BusyButton>
       </div>
       <Refused of={act} />
     </Panel>
@@ -91,32 +94,43 @@ export function PublicWallet({ controller, view }: PanelProps): ReactNode {
   const w = view.publicWallet;
   const busy = view.busy !== null || w.status === 'connecting';
   const find = async (): Promise<void> => { setSearched((await act.run(controller.findWallets())).ok); };
+  // Connect, stop and disconnect take their own button away. The focus then goes to the heading of the panel, but only when it was lost.
+  const heading = useRef<HTMLSpanElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    if (w.status !== 'connecting') pressed.current = false;
+    const at = document.activeElement;
+    if (at === null || at === document.body) heading.current?.focus();
+  }, [w.status]);
+  const disconnect = (): void => { pressed.current = true; void act.run(controller.disconnectWallet()); };
+  const connect = (id: string): void => { pressed.current = true; void act.run(controller.connectWallet(id)); };
   return (
-    <Panel title={t('railgun.h.publicWallet')}>
+    <Panel title={t('railgun.h.publicWallet')} focus={heading}>
       <p>{t('railgun.public.why')}</p>
       {w.status === 'connected' && w.address !== null && (
         <>
           <p>{t('railgun.public.connected', { name: sanitizeDisplayText(w.name ?? '').text })}</p>
           <p><Mono>{w.address}</Mono></p>
           <div className="actions">
-            <button type="button" className="btn" disabled={busy} onClick={() => { void act.run(controller.disconnectWallet()); }}>{t('railgun.public.disconnect')}</button>
+            <BusyButton busy={busy} onClick={disconnect}>{t('railgun.public.disconnect')}</BusyButton>
           </div>
         </>
       )}
       {w.status === 'connecting' && (
         <>
           <p role="status">{t('railgun.public.connecting')}</p>
-          <div className="actions"><button type="button" className="btn" onClick={() => { void act.run(controller.disconnectWallet()); }}>{t('railgun.public.stop')}</button></div>
+          <div className="actions"><button type="button" className="btn" onClick={disconnect}>{t('railgun.public.stop')}</button></div>
         </>
       )}
       {w.status !== 'connected' && (
         <>
           <div className="actions">
-            <button type="button" className="btn" disabled={busy} onClick={() => { void find(); }}>{t('railgun.public.find')}</button>
+            <BusyButton busy={busy} onClick={() => { void find(); }}>{t('railgun.public.find')}</BusyButton>
             {w.choices.map((c) => (
-              <button key={c.id} type="button" className="btn btn-primary" disabled={busy} onClick={() => { void act.run(controller.connectWallet(c.id)); }}>
+              <BusyButton key={c.id} className="btn btn-primary" busy={busy} onClick={() => { connect(c.id); }}>
                 {c.icon !== null && <img src={c.icon} alt="" width={20} height={20} />} {t('railgun.public.connect', { name: sanitizeDisplayText(c.name).text })}
-              </button>
+              </BusyButton>
             ))}
           </div>
           {searched && w.choices.length === 0 && <p role="status">{t('railgun.public.none')}</p>}

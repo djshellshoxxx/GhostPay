@@ -1,6 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
+import type { MessageKey } from '../i18n/catalog';
+import type { MessageValues } from '../i18n/message';
 import { checkStorageHealth, requestPersistentStorage, type PersistRequestOutcome, type StorageHealth } from '../lib/storageHealth';
+import { RichText } from './RichText';
+
+/** A text that falls back to English carries its own language and direction. */
+const t = (id: MessageKey, values?: MessageValues): ReactNode => (values === undefined ? <RichText id={id} /> : <RichText id={id} values={values} />);
 
 /**
  * What this browser reports about the durability and room of its storage for this site, and one explicit request to
@@ -10,8 +15,6 @@ import { checkStorageHealth, requestPersistentStorage, type PersistRequestOutcom
  */
 export function BrowserStorage({ nested = false }: { readonly nested?: boolean }): ReactNode {
   const Heading = nested ? 'h4' : 'h3';
-  const i18n = useI18nOptional();
-  const t = i18n?.t ?? SOURCE_TRANSLATOR.t;
   const headingId = useId();
   const hintId = useId();
   const [health, setHealth] = useState<StorageHealth | undefined>();

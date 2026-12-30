@@ -3,7 +3,7 @@ import { Mono } from '../../../components/Common';
 import { AbandonReview } from '../ui/AbandonReview';
 import { ReconcileStatus, TransactionStatus } from '../ui/SettlementStatus';
 import { StatusBadge } from '../ui/StatusBadge';
-import type { PaymentSnapshot } from '../contract';
+import type { PaymentSnapshot, Phase } from '../contract';
 import { English, Local, Ltr, MainPanel, Panel, Refused, Tick, t, useAction, type PanelProps } from './shared';
 import { OP_TITLE } from './texts';
 
@@ -37,11 +37,23 @@ function Payment({ payment: p }: { readonly payment: PaymentSnapshot }): ReactNo
       <p>{t(OP_TITLE[p.op])}{p.amountText !== null && <> <Ltr>{p.amountText}</Ltr></>}</p>
       <dl className="details">
         <dt>{t('railgun.activity.id')}</dt><dd><Mono>{p.intentDigest}</Mono></dd>
-        {p.txHashes.map((h, i) => h === null ? null : <div key={String(i)}><dt>{t('railgun.activity.hash')}</dt><dd><Mono>{h}</Mono></dd></div>)}
+        {p.txHashes.map((h, i) => h === null ? null : <div key={String(i)}><dt>{t(p.txSteps[i] === 'approval' ? 'railgun.activity.approvalHash' : 'railgun.activity.hash')}</dt><dd><Mono>{h}</Mono></dd></div>)}
       </dl>
     </>
   );
 }
+
+/**
+ * A deposit whose approval was sent and that did not use it, as far as this device knows. The token contract keeps the approval (W4-PEOPLE-03).
+ * It comes from the record of the steps, so it is the same after a reload.
+ */
+function leavesApproval(p: PaymentSnapshot, phase: Phase): boolean {
+  const hashOf = (step: 'approval' | 'settlement'): string | null => p.txHashes[p.txSteps.indexOf(step)] ?? null;
+  if (hashOf('approval') === null || p.status.state === 'confirmed' || (phase.k === 'result' && phase.status === 'confirmed')) return false;
+  return phase.k === 'not-sent' || phase.k === 'result' || phase.k === 'abandon-review' || hashOf('settlement') === null;
+}
+const ApprovalLeft = ({ view: { payment, phase } }: Pick<PanelProps, 'view'>): ReactNode =>
+  payment !== null && leavesApproval(payment, phase) ? <p className="notice notice-info">{t('railgun.activity.approvalLeft')}</p> : null;
 
 const TITLE = { 'not-sent': 'railgun.h.notSent', submitted: 'railgun.h.submitted', reconciling: 'railgun.h.reconciling', result: 'railgun.h.result' } as const;
 // i18n-use: railgun.h.notSent railgun.h.submitted railgun.h.reconciling railgun.h.result
@@ -55,6 +67,7 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
   if (phase.k === 'abandon-review') {
     return (
       <MainPanel view={view} flat title={t('railgun.h.abandon')}>
+        <ApprovalLeft view={view} />
         {abandon !== null && (
           <English>
             <AbandonReview
@@ -95,6 +108,7 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
       {payment !== null && (
         <>
           <Payment payment={payment} />
+          <ApprovalLeft view={view} />
           <English>
             {!stopped && !notSent && <TransactionStatus status={payment.status} />}
             {checked !== null && <ReconcileStatus status={checked} {...(checking || busy ? {} : { onStopWaiting: stop })} />}
@@ -127,3 +141,4 @@ function Retry({ controller, view }: PanelProps): ReactNode {
     </>
   );
 }
+// i18n-use: railgun.activity.approvalHash railgun.activity.hash

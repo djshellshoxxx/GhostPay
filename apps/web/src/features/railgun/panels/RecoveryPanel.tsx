@@ -1,6 +1,7 @@
 import { useContext, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { LOCAL_CHAIN_ID, parseAmount } from '@ghostpay/settlement-provider';
 import { abandonReviewView, type AbandonReviewInput } from '@ghostpay/settlement-railgun';
+import { BrowserStorage } from '../../../components/BrowserStorage';
 import { downloadText } from '../../../components/Common';
 import { AbandonReview } from '../ui/AbandonReview';
 import { JournalLossReview } from '../ui/JournalLossReview';
@@ -10,7 +11,7 @@ import { SettlementProgressPanel } from '../ui/SettlementProgressPanel';
 import { UnreadableRecords } from '../ui/UnreadableRecords';
 import { BackupStatus, LocalWalletState } from '../ui/WalletStatus';
 import type { ActionResult, ComposeOperation, PaymentSnapshot, RecoverySnapshot } from '../contract';
-import { Alert, English, Local, MainHeading, MainPanel, NO_WORDS, Panel, Refused, WordsField, onSubmit, t, useAction, useNewPassphrase, useSecret, type PanelProps } from './shared';
+import { Alert, BusyButton, English, Local, MainHeading, MainPanel, NO_WORDS, Panel, Refused, WordsField, onSubmit, t, useAction, useNewPassphrase, useSecret, type PanelProps } from './shared';
 import { RECOVERY_TEXT } from './texts';
 
 /** Restore from the chain, the loss of the payment record, and payments that may already be paid. */
@@ -32,12 +33,25 @@ export function RecoveryPanel({ controller, view }: PanelProps): ReactNode {
   if (phase.k === 'possibly-paid-review') return <PossiblyPaid controller={controller} view={view} />;
   if (phase.k === 'loss-review') {
     const review = recovery?.loss?.review ?? null;
+    if (review?.kind === 'switched-off') {
+      // Nothing can be accepted here, so the page does not speak of it, and another restore would change nothing (W4-PEOPLE-01).
+      return (
+        <MainPanel view={view} flat title={t('railgun.h.viewOnly')}>
+          <div className="panel">
+            <p>{t('railgun.restore.viewOnly')}</p>
+            <English><p>{review.blockedReason ?? review.summary}</p></English>
+          </div>
+          <ViewOnly controller={controller} view={view} />
+          <Report controller={controller} view={view} />
+        </MainPanel>
+      );
+    }
     return (
       <MainPanel view={view} flat title={t('railgun.h.loss')}>
         {review?.allowed === true ? <AcceptLoss controller={controller} view={view} /> : review !== null && (
           <English><JournalLossReview review={review} onAccept={() => undefined} /></English>
         )}
-        {review !== null && !review.allowed && review.kind !== 'switched-off' && <RestoreAgain controller={controller} view={view} />}
+        {review !== null && !review.allowed && <RestoreAgain controller={controller} view={view} />}
         <ViewOnly controller={controller} view={view} />
         <Report controller={controller} view={view} />
       </MainPanel>
@@ -251,7 +265,7 @@ export function RecoverySection({ controller, view }: PanelProps): ReactNode {
       <Unreadable controller={controller} view={view} home={heading} />
       <details open={lost}>
         <summary>{t('railgun.recovery.more')}</summary>
-        <RestoreAgain controller={controller} view={view} />
+        {!recovery.viewOnly && <RestoreAgain controller={controller} view={view} />}
         <Report controller={controller} view={view} />
         <English>
           <RecoveryChecklist checklist={recovery.checklist} />
@@ -290,11 +304,13 @@ function BackupFile({ controller, view, file }: PanelProps & { readonly file: Re
       <form className="stack" autoComplete="off" onSubmit={onSubmit(() => { void save(); })}>
         {pass.fields}
         <Refused of={act} />
-        <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.backup.button')}</button>
+        <BusyButton type="submit" className="btn btn-primary" busy={view.busy !== null}>{t('railgun.backup.button')}</BusyButton>
       </form>
       {saved === 'yes' && <p role="status">{t('railgun.backup.saved')}</p>}
       <Alert>{saved === 'refused' ? t('railgun.downloadFailed') : null}</Alert>
       <p className="hint">{t('railgun.backup.rollback')}</p>
+      <p>{t('railgun.backup.browser')}</p>
+      <BrowserStorage nested />
     </Panel>
   );
 }

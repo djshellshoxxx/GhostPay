@@ -365,6 +365,6 @@ describe('SepoliaPanel', () => {
     expect(region('h.sepolia').textContent).toContain(m.controller.getSnapshot().sepolia.error?.nextAction);
     m.patch({ sepolia: { ...s, status: 'checking' } });
     expect(region('h.sepolia').textContent).toContain(tx('sepolia.checking'));
-    expect(button(tx('sepolia.button')).disabled).toBe(true);
+    expect(button(tx('sepolia.button')).getAttribute('aria-disabled')).toBe('true'); // W4-PEOPLE-04: it keeps the focus
   });
 });
