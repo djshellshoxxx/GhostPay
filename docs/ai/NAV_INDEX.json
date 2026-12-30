@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedBy": "scripts/agent/nav-index.mjs",
   "generationCommand": "node scripts/agent/nav-index.mjs --write",
-  "sourceCommit": "0f0bdcff3719602011c7c9943c3ab292bb540335",
+  "sourceCommit": "30cf30ff311680b8eb96e1fa6dcf1dece3604da6",
   "semanticsDisclaimer": "Generated structural metadata verifies path existence and package.json workspace dependency edges only; it does not verify runtime behavior, security properties, or architectural semantics. Always verify against current source.",
   "counts": {
     "npmWorkspaces": 73,
@@ -340,6 +340,7 @@
         "packages/chain-adapters",
         "packages/chain-tron",
         "packages/external-pools",
+        "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
         "packages/metadata-hardening",
@@ -712,6 +713,7 @@
         "packages/chain-tron",
         "packages/cli",
         "packages/external-pools",
+        "packages/external-pools-railgun",
         "packages/hops",
         "packages/hygiene",
         "packages/metadata-hardening",
@@ -1081,7 +1083,8 @@
       "location": "packages/external-pools-railgun",
       "lifecycle": "paused-deferred-crypto",
       "uses": [
-        "packages/external-pools"
+        "packages/external-pools",
+        "packages/secret-box"
       ],
       "usedBy": [
         "packages/settlement-railgun"
@@ -1352,6 +1355,7 @@
       "usedBy": [
         "apps/web",
         "packages/external-pools",
+        "packages/external-pools-railgun",
         "packages/payer-sponsor",
         "packages/pool-sdk",
         "packages/selective-disclosure"
