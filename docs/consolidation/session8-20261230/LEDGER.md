@@ -101,6 +101,9 @@ noble and scure cryptography libraries with no security reason on record. Left o
   (clear Resume from checkpoint to scan earlier blocks).
 - Session 8 corrected the recovery qualification record on HD-1 and put one misplaced work log line back.
 - Separate agents reviewed #1324, the wording port and the revoke fix.
+- Merged 20:08 UTC as `7f6b73e02` (#1327, head `9ef8e3037`): 36 checks passed, 3 deploy or release jobs skipped, 1
+  neutral; the Codex review reported no findings. One macOS job was re-run after it never got a runner. GitHub did not
+  start the CI workflow for the push to `main`; Session 8 started it by hand (run 52835640714).
 
 ## Final check of today's work (`8b0e0c462`)
 
@@ -119,18 +122,24 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
   other leftovers. Three separate agents reviewed it by area; no blocking finding.
 - Session 8 added one fix found in that review: the relayer's RPC transports refuse redirects (test first, reviewed by
   a second agent). It also completed the list of paths without an `.onion` guard.
-- #1326 waits: its new waiting-button style made the Start scan label unreadable during a scan.
+- #1326 (Session 2): approval recheck notes. The first head made the Start scan label unreadable during a scan and was
+  sent back; `46c8fe7be` was approved.
+- #1329 (reconciliation session, `07d77d97a`): new scan pages are no longer read from logs cached by replay pages, so a
+  payment can't be passed over that way. Approved by two agents (payment safety; privacy and cost).
+- #1328 (Antigravity, `cb5c1b4af`): reconciliation cutoff times are checked against the date range the document accepts,
+  late decisions on import are order independent, and one README step is back. Approved; its last commit was checked
+  separately.
+- Sent back, not in the batch: #1315 `d4df4f462` (two failing tests, one test that no longer pins the depth limit) and
+  #1314 `64be32a06` (one web scan test fails with it).
 
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
 |---|---|---|
-| #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
-| #1314 transport hardening | its own session | sent back, re-review on a new head |
-| #1315 validation and hygiene caps | its own session | sent back, re-review on a new head |
-| #1326 approval recheck notes | Session 2 | sent back, re-review on a new head |
+| #1292 reconciliation and vault fixes | reconciliation session | Antigravity's audit: one `scanClient` hunk and two tests not yet on `main` |
+| #1314 transport hardening | Antigravity | sent back again |
+| #1315 validation and hygiene caps | Antigravity | sent back again |
 | #1294 RAILGUN | its own session | deferred scope, not merged |
-| Scan window cache after a tolerated chain check (payment passed over, one RPC) | reconciliation session | fix assigned |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
 | Pay resume | Session 6 | claimed |
 
@@ -149,6 +158,9 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
    static kit.
 8. The 2026-12-29 supplemental directive (RAILGUN, gas sponsorship and more) appears only in a document on an unmerged
    branch. It is treated as not approved.
+9. Indexer scan source: resuming re-requests the windows of saved payments, and since #1329 the resume window is asked
+   twice when it holds one, so the indexer operator can tell. Removing it means re-reading saved blocks through the scan
+   RPC, which shows that provider more. The Indexer operator disclosure should say this either way.
 
 ## Follow-up backlog (not lost, not yet ported)
 
@@ -160,8 +172,12 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
   (#1297); no test for the saved second RPC list on a saved route (#1302); one outdated step in
   `tools/payment-journal-reader/README.md` (#1301); a second accepted late decision can depend on record order (#1308);
   wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
-- #1316: an earlier recheck error stays next to the pending status, and the focus ring on the dimmed button is below
-  3:1 in the light theme.
+- Approval recheck (#1326): a failed check replaces the "differs from the preview" warning until the next press ("do
+  not send again" stays), and no test covers the reset of that warning.
+- #1329: no test clears the log cache through `guardScanClient` (the reconciliation session has a follow-up ready), and
+  its test only compares the `eth_getLogs` windows.
+- #1328: restoring a two-decision backup into an empty vault and then scanning still accepts both (as before); an import
+  can leave both unlinked without saying so.
 - One unanswered block read in the saved-record check marks a record that only a Deep scan covers as unverified and
   holds the checkpoint there until a Deep scan (since #1253).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
@@ -174,6 +190,8 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
   is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
+  A second one (Dependabot alert 51, GHSA-p9q2-3w37-w9wr, moderate, dev only through lint tooling) was published on
+  2026-12-30; 11.0.25 or later fixes it and the lockfile has 11.0.10.
 
 ## Method and limits
 
