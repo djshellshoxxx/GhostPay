@@ -101,3 +101,17 @@ test('RT-W02 self-check: passes only on an eval refusal plus a connect-src viola
     'request went out although a violation was reported': { fetchFails: false },
   })) await assert.rejects(run(o), { code: 'csp-not-enforced' }, name);
 });
+
+test('RT-W01 guards: a refused request is reported to one listener, also one that came before it', async () => {
+  const { s } = scope();
+  const g = installGuards(s);
+  await assert.rejects(s.fetch('https://example.com/'), { code: 'egress-refused' });
+  let told = 0;
+  g.onRefused(() => { told += 1; });
+  assert.equal(told, 1);
+  await assert.rejects(s.fetch('https://example.com/'), { code: 'egress-refused' });
+  assert.throws(() => new s.Worker('x'), { code: 'egress-refused' });
+  assert.equal(told, 3);
+  await s.fetch(`${ORIGIN}/ok`);
+  assert.equal(told, 3);
+});

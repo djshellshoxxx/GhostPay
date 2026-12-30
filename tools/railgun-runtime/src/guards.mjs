@@ -18,7 +18,8 @@ function lock(target, name, value) {
 
 /**
  * Installs the guards on a worker scope. Must run before any SDK module is evaluated.
- * @returns {{fetch: typeof fetch, refused: () => number, workers: () => number}} `fetch` is the original, for the self-check only.
+ * @returns {{fetch: typeof fetch, refused: () => number, workers: () => number, onRefused: (listener: () => void) => void}}
+ *   `fetch` is the original, for the self-check only. The listener hears every refusal, also one from before it was set.
  */
 export function installGuards(scope) {
   const { origin } = scope;
@@ -27,12 +28,15 @@ export function installGuards(scope) {
   installed.add(scope);
   let refused = 0;
   let workers = 0;
+  let listener = null;
+  const report = () => listener?.();
   /** Absolute url of the own origin as text. Everything else throws. */
   const allow = (input) => {
     const text = typeof input === 'string' ? input : input instanceof URL ? input.href : '';
     const url = URL.canParse(text) ? new URL(text) : null;
     if (url === null || url.origin !== origin || !/^https?:$/.test(url.protocol) || url.username !== '' || url.password !== '') {
       refused += 1;
+      report();
       throw new RuntimeError('egress-refused');
     }
     return url.href;
@@ -49,10 +53,15 @@ export function installGuards(scope) {
   lock(scope, 'Worker', class {
     constructor() {
       workers += 1;
+      report();
       throw new RuntimeError('egress-refused', 'nested worker');
     }
   });
-  return Object.freeze({ fetch: rawFetch, refused: () => refused, workers: () => workers });
+  return Object.freeze({ fetch: rawFetch, refused: () => refused, workers: () => workers,
+    onRefused: (fn) => {
+      listener = fn;
+      if (refused + workers > 0) report();
+    } });
 }
 
 /**
