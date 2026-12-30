@@ -211,7 +211,16 @@ export function verifyReleaseExclusions(reportPath, siteDir) {
   }
   const fromReport = checkReportExclusions(report);
   const fromSite = siteDir === undefined ? { problems: [], files: 0 } : checkSiteExclusions(siteDir, report);
-  const content = siteDir === undefined ? { problems: [], unusedAllow: [], files: 0 } : scanSiteContent(siteDir);
+  let rootValid = false;
+  if (siteDir !== undefined) {
+    try {
+      const st = lstatSync(siteDir);
+      rootValid = !st.isSymbolicLink() && st.isDirectory();
+    } catch {
+      rootValid = false;
+    }
+  }
+  const content = siteDir === undefined || !rootValid ? { problems: [], unusedAllow: [], files: 0 } : scanSiteContent(siteDir);
   return {
     problems: [...fromReport.problems, ...fromSite.problems, ...content.problems],
     modules: fromReport.modules,
@@ -232,11 +241,12 @@ function isMain() {
 }
 
 if (isMain()) {
-  const [reportPath, siteDir] = process.argv.slice(2);
-  if (reportPath === undefined) {
+  const args = process.argv.slice(2);
+  if (args.length < 1 || args.length > 2 || args.some((a) => a === '')) {
     console.error('usage: verify-release-exclusions.mjs <ghostpay-lean-build.json> [<site-dir>]');
     process.exit(2);
   }
+  const [reportPath, siteDir] = args;
   const { problems, modules, files, textFiles, unusedAllow } = verifyReleaseExclusions(reportPath, siteDir);
   // A stale allowlist entry is reported, not fatal: the copy it reviewed is gone, which never exposes a product.
   for (const entry of unusedAllow) console.warn(`warning: content allowlist entry matched nothing (remove it): ${entry}`);

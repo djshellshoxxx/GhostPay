@@ -113,7 +113,7 @@ function validatePolicyOptions(options: Omit<VerifyOptions, 'pinnedSigners'>): {
  * integrity under the embedded key only; seller identity requires a pinned key
  * (`trust === 'trusted-seller'`). `quote-expired` and `expires-soon` are warnings, not blockers.
  *
- * @param parsed Result of `parseFragment`. Its `trust` and `signerPinned` flags cannot authorize a seller.
+ * @param parsed Result of `parseFragment`. Its `trust` and `verification.signerPinned` flags cannot authorize a seller.
  * @param options Clock value and policy. Pass trusted pins again for this check. Without a matching pin,
  * a valid signature yields only `valid-signature`, even if a previous parser matched the signer.
  * @returns Verdict with deterministic warning order.

@@ -1,4 +1,4 @@
-import { ANNOUNCEMENT_TOPIC, isSupportedBlockHeight, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
+import { ANNOUNCEMENT_TOPIC, findChain, isSupportedBlockHeight, parseQuantity, type Address, type Hex } from '@ghostpay/chain-adapters';
 import type { Abi } from 'viem';
 import { getAddress, isAddress, keccak256, toBytes } from 'viem/utils';
 import { attemptTxDigest, preflightAttemptAdmission, beginAttempt, removeUnsentAttempt, browserAttemptStorage, finishReturnedAttempt, withAttemptJournal, type AttemptInput, type AttemptLockManager, type AttemptStorage, type JournalAccess, type WalletAttempt } from './duplicateAttemptJournal';
@@ -183,7 +183,7 @@ export { WalletRequestRejectedError } from './transactionOutcome';
 /** Diagnostic codes only: EIP-1193 provider errors and standard JSON-RPC errors/server range. */
 function cleanRpcCode(code: unknown): number | undefined {
   if (typeof code !== 'number' || !Number.isSafeInteger(code)) return undefined;
-  return [4001, 4100, 4200, 4900, 4901, -32700, -32600, -32601, -32602, -32603].includes(code) || (code >= -32099 && code <= -32000) ? code : undefined;
+  return [4001, 4100, 4200, 4900, 4901, 4902, -32700, -32600, -32601, -32602, -32603].includes(code) || (code >= -32099 && code <= -32000) ? code : undefined;
 }
 
 /** Raised for provider failures; the message carries no provider-supplied text. */
@@ -298,16 +298,24 @@ export async function connectWallet(
         switchParams = walletRequestParams(prepared) ?? switchParams;
       }
       check();
+      let unknownToWallet = false;
       try {
         expectingEvents = 'switch';
         await call(provider, 'wallet_switchEthereumChain', switchParams);
       } catch (e) {
         if (e instanceof UserFacingError) throw e;
+        // EIP-3326: 4902 means the wallet does not know the requested chain.
+        unknownToWallet = e instanceof WalletCallError && e.rpcCode === 4902;
       }
       approval = undefined;
       chainId = await readChainId(provider, check, onChainRead);
       check();
       if (chainId !== expectedChainId) {
+        // Named only for a bundled, enabled testnet; any other chain keeps the generic mismatch.
+        const bundled = unknownToWallet ? findChain(expectedChainId) : undefined;
+        if (bundled?.enabled === true && bundled.testnet) {
+          throw new UserFacingError({ key: 'error.wallet.invoiceChainUnknownToWallet', values: { network: bundled.name, expected: String(expectedChainId) } });
+        }
         throw new UserFacingError({ key: 'error.wallet.invoiceChainMismatch', values: { chain: String(chainId), expected: String(expectedChainId) } });
       }
     }
@@ -970,4 +978,4 @@ export async function pollReceipt(
   return undefined;
 }
 
-// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.wallet.invoiceChainMismatch error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview error.wallet.theWalletCouldNotBeMonitoredForAccountOrNetwork error.wallet.theWalletDidNotReturnAValidTransactionHashThe error.wallet.theWalletGaveContradictoryChainIdsRefusingToContinue error.wallet.theWalletNetworkChangedReconnectAndReviewAgain error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue error.wallet.theWalletReturnedAnInvalidAccount error.wallet.theWalletReturnedAnInvalidChainId error.wallet.theWalletReturnedAnInvalidSignature error.wallet.theWalletReturnedNoAccounts error.wallet.walletDiscoveryCouldNotStartRetryOrUseAnotherWallet error.wallet.youRejectedTheRequestInYourWallet error.wallet.yourRPCReturnedAnUnexpectedReceiptShape error.wallet.yourRPCReturnedAnUnexpectedTransactionShape policy.withdraw.logicalScope transaction.code transaction.field.chain transaction.field.data transaction.field.destination transaction.field.hash transaction.field.receiptDestination transaction.field.sender transaction.field.unknown transaction.field.value transaction.submissionMismatch transaction.walletBroadcast transaction.walletUnknown wallet.warning.conflictingIdentity wallet.warning.duplicateName wallet.warning.missingRdns wallet.warning.mixedScript wallet.warning.nonAscii
+// i18n-use: error.duplicateAttemptJournal.theWalletAttemptJournalIsUnavailableOrInvalidNoNew error.wallet.invoiceChainMismatch error.wallet.invoiceChainUnknownToWallet error.wallet.theSelectedWalletAccountChangedReconnectAndReviewAgain error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview error.wallet.theWalletCouldNotBeMonitoredForAccountOrNetwork error.wallet.theWalletDidNotReturnAValidTransactionHashThe error.wallet.theWalletGaveContradictoryChainIdsRefusingToContinue error.wallet.theWalletNetworkChangedReconnectAndReviewAgain error.wallet.theWalletReportedInconsistentAccountsRefusingToContinue error.wallet.theWalletReturnedAnInvalidAccount error.wallet.theWalletReturnedAnInvalidChainId error.wallet.theWalletReturnedAnInvalidSignature error.wallet.theWalletReturnedNoAccounts error.wallet.walletDiscoveryCouldNotStartRetryOrUseAnotherWallet error.wallet.youRejectedTheRequestInYourWallet error.wallet.yourRPCReturnedAnUnexpectedReceiptShape error.wallet.yourRPCReturnedAnUnexpectedTransactionShape policy.withdraw.logicalScope transaction.code transaction.field.chain transaction.field.data transaction.field.destination transaction.field.hash transaction.field.receiptDestination transaction.field.sender transaction.field.unknown transaction.field.value transaction.submissionMismatch transaction.walletBroadcast transaction.walletUnknown wallet.warning.conflictingIdentity wallet.warning.duplicateName wallet.warning.missingRdns wallet.warning.mixedScript wallet.warning.nonAscii

@@ -73,7 +73,7 @@ export function SetupStatus(): ReactNode {
       {state.kind === 'required' && state.waived && <p className="hint">{t('home.setup.waived')}</p>}
       <div className="actions">
         {state.kind === 'none' ? (
-          <button type="button" className="link-btn" onClick={() => { app.setView('seller'); }}>{t('home.setup.restore')}</button>
+          <button type="button" className="btn" onClick={() => { app.setView('seller'); }}>{t('home.setup.restore')}</button>
         ) : (
           <>
             <button type="button" className={needsBackupAction(state) ? 'btn btn-primary' : 'btn'} onClick={() => { app.setView('seller'); }}>

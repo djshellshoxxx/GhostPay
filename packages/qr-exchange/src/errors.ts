@@ -14,7 +14,8 @@ export type QrExchangeErrorCode =
   | 'ABORTED'
   | 'CAMERA_NOT_FOUND'
   | 'CAMERA_IN_USE'
-  | 'CAMERA_INSECURE';
+  | 'CAMERA_INSECURE'
+  | 'READBACK_UNRELIABLE';
 
 const MESSAGES: Readonly<Record<QrExchangeErrorCode, string>> = {
   BAD_INPUT: 'qr-exchange: invalid input',
@@ -33,6 +34,7 @@ const MESSAGES: Readonly<Record<QrExchangeErrorCode, string>> = {
   CAMERA_NOT_FOUND: 'qr-exchange: no camera found',
   CAMERA_IN_USE: 'qr-exchange: camera in use or could not be opened',
   CAMERA_INSECURE: 'qr-exchange: camera needs a secure context',
+  READBACK_UNRELIABLE: 'qr-exchange: pixel readback is altered or blocked',
 };
 
 /** Typed error with a fixed message per code. Never carries input text, payload bytes or decoded QR content. */

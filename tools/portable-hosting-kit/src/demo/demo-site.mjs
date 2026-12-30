@@ -57,6 +57,9 @@ header { display: flex; gap: .75rem; align-items: center; }
 nav a { margin-right: 1rem; }
 #facts { font-family: ui-monospace, monospace; font-size: .9rem; }
 .note { border-left: 4px solid #888; padding-left: .75rem; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.skip-link { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.skip-link:focus, .skip-link:focus-visible { position: fixed; top: .75rem; left: .75rem; width: auto; height: auto; margin: 0; padding: .5rem .85rem; overflow: visible; clip-path: none; white-space: normal; background: Canvas; color: CanvasText; border: 2px solid currentColor; border-radius: 4px; font-weight: 600; text-decoration: none; z-index: 1000; }
 `;
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="3"/><path d="M10 17l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3"/></svg>
@@ -92,9 +95,10 @@ export function demoSiteFiles() {
   const index = `${head('./', 'Hosting kit demo')}<script type="module" src="./${js}"></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <header><img src="./${svg}" alt="" width="32" height="32"><h1>Hosting kit demo</h1></header>
 <nav><a href="./">Home</a><a href="./settings">Settings (deep link)</a><a href="./about/">About</a><a href="./#invoice=demo-123">Invoice (hash route)</a></nav>
-<main id="view"><p>Static HTML loaded. The script adds the route view here.</p></main>
+<main id="main-content" tabindex="-1"><div id="view"><p>Static HTML loaded. The script adds the route view here.</p></div></main>
 <section id="facts" aria-label="Environment facts"></section>
 <p class="note">Demo only. Loading a page offline or over Tor/I2P says nothing about how a payment app's wallet, RPC or
 chain traffic is routed. No chain IDs, contract addresses or RPC URLs are part of this demo.</p>
@@ -103,9 +107,12 @@ chain traffic is routed. No chain IDs, contract addresses or RPC URLs are part o
 `;
   const about = `${head('../', 'About the demo')}</head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<main id="main-content" tabindex="-1">
 <h1>About</h1>
 <p>A nested directory index served at <code>about/</code>. Its links are relative, so it works at any base path.</p>
 <p><a href="../">Back</a></p>
+</main>
 </body>
 </html>
 `;

@@ -49,12 +49,15 @@ describe('stored RPC choices after I2P isolation', () => {
     }
   });
 
-  it('does not retain entries that were never valid HTTPS choices', () => {
-    for (const url of ['http://two.i2p/', 'https://two.i2p/#fragment', 'https://user@two.i2p/', 'bad input']) {
+  it('does not retain the text of entries that were never valid HTTPS choices, and blocks an unsafe or unreadable second one', () => {
+    const marker = { 84532: 'rejected-websocket-second-rpc' };
+    for (const [url, second] of [
+      ['http://two.i2p/', {}], ['https://two.i2p/#fragment', marker], ['https://user@two.i2p/', marker], ['bad input', marker],
+    ] as const) {
       const map = { 84532: url };
       const settings = sanitizeSettings({ rpcUrls: map, rpcUrlsSecondary: map });
       expect(settings.rpcUrls).toEqual({});
-      expect(settings.rpcUrlsSecondary).toEqual({});
+      expect(settings.rpcUrlsSecondary).toEqual(second);
     }
   });
 });

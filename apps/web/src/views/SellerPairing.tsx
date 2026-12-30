@@ -109,7 +109,7 @@ export function SellerPairing(props: { readonly session: SessionPublic | undefin
         <section aria-label={t('sellerKeys.pairing.previewHeading')}>
           <h4>{t('sellerKeys.pairing.previewHeading')}</h4>
           <Notice kind={verdict === 'same' ? 'info' : 'warn'}>{t(`sellerKeys.pairing.compare.${verdict}`)}</Notice>
-          <dl className="kv">
+          <dl className="details">
             <dt>{t('sellerKeys.pairing.preview.meta')}</dt>
             <dd><Mono>{preview.metaAddress}</Mono></dd>
             <dt>{t('sellerKeys.pairing.preview.signer')}</dt>
