@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T10:15:09Z",
+  "updated_at": "2026-12-30T10:41:50Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3490,6 +3490,21 @@
       ],
       "claimed_at": "2026-12-30T10:15:09Z",
       "heartbeat_at": "2026-12-30T10:15:09Z"
+    },
+    {
+      "id": "GP-1230-S2-FLAKYWEB",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "ready_for_review",
+      "base_sha": "43937dc76",
+      "branch": "fix/slow-and-random-web-tests-1230",
+      "scope": "Two web tests on main that fail at random in CI: sweep record file tests run into their 60 s limit under coverage, and a journal test looks for four hex digits in random hex.",
+      "paths": [
+        "apps/web/vite.config.ts (keyDerivationTests)",
+        "apps/web/src/lib/walletJournal.durable.test.ts (one test)"
+      ],
+      "claimed_at": "2026-12-30T10:41:50Z",
+      "heartbeat_at": "2026-12-30T10:41:50Z"
     }
   ],
   "observed_external": [
