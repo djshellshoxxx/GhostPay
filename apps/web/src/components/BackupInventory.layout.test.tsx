@@ -75,7 +75,7 @@ it('sets aria-busy on the submit button only while busy', async () => {
 
 it('names its group, so its "Clear selection" button differs from the one of the recovery bundle', () => {
   const { container } = render(<><BackupInventory /><PortableSeller importing={false} cancel={() => undefined} /></>);
-  for (const details of container.querySelectorAll('details')) details.open = true;
+  for (const details of container.querySelectorAll('details')) { details.open = true; fireEvent(details, new Event('toggle')); }
   const clear = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('button', { name: 'Clear selection' });
   expect(clear('Encrypted backup inventory')).toHaveLength(1);
   expect(clear('Portable seller recovery')).toHaveLength(1);
