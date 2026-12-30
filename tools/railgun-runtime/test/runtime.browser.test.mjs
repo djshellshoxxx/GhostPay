@@ -30,6 +30,16 @@ async function deposit(p, name, address, amounts) {
   return amounts.reduce((sum, x) => sum + x - feeOf(x), 0n);
 }
 const spendable = async (p, name) => BigInt((await p.ok(name, 'engine.balances', { ...C, token: token() })).Spendable);
+/** `fatal` is its own message after the answer, so it can arrive a moment later. No `fatal` at all is a failure. */
+const fatalOf = async (p, name) => {
+  await until('fatal', async () => await p.rg('fatal', name) !== null, 10_000);
+  return p.rg('fatal', name);
+};
+/** Messages keep their order: a `fatal` of an earlier call would be here before the answer of this one. */
+const staysUsable = async (p, name) => {
+  await p.ok(name, 'engine.status');
+  assert.equal(await p.rg('fatal', name), null, 'the runtime stays usable');
+};
 const until = async (what, test_, ms = 60_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await pause(20)) if (await test_()) return;
   throw new Error(`timeout: ${what}`);
@@ -81,8 +91,7 @@ for (const mode of HEADER_MODES) {
     }, env.trap.url);
     assert.deepEqual(seen, { fetch: 'egress-refused', xhr: 'egress-refused', import: 'TypeError', gone: [] });
     assert.equal(env.trap.hits(), before_);
-    await until('fatal', async () => await p.rg('fatal', 'r') !== null);
-    assert.equal(await p.rg('fatal', 'r'), 'egress-refused');
+    assert.equal(await fatalOf(p, 'r'), 'egress-refused');
     assert.deepEqual((await p.call('r', 'engine.status')).code, 'egress-refused');
   });
 }
@@ -115,7 +124,7 @@ test('RT-W02: a page with a weakened policy stops at csp-not-enforced', async (t
     assert.equal(await p.rg('start', 'r'), 'started', name);
     const r = await p.call('r', 'boot', p.bootArgs(newKey()));
     assert.equal(r.code, 'csp-not-enforced', name);
-    assert.equal(await p.rg('fatal', 'r'), 'csp-not-enforced', name);
+    assert.equal(await fatalOf(p, 'r'), 'csp-not-enforced', name);
     assert.equal((await p.call('r', 'boot', p.bootArgs(newKey()))).code, 'csp-not-enforced', name);
     assert.deepEqual(env.tap.methods, [], `${name}: no chain request`);
     assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], `${name}: no database`);
@@ -157,7 +166,7 @@ test('RT-W04: another chain, another proxy or an address without code is refused
     env.tap.methods.length = 0;
     assert.equal(await p.rg('start', `r${i}`), 'started');
     assert.equal((await p.call(`r${i}`, 'boot', { ...p.bootArgs(newKey()), ...over })).code, code);
-    assert.equal(await p.rg('fatal', `r${i}`), code);
+    assert.equal(await fatalOf(p, `r${i}`), code);
     assert.equal((await p.call(`r${i}`, 'engine.status')).code, code);
     assert.equal(env.tap.methods.some((m) => !['eth_chainId', 'eth_getCode'].includes(m)), false, 'the SDK was not started');
     assert.equal(JSON.stringify(await p.rg('log', `r${i}`)).includes('secret'), false);
@@ -243,7 +252,7 @@ test('RT-W06: a failing RPC gives sync-incomplete, and a later sync gives the ex
   assert.equal((await p.ok('r', 'restore.localState', C)).scannedAt, null);
   env.tap.answer = (c) => (c.method === 'eth_blockNumber' ? { error: { code: -32000, message: 'secret text' } } : undefined);
   assert.equal((await p.call('r', 'engine.sync', C)).code, 'rpc');
-  assert.equal(await p.rg('fatal', 'r'), null, 'the runtime stays usable');
+  await staysUsable(p, 'r');
   env.tap.answer = null;
   await p.ok('r', 'engine.sync', C);
   assert.equal(await spendable(p, 'r'), sum);
@@ -317,7 +326,7 @@ test('wallet: create, import, load and derive refuse what does not fit, and a re
   assert.equal((await imported({})).code, 'wallet-exists');
   assert.equal((await p.call('r', 'wallet.create', { creationBlock: 0 })).code, 'wallet-exists');
   assert.deepEqual(await p.ok('r', 'engine.walletAddress'), { address });
-  assert.equal(await p.rg('fatal', 'r'), null);
+  await staysUsable(p, 'r');
   // A wipe while the engine runs: the store is gone and the worker takes no further call.
   assert.deepEqual(await p.ok('r', 'wallet.wipe'), {});
   assert.equal((await p.call('r', 'engine.walletAddress')).code, 'not-booted');
@@ -366,7 +375,7 @@ test('spends: wrong recipient, amount, balance and unsupported shape each give t
   assert.equal((await estimate({ amount: '998' })).code, 'shape-unsupported', 'one note without change needs 01x01');
   assert.equal((await p.call('r', 'engine.artifacts', { nullifiers: 1, commitments: 2 })).code, 'artifact-mismatch', 'no proof was made');
   assert.equal((await p.call('r', 'engine.artifacts', { nullifiers: 4, commitments: 2 })).code, 'shape-unsupported');
-  assert.equal(await p.rg('fatal', 'r'), null, 'the runtime stays usable');
+  await staysUsable(p, 'r');
   assert.equal((await estimate({})).ok, true);
 });
 
@@ -378,6 +387,6 @@ test('RT-B02 browser: a changed circuit file ends the runtime before a proof', L
   await p.ok('r', 'engine.sync', C);
   const r = await p.call('r', 'engine.proveUnshield', { ...C, token: token(), amount: '10', recipient: `0x${'22'.repeat(20)}`, ...SELF, gas: FEE });
   assert.equal(r.code, 'artifact-mismatch');
-  assert.equal(await p.rg('fatal', 'r'), 'artifact-mismatch');
+  assert.equal(await fatalOf(p, 'r'), 'artifact-mismatch');
   assert.equal((await p.call('r', 'engine.sync', C)).code, 'artifact-mismatch');
 });
