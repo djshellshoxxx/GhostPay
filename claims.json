@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:42Z",
+  "updated_at": "2026-12-30T08:50:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2301,7 +2301,7 @@
       "id": "GP-1229-S2-RPCBLOCK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "active",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/settings-websocket-blocker-1229",
       "scope": "Port fix/pay-bughunt-20261203-followup 39fc1c082 and fix/settings-import-https-only-20261203 47948e37b: a refused second RPC stays blocked after reload, and settings import takes HTTPS RPC only. Leaves the held #1139 lines alone.",
@@ -2313,7 +2313,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T06:51:23Z"
+      "heartbeat_at": "2026-12-30T08:50:44Z",
+      "integration": "merged by #1296 (43937dc76)"
     },
     {
       "id": "GP-1229-S2-BUNDLEENV",
