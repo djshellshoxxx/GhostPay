@@ -73,6 +73,25 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
     expect(sanitizeForDisplay(`${england}\uFE0F`)).toBe(`${england}\ufffd`);
   });
 
+  it('keeps only the three recommended emoji tag sequences after a black flag', () => {
+    const tags = (s: string): string => [...s].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
+    const flag = (s: string): string => `\u{1F3F4}${tags(s)}\u{E007F}`;
+    for (const code of ['gbeng', 'gbsct', 'gbwls']) {
+      const memo = `Match ${flag(code)}`;
+      expect(isSafeMemo(memo), code).toBe(true);
+      expect(sanitizeForDisplay(memo), code).toBe(memo);
+    }
+    for (const code of ['usca', 'ustx', 'gbnir', 'secret', 'pay', 'to', 'gben', 'gbengx', 'gbsco', 'engsct', '123456']) {
+      const memo = `Match ${flag(code)}`;
+      expect(isSafeMemo(memo), code).toBe(false);
+      expect(sanitizeForDisplay(memo), code).toBe(`Match \u{1F3F4}${'\ufffd'.repeat(code.length + 1)}`);
+    }
+    // The recommended tags are kept only after the black flag, not after another base character.
+    const white = `\u{1F3F3}${tags('gbeng')}\u{E007F}`;
+    expect(isSafeMemo(white)).toBe(false);
+    expect(sanitizeForDisplay(white)).toBe(`\u{1F3F3}${'\ufffd'.repeat(6)}`);
+  });
+
   it('rejects circular references and DAG exponential blowups in canonicalJson', () => {
     const cycle: Record<string, unknown> = {};
     cycle['self'] = cycle;
