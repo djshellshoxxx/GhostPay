@@ -220,7 +220,7 @@ qualification. Echidna and mutation results below belong to their linked local-r
 
 ### Pages prototype
 
-A prototype static build of `apps/web` is published from an orphan `gh-pages` branch (procedure, CSP limits, theme overlay): [`docs/remote/pages-prototype.md`](docs/remote/pages-prototype.md). Payments stay disabled there (no deployment manifest); it is not a hardened production host and does not change the [Hosting](#hosting) position.
+A historical prototype static build of `apps/web` remains on the orphan `gh-pages` branch (last commit `2026-10-21`; GitHub Pages is currently disabled on this repository, `has_pages: false`, so nothing is published from it). Procedure, CSP limits and theme overlay: [`docs/remote/pages-prototype.md`](docs/remote/pages-prototype.md). Payments stay disabled there (no deployment manifest); it is not a hardened production host and does not change the [Hosting](#hosting) position.
 
 ## Documentation
 
