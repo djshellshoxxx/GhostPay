@@ -1,3 +1,8 @@
+## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
+
+Worker: Antigravity (`fix/ux-vault-encode-validation-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
+Owned paths: `packages/ux-vault/src/tag-archive-portable.ts` (`encodeArchive` validation and shared payload-key/history helpers), `packages/ux-vault/src/keystore-portable.ts` (`encryptKeystore` scalar validation, pairwise independence, metadata binding, and snapshotted zeroized copies), `packages/ux-vault/src/c04.backupRecovery.test.ts`, `apps/web/src/lib/tagArchive.test.ts` (strict-schema test lines 134–141 built with raw `node:crypto` instead of `encodeArchive`), and this additive claim. Zero overlap with `#1255`, `#1256`, `#1257`, `#1254`, or active `GP-1228` claims.
+Acceptance: `encodeArchive` cannot emit unreadable GPA1 archives (validates `chainId >= 1`, `payload` allowed keys and schema, and `history` object with `/^[1-9]\d{0,9}$/` keys and string values while preserving clock-rollback normalization); `encryptKeystore` cannot emit unreadable keystores (validates secp256k1 scalars, pairwise independence, and canonical lowercase `meta` binding before running scrypt, snapshots key bytes and zeroizes copies in `finally`). Existing `decodeArchive` strict-schema test keeps raw invalid GPA1 coverage.
 ## Fix missing eth_chainId responses in 4 unmodified #1254 web test files (2026-12-28)
 
 Worker: Antigravity (`fix/buyer-1254-eth-chainid-tests-1228`, stacked on PR `#1254` `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` without modifying Session 1's branch).
@@ -8502,6 +8507,10 @@ Session 1 on `integration/session1-independent-1228`, base `75d8c632b921373feb08
 
 Session 1 on `integration/session1-independent-1228`, base `8ba3b6fe94fffa18552222d375533fb7c033aeec`, #380 8156170283. Recover only test assertions in `apps/web/src/components/{ReceiptPanel.archive.rejection,PortableSeller}.test.tsx`, `apps/web/src/lib/duplicateAttemptJournal.durable.test.ts`, `apps/web/src/views/{Scan.flood.nocov,Settings.partialImportDrafts}.test.tsx`, `apps/web/scripts/test-recovery-tabs.mjs` and update `docs/ai/NAV_INDEX.json` if needed. Pin the exact disabled button name while preserving rejection and retry, real verification waits, the full serialized-data assertion, durable checkpoint paragraph, RPC import trust and exact replay in two tabs. Preserve the native disabled completion wait and every input. No runtime, workflow, donor or release changes.
 
+## GP-1229-S2-VAULT · make #1258 (validate backups before encrypting) green · 2026-12-29
+
+Branch `fix/ux-vault-encode-validation-1228`, base `182e6324cb058956d2f5718afdfa13755dd1fbdb`. Paths: `packages/ux-vault/src/{keystore-portable.ts,recovery-bundle.test.ts,staged-restore.test.ts}`, `apps/web/src/lib/{keystore,session,qrClassify,tagArchive}.test.ts`, `apps/web/src/test/keystoreSeal.ts`.
+Acceptance: reused seller keys are refused with the documented keystore error; every refusal test still proves the reader refuses an authenticated bad file; valid fixtures use keys that match their metadata; old files still open.
 ### 2026-12-28 · GP-1228-S1 · buyer provider fixture and navigation tooling
 
 Session 1 on `integration/session1-buyer-1228` from `b144e5800ef14f574aefa66b11ccb666449a3e4b`, #380 8156170283 and 8148445915. Restore the exact c646ce8e2 Base Sepolia reply in `apps/web/src/components/NeedsRpcNotice.test.tsx` after the S2 network checks. Transfer only the remaining 10c38dfb7 experience routing in `scripts/agent/nav-index.mjs` and `scripts/agent/nav-index.test.mjs` with the identical #1169 fixture now available. Regenerate `docs/ai/NAV_INDEX.json` after joining the buyer sources. Keep production checks, isolated web routing, original lookup counts and manual confirmation.
