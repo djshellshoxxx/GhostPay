@@ -1014,7 +1014,7 @@ export function Scan(): ReactNode {
   const sessionBlock = progress !== undefined && progress.nextBlock > 0n ? progress.nextBlock - 1n : undefined;
 
   // A blocked or incomplete form cannot reach a provider. A resumed scan ignores the typed block.
-  const validStart = (resume && checkpoint !== undefined) || /^\d{1,15}$/.test(start.trim());
+  const validStart = (resume && checkpoint !== undefined) || /^\d{0,15}$/.test(start.trim());
   const contacts = configuredChain !== undefined && manifest?.status === 'loaded' && privateReady && !clearing &&
     scanLanes.unreadable !== true && validStart
     ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId, {
