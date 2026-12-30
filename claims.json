@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T19:31:29Z",
+  "updated_at": "2026-12-30T20:01:18Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3742,6 +3742,21 @@
       "claimed_at": "2026-12-30T17:34:50Z",
       "heartbeat_at": "2026-12-30T19:31:29Z",
       "integration": "PR 1326 46c8fe7be, S8 finding fixed"
+    },
+    {
+      "id": "GP-1230-S2-HELDREST",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "50d67fb93",
+      "branch": "heads of #1137 #1139 #1103 #1234 #1249",
+      "scope": "Owner-held PRs, refresh only: merge current main into each PR branch (only the work log conflicts), no merge to main and no change to their content. #1103 stays with its C2 entry; its last push is older than 24 h.",
+      "paths": [
+        "docs/ai/ACTIVE_WORK.md (merge conflict only)"
+      ],
+      "claimed_at": "2026-12-30T20:01:18Z",
+      "heartbeat_at": "2026-12-30T20:01:18Z",
+      "integration": "held for the owner"
     }
   ],
   "observed_external": [
