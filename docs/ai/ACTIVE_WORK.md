@@ -8762,6 +8762,11 @@ Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. O
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
 
+## GP-1230-S2-APPROVALCHECK · The payer can check a slow token approval again · 2026-12-30
+
+Session 2 on `fix/approval-recheck-1230` from `43937dc76`. Takes over GP-1229-S6-APPROVALRESUME (`claude/s6-pay-resume-1229` `23b0b61c0`) after 24 hours without a push or post. Owns `followBroadcast` and `recheckApproval` in `apps/web/src/lib/payExec.ts`, the submitted-approval panel in `apps/web/src/views/Pay.tsx`, their two test files, three `pay.approval.recheck*` strings and one paragraph in `docs/user/review-and-pay-an-invoice.md`.
+
+Acceptance: after an approval whose receipt took too long, the payer can read its result again without any wallet request. Only a compared transaction, a success receipt and the allowance read back lead to the payment step, and the payer still has to press Send. Focus stays on the button while it checks and moves to the payment step when it is confirmed.
 ## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
 
 Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified,feesShortUnlessSponsored}` and `transaction.detail.insufficientFunds`.
