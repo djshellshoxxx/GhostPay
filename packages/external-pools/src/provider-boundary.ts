@@ -1,6 +1,6 @@
 import { getAddress, isAddress } from 'viem';
 import { assertAccounting, feeFloor } from './accounting.js';
-import { ExternalPoolError, fail } from './errors.js';
+import { ExternalPoolError, causeChain, fail, isUserRefusal, safeReadProp } from './errors.js';
 import { assertChainAllowed, isChainAllowed } from './guard.js';
 import { VaultRestoreError } from './snapshot-restore.js';
 import type { Address, Hex } from './types.js';
@@ -829,15 +829,6 @@ function makeDiagnostic(code: PublicDiagnosticCode): RedactedProviderError {
   return Object.freeze({ code, retryable: entry.retryable, message: entry.message });
 }
 
-function safeReadProp(obj: unknown, key: string): unknown {
-  try {
-    if (typeof obj !== 'object' || obj === null) return undefined;
-    return (obj as Record<string, unknown>)[key];
-  } catch {
-    return undefined;
-  }
-}
-
 const SECRET_NAME = String.raw`[\w-]*(?:api[_-]?key|private[_-]?key|spending[_-]?key|viewing[_-]?key|encryption[_-]?key|token|secret|passphrase|password|seed|mnemonic|phrase|nullifier|note|commitment|preimage|authorization)`;
 /** `name: value`, also with quotes. The value runs to its closing quote, or to the next separator. */
 const SECRET_PAIR_RE = new RegExp(String.raw`["']?\b${SECRET_NAME}["']?\s*[:=]\s*(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^,;}]+)`, 'gi');
@@ -848,35 +839,60 @@ const PHRASE_RE = /(?<![a-z])(?:[a-z]{3,8}[\s\d,;:.'"()[\]_/\\-]{1,16}){11,}[a-z
 /** `host/path` without a scheme. The path of an RPC endpoint often is its key. */
 const BARE_ENDPOINT_RE = /(?<![\w.-])(?:localhost|(?:[\w-]{1,63}\.){1,8}[a-z0-9-]{1,24})(?::\d{1,5})?\/[^\s"'<>]+/gi;
 
+const REDACTIONS: readonly (readonly [RegExp, string])[] = [
+  [/(?:https?|wss?|socks5h?|file):\/\/[^\s"'<>]+/gi, '[redacted-url]'],
+  [BARE_ENDPOINT_RE, '[redacted-url]'],
+  [PHRASE_RE, '[redacted-secret]'],
+  [SECRET_PAIR_RE, '[redacted-secret]'],
+  [SPOKEN_SECRET_RE, '[redacted-secret]'],
+  [/\b(?:bearer|basic)\s+[\w.~+/=-]{8,}/gi, '[redacted-secret]'],
+  [/\b0zk[0-9a-z]{8,}/gi, '[redacted-address]'],
+  [/\b0x[0-9a-fA-F]{8,}\b/g, '[redacted-hex]'],
+  [/\b[0-9a-fA-F]{32,}\b/g, '[redacted-hex]'],
+  [/\b\d+(?:[.,_]\d+)?\s*(?:wei|gwei|eth|usdc|eurc|usd|eur|bps)\b/gi, '[redacted-amount]'],
+  [/\b\d{4,}(?:[.,_]\d+)?\b/g, '[redacted-amount]'],
+];
+const UNPRINTABLE_RE = /[^\x21-\x7e]+/g;
+
+/**
+ * Finds what must go, as ranges of `text`. Every run of whitespace is read as one space. `hidden` says how to read a run of
+ * other characters outside printable ASCII, for example a zero-width space: as a gap, or as nothing.
+ */
+function findSecrets(text: string, hidden: '' | ' '): { readonly start: number; readonly end: number; readonly label: string }[] {
+  let view = '';
+  /** Position in `text` of each character of `view`. */
+  const at: number[] = [];
+  for (const { 0: part, index } of text.matchAll(/[\x21-\x7e]+|[^\x21-\x7e]+/g)) {
+    const shown = /^[\x21-\x7e]/.test(part) ? part : /[\t-\r ]/.test(part) ? ' ' : hidden;
+    for (let i = 0; i < shown.length; i++) at.push(index + i);
+    view += shown;
+  }
+  return REDACTIONS.flatMap(([re, label]) =>
+    [...view.matchAll(re)].map((m) => ({ start: at[m.index]!, end: at[m.index + m[0].length - 1]! + 1, label })),
+  );
+}
+
 /**
  * Strips URLs, `host/path` endpoints, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
  * wallet phrases, bearer tokens and control characters from arbitrary diagnostic text.
  *
- * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible. Known gaps: wallet
- *   words separated by other signs (`|`, `*`, `=`, HTML tags), split words, and values without a known name next to them.
+ * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible. The patterns run on two
+ *   readings of the text, with an invisible character as a gap and as nothing. What either reading finds is removed. Known
+ *   gaps: wallet words separated by other signs (`|`, `*`, `=`, HTML tags), a secret that is only found when one invisible
+ *   character is a gap and the next one is nothing, and values without a known name next to them.
  */
 export function redactSensitiveText(input: string): string {
   if (typeof input !== 'string') return '';
   // A cut may split a secret, so the last, partial word goes too.
   const text = input.length > MAX_DIAGNOSTIC_CHARS ? input.slice(0, MAX_DIAGNOSTIC_CHARS).replace(/\S+$/, '') : input;
-  return text
-    .replace(/\b(?:https?|wss?|socks5h?|file):\/\/[^\s"'<>]+/gi, '[redacted-url]')
-    .replace(BARE_ENDPOINT_RE, '[redacted-url]')
-    // Before the other patterns, so that invisible characters, line breaks and long gaps cannot hide a secret from them.
-    // After the endpoints, because an invisible character inside an endpoint does not end its key.
-    .replace(/[^\x21-\x7e]+/g, ' ')
-    // Before the pairs: a pair ends at the first comma and would leave the rest of a list.
-    .replace(PHRASE_RE, '[redacted-secret]')
-    .replace(SECRET_PAIR_RE, '[redacted-secret]')
-    .replace(SPOKEN_SECRET_RE, '[redacted-secret]')
-    .replace(/\b(?:bearer|basic)\s+[\w.~+/=-]{8,}/gi, '[redacted-secret]')
-    .replace(/\b0zk[0-9a-z]{8,}/gi, '[redacted-address]')
-    .replace(/\b0x[0-9a-fA-F]{8,}\b/g, '[redacted-hex]')
-    .replace(/\b[0-9a-fA-F]{32,}\b/g, '[redacted-hex]')
-    .replace(/\b\d+(?:[.,_]\d+)?\s*(?:wei|gwei|eth|usdc|eurc|usd|eur|bps)\b/gi, '[redacted-amount]')
-    .replace(/\b\d{4,}(?:[.,_]\d+)?\b/g, '[redacted-amount]')
-    .trim()
-    .slice(0, 160);
+  const hits = [...findSecrets(text, ' '), ...findSecrets(text, '')].sort((a, b) => a.start - b.start || b.end - a.end);
+  let out = '';
+  let done = 0;
+  for (const { start, end, label } of hits) {
+    if (start >= done) out += text.slice(done, start) + label;
+    done = Math.max(done, end);
+  }
+  return (out + text.slice(done)).replace(UNPRINTABLE_RE, ' ').trim().slice(0, 160);
 }
 
 /**
@@ -892,21 +908,12 @@ export function redactProviderError(error: unknown): RedactedProviderError {
 }
 
 const REFUSAL_RE = /revert|\brejected\b|\bdenied\b|\bunauthorized\b|\bforbidden\b|\bcancell?ed\b|\bdeclined\b/i;
-/** EIP-1193 `4001` and its ethers name: the user refused in the wallet. */
-const REFUSAL_CODES: readonly unknown[] = [4001, '4001', 'ACTION_REJECTED'];
 
 /** True when the error or one of its causes says that the request was refused or reverted. */
 function isRefusal(error: unknown): boolean {
-  let e = error;
-  for (let depth = 0; depth < 5 && typeof e === 'object' && e !== null; depth++) {
-    if (REFUSAL_CODES.includes(safeReadProp(e, 'code'))) return true;
-    for (const key of ['name', 'message']) {
-      const text = safeReadProp(e, key);
-      if (typeof text === 'string' && REFUSAL_RE.test(text)) return true;
-    }
-    e = safeReadProp(e, 'cause');
-  }
-  return false;
+  if (isUserRefusal(error)) return true;
+  const texts = causeChain(error).flatMap((e) => [safeReadProp(e, 'name'), safeReadProp(e, 'message')]);
+  return texts.some((t) => typeof t === 'string' && REFUSAL_RE.test(t));
 }
 
 function classifyProviderError(error: unknown): RedactedProviderError {

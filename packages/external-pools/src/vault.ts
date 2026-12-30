@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { SecretBox, wipe } from '@ghostpay/secret-box';
 import { keccak256, toHex, type Address } from 'viem';
-import { ExternalPoolError, type ExternalPoolErrorCode, fail } from './errors.js';
+import { ExternalPoolError, type ExternalPoolErrorCode, fail, isUserRefusal } from './errors.js';
 import { isChainAllowed } from './guard.js';
 import type { ExitRouteId, NoteState, PoolNote } from './types.js';
 
@@ -446,6 +446,22 @@ function parseNote(v: unknown, errCode: ExternalPoolErrorCode = 'VAULT_CORRUPT')
   };
 }
 
+/** Record of a note in the store. */
+interface NoteRecord {
+  readonly note: PoolNote;
+  /** The note is `exiting` because of {@link Vault.startSelfExit}. Every other write of the note drops the mark. */
+  readonly selfSent: boolean;
+}
+
+interface ScopeStatus {
+  readonly status: 'complete' | 'incomplete';
+  readonly reason: string;
+  /** Finished notes whose amount still has an unspent coin (see `recoverNotes`). */
+  readonly held: readonly string[];
+}
+
+const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string' && x.length > 0);
+
 interface Envelope {
   readonly iv: string;
   readonly ct: string;
@@ -474,7 +490,8 @@ function slot(kind: string, id: string): string {
  * records cannot be swapped between slots.
  *
  * @security EP-VAULT-1: notes, mnemonics and spending material are only written encrypted; error messages are fixed
- *   text. EP-VAULT-3: a signer reference cannot be purged while a note still needs it. EP-VAULT-4: an incomplete scan
+ *   text. EP-VAULT-3: a signer reference cannot be purged while a note still needs it, or while a finished note may still
+ *   hold money. EP-VAULT-4: an incomplete scan
  *   scope blocks deposits. EP-VAULT-6: `createdAt` is rounded to the hour. This is a guardrail against logging and
  *   disk leaks, not a boundary against code running in the same page.
  */
@@ -659,12 +676,11 @@ export class Vault {
     if (!isPlainRecord(sc)) return fail('VAULT_CORRUPT', 'scopes record is malformed');
     for (const [k, v] of Object.entries(sc)) {
       if (k.length === 0 || FORBIDDEN_KEYS.has(k) || !isPlainRecord(v)) return fail('VAULT_CORRUPT', 'scopes entry is malformed');
-      const status = v['status'];
-      const reason = v['reason'];
-      if ((status !== 'incomplete' && status !== 'complete') || typeof reason !== 'string') {
+      const { status, reason, held = [] } = v;
+      if ((status !== 'incomplete' && status !== 'complete') || typeof reason !== 'string' || !isIdList(held)) {
         return fail('VAULT_CORRUPT', 'scopes entry is malformed');
       }
-      this.scopes.set(k, { status, reason });
+      this.scopes.set(k, { status, reason, held });
     }
     return this;
   }
@@ -713,10 +729,19 @@ export class Vault {
    * @throws ExternalPoolError VAULT_LOCKED when locked; VAULT_CORRUPT on tampering; INVALID_INPUT on empty/non-string id.
    */
   public async getNote(noteId: string): Promise<PoolNote | undefined> {
+    return (await this.readNote(noteId))?.note;
+  }
+
+  private async readNote(noteId: string): Promise<NoteRecord | undefined> {
     if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof noteId !== 'string' || noteId.length === 0) fail('INVALID_INPUT', 'noteId must be a non-empty string');
     const v = await this.getJson(slot('note', noteId), `note:${noteId}`);
-    return v === undefined ? undefined : parseNote(v, 'VAULT_CORRUPT');
+    if (v === undefined) return undefined;
+    if (!isPlainRecord(v) || !Object.hasOwn(v, 'selfSent')) return { note: parseNote(v, 'VAULT_CORRUPT'), selfSent: false };
+    const { selfSent, ...rest } = v;
+    const note = parseNote(rest, 'VAULT_CORRUPT');
+    if (selfSent !== true || note.state !== 'exiting') return fail('VAULT_CORRUPT', 'stored note has an invalid shape');
+    return { note, selfSent };
   }
 
   /** @returns Every note, ordered by deposit block then id. */
@@ -750,6 +775,45 @@ export class Vault {
     return next;
   }
 
+  /**
+   * Stores a `confirmed` note as `exiting` for a transaction that the user sends. Call it before the wallet is asked, so
+   * that a crash between the two cannot lead to a second exit.
+   *
+   * @param noteId Note id.
+   * @throws ExternalPoolError VAULT_LOCKED, NOTE_NOT_FOUND, or NOTE_STATE when the note is not `confirmed`.
+   */
+  public async startSelfExit(noteId: string): Promise<PoolNote> {
+    const n = await this.getNote(noteId);
+    if (n === undefined) return fail('NOTE_NOT_FOUND', 'unknown note');
+    if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
+    const next: PoolNote = { ...n, state: 'exiting' };
+    // One write for the state and the mark: a crash leaves both or none.
+    await this.putJson(slot('note', noteId), `note:${noteId}`, { ...next, selfSent: true });
+    return next;
+  }
+
+  /**
+   * Takes {@link startSelfExit} back after the user refused in the wallet: the note is `confirmed` again. Drop the
+   * prepared transaction then.
+   *
+   * @param noteId Note id.
+   * @param walletError What the wallet threw. It must carry the refusal code, EIP-1193 `4001` or `ACTION_REJECTED`. A
+   *   wallet inside the app throws the same code when the user cancels before signing.
+   * @throws ExternalPoolError VAULT_LOCKED, NOTE_NOT_FOUND, or NOTE_STATE in every other case.
+   * @security The only way back from `exiting`. A timeout or a lost connection does not count, because the transaction may
+   *   have been sent. A reverted transaction does not count either: its calldata is public and anyone can send it again.
+   *   Send the same transaction once more instead; it spends the same coin, so it cannot pay twice.
+   */
+  public async cancelSelfExit(noteId: string, walletError: unknown): Promise<PoolNote> {
+    const record = await this.readNote(noteId);
+    if (record === undefined) return fail('NOTE_NOT_FOUND', 'unknown note');
+    if (!record.selfSent) return fail('NOTE_STATE', 'no self-sent exit of this note is open');
+    if (!isUserRefusal(walletError)) return fail('NOTE_STATE', 'the wallet did not report a refusal, so the transaction may have been sent');
+    const next: PoolNote = { ...record.note, state: 'confirmed' };
+    await this.putJson(slot('note', noteId), `note:${noteId}`, next);
+    return next;
+  }
+
   /* ---------- stealth signer references (EP-VAULT-3) ---------- */
 
   /**
@@ -780,20 +844,25 @@ export class Vault {
    * Forgets a signer reference ("rotate and forget" hygiene).
    *
    * @param depositor S1.
-   * @throws ExternalPoolError VAULT_LOCKED when locked; KEY_REQUIRED_FOR_NOTE while any note of this depositor is not `exited` or `ragequit`.
+   * @throws ExternalPoolError VAULT_LOCKED when locked; KEY_REQUIRED_FOR_NOTE while any note of this depositor is not
+   *   `exited` or `ragequit`, or is a held note (see {@link heldNotes}).
    * @security Privacy Pools can only `ragequit` from the depositor address, so losing S1 would strand the funds.
    */
   public async purgeSigner(depositor: Address): Promise<void> {
     if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (!isAddr(depositor)) fail('INVALID_INPUT', 'invalid depositor address');
-    const live = (await this.listNotes()).some((n) => n.depositor.toLowerCase() === depositor.toLowerCase() && !TERMINAL.includes(n.state));
-    if (live) return fail('KEY_REQUIRED_FOR_NOTE', 'a live pool note still needs this one-time address key');
+    const own = (await this.listNotes()).filter((n) => n.depositor.toLowerCase() === depositor.toLowerCase());
+    if (own.some((n) => !TERMINAL.includes(n.state))) return fail('KEY_REQUIRED_FOR_NOTE', 'a live pool note still needs this one-time address key');
+    const held = [...this.scopes.values()].flatMap((s) => s.held);
+    if (own.some((n) => held.includes(n.noteId))) {
+      return fail('KEY_REQUIRED_FOR_NOTE', 'a finished note of this one-time address may still hold money; its emergency exit needs this key');
+    }
     await this.storage.delete(slot('signer', depositor));
   }
 
   /* ---------- scan scopes (EP-VAULT-4) ---------- */
 
-  private readonly scopes = new Map<string, { status: 'complete' | 'incomplete'; reason: string }>();
+  private readonly scopes = new Map<string, ScopeStatus>();
 
   /**
    * Marks a scan scope (`<route>:<chainId>`) complete or incomplete.
@@ -801,16 +870,31 @@ export class Vault {
    * @param scope Scope id.
    * @param status New status.
    * @param reason Short non-secret reason.
+   * @param held New list for {@link heldNotes}. Left out: the list stays as it is.
    */
-  public async setScope(scope: string, status: 'complete' | 'incomplete', reason = ''): Promise<void> {
+  public async setScope(scope: string, status: 'complete' | 'incomplete', reason = '', held?: readonly string[]): Promise<void> {
     if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
     if (typeof scope !== 'string' || scope.length === 0 || FORBIDDEN_KEYS.has(scope)) fail('INVALID_INPUT', 'invalid scope id');
     if (status !== 'complete' && status !== 'incomplete') fail('INVALID_INPUT', 'invalid scope status');
     if (typeof reason !== 'string') fail('INVALID_INPUT', 'invalid scope reason');
+    if (held !== undefined && !isIdList(held)) return fail('INVALID_INPUT', 'invalid list of held notes');
+    const entry: ScopeStatus = { status, reason, held: held === undefined ? this.heldNotes(scope) : [...held] };
     const next = new Map(this.scopes);
-    next.set(scope, { status, reason });
+    next.set(scope, entry);
     await this.putJson('scopes', 'scopes', Object.fromEntries(next));
-    this.scopes.set(scope, { status, reason });
+    this.scopes.set(scope, entry);
+  }
+
+  /**
+   * Finished notes of a scope whose amount had more unspent coins than open notes in the last scan that could decide it.
+   * One of them still holds money. {@link purgeSigner} keeps the keys of their one-time addresses.
+   *
+   * @param scope Scope id.
+   * @returns Note ids.
+   */
+  public heldNotes(scope: string): readonly string[] {
+    if (!this.unlocked) fail('VAULT_LOCKED', 'vault is locked');
+    return [...(this.scopes.get(scope)?.held ?? [])];
   }
 
   /**

@@ -6,11 +6,22 @@ import { redactProviderError, redactSensitiveText } from './provider-boundary.js
 import type { ExitRouteId, ExternalPoolAdapter, NoteState, PoolNote, ScanContext } from './types.js';
 import type { Vault } from './vault.js';
 
+/** One message of {@link recoverNotes} about one route. */
+export interface RecoveryMessage {
+  readonly routeId: ExitRouteId;
+  readonly message: string;
+  /** The notes that the message is about, if it is about single notes. */
+  readonly noteIds?: readonly string[];
+}
+
 /** Result of {@link recoverNotes}. */
 export interface RecoveryReport {
   /** Notes the scan found, with the state they have in the vault now. */
   readonly recovered: readonly PoolNote[];
-  readonly errors: readonly { readonly routeId: ExitRouteId; readonly message: string }[];
+  /** Each one blocks deposits on its route. */
+  readonly errors: readonly RecoveryMessage[];
+  /** What a scan without errors could not decide. Deposits stay allowed. */
+  readonly notices: readonly RecoveryMessage[];
 }
 
 /** Options of {@link recoverNotes}. */
@@ -35,7 +46,10 @@ const FINAL: readonly NoteState[] = ['exited', 'ragequit'];
 /** States that need confirmations. A final state allows the key of the depositor to be purged. */
 const NEEDS_DEPTH: readonly NoteState[] = ['confirmed', ...FINAL];
 const CONFLICT = 'the scan contradicts a note that is already known (amount, asset, depositor or state)';
-const COIN_LEFT = 'the scan shows more unspent coins of one amount than open notes; a finished note still holds money, use its emergency exit';
+const COIN_LEFT = 'the scan shows more unspent coins of one amount than open notes; a finished note still holds money. Keep the key of its one-time address and use its emergency exit';
+const UNDECIDED = 'an exit stays open, because the scan did not return every finished or exiting note of the same amount';
+
+const scopeOf = (routeId: ExitRouteId, chainId: number): string => `${routeId}:${String(chainId)}`;
 
 const sameDeposit = (a: PoolNote, b: PoolNote): boolean =>
   a.depositedAmount === b.depositedAmount && a.depositor.toLowerCase() === b.depositor.toLowerCase() && a.asset.toLowerCase() === b.asset.toLowerCase();
@@ -84,23 +98,32 @@ interface Row {
   readonly chain: NoteState;
 }
 
+/** Notes that need the attention of the user after a settlement by amount. */
+interface Settlement {
+  /** Finished notes whose amount still has an unspent coin. */
+  readonly held: readonly string[];
+  /** Notes in `exiting` that this scan could not decide. */
+  readonly undecided: readonly string[];
+}
+
 /**
  * Settles notes of a route whose wallet picks coins by amount ({@link ExternalPoolAdapter.spendsByAmount}). There, an exit
  * of one note may spend the coin of an equal note, so only the number of spent coins counts: that many equal notes become
  * `exited`, first the ones that are being exited, then the ones whose own coin is spent.
  *
+ * @param stored Notes of the route and chain in the vault, including the new ones of this scan.
+ * @param before Held notes so far. They stay held until a scan can decide their amount again.
  * @param full The scan ended without an error and reached the newest settled block.
- * @returns A problem when a full scan shows more unspent coins of an amount than open notes.
  */
-async function settleEqualNotes(vault: Vault, routeId: ExitRouteId, chainId: number, rows: readonly Row[], full: boolean): Promise<string | undefined> {
+async function settleEqualNotes(vault: Vault, stored: readonly PoolNote[], rows: readonly Row[], before: readonly string[], full: boolean): Promise<Settlement> {
   const coin = (n: PoolNote): string => `${n.asset.toLowerCase()}:${String(n.depositedAmount)}`;
   const seen = new Set(rows.map((r) => r.note.noteId));
-  const missing = (await vault.listNotes()).filter((n) => n.routeId === routeId && n.chainId === chainId && !seen.has(n.noteId));
+  const missing = stored.filter((n) => !seen.has(n.noteId));
   // The coin of a missing note that is finished or being exited may be one of the coins that are spent here. Such a group
   // stays undecided until a scan returns all of these notes.
   const undecided = new Set(missing.filter((n) => n.state === 'exiting' || FINAL.includes(n.state)).map(coin));
   const partial = new Set(missing.map(coin));
-  let problem: string | undefined;
+  const held = new Set(before);
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
     const group = groups.get(coin(r.note));
@@ -116,25 +139,47 @@ async function settleEqualNotes(vault: Vault, routeId: ExitRouteId, chainId: num
     };
     const exiting = having('exiting');
     const order = [...exiting.filter(spent), ...exiting.filter((r) => !spent(r)), ...having('confirmed', 'pending').filter(spent)];
-    await move(order, group.filter(spent).length - having(...FINAL).length, 'exited');
+    const spentCoins = group.filter(spent).length;
+    await move(order, spentCoins - having(...FINAL).length, 'exited');
     // A waiting note whose coin went to another note now stands for the coin of that note.
     const coins = group.filter((r) => r.chain === 'confirmed').length;
     await move(having('pending').filter(spent), coins - having('confirmed', 'exiting').length, 'confirmed');
-    if (full && !partial.has(key) && coins > group.length - having(...FINAL).length) problem = COIN_LEFT;
+
+    if (!full || partial.has(key)) continue;
+    const finished = having(...FINAL);
+    const open = group.length - finished.length;
+    if (coins > open) for (const r of finished) held.add(r.note.noteId);
+    // A coin whose state is not settled yet may still turn out to be unspent.
+    else if (group.length - spentCoins <= open) for (const r of group) held.delete(r.note.noteId);
   }
-  return problem;
+  const ids = (of: (n: PoolNote) => boolean): string[] => stored.filter(of).map((n) => n.noteId);
+  // The state of an undecided note did not change here, so its record in `stored` is still right.
+  return { held: ids((n) => held.has(n.noteId)), undecided: ids((n) => n.state === 'exiting' && undecided.has(coin(n))) };
 }
 
-/** Scans one route and merges what it finds into the vault. Returns the problem, if any. */
+/** Scans one route and merges what it finds into the vault. */
 async function recoverRoute(
   a: ExternalPoolAdapter,
   seed: SecretBox,
-  scan: ScanContext,
+  context: ScanContext,
   vault: Vault,
   /** Newest block with enough confirmations; `undefined` when the chain head is unknown. */
   settledTo: bigint | undefined,
   recovered: PoolNote[],
-): Promise<string | undefined> {
+): Promise<Settlement & { readonly problem: string | undefined }> {
+  const byAmount = a.spendsByAmount === true;
+  const storedNotes = async (): Promise<PoolNote[]> => (await vault.listNotes()).filter((n) => n.routeId === a.id && n.chainId === context.chainId);
+  let settlement: Settlement = { held: vault.heldNotes(scopeOf(a.id, context.chainId)), undecided: [] };
+  let scan = context;
+  if (byAmount) {
+    // Equal notes are only settled together, so the caller cannot leave the address of a stored note out.
+    try {
+      const all = [...context.stealthAddresses, ...(await storedNotes()).map((n) => n.depositor)];
+      scan = { ...context, stealthAddresses: [...new Map(all.map((s) => [s.toLowerCase(), s])).values()] };
+    } catch (e) {
+      return { ...settlement, problem: scanProblem(e) };
+    }
+  }
   const depositors = new Set(scan.stealthAddresses.map((s) => s.toLowerCase()));
   const found = new Map<string, PoolNote>();
   let problem = await collect(a, seed, scan, depositors, found);
@@ -158,7 +203,6 @@ async function recoverRoute(
 
   const rows: Row[] = [];
   const merged: { note: PoolNote }[] = [];
-  const byAmount = a.spendsByAmount === true;
   try {
     for (const n of found.values()) {
       const stored = await vault.getNote(n.noteId);
@@ -187,13 +231,13 @@ async function recoverRoute(
     }
     if (byAmount) {
       const full = problem === undefined && settledTo !== undefined && (scan.toBlock ?? settledTo) >= settledTo;
-      problem = (await settleEqualNotes(vault, a.id, scan.chainId, rows, full)) ?? problem;
+      settlement = await settleEqualNotes(vault, await storedNotes(), rows, settlement.held, full);
     }
   } catch (e) {
     problem = scanProblem(e);
   }
   recovered.push(...merged.map((r) => r.note));
-  return problem;
+  return { ...settlement, problem };
 }
 
 /**
@@ -201,15 +245,16 @@ async function recoverRoute(
  *
  * Each adapter is scanned independently. When a scan throws or contradicts the vault, the scope `<route>:<chainId>` is
  * marked `incomplete` (blocking deposits) and the error is reported; notes found before the error are kept. A successful
- * scan marks the scope `complete`.
+ * scan marks the scope `complete`, unless a finished note still holds money. That report stays, with the ids of the notes,
+ * until a scan can decide the amount again and sees that the coin has left ({@link Vault.heldNotes}).
  *
  * @param adapters Adapters to scan.
  * @param seed Root seed (same one used at entry).
- * @param scan Scan context (chain reader, S1 addresses, block range). Pass the addresses of finished notes too: on a
- *   `spendsByAmount` route, equal notes are only settled when the scan returns all of them.
+ * @param scan Scan context (chain reader, S1 addresses, block range). On a `spendsByAmount` route the addresses of the
+ *   notes in the vault are added, because equal notes are only settled when the scan returns all of them.
  * @param vault Destination vault.
  * @param options Confirmation depth.
- * @returns Notes found and per-route errors.
+ * @returns Notes found, errors and notices per route.
  * @throws ExternalPoolError CHAIN_NOT_ALLOWED, VAULT_LOCKED, VAULT_CORRUPT, or INVALID_INPUT on bad preconditions.
  * @security A stored note is only moved forward (for example `pending` to `confirmed`), only because of an event with
  *   enough confirmations, and never out of a final state or on a different amount. Without a known chain head nothing
@@ -255,14 +300,20 @@ export async function recoverNotes(
   }
 
   const recovered: PoolNote[] = [];
-  const errors: { routeId: ExitRouteId; message: string }[] = [];
+  const errors: RecoveryMessage[] = [];
+  const notices: RecoveryMessage[] = [];
   for (let idx = 0; idx < adapters.length; idx++) {
     if (!Object.hasOwn(adapters, idx)) fail('INVALID_INPUT', 'adapters array is sparse');
     const a = adapters[idx];
     if (typeof a !== 'object' || a === null) return fail('INVALID_INPUT', 'invalid adapter');
-    const message = await recoverRoute(a, seed, scan, vault, settledTo, recovered);
-    if (message !== undefined) errors.push({ routeId: a.id, message });
-    await vault.setScope(`${a.id}:${String(scan.chainId)}`, message === undefined ? 'complete' : 'incomplete', message ?? '');
+    const { problem, held, undecided } = await recoverRoute(a, seed, scan, vault, settledTo, recovered);
+    if (problem !== undefined) errors.push({ routeId: a.id, message: problem });
+    else {
+      if (held.length > 0) errors.push({ routeId: a.id, message: COIN_LEFT, noteIds: held });
+      if (undecided.length > 0) notices.push({ routeId: a.id, message: UNDECIDED, noteIds: undecided });
+    }
+    const reason = problem ?? (held.length > 0 ? COIN_LEFT : undefined);
+    await vault.setScope(scopeOf(a.id, scan.chainId), reason === undefined ? 'complete' : 'incomplete', reason, held);
   }
-  return { recovered, errors };
+  return { recovered, errors, notices };
 }

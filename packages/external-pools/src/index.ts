@@ -54,7 +54,7 @@ export type {
   RedactedProviderError,
 } from './provider-boundary.js';
 export { recoverNotes } from './recovery.js';
-export type { RecoveryOptions, RecoveryReport } from './recovery.js';
+export type { RecoveryMessage, RecoveryOptions, RecoveryReport } from './recovery.js';
 export { lintExit } from './linter.js';
 export type { LintInput, LintWarning } from './linter.js';
 export { adviseExit } from './timing.js';
