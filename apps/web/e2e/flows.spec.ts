@@ -278,7 +278,11 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
       await restored.getByRole('button', { name: 'Restore wallet attempts' }).click();
       await restored.getByLabel('Encrypted wallet attempts file').setInputFiles({ name: saved.suggestedFilename(), mimeType: 'text/plain', buffer });
       await restored.getByLabel('Wallet attempts passphrase', { exact: true }).fill(passphrase);
-      await restored.getByRole('button', { name: 'Restore and merge attempts' }).click();
+      await restored.getByRole('button', { name: 'Check this file' }).click();
+      const merge = restored.getByRole('button', { name: 'Restore and merge attempts' });
+      await expect(merge).toBeVisible({ timeout: 60_000 });
+      expect(await readJournalMirror(restored)).toEqual([]);
+      await merge.click();
       await expect(restored.getByText(/Wallet attempts restored/)).toBeVisible({ timeout: 60_000 });
       expect(requests).toEqual([]);
       expect(await readJournalMirror(restored)).toMatchObject([{ status: 'submitted', hash }]);

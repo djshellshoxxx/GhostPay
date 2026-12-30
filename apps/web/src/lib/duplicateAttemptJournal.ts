@@ -965,34 +965,110 @@ export function parseAttemptJournalBackup(plain: string): readonly [readonly Wal
   return [parseRaw(JSON.stringify(payload[0])), parseDismissed(JSON.stringify(payload[1]))];
 }
 
+/** A backup that was decrypted and validated in memory. Nothing in it has been merged into this browser. */
+export interface OpenedAttemptBackup {
+  readonly active: readonly WalletAttempt[];
+  readonly dismissed: readonly WalletAttempt[];
+}
+
+function backupSize(file: string | Blob): number {
+  const size = typeof file === 'string' ? file.length : file.size;
+  return !Number.isSafeInteger(size) || size <= 0 || size > MAX_ATTEMPT_JOURNAL_FILE_BYTES ? fail() : size;
+}
+
+/** Both lists must authenticate and validate. No storage access. */
+export async function openAttemptBackup(file: string | Blob, passphrase: string, assertCurrent?: () => void): Promise<OpenedAttemptBackup> {
+  const size = backupSize(file);
+  let plain: string;
+  try {
+    const contents = typeof file === 'string' ? file : await file.text();
+    assertCurrent?.();
+    if (contents.length !== size) throw new Error('Invalid journal backup'); // File.text() can drop a BOM from the ASCII envelope.
+    plain = await openJournalBackup(contents, passphrase, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
+  } catch { return fail(); }
+  assertCurrent?.();
+  const [active, dismissed] = parseAttemptJournalBackup(plain);
+  return { active, dismissed };
+}
+
 /**
- * Queue the restore before another tab can reserve a payment during file read or decryption.
- * Both lists must authenticate and validate before touching storage. Never release a key.
+ * Merge an opened backup into the records as they are now, under the journal lock. They may have changed since
+ * {@link compareAttemptBackup} counted them: a new conflict or limit still refuses, and no record is dropped.
+ */
+export async function mergeAttemptBackup(backup: OpenedAttemptBackup, assertCurrent?: () => void, lockHeld = false): Promise<void> {
+  const { active, dismissed } = backup;
+  await mutateAttemptJournal((store) => {
+    assertCurrent?.();
+    // Restoring existing evidence is not admission. Older snapshots may lack hypothetical hash headroom.
+    const combined = mergeRecords(readStore(store), active);
+    dismissedPayments.set(store, retainPayments(dismissedPayments.get(store) ?? fail(), dismissed));
+    write(combined, store);
+  }, { lockHeld }, undefined, { importing: true });
+  // New guards can leave the active mirror unchanged, even when the file repeats active records.
+  if (dismissed.length > 0) notifyAttempts();
+}
+
+/**
+ * Open and merge in one step. Queue the restore before another tab can reserve a payment during file read or
+ * decryption. Both lists must authenticate and validate before touching storage. Never release a key.
  */
 export async function importAttemptJournal(file: string | Blob, passphrase: string, assertCurrent?: () => void): Promise<void> {
-  const size = typeof file === 'string' ? file.length : file.size;
-  if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_ATTEMPT_JOURNAL_FILE_BYTES) return fail();
+  backupSize(file);
   await browserAttemptLocks().request(ATTEMPT_JOURNAL_LOCK, async () => {
     assertCurrent?.();
-    let plain: string;
-    try {
-      const contents = typeof file === 'string' ? file : await file.text();
-      assertCurrent?.();
-      if (contents.length !== size) throw new Error('Invalid journal backup'); // File.text() can drop a BOM from the ASCII envelope.
-      plain = await openJournalBackup(contents, passphrase, MAX_ATTEMPT_JOURNAL_PLAINTEXT_BYTES);
-    } catch { return fail(); }
-    assertCurrent?.();
-    const [active, dismissed] = parseAttemptJournalBackup(plain);
-    await mutateAttemptJournal((store) => {
-      assertCurrent?.();
-      // Restoring existing evidence is not admission. Older snapshots may lack hypothetical hash headroom.
-      const combined = mergeRecords(readStore(store), active);
-      dismissedPayments.set(store, retainPayments(dismissedPayments.get(store) ?? fail(), dismissed));
-      write(combined, store);
-    }, { lockHeld: true }, undefined, { importing: true });
-    // New guards can leave the active mirror unchanged, even when the file repeats active records.
-    if (dismissed.length > 0) notifyAttempts();
+    await mergeAttemptBackup(await openAttemptBackup(file, passphrase, assertCurrent), assertCurrent, true);
   });
+}
+
+/** Counts only, so nothing that identifies a payment, account or transaction reaches the page. */
+export interface AttemptBackupComparison {
+  /** Distinct records in the file, dismissed payments included. */
+  readonly records: number;
+  /** Records only the file has. */
+  readonly added: number;
+  /** Records both have, where the file adds evidence such as a returned hash. */
+  readonly updated: number;
+  /** Records where the file adds nothing. */
+  readonly same: number;
+  /** Records the merge refuses to combine. One is enough to refuse the whole file. */
+  readonly conflicts: number;
+  /** Records here, for the accounts and networks in the file, that the file lacks or holds with less evidence. */
+  readonly notInFile: number;
+}
+
+/** What the journal's own merge makes of one incoming record. */
+function relateRecord(current: WalletAttempt | undefined, record: WalletAttempt): 'added' | 'updated' | 'same' | 'conflicts' {
+  if (current === undefined) return 'added';
+  let merged: readonly WalletAttempt[];
+  try { merged = mergeRecords([current], [record]); } catch { return 'conflicts'; }
+  return JSON.stringify(merged[0]) === JSON.stringify(current) ? 'same' : 'updated';
+}
+
+/**
+ * Compare an opened backup with every record this browser holds, dismissed payments and unsaved hashes included.
+ * Takes the journal lock for one consistent read and writes nothing. Refuses when a copy here cannot be read, or when
+ * a merge that would add something cannot fit.
+ */
+export async function compareAttemptBackup(backup: OpenedAttemptBackup): Promise<AttemptBackupComparison> {
+  const { union } = await browserAttemptLocks().request(ATTEMPT_JOURNAL_LOCK, () => inspectJournalCopies());
+  if (union === undefined) return fail();
+  const byId = ({ active, dismissed }: OpenedAttemptBackup): Map<string, WalletAttempt> =>
+    new Map(mergeRecords(active, dismissed, MAX_ATTEMPTS + MAX_DISMISSED_PAYMENTS).map((a) => [a.id, a]));
+  const file = byId(backup);
+  const here = byId(union);
+  const counts = { added: 0, updated: 0, same: 0, conflicts: 0 };
+  for (const [id, record] of file) counts[relateRecord(here.get(id), record)] += 1;
+  if (counts.conflicts === 0 && counts.added + counts.updated > 0) {
+    if (JSON.stringify(mergeRecords(union.active, backup.active)).length > MAX_BYTES) return combinedOverLimit();
+    retainPayments(union.dismissed, backup.dismissed);
+  }
+  const owner = (a: WalletAttempt): string => `${a.account}:${a.chainId}`;
+  const owners = new Set([...file.values()].map(owner));
+  let notInFile = 0;
+  for (const [id, record] of here) {
+    if (owners.has(owner(record)) && ['added', 'updated'].includes(relateRecord(file.get(id), record))) notInFile += 1;
+  }
+  return { records: file.size, ...counts, notInFile };
 }
 
 export type JournalCopyStatus = 'absent' | 'readable' | 'invalid' | 'over-limit' | 'unavailable';
@@ -1044,11 +1120,19 @@ function readCopy(read: () => unknown): ReturnType<typeof classifyCopy> {
 export async function diagnoseAttemptJournal(
   owner?: Pick<WalletAttempt, 'account' | 'chainId'>,
 ): Promise<AttemptJournalDiagnostic> {
+  return (await inspectJournalCopies(owner)).diagnostic;
+}
+
+/** The diagnostic, plus the combined records when every copy is readable. The records stay inside this module. */
+async function inspectJournalCopies(
+  owner?: Pick<WalletAttempt, 'account' | 'chainId'>,
+): Promise<{ readonly diagnostic: AttemptJournalDiagnostic; readonly union?: OpenedAttemptBackup }> {
   const account = owner?.account.toLowerCase();
   const chainId = owner?.chainId;
   let ownerHasAttempts: boolean | undefined;
   let activeMirrorBehind = false;
   let activePayment = false;
+  let union: OpenedAttemptBackup | undefined;
   const mirror = readCopy(() => window.localStorage.getItem(ATTEMPT_JOURNAL_KEY));
   const legacy = readCopy(() => window.sessionStorage.getItem(ATTEMPT_JOURNAL_KEY));
   let snapshot: ReturnType<typeof classifyCopy>;
@@ -1090,12 +1174,12 @@ export async function diagnoseAttemptJournal(
         new TextEncoder().encode(finalRaw).byteLength > MAX_BYTES
       ) {
         complete = false;
-      }
+      } else union = { active: finalUnion, dismissed: partition.dismissed };
     } catch {
       complete = false;
     }
   }
-  return {
+  const diagnostic: AttemptJournalDiagnostic = {
     ...(complete && ownerHasAttempts !== undefined ? { ownerHasAttempts } : {}),
     ...(complete && activeMirrorBehind ? { activeMirrorBehind: true } : {}),
     mirror: mirror.status,
@@ -1109,6 +1193,7 @@ export async function diagnoseAttemptJournal(
     ...(complete && activePayment ? { activePayment: true } : {}),
     complete,
   };
+  return { diagnostic, ...(union === undefined ? {} : { union }) };
 }
 
 /** Calls `listener` on this tab's journal writes and on other tabs' `storage` events for the journal key. */

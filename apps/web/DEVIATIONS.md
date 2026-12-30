@@ -130,7 +130,7 @@ Keep original files and browser data until the restored identity and history hav
 19. `public/_headers` is the real header policy. Neither `vite preview` nor the unit tests apply it, so e2e exercises the **meta** CSP (same
     directives minus `frame-ancestors`, which browsers ignore in a meta tag). `scripts/scan-bundle.mjs` asserts the `_headers` file still
     contains the key directives and that the built `index.html` has no inline script/style/handler.
-20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https/wss.
+20. `connect-src` is `'self' https: wss:` because RPC and relayer origins are user data (spec section 1); the RPC adapter allows only https.
     **Still open: audit S3-10 and S3-11.** `scripts/embed-sri.mjs` (content-addressed SDK copy, `embed-sri.json` with the SHA-384 SRI
     value, immutable `_headers` rule) and `scripts/csp.mjs` (`GHOSTPAY_CONNECT_ORIGINS` narrows `connect-src`) are unit-tested
     (`src/buildScripts.test.ts`) but **not wired into `npm run build`**: `dist/` has no content-addressed SDK file and no SRI value, and
@@ -289,7 +289,8 @@ them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks th
 - The files listed as `keyDerivationTests` in `vite.config.ts`: ordinary tests that spend most of their time in scrypt. Under coverage
   they took 1,547 s of the 3,915 s of test time in a hosted run that ended 16 s before the job's 30 minute limit. All their tests still
   run; they no longer add to the coverage figures, and their source files are still covered by other tests. A plain
-  `vitest run <file> --coverage=false` also still runs them.
+  `vitest run <file> --coverage=false` also still runs them. The list was extended on 2026-12-30: on the slowest hosted runners the first
+  pass alone took 25 minutes, so the job reached its 30 minute limit before the second pass had finished.
 Excluded from the coverage denominator, each with its own evidence instead:
 - `src/main.tsx`: bootstraps React with real globals (exercised by every e2e test).
 - `src/lib/scanner.worker.ts`: a 10-line `onmessage` forwarder; all logic is in `scannerCore.ts` (tested in-process, including a source scan

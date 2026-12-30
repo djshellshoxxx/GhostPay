@@ -18,7 +18,7 @@ function filesOf(cwd, args) {
   return r.stdout.split('\n').filter((line) => /\.test\.tsx?$/.test(line));
 }
 
-for (const workspace of ['apps/web']) {
+for (const workspace of ['apps/web', 'packages/cli']) {
   test(`${workspace}: npm test runs every test file in exactly one pass`, () => {
     const cwd = join(root, workspace);
     const script = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).scripts.test;

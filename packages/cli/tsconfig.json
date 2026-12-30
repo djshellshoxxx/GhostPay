@@ -55,6 +55,7 @@
   },
   "include": [
     "src/**/*.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.nocov.config.ts"
   ]
 }
