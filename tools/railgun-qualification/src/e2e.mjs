@@ -19,6 +19,7 @@ import { startAnvil } from './anvil.mjs';
 import * as C from './contracts.mjs';
 import * as E from './engine.mjs';
 import * as A from './artifacts.mjs';
+import { repoState } from './repo-state.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -108,6 +109,7 @@ export async function runE2E({ out, label = 'run', cleanCache = false, sepoliaVk
     kind: 'railgun-sdk-local-e2e',
     label,
     generatedAt: new Date().toISOString(),
+    base: repoState(),
     scope: 'Local anvil chain 31337 only. Synthetic assets and keys. No public-chain writes.',
     environment: {
       node: process.version, platform: process.platform, arch: process.arch, cpus: cpus().length, cpuModel: cpus()[0]?.model,

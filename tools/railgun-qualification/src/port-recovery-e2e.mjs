@@ -23,6 +23,7 @@ import * as PE from './port-engine.mjs';
 import * as P from './port.mjs';
 import { failGetLogsFrom } from './port-faults.mjs';
 import * as K from './port-testkit.mjs';
+import { repoState } from './repo-state.mjs';
 
 const { RG, SP } = K;
 const AMOUNTS = { mint: 10_000_000n, shield: 1_000_000n, t1: 250_000n, shield2: 10_000n, t2: 50_000n, t3: 20_000n, approveOnly: 5_000n };
@@ -52,6 +53,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
     kind: 'railgun-recovery-real-sdk-e2e',
     label,
     generatedAt: new Date().toISOString(),
+    base: repoState(),
     scope: 'Local anvil chain 31337 only. Synthetic assets and keys. Recovery module imported from packages/settlement-railgun/dist (built). No public-chain access.',
     environment: { node: process.version, platform: process.platform, arch: process.arch, cpus: cpus().length, cpuModel: cpus()[0]?.model, totalMemBytes: totalmem() },
     wipeMeaning: 'stop the engine, drop its memdown store and port metadata, start over a new empty store',
@@ -443,7 +445,7 @@ export async function runRecoveryE2E({ out, label = 'run' } = {}) {
         runs = [];
       }
     }
-    runs.push({ label, generatedAt: ev.generatedAt, result: ev.result, checks: ev.summary.checks, passed: ev.summary.passed, defectsReproduced: ev.summary.defectsReproduced, elapsedMs: ev.elapsedMs, restoreMs: ev.restores.map((r) => [r.id, r.ms]) });
+    runs.push({ label, generatedAt: ev.generatedAt, result: ev.result, checks: ev.summary.checks, passed: ev.summary.passed, commit: ev.base.commit, defectsReproduced: ev.summary.defectsReproduced, elapsedMs: ev.elapsedMs, restoreMs: ev.restores.map((r) => [r.id, r.ms]) });
     ev.runs = runs.slice(-10);
     writeFileSync(out, JSON.stringify(K.jsonSafe(ev), null, 2) + '\n');
   }

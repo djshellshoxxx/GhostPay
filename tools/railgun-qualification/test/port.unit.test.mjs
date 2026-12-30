@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Interface, Mnemonic, randomBytes } from 'ethers';
 import { createWalletHandle } from '../src/port-engine.mjs';
 import { RELAYED_SUBMISSION, createJsonRpcChainReader, createSnarkjsProofVerifier, faultyChainReader } from '../src/port.mjs';
-import { RG, testSealer } from '../src/port-testkit.mjs';
+import { RG, artifactDigestsHold, testSealer } from '../src/port-testkit.mjs';
 import { compareRuntime } from '../src/provenance.mjs';
 
 const synthetic = () => Mnemonic.fromEntropy(randomBytes(16)).phrase; // SYNTHETIC, in-memory only
@@ -403,4 +403,46 @@ test('W6-CRYPTO-09: the harness snarkjs verifier passes the adapter verifier kno
   await RG.assertVerifierKnownAnswers(v);
   assert.ok(v.calls() >= 2, `known-answer test ran the verifier (${v.calls()} calls)`);
   await assert.rejects(() => RG.assertVerifierKnownAnswers(async () => true), 'an accept-all verifier fails the KAT');
+});
+
+test('REG-INFO-1 / W6S-06: the digest check of port-e2e fails when no load was recorded or when one digest differs', () => {
+  const d = (x) => ({ zkeySha256: x.repeat(64), wasmSha256: 'f'.repeat(64) });
+  const good = { since: 4, load: { ...d('a'), seq: 5 }, reported: d('a'), pinned: d('a'), onDisk: d('a') };
+  assert.equal(artifactDigestsHold(good), true);
+  const bad = {
+    'nothing recorded': { load: null },
+    'recorded for an earlier proof': { load: { ...good.load, seq: 4 } },
+    'other bytes were loaded': { load: { ...d('b'), seq: 5 } },
+    'the port told the adapter something else': { reported: d('b') },
+    'the port told the adapter nothing': { reported: undefined },
+    'another pin': { pinned: d('b') },
+    'another file on disk': { onDisk: { ...d('a'), wasmSha256: 'e'.repeat(64) } },
+    'no digest anywhere': { load: { seq: 5 }, reported: {}, pinned: {}, onDisk: {} },
+  };
+  for (const [name, change] of Object.entries(bad)) assert.equal(artifactDigestsHold({ ...good, ...change }), false, name);
+});
+
+test('evidence names its base: the commit, changed source files and the digest of the built adapter', async () => {
+  const { repoState } = await import('../src/repo-state.mjs');
+  const { REPO_ROOT } = await import('../src/paths.mjs');
+  const git = (...a) => execFileSync('git', ['-C', REPO_ROOT, ...a], { encoding: 'utf8' }).trim();
+  const s = repoState();
+  assert.deepEqual(Object.keys(s).sort(), ['adapterDistSha256', 'changedFiles', 'commit']);
+  assert.equal(s.commit, git('rev-parse', 'HEAD'));
+  assert.ok(Array.isArray(s.changedFiles) && s.changedFiles.every((f) => /^(tools\/railgun-(qualification|runtime)|packages\/(settlement-(provider|railgun)|external-pools(-railgun)?))\//.test(f) && !/\/evidence\//.test(f)), JSON.stringify(s.changedFiles));
+  assert.match(s.adapterDistSha256, /^[0-9a-f]{64}$/);
+  // A changed source file shows up, evidence files do not.
+  const probe = join(HARNESS, 'src', `zz-probe-${process.pid}.mjs`);
+  writeFileSync(probe, '');
+  try {
+    assert.ok(repoState().changedFiles.includes(relative(REPO_ROOT, probe).split('\\').join('/')));
+  } finally {
+    rmSync(probe);
+  }
+});
+
+test('every writer of an evidence file records its base', () => {
+  for (const f of ['src/e2e.mjs', 'src/port-e2e.mjs', 'src/port-recovery-e2e.mjs', 'src/provenance.mjs', 'sepolia/verify.mjs']) {
+    assert.match(readFileSync(join(HARNESS, f), 'utf8'), /\bbase: repoState\(\)/, f);
+  }
 });

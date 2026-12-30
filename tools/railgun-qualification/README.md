@@ -133,6 +133,7 @@ the repo root first). Nothing here is shipped. Nothing in `packages/*` changes.
   interrupted-rescan cases).
 - `src/port-testkit.mjs`, `src/port-e2e.mjs`, `src/port-recovery-e2e.mjs`, `src/port-testrunner.mjs`: setup and
   the two runners.
+- `src/repo-state.mjs`: the `base` of every evidence file (see below).
 - `test/port.unit.test.mjs` (offline, always runs), `test/port.e2e.test.mjs`, `test/recovery.e2e.test.mjs`.
 
 Run:
@@ -148,8 +149,21 @@ Each anvil test starts its own anvil on a random loopback port and stops it at t
 is a `todo` test that fails while the defect is reproduced; once it is fixed, the defect becomes a normal check (R1:
 W1c D2 and D3 are now checks `7b.*` and `5b.*`). An accepted residual (R1: W1c D1, engine-asserted POI, which 31337
 cannot exercise) is a `todo` test that always fails: documented, never counted as a pass. The runners follow the
-FINAL settlement-railgun API: reviewed quotes, exclusive journal guard, bound receipts, branded backup confirmation;
-see DEVIATIONS.md P1-P9.
+FINAL settlement-railgun API: reviewed quotes, exclusive journal guard, bound receipts, branded backup confirmation,
+the next inventory from `nextInventoryFrom`; see DEVIATIONS.md P1-P11.
+
+`base` in an evidence file says what the run used: `commit` is the checked-out commit, `changedFiles` lists source files
+that differed from it (an empty list is the normal case, evidence files are left out), and `adapterDistSha256` is one
+digest over the built adapter files, because git does not track `dist/`. Commit first, build, then run. The evidence is
+committed after the run, so its own commit is always a later one.
+
+What the checks of `port-e2e` that the review questioned compare now:
+
+| Check | Compares |
+|---|---|
+| `b.spendGate.*Refused`, `e.spendGate.*Refused` | Five spends with a recovery state that must not pass: a replaced journal, a state older than the allowed scan lag, a scan that starts above the deployment block for a wallet without a first activity (REG-5), an inventory without an open intent, and an open intent. Each is refused with its own reason, before a proof and before a journal record. |
+| `b.artifactDigests.*` (W6S-06, REG-INFO-1) | A load of the used circuit was recorded after the authorization began, and its zkey and wasm digests equal what the port told the adapter, the deployment pins and the files on disk. `f.vi.*` changes a cached file and expects the refusal with the digest of the changed bytes. |
+| `b.reconcileNoHash.*` | Without a transaction hash: no logs from the node leaves `needs-scan`, a full log search finds the transaction and gives `confirmed`. |
 
 Harness-only choices (none weakens a check in the adapter):
 

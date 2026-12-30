@@ -20,6 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { FIXTURES, FORGE_BIN, RG_SOURCE, UPSTREAM_OPTIMIZER_RUNS, UPSTREAM_SOLC } from './contracts.mjs';
+import { repoState } from './repo-state.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -188,6 +189,7 @@ export async function runProvenance({ out, maxBuilds = MAX_BUILDS } = {}) {
     schema: 1,
     kind: 'railgun-sepolia-implementation-provenance',
     generatedAt: new Date().toISOString(),
+    base: repoState(),
     scope: 'Read-only: eth_chainId, eth_blockNumber, eth_getStorageAt, eth_getCode, eth_call on Ethereum Sepolia. No transaction was sent.',
     rpc: SEPOLIA_RPC,
     pinnedBlock: parseInt(block, 16),

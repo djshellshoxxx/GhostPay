@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 import { brotliDecompressSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoState } from '../src/repo-state.mjs';
 
 const pexec = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -141,7 +142,7 @@ async function main(argv = process.argv.slice(2)) {
     note: 'Only eth_call/eth_getCode/eth_getStorageAt/eth_getLogs/eth_blockNumber/eth_getBlockByNumber/eth_chainId. No transactions.',
     egress: { rpc: RPC, ipfsGateway: IPFS, poiProbe: POI_PROBE ? POI_DOC_URL : 'not run (opt-in --poi-probe)' },
     rpc: RPC, chainId, pinnedBlock: BLOCK, blockTimestamp: Number(blk.timestamp), blockTimestampIso: new Date(Number(blk.timestamp) * 1000).toISOString(),
-    runStartedAt: t0, foundry: await cast(['--version']).then((s) => s.split('\n')[0]),
+    runStartedAt: t0, base: repoState(), foundry: await cast(['--version']).then((s) => s.split('\n')[0]),
     sources: {
       contractsFixtureRevision: '36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)',
       wallet: `@railgun-community/wallet@${pkgVersion('wallet')}`, sharedModels: `@railgun-community/shared-models@${pkgVersion('shared-models')}`,

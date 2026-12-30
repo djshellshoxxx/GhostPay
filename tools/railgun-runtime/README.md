@@ -108,6 +108,9 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
   of the page, because that person can also remove the check.
 - After each scan the stored notes are compared with the contract through the same RPC path. This finds missing logs. It
   does not find a node that gives wrong logs and wrong contract values that fit them.
+- Only the first note tree of the contract is supported (65,536 notes). After that a scan ends in `sync-incomplete`.
+- When the page deletes the engine database, the worker lets go of it at once and the runtime ends with `store-write`. A
+  start after that makes a new database. The notes have to be scanned again.
 - The proof check in the worker uses the same code as the prover. The independent checks are in the settlement provider.
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).
