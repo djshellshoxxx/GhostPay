@@ -91,13 +91,16 @@ export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; read
       <Field label={t('privacyPools.exit.destination')} hint={t('privacyPools.exit.destinationHint')} error={problem}>
         {(id, d) => <input id={id} aria-describedby={d} spellCheck={false} autoComplete="off" disabled={task.busy} value={destination} onChange={(e) => { setDestination(e.target.value); changed(); }} />}
       </Field>
-      <Field label={t('privacyPools.exit.relayer')}>
-        {(id) => (
-          <select id={id} value={relayer} disabled={task.busy} onChange={(e) => { setRelayer(e.target.value); changed(); }}>
-            {relayers.map((url) => <option key={url} value={url}>{url}</option>)}
-          </select>
-        )}
-      </Field>
+      {/* Radios, not a select: WebKit reports a style-src violation under our CSP when a select is created. */}
+      <fieldset className="stack">
+        <legend>{t('privacyPools.exit.relayer')}</legend>
+        {relayers.map((url) => (
+          <label className="check" key={url}>
+            <input type="radio" name={`ppv1-relayer-${title}`} checked={relayer === url} disabled={task.busy} onChange={() => { setRelayer(url); changed(); }} />
+            <code className="mono" dir="ltr">{url}</code>
+          </label>
+        ))}
+      </fieldset>
       <p className="hint">{t('privacyPools.exit.seen')}</p>
       <button type="button" className="btn btn-secondary" disabled={task.busy || !valid || relayer === ''} onClick={() => { getQuote(cap); }}>{t('privacyPools.exit.quote')}</button>
       {aboveCap !== undefined && (

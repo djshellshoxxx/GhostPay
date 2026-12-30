@@ -41,7 +41,9 @@ describe('the relayed withdrawal goes where the screen says', () => {
     await user.type(destinationField(), A);
     await user.click(quoteButton());
     expect(destinationField().disabled).toBe(true);
-    expect(screen.getByLabelText<HTMLSelectElement>('Relayer').disabled).toBe(true);
+    const choices = within(screen.getByRole('group', { name: 'Relayer' })).getAllByRole<HTMLInputElement>('radio');
+    expect(choices.length).toBeGreaterThan(0);
+    expect(choices.every((c) => c.disabled)).toBe(true);
     // Even a change that got past the disabled field makes the answer for the old destination void.
     fireEvent.change(destinationField(), { target: { value: B } });
     release();
