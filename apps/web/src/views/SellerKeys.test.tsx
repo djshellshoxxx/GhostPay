@@ -505,6 +505,20 @@ describe('Seller keys', () => {
     expect(getSessionBackup()?.backedUp).toBe(true);
   });
 
+  it('gives the smaller-codes choice for the keystore QR the 44px checkbox row of the other forms', async () => {
+    cheapKeystoreExport();
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Generate new keys' }));
+    URL.createObjectURL = (): string => 'blob:test';
+    URL.revokeObjectURL = (): void => undefined;
+    HTMLAnchorElement.prototype.click = vi.fn();
+    await user.type(screen.getByLabelText('Repeat passphrase'), screen.getByLabelText<HTMLInputElement>('Passphrase (at least 14 characters)').value);
+    await user.click(screen.getByRole('button', { name: 'Download encrypted keystore' }));
+    const smaller = await screen.findByRole('checkbox', { name: 'Show as several smaller codes' }, { timeout: 30_000 });
+    // app.css styles .check rows (min-height 44px); there is no .checkbox rule.
+    expect(smaller.closest('label')?.className).toBe('check');
+  });
+
   it('reports a blocked keystore download as a failure, re-enables the form and leaves the backup unverified', async () => {
     cheapKeystoreExport();
     const user = await open();

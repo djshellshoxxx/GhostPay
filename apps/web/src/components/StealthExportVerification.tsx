@@ -86,18 +86,20 @@ export function StealthExportVerification(props: {
       </div>
       <form onSubmit={onVerify} className="stack" autoComplete="off">
         <Field label={t('stealthExport.verify.file')}>{(id) => <>
-          <input id={id} type="file" accept="application/json,.json" onChange={(event) => {
+          <input id={id} aria-describedby={selected === undefined ? undefined : `${id}-file`} type="file" accept="application/json,.json" onChange={(event) => {
             const file = event.currentTarget.files?.[0]; event.currentTarget.value = '';
             if (file === undefined) return;
             cancel(); setSelected(file);
           }} />
-          {selected !== undefined && <p className="hint">{t('upload.selectedFile')}</p>}
+          {selected !== undefined && <p className="hint" id={`${id}-file`}>{t('upload.selectedFile')}</p>}
         </>}</Field>
         <Field label={t('stealthExport.verify.passphrase')}>
           {(id) => <input id={id} type="password" autoComplete="off" value={passphrase} disabled={busy} onChange={(event) => { setPassphrase(event.target.value); setVerified(undefined); setError(undefined); }} />}
         </Field>
-        <button type="submit" className="btn" disabled={busy || !retained || selected === undefined || passphrase === ''}>{t('stealthExport.verify.submit')}</button>
-        {busy && <button type="button" className="btn" onClick={cancel}>{t('stealthExport.cancel')}</button>}
+        <div className="actions">
+          <button type="submit" className="btn" aria-busy={busy} disabled={busy || !retained || selected === undefined || passphrase === ''}>{t('stealthExport.verify.submit')}</button>
+          {busy && <button type="button" className="btn" onClick={cancel}>{t('stealthExport.cancel')}</button>}
+        </div>
       </form>
       {busy && <p role="status">{t('stealthExport.open.working')}</p>}
       {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}

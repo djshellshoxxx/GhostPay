@@ -13,6 +13,8 @@ import * as manifests from '../lib/manifest';
 import * as coordinator from '../lib/recoveryCoordinator';
 import * as portable from '../lib/portableSeller';
 import { clearSession, getSessionPublic, importKeystore } from '../lib/session';
+import { SWEEP_JOURNAL_KEY } from '../lib/sweepAttemptJournal';
+import { memoryIndexedDb } from '../test/memoryIndexedDb';
 import * as common from './Common';
 import { PortableSeller } from './PortableSeller';
 
@@ -176,3 +178,41 @@ it('drops the partial selection and passphrase when an added file batch exceeds 
   expect(temporary.checked).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download recovery bundle' }).disabled).toBe(true);
 });
+
+// GP-1229-S6-SWEEPBACKUP: the portable bundle has no place for a sweep record file, so refusing would be a dead end.
+const pendingSweep = JSON.stringify([{
+  chainId: 84532, owner: `0x${'1'.repeat(40)}`, nonce: 3, expectedHash: `0x${'a'.repeat(64)}`, status: 'submitted',
+}]);
+
+it.each([
+  ['a pending sweep', pendingSweep, true],
+  ['an unreadable sweep journal', '{not json', true],
+  ['no sweep records', undefined, false],
+])('builds a temporary-session bundle with %s and says when sweep records are left out', async (_, stored, warns) => {
+  useSignedFixture();
+  vi.stubGlobal('indexedDB', memoryIndexedDb());
+  if (stored !== undefined) localStorage.setItem(SWEEP_JOURNAL_KEY, stored);
+  const download = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  const pack = vi.spyOn(portable, 'packageSellerFiles');
+  try {
+    render(<PortableSeller importing={false} cancel={vi.fn()} />);
+    fireEvent.click(screen.getByText('Portable seller recovery'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create bundle' }));
+    fireEvent.change(screen.getByLabelText(/Add original downloads/), {
+      target: { files: [new BrowserFile([keystoreText], 'ghostpay-keystore.json')] },
+    });
+    fireEvent.click(screen.getByLabelText('Tor or temporary session'));
+    fireEvent.change(screen.getByLabelText('Inventory passphrase'), { target: { value: passphrase } });
+    fireEvent.change(screen.getByLabelText('Repeat inventory passphrase'), { target: { value: passphrase } });
+    fireEvent.click(screen.getByRole('button', { name: 'Download recovery bundle' }));
+    await act(async () => { await pack.mock.results[0]!.value; });
+    expect(await screen.findByText(/^Download started/)).toBeTruthy();
+    expect(download).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/This bundle does not include sweep records/) !== null).toBe(warns);
+    // The stored records are only read.
+    expect(localStorage.getItem(SWEEP_JOURNAL_KEY)).toBe(stored ?? null);
+  } finally {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+}, 120_000);

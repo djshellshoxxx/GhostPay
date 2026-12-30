@@ -708,12 +708,16 @@ export function createWindowedScanClient(inner: RpcClient, o: WindowedOptions): 
 // Indexer
 
 /** Browser GET transport for the indexer: no redirects, cookies, referrer or cache; one deadline over fetch and the streamed, size-capped body. */
-export function fetchHttpTransport(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpTransport {
+export function fetchHttpTransport(
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response>,
+  opts?: { readonly allowOnionHttp?: boolean },
+): HttpTransport {
+  const allowOnionHttp = opts?.allowOnionHttp === true;
   return {
     async request(req) {
       try {
         const res = await boundedRequest(fetchImpl, req.url, { method: req.method, headers: { accept: 'application/json' } }, {
-          timeoutMs: req.timeoutMs, maxBytes: req.maxBytes, signal: req.signal,
+          timeoutMs: req.timeoutMs, maxBytes: req.maxBytes, signal: req.signal, ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
         });
         return { status: res.status, body: res.body };
       } catch (e) {
@@ -773,6 +777,8 @@ export interface IndexerClientOptions {
   readonly windowBlocks: number;
   /** Stops a running fetch: its indexer request is aborted and no further block is read for the cross-check. */
   readonly signal?: AbortSignal;
+  /** Permit `http://` only for canonical lowercase Tor v3 `.onion` indexer URLs (when planned for an onion origin). */
+  readonly allowOnionHttp?: boolean;
 }
 
 /**
@@ -786,7 +792,7 @@ export function createIndexerScanClient(inner: RpcClient, o: IndexerClientOption
   const source = createIndexerSource({
     chainId: o.chain.chainId,
     baseUrl: o.baseUrl,
-    transport: fetchHttpTransport(o.fetchImpl),
+    transport: fetchHttpTransport(o.fetchImpl, o.allowOnionHttp === true ? { allowOnionHttp: true } : undefined),
     secondSource: headSourceFrom(witness),
     windowBlocks: w,
     align: w,
@@ -991,7 +997,7 @@ export async function openScanClients(o: OpenScanOptions): Promise<ScanClients |
   if (assertCurrent !== undefined) base = guardScanClient(base, assertCurrent);
   const router = o.router === undefined ? {} : { router: o.router };
   const stop = o.signal === undefined ? {} : { signal: o.signal };
-  const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, ...stop, baseUrl: plan.indexerUrl, fetchImpl, windowBlocks: plan.window.windowBlocks });
+  const logs = plan.indexerUrl === undefined ? base : createIndexerScanClient(base, { chain: o.chain, announcer: o.announcer, ...router, ...stop, baseUrl: plan.indexerUrl, fetchImpl, windowBlocks: plan.window.windowBlocks, ...(plan.allowOnionHttp === true ? { allowOnionHttp: true } : {}) });
   const scan = createWindowedScanClient(logs, { chain: o.chain, announcer: o.announcer, ...router, ...stop, policy: plan.window, sleep: o.sleep });
   // The outer guard also turns an indexer or window failure that follows a route change into SCAN_ROUTE_CHANGED.
   return { base, scan: assertCurrent === undefined ? scan : guardScanClient(scan, assertCurrent) };

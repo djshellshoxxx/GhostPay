@@ -45,6 +45,27 @@ const buildInfo = {
   manifestsSha256: createHash('sha256').update(JSON.stringify(manifests)).digest('hex'),
 };
 
+/**
+ * Test files that spend most of their time in key derivation (scrypt). V8 coverage makes that code about 7 times slower, so
+ * `npm test` runs these files in its second pass, without coverage (vitest.nocov.config.ts); see DEVIATIONS.md.
+ * Only list a file whose source files are also covered by other tests. scripts/tests/test-passes.test.mjs checks that every
+ * test file runs in exactly one pass.
+ */
+export const keyDerivationTests = [
+  'src/components/BackupInventory.test.tsx',
+  'src/components/PortableSeller.test.tsx',
+  'src/components/TagArchive.test.tsx',
+  'src/lib/attemptJournal.vectors.test.ts',
+  'src/lib/backupInventory.journal.test.ts',
+  'src/lib/backupInventory.test.ts',
+  'src/lib/duplicateAttemptJournal.c07.test.ts',
+  'src/lib/duplicateAttemptJournal.guards.test.ts',
+  'src/lib/keyVault.test.ts',
+  'src/lib/paymentKeyExport.recovery.test.ts',
+  'src/lib/portableSeller.test.ts',
+  'src/lib/tagArchive.test.ts',
+];
+
 // Static, CSP-friendly build: no inline scripts or styles, no source maps, no data: URI inlining,
 // no modulepreload polyfill (it injects inline code). Everything is emitted as same-origin files.
 export default defineConfig({
@@ -85,7 +106,14 @@ export default defineConfig({
       name: 'ghostpay-dev-without-meta-csp',
       apply: 'serve',
       transformIndexHtml: (html: string): string =>
-        html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''),
+        html.replace(/<meta\s+http-equiv="Content-Security-Policy"[^>]*>/, ''),
+    },
+    {
+      // Only while coverage is on, so `vitest run <file> --coverage=false` still finds these files.
+      name: 'ghostpay-key-derivation-tests',
+      configureVitest({ vitest, project }) {
+        if (vitest.config.coverage.enabled) project.config.exclude.push(...keyDerivationTests);
+      },
     },
   ],
   base: './',
@@ -105,7 +133,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // jsdom has no navigator.locks; see src/test/setup.ts (test-only in-process lock, never bundled).
     setupFiles: ['src/test/setup.ts'],
-    // `*.nocov.test.*` run in a separate pass without coverage (vitest.nocov.config.ts); see DEVIATIONS.md.
+    // `*.nocov.test.*` run in a separate pass without coverage (vitest.nocov.config.ts), as do keyDerivationTests (above)
+    // when this pass measures coverage; see DEVIATIONS.md.
     exclude: [...configDefaults.exclude, 'src/**/*.nocov.test.{ts,tsx}'],
     testTimeout: 60_000,
     pool: 'forks',

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { CopyButton, Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
+import { SweepAttemptsBackup } from '../components/SweepAttemptsBackup';
 import { checkDestinationReuse, isOwnOneTimeAddress } from '../lib/destinationReuse';
 import { CameraImporter } from '../components/CameraImporter';
 import { useManifest } from '../components/Disclosure';
@@ -845,6 +846,7 @@ function SweepPanel(): ReactNode {
           </Notice>
         </div>
       )}
+      <SweepAttemptsBackup chainId={chainId} />
     </section>
   );
 }
