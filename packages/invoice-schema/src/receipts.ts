@@ -60,6 +60,8 @@ const PUBKEY = /^[0-9a-f]{66}$/;
 const SIGNATURE = /^[0-9a-f]{128}$/;
 const AMOUNT = /^[1-9][0-9]{0,77}$/;
 const MAX_AMOUNT = (1n << 256n) - 1n;
+/** Matches `MAX_INVOICE_TIME` in `schema.ts` (9999-12-31T23:59:59Z); enforced on signing only so stored external receipts stay readable (P12F-019). */
+const MAX_RECEIPT_ISSUED_AT = 253_402_300_799;
 export const MAX_RECEIPT_JSON_BYTES = 65_536;
 const PAYLOAD_KEYS = ['amountMinorUnits', 'asset', 'chainId', 'invoiceDigest', 'issuedAt', 'signerPublicKey', 'stealthAddress', 'txHash', 'version'] as const;
 const RECEIPT_KEYS = [...PAYLOAD_KEYS, 'signature'] as const;
@@ -111,7 +113,7 @@ export function validateReceiptPayload(value: unknown): ReceiptPayload {
   if (typeof o.asset !== 'string' || (o.asset !== 'native' && !ADDRESS.test(o.asset))) throw new SignedReceiptError('ASSET');
   if (typeof o.amountMinorUnits !== 'string' || !AMOUNT.test(o.amountMinorUnits)) throw new SignedReceiptError('AMOUNT');
   if (BigInt(o.amountMinorUnits) > MAX_AMOUNT) throw new SignedReceiptError('AMOUNT_RANGE');
-  if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0 || (o.issuedAt as number) > 253_402_300_799) throw new SignedReceiptError('ISSUE_TIME');
+  if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0) throw new SignedReceiptError('ISSUE_TIME');
   if (typeof o.signerPublicKey !== 'string' || !PUBKEY.test(o.signerPublicKey)) throw new SignedReceiptError('SIGNER_KEY');
   try { secp256k1.Point.fromHex(o.signerPublicKey); }
   catch { throw new SignedReceiptError('SIGNER_KEY'); }
@@ -148,6 +150,8 @@ export function signReceipt(payload: Omit<ReceiptPayload, 'signerPublicKey' | 'v
   const fields = record(payload, SIGNING_KEYS, 'Receipt payload', ['signerPublicKey', 'version']);
   const signerPublicKey = signerPublicKeyHex(signingKey);
   const clean = validateReceiptPayload({ ...fields, signerPublicKey, version: 1 });
+  // Refuse to sign future timestamps past 9999-12-31T23:59:59Z; read/verify stays permissive for archived external receipts.
+  if (clean.issuedAt > MAX_RECEIPT_ISSUED_AT) throw new SignedReceiptError('ISSUE_TIME');
   const signature = bytesToHex(secp256k1.sign(receiptDigest(clean), signingKey, { prehash: false, lowS: true }));
   return Object.freeze({ ...clean, signature });
 }

@@ -1,11 +1,22 @@
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { describe, expect, it } from 'vitest';
-import { JsonParseError, canonicalize } from './json.js';
-import { SignedReceiptError, validateReceiptPayload } from './receipts.js';
+import { JsonParseError } from './errors.js';
+import { canonicalize } from './json.js';
+import {
+  receiptDigest,
+  signReceipt,
+  SignedReceiptError,
+  validateReceiptPayload,
+  verifyReceipt,
+  type ReceiptPayload,
+} from './receipts.js';
+
+const KEY = Uint8Array.from([...new Array<number>(31).fill(0), 7]);
 
 describe('invoice-schema receipt time and canonicalize DAG bounds', () => {
-  it('rejects receipt issuedAt past MAX_INVOICE_TIME (9999-12-31T23:59:59Z)', () => {
-    const base = {
-      version: 1 as const,
+  it('caps issuedAt at 9999-12-31T23:59:59Z in signReceipt while keeping read/verify permissive (P12F-019)', () => {
+    const fields = {
       invoiceDigest: `0x${'a'.repeat(64)}`,
       chainId: 84532,
       txHash: `0x${'b'.repeat(64)}`,
@@ -13,10 +24,23 @@ describe('invoice-schema receipt time and canonicalize DAG bounds', () => {
       asset: 'native' as const,
       amountMinorUnits: '1000',
       issuedAt: 253_402_300_799,
-      signerPublicKey: '025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc',
     };
-    expect(validateReceiptPayload(base).issuedAt).toBe(253_402_300_799);
-    expect(() => validateReceiptPayload({ ...base, issuedAt: 253_402_300_800 })).toThrow(SignedReceiptError);
+    expect(signReceipt(fields, KEY).issuedAt).toBe(253_402_300_799);
+    expect(() => signReceipt({ ...fields, issuedAt: 253_402_300_800 }, KEY)).toThrow(SignedReceiptError);
+    expect(() => signReceipt({ ...fields, issuedAt: 253_402_300_800 }, KEY)).toThrow(
+      expect.objectContaining({ code: 'ISSUE_TIME' }),
+    );
+
+    const signerPublicKey = bytesToHex(secp256k1.getPublicKey(KEY, true));
+    for (const issuedAt of [253_402_300_800, 9_000_000_000_000]) {
+      const payload: ReceiptPayload = { ...fields, version: 1, signerPublicKey, issuedAt };
+      const external = {
+        ...payload,
+        signature: bytesToHex(secp256k1.sign(receiptDigest(payload), KEY, { prehash: false, lowS: true })),
+      };
+      expect(validateReceiptPayload(payload).issuedAt).toBe(issuedAt);
+      expect(verifyReceipt(external)).toBe(true);
+    }
   });
 
   it('rejects DAG exponential blowups in canonicalize', () => {

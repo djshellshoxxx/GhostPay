@@ -21,11 +21,51 @@ describe('ux-receipts policy, Unicode hygiene, and canonicalization hardening', 
   });
 
   it('rejects and strips expanded invisible, line-separator, private-use, and tag characters', () => {
-    for (const ch of ['\u2028', '\u2029', '\u2800', '\u00ad', '\u034f', '\u2060', '\ue000', '\u{e0001}']) {
+    for (const ch of [
+      '\u200b',
+      '\u200c',
+      '\u200d',
+      '\u2028',
+      '\u2029',
+      '\u2800',
+      '\u00ad',
+      '\u034f',
+      '\u2060',
+      '\ue000',
+      '\u{e0001}',
+      '\u{e0061}',
+      '\u{e007f}',
+    ]) {
       expect(isSafeMemo(`a${ch}b`)).toBe(false);
       expect(sanitizeForDisplay(`a${ch}b`)).toBe('a\ufffdb');
     }
     expect(isSafeMemo('Invoice #42')).toBe(true);
+  });
+
+  it('allows emoji variation selectors, keycaps, and flag tag sequences while rejecting standalone/malformed tags', () => {
+    const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+    for (const memo of ['\u2764\uFE0F thanks', '\u2600\uFE0E sun', '\u{1F3F3}\uFE0F flag', '1\uFE0F\u20E3 keycap', `Match ${england}`]) {
+      expect(isSafeMemo(memo)).toBe(true);
+      expect(sanitizeForDisplay(memo)).toBe(memo);
+    }
+
+    expect(isSafeMemo(`${england}\u{E0061}`)).toBe(false);
+    expect(sanitizeForDisplay(`${england}\u{E0061}`)).toBe(`${england}\ufffd`);
+    expect(isSafeMemo('\u{1F3F4}\u{E0067}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0067}')).toBe('\u{1F3F4}\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E007F}')).toBe('\u{1F3F4}\ufffd');
+    expect(isSafeMemo('\u{1F3F4}\u{E0001}\u{E007F}')).toBe(false);
+    expect(sanitizeForDisplay('\u{1F3F4}\u{E0001}\u{E007F}')).toBe('\u{1F3F4}\ufffd\ufffd');
+
+    for (const bad of ['\uFE0F', ' \uFE0F', 'a\u200b\uFE0F', 'a\uFE0F\uFE0F', `${england}\uFE0F`]) {
+      expect(isSafeMemo(bad)).toBe(false);
+    }
+    expect(sanitizeForDisplay('\uFE0F')).toBe('\ufffd');
+    expect(sanitizeForDisplay(' \uFE0F')).toBe(' \ufffd');
+    expect(sanitizeForDisplay('a\u200b\uFE0F')).toBe('a\ufffd\ufffd');
+    expect(sanitizeForDisplay('a\uFE0F\uFE0F')).toBe('a\uFE0F\ufffd');
+    expect(sanitizeForDisplay(`${england}\uFE0F`)).toBe(`${england}\ufffd`);
   });
 
   it('rejects circular references and DAG exponential blowups in canonicalJson', () => {

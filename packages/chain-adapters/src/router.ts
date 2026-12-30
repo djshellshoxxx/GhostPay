@@ -209,6 +209,9 @@ function parsePermitSignature(sig: Hex): { v: number; r: Hex; s: Hex } {
   return { v, r: p.r, s: p.s };
 }
 
+/** Maximum calldata hex length accepted before regex/ABI decode (64 KiB + `0x`). */
+const MAX_CALLDATA_HEX_LENGTH = 131_074;
+
 /**
  * Decodes and strictly validates router calldata into a preview.
  *
@@ -223,9 +226,6 @@ function parsePermitSignature(sig: Hex): { v: number; r: Hex; s: Hex } {
  * @returns Normalized preview.
  * @throws {ChainAdapterError} `PREVIEW_MISMATCH` for any inconsistency, `INVALID_INPUT` for malformed hex.
  */
-/** Maximum calldata hex length accepted before regex/ABI decode (64 KiB + `0x`). */
-const MAX_CALLDATA_HEX_LENGTH = 131_074;
-
 export function decodePaymentCalldata(tx: PaymentTx, chainId: number): PaymentPreview {
   if (typeof tx.data !== 'string' || tx.data.length > MAX_CALLDATA_HEX_LENGTH || !/^0x(?:[0-9a-fA-F]{2})+$/.test(tx.data) || !isAddress(tx.to, { strict: true })) return fail('INVALID_INPUT', 'tx');
   if (typeof tx.value !== 'bigint' || tx.value < 0n) return fail('INVALID_INPUT', 'tx value');
