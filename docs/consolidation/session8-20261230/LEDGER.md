@@ -33,6 +33,12 @@ decisions.
 
 ## Batch 2
 
+Merged on 2026-12-30 as `6a70ba65e80fc1f983c938c258b34faf0658bd8d` through #1306, under lock generation 107. The merged
+tree matches the tested head `9c80c59a5`: 40 checks passed, 3 deploy or release jobs skipped, 1 neutral, none failed.
+One job did not run on that head: `P13 Google Chrome (macos-latest)`. GitHub could not assign a macOS runner, on the
+first try and on the one re-run. The same job passed on the earlier head `cb625885b`, and every file it reads is the
+same on both. #1295, #1297, #1298, #1299, #1300 and #1302 closed as merged.
+
 - #1297 (scan confirms the network before payments are shown or saved) and #1300 (CLI key-derivation tests run without
   coverage).
 - #1295 insufficient-funds preflight (Session 7), after three review rounds.
@@ -45,13 +51,31 @@ decisions.
 - Left out of #1244: viem (needs its own change), tooling and noble or scure updates (frozen and canceled workspaces pin
   the old versions), and updates with no need behind them.
 
-## Ownership of work outside batch 1
+## Batch 3
+
+Base `6a70ba65e`. Each head got an independent AI review before it was taken. It is not an audit.
+
+- #1301 checks a wallet-attempt backup before it is merged. #1303 starts a first scan at the router deployment block.
+  #1304 keeps keyboard focus on Start scan. #1305 caps the key derivation cost of an imported vault and adds the hidden
+  direction character check. #1307 asks before unsaved Settings edits are lost. #1309 keeps scanning when a saved
+  block's network check gets no answer. (Session 2)
+- #1308 keeps invoice links restored from a backup reserved until verified (reconciliation session). It took several
+  review rounds. Session 8 added one test commit so the fuzz invariant stays strict about late payments that were
+  already decided.
+- #1310 (RPC URLs are HTTPS only, in the docs and the input QA script), #1311 (slow and random web test failures),
+  #1312 (browser experience suite in Chromium), #1313 (Tor Browser idle case restores the idle lock).
+
+Sent back, not in any batch: #1314 (does not build, failing tests, and a request cap that can stop a legitimate scan
+with a second RPC) and #1315 (failing tests, refuses receipts and memos that were valid, and can make a stored
+reconciliation document unreadable). Details are in the #380 comment of 2026-12-30.
+
+## Ownership of work outside the batches
 
 | Work | Owner | State |
 |---|---|---|
 | #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
-| #1308 restore from backup | reconciliation session | review asks for one fix, batch 3 |
-| #1301, #1303, #1304, #1305, #1307 | Session 2 | ready, batch 3 |
+| #1314 transport hardening | its own session | sent back, re-review on a new head |
+| #1315 validation and hygiene caps | its own session | sent back, re-review on a new head |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
 | Pay resume | Session 6 | claimed |
 
@@ -75,10 +99,14 @@ decisions.
 
 - Relayed sweep ignores the relayer's quote lifetime and deadline window (relayer paused).
 - Vault import allows 10,000,000 PBKDF2 iterations before authentication; an older branch capped it at 1,000,000.
-  Fixed in open #1305.
+  Fixed by #1305 in batch 3.
 - Relayer per-client and per-peer limits, high-S signature refusal (relayer paused).
+- Follow-ups noted in batch 2 and 3 reviews, none blocking: reorg invalidation can run before the first network check
+  (#1297); no test for the saved second RPC list on a saved route (#1302); one outdated step in
+  `tools/payment-journal-reader/README.md` (#1301); a second accepted late decision can depend on record order (#1308);
+  wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
-- Unsaved settings leave guard (#780, open #1307) and bidi source guard (#835, open #1305).
+- Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
   is not mergeable as is. A moderate `minimatch` advisory remains through the `mocha` override.
 

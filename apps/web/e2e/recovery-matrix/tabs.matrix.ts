@@ -833,7 +833,8 @@ test('[T4b] a second payer profile that restored the payer backup first refuses 
   await page.getByRole('button', { name: 'Restore wallet attempts' }).click();
   await page.getByLabel('Encrypted wallet attempts file').setInputFiles({ name: backup.name, mimeType: 'text/plain', buffer: Buffer.from(backup.text, 'utf8') });
   await page.getByLabel('Wallet attempts passphrase', { exact: true }).fill(PASS);
-  await page.getByRole('button', { name: 'Restore and merge attempts' }).click();
+  await page.getByRole('button', { name: 'Check this file' }).click();
+  await page.getByRole('button', { name: 'Restore and merge attempts' }).click({ timeout: 60_000 });
   await expect(page.getByText('Wallet attempts restored. Check your wallet and the chain for the outcome of each payment.', { exact: true })).toBeVisible({ timeout: 60_000 });
   const record = { status: 'submitted', hash, account: ACCOUNTS.payer.toLowerCase(), kind: 'payment' };
   await openToSend(page, link, chain, sameWallet);

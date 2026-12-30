@@ -134,6 +134,43 @@ it.each([
   expect(reads.length > 0).toBe(check);
 });
 
+it.each([
+  { role: 'primary', failAt: 1 }, { role: 'primary', failAt: 2 }, { role: 'secondary', failAt: 1 }, { role: 'secondary', failAt: 3 },
+] as const)('keeps a saved payment unchecked and scans on when the $role gives no answer to network check $failAt of its replay page', async ({ role, failAt }) => {
+  const { payment, provider, scan } = fixture();
+  const old = payment(100);
+  const later = payment(150);
+  const rpcs = { primary: provider(150 + CHAIN.finalityDepth, [old, later]), secondary: provider(150 + CHAIN.finalityDepth, [old, later]) };
+  const clients = { client: await rpcs.primary.connect('primary'), secondaryClient: await rpcs.secondary.connect('secondary') };
+  let asked = 0;
+  rpcs[role].chain.intercept = (method) => {
+    if (method === 'eth_chainId' && ++asked === failAt) throw new Error('offline');
+    return undefined;
+  };
+  const save = vi.fn<NonNullable<ScanParams['onCheckpoint']>>(() => Promise.resolve());
+  const result = await scan({
+    ...clients, onCheckpoint: save, replayBlocks: [100n], replayExpected: [{ blockNumber: 100n, id: `${blockHash(100)}:100` }],
+  });
+  expect(asked).toBeGreaterThan(failAt);
+  expect(result.matches).toMatchObject([{ stealthAddress: later.stealthAddress, receipt: 'verified' }]);
+  expect(result.unreplayedBlocks).toEqual([100n]);
+  expect(save.mock.lastCall?.[3]).toEqual([100n]);
+  expect(scanOutcome(result, { cancelled: false, persistenceIssue: false }).status).toBe('incomplete');
+});
+
+it('stops on another network reported by one provider even if the other gives no answer on a replay page', async () => {
+  const { provider, scan } = fixture();
+  const primary = provider(200, []);
+  const secondary = provider(200, []);
+  const client = await primary.connect('primary');
+  const secondaryClient = await secondary.connect('secondary');
+  primary.chain.intercept = (method) => { if (method === 'eth_chainId') throw new Error('offline'); return undefined; };
+  secondary.chain.intercept = (method) => method === 'eth_chainId' ? '0x1' : undefined;
+  const save = vi.fn<NonNullable<ScanParams['onCheckpoint']>>(() => Promise.resolve());
+  await expect(scan({ client, secondaryClient, onCheckpoint: save, replayBlocks: [100n] })).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+  expect(save).not.toHaveBeenCalled();
+});
+
 it.each([119, 120])('does not carry an orphan once a fork at block %i is confirmed', async (fork) => {
   const { provider, scan } = fixture();
   const rpc = provider(block, []);
