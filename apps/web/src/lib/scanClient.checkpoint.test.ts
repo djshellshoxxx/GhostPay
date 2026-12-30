@@ -563,6 +563,75 @@ describe('PRIV-06: reorg under a saved checkpoint', () => {
     expect(idsOf(out.result?.matches ?? [])).toEqual([`${forkHash(100)}:100`]);
   });
 
+  // HD-1: the client checks the chain when it opens and then at most once a minute, so a route that starts serving
+  // another network in between looks exactly like a reorg. Invalidation is permanent, so it only starts, and is only
+  // given a block hash, while each provider still names this chain.
+  /** Forked blocks throughout; from the first read of block `at` the chain id is another network's. */
+  function movingAt(at: bigint): MockRpc {
+    const other = chainWith(HEAD, [], forkHash);
+    let moved = false;
+    return {
+      ...other,
+      getBlock: (n) => { moved ||= n === at; return other.getBlock(n); },
+      request: (method, args) => (method === 'eth_chainId' && moved ? Promise.resolve('0x66eee') : other.request(method, args)),
+    };
+  }
+
+  it.each(['scan', 'second'] as const)('does not start invalidation once the %s RPC serves another chain', async (which) => {
+    const f = fixture();
+    const store = spyStore(stale);
+    const onReorg = vi.fn();
+    const onUnresolvedEvidence = vi.fn();
+    // It moves as the checkpoint block is read: the read that makes the checkpoint look reorged.
+    const moving = movingAt(8000n);
+    const out = await attempt(f, {
+      ...(which === 'scan' ? { client: moving } : { client: chainWith(HEAD, [], forkHash), secondaryClient: moving }),
+      cursor: stale, checkpoints: store.store, onReorg, onUnresolvedEvidence,
+    });
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(onUnresolvedEvidence).toHaveBeenCalledWith(0n);
+    expect(out.error).toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+  });
+
+  it('starts no invalidation when the scan is cancelled during that check', async () => {
+    const f = fixture();
+    const store = spyStore(stale);
+    const controller = new AbortController();
+    const other = chainWith(HEAD, [], forkHash);
+    let checkpointRead = false;
+    const client: MockRpc = {
+      ...other,
+      getBlock: (n) => { checkpointRead ||= n === 8000n; return other.getBlock(n); },
+      // The first chain id asked for after the checkpoint read is the one before the reorg handler.
+      request: (method, args) => { if (method === 'eth_chainId' && checkpointRead) controller.abort(); return other.request(method, args); },
+    };
+    const onReorg = vi.fn();
+    const onUnresolvedEvidence = vi.fn();
+    await attempt(f, { client, cursor: stale, checkpoints: store.store, onReorg, onUnresolvedEvidence, signal: controller.signal });
+    expect(controller.signal.aborted).toBe(true);
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+  });
+
+  it.each(['scan', 'second'] as const)('gives invalidation no block hash when the %s RPC moves during that read', async (which) => {
+    const f = fixture();
+    const given: string[] = [];
+    let started = false;
+    const moving = movingAt(100n);
+    const out = await attempt(f, {
+      ...(which === 'scan' ? { client: moving } : { client: chainWith(HEAD, [], forkHash), secondaryClient: moving }),
+      cursor: stale, checkpoints: spyStore(stale).store,
+      onReorg: async (_to, canonical) => { started = true; given.push(await canonical(100n)); },
+    });
+    expect(started).toBe(true);
+    expect(given).toEqual([]);
+    expect(out.error).toMatchObject({ code: 'CHAIN_MISMATCH' });
+  });
+
   it('a failing durable invalidation stops the run: no matches, no saves, no clear', async () => {
     const f = fixture();
     const store = spyStore(stale);
@@ -1252,5 +1321,52 @@ describe.each([['off', false], ['on', true]] as const)('PRIV-06: checkpoint owne
     expect(store.current).toEqual(lost ? foreign : cursorAt(11_991, forkHash));
     // Coverage of the fetched range is independent of who owns the saved checkpoint.
     expect(out.progress.at(-1)).toMatchObject({ nextBlock: BigInt(HEAD) + 1n, caughtUp: true });
+  });
+});
+
+describe('HD-1: block hashes for the check of saved records on a page', () => {
+  interface Fault { readonly chainId?: 'unanswered' | 'other'; readonly hash?: string }
+
+  /** An honest provider until `checking`, then as `fault` says. */
+  function faulty(f: Fixture, fault: Fault, checking: () => boolean): MockRpc {
+    const inner = chainWith(HEAD, f.logs);
+    return {
+      ...inner,
+      getBlock: async (n) => {
+        const block = await inner.getBlock(n);
+        return checking() && fault.hash !== undefined && block !== null ? { ...block, hash: fault.hash as Hex } : block;
+      },
+      request: (method, args) => {
+        if (!checking() || method !== 'eth_chainId' || fault.chainId === undefined) return inner.request(method, args);
+        return fault.chainId === 'other' ? Promise.resolve('0x66eee') : Promise.reject(new ChainAdapterError('RPC_FAILURE', 'offline'));
+      },
+    };
+  }
+
+  /** Block 100 holds a payment, so the page reads its hash itself; block 150 holds nothing. */
+  it.each<{ readonly name: string; readonly height: bigint; readonly scan: Fault; readonly second?: Fault; readonly answer: string }>([
+    { name: 'keeps a hash the page read when the chain id goes unanswered', height: 100n, scan: { chainId: 'unanswered' }, answer: canonicalHash(100) },
+    { name: 'gives no changed hash when the chain id goes unanswered', height: 100n, scan: { chainId: 'unanswered', hash: forkHash(100) }, answer: 'RPC_FAILURE' },
+    { name: 'gives no hash the page never read when the chain id goes unanswered', height: 150n, scan: { chainId: 'unanswered' }, answer: 'RPC_FAILURE' },
+    { name: 'gives no hash once the RPC names another chain', height: 100n, scan: { chainId: 'other' }, answer: 'CHAIN_MISMATCH' },
+    { name: 'does not let one unanswered RPC hide that the other names another chain', height: 100n, scan: { chainId: 'unanswered' }, second: { chainId: 'other' }, answer: 'CHAIN_MISMATCH' },
+  ])('$name', async ({ height, scan, second, answer }) => {
+    const f = fixture();
+    let checking = false;
+    let got: string | undefined;
+    const out = await attempt(f, {
+      client: faulty(f, scan, () => checking),
+      ...(second === undefined ? {} : { secondaryClient: faulty(f, second, () => checking) }),
+      cursor: { nextBlock: 100n },
+      onPageMatches: async (_matches, page) => {
+        if (page.from !== 100n) return true;
+        checking = true;
+        got = await page.canonicalHash(height).catch((e: unknown) => (e as ChainAdapterError).code);
+        checking = false;
+        return true;
+      },
+    });
+    expect(out.error).toBeUndefined();
+    expect(got).toBe(answer);
   });
 });
