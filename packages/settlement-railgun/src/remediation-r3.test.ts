@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
-import { authorizeReviewed, receiptOf } from './testkit.testutil.js';
-import { contextOf, damage, err, hashOf, intentOf, submitted, variant, vaultOf } from './remediation.testutil.js';
+import { authorizeReviewed, lower, receiptOf } from './testkit.testutil.js';
+import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, pinned, submitted, variant, vaultOf } from './remediation.testutil.js';
 
 const shieldHash = hashOf('deposit');
 
@@ -38,5 +38,44 @@ describe('AB2-R3-01: a repaired payload trusts the creation block only as far as
     await damage(a);
     expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'pending', evidence: 'no-receipt' });
     expect(a.chain.logQueries.every((q) => q.fromBlock >= 150_000n)).toBe(true);
+  });
+});
+
+describe('AB2-R3-03: the hash of another sender\'s copy that now reverts does not stop the way out', () => {
+  const W = h32(0xc0de);
+  const cap = CAPTURE.unshield;
+  /** The withdrawal landed in somebody else's transaction W, was recorded, and W left the chain in a reorganisation. */
+  const reorged = async (nullBetween: boolean) => {
+    const a = await submitted('withdrawal', pinned);
+    a.chain.txs.set(W, foreignTx(W, cap.transaction.data));
+    a.chain.receipts.set(W, { ...receiptOf(cap), transactionHash: W, blockNumber: a.chain.block });
+    a.chain.spent.add(`0:${lower(cap.nullifiers[0] as string)}`);
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: W })).toMatchObject({ state: 'included' });
+    a.chain.spent.clear();
+    if (nullBetween) {
+      a.chain.receipts.delete(W);
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ state: 'submitted', evidence: 'no-receipt' });
+      expect((await a.provider.recoveryBindings()).intents[0]).toMatchObject({ txHash: W });
+    }
+    a.chain.receipts.set(W, { ...receiptOf(cap, 'reverted'), logs: [], transactionHash: W, blockNumber: a.chain.block + 1n });
+    return a;
+  };
+  it('AB2-R3-03: reconcile offers the abandon and the abandon works, with and without a missing receipt in between', async () => {
+    for (const nullBetween of [false, true]) {
+      const a = await reorged(nullBetween);
+      a.chain.block += 200n;
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'no-receipt', abandonable: true });
+      expect((await a.provider.recoveryBindings()).intents[0]).toMatchObject({ txHash: null, includedBlock: null });
+      expect((await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true })).state).toBe('abandoned');
+    }
+  });
+  it('AB2-R3-03: the copy still counts when it is mined successfully once more', async () => {
+    const a = await reorged(true);
+    a.chain.block += 1n;
+    await a.provider.reconcile({ intentDigest: a.d });
+    a.chain.receipts.set(W, { ...receiptOf(cap), transactionHash: W, blockNumber: a.chain.block });
+    a.chain.spent.add(`0:${lower(cap.nullifiers[0] as string)}`);
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
   });
 });

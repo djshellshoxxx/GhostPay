@@ -1259,8 +1259,9 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const opened = await tryPayload(cur);
     if (opened === null && previous === undefined) return fail('INVALID_INPUT', UNREADABLE);
     const head = (await verifyDeployment(o.reader, d)).blockNumber;
-    const { rec, p } = opened === null ? await repairPayload(cur, previous as VerifiedRailgunInventory, head) : { rec: cur, p: opened };
-    cur = rec;
+    const usable = opened === null ? await repairPayload(cur, previous as VerifiedRailgunInventory, head) : { rec: cur, p: opened };
+    cur = usable.rec;
+    let p = usable.p;
     const given = rawHash === undefined ? undefined : typeof rawHash === 'string' && HASH.test(rawHash.toLowerCase()) ? (rawHash.toLowerCase() as Hex) : fail('INVALID_INPUT', 'transaction hash');
     const advanceTo = async (to: SettlementState, payload: JournalPayload = p): Promise<JournalRecord> => (cur = await step(cur, to, payload, { reconciled: true }));
     const pendingStatus = (r: JournalRecord): ReconcileStatus => (r.state === 'abandoned' ? 'abandoned' : 'pending');
@@ -1309,6 +1310,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
       else {
         recordedGone = true; // another sender's copy of the proof, which now reverts
         recorded = null;
+        if (cur.state !== 'included') cur = await rewrite(cur, (p = { ...p, txHash: null })); // AB2-R3-03: `abandon` reads the stored hash
       }
     }
     if (own === null && !misnamed) {
