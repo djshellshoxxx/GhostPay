@@ -47,14 +47,39 @@ async function readOperatorFee(rpc: Rpc, gas: bigint): Promise<bigint> {
   }
 }
 
-/** Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap, a tenth as the tip. */
-export function sweepFeeFields(gasPrice: bigint): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
+/**
+ * Lowest priority fee a chain's nodes accept, in wei. A sweep below it is refused after signing and leaves a lock that
+ * cannot resolve. Chains absent here have no minimum this app relies on.
+ * - Polygon PoS and Amoy: Bor refuses a tip under 25 gwei whatever the node's config (PIP-35,
+ *   github.com/0xPolygon/bor v2.13.2 `params.BorDefaultTxPoolPriceLimit`).
+ * - BNB Smart Chain and testnet: the official node config sets the pool and validator minimum to 0.05 and 0.1 gwei
+ *   (github.com/bnb-chain/bsc v1.8.3 release, mainnet.zip and testnet.zip `config.toml`).
+ */
+const MIN_PRIORITY_FEE_WEI: Readonly<Record<number, bigint>> = Object.freeze({
+  56: 50_000_000n,
+  97: 100_000_000n,
+  137: 25_000_000_000n,
+  80002: 25_000_000_000n,
+});
+
+/** BNB Smart Chain's base fee is always zero (bsc `CalcBaseFee`), so `eth_gasPrice` is the whole priority fee there. */
+const ZERO_BASE_FEE_CHAINS: ReadonlySet<number> = new Set([56, 97]);
+
+/**
+ * Fee fields a direct sweep signs for an `eth_gasPrice` reading: twice the price as the cap and a tenth as the tip (the
+ * whole price on a zero-base-fee chain), never a tip below the chain's minimum. The cap is raised to `gasPrice + tip`
+ * when the minimum is above the price; it is the fee the review shows and the native sweep keeps back.
+ */
+export function sweepFeeFields(gasPrice: bigint, chainId: number): { readonly maxFeePerGas: bigint; readonly maxPriorityFeePerGas: bigint } {
   if (typeof gasPrice !== 'bigint' || gasPrice < 0n || gasPrice > MAX_UINT256 / 2n) {
     throw new RangeError('Invalid gas price.');
   }
-  const maxFeePerGas = gasPrice * 2n;
-  const tip = gasPrice / 10n;
-  return { maxFeePerGas, maxPriorityFeePerGas: tip };
+  const wanted = ZERO_BASE_FEE_CHAINS.has(chainId) ? gasPrice : gasPrice / 10n;
+  const floor = MIN_PRIORITY_FEE_WEI[chainId] ?? 0n;
+  const tip = wanted > floor ? wanted : floor;
+  const doubled = gasPrice * 2n;
+  const covering = gasPrice + tip;
+  return { maxFeePerGas: doubled > covering ? doubled : covering, maxPriorityFeePerGas: tip };
 }
 
 /** The unsigned EIP-1559 transaction a direct sweep signs. */

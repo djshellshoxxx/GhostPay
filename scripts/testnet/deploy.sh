@@ -26,6 +26,7 @@
 #                      (never bypassed in simulate or broadcast)
 # No key, address or RPC URL is stored by this script. Exit codes: 0 ok, 1 failed check, 2 usage.
 set -euo pipefail
+shopt -u xpg_echo
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PATH="$PATH:/root/.foundry/bin"
 CONTRACTS="$ROOT/packages/contracts"
@@ -43,13 +44,26 @@ case "$network" in
   hoodi) chain_id=560048 ;;
   *) echo "usage: $0 <sepolia|base-sepolia|op-sepolia|arbitrum-sepolia|polygon-amoy|hoodi> [simulate|rehearse|broadcast]" >&2; exit 2 ;;
 esac
-case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$mode'" >&2; exit 2 ;; esac
-
+# Explicit ASCII character lists, not ranges: under some UTF-8 locales [0-9a-f] also matches non-ASCII digits.
+RE_ADDR='^0x[0123456789abcdefABCDEF]{40}$'
+RE_KEY='^(0x)?[0123456789abcdefABCDEF]{64}$'
+RE_CODE='^0x([0123456789abcdefABCDEF][0123456789abcdefABCDEF])+$'
+RE_GAS='^[123456789][0123456789]{2,3}$'
+RE_PORT='^[123456789][0123456789]{0,4}$'
 die() { echo "REFUSED: $*" >&2; exit 1; }
-[[ "${FEE_RECIPIENT:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "FEE_RECIPIENT must be set to a 0x address"
+# Untrusted values (RPC answers) are printed only as printable ASCII up to 200 characters, else a fixed placeholder;
+# pure bash, so it cannot fail open. Same rule as packages/contracts/scripts/pre-deploy-check.sh.
+show() {
+  local LC_ALL=C v="${1-}"
+  if [[ $v =~ ^[\ -~]{0,200}$ ]]; then printf '%s' "$v"
+  else printf '<hidden: %s bytes, not plain printable text>' "${#v}"; fi
+}
+case "$mode" in simulate | rehearse | broadcast) ;; *) echo "unknown mode '$(show "$mode")'" >&2; exit 2 ;; esac
+
+[[ "${FEE_RECIPIENT:-}" =~ $RE_ADDR ]] || die "FEE_RECIPIENT must be set to a 0x address"
 gas_args=()
 if [[ -n "${GAS_MULTIPLIER:-}" ]]; then
-  [[ "$GAS_MULTIPLIER" =~ ^[1-9][0-9]{2,3}$ ]] || die "GAS_MULTIPLIER must be an integer percentage in 100..1000"
+  [[ "$GAS_MULTIPLIER" =~ $RE_GAS ]] || die "GAS_MULTIPLIER must be an integer percentage in 100..1000"
   if (( 10#$GAS_MULTIPLIER < 100 || 10#$GAS_MULTIPLIER > 1000 )); then
     die "GAS_MULTIPLIER must be an integer percentage in 100..1000"
   fi
@@ -65,7 +79,7 @@ if [[ "$mode" == rehearse ]]; then
   [[ ! -e "$BROADCAST_DIR/run-latest.json" ]] || die "$BROADCAST_DIR/run-latest.json exists (a real deployment record?); move it away before a rehearsal"
   rehearse_env_cmd=()
   if [[ -n "${REHEARSE_ANNOUNCER_RUNTIME_HEX:-}" ]]; then
-    [[ "$REHEARSE_ANNOUNCER_RUNTIME_HEX" =~ ^0x([0-9a-fA-F]{2})+$ ]] || die "REHEARSE_ANNOUNCER_RUNTIME_HEX must be non-empty even-length 0x hex bytecode"
+    [[ "$REHEARSE_ANNOUNCER_RUNTIME_HEX" =~ $RE_CODE ]] || die "REHEARSE_ANNOUNCER_RUNTIME_HEX must be non-empty even-length 0x hex bytecode"
     runtime="$REHEARSE_ANNOUNCER_RUNTIME_HEX"
   else
     announcer_artifact="$CONTRACTS/out/ERC5564Announcer.sol/ERC5564Announcer.json"
@@ -78,7 +92,7 @@ if [[ "$mode" == rehearse ]]; then
     fi
   fi
   port="${REHEARSE_PORT:-18546}"
-  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) || die "REHEARSE_PORT must be a valid TCP port (1..65535)"
+  [[ "$port" =~ $RE_PORT ]] && (( 10#$port <= 65535 )) || die "REHEARSE_PORT must be a valid TCP port (1..65535)"
   tmp="$(mktemp -d)"
   # Both Forge calls change directory. Keep their records in this rehearsal even with a relative TMPDIR.
   [[ "$tmp" == /* ]] || tmp="$PWD/$tmp"
@@ -111,12 +125,12 @@ fi
 # ---------------------------------------------------------------- simulate / broadcast against RPC_URL
 [[ -n "${RPC_URL:-}" ]] || die "RPC_URL is required"
 actual="$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || true)"
-[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '${actual:-unreachable}', expected $chain_id for $network"
+[[ "$actual" == "$chain_id" ]] || die "RPC_URL reports chain id '$(show "${actual:-unreachable}")', expected $chain_id for $network"
 
 SENDER="${DEPLOYER_ADDRESS:-}" FEE_RECIPIENT="$FEE_RECIPIENT" RPC_URL="$RPC_URL" bash "$CONTRACTS/scripts/pre-deploy-check.sh" router
 
 if [[ "$mode" == simulate ]]; then
-  [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]] || die "simulate needs DEPLOYER_ADDRESS (public address of the funded deployer)"
+  [[ "${DEPLOYER_ADDRESS:-}" =~ $RE_ADDR ]] || die "simulate needs DEPLOYER_ADDRESS (public address of the funded deployer)"
   (cd "$CONTRACTS" && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER_ADDRESS" ${gas_args[@]+"${gas_args[@]}"})
   echo "SIMULATION ONLY: nothing was broadcast."
   exit 0
@@ -128,7 +142,7 @@ signer_args=()
 if [[ -n "${KEYSTORE_ACCOUNT:-}" && -n "${PRIVATE_KEY:-}" ]]; then die "set only one of KEYSTORE_ACCOUNT and PRIVATE_KEY"; fi
 if [[ -n "${KEYSTORE_ACCOUNT:-}" ]]; then signer_args=(--account "$KEYSTORE_ACCOUNT")
 elif [[ -n "${PRIVATE_KEY:-}" ]]; then
-  [[ "$PRIVATE_KEY" =~ ^(0x)?[0-9a-fA-F]{64}$ ]] || die "PRIVATE_KEY is not a 32-byte hex key"
+  [[ "$PRIVATE_KEY" =~ $RE_KEY ]] || die "PRIVATE_KEY is not a 32-byte hex key"
   pk_norm="$(printf '%s' "${PRIVATE_KEY#0x}" | tr '[:upper:]' '[:lower:]')"
   [[ "$pk_norm" != "${DEV_KEY#0x}" ]] || die "refusing the public anvil dev key on a public network"
   signer_args=(--private-key "$PRIVATE_KEY")

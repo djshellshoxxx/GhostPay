@@ -250,6 +250,21 @@ describe('createResilientTorTransport per-attempt time limit (TOR-T1)', () => {
     expect(r.calls).toHaveLength(0);
   });
 
+  it.each([
+    { timeoutMs: NaN, maxBytes: MAX_BYTES },
+    { timeoutMs: Infinity, maxBytes: MAX_BYTES },
+    { timeoutMs: 1.5, maxBytes: MAX_BYTES },
+    { timeoutMs: 2_147_483_648, maxBytes: MAX_BYTES },
+    { timeoutMs: TIMEOUT, maxBytes: 0 },
+    { timeoutMs: TIMEOUT, maxBytes: -1 },
+    { timeoutMs: TIMEOUT, maxBytes: NaN },
+    { timeoutMs: TIMEOUT, maxBytes: 1.5 },
+  ])('rejects invalid transport limits %j with INVALID_CONFIG without touching the network', async (limits) => {
+    const r = rig([STEP_OK]);
+    await expect(r.transport.send(URL_, READ, limits)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    expect(r.calls).toHaveLength(0);
+  });
+
   it('forwards maxBytes and the caller signal to every attempt', async () => {
     const seen: Array<{ maxBytes: number; signal: AbortSignal | undefined }> = [];
     const ctl = new AbortController();

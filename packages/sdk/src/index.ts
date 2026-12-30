@@ -27,4 +27,13 @@ export {
 export { createClient, type ClientOptions, type GhostPayClient } from './client.js';
 export { createReactHooks, type ReactLike, type ReactHooks, type VerdictState } from './react.js';
 export { invoiceJsonSchema, webhookEventJsonSchema, schemaFiles, WEBHOOK_EVENT_TYPES, type JsonSchema, type WebhookEventType } from './schemas.js';
-export type { Invoice, NewInvoice, SignedInvoice, ParsedInvoice, TrustLevel } from '@ghostpay/invoice-schema';
+export type {
+  Invoice,
+  NewInvoice,
+  SignedInvoice,
+  ParsedInvoice,
+  TrustLevel,
+  EncodeOptions,
+  ParseOptions,
+  RandomSource,
+} from '@ghostpay/invoice-schema';

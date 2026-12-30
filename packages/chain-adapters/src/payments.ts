@@ -264,8 +264,7 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
   if (client.chainId !== chain.chainId || claim.announcement.caller.toLowerCase() !== i.router.toLowerCase()) {
     return done('unverified-claim', 'The RPC chain or announcing caller does not match the verified deployment.', undefined);
   }
-  const observed = readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
-  throwIfAborted(signal);
+  let observed: bigint | undefined;
   evidence.push('router-caller');
   if (meta === undefined || asset === undefined) return done('unverified-claim', 'The announcement metadata is not in the router layout.', observed);
   if (!isSupportedBlockHeight(a.blockNumber) || meta.netAmount <= 0n || (meta.kind === 'erc20' && findToken(chain.chainId, meta.token) === undefined)) return done('unverified-claim', 'The announcement position or metadata is invalid or names an unsupported asset.', observed);
@@ -281,6 +280,8 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
       return done('unverified-claim', 'The announcement’s block hash is not the canonical hash of that block on your RPC.', observed);
     }
     evidence.push('block-hash');
+    observed = readable ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
+    throwIfAborted(signal);
     const direct = await directRouterEvidence(client, chain.chainId, i.router, i.announcer, claim, signal);
     throwIfAborted(signal);
     if (direct === undefined) return done('unverified-claim', 'A successful direct router transaction bound to this exact announcement and calldata was not found. Indirect smart-wallet calls remain unverified.', observed);

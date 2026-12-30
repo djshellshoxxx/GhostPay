@@ -94,7 +94,7 @@ Keep original files and browser data until the restored identity and history hav
     the loaded meta-address needs its passphrase, any other vault is deleted after its meta-address is shown (audit L1-02). Keys
     that were never in a vault have no step-up passphrase.
 12. **Gas buffer sizing** (Feature 1, spec 13): `calculateBuffer` over `max(100 000, eth_estimateGas of the token transfer + 25 %)`
-    (fails closed when the simulation fails), `2 x eth_gasPrice` as max fee, `DEFAULT_BUFFER_SAFETY_BPS` (20 %), a hard cap of 0.01
+    (fails closed when the simulation fails), the max fee of `sweepFeeFields` as for the direct sweep (`2 x eth_gasPrice`, raised to `eth_gasPrice + tip` when a chain's minimum priority fee is above the price), `DEFAULT_BUFFER_SAFETY_BPS` (20 %), a hard cap of 0.01
     native coin, and a 60 s quote lifetime, re-checked before the wallet is asked. On OP Stack chains the quote and the re-check add the
     L1 data and operator fee reserve the direct sweep demands (2 x the GasPriceOracle quote for an ERC-20 transfer at the buffer's gas
     limit, `src/lib/opStackFee.ts`, shared with `directSweep`); an unreadable oracle refuses the quote. It needs the user's RPC. Buffer payments go through
@@ -282,9 +282,14 @@ Keep original files and browser data until the restored identity and history hav
     `docs/handoffs/btc-spent-20261118/README.md`.
 
 ## Coverage exclusions (thresholds 90/85/90/90 are NOT lowered)
-Test files named `*.nocov.test.*` run in a second pass without coverage (`vitest.nocov.config.ts`, chained in `npm test`). Only the
-150-case tag-archive fuzz (`src/lib/tagArchive.fuzz.nocov.test.ts`) does: v8 block coverage deoptimises scrypt ~10x (measured 13.9 s
-uncovered vs >120 s covered). Its cases, 120 s deadline and KDF cost are unchanged, and `tagArchive.ts` is still covered by `tagArchive.test.ts`.
+`npm test` runs two passes: one with coverage, then one without it (`vitest.nocov.config.ts`). Every test file runs in exactly one of
+them, every time `npm test` runs (`scripts/tests/test-passes.test.mjs` checks this). The second pass runs two groups:
+- Files named `*.nocov.test.*`: fuzz, stress and performance tests. V8 block coverage deoptimises scrypt ~10x (the 150-case
+  `src/lib/tagArchive.fuzz.nocov.test.ts` measured 13.9 s uncovered vs >120 s covered). Cases, deadlines and KDF cost are unchanged.
+- The files listed as `keyDerivationTests` in `vite.config.ts`: ordinary tests that spend most of their time in scrypt. Under coverage
+  they took 1,547 s of the 3,915 s of test time in a hosted run that ended 16 s before the job's 30 minute limit. All their tests still
+  run; they no longer add to the coverage figures, and their source files are still covered by other tests. A plain
+  `vitest run <file> --coverage=false` also still runs them.
 Excluded from the coverage denominator, each with its own evidence instead:
 - `src/main.tsx`: bootstraps React with real globals (exercised by every e2e test).
 - `src/lib/scanner.worker.ts`: a 10-line `onmessage` forwarder; all logic is in `scannerCore.ts` (tested in-process, including a source scan

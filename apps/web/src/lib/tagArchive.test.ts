@@ -272,10 +272,11 @@ describe('archive failure modes', () => {
 
   it('strict schema: authentic archives with unknown fields or extra keys are rejected', async () => {
     const bad = contents([{ chainId: 1, createdAt: 1, updatedAt: 1, payload: { ...payload(0), extra: 'x' } as TagPayload }]);
-    const bytes = await encodeArchive(bad, PASS, { N });
-    await expect(decodeArchive(bytes, PASS)).rejects.toThrow(/not a valid/);
+    await expect(encodeArchive(bad, PASS, { N })).rejects.toThrow(/not a valid/);
+    await expect(decodeArchive(sealGpa1(JSON.stringify({ version: 1, ...bad })), PASS)).rejects.toThrow(/not a valid/);
     const bad2 = contents([{ chainId: 1, createdAt: 1, updatedAt: 1, payload: payload(0, { stealthAddress: 'nope' }) }]);
-    await expect(decodeArchive(await encodeArchive(bad2, PASS, { N }), PASS)).rejects.toThrow(/not a valid/);
+    await expect(encodeArchive(bad2, PASS, { N })).rejects.toThrow(/not a valid/);
+    await expect(decodeArchive(sealGpa1(JSON.stringify({ version: 1, ...bad2 })), PASS)).rejects.toThrow(/not a valid/);
   });
 });
 

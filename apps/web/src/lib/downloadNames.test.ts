@@ -6,6 +6,7 @@ import { PAYMENT_REQUEST_FILE_NAME } from '@ghostpay/invoice-schema';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DOWNLOAD_NAMES, neutralDownloadName } from './downloadNames';
+import { SWEEP_BACKUP_FILENAME } from './sweepJournalBackup';
 import { QR_KINDS, QR_KIND_ORDER } from './qrKinds';
 import { STEALTH_EXPORT_FILENAMES } from './stealthExport';
 
@@ -113,13 +114,19 @@ describe('every download call site requests a fixed name', () => {
       // Fixed request-file constant, pinned and allowlisted above; the real helper is covered by its component test.
       'components/PaymentRequestDownload.tsx: PAYMENT_REQUEST_FILE_NAME',
       'components/BackupInventory.tsx: BACKUP_INVENTORY_FILENAME',
+      // Fixed sweep-records constant; the next test keeps it on the allowlist.
+      'components/SweepAttemptsBackup.tsx: SWEEP_BACKUP_FILENAME',
     ]);
     // Exact, so that a new call site, or one the pattern stops matching after a rewrite, has to be looked at here.
-    expect(calls).toHaveLength(23);
+    expect(calls).toHaveLength(24);
     for (const call of calls) {
       const name = literal.exec(call)?.[1];
       if (name !== undefined) expect(DOWNLOAD_NAMES, call).toContain(name);
       else expect(reviewed.has(call), `${call}: review the name source and add it here`).toBe(true);
     }
+  });
+
+  it('keeps the sweep records name, which the backup inventory matches exactly', () => {
+    expect(neutralDownloadName(SWEEP_BACKUP_FILENAME)).toBe(SWEEP_BACKUP_FILENAME);
   });
 });

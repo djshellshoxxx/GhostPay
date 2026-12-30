@@ -179,6 +179,13 @@ Pre-audit and testnet-only. Nothing is deployed. Chain-specific notes (not user 
 | [user/privacy-limits](user/privacy-limits.md) | What stays public and what GhostPay does not hide | user guide | n/a |
 | [user/seller-privacy](user/seller-privacy.md) | Seller privacy set, scanner lanes, spam and funding hygiene (spec 05) | user guide | n/a |
 | [user/fees](user/fees.md) | Fee types, when they apply and where they are enforced | user guide | n/a |
+| [user/merchant-profiles](user/merchant-profiles.md) | Reviewing signed public merchant profiles and their origins | user guide | n/a |
+| [user/payment-request-files](user/payment-request-files.md) | Sharing and verifying offline payment requests | user guide | n/a |
+| [user/privacy-masking](user/privacy-masking.md) | Hiding amounts and addresses on screen | user guide | n/a |
+| [user/public-device-exchange](user/public-device-exchange.md) | Reviewing and transferring public seller settings | user guide | n/a |
+| [user/reconciliation-and-receipts](user/reconciliation-and-receipts.md) | Checking local invoice matches and archived receipts | user guide | n/a |
+| [user/recover-stealth-payment-keys](user/recover-stealth-payment-keys.md) | Recovering exported stealth keys offline | user guide | n/a |
+| [user/session-security](user/session-security.md) | Auto-lock, browser sleep and retained keys | user guide | n/a |
 | [user/troubleshooting](user/troubleshooting.md) | Symptom-to-cause table for common errors | user guide | n/a |
 
 ## Packages
