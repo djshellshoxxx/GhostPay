@@ -3,7 +3,7 @@ import type { Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
-import type { ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
+import type { ActionResult, ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
 import { APPROVAL_HASH, FILE_PASS, OK, OTHER_WORDS, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
 
 /** Switches for two answers that a real local deployment never gives. */
@@ -860,6 +860,28 @@ async function laterBlocks(r: Rig, c: RailgunController): Promise<void> {
 }
 const LOSS = { words: WORDS, consent: { journalLossAcknowledged: true } } as const;
 const OTHER_ID = `0x${'0'.repeat(64)}`;
+
+describe('CHANGE 8: the error of an action', () => {
+  it('is the same object in the answer and in the snapshot, so a panel can show it once', async () => {
+    const { r, c } = await funded();
+    const same = (x: ActionResult<unknown>): void => {
+      if (x.ok || x.why !== 'error') throw new Error(JSON.stringify(x));
+      expect(c.getSnapshot().error).toBe(x.view);
+    };
+    r.seller.signer = await SELLER;
+    r.invoice = await opened({ expiresAt: NOW });
+    same(await c.makeRequest(NONE)); // refused by the flow
+    same(await c.openRequest({ requestText: 'nonsense', invoice: NONE })); // refused by the codec
+    r.sepolia.rpc = { request: () => Promise.resolve('0x1') };
+    same(await c.checkSepolia());
+    c.startCompose('deposit');
+    r.chain.down.add('getChainId').add('getBlockNumber');
+    same(await c.quote(INPUT.deposit)); // refused by the provider
+    r.chain.down.clear();
+    expect(await c.quote(INPUT.deposit)).toEqual(OK);
+    expect(c.getSnapshot().error).toBeNull();
+  });
+});
 
 describe('CHANGE 7: the wallet disclosure of the app', () => {
   it('is asked before the wallet connects and before it gets a transaction, and a no keeps the request away', async () => {
