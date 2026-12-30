@@ -100,8 +100,8 @@ and [seller privacy](seller-privacy.md).
   you ask, until you review and save the settings.
 - Sweep, paying an invoice and checking a receipt use the RPC in Settings directly, not the scan path (see the table
   above). Before each sweep quote, review or signature, a configured second RPC is also contacted directly to cross-check
-  the contracts. It learns your IP address, the chain and when you check, not the one-time address. It is skipped only
-  with **Require the private path** and Local proxy selected.
+  the contracts. It learns your IP address, the chain and when you check, not the one-time address. It is skipped
+  with **Require the private path** and Local proxy selected, and while the saved scan settings cannot be read.
 - With **Require the private path** and Direct or Local proxy selected, invoice checkout does not contact the RPCs in Settings on
   its own. It shows a direct-connection warning and checks the chain, prepares, sends or revokes only after you choose
   **Use the Settings RPC for this invoice** (**Connect directly for this invoice** if a second RPC will be contacted
