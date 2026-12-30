@@ -124,7 +124,8 @@ Each instance serves one deployment. `guarantees(op, mode, chainId?)` refuses an
   then answers `authorize` of the same payment with `REPEAT_PAYMENT`, which so far only a confirmed payment did.
 - `recoveryBindings` also lists a **confirmed** payment while it shares a note with a watched one, in this journal or in
   `previous` (C2V2-04).
-- `readLogs` takes `newestFirst?: boolean` and searches a large range in fewer queries (AB2-R3-06).
+- `readLogs` takes `newestFirst?: boolean` and searches a large range in fewer queries (AB2-R3-06). A range that was refused by
+  chance is asked again (R3SR-V2-02).
 - The sealed payload has the optional fields `landedHash` (only after a repair) and `possiblyPaid`. Older payloads still open.
 
 ### Exporting the inventory
@@ -152,8 +153,8 @@ The way on for such a record that may be on chain, or that is watched, is `recon
 - The old payload is lost after that. So the call first checks that the sealer works and asks once more for the old payload.
 - The inventory does not hold the submission block. The depth for `abandon` counts from the repair. Logs are searched from
   the newest block back to the wallet creation block, at most 100,000 blocks (AB2-R3-06); if that does not cover everything, the search
-  counts as not complete. A creation block above the first known activity, or without any known activity, does not end the
-  search range (AB2-R3-01; the rule of the recovery scan plan).
+  counts as not complete. The creation block ends the range only where the recovery scan plan of `previous` starts from it:
+  a first activity is recorded and is not below it (AB2-R3-01, R3SR-V2-01). An included payment alone does not prove it.
 - A hash that the inventory holds together with its block counts as judged: it is this payment, whoever sent the transaction,
   as long as its receipt still carries the notes or the deposit (AB2-R3-02).
 - The inventory does not hold the amount either. There is no fee check, and any shield to the note that is not bound to the
@@ -234,8 +235,10 @@ key, so a shield of another token or amount in somebody else's transaction is sk
   search counts as not complete.
 
 Log searches are bounded (R2, REG-08, REG-08b): at most 100,000 blocks from the submission block or `searchFromBlock`,
-256 queries and 10,000 logs per query. A query that is too large or refused is split in half. A single block that still
-fails is left out, and three of them in a row end the search. What was read always counts (AB2-NEW-02): the own
+256 queries and 10,000 logs per query. The first queries find the widest span that the provider answers (5,000 blocks at
+most), and the later ones keep it (AB2-R3-06). A refused range of a span that was answered before is asked up to three times
+in a row, without a pause, and then split in half; the next range has the old span again (R3SR-V2-02). A single block that
+still fails is left out, and three of them in a row end the search. An RPC that refuses many calls can still use up the queries. What was read always counts (AB2-NEW-02): the own
 transaction in it confirms the payment and refuses `abandon`. A search that did not cover its range is never read as
 "not on chain"; it gives `log-range-too-large`. For an older payment pass its `txHash`, or a `searchFromBlock` near it.
 
@@ -243,7 +246,8 @@ Depth = head - receipt block + 1; finality is `deployment.minConfirmations` (1 o
 
 | Observation | Result (`status` / `evidence`) |
 |---|---|
-| Receipt not bound to this intent (other tx, other sender, other target), or its transaction cannot be read; notes unspent | `needs-scan` / `receipt-not-bound`; record unchanged |
+| Receipt not bound to this intent (other tx, other sender, other target), or its transaction cannot be read; notes unspent | `needs-scan` / `receipt-not-bound`; record unchanged. When you named the hash, call again without it: the answer is then about the payment itself |
+| Another sender's copy of this calldata reverted, named by the caller or recorded, or the recorded transaction is another one that reverts now (a wrapper) | It moved nothing. At depth it is ignored, and a recorded hash is removed (AB2-R3-03). Below depth the hash is kept, because the transaction can be mined again with success, and `abandonable` is false (R3SR-V2-05). The other rows then decide |
 | No own transaction, but a matching deposit in the logs | `needs-scan` / `receipt-not-bound` with `matchingDeposit: true`. `included` falls back to `submitted` when its recorded receipt is gone (AB2-NEW-07) |
 | Bound success receipt that carries this intent's nullifiers (`Nullified`) or note (`Shield` npk) | `included`, then `confirmed` at depth. Not "delivered": the recipient's scan is not observed |
 | Same, but the on-chain net amount or fee differs from the disclosure (`Unshield`, `Shield` fees) | `fee-discrepancy` (record `confirmed`, `feeCheck: 'discrepancy'`), W6-CRYPTO-04 |
@@ -279,7 +283,8 @@ records `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`) a
 `reverted-replayable`. The old proof can still be replayed by anyone holding the calldata, so the record stays watched
 and the retry rule applies: a retry of the same payment must spend one of the same notes (the contract reverts the
 second transaction that spends a nullifier, so at most one lands), and no retry is accepted once those nullifiers are
-spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`.
+spent. Any other receipt, a shield, an unbound or shallow revert, or a spent nullifier is `RECONCILIATION_REQUIRED`. So do
+not name another sender's reverted copy in `txHashes`: `reconcile` ignores it (R3SR-V2-05), and `abandon` works without it.
 
 R2 (REG-08): when the `Shield` search of a deposit cannot cover the range from submission to head, `abandon` refuses with
 `RECONCILIATION_REQUIRED`. The user can still stop waiting: with `acknowledgeUnsearched: true` it records
@@ -476,7 +481,8 @@ The other tests replay the proofs snarkjs verified at capture time.
 - `remediation-r2.test.ts`: one regression test or more per W6 pass 2 finding id, with a seal that binds its context.
 - `remediation-r3.test.ts`, here and in `src/recovery`: one regression test or more per finding of the third pass.
 - `model.fuzz.test.ts`: histories of one wallet (pay, land, revert, reorganise, abandon, export, lose the journal, get it back,
-  repair, restore) over the real provider and recovery module: the known histories of the findings, then 600 random ones with a
-  fixed seed. No state without a way out, nothing paid twice without a question, no landed payment reported as failed.
+  repair, restore, set up again with a creation block that is too late) over the real provider and recovery module: the known
+  histories of the findings, then 600 random ones with a fixed seed. No state without a way out, nothing paid twice without a
+  question, no landed payment reported as failed or forgotten, no offered abandon refused.
   `RAILGUN_MODEL_RUNS` and `RAILGUN_MODEL_SEED` search deeper.
 - `fuzz.test.ts`: seeded fast-check, 13,000 generated cases.
