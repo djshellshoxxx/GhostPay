@@ -27,6 +27,7 @@ export {
   type InventoryInput,
   type InventoryIntent,
   type JournalCoverage,
+  type JournalLossAcceptance,
   type JournalView,
   type NullifierRef,
   type RailgunRecoveryInventory,

@@ -103,9 +103,26 @@ export interface RailgunRecoveryInventory {
    * omitted = not recorded (no count check).
    */
   readonly journalRecordCount?: number | null;
+  /**
+   * R2 (REG-2): the user accepted that the journal behind a `lost` coverage is gone. Written only by a restore run with
+   * `journalLossAcknowledged`. Coverage stays `lost`; the spend gate passes it only under
+   * `SpendSafeguardPolicy.allowAcceptedJournalLoss`. `null` or omitted = not accepted.
+   */
+  readonly journalLossAcceptance?: JournalLossAcceptance | null;
 }
 
-/** Input of {@link buildInventory}: the R1 fields are optional and default to `null` / `[]` (their conservative values). */
+/** R2 (REG-2): record of an accepted journal loss. `journalRecordCount` then counts the records of the new journal. */
+export interface JournalLossAcceptance {
+  /** Unix seconds. */
+  readonly acceptedAt: number;
+  /**
+   * Inventory intents that only the lost journal held, sorted: final ones, and ones abandoned after submission that
+   * stay watched. An intent that may be on chain can never be listed.
+   */
+  readonly intents: readonly string[];
+}
+
+/** Input of {@link buildInventory}: the R1 and R2 fields are optional and default to `null` / `[]` (their conservative values). */
 export type InventoryInput = Omit<RailgunRecoveryInventory, 'backupVersion'>;
 declare const VERIFIED: unique symbol;
 /** An inventory returned by {@link decodeInventory} in this process (integrity and version checked). */
@@ -186,6 +203,17 @@ function intentRecord(v: unknown, chainIds: ReadonlySet<number>): InventoryInten
   });
 }
 
+function lossAcceptance(v: unknown, coverage: unknown, intents: readonly InventoryIntent[]): JournalLossAcceptance | null {
+  if (v === undefined || v === null) return null;
+  const a = exactRecord(v, ['acceptedAt', 'intents'], 'INVENTORY_MALFORMED', 'journal loss acceptance');
+  const acceptedAt = a['acceptedAt'];
+  if (coverage !== 'lost' || !isTime(acceptedAt)) return bad('journal loss acceptance is invalid');
+  const settled = new Set(intents.filter((i) => ['watched', 'final'].includes(intentClass(i))).map((i) => i.intentDigest));
+  const digests = (boundedArray(a['intents'], MAX_INVENTORY_INTENTS, 'INVENTORY_MALFORMED', 'accepted intents') as string[]).sort(cmp);
+  if (digests.some((x, k) => !settled.has(x) || x === digests[k - 1])) return bad('journal loss acceptance names an intent that is open, unknown or repeated');
+  return Object.freeze({ acceptedAt, intents: Object.freeze(digests) });
+}
+
 const BODY_KEYS = ['walletFingerprint', 'derivationIndex', 'usesMnemonicPassword', 'sequence', 'journalCoverage', 'chains', 'intents'] as const;
 const MAX_JOURNAL_RECORDS = 0x7fffffff;
 
@@ -195,7 +223,7 @@ const MAX_JOURNAL_RECORDS = 0x7fffffff;
  * @throws RailgunRecoveryError INVENTORY_MALFORMED; SettlementError MAINNET_REFUSED / CHAIN_NOT_ALLOWED for chains.
  */
 export function buildInventory(input: InventoryInput): RailgunRecoveryInventory {
-  const o = shapeRecord(input, BODY_KEYS, ['journalRecordCount'], 'INVENTORY_MALFORMED', 'inventory');
+  const o = shapeRecord(input, BODY_KEYS, ['journalRecordCount', 'journalLossAcceptance'], 'INVENTORY_MALFORMED', 'inventory');
   if (typeof o['walletFingerprint'] !== 'string' || !DIGEST_RE.test(o['walletFingerprint'])) bad('wallet fingerprint is invalid');
   if (!isBlock(o['derivationIndex']) || o['derivationIndex'] > 0x7fffffff) bad('derivation index is invalid');
   if (typeof o['usesMnemonicPassword'] !== 'boolean') bad('usesMnemonicPassword must be boolean');
@@ -209,27 +237,30 @@ export function buildInventory(input: InventoryInput): RailgunRecoveryInventory 
   const intents = boundedArray(o['intents'], MAX_INVENTORY_INTENTS, 'INVENTORY_MALFORMED', 'intents').map((v) => intentRecord(v, ids))
     .sort((a, b) => cmp(a.intentDigest, b.intentDigest));
   for (let k = 1; k < intents.length; k++) if (intents[k]!.intentDigest === intents[k - 1]!.intentDigest) bad('duplicate intent');
+  const journalLossAcceptance = lossAcceptance(o['journalLossAcceptance'], o['journalCoverage'], intents);
   const journalRecordCount = o['journalRecordCount'] ?? null;
-  if (!(journalRecordCount === null || (isBlock(journalRecordCount) && journalRecordCount <= MAX_JOURNAL_RECORDS && journalRecordCount >= intents.length))) {
+  const fromJournal = intents.length - (journalLossAcceptance?.intents.length ?? 0);
+  if (!(journalRecordCount === null || (isBlock(journalRecordCount) && journalRecordCount <= MAX_JOURNAL_RECORDS && journalRecordCount >= fromJournal))) {
     bad('journal record count is invalid');
   }
   return Object.freeze({
     backupVersion: INVENTORY_VERSION, walletFingerprint: o['walletFingerprint'], derivationIndex: o['derivationIndex'],
-    usesMnemonicPassword: o['usesMnemonicPassword'], sequence: o['sequence'], journalCoverage: o['journalCoverage'], journalRecordCount,
+    usesMnemonicPassword: o['usesMnemonicPassword'], sequence: o['sequence'], journalCoverage: o['journalCoverage'], journalRecordCount, journalLossAcceptance,
     chains: Object.freeze(chains), intents: Object.freeze(intents),
   });
 }
 
 /**
  * Canonical body: fixed key order, sorted arrays, integers and restricted-alphabet strings only (no escaping occurs).
- * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`) are written only when they hold a
- * non-default value, so an inventory written before R1 keeps its exact bytes and decodes with the conservative defaults.
+ * The R1 fields (`journalRecordCount`, `firstActivityBlock`, `txKeccak`, `npk`) and `journalLossAcceptance` (R2) are
+ * written only when they hold a non-default value, so an inventory written before them keeps its exact bytes and decodes with the conservative defaults.
  */
 function canonicalBody(inv: RailgunRecoveryInventory): string {
   const opt = <K extends string>(k: K, v: unknown, isDefault: boolean): Partial<Record<K, unknown>> => (isDefault ? {} : ({ [k]: v } as Record<K, unknown>));
   return JSON.stringify({
     walletFingerprint: inv.walletFingerprint, derivationIndex: inv.derivationIndex, usesMnemonicPassword: inv.usesMnemonicPassword,
     sequence: inv.sequence, journalCoverage: inv.journalCoverage, ...opt('journalRecordCount', inv.journalRecordCount, (inv.journalRecordCount ?? null) === null),
+    ...opt('journalLossAcceptance', inv.journalLossAcceptance, (inv.journalLossAcceptance ?? null) === null),
     chains: inv.chains.map((c) => ({
       chainId: c.chainId, creationBlock: c.creationBlock, ...opt('firstActivityBlock', c.firstActivityBlock, (c.firstActivityBlock ?? null) === null),
       lastFullScanBlock: c.lastFullScanBlock, lastFullScanAt: c.lastFullScanAt, lastActivityBlock: c.lastActivityBlock,
@@ -382,11 +413,13 @@ export function checkJournalView(v: unknown): readonly JournalView[] {
  * @param opts.journal Every unreleased record (`SettlementGuard.open()`), or every record (`IntentJournalPort.list()`).
  * @param opts.journalRecordCount Live journal record count (`IntentJournalPort.list().length`); required when the
  *   inventory recorded one.
+ * @param opts.allowAcceptedJournalLoss R2 (REG-2): true treats a journal loss the user accepted as not lost, and does not
+ *   expect the accepted intents in the journal. Every other condition still applies. Default false.
  * @throws RailgunRecoveryError INVENTORY_MALFORMED for malformed arguments.
  */
 export function checkInventoryCompleteness(
   inventory: RailgunRecoveryInventory,
-  opts: { readonly journal: readonly JournalView[]; readonly deploymentBlocks?: Readonly<Record<number, number>>; readonly journalRecordCount?: number },
+  opts: { readonly journal: readonly JournalView[]; readonly deploymentBlocks?: Readonly<Record<number, number>>; readonly journalRecordCount?: number; readonly allowAcceptedJournalLoss?: boolean },
 ): CompletenessReport {
   const shape = inventory as { chains?: unknown; intents?: unknown } | null;
   if (typeof shape !== 'object' || shape === null || !Array.isArray(shape.chains) || !Array.isArray(shape.intents)) bad('inventory is missing');
@@ -403,11 +436,12 @@ export function checkInventoryCompleteness(
     if (k === 'watched') watched.add(j.intentDigest);
     if ((k === 'may-be-on-chain' || k === 'watched') && !known.has(j.intentDigest)) missingIntents.push(j.intentDigest);
   }
+  const acceptance = opts.allowAcceptedJournalLoss === true ? inventory.journalLossAcceptance ?? null : null;
   const unknownToJournal: string[] = [];
   for (const i of inventory.intents) {
     const k = intentClass(i);
     if (k === 'watched') watched.add(i.intentDigest);
-    if (k !== 'final' && !inJournal.has(i.intentDigest)) unknownToJournal.push(i.intentDigest);
+    if (k !== 'final' && !inJournal.has(i.intentDigest) && acceptance?.intents.includes(i.intentDigest) !== true) unknownToJournal.push(i.intentDigest);
   }
   const unreconcilable = inventory.intents
     .filter((i) => intentClass(i) === 'may-be-on-chain' && i.txHash === null && i.nullifiers.length === 0 && (i.npk ?? null) === null).map((i) => i.intentDigest);
@@ -430,7 +464,7 @@ export function checkInventoryCompleteness(
     flags.push(Object.freeze({ chainId: c.chainId, flag }));
     scanPlan.push(Object.freeze({ chainId: c.chainId, startBlock: deployment, source: 'deployment-block', lastActivityBlock: activity }));
   }
-  const journalLost = inventory.journalCoverage !== 'complete';
+  const journalLost = inventory.journalCoverage !== 'complete' && acceptance === null;
   const recorded = inventory.journalRecordCount ?? null;
   const journalBehind = recorded !== null && (liveCount === undefined || liveCount < recorded);
   return Object.freeze({

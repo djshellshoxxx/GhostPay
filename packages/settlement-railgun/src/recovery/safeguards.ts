@@ -22,6 +22,13 @@ export interface SpendSafeguardPolicy {
    * trustworthy as the store it came from.
    */
   readonly maxBackupAgeSeconds?: number;
+  /**
+   * R2 (REG-2). Owner decision OD-18, default false: spend stays blocked for good once a journal was lost. True lets the
+   * gate pass an inventory whose loss the user accepted (`RestoreArgs.journalLossAcknowledged`). Every other check
+   * still applies, including a full scan from the deployment block. A copy of a payment only the lost journal knew can
+   * still land, so the same payment made again can be paid twice; the caller must have told the user.
+   */
+  readonly allowAcceptedJournalLoss?: boolean;
 }
 
 /** R2 (FV-01, REG-3, RG-REC-03): 90 days. After that the user re-enters the seed phrase once. */
@@ -32,7 +39,7 @@ export const DEFAULT_MAX_BACKUP_AGE_SECONDS = 7_776_000;
  * values are allowed; looser need review.
  */
 export const DEFAULT_SPEND_SAFEGUARD_POLICY: SpendSafeguardPolicy = Object.freeze({
-  maxScanLagBlocks: 32, maxScanAgeSeconds: 600, maxBackupAgeSeconds: DEFAULT_MAX_BACKUP_AGE_SECONDS,
+  maxScanLagBlocks: 32, maxScanAgeSeconds: 600, maxBackupAgeSeconds: DEFAULT_MAX_BACKUP_AGE_SECONDS, allowAcceptedJournalLoss: false,
 });
 
 export interface SpendSafeguardInput {
@@ -88,12 +95,12 @@ export interface SpendSafeguardResult {
 
 function policyOf(v: unknown): Required<SpendSafeguardPolicy> {
   if (typeof v !== 'object' || v === null) return fail('INVALID_INPUT', 'spend safeguard policy is out of range');
-  const { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds = DEFAULT_MAX_BACKUP_AGE_SECONDS } = v as Partial<SpendSafeguardPolicy>;
+  const { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds = DEFAULT_MAX_BACKUP_AGE_SECONDS, allowAcceptedJournalLoss = false } = v as Partial<SpendSafeguardPolicy>;
   if (!isTime(maxScanLagBlocks) || maxScanLagBlocks > 100_000 || !isTime(maxScanAgeSeconds) || maxScanAgeSeconds > 604_800 ||
-    !isTime(maxBackupAgeSeconds) || maxBackupAgeSeconds > 315_360_000) {
+    !isTime(maxBackupAgeSeconds) || maxBackupAgeSeconds > 315_360_000 || typeof allowAcceptedJournalLoss !== 'boolean') {
     return fail('INVALID_INPUT', 'spend safeguard policy is out of range');
   }
-  return { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds };
+  return { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds, allowAcceptedJournalLoss };
 }
 
 /** First failed completeness condition, most basic first (R2, REG-2). */
@@ -111,7 +118,8 @@ function incompleteDetail(c: CompletenessReport): RecoveryDetail {
  * 2. verified seed-phrase backup confirmation for this fingerprint, not in the future, within the maximum age
  *    (BACKUP_UNCONFIRMED; R1, RG-REC-03; R2: 90 days unless the policy says otherwise);
  * 3. inventory covers the chain and is complete against the open journal in both directions, journal not lost, live
- *    journal record count not below the recorded one (INVENTORY_INCOMPLETE; R1, RG-REC-01);
+ *    journal record count not below the recorded one (INVENTORY_INCOMPLETE; R1, RG-REC-01). A lost journal passes only
+ *    when the user accepted the loss and the policy allows that (R2, REG-2; default no);
  * 4. no unfinished restore and the engine still holds a wallet (RESTORE_REQUIRED);
  * 5. the engine names the inventory's wallet (ENGINE_WALLET_MISMATCH; R1, RG-REC-03);
  * 6. no journal or inventory intent in submitted/included/unknown or inconsistent state (UNRECONCILED_INTENTS);
@@ -145,7 +153,7 @@ export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendS
   if (input.now - backup.confirmedAt > policy.maxBackupAgeSeconds) recoveryFail('BACKUP_UNCONFIRMED', 'the seed phrase backup confirmation is too old', 'backup-too-old');
 
   const completeness = checkInventoryCompleteness(inv, {
-    journal: openJournal, ...(input.deploymentBlocks === undefined ? {} : { deploymentBlocks: input.deploymentBlocks }), ...(count === undefined ? {} : { journalRecordCount: count }),
+    journal: openJournal, allowAcceptedJournalLoss: policy.allowAcceptedJournalLoss, ...(input.deploymentBlocks === undefined ? {} : { deploymentBlocks: input.deploymentBlocks }), ...(count === undefined ? {} : { journalRecordCount: count }),
   });
   const plan = completeness.scanPlan.find((p) => p.chainId === chainId);
   if (plan === undefined) {
@@ -179,6 +187,6 @@ export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendS
   const recovery = assertRecoverySafeguards(RAILGUN_RECOVERY_REQUIREMENTS, statuses);
   return Object.freeze({
     walletFingerprint: inv.walletFingerprint, chainId, scanPlan: plan, flags: Object.freeze(completeness.flags.filter((f) => f.chainId === chainId)), statuses, recovery,
-    watchedIntents: completeness.watched,
+    watchedIntents: completeness.watched, journalLossAccepted: (inv.journalLossAcceptance ?? null) !== null,
   });
 }

@@ -66,7 +66,8 @@ function fullScanOf(v: unknown): { readonly lastFullScanBlock: number; readonly 
  * - Intents that are not final come from the bindings. A previous intent leaves only when the live journal shows it
  *   final. One the journal does not hold, or holds as never submitted although it was, is kept as it was.
  * - `journalCoverage` becomes `lost`, and stays so, when the journal holds fewer records than recorded, lacks a previous
- *   intent, or shows a submitted one as never submitted. `journalRecordCount` never goes down.
+ *   intent, or shows a submitted one as never submitted. `journalRecordCount` never goes down. A loss the user accepted
+ *   stays accepted only while none of this happens again.
  * - A final intent is kept while it shares a nullifier with an intent that is still watched, so a restore can tell who
  *   spent the note.
  * - Activity blocks only widen.
@@ -96,13 +97,15 @@ export function nextInventoryFrom(previous: VerifiedRailgunInventory, input: Nex
   }
   if (journal.some((j) => intentClass(j) !== 'final' && !openDigests.has(j.intentDigest))) return bad('a pending journal record has no intent');
 
+  // Intents that only a journal whose loss the user accepted held: the live journal is not expected to list them.
+  const accepted = new Set(previous.journalLossAcceptance?.intents);
   let lost = count < (previous.journalRecordCount ?? 0);
   const kept = new Map(open.map((i) => [i.intentDigest, i]));
   const finals: InventoryIntent[] = [];
   for (const p of previous.intents) {
     const j = live.get(p.intentDigest);
     if (j === undefined || (p.everSubmitted && j.everSubmitted === false)) {
-      lost = true;
+      if (j !== undefined || !accepted.has(p.intentDigest)) lost = true;
       if (intentClass(p) === 'final') finals.push(p);
       else kept.set(p.intentDigest, p);
     } else if (intentClass(j) === 'final') finals.push({ ...p, state: j.state, everSubmitted: j.everSubmitted ?? p.everSubmitted });
@@ -124,9 +127,12 @@ export function nextInventoryFrom(previous: VerifiedRailgunInventory, input: Nex
       ...(scanned === null || scanned.lastFullScanBlock < (c.lastFullScanBlock ?? 0) ? {} : scanned),
     };
   };
+  const acceptance = lost ? null : previous.journalLossAcceptance ?? null;
+  const stillAccepted = acceptance === null ? [] : acceptance.intents.filter((x) => kept.has(x));
   return buildInventory({
     ...base, journalCoverage: lost ? 'lost' : previous.journalCoverage,
-    journalRecordCount: Math.max(count, previous.journalRecordCount ?? 0, kept.size),
+    journalRecordCount: Math.max(count, previous.journalRecordCount ?? 0, kept.size - stillAccepted.length),
+    journalLossAcceptance: acceptance === null ? null : { acceptedAt: acceptance.acceptedAt, intents: stillAccepted },
     chains: previous.chains.map((c) => (c.chainId === chainId ? chain(c) : c)), intents: [...kept.values()],
   });
 }

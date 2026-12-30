@@ -354,3 +354,152 @@ describe('REG-4: the next inventory is built from the previous one, so a lost jo
     expect(await errReason(() => next(receiveOnly, none, { receivedActivity: { firstBlock: 1, lastBlock: 2, scannedFromBlock: 0 }, deploymentBlocks: 'x' }))).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
   });
 });
+
+// ----------------------------------------------------------------------------------------------- REG-2 (way out)
+
+describe('REG-2: a lost journal has an explicit way out that the user takes and the owner enables', () => {
+  const S = spendIntent(5);
+  const ALLOW = { ...R.DEFAULT_SPEND_SAFEGUARD_POLICY, allowAcceptedJournalLoss: true };
+  const ACK = { journalLossAcknowledged: true } as const;
+  const inFlight = { intents: [CONFIRMED_1, S], journalRecordCount: 3 };
+  const seen = (s: ReturnType<typeof setup>) => s.sessions.get(R.restoreSessionKey(FP)).then((r) => /journalLossSeen/.test(new TextDecoder().decode(r!.payload)));
+  /** Restore without a journal, wait `blocks`, then restore again with the acknowledgement. */
+  const accept = async (s: ReturnType<typeof setup>, blocks = 3): Promise<RestoreReport> => {
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += blocks;
+    return R.restoreRailgunWallet(await s.args(ACK));
+  };
+
+  it('REG-2: without the acknowledgement nothing changes; with it, the wait, the full scan and the owner policy still apply', async () => {
+    const s = setup(inFlight);
+    const first = await R.restoreRailgunWallet(await s.args());
+    expect(first).toMatchObject({ phase: 'reconciling', journalCoverage: 'lost', nextInventory: null });
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
+    s.chain.head += 2;
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
+    s.chain.head += 1;
+    // a further restore in between does not start the wait again
+    expect((await R.restoreRailgunWallet(await s.args())).phase).toBe('reconciling');
+    const r = await R.restoreRailgunWallet(await s.args(ACK));
+    expect(r).toMatchObject({ phase: 'restored', journalCoverage: 'lost', journalLossAccepted: true, unresolved: [], canSpend: false });
+    expect(recOf(r, 5)).toEqual({ intentDigest: digestN(5), chainId: 31337, evidence: 'not-found', outcome: 'abandoned-watched', block: null, recommendedState: 'abandoned', detail: 'journal-loss-accepted' });
+    const accepted = await seal(r.nextInventory!);
+    expect(accepted).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 0, journalLossAcceptance: { acceptedAt: NOW, intents: [digestN(1), digestN(5)] } });
+    expect(accepted.intents[1]).toMatchObject({ intentDigest: digestN(5), state: 'abandoned', everSubmitted: true, nullifiers: S.nullifiers, txKeccak: S.txKeccak });
+    expect(accepted.chains[0]).toMatchObject({ creationBlock: null });
+
+    // the owner has not enabled it: still blocked
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(accepted, s)))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    // enabled: the engine must have scanned from the deployment block, not from the creation block
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(accepted, s, { policy: ALLOW })))).toBe('SCAN_INCOMPLETE/scan-starts-too-late');
+    const again = await R.restoreRailgunWallet(await s.args({ inventory: accepted, journal: [] }));
+    expect(again).toMatchObject({ phase: 'restored', journalCoverage: 'lost', journalLossAccepted: true });
+    expect(s.port.scanCalls.at(-1)).toEqual({ chainId: 31337, fromBlock: 0 });
+    const after = await seal(again.nextInventory!);
+    expect(after.journalLossAcceptance).toEqual(accepted.journalLossAcceptance);
+    const ok = R.assertRailgunSpendSafeguards(await gate(after, s, { policy: ALLOW }));
+    expect(ok).toMatchObject({ journalLossAccepted: true, watchedIntents: [digestN(5)] });
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(after, s)))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+  });
+
+  it('REG-2: the acknowledgement never covers evidence that a payment landed or may land', async () => {
+    const other = spendReceipt('success', 150, 777, [txN(55)]);
+    const cases: [string, InventoryIntent, (c: ReturnType<typeof setup>['chain']) => void, string][] = [
+      ['notes spent by another transaction', S, (c) => { c.spent.set(txN(55), 150); c.spentBy.set(txN(55), txN(9)); c.receipts.set(txN(9), other); }, 'conflict'],
+      ['notes spent by an unknown transaction', S, (c) => { c.spent.set(txN(55), 150); }, 'unresolved'],
+      ['own transaction cannot be bound', spendIntent(5, { txKeccak: [] }), (c) => { c.spent.set(txN(55), 150); c.spentBy.set(txN(55), txN(5)); c.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)])); }, 'unresolved'],
+      ['included, not final', S, (c) => { c.spent.set(txN(55), 202); c.receipts.set(txN(5), spendReceipt('success', 202, 5, [txN(55)])); }, 'included'],
+    ];
+    for (const [name, intent, chain, outcome] of cases) {
+      const s = setup({ intents: [intent] });
+      chain(s.chain);
+      const r = await accept(s);
+      expect(recOf(r, 5)?.outcome, name).toBe(outcome);
+      expect(r, name).toMatchObject({ phase: 'reconciling', journalLossAccepted: false, nextInventory: null });
+    }
+    // a payment that did land is confirmed, not abandoned
+    const s = setup(inFlight);
+    s.chain.spent.set(txN(55), 150);
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    const r = await accept(s);
+    expect(recOf(r, 5)).toMatchObject({ outcome: 'confirmed', recommendedState: 'confirmed' });
+    expect(r.nextInventory).toMatchObject({ journalLossAcceptance: { intents: [digestN(1), digestN(5)] } });
+    // an intent the journal still holds is settled there (abandon with evidence), not here
+    const held = setup(inFlight);
+    const journal = [live(5, 'submitted', true)];
+    await R.restoreRailgunWallet(await held.args({ journal }));
+    held.chain.head += 3;
+    const kept = await R.restoreRailgunWallet(await held.args({ journal, ...ACK }));
+    expect(recOf(kept, 5)).toMatchObject({ evidence: 'not-found', outcome: 'unresolved' });
+    expect(kept.phase).toBe('reconciling');
+  });
+
+  it('REG-2: only the literal value true acknowledges, and it has no effect when nothing was lost', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    for (const v of ['true', 1, {}, null, false]) expect(await errReason(async () => R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: v as never })))).toBe('INVALID_INPUT');
+    const r = await R.restoreRailgunWallet(await s.args({ ...ACK, journal: [live(1, 'confirmed', true)] }));
+    expect(r).toMatchObject({ phase: 'restored', journalCoverage: 'complete', journalLossAccepted: false });
+    expect(r.nextInventory!.journalLossAcceptance).toBeNull();
+    expect(await seen(s)).toBe(false);
+  });
+
+  it('REG-2: a second loss is a new loss: the acceptance ends and the wait starts again', async () => {
+    const s = setup(inFlight);
+    const accepted = await seal((await accept(s)).nextInventory!);
+    // normal use after the acceptance: the export keeps it
+    const D = depositIntent(8);
+    const b = { chainId: 31337, journal: [live(8, 'submitted', true)], journalRecordCount: 1, intents: [D], ownActivity: null };
+    const used = await seal(R.nextInventoryFrom(accepted, b));
+    expect(used).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 1, journalLossAcceptance: { acceptedAt: NOW, intents: [digestN(5)] } });
+    expect(used.intents.map((i) => i.intentDigest)).toEqual([digestN(5), digestN(8)]);
+    // the new journal is lost too
+    const wiped = R.nextInventoryFrom(used, { ...b, journal: [], journalRecordCount: 0, intents: [] });
+    expect(wiped).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: null });
+    expect(wiped.intents).toHaveLength(2);
+    s.port.engineAt(31337, 0, s.chain.head);
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(used, s, { policy: ALLOW })))).toBe('INVENTORY_INCOMPLETE/journal-behind');
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(await seal(wiped), s, { policy: ALLOW })))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args({ inventory: used, ...ACK })))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
+    const lostAgain = await R.restoreRailgunWallet(await s.args({ inventory: used }));
+    expect(lostAgain).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+    s.chain.head += 3;
+    expect(await R.restoreRailgunWallet(await s.args({ inventory: used, ...ACK }))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+  });
+
+  it('REG-2: losing the accepted report is not a dead end, and an old restored session still records the loss', async () => {
+    const s = setup({ intents: [CONFIRMED_1] });
+    // restored with the journal; the journal is lost later, under the same inventory
+    expect((await R.restoreRailgunWallet(await s.args({ journal: [live(1, 'confirmed', true)] }))).journalCoverage).toBe('complete');
+    expect(await seen(s)).toBe(false);
+    s.chain.head += 50;
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
+    for (let round = 0; round < 2; round++) {
+      expect(await R.restoreRailgunWallet(await s.args())).toMatchObject({ phase: 'restored', journalCoverage: 'lost', journalLossAccepted: false });
+      expect(await seen(s)).toBe(true);
+      s.chain.head += 3;
+      expect(await R.restoreRailgunWallet(await s.args(ACK))).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+      expect(await seen(s)).toBe(false); // the report was not stored: the next round starts over
+    }
+  });
+
+  it('REG-2: the acceptance is part of the canonical inventory and is checked', async () => {
+    const ok = { journalCoverage: 'lost' as const, intents: [CONFIRMED_1, spendIntent(5, { state: 'abandoned' }), spendIntent(6)], journalRecordCount: 1 };
+    const a = { acceptedAt: NOW, intents: [digestN(5), digestN(1)] };
+    const inv = await verified({ ...ok, journalLossAcceptance: a });
+    expect(inv.journalLossAcceptance).toEqual({ acceptedAt: NOW, intents: [digestN(1), digestN(5)] });
+    expect(new TextDecoder().decode(await R.encodeInventory(R.buildInventory(baseInput())))).not.toContain('journalLossAcceptance');
+    const bad = async (over: object): Promise<string> => errReason(async () => verified({ ...ok, journalLossAcceptance: a, ...over }));
+    expect(await bad({ journalCoverage: 'complete' })).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
+    expect(await bad({ journalRecordCount: 0 })).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
+    for (const x of [{ acceptedAt: 0 }, { intents: [digestN(6)] }, { intents: [digestN(9)] }, { intents: [digestN(1), digestN(1)] }, { intents: ['x'] }, { extra: 1 }]) {
+      expect(await bad({ journalLossAcceptance: { ...a, ...x } }), JSON.stringify(x)).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
+    }
+    const s = setup();
+    s.port.engineAt(31337, 10, 200);
+    for (const v of ['yes', 1, null]) {
+      expect(await errReason(async () => R.assertRailgunSpendSafeguards(await gate(await verified(), s, { policy: { ...ALLOW, allowAcceptedJournalLoss: v as never } })))).toBe('INVALID_INPUT');
+    }
+    // the policy alone, without an acceptance, allows nothing
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(await verified({ journalCoverage: 'lost' }), s, { policy: ALLOW })))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+  });
+});
