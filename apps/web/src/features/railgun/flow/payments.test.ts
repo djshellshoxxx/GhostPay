@@ -6,6 +6,7 @@ import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fa
 import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
 import type { ActionResult, ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
 import { RailgunVaultError } from '../storage';
+import { encodeInvoiceLink } from './records';
 import { APPROVAL_HASH, FILE_PASS, OK, OTHER_WORDS, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
 
 /** Switches for two answers that a real local deployment never gives. */
@@ -1130,6 +1131,62 @@ describe('V3-FLOW-1: an invoice is paid once, also when the user stopped waiting
     expect(c.getSnapshot().activity).toMatchObject([{ intentDigest: id, status: { state: 'failed' } }]);
   });
 
+  it('stays used when the notes were spent, the record says no more, and the user gave the payment up as possibly paid', async () => {
+    const { r, c } = await funded();
+    r.invoice = await opened();
+    await open(c);
+    await c.quote(null);
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'submitted');
+    const id = c.getSnapshot().payment?.intentDigest ?? '';
+    const payload = String((await r.vault?.journal.get(id))?.payload);
+    r.tap.open = (_digest, bytes) => { if (String(bytes) === payload) throw new Error('damaged'); };
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await idle(d);
+    expect(await d.repairRecord(id)).toEqual(OK); // from the inventory, which does not know the outputs
+    spendElsewhere(r);
+    r.chain.block += 50n;
+    expect(d.openPayment(id)).toEqual(OK);
+    expect(await d.reconcile()).toEqual(OK);
+    expect(d.openAbandon()).toEqual(OK);
+    const { abandon } = d.getSnapshot();
+    expect(abandon).toMatchObject({ kind: 'possibly-paid', allowed: true });
+    expect(await d.confirmAbandon({ intentDigest: id, consent: abandon?.consent ?? { userAcknowledged: true } })).toEqual(OK);
+    d.back();
+    await idle(d);
+    expect(d.getSnapshot().wallet?.blocks['private-transfer']).toBeNull();
+    for (const over of [{}, { railgunAddress: otherAddress(1) }]) expect(await open(d, { ...over, issuedAt: NOW + 1 })).toEqual(USED);
+  });
+
+  /** The note about a payment that has no record. */
+  const LINK = encodeInvoiceLink([{ intentDigest: `sha256:${'ab'.repeat(32)}`, requestDigest: `0x${'cd'.repeat(32)}`, recipient: PAYEE_0ZK }]);
+
+  it('is free when the app stopped before the payment had a record, and no record was ever lost', async () => {
+    const { r, c } = await funded();
+    r.invoice = await opened();
+    await r.vault?.docs.put(`invoice:${INVOICE}`, LINK);
+    expect(await open(c)).toEqual(OK);
+  });
+
+  it('stays used when a payment for it has no record and records were lost', async () => {
+    const { r, c, id, restore } = await lostRecord();
+    expect(await restore()).toEqual(OK);
+    await laterBlocks(r, c);
+    expect(await c.acceptLoss(LOSS)).toEqual(OK);
+    r.mine(TRANSFER_HASH); // the payment that the file brought along ends
+    expect(c.openPayment(id)).toEqual(OK);
+    expect(await c.reconcile()).toEqual(OK);
+    c.back();
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks['private-transfer']).toBeNull();
+    r.invoice = await opened();
+    expect(await open(c)).toEqual(OK);
+    c.back();
+    await r.vault?.docs.put(`invoice:${INVOICE}`, LINK);
+    expect(await open(c)).toEqual(USED);
+  });
+
   it('stays used when the note about its payments cannot be read', async () => {
     const { r, c } = await givenUp();
     const key = `invoice:${INVOICE}` as const;
@@ -1200,6 +1257,10 @@ describe('V3-FLOW-2: a payment that the user stopped waiting for is still watche
     c.startCompose('deposit');
     await quiet();
     c.back();
+    await r.advance(60_000);
+    await until(() => heads.mock.calls.length === 1, 'the look after it');
+    await new Promise((done) => { setTimeout(done, 20); });
+    heads.mockClear();
     c.lock();
     await quiet();
   });
