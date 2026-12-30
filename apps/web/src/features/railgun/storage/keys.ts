@@ -33,17 +33,29 @@ const MAX_ITERATIONS = 2_000_000;
 export const SALT_BYTES = 16;
 const VAULT_ID_BYTES = 16;
 const ROOT_BYTES = 32;
+export const TAG_KEY_BYTES = 32;
 const MIN_PASSPHRASE = 10;
 const MAX_PASSPHRASE = 1024;
+/** Typed UTF-16 units that are normalized at all. A long passphrase in decomposed form is several times longer. */
+const MAX_TYPED = 8 * MAX_PASSPHRASE;
 
 export const iterationsAllowed = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= KDF_ITERATIONS && v <= MAX_ITERATIONS;
 
-/** NFKC form with 10 to 1024 code points before and after normalization, or null. */
+const sizeAllowed = (text: string): boolean => { const n = [...text].length; return n >= MIN_PASSPHRASE && n <= MAX_PASSPHRASE; };
+
+/**
+ * NFKC form with 10 to 1024 code points, or null. For opening: any spelling with the same form gives the same key, so the
+ * typed length does not matter (a phone may turn three dots into one character).
+ */
+export function passphraseForUnlock(raw: unknown): string | null {
+  const text = typeof raw === 'string' && raw.length <= MAX_TYPED ? raw.normalize('NFKC') : '';
+  return sizeAllowed(text) ? text : null;
+}
+
+/** The same for a new passphrase, which also needs 10 to 1024 code points as typed. */
 export function normalizePassphrase(raw: unknown): string | null {
-  if (typeof raw !== 'string' || raw.length > 2 * MAX_PASSPHRASE) return null;
-  const text = raw.normalize('NFKC');
-  const sizes = [[...raw].length, [...text].length];
-  return Math.min(...sizes) >= MIN_PASSPHRASE && Math.max(...sizes) <= MAX_PASSPHRASE ? text : null;
+  const text = passphraseForUnlock(raw);
+  return text !== null && sizeAllowed(raw as string) ? text : null;
 }
 
 /** PBKDF2-HMAC-SHA-256 to a non-extractable AES-256-GCM key. The passphrase bytes are overwritten after the import. */
@@ -96,7 +108,7 @@ function parseHeader(v: unknown): VaultHeader {
  */
 export async function unlockHeader(stored: unknown, passphrase: string): Promise<VaultKeys> {
   const h = parseHeader(stored);
-  const text = normalizePassphrase(passphrase) ?? vaultFail('wrong-passphrase');
+  const text = passphraseForUnlock(passphrase) ?? vaultFail('wrong-passphrase');
   const kek = await passphraseKey(text, h.salt, h.iter);
   const root = await decrypt(kek, h.iv, h.wrapped, headerAad(h.iter, toHex(h.salt), toHex(h.vaultId)));
   return deriveKeys(root ?? vaultFail('wrong-passphrase'), h.vaultId);

@@ -41,6 +41,14 @@ describe('vault keys', () => {
     for (const p of ['Geheime Strasse Ångström', '', 'short', 'x'.repeat(5000), 7 as never]) expect(await code(() => unlockHeader(header, p))).toBe('wrong-passphrase');
   });
 
+  it('WP3-V10: only the normalized form counts for unlocking: another spelling with the same form opens the vault', async () => {
+    for (const [made, typed] of [['abcdefg...', 'abcdefg\u2026'], ['\uac01'.repeat(1024), '\uac01'.repeat(1024).normalize('NFD')]] as const) {
+      const { header, keys } = await createHeader(made);
+      expect(await (await unlockHeader(header, typed)).secret('content-key')).toEqual(await keys.secret('content-key'));
+    }
+    expect(await code(() => createHeader('abcdefg\u2026'))).toBe('weak-passphrase'); // a new one needs 10 typed characters
+  });
+
   it('RT-S03: a passphrase needs 10 to 1024 code points, before and after normalization', async () => {
     const derive = vi.spyOn(crypto.subtle, 'deriveKey');
     // 9 emoji are 18 UTF-16 units; five ligatures expand to 10+ letters; the last one collapses under NFKC.
