@@ -323,6 +323,16 @@ describe('C2V2-03: a stored restore result belongs to the journal and the invent
     expect(r.phase).toBe('reconciling');
   });
 
+  it('C2V2-03 (found by the model fuzz): a payment given up in the inventory is open again while the journal that is back holds it as submitted', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    const inventory = await seal((await s.accept()).nextInventory!);
+    const r = await s.restore({ inventory, journal: [live(5, 'submitted', true)] });
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'not-found', outcome: 'unresolved' });
+    expect(r).toMatchObject({ phase: 'reconciling', nextInventory: null });
+    // given up there as well, with its evidence: settled
+    expect((await s.restore({ inventory, journal: [live(5, 'abandoned', true)] })).phase).toBe('restored');
+  });
+
   it('C2V2-03: another inventory under the same sequence is not answered from the stored result', async () => {
     const s = setup();
     const journal = [live(5, 'submitted', true)];

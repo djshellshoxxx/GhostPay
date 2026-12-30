@@ -740,7 +740,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   };
   const sources: readonly [Read, ReconciliationEvidence][] = [[recorded, 'receipt-success'], [byNullifier, 'nullifiers-spent'], [byShield, 'shield-event']];
 
-  const watched = intentClass(i) === 'watched';
+  // C2V2-03: not while a journal that is back holds it as open. It is then given up there, with evidence.
+  const watched = intentClass(i) === 'watched' && (live === undefined || intentClass(live) !== 'may-be-on-chain');
   const told = (watched && i.possiblyPaid === true) || ((watched || ctx.lossAccepted) && ctx.possiblyPaid);
   const abandoned = (r: Reconciliation, detail?: ReconciliationDetail): Reconciliation =>
     Object.freeze({ ...r, outcome: 'abandoned-watched' as const, recommendedState: watched ? null : 'abandoned' as const, ...(detail === undefined ? {} : { detail }) });
