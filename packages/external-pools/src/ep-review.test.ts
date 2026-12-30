@@ -8,7 +8,7 @@ import {
   APPROVED_TESTNET_STABLECOINS, canAttemptSubmission, createSettlementState, redactProviderError, redactSensitiveText, reduceSettlementState,
   verifyProviderCapabilities, verifyProviderConsent, type ExplicitProviderConsent, type ProviderQuoteTerms, type SettlementReconciliationState,
 } from './provider-boundary.js';
-import { recoverNotes } from './recovery.js';
+import { recoverNotes, type RecoveryReport } from './recovery.js';
 import { AdapterRegistry } from './registry.js';
 import { S1, fakeChainReader, makeRequest } from './testkit.js';
 import type { ExternalPoolAdapter, NoteState, PoolNote, PreparedTx } from './types.js';
@@ -28,6 +28,37 @@ const adapterYielding = (...notes: PoolNote[]): ExternalPoolAdapter => {
     yield* notes;
   };
   return a;
+};
+
+const codeOf = (f: () => unknown): string => {
+  try {
+    f();
+  } catch (e) {
+    return e instanceof ExternalPoolError ? e.code : `RAW:${(e as Error).name}`;
+  }
+  return 'none';
+};
+const codeOfAsync = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+  } catch (e) {
+    return codeOf(() => { throw e; });
+  }
+  return 'none';
+};
+const usdcAddress = APPROVED_TESTNET_STABLECOINS[0]!.address;
+
+const recoverWith = async (
+  a: ExternalPoolAdapter,
+  o: { stored?: PoolNote; block?: bigint; chainId?: number; fromBlock?: bigint; toBlock?: bigint; options?: { minConfirmations: number } } = {},
+): Promise<{ rep: RecoveryReport; vault: Vault }> => {
+  const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+  if (o.stored !== undefined) await vault.putNote(o.stored);
+  const scan = {
+    chainId: o.chainId ?? 31337, chain: fakeChainReader(o.block === undefined ? {} : { block: o.block }), stealthAddresses: [S1], fromBlock: o.fromBlock ?? 0n,
+    ...(o.toBlock === undefined ? {} : { toBlock: o.toBlock }),
+  };
+  return { rep: await recoverNotes([a], makeRequest().rootSeed, scan, vault, ...(o.options === undefined ? [] : [o.options])), vault };
 };
 
 describe('recovery (EP-VAULT-2)', () => {
@@ -51,7 +82,154 @@ describe('recovery (EP-VAULT-2)', () => {
     expect(await rescan('exiting', { state: 'confirmed' })).toEqual(at('exiting'));
     expect(await rescan('exited', { state: 'ragequit' })).toEqual(at('exited'));
     expect(await rescan('confirmed', { state: 'lost-sync' })).toEqual(at('confirmed'));
-    expect(await rescan('confirmed', { state: 'exited', depositedAmount: 499n })).toEqual(at('confirmed'));
+  });
+
+  it('EP-V13: a scan that contradicts a stored note is reported and keeps deposits blocked', async () => {
+    const conflict = { state: 'confirmed', reported: 'confirmed', errors: 1 };
+    expect(await rescan('confirmed', { state: 'exited', depositedAmount: 499n })).toEqual(conflict);
+    expect(await rescan('confirmed', { state: 'exited', asset: usdcAddress })).toEqual(conflict);
+    const { rep, vault } = await recoverWith(adapterYielding({ ...NOTE, state: 'confirmed' }, { ...NOTE, state: 'exited' }));
+    expect(rep.errors).toHaveLength(1); // one note id, two answers
+    expect(codeOf(() => { vault.assertDepositAllowed('mock-pool:31337'); })).toBe('SCOPE_INCOMPLETE');
+  });
+
+  it('EP-V01: an event below the confirmation depth does not finish or confirm a stored note', async () => {
+    // Adapter that knows a deposit at block 5 and an exit at `quitAt`, and honours `toBlock`.
+    const quitting = (quitAt: bigint, depositBlock = 5n, honour = true): ExternalPoolAdapter => {
+      const a = adapterYielding();
+      a.recover = async function* (_seed, scan) {
+        await Promise.resolve();
+        const to = honour ? (scan.toBlock ?? 1n << 60n) : 1n << 60n;
+        if (depositBlock <= to) yield { ...NOTE, depositBlock, state: quitAt <= to ? 'ragequit' : 'confirmed' };
+      };
+      return a;
+    };
+    const stored: PoolNote = { ...NOTE, state: 'pending' };
+    const after = async (a: ExternalPoolAdapter, o: { block?: bigint; chainId?: number; keep?: boolean } = {}): Promise<{ state: NoteState | undefined; purge: string }> => {
+      const { vault } = await recoverWith(a, { ...(o.keep === false ? {} : { stored }), ...o });
+      return { state: (await vault.getNote('n1'))?.state, purge: await codeOfAsync(vault.purgeSigner(S1)) };
+    };
+    const live = 'KEY_REQUIRED_FOR_NOTE';
+    expect(await after(quitting(100n))).toEqual({ state: 'pending', purge: live }); // exit in the head block
+    expect(await after(quitting(99n))).toEqual({ state: 'ragequit', purge: 'none' }); // one block on top, local chain
+    expect(await after(quitting(1n << 50n, 100n))).toEqual({ state: 'pending', purge: live }); // deposit in the head block
+    expect(await after(quitting(99n), { block: -1n })).toEqual({ state: 'pending', purge: live }); // unknown head
+
+    // Public testnets need 12 blocks, also for a note the vault has not seen.
+    const sepolia = 11155111;
+    const pub = async (quitAt: bigint, keep: boolean): Promise<NoteState | undefined> => {
+      const inner = quitting(quitAt);
+      const a = adapterYielding();
+      a.recover = async function* (seed, scan) { for await (const n of inner.recover(seed, scan)) yield { ...n, chainId: sepolia }; };
+      const { vault } = await recoverWith(a, { ...(keep ? { stored: { ...stored, chainId: sepolia } } : {}), chainId: sepolia });
+      return (await vault.getNote('n1'))?.state;
+    };
+    for (const keep of [true, false]) {
+      expect(await pub(89n, keep), `keep ${String(keep)}`).toBe('pending');
+      expect(await pub(88n, keep), `keep ${String(keep)}`).toBe('ragequit');
+    }
+  });
+
+  it('EP-V01: the depth can be raised but not lowered, and a scan that ends deep enough needs no second look', async () => {
+    let scans = 0;
+    const a = adapterYielding();
+    a.recover = async function* () {
+      scans += 1;
+      yield await Promise.resolve<PoolNote>({ ...NOTE, state: 'exited' });
+    };
+    const stored: PoolNote = { ...NOTE, state: 'confirmed' };
+    for (const minConfirmations of [0, -1, 1.5, Number.NaN, '3' as never]) {
+      expect(await codeOfAsync(recoverWith(a, { stored, options: { minConfirmations } })), String(minConfirmations)).toBe('INVALID_INPUT');
+    }
+    expect((await recoverWith(a, { stored, options: { minConfirmations: 96 } })).rep.recovered[0]?.state).toBe('confirmed'); // deposit at 5, head 100
+    scans = 0;
+    expect((await recoverWith(a, { stored, toBlock: 50n })).rep.recovered[0]?.state).toBe('exited');
+    expect(scans).toBe(1);
+    expect((await recoverWith(a, { stored, fromBlock: 100n })).rep.recovered[0]?.state).toBe('confirmed'); // the settled range is empty
+  });
+
+  it('EP-V01: the mock adapter honours toBlock', async () => {
+    const ledger = new MockPoolLedger();
+    const adapter = new MockPoolAdapter(ledger);
+    const req = makeRequest();
+    ledger.fund(S1, 'native', 2n * req.amount);
+    const enter = async (): Promise<PoolNote> => {
+      const q = await adapter.quoteEntry(req);
+      const rx = ledger.execute((await adapter.prepareEntry(req, q))[0]!);
+      ledger.mine(5);
+      return adapter.recordEntry(req, q, ledger.receiptFor(rx));
+    };
+    const first = await enter();
+    ledger.execute((await adapter.prepareEmergencyExit(first))[0]!);
+    const quitAt = ledger.blockNumber;
+    await enter();
+    const statesTo = async (toBlock: bigint): Promise<NoteState[]> => {
+      const out: NoteState[] = [];
+      for await (const n of adapter.recover(req.rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n, toBlock })) out.push(n.state);
+      return out;
+    };
+    expect(await statesTo(first.depositBlock - 1n)).toEqual([]);
+    expect(await statesTo(quitAt - 1n)).toEqual(['confirmed']);
+    expect(await statesTo(quitAt)).toEqual(['exited']);
+    expect(await statesTo(ledger.blockNumber)).toEqual(['exited', 'confirmed']);
+  });
+
+  it('EP-V06: on a route that spends by amount, a spent coin finishes the note that is being exited', async () => {
+    type Pair = [stored: NoteState | null, found: NoteState];
+    const run = async (pairs: Pair[], o: { unseen?: NoteState; amounts?: bigint[]; byAmount?: boolean } = {}): Promise<(NoteState | undefined)[]> => {
+      const notes = pairs.map(([, state], i): PoolNote => ({ ...NOTE, noteId: `n${String(i)}`, state, depositedAmount: o.amounts?.[i] ?? 500n }));
+      const a = Object.assign(adapterYielding(...notes), { spendsByAmount: o.byAmount ?? true });
+      const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+      for (const [i, [state]] of pairs.entries()) if (state !== null) await vault.putNote({ ...notes[i]!, state });
+      if (o.unseen !== undefined) await vault.putNote({ ...NOTE, noteId: 'unseen', state: o.unseen });
+      for (let i = 0; i < 2; i++) { // a second rescan changes nothing
+        const rep = await recoverNotes([a], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n }, vault);
+        expect(rep.errors).toEqual([]);
+        expect(rep.recovered.map((n) => n.state)).toEqual(await Promise.all(notes.map(async (n) => (await vault.getNote(n.noteId))?.state)));
+      }
+      return Promise.all(notes.map(async (n) => (await vault.getNote(n.noteId))?.state));
+    };
+    // The user exits the second note, the wallet spends the coin of the first one.
+    expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
+    // Then the user exits the first one as well.
+    expect(await run([['exiting', 'exited'], ['exited', 'exited']])).toEqual(['exited', 'exited']);
+    expect(await run([['confirmed', 'exited'], ['exiting', 'exited']])).toEqual(['exited', 'exited']);
+    // Nothing spent: the exit stays open. Nothing being exited: the spent note is the finished one.
+    expect(await run([['confirmed', 'confirmed'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exiting']);
+    expect(await run([['confirmed', 'exited'], ['pending', 'confirmed']])).toEqual(['exited', 'confirmed']);
+    // Another amount is another coin, and a note new to the vault keeps what the chain shows.
+    expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { amounts: [500n, 501n] })).toEqual(['exited', 'exiting']);
+    expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['exited', 'exiting']);
+    // An equal note is being exited but is missing from this scan: undecided.
+    expect(await run([['confirmed', 'exited']], { unseen: 'exiting' })).toEqual(['confirmed']);
+    expect(await run([['confirmed', 'exited']], { unseen: 'confirmed' })).toEqual(['exited']);
+    // Routes with one secret per note are not paired.
+    expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { byAmount: false })).toEqual(['exited', 'exiting']);
+  });
+
+  it('EP-V08: notes found before a scan error are kept, and the scope stays incomplete', async () => {
+    const a = adapterYielding();
+    a.recover = async function* () {
+      yield { ...NOTE, state: 'confirmed' };
+      await Promise.resolve();
+      throw new ExternalPoolError('SDK_OUTPUT_REJECTED', 'too many rows');
+    };
+    const { rep, vault } = await recoverWith(a);
+    expect(rep.recovered.map((n) => n.noteId)).toEqual(['n1']);
+    expect(rep.errors).toEqual([{ routeId: 'mock-pool', message: 'too many rows' }]);
+    expect((await vault.getNote('n1'))?.state).toBe('confirmed');
+    expect(codeOf(() => { vault.assertDepositAllowed('mock-pool:31337'); })).toBe('SCOPE_INCOMPLETE');
+  });
+
+  it('EP-V09 (EP-R21): foreign error text is replaced by a fixed message', async () => {
+    const failing = async (e: Error): Promise<string | undefined> => {
+      const a = adapterYielding();
+      a.recover = async function* () { yield await Promise.reject<PoolNote>(e); };
+      return (await recoverWith(a)).rep.errors[0]?.message;
+    };
+    expect(await failing(new Error('GET rpc.example.com/v3/SECRETKEY123 failed, words: abandon ability able'))).toBe('scan failed');
+    expect(await failing(new Error('fetch failed: rpc.example.com/v3/SECRETKEY123'))).toBe('scan failed (PROVIDER_NETWORK_ERROR)');
+    expect(await failing(new ExternalPoolError('STATE_UNAVAILABLE', 'the indexer is offline'))).toBe('the indexer is offline');
   });
 
   it('EP-R21: secrets and endpoints in a scan error do not reach the report', async () => {
@@ -97,19 +275,56 @@ describe('planner', () => {
     }
   });
 
+  it('EP-V12: the plan carries the quote that was checked, and later changes of the live objects have no effect', async () => {
+    const adapter = new MockPoolAdapter(new MockPoolLedger());
+    const [quoteEntry, prepareEntry] = [adapter.quoteEntry.bind(adapter), adapter.prepareEntry.bind(adapter)];
+    const req = { ...makeRequest() };
+    const live: { feeAmount: bigint; creditedAmount: bigint; adapterData: Record<string, string>; fee: { source: string } }[] = [];
+    adapter.quoteEntry = async (r) => {
+      const q = await quoteEntry(r);
+      const own = { ...q, adapterData: { ...q.adapterData }, fee: { ...q.fee } };
+      live.push(own);
+      return own;
+    };
+    adapter.prepareEntry = async (r, q) => {
+      const txs = await prepareEntry(r, q);
+      Object.assign(live[0]!, { feeAmount: 0n, creditedAmount: 12_345n });
+      live[0]!.adapterData['x'] = 'changed';
+      live[0]!.fee.source = 'changed';
+      req.amount = 7n;
+      return txs;
+    };
+    const reg = new AdapterRegistry(TESTNET_MANIFEST);
+    reg.register(adapter);
+    const plan = await planRoute(reg, req, 'mock-pool');
+    expect(plan.quote).toMatchObject({ amount: 1_000_000n, creditedAmount: 1_000_000n, feeAmount: 0n });
+    expect(plan.quote?.adapterData).not.toHaveProperty('x');
+    expect(plan.quote?.fee.source).not.toBe('changed');
+    expect(Object.isFrozen(plan.quote) && Object.isFrozen(plan.quote?.adapterData) && Object.isFrozen(plan.quote?.fee)).toBe(true);
+  });
+
+  it('EP-V12: the request is read once, so a change during the health check has no effect', async () => {
+    const adapter = new MockPoolAdapter(new MockPoolLedger());
+    const req = { ...makeRequest() };
+    const health = adapter.health.bind(adapter);
+    adapter.health = (...a) => {
+      req.amount = 9n;
+      return health(...a);
+    };
+    const reg = new AdapterRegistry(TESTNET_MANIFEST);
+    reg.register(adapter);
+    expect((await planRoute(reg, req, 'mock-pool')).quote?.amount).toBe(1_000_000n);
+  });
+
+  it('EP-V12: a transaction description that is not text is refused', async () => {
+    expect((await planWith((good) => [{ ...good, description: { toString: () => 'x' } as never }])).code).toBe('SDK_OUTPUT_REJECTED');
+  });
+
   it('EP-R22: an oversized transaction list is refused', async () => {
     expect((await planWith((good) => Array.from({ length: 17 }, () => ({ ...good, value: 0n })))).code).toBe('SDK_OUTPUT_REJECTED');
   });
 });
 
-const codeOf = (f: () => unknown): string => {
-  try {
-    f();
-  } catch (e) {
-    return e instanceof ExternalPoolError ? e.code : `RAW:${(e as Error).name}`;
-  }
-  return 'none';
-};
 const revoked = (target: object): never => {
   const p = Proxy.revocable(target, {});
   p.revoke();
@@ -146,6 +361,11 @@ describe('provider capabilities', () => {
     expect(run({ assets: Array.from({ length: 1_000 }, () => usdc) })).toEqual(['ASSET_INVALID']);
     expect(run({ assets: Object.defineProperty([usdc], 0, { get: () => usdc }) })).toEqual(['ASSET_INVALID']);
     expect(run({ chainIds: new Array(1) })).toEqual(['INVALID_DECLARATION', 'ASSET_INVALID']);
+  });
+
+  it('EP-V10: anything but an absent or false private-key relay is a custody violation', () => {
+    expect(run({ requiresRelayedPrivateKey: false })).toBe('ok');
+    for (const v of [true, 'yes', 1, 0, null, {}]) expect(run({ requiresRelayedPrivateKey: v }), JSON.stringify(v)).toEqual(['CUSTODY_VIOLATION']);
   });
 
   it('EP-R27: an async signature check is refused and leaves no unhandled rejection', async () => {
@@ -236,6 +456,41 @@ describe('error redaction', () => {
     }
     expect(redactSensitiveText('engine offline')).toBe('engine offline');
     expect(redactSensitiveText('mock indexer is offline')).toBe('mock indexer is offline');
+  });
+
+  it('EP-V07 (EP-R25): a refusal wins over the HTTP status and over words in the text', () => {
+    const refused = [
+      { status: 503, message: 'RPC Request failed. Details: execution reverted' }, { status: 429, message: 'request rejected' }, { code: 4001, message: 'Request cancelled, network unchanged' },
+      { code: 4001 }, { code: 'ACTION_REJECTED', message: 'network' }, new Error('User declined; fetch failed is not the cause'), new Error('user canceled the network switch'),
+      new Error('timeout while sending', { cause: { code: 4001 } }), new Error('fetch failed', { cause: new Error('execution reverted') }),
+      Object.assign(new Error('timed out'), { name: 'ContractFunctionRevertedError' }),
+    ];
+    for (const e of refused) expect(redactProviderError(e), JSON.stringify(e)).toMatchObject({ code: 'PROVIDER_REJECTED', retryable: false });
+    expect(redactProviderError(new Error('transaction failed: network fee too low'))).toMatchObject({ code: 'UNKNOWN_PROVIDER_ERROR', retryable: false });
+    for (const m of ['fetch failed', 'Failed to fetch', 'Network request failed', 'NetworkError when attempting to fetch resource.', 'network error', 'socket hang up']) {
+      expect(redactProviderError(new Error(m)), m).toMatchObject({ code: 'PROVIDER_NETWORK_ERROR', retryable: true });
+    }
+    expect(redactProviderError({ status: 503, message: 'busy' })).toMatchObject({ code: 'PROVIDER_UNAVAILABLE', retryable: true });
+    const loop: { cause?: unknown } = {};
+    loop.cause = loop;
+    expect(redactProviderError(loop)).toMatchObject({ code: 'UNKNOWN_PROVIDER_ERROR' });
+  });
+
+  it('EP-V09 (EP-R26): wallet phrases in other shapes, endpoints without a scheme and spoken secrets are removed', () => {
+    const w = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+    const shapes = [
+      JSON.stringify({ mnemonic: w }), JSON.stringify({ mnemonic: w }, null, 4), `mnemonic: ${w.join(', ')}`, w.map((x, i) => `${String(i + 1)}. ${x}`).join(' '), w.map((x) => x[0]!.toUpperCase() + x.slice(1)).join(' '),
+      w.join(' ').toUpperCase(), w.join('-'), w.join(';'), w.join('\n'),
+      'request to rpc.example.com/v3/hunter2KEY failed', 'rpc.example.com:8545/hunter2KEY', '10.0.0.1:8545/hunter2KEY', 'localhost:8545/hunter2KEY',
+      'passphrase is hunter2hunter2', 'the private key is hunter2', 'password was "hunter2 and more"',
+    ];
+    for (const c of shapes) expect(redactSensitiveText(c), c).not.toMatch(/hunter2|aband|abil|absor|abuse|access|accid/i);
+    for (const keep of ['the Railgun scanShields call failed', 'adapter yielded a mismatched recovered note', 'root seed is unavailable']) expect(redactSensitiveText(keep)).toBe(keep);
+    for (const slow of ['abc '.repeat(1_024), `${'abc '.repeat(10)}abcdefghi `.repeat(90), 'a.'.repeat(2_048), 'a-'.repeat(2_048), 'password is '.repeat(340)]) {
+      const t0 = performance.now();
+      redactSensitiveText(slow);
+      expect(performance.now() - t0, slow.slice(0, 12)).toBeLessThan(500);
+    }
   });
 
   it('EP-R26: huge input is cut before it is searched, without leaving a partial secret', () => {

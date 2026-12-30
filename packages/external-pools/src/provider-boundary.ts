@@ -230,7 +230,8 @@ export function verifyProviderCapabilities(
   if (
     decl.custody !== 'client-only' ||
     decl.clientSideSigningOnly !== true ||
-    decl.requiresRelayedPrivateKey === true
+    // Only an absent value or `false` is a clean answer. A string or a number may come from JSON.
+    (decl.requiresRelayedPrivateKey !== undefined && decl.requiresRelayedPrivateKey !== false)
   ) {
     reasons.push('CUSTODY_VIOLATION');
   }
@@ -840,6 +841,12 @@ function safeReadProp(obj: unknown, key: string): unknown {
 const SECRET_NAME = String.raw`[\w-]*(?:api[_-]?key|private[_-]?key|spending[_-]?key|viewing[_-]?key|encryption[_-]?key|token|secret|passphrase|password|seed|mnemonic|phrase|nullifier|note|commitment|preimage|authorization)`;
 /** `name: value`, also with quotes. The value runs to its closing quote, or to the next separator. */
 const SECRET_PAIR_RE = new RegExp(String.raw`["']?\b${SECRET_NAME}["']?\s*[:=]\s*(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^,;}\n]+)`, 'gi');
+/** `passphrase is value`. Only for names that always mean a secret, because `note is missing` is a useful text. */
+const SPOKEN_SECRET_RE = /\b(?:passphrase|password|mnemonic|(?:seed|recovery) phrase|(?:private|spending|viewing|encryption|api)[ _-]?key|secret)\s+(?:is|was)\s+[^,;}\n]+/gi;
+/** 12 or more words of 3 to 8 letters: a wallet phrase as plain text, a list, a JSON array, numbered or in capitals. */
+const PHRASE_RE = /(?<![a-z])(?:[a-z]{3,8}[\s\d,;:.'"()[\]_/\\-]{1,16}){11,}[a-z]{3,8}(?![a-z])/gi;
+/** `host/path` without a scheme. The path of an RPC endpoint often is its key. */
+const BARE_ENDPOINT_RE = /(?<![\w.-])(?:localhost|(?:[\w-]{1,63}\.){1,8}[a-z0-9-]{1,24})(?::\d{1,5})?\/[^\s"'<>]+/gi;
 
 /**
  * Strips URLs, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
@@ -853,9 +860,12 @@ export function redactSensitiveText(input: string): string {
   const text = input.length > MAX_DIAGNOSTIC_CHARS ? input.slice(0, MAX_DIAGNOSTIC_CHARS).replace(/\S+$/, '') : input;
   return text
     .replace(/\b(?:https?|wss?|socks5h?|file):\/\/[^\s"'<>]+/gi, '[redacted-url]')
+    .replace(BARE_ENDPOINT_RE, '[redacted-url]')
+    // Before the pairs: a pair ends at the first comma and would leave the rest of a list.
+    .replace(PHRASE_RE, '[redacted-secret]')
     .replace(SECRET_PAIR_RE, '[redacted-secret]')
+    .replace(SPOKEN_SECRET_RE, '[redacted-secret]')
     .replace(/\b(?:bearer|basic)\s+[\w.~+/=-]{8,}/gi, '[redacted-secret]')
-    .replace(/\b(?:[a-z]{3,8}\s+){11,}[a-z]{3,8}\b/g, '[redacted-secret]')
     .replace(/\b0zk[0-9a-z]{8,}/gi, '[redacted-address]')
     .replace(/\b0x[0-9a-fA-F]{8,}\b/g, '[redacted-hex]')
     .replace(/\b[0-9a-fA-F]{32,}\b/g, '[redacted-hex]')
@@ -877,6 +887,24 @@ export function redactProviderError(error: unknown): RedactedProviderError {
   } catch {
     return makeDiagnostic('UNKNOWN_PROVIDER_ERROR'); // a hostile object, for example a revoked proxy
   }
+}
+
+const REFUSAL_RE = /revert|\brejected\b|\bdenied\b|\bunauthorized\b|\bforbidden\b|\bcancell?ed\b|\bdeclined\b/i;
+/** EIP-1193 `4001` and its ethers name: the user refused in the wallet. */
+const REFUSAL_CODES: readonly unknown[] = [4001, '4001', 'ACTION_REJECTED'];
+
+/** True when the error or one of its causes says that the request was refused or reverted. */
+function isRefusal(error: unknown): boolean {
+  let e = error;
+  for (let depth = 0; depth < 5 && typeof e === 'object' && e !== null; depth++) {
+    if (REFUSAL_CODES.includes(safeReadProp(e, 'code'))) return true;
+    for (const key of ['name', 'message']) {
+      const text = safeReadProp(e, key);
+      if (typeof text === 'string' && REFUSAL_RE.test(text)) return true;
+    }
+    e = safeReadProp(e, 'cause');
+  }
+  return false;
 }
 
 function classifyProviderError(error: unknown): RedactedProviderError {
@@ -920,6 +948,10 @@ function classifyProviderError(error: unknown): RedactedProviderError {
     return makeDiagnostic('VAULT_ERROR');
   }
 
+  // First: a refusal is final, whatever the HTTP status or the rest of the text says. Reading it as a network fault would
+  // invite a second attempt.
+  if (isRefusal(error)) return makeDiagnostic('PROVIDER_REJECTED');
+
   const status = safeReadProp(error, 'status');
   if (typeof status === 'number') {
     if (status === 429) return makeDiagnostic('PROVIDER_RATE_LIMITED');
@@ -935,10 +967,6 @@ function classifyProviderError(error: unknown): RedactedProviderError {
   const code = typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode) : '';
   const msg = typeof rawMessage === 'string' ? rawMessage : '';
 
-  // First: a refusal is final, whatever else the text mentions. Reading it as a network fault would invite a second attempt.
-  if (/\brevert|\brejected\b|\bdenied\b|\bunauthorized\b|\bforbidden\b/i.test(msg)) {
-    return makeDiagnostic('PROVIDER_REJECTED');
-  }
   if (name === 'AbortError' || name === 'TimeoutError' || code === 'ETIMEDOUT' || /timeout|timed out/i.test(msg)) {
     return makeDiagnostic('PROVIDER_TIMEOUT');
   }
@@ -947,7 +975,7 @@ function classifyProviderError(error: unknown): RedactedProviderError {
     code === 'ENOTFOUND' ||
     code === 'ECONNRESET' ||
     code === 'EAI_AGAIN' ||
-    /fetch failed|network|socket/i.test(msg)
+    /fetch failed|failed to fetch|network ?error|network request failed|network (?:is )?unreachable|\bsocket\b/i.test(msg)
   ) {
     return makeDiagnostic('PROVIDER_NETWORK_ERROR');
   }

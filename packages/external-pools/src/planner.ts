@@ -50,7 +50,7 @@ export interface PlanOptions {
  * and come from S1 (EP-PP-1 generalised), and the chain id must match.
  *
  * @param registry Adapter registry.
- * @param req Route request.
+ * @param request Route request. It is read once, so a later change by the caller has no effect.
  * @param routeId Explicit route.
  * @param opts Options.
  * @returns A plan whose `entryEnabled` is true only when `acknowledged` is true.
@@ -60,7 +60,7 @@ export interface PlanOptions {
  */
 export async function planRoute(
   registry: AdapterRegistry,
-  req: RouteRequest,
+  request: RouteRequest,
   routeId: ExitRouteId | 'none' | undefined,
   opts: PlanOptions = {},
 ): Promise<RoutePlan> {
@@ -74,7 +74,8 @@ export async function planRoute(
       entryEnabled: true,
     };
   }
-  if (typeof req !== 'object' || req === null) return fail('INVALID_INPUT', 'route request must be an object');
+  if (typeof request !== 'object' || request === null) return fail('INVALID_INPUT', 'route request must be an object');
+  const req: RouteRequest = Object.freeze({ ...request, stealth: Object.freeze({ ...request.stealth }) });
   assertChainAllowed(req.chainId);
   if (typeof req.amount !== 'bigint' || req.amount <= 0n || req.amount > MAX_UINT256) {
     return fail('INVALID_INPUT', 'amount must be in 1..2^256-1');
@@ -103,10 +104,11 @@ export async function planRoute(
   if (!sup.supported) return fail('NOT_SUPPORTED', sup.reason ?? 'asset not supported');
   if (sup.minAmount !== undefined && req.amount < sup.minAmount) return fail('NOT_SUPPORTED', 'amount is below the pool minimum');
 
-  const quote = await adapter.quoteEntry(req);
+  const rawQuote = await adapter.quoteEntry(req);
+  if (typeof rawQuote !== 'object' || rawQuote === null) return fail('INVALID_INPUT', 'entry quote does not match the request');
+  // The copy is checked, handed to prepareEntry and shown to the user. The adapter may still hold the original.
+  const quote: EntryQuote = Object.freeze({ ...rawQuote, fee: Object.freeze({ ...rawQuote.fee }), adapterData: Object.freeze({ ...rawQuote.adapterData }) });
   if (
-    typeof quote !== 'object' ||
-    quote === null ||
     quote.routeId !== routeId ||
     quote.chainId !== req.chainId ||
     quote.asset !== req.asset ||
@@ -136,6 +138,7 @@ export async function planRoute(
     ) {
       return fail('DEPOSITOR_MISMATCH', 'prepared transaction is not sent from the one-time address');
     }
+    if (typeof tx.description !== 'string') return fail('SDK_OUTPUT_REJECTED', 'prepared transaction has no description');
     if (tx.chainId !== req.chainId) return fail('CHAIN_NOT_ALLOWED', 'prepared transaction targets a different chain');
     if (!isNonZeroAddress(tx.to)) {
       return fail('INVALID_INPUT', 'prepared transaction target is invalid');
