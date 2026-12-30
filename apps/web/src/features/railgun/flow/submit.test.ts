@@ -8,16 +8,17 @@ import { installTestLocks } from '../../../test/locks';
 import { MockWallet } from '../../../test/mockWallet';
 import { SubmitError, approvalState, recordedHash, sendStep, sendableOf, sendScope, type Sendable } from './submit';
 
-const PROXY = `0x${'aa'.repeat(20)}` as Hex;
-const TOKEN = `0x${'bb'.repeat(20)}` as Hex;
+const PROXY: Hex = `0x${'aa'.repeat(20)}`;
+const TOKEN: Hex = `0x${'bb'.repeat(20)}`;
 const ID = `sha256:${'cd'.repeat(32)}`;
-const HASH = `0x${'99'.repeat(32)}` as Hex;
-const APPROVE = '0x095ea7b3' as Hex;
-const SHIELD = '0x044a40c3' as Hex;
+const HASH: Hex = `0x${'99'.repeat(32)}`;
+const APPROVE: Hex = '0x095ea7b3';
+const SHIELD: Hex = '0x044a40c3';
 const tx = (to: Hex, data: Hex, over: object = {}) => ({ chainId: 31337, to, data, value: 0n, gasLimit: 1n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, ...over });
 const authorized = (txs: readonly object[] = [tx(TOKEN, APPROVE), tx(PROXY, SHIELD)]): AuthorizedSubmission => ({ intentDigest: ID, operation: 'deposit', transactions: txs, fees: { expiresAt: 500 } }) as unknown as AuthorizedSubmission;
-const rules = { proxy: PROXY, token: TOKEN, txKeccak: [keccak256(APPROVE), keccak256(SHIELD)] };
-const session = (over: Partial<WalletSession> = {}): WalletSession => ({ wallet: { id: 'w', name: 'w', kind: 'injected', provider: new MockWallet({ chainId: 31337 }) }, account: `0x${'55'.repeat(20)}` as Address, chainId: 31337, ...over });
+const FROM: Address = `0x${'55'.repeat(20)}`;
+const rules = { proxy: PROXY, token: TOKEN, from: FROM, txKeccak: [keccak256(APPROVE), keccak256(SHIELD)] };
+const session = (over: Partial<WalletSession> = {}): WalletSession => ({ wallet: { id: 'w', name: 'w', kind: 'injected', provider: new MockWallet({ chainId: 31337 }) }, account: FROM, chainId: 31337, ...over });
 const wallet = (send: WalletDeps['send']) => ({ send: vi.fn(send), attemptKey: walletAttemptKey });
 const live = (): void => undefined;
 
@@ -43,7 +44,7 @@ describe('hand-off to the wallet', () => {
     const w = wallet(() => Promise.resolve(HASH));
     const with1 = (over: object): Sendable => ({ ...s, steps: s.steps.map((x) => ({ ...x, tx: { ...x.tx, ...over } })) });
     for (const [name, changed, on] of [
-      ['target', with1({ to: `0x${'ee'.repeat(20)}` }), session()], ['value', with1({ value: 1n }), session()], ['chain', with1({ chainId: 1 }), session()], ['bytes', with1({ data: '0xdead' }), session()], ['session', s, session({ chainId: 11155111 })],
+      ['target', with1({ to: `0x${'ee'.repeat(20)}` }), session()], ['value', with1({ value: 1n }), session()], ['chain', with1({ chainId: 1 }), session()], ['bytes', with1({ data: '0xdead' }), session()], ['session', s, session({ chainId: 11155111 })], ['account', s, session({ account: PROXY })],
     ] as const) {
       const r = await sendStep(w, on, changed, 1, live);
       expect(r, name).toMatchObject({ k: 'not-sent', refused: false });

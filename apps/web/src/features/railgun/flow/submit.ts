@@ -6,7 +6,7 @@ import { LOCAL_CHAIN } from '../config/local-config';
 import type { JsonRpc, WalletDeps } from '../contract';
 import type { StepKind } from './records';
 
-/** A transaction is not the authorized one, or the wallet is not on its chain. Nothing was handed over. */
+/** A transaction is not the authorized one, or the wallet is not on its chain or not on the account that it was made for. Nothing was handed over. */
 export class SubmitError extends Error {
   public override readonly name = 'SubmitError';
   public constructor() {
@@ -20,6 +20,8 @@ export interface Sendable {
   readonly intentDigest: string;
   readonly proxy: Hex;
   readonly token: Hex;
+  /** The account that the payment was authorized for. Another one would make a payment that the record does not know. */
+  readonly from: string;
   /** keccak256 of every calldata that the journal recorded for this payment. */
   readonly txKeccak: readonly string[];
   readonly steps: readonly SendStep[];
@@ -38,10 +40,10 @@ function check(s: Omit<Sendable, 'steps'>, step: SendStep | undefined): asserts 
  * the local chain, with calldata that the journal knows.
  * @throws SubmitError
  */
-export function sendableOf(a: AuthorizedSubmission, rules: { readonly proxy: string; readonly token: string; readonly txKeccak: readonly string[] }): Sendable {
+export function sendableOf(a: AuthorizedSubmission, rules: { readonly proxy: string; readonly token: string; readonly from: string; readonly txKeccak: readonly string[] }): Sendable {
   const n = a.transactions.length;
   if (n < 1 || n > 2) throw new SubmitError();
-  const base = { intentDigest: a.intentDigest, proxy: rules.proxy.toLowerCase() as Hex, token: rules.token.toLowerCase() as Hex, txKeccak: rules.txKeccak, expiresAt: a.fees.expiresAt };
+  const base = { intentDigest: a.intentDigest, proxy: rules.proxy.toLowerCase() as Hex, token: rules.token.toLowerCase() as Hex, from: rules.from.toLowerCase(), txKeccak: rules.txKeccak, expiresAt: a.fees.expiresAt };
   const steps = a.transactions.map((t, i): SendStep => {
     const step: SendStep = Object.freeze({ kind: i === n - 1 ? 'settlement' : 'approval', tx: Object.freeze({ chainId: t.chainId, to: t.to, data: t.data, value: t.value }) });
     check(base, step);
@@ -76,7 +78,7 @@ export async function sendStep(wallet: Pick<WalletDeps, 'send'>, session: Wallet
   try {
     const step = s.steps[index];
     check(s, step);
-    if (session.chainId !== LOCAL_CHAIN) throw new SubmitError();
+    if (session.chainId !== LOCAL_CHAIN || session.account.toLowerCase() !== s.from) throw new SubmitError();
     const request: TxRequest = { to: step.tx.to, data: step.tx.data, value: step.tx.value };
     const hash = await wallet.send(session, request, assertCurrent, { ...options(s.intentDigest, index), onWalletRequest: () => { handedOver = true; } });
     return { k: 'sent', hash: hash.toLowerCase() };
