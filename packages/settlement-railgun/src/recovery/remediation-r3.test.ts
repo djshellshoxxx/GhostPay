@@ -438,3 +438,98 @@ describe('C2V2-07: conditions that had no test', () => {
     }
   });
 });
+
+// Review of the fixes above (R3SR-V2-04, 06).
+
+describe('R3SR-V2-04: conditions of the restore that had no test', () => {
+  const told = { possiblyPaidAcknowledged: [digestN(5)] };
+
+  it('R3SR-V2-04 (control): a payment that the inventory saw as submitted gets no mark from an accepted loss, so a rolled back journal is a contradiction', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    const inventory = await seal((await s.accept()).nextInventory!);
+    expect(inventory.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true });
+    expect(inventory.intents[0]).not.toHaveProperty('neverSeenSubmitted');
+    const back = [live(5, 'proving', false)];
+    const r = await s.restore({ inventory, journal: back });
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'journal-conflict', outcome: 'conflict' });
+    expect(r).toMatchObject({ phase: 'reconciling', nextInventory: null });
+    const next = await seal(exportNext(inventory, { journal: back, intents: [spendIntent(5, { state: 'proving', everSubmitted: false, txHash: null, nullifiers: [], txKeccak: [] })], ownActivity: null }));
+    expect(next).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: null });
+    expect(next.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true });
+    const lost = setup();
+    lost.port.engineAt(31337, 0, 200);
+    expect(await gate(next, lost, { openJournal: back, journalRecordCount: 1, policy: ALLOW_LOSS, restorePhase: null })).toMatch(/^INVENTORY_INCOMPLETE\//);
+  });
+
+  it('R3SR-V2-04 (control): a deposit in a transaction that is not final cannot be given up as possibly paid', async () => {
+    for (const lookup of [true, false]) {
+      const s = setup({ intents: [depositIntent(5, lookup ? { txHash: null } : {})], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+      await s.restore();
+      s.chain.head += 3;
+      s.chain.receipts.set(txN(lookup ? 50 : 5), shieldReceipt('success', s.chain.head - 1, 777, txN(65)));
+      if (lookup) s.chain.shields.set(txN(65), txN(50));
+      const early = await s.restore({ ...ACK, ...told });
+      expect(recOf(early, 5)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved', recommendedState: null });
+      expect(early).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+      s.chain.head += 1;
+      expect(recOf(await s.restore({ ...ACK, ...told }), 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'possibly-paid-acknowledged' });
+    }
+  });
+
+  it('R3SR-V2-04 (control): a payment that the live journal watches is given up there, not by the restore option', async () => {
+    const s = setup({ intents: [spendIntent(5, { state: 'abandoned' })], journalRecordCount: 1 });
+    s.chain.spent.set(txN(55), 150);
+    s.chain.spentBy.set(txN(55), txN(9));
+    s.chain.receipts.set(txN(9), spendReceipt('success', 150, 777, [txN(55)]));
+    const r = await s.restore({ ...told, journal: [live(5, 'abandoned', true)] });
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
+    expect(r).toMatchObject({ phase: 'reconciling', nextInventory: null });
+  });
+});
+
+describe('R3SR-V2-06: a payment that the wallet had already seen included', () => {
+  /** A wrapper contract carried the payment: another target, other calldata. The provider judged it by its outputs. */
+  const wrapped = (kind: 'spend' | 'deposit', at = 150) => kind === 'spend' ? spendReceipt('success', at, 777, [txN(55)], { to: `0x${'77'.repeat(20)}` }) : shieldReceipt('success', at, 777, txN(65), { to: `0x${'77'.repeat(20)}` });
+  const intent = (kind: 'spend' | 'deposit', includedBlock: number | null, over: Partial<InventoryIntent> = {}): InventoryIntent =>
+    (kind === 'spend' ? spendIntent : depositIntent)(5, { state: includedBlock === null ? 'submitted' : 'included', includedBlock, ...over });
+  const landed = (i: InventoryIntent, kind: 'spend' | 'deposit', at = 150) => {
+    const s = setup({ intents: [i], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+    s.chain.receipts.set(txN(5), wrapped(kind, at));
+    if (kind === 'spend') {
+      s.chain.spent.set(txN(55), at);
+      s.chain.spentBy.set(txN(55), txN(5));
+    } else s.chain.shields.set(txN(65), txN(5));
+    return s;
+  };
+
+  it('R3SR-V2-06: the recorded transaction with its block still counts as this payment after the journal is lost', async () => {
+    for (const kind of ['spend', 'deposit'] as const) {
+      const s = landed(intent(kind, 150), kind);
+      const r = await s.restore();
+      expect(recOf(r, 5), kind).toMatchObject({ evidence: 'receipt-success', outcome: 'confirmed', block: 150, recommendedState: 'confirmed' });
+      expect(r).toMatchObject({ phase: 'restored', unresolved: [] });
+      expect(r.nextInventory?.intents[0]).toMatchObject({ state: 'confirmed', includedBlock: 150 });
+      // mined again elsewhere and not final yet
+      expect(recOf(await landed(intent(kind, 150), kind, 199).restore(), 5)).toMatchObject({ outcome: 'included', block: 199 });
+      // also for one that an accepted loss gave up before
+      expect(recOf(await landed(intent(kind, 150, { state: 'abandoned' }), kind).restore(), 5)).toMatchObject({ outcome: 'confirmed' });
+    }
+  });
+
+  it('R3SR-V2-06 (control): without the block, without the effect, or in another transaction it is not', async () => {
+    for (const kind of ['spend', 'deposit'] as const) {
+      expect(recOf(await landed(intent(kind, null), kind).restore(), 5)?.outcome, kind).not.toBe('confirmed');
+      expect(recOf(await landed(intent(kind, 150, { txKeccak: [] }), kind).restore(), 5)?.outcome, kind).not.toBe('confirmed');
+      const other = landed(intent(kind, 150, { txHash: txN(6) }), kind);
+      expect(recOf(await other.restore(), 5)?.outcome, kind).not.toBe('confirmed');
+      // the call to the wrapper succeeded, the payment in it did not
+      const empty = setup({ intents: [intent(kind, 150)], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+      empty.chain.receipts.set(txN(5), { ...wrapped(kind), logs: [] } as never);
+      expect(recOf(await empty.restore(), 5), kind).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved' });
+      // an event of another contract is no evidence, and without the proxy nothing can be checked
+      const foreign = landed(intent(kind, 150), kind);
+      expect(recOf(await foreign.restore({ railgunProxies: { 31337: `0x${'11'.repeat(20)}` } }), 5)?.outcome, kind).not.toBe('confirmed');
+      expect(recOf(await landed(intent(kind, 150), kind).restore({ railgunProxies: {} }), 5)?.outcome, kind).not.toBe('confirmed');
+    }
+  });
+});

@@ -639,7 +639,9 @@ function effectMatches(logs: readonly ReceiptLog[], i: InventoryIntent, proxy: s
  * the intent's `txKeccak`, and a success carries the intent's effect (else `mismatch`). `unbound`: a binding input is
  * known and differs. `unbindable` (R2, REG-1, RV-C2-04): a success where none differs but at least one is missing, the
  * effect to look for included. Neither is ever attributed. `ownNote` (C2V2-05): an `unbound` success carries the deposit's note
- * all the same.
+ * all the same. R3SR-V2-06: a recorded hash that the inventory holds with its block was judged to be this payment before (by its
+ * outputs, for example inside a wrapper contract). It still is, as long as its success carries the effect. A record without
+ * `txKeccak` stays `unbindable`.
  */
 async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: string, proxy: string | undefined): Promise<Read> {
   const r = await chainRead(() => port.receipt(i.chainId, hash), isReceipt);
@@ -649,6 +651,8 @@ async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: str
   const ownNote = r.status === 'success' && npk !== null && logs?.some((l) => (proxy === undefined || l.address.toLowerCase() === proxy) && shieldNpks(l).includes(npk)) === true;
   const unbound: Read = { kind: 'unbound', block, ...(ownNote ? { ownNote } : {}) };
   const digests = i.txKeccak ?? [];
+  const seenIncluded = hash === i.txHash && i.includedBlock !== null && digests.length > 0;
+  if (seenIncluded && r.status === 'success' && proxy !== undefined && logs !== undefined && effectMatches(logs, i, proxy) === true) return { kind: 'success', block };
   if (to === null || (to !== undefined && proxy !== undefined && to.toLowerCase() !== proxy)) return unbound;
   if (input !== undefined && digests.length > 0 && !digests.includes(keccak256(input.toLowerCase() as Hex))) return unbound;
   if (proxy === undefined || to === undefined || input === undefined || logs === undefined || digests.length === 0) {
