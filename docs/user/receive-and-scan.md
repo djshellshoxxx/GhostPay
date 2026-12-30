@@ -7,7 +7,7 @@ Sellers do not get a notification when someone pays. The router (or a payer payi
 ## How scanning works
 
 1. Open **Scan and receive** with your keys loaded (see [Set up a stealth meta-address](set-up-stealth-meta-address.md)).
-2. Choose the chain, an RPC endpoint, and a **start block** (the block when you first published your meta-address is a safe choice; earlier costs time, later can miss payments). If you leave it empty and have no saved scan history for this network, the scan starts at the block where the GhostPay router was deployed, and the page names that block. Payments announced before it are not included; enter an earlier block to include them (0 scans everything).
+2. Choose the chain, an RPC endpoint, and a **start block** (the block when you first published your meta-address is a safe choice; earlier costs time, later can miss payments). If you leave it empty and have no saved scan history for this network, the scan starts at the block where the GhostPay router was deployed (or at block 0 if your RPC cannot confirm that block), and the page names the block it uses. Payments announced before it are not included. To include them, enter an earlier block (0 scans everything), clear **Resume from checkpoint** if shown, and scan again.
 3. The app downloads announcement logs in ranges your RPC allows and tests each one in a background worker. A **view tag** (one byte per announcement) lets the scanner skip about 255 out of 256 non-matching announcements cheaply. It does not reduce what is downloaded.
 4. Matches appear under *Payments found*. A checkpoint lets you resume later.
 
