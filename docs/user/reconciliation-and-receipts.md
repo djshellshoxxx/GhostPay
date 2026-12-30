@@ -13,7 +13,11 @@ a key; neither independently proves payment or establishes the seller's identity
 4. When more than one invoice or payment matches, the result is ambiguous. A payment whose verified block time is at or
    after invoice expiry, or a record with no verified block time, is shown for manual review and not proposed as a
    match. While a current scan shows a verified late payment, you can choose **Accept late payment for this invoice**
-   if you know it is the one the payer meant to pay.
+   if you know it is the one the payer meant to pay. The same choice appears when a payment you already linked turns out
+   to be late. It names only the invoice you linked, even if another open invoice has the same amount; otherwise the same
+   conditions apply. Until you accept it, GhostPay keeps your link and does not count the payment. There is no choice for
+   a part payment or another amount. While a linked payment that this vault has verified keeps an invoice, GhostPay does
+   not propose it for a payment you have not linked to it. A link that only a backup holds is covered below.
    A typed invoice digest is only your annotation and is not validated payment evidence.
 
 Matching uses the payment's verified block time, not the time you scanned it, so saving a payment late does not make it
@@ -22,6 +26,15 @@ late. A payment from before the invoice was created (beyond a small clock allowa
 Only eligible router-verified scan observations participate. Imported history, reorg-invalidated observations, signed
 receipt files and QR contents never become payment evidence through this workflow. A scan that changes while saving or
 confirming invalidates the pending action; refresh and review the result before retrying.
+
+An invoice link restored from a backup is not payment evidence and is not counted, but it holds its invoice: GhostPay
+does not suggest or confirm a different payment for that invoice. Scan the block of the linked payment again to verify
+it. A scan that finds the block replaced releases the invoice. You can link another on-time payment to it by hand.
+If a different payment arrived at or after the invoice expired, the web app lets you accept it by your own decision only
+when no other matching invoice is still open or waiting on a restored link, and no other matching payment is on time,
+pending or no longer verified. The command-line tool cannot accept late payments. If both payments are later verified,
+the invoice shows as above the expected amount. A link whose payment cannot be verified stays until you delete the saved
+observations. The command-line tool does not scan, so it does not release these links.
 
 ## Compare linked invoice amounts
 
@@ -106,5 +119,7 @@ unreadable data held. The **Scan and receive** screen resumes from its saved che
 already past the payments that were lost, so a plain rescan does not record them again. To record earlier payments, untick
 **Resume from checkpoint** (or choose **Clear checkpoint**) on that screen and scan from the block of your first payment.
 Because that invalidation history is gone, the empty ledger treats every observation in a backup made before the discard
-as invalidated when you restore it; a new verified scan can record it again. The marking uses this device's clock, so a
-device whose clock was set back after that backup was made may not mark all of its observations.
+as invalidated when you restore it. To record such a payment again, scan its block and choose **Add verified payment to
+ledger**. An observation that carries an invoice link holds its invoice in the meantime, and a scan of its block verifies
+it without that step. The marking uses this device's clock, so a device whose clock was set back after that backup was
+made may not mark all of its observations.

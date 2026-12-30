@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_LIMITS, keystoreTextFromRecoveryFile, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
 import { createFailureMessage, readSweepJournalState } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
@@ -17,6 +17,7 @@ interface Props {
  * session change, including decryption, revision checks, focus and cancellation. */
 export function PortableSeller(props: Props): ReactNode {
   const t = useExportT();
+  const titleId = useId();
   const details = useRef<HTMLDetailsElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const pass = useRef<HTMLInputElement>(null);
@@ -134,11 +135,11 @@ export function PortableSeller(props: Props): ReactNode {
 
   const artifacts = preview?.bundle.artifacts;
   const canPack = useMemo(() => open && recoveryDeployments().length > 0, [open]);
-  return <details className="panel" ref={details} onToggle={e => {
+  return <details className="panel" role="group" aria-labelledby={titleId} ref={details} onToggle={e => {
     setOpen(e.currentTarget.open);
     if (!e.currentTarget.open) clear();
   }}>
-    <summary>{t('portableSeller.title')}</summary>
+    <summary id={titleId}>{t('portableSeller.title')}</summary>
     {open && <>
       <p>{t('portableSeller.intro')}</p>
       <div className="actions">

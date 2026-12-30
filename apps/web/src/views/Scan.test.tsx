@@ -148,13 +148,87 @@ describe('Scan and receive', () => {
     expect(checkpoints.load(84532, keyId)).toEqual(foreign);
   });
 
-  it('requires a numeric start block', async () => {
+  it('requires a numeric start block when one is entered', async () => {
     generateSession();
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
     const rpc = chainWithLogs(84532, 10, []);
     const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+    await user.type(screen.getByLabelText('Start block'), 'abc');
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Enter the block number/);
+  });
+
+  it.each([
+    ['the router deploy receipt', FAKE_ROUTER, '0x1000', 4096n, /starts at block 4096, the deployment block of the GhostPay router/],
+    ['another contract address', FAKE_ANNOUNCER, '0x1000', 0n, /could not be confirmed/],
+    ['a block past the head', FAKE_ROUTER, '0x2000', 0n, /could not be confirmed/],
+  ])('an empty start block with %s picks the start, shows it, and asks nothing before Start scan', async (_case, contractAddress, blockNumber, expected, note) => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    const rpc = chainWithLogs(84532, 5000, [], (method) => method === 'eth_getTransactionReceipt' ? { status: '0x1', contractAddress, blockNumber } : undefined);
+    const createRpc = vi.fn(() => Promise.resolve(withManifestChain(rpc)));
+    const runner = vi.spyOn(scanClient, 'runScan');
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc }));
+    expect(createRpc).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter an earlier block to include older payments sent through the shared announcer/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    expect(await screen.findByText(note)).toBeTruthy();
+    if (expected > 0n) expect(screen.getByText(/Payments announced before it are not included/).textContent).toContain('0 scans everything');
+    await waitFor(() => { expect(runner).toHaveBeenCalled(); });
+    expect(runner.mock.calls[0]?.[0].cursor).toEqual({ nextBlock: expected });
+    runner.mockRestore();
+  });
+
+  it.each([
+    ['agreement', { blockNumber: '0x80' }, 128n],
+    ['disagreement', { blockNumber: '0x81' }, 0n],
+    ['a malformed quantity', { blockNumber: '0x080' }, 0n],
+    ['a failed deployment', { status: '0x0' }, 0n],
+    ['a different transaction', { transactionHash: `0x${'b'.repeat(64)}` }, 0n],
+  ] as const)('checks the deployment with both scan providers on %s', async (_scenario, change, expected) => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' }, rpcUrlsSecondary: { '84532': 'https://rpc2.test' } }));
+    const transactionHash = backedManifest(84532).deployTx.router;
+    const receipt = { status: '0x1', contractAddress: FAKE_ROUTER, blockNumber: '0x80', transactionHash };
+    const provider = (extra: object) => chainWithLogs(84532, 500, [], (method) => method === 'eth_getTransactionReceipt' ? { ...receipt, ...extra } : undefined);
+    const primary = provider({});
+    const secondary = provider(change);
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: (_chain, url) =>
+      Promise.resolve(withManifestChain(url === 'https://rpc2.test/' ? secondary : primary)) }));
+    const runner = vi.spyOn(scanClient, 'runScan');
+    try {
+      await user.click(screen.getByRole('button', { name: 'Start scan' }));
+      await screen.findByText(/Finished\./);
+      for (const client of [primary, secondary]) {
+        expect(client.calls.filter((c) => c.method === 'eth_getTransactionReceipt')).toEqual([{ method: 'eth_getTransactionReceipt', params: [transactionHash] }]);
+        expect(client.calls.some((c) => c.method === 'eth_getLogs')).toBe(true);
+      }
+      expect(runner.mock.calls[0]?.[0].cursor.nextBlock).toBe(expected);
+      expect(screen.getByText(expected === 0n ? /could not be confirmed/ : /starts at block 128/)).toBeTruthy();
+    } finally { runner.mockRestore(); }
+  });
+
+  it.each(['cancellation', 'a route change'])('discards a late deployment receipt after %s without starting a scan', async (change) => {
+    generateSession();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const rpc = chainWithLogs(84532, 500, [], (method) => method === 'eth_getTransactionReceipt'
+      ? pending.then(() => ({ status: '0x1', contractAddress: FAKE_ROUTER, blockNumber: '0x80' })) : undefined);
+    const user = await openScan(makeServices({ loadManifest: loaded, createRpc: () => Promise.resolve(withManifestChain(rpc)) }));
+    await user.click(screen.getByRole('button', { name: 'Start scan' }));
+    await waitFor(() => { expect(rpc.calls.some((call) => call.method === 'eth_getTransactionReceipt')).toBe(true); });
+    const before = rpc.calls.length;
+    if (change === 'cancellation') {
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await screen.findByText(/Cancelled\. The scan stopped before completing\./);
+    } else {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://other.test' } }));
+    }
+    await act(async () => { release(); await pending; });
+    if (change !== 'cancellation') expect((await screen.findByRole('alert')).textContent).toMatch(/Scan stopped/);
+    expect(rpc.calls).toHaveLength(before);
+    expect(screen.queryByText(/could not be confirmed|starts at block 128|Finished\./)).toBeNull();
   });
 
   it('scans in a worker, lists my payments, supports encrypted tags and lets me pick one to sweep', async () => {
@@ -821,7 +895,11 @@ describe('Scan and receive', () => {
     await user.click(screen.getByRole('button', { name: 'Start scan' }));
     act(() => { clearSession(); importSession(keys); });
     release(withManifestChain(chainWithLogs(84532, 500, [])));
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' }).disabled).toBe(false));
+    await waitFor(() => {
+      const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start scan' });
+      expect(start.disabled).toBe(false);
+      expect(start.getAttribute('aria-disabled')).toBeNull();
+    });
     expect(createWorker).not.toHaveBeenCalled();
     expect(screen.queryByText(/Finished\./)).toBeNull();
   });

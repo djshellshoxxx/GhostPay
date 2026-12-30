@@ -12,6 +12,7 @@ const src = (name: string): string =>
  * test file runs in exactly one pass.
  */
 export const keyDerivationTests = [
+  'src/backup-generate.test.ts',
   'src/backup-output-verify.test.ts',
   'src/c04.backupRecovery.test.ts',
 ];

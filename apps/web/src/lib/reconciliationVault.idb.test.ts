@@ -179,8 +179,11 @@ describe('atomic private scan namespace invalidation', () => {
     const values = new Map([[`${prefix}a`, 'history-a'], [`${prefix}b`, 'history-b'], ['reconciliation', 'keep']]);
     const fake = cursorDatabase(values); let settled = false;
     const task = new IdbReconciliationVaultStore().replacePrefix(prefix, () => 'fresh-tombstone').then(() => { settled = true; });
+    const opened = vi.spyOn(fake.db, 'transaction');
     requests[0]!.result = fake.db; requests[0]!.onsuccess?.();
     await vi.waitFor(() => expect(fake.ready()).toBe(true));
+    // Tombstoning a whole namespace asks for the same durability as a compare-and-swap.
+    expect(opened).toHaveBeenCalledWith('vaults', 'readwrite', { durability: 'strict' });
     expect(settled).toBe(false);
     expect(values.get(`${prefix}a`)).toBe('history-a');
     fake.commit(); await task;
@@ -196,5 +199,72 @@ describe('atomic private scan namespace invalidation', () => {
     requests[0]!.result = fake.db; requests[0]!.onsuccess?.();
     await expect(task).rejects.toThrow('did not commit');
     expect([...values.values()]).toEqual(['history-a', 'history-b']);
+  });
+
+  it('times out a hung indexedDB.open so future operations can retry cleanly', async () => {
+    vi.useFakeTimers();
+    try {
+      const { requests, open } = installFactory();
+      const store = new IdbReconciliationVaultStore();
+      const hung = store.read('scope');
+      const assertion = expect(hung).rejects.toThrow(/unavailable/i);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await assertion;
+
+      const retry = store.read('scope');
+      expect(open).toHaveBeenCalledTimes(2);
+      const stale = emptyDatabase();
+      const close = vi.spyOn(stale, 'close');
+      requests[0]!.result = stale;
+      requests[0]!.onsuccess?.();
+      expect(close).toHaveBeenCalledOnce();
+      requests[1]!.result = emptyDatabase();
+      requests[1]!.onsuccess?.();
+      await expect(retry).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('requests durability strict on write transactions and falls back on TypeError', async () => {
+    const { requests } = installOpenFactory();
+    const calls: unknown[][] = [];
+    let first = true;
+    const db = {
+      close: vi.fn(),
+      transaction: (...args: unknown[]) => {
+        calls.push(args);
+        if (first && args.length > 2) {
+          first = false;
+          throw new TypeError('unknown option');
+        }
+        const tx = {
+          oncomplete: undefined as (() => void) | undefined,
+          onabort: undefined as (() => void) | undefined,
+          onerror: undefined as (() => void) | undefined,
+          abort: vi.fn(),
+          objectStore: () => ({
+            get: () => {
+              const req = { result: undefined as unknown, onsuccess: undefined as (() => void) | undefined };
+              queueMicrotask(() => { req.onsuccess?.(); });
+              return req;
+            },
+            put: () => {
+              const req = { onsuccess: undefined as (() => void) | undefined, onerror: undefined as (() => void) | undefined };
+              queueMicrotask(() => { req.onsuccess?.(); tx.oncomplete?.(); });
+              return req;
+            },
+          }),
+        };
+        return tx;
+      },
+    } as unknown as IDBDatabase;
+    const store = new IdbReconciliationVaultStore();
+    const task = store.compareAndSwap('scope', null, 'next-cipher', () => undefined);
+    requests[0]!.result = db;
+    requests[0]!.onsuccess?.();
+    await expect(task).resolves.toBe(true);
+    expect(calls[0]).toEqual(['vaults', 'readwrite', { durability: 'strict' }]);
+    expect(calls[1]).toEqual(['vaults', 'readwrite']);
   });
 });

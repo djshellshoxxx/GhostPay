@@ -48,22 +48,35 @@ const buildInfo = {
 /**
  * Test files that spend most of their time in key derivation (scrypt). V8 coverage makes that code about 7 times slower, so
  * `npm test` runs these files in its second pass, without coverage (vitest.nocov.config.ts); see DEVIATIONS.md.
- * Only list a file whose source files are also covered by other tests. scripts/tests/test-passes.test.mjs checks that every
- * test file runs in exactly one pass.
+ * Only list a file whose source files are also covered by other tests: compare the coverage table before and after.
+ * scripts/tests/test-passes.test.mjs checks that every test file runs in exactly one pass.
  */
 export const keyDerivationTests = [
   'src/components/BackupInventory.test.tsx',
   'src/components/PortableSeller.test.tsx',
   'src/components/TagArchive.test.tsx',
+  'src/components/WalletAttempts.dismissed.test.tsx',
   'src/lib/attemptJournal.vectors.test.ts',
-  'src/lib/backupInventory.journal.test.ts',
+  'src/lib/backupInventory.sweep.test.ts',
   'src/lib/backupInventory.test.ts',
   'src/lib/duplicateAttemptJournal.c07.test.ts',
   'src/lib/duplicateAttemptJournal.guards.test.ts',
+  'src/lib/keyVault.secretExport.test.ts',
   'src/lib/keyVault.test.ts',
+  'src/lib/keystore.test.ts',
+  'src/lib/paymentKeyExport.c01.test.ts',
+  'src/lib/paymentKeyExport.interop.test.ts',
   'src/lib/paymentKeyExport.recovery.test.ts',
+  'src/lib/paymentKeyExport.test.ts',
   'src/lib/portableSeller.test.ts',
+  'src/lib/requestFileInterop.test.ts',
+  'src/lib/session.backupFuzz.test.ts',
+  'src/lib/session.test.ts',
+  'src/lib/sweepJournalBackup.test.ts',
   'src/lib/tagArchive.test.ts',
+  'src/lib/tagArchive.vectors.test.ts',
+  'src/test/system-invariants/lifecycle.regressions.test.ts',
+  'src/views/SellerKeys.outcomes.test.tsx',
 ];
 
 // Static, CSP-friendly build: no inline scripts or styles, no source maps, no data: URI inlining,
