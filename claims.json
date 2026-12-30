@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T13:47:12Z",
+  "updated_at": "2026-12-30T14:05:31Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3505,7 +3505,8 @@
         "apps/web/DEVIATIONS.md"
       ],
       "claimed_at": "2026-12-30T10:41:50Z",
-      "heartbeat_at": "2026-12-30T13:47:12Z"
+      "heartbeat_at": "2026-12-30T14:05:31Z",
+      "integration": "#1311 423a63b59"
     },
     {
       "id": "GP-1230-S2-EXPCLEAN",
