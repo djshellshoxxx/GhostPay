@@ -8765,3 +8765,8 @@ Acceptance requires a read-only lower-bound check through the selected RPC befor
 - Branch `fix/sweep-second-rpc-1230`, on top of #1298 and #1299 (main `43937dc76`). Sweep part of #1090.
 - Paths: `apps/web/src/views/Sweep{,.revocation.test}.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json` (`sweep.secondRpc.warning` only).
 - Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.
+## GP-1230-S2-FLAKYWEB · Two web tests that fail at random in CI · 2026-12-30
+
+Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns one entry in `keyDerivationTests` in `apps/web/vite.config.ts` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
+
+Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
