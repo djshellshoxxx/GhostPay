@@ -8556,3 +8556,8 @@ Acceptance requires one synthetic checkout in an Arabic RTL document. A refused 
 Session 2 on `fix/test-time-key-derivation-1229` from main `6deec10b0d` (contains #1254). Own only `apps/web/vite.config.ts` (test settings), `apps/web/vitest.nocov.config.ts`, `apps/web/DEVIATIONS.md` (coverage section), `packages/cli/{package.json,tsconfig.json,vitest.config.ts,vitest.nocov.config.ts}`, `scripts/tests/test-passes.test.mjs` and this claim.
 
 Acceptance: `npm test` still runs every test file, each in exactly one of its two passes; no test, coverage threshold, workflow or key-derivation cost changes; the hosted web test job finishes well inside its 30 minute limit.
+## GP-1229-S2-CAMERA · Say when the browser alters pixel reads · 2026-12-29
+- Branch fix/camera-readback-notice-1229, base e5a162f4c034a0f4c6120ac8356d307fec9fc8ee (PR 1254 head).
+- Paths: packages/qr-exchange/src (readers, errors, test), apps/web CameraImporter, securityKeys, four locales.
+- Acceptance: image QR import tells altered or blocked canvas pixels apart from "no QR" and offers PNG or paste.
+- No new permission, network or storage. Default decode behaviour unchanged.
