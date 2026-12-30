@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T15:48:06Z",
+  "updated_at": "2026-12-30T16:57:49Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2376,7 +2376,7 @@
       "id": "GP-1229-S2-JOURNALCHECK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/journal-backup-check-1229",
       "scope": "Port tor/w2-journal-backup e9552d3d0: check an exported wallet-attempt backup against live records and preview a merge before import.",
@@ -2392,8 +2392,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-30T08:56:48Z",
-      "integration": "PR #1301 3822c7888"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1229-S2-CAMERA",
@@ -2607,7 +2607,7 @@
       "id": "GP-1229-S2-SCANSTART",
       "coordinator": "Session 2",
       "worker": "Session 2 lead, starts when GP-1229-S2-SCANID ends (same file)",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/first-scan-start-1229",
       "scope": "First scan starts at the block the router was deployed in, not at block 0. Port of #1084 (334dcd2fb, in #1252 only). Takes #1084 out of GP-1229-S1-DEC24.",
@@ -2622,8 +2622,8 @@
       ],
       "acceptance": "A first scan with a verified deployment starts at the router block. A typed start and a saved resume point win. A missing or odd receipt falls back to 0 with the current text.",
       "claimed_at": "2026-12-29T06:57:52Z",
-      "heartbeat_at": "2026-12-30T09:11:37Z",
-      "integration": "#1303 d08c8b11b, after #1297"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1229-S4-REGISTRY",
@@ -3406,7 +3406,7 @@
       "id": "GP-1230-S2-VAULTCAP",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/vault-import-cost-bidi-1230",
       "scope": "Leftovers from the S8 backlog: refuse a vault or backup header above 1,000,000 PBKDF2 iterations before any key derivation (0b23035a2), and a script test that finds raw bidirectional control characters in source files (#835).",
@@ -3417,14 +3417,14 @@
         "scripts/tests/bidi-hygiene.test.mjs"
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
-      "heartbeat_at": "2026-12-30T09:11:39Z",
-      "integration": "#1305 40ba73a01"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-LEAVEGUARD",
       "coordinator": "Session 2",
       "worker": "Session 2 worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/settings-leave-guard-1230",
       "scope": "Leftover of #780: ask before leaving Settings with unsaved edits (stay, discard, save), for in-app navigation, browser Back and closing the tab.",
@@ -3440,14 +3440,14 @@
         "apps/web/src/AppShell.viewHistory.test.tsx, apps/web/src/views/Settings.test.tsx"
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
-      "heartbeat_at": "2026-12-30T09:28:01Z",
-      "integration": "#1307 0cc9ca686"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-STARTFOCUS",
       "coordinator": "Session 2",
       "worker": "Session 2 worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/scan-start-focus-1230",
       "scope": "#1304, on top of #1303: Start scan keeps focus while a scan runs (#1155, #1207), and two hints. Recovery matrix E2 and E4c made strict.",
@@ -3459,13 +3459,14 @@
         "apps/web/e2e/recovery-matrix/{expiry,restore}.matrix.ts"
       ],
       "claimed_at": "2026-12-30T09:11:21Z",
-      "heartbeat_at": "2026-12-30T09:11:21Z"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-REPLAYCHECK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "641ce7efaf32a870f6c82f76933fa33847ed8f2e",
       "branch": "fix/scan-replay-network-check-1230",
       "scope": "On top of #1297 (review note of Session 8): a failed eth_chainId read on the page of a saved block leaves that block unchecked and the scan goes on. Another network still stops the scan.",
@@ -3474,13 +3475,14 @@
         "apps/web/src/lib/scanClient.savedTail.test.ts"
       ],
       "claimed_at": "2026-12-30T10:15:09Z",
-      "heartbeat_at": "2026-12-30T10:15:09Z"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-HTTPSONLY",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/https-only-rpc-leftovers-1230",
       "scope": "Follow-up of #1288: the input QA script and the docs still used or allowed wss RPC URLs, which the app refuses.",
@@ -3492,13 +3494,14 @@
         "apps/web/DEVIATIONS.md (item 20)"
       ],
       "claimed_at": "2026-12-30T10:15:09Z",
-      "heartbeat_at": "2026-12-30T10:15:09Z"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-FLAKYWEB",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/slow-and-random-web-tests-1230",
       "scope": "Two web tests on main that fail at random in CI: sweep record file tests run into their 60 s limit under coverage, and a journal test looks for four hex digits in random hex.",
@@ -3508,14 +3511,14 @@
         "apps/web/DEVIATIONS.md"
       ],
       "claimed_at": "2026-12-30T10:41:50Z",
-      "heartbeat_at": "2026-12-30T14:05:31Z",
-      "integration": "#1311 423a63b59"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-EXPCLEAN",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "783c825a4",
       "branch": "fix/experience-checks-1230",
       "scope": "On top of #1304: browser experience suite passes again in Chromium. Nine listed defects that main already fixed are now checked for real. Two small faults fixed: list bullets off the page in Arabic, two buttons with one name in Seller keys.",
@@ -3526,13 +3529,14 @@
         "apps/web/src/styles/app.css (one rule)"
       ],
       "claimed_at": "2026-12-30T11:11:27Z",
-      "heartbeat_at": "2026-12-30T11:11:27Z"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-S2-TORLOCK",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "43937dc76",
       "branch": "fix/tor-check-idle-lock-1230",
       "scope": "Tor Browser check leaves the app's idle lock at 1 minute, so a slow offline restore at the Safer level is wiped (red on #1307). Harness patch only.",
@@ -3540,8 +3544,8 @@
         "scripts/qa/tor-driver-probe.patch"
       ],
       "claimed_at": "2026-12-30T11:35:19Z",
-      "heartbeat_at": "2026-12-30T11:41:17Z",
-      "integration": "#1313"
+      "heartbeat_at": "2026-12-30T16:57:49Z",
+      "integration": "In main 8b0e0c462 through batch 3 (#1318)"
     },
     {
       "id": "GP-1230-AG-TRANSPORT-HARDEN",
