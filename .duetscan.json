@@ -1,28 +1,36 @@
 {
   "about": "Open issues found by the nightly Duet scan. Fix one, then delete its object from issues. Keep the file valid JSON.",
   "repo": "djshellshoxxx/ghostpay",
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "scanned": {
-    "main": "77d31166a30320d7f8f7724e7aab4df4a8dd4c10",
+    "main": "43937dc76735df3cb885709c0c7af08d5081ff92",
     "prs": {
       "1187": "dfca6c80d5b9fde791436762b2f673f7bbfbfe17",
-      "1168": "410fe32dbdd4332f93141b244228721101634f6c",
-      "1167": "f0d523b064c01d269e3131693ddd86eef66d1d7b",
-      "1166": "69636ab387b7e017427628718a1c97d261d82c6a",
       "1165": "919c883876c5af34bb25622bdf44cda10c74f605",
-      "1164": "e77da10bf74729dd1871e06c13ea4b7c1ff20897",
       "1135": "1393cfb0c8b2752f4a726a68039af6d62291c6e6",
       "1134": "ff8813c24412c48113db4aad60f59d0cc6d77c77",
       "1125": "59380fab44c9a419da85b998eb5416be7913c753",
       "1191": "f65e40c0b718b8c41d5d39305d008fba41029793",
       "1190": "a6276a5fb252657114f8e883d93246d5aaa07080",
+      "1168": "410fe32dbdd4332f93141b244228721101634f6c",
+      "1167": "f0d523b064c01d269e3131693ddd86eef66d1d7b",
+      "1166": "69636ab387b7e017427628718a1c97d261d82c6a",
+      "1164": "e77da10bf74729dd1871e06c13ea4b7c1ff20897",
       "1254": "b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7",
       "1259": "66d5eb59ad76a05de22e092ed752626da03c3284",
       "1263": "b94faef8dfa48e644a1f33d010d62d6795fbe50e",
       "1265": "87e161f31265a5ba579939cbfb6021a2c14a41f0",
-      "1266": "a79843ecae916f432d8961e11ae1ca48f689c5eb"
+      "1266": "a79843ecae916f432d8961e11ae1ca48f689c5eb",
+      "1305": "40ba73a01b3959c48547ba29616a64891790c893",
+      "1303": "0d4fd8b95363699615d42ac4d065250db5a3e823",
+      "1302": "ee702e63a2cfdb06f03b4af98ab6006d7f36ea3b",
+      "1301": "3822c788882bc0b880d9e0cfdb8164fc870f84e5",
+      "1297": "aed7640a7b6e91f5e7d6eaf6586bb4dd79b22584",
+      "1298": "a9811732eb95fc6e83425989429d0f9161f67746",
+      "1299": "94238e8578806519d335b671eb0aee960ab00937",
+      "1295": "4b97729993f4020325531d4ef42501accfc4ac25"
     },
-    "notes": "Static reading only; nothing built; tests not reviewed. Main covered: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient, scanPrivacy (most); ux-flow, donation, light-indexer, ops-monitor, CLI receipt, CI, deploy/selfhost, i18n; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, adapter (most). 2026-12-29 delta b07732f0..77d31166, diffs read: Sweep view (most), sweep.ts, sweepAttemptJournal, sweepAttemptStore (most), chain-adapters, relayer service/stateStore, relayer-guard, scan-source, merchant-ledger, payment-uri (most), metadata-hardening web/invoice, invoice-schema json/schema, CLI export/reconcile (most)/i18n/bin/extras, backupInventory, appLock, ledger UI, tag archive, W4 probe, deploy.sh. Delta not read: sweepJournalSalvage, ux-fees (part), net-transport retry loop and torFactory, selective-disclosure, ux-receipts, qr-exchange, pir, ux-notify, ux-core, verify-pages-site, verify-release, scripts/agent, activity/*. PR limits: 1254 all source except SellerKeys, Settings, Home (part) and e2e; 1187 via constituents; 1168, 1165, 1164, 1190 own commits only; 1125 most; 1170 without QA scripts. Partly read: 1185, 1188, 1189. Not covered on main: chain-adapters router, fees, registry, deployments; Scan view; SellerKeys, keyVault/session, ux-connect, presets, BTC/Solana/Tron, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1244-1253, 1255-1258, 1260-1262, 1264, 1267-1282, 1130, 1121, 1082 and older, dependency bumps. Owner-archived features skipped."
+    "notes": "Static reading only; nothing built; tests not reviewed. Main covered: web Pay (most), Sweep, Settings, AppShell, Registry, SellerPairing, TagArchive, clipboard, CameraImporter, QrFrame, scanClient, scanPrivacy (most); ux-flow, donation, light-indexer, ops-monitor, CLI receipt, CI, deploy/selfhost, i18n; net-transport (not claims, errors); chain-adapters rpc, logs, scanVerify, payments, verify, quote, adapter (most). 2026-12-29 delta b07732f0..77d31166, diffs read: Sweep view (most), sweep.ts, sweepAttemptJournal, sweepAttemptStore (most), chain-adapters, relayer service/stateStore, relayer-guard, scan-source, merchant-ledger, payment-uri (most), metadata-hardening web/invoice, invoice-schema json/schema, CLI export/reconcile (most)/i18n/bin/extras, backupInventory, appLock, ledger UI, tag archive, W4 probe, deploy.sh. Delta not read: sweepJournalSalvage, ux-fees (part), net-transport retry loop and torFactory, selective-disclosure, ux-receipts, qr-exchange, pir, ux-notify, ux-core, verify-pages-site, verify-release, scripts/agent, activity/*. PR limits: 1254 all source except SellerKeys, Settings, Home (part) and e2e; 1187 via constituents; 1168, 1165, 1164, 1190 own commits only; 1125 most; 1170 without QA scripts. Partly read: 1185, 1188, 1189. Not covered on main: chain-adapters router, fees, registry, deployments; Scan view; SellerKeys, keyVault/session, ux-connect, presets, BTC/Solana/Tron, most release scripts, hosting-kit, integrations, contracts. PRs not reviewed: 1193-1234 except 1205, 1244-1253, 1255-1258, 1260-1262, 1264, 1267-1282, 1130, 1121, 1082 and older, dependency bumps. Owner-archived features skipped. 2026-12-30 delta 77d31166..43937dc7 (batch #1296), diffs read: web payExec, wallet, pay, rpcTiming, attemptStatus, duplicateAttemptJournal, sweep, sweepAttemptStore, sweepJournalBackup, relayerClient, backupInventory, settings, AppShell, Pay, WalletAttempts, SellerKeys (most), most components, Registry; relayer; chain-adapters rpc/payments/verify; ux-vault; secret-box; solana-stealth scan; qr-exchange readers; CLI; deploy.sh and pre-deploy-check (most). Delta not read: SecurityKeys and locales, Scan view and Sweep-list leftovers, StealthExport*, i18n translator, verify-release-core, verify-pages-site, nav-index, offline-recovery template, docs, tests. PRs 1295, 1297, 1298, 1299, 1301, 1302, 1303, 1305: own source read (1303 Scan view and 1295 payFunds most), no tests, e2e or locales. Skipped by scope: 1284, 1293, 1294, 1252. PRs not reviewed: 1292, 1300, 1304. Still not covered: sweepJournalSalvage, ux-receipts, selective-disclosure."
   },
   "issues": [
     {
@@ -323,6 +331,45 @@
       "title": "Budget release fix for a wrong saved day is lost after a second restart",
       "description": "DailyBudget now remembers clampedFromDay, so sends reserved under a wrong future day can still release their budget after a restart. The value lives only in memory. Once the relayer saves its state, the stored budget day is today, while the pending send records keep the old future reservedDay. After a second restart on the same day, restored.day equals today, clampedFromDay is undefined and release() ignores those sends again. Their reserved gas then counts as spent until the next UTC day, so the relayer can refuse sweeps although budget should be free.",
       "suggested_fix": "When the day is clamped, also rewrite reservedDay on the restored send records and save them, or save clampedFromDay with the budget. Add a test with two restarts before the send settles."
+    },
+    {
+      "id": "duet-646f2b087d",
+      "type": "bug",
+      "severity": "medium",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-30",
+      "file": "apps/web/src/views/Pay.tsx",
+      "line": 633,
+      "title": "Damaged scan privacy settings block checkout with a wrong message that never names the cause",
+      "description": "assertSameSettings refuses whenever savedRpcSelection().readable is false (apps/web/src/lib/rpcTiming.ts:18), which includes a scan privacy record that is stored but cannot be read. The buyer is first asked to allow a direct RPC connection and can connect a wallet, and then Prepare payment, Send and Revoke all fail with pay.error.reviewChanged: 'The invoice or its price can no longer be paid as reviewed. Check the details again.' Nothing about the invoice changed, and checking it again gives the same error every time. The refusal itself is intended (Pay.privacy.test.tsx expects it), but only opening Settings and saving the scan privacy section fixes it, and checkout never says so.",
+      "suggested_fix": "Keep the refusal. When the saved privacy record is unreadable, show a message that says so and points to Settings, as Scan does with scanPrivacy.blocked.settingsUnreadable. Show it before offering the direct connection click."
+    },
+    {
+      "id": "duet-b2f3eacb3e",
+      "type": "missing_wiring",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-30",
+      "file": "apps/web/src/lib/payExec.ts",
+      "line": 775,
+      "title": "Late payment check matchesCheckoutReceipt is never called",
+      "description": "matchesCheckoutReceipt and the CheckoutEvidence type have no caller, and the onReceipt option of resolveAttempt in apps/web/src/lib/attemptStatus.ts:70, which would feed them, is never passed. Commit 08d70c6ac ported only the library part. When a payment is broadcast but cannot be verified at first, Pay.tsx stays on the 'submitted' screen with only a copy-hash button. The buyer can use the general wallet attempts list, but that list does not check that the reviewed router payment ran, and it cannot move checkout to 'done' or offer the receipt.",
+      "suggested_fix": "Add a manual 'check again' action to the submitted payment screen that calls resolveAttempt with onReceipt, then matchesCheckoutReceipt, and moves to 'done' only on a confirmed match. If this is not planned, remove the unused function, type and option."
+    },
+    {
+      "id": "duet-8a8e303e29",
+      "type": "bug",
+      "severity": "low",
+      "branch": "main",
+      "pr": null,
+      "date_found": "2026-12-30",
+      "file": "apps/web/src/components/WalletAttempts.tsx",
+      "line": 278,
+      "title": "A temporary wallet journal error stays on screen after the journal can be read again",
+      "description": "The view rechecks the payment journal on window focus and pageshow, but it clears journalError only when the refresh source is 'journal'. A successful 'resume' check that finds nothing to repair changes nothing in storage, so no journal event follows and the error from an earlier temporary failure (for example a failed migrateBrowserAttempts at line 326) stays. The page keeps showing the journal error, and for some errors the 'blocked' panel, until the view is opened again or some other journal change happens.",
+      "suggested_fix": "After a 'resume' diagnosis that is complete and still current, clear journalError. Keep not clearing it on wallet connect or wallet change, as the comment requires."
     }
   ]
 }
