@@ -8630,3 +8630,7 @@ Worker of the S1 merge captain. Owned: `packages/tron-adapter/src/{rpc.ts,harden
 ## GP-1229-S1-AGBATCH · Policy implementation code check · 2026-12-29
 
 S1 triage worker on `integration/s1-agbatch-1229` from `b7fe4e72a6b713d67516eaa0ffc2c4366cc2d2a7`. Own the policy section of `verifyDeployment` in `packages/chain-adapters/src/verify.ts` and its case in `verify.test.ts`, ported from #1098 `624c050fb`. No contract, manifest format or deployment change.
+## GP-1229-S2-PREFLIGHT · printable-only output in deploy preflights · 2026-12-29
+Branch fix/preflight-terminal-output-1229, base b7fe4e72a.
+Paths: packages/contracts/scripts/pre-deploy-check.sh, scripts/testnet/deploy.sh, scripts/tests/pre-deploy-terminal-escape.test.mjs.
+Acceptance: env values and RPC answers never reach the terminal raw; verdicts do not depend on locale; deployment commands unchanged.
