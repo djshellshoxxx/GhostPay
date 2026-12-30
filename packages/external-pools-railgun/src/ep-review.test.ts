@@ -431,7 +431,7 @@ describe('funds stay reachable (EP-GEN-6)', () => {
       expect(await code(t.adapter.prepareSelfUnshield({ ...note, state }, q, D2)), state).toBe('NOTE_STATE');
     }
     expect(t.wallet.unshieldCalls).toHaveLength(0);
-    expect(await code(t.adapter.prepareEmergencyExit({ ...note, state: 'exiting' }, t.req.rootSeed))).toBe('none');
+    for (const state of ['exiting', 'exited'] as const) expect(await code(t.adapter.prepareEmergencyExit({ ...note, state }, t.req.rootSeed)), state).toBe('none');
   });
 
   it('EP-W03: an old self-sent quote cannot pay a second time after a broadcaster got the note', async () => {

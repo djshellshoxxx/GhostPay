@@ -6,7 +6,7 @@
 
 `EP-2`: Railgun adapter for [`@ghostpay/external-pools`](../external-pools/README.md). Entry is `approve(proxy, amount)` + `RailgunSmartWallet.shield` from the stealth address `S1`; exit is an unshield through a broadcaster, or a self-broadcast unshield (operator-free). `private`, `UNLICENSED`, ESM, testnet only.
 
-Status: **proof of concept, not wired into any app, and the SDK glue is not built.** The adapter is written against a `RailgunWalletPort` whose shapes follow the `@railgun-community/wallet` **11.2.0** typings; the package does **not** depend on that SDK (it pulls a large GraphQL-mesh/ethers tree and needs an engine, LevelDB storage, quick-sync, a Waku broadcaster client and PPOI nodes). Everything the port returns is treated as untrusted and re-checked.
+Status: **proof of concept, not wired into any app, and the SDK glue is not built.** The adapter is written against a `RailgunWalletPort` whose shapes follow the `@railgun-community/wallet` **11.2.0** typings; the package does **not** depend on that SDK (it pulls a large GraphQL-mesh/ethers tree and needs an engine, LevelDB storage, quick-sync, a Waku broadcaster client and PPOI nodes). Everything the port returns is treated as untrusted. What this package can check, it checks; see below and the known limits in [DEVIATIONS.md](DEVIATIONS.md).
 
 ## What is verified, and how
 
@@ -18,15 +18,17 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 | Sepolia proxy `0xeCFC...3fea`, relay adapt `0x7e3d...214D`, WETH `0xfFf9...6B14`, deployment block 5784866 | `Railgun-Community/shared-models` `network-config.ts` | [P] copied; EIP-55 checksum validated by the manifest parser. **Liveness not checked.** |
 | Base Sepolia is not a Railgun network in shared-models (`NetworkName` has Ethereum, BNB Chain, Polygon, Arbitrum, Sepolia, Amoy, Hardhat) | same file | [P] |
 | `@railgun-community/wallet` latest is **11.2.0** (spec said 10.9.0); engine `^9.8.0`, shared-models `^8.2.0`; MIT; `postinstall.js` only patches `cipher-base` for React Native projects and is a no-op otherwise | `npm pack` of the tarball, read without running scripts | [P] |
+| Shield key message `RAILGUN_SHIELD` | `@railgun-community/engine` 9.9.1 `ShieldNote.getShieldPrivateKeySignatureMessage()`, used by `wallet` 11.3.5 (the versions of `tools/railgun-qualification`) | [RAN] the installed function was called once and gave this text; the constant in `adapter.ts` is compared in `ep-review.test.ts` |
 | SDK function names `startRailgunEngine`, `createRailgunWallet`, `getShieldPrivateKeySignatureMessage`, `populateShield`, `generateUnshieldProof`, `populateProvedUnshield` | 11.2.0 `.d.ts` | [P] |
 
 ## What is checked at run time (the point of the adapter)
 
 - **EP-RG-2** The shield transaction the SDK returns must target the pinned proxy, carry no value, decode as `shield(...)` with exactly one ERC-20 request for the requested token and amount and an in-range `npk`; the approval is exactly the amount to the same proxy. Calldata must be canonically encoded, and the bytes that were checked are the bytes handed out.
+- The one-time address signs one fixed text for the shield key, `RAILGUN_SHIELD`. If the SDK returns anything else, the signer is not asked.
 - **EP-GEN-4** `prepareEntry` reads the code hash and the shield fee again. A fee that differs from the quote is refused.
 - **EP-RG-4** `shieldFee()` / `unshieldFee()` are read from the proxy and capped (default 100 bps); the emergency exit ignores the cap so a governance fee change cannot trap funds.
 - **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one transaction with one plain unshield (`NORMAL`, never `REDIRECT`), no relay adapt target, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote.
-- **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address; `prepareEmergencyExit` needs no broadcaster, PPOI call or fetch.
+- **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address. It needs a `confirmed` note that no broadcaster has, and a quote not older than 10 minutes. Store the note as `exiting` before you send the transaction. `prepareEmergencyExit` has no such limits and needs no broadcaster, PPOI call or fetch.
 - **EP-RG-7** `ppoiStatus` from the port is carried in the quote and read again before the proof and before the hand-over. Only `valid` is submitted to a broadcaster; `pending`, `blocked`, `unsupported`, missing and unknown values are refused. A self-broadcast quote shows the status, or `unknown` when no list provider answers within 5 s.
 - `executeExit` returns `newState: 'exiting'` once the transaction may have left the device. A broadcaster hash is not a receipt, and `txHash: null` means that the outcome is unknown. The note becomes `exited` when a rescan sees the spend with enough confirmations, or when the app has checked the receipt.
 - A mined shield with a valid receipt is recorded as `pending` when the wallet cannot confirm ownership within 10 s. A later rescan moves it to `confirmed`, and also finds a shield that was never recorded.
@@ -36,7 +38,7 @@ Only ERC-20 tokens are supported (native coin would need a wrap step: not implem
 
 ## Tests
 
-2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 76 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
+2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 83 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
 
 ```bash
 export PATH=/home/user/tools:$PATH

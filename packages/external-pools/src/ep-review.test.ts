@@ -219,11 +219,11 @@ describe('recovery (EP-VAULT-2)', () => {
   /** Two equal notes of two addresses. The coin of `a` is spent, the coin of `b` is not. */
   const S2 = '0x4444444444444444444444444444444444444444';
   const [a, b] = [NOTE, { ...NOTE, noteId: 'n2', depositor: S2 } as PoolNote];
-  const swapped = async (o: { a?: NoteState; b: NoteState; dropAfter?: number }) => {
+  const swapped = async (o: { a?: NoteState; b: NoteState; dropAfter?: number; bSpent?: boolean }) => {
     const live = { ...o };
     const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
     adapter.recover = async function* (_seed, scan) {
-      const rows: PoolNote[] = [{ ...a, state: 'exited' }, { ...b, state: 'confirmed' }];
+      const rows: PoolNote[] = [{ ...a, state: 'exited' }, { ...b, state: live.bSpent === true ? 'exited' : 'confirmed' }];
       for (const [i, row] of rows.filter((n) => scan.stealthAddresses.includes(n.depositor)).entries()) {
         if (i === live.dropAfter) throw await Promise.resolve(new Error('fetch failed'));
         yield row;
@@ -275,6 +275,21 @@ describe('recovery (EP-VAULT-2)', () => {
     }
     t.live.dropAfter = 1;
     expect((await t.rescan()).errors).toEqual(['scan failed (PROVIDER_NETWORK_ERROR)']);
+    delete t.live.dropAfter;
+    t.live.bSpent = true; // the emergency exit took the coin out
+    expect(await t.rescan()).toEqual({ states: both, errors: [] });
+    t.vault.assertDepositAllowed('mock-pool:31337');
+  });
+
+  it('EP-W07: known limit: an exit that is paid with coins of other amounts leaves its note exiting, and nothing else is lost', async () => {
+    const amounts: [bigint, NoteState, NoteState][] = [[400n, 'confirmed', 'exited'], [600n, 'confirmed', 'exited'], [1_000n, 'exiting', 'confirmed']]; // stored, on chain
+    const notes = amounts.map(([depositedAmount], i): PoolNote => ({ ...NOTE, noteId: `n${String(i)}`, depositedAmount }));
+    const adapter = Object.assign(adapterYielding(...notes.map((n, i) => ({ ...n, state: amounts[i]![2] }))), { spendsByAmount: true });
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+    for (const [i, n] of notes.entries()) await vault.putNote({ ...n, state: amounts[i]![1] });
+    const rep = await recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1], fromBlock: 0n }, vault);
+    expect(rep.errors).toEqual([]);
+    expect(rep.recovered.map((n) => n.state)).toEqual(['exited', 'exited', 'exiting']);
   });
 
   it('EP-W02: an unknown note whose coin was spent does not keep the exiting note open', async () => {

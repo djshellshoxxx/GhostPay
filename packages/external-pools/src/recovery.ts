@@ -205,7 +205,8 @@ async function recoverRoute(
  *
  * @param adapters Adapters to scan.
  * @param seed Root seed (same one used at entry).
- * @param scan Scan context (chain reader, S1 addresses, block range).
+ * @param scan Scan context (chain reader, S1 addresses, block range). Pass the addresses of finished notes too: on a
+ *   `spendsByAmount` route, equal notes are only settled when the scan returns all of them.
  * @param vault Destination vault.
  * @param options Confirmation depth.
  * @returns Notes found and per-route errors.
