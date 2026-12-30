@@ -12,9 +12,10 @@
 // - A complete older copy of the database opens. It is a cache: a sync brings it up to date from the chain.
 import MemDown from 'memdown';
 import { Buffer } from 'buffer';
+import { ENGINE_DB } from './names.mjs';
 import { RuntimeError } from './protocol.mjs';
 
-export const DB_NAME = 'ghostpay-railgun-engine';
+export const DB_NAME = ENGINE_DB;
 export const DB_VERSION = 1;
 export const STORE_LIMITS = Object.freeze({ records: 50_000, bytes: 64 * 1024 * 1024 });
 const STORES = Object.freeze(['r', 'meta']);

@@ -1,14 +1,21 @@
 // Limits what code in the worker can reach. This is a second layer: the CSP of index.html is the boundary, and the
 // self-check below proves that it is active before anything else runs. Only the CSP can stop import() of foreign code.
+// No policy covers storage. The worker shares the origin with the app, so for databases and locks these guards are the only
+// layer, and they run in the same realm as the code that they limit. Only an origin of its own would be a hard boundary.
 import { isRuntimePolicy } from './csp.mjs';
+import { ENGINE_DB, ENGINE_LOCK } from './names.mjs';
 import { RuntimeError } from './protocol.mjs';
 
 /** Never resolves (reserved top-level domain). The CSP must refuse it before any lookup. */
 export const PROBE_URL = 'https://ghostpay-csp-check.invalid/';
 const PROBE_TIMEOUT_MS = 2000;
 const REMOVED = Object.freeze(['WebSocket', 'WebSocketStream', 'EventSource', 'WebTransport', 'importScripts', 'BroadcastChannel', 'SharedWorker',
-  'RTCPeerConnection', 'caches', 'FontFace']);
+  'RTCPeerConnection', 'caches', 'FontFace', 'cookieStore',
+  'webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL']);
+const REMOVED_FROM_NAVIGATOR = Object.freeze(['sendBeacon', 'storage', 'storageBuckets', 'serviceWorker']);
 const installed = new WeakSet();
+/** Taken before other code runs. `fn.call` would hand the original to code that has changed `Function.prototype.call`. */
+const { apply } = Reflect;
 
 /** Sets a fixed value on the object and on every prototype that has the name, so the original is not left behind. */
 function lock(target, name, value) {
@@ -31,15 +38,16 @@ export function installGuards(scope) {
   let workers = 0;
   let listener = null;
   const report = () => listener?.();
+  const refuse = (what) => {
+    refused += 1;
+    report();
+    throw new RuntimeError('egress-refused', what);
+  };
   /** Absolute url of the own origin as text. Everything else throws. */
   const allow = (input) => {
     const text = typeof input === 'string' ? input : input instanceof URL ? input.href : '';
     const url = URL.canParse(text) ? new URL(text) : null;
-    if (url === null || url.origin !== origin || !/^https?:$/.test(url.protocol) || url.username !== '' || url.password !== '') {
-      refused += 1;
-      report();
-      throw new RuntimeError('egress-refused');
-    }
+    if (url === null || url.origin !== origin || !/^https?:$/.test(url.protocol) || url.username !== '' || url.password !== '') refuse();
     return url.href;
   };
   const rawFetch = scope.fetch.bind(scope);
@@ -47,10 +55,29 @@ export function installGuards(scope) {
   if (scope.XMLHttpRequest !== undefined) {
     const proto = scope.XMLHttpRequest.prototype;
     const { open } = proto;
-    lock(proto, 'open', function guardedOpen(method, url, ...rest) { return open.call(this, method, allow(url), ...rest); });
+    lock(proto, 'open', function guardedOpen(method, url, ...rest) { return apply(open, this, [method, allow(url), ...rest]); });
+  }
+  if (scope.IDBFactory !== undefined) {
+    const proto = scope.IDBFactory.prototype;
+    const { open, deleteDatabase } = proto;
+    lock(proto, 'open', function guardedOpen(name, version) { return name === ENGINE_DB ? apply(open, this, [ENGINE_DB, version]) : refuse('database'); });
+    lock(proto, 'deleteDatabase', function guardedDelete(name) { return name === ENGINE_DB ? apply(deleteDatabase, this, [ENGINE_DB]) : refuse('database'); });
+    lock(proto, 'databases', async () => refuse('list of databases'));
+  }
+  if (scope.LockManager !== undefined) {
+    const proto = scope.LockManager.prototype;
+    const { request } = proto;
+    lock(proto, 'request', async function guardedRequest(name, ...rest) {
+      const options = rest.length > 1 ? rest[0] : {};
+      // Each option is read once, and the browser gets what was checked. No prototype, so nothing can be added to it.
+      const { mode, signal, ifAvailable, steal } = options ?? {};
+      if (name !== ENGINE_LOCK || steal) refuse('lock');
+      return apply(request, this, [ENGINE_LOCK, { __proto__: null, mode, signal, ifAvailable, steal: false }, rest.at(-1)]);
+    });
+    lock(proto, 'query', async () => refuse('list of locks'));
   }
   for (const name of REMOVED) if (name in scope) lock(scope, name, undefined);
-  if (scope.navigator !== undefined && 'sendBeacon' in scope.navigator) lock(scope.navigator, 'sendBeacon', undefined);
+  for (const name of REMOVED_FROM_NAVIGATOR) if (scope.navigator !== undefined && name in scope.navigator) lock(scope.navigator, name, undefined);
   lock(scope, 'Worker', class {
     constructor() {
       workers += 1;
