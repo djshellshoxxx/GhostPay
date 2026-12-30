@@ -24,6 +24,7 @@ async function heldRollback(meanwhile: (write: (c: ScanCursor) => void) => void)
   const meta = encodeMetaAddress(keys);
   const logs: RpcLog[] = [100, 4999].map((block) => ({ ...makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: meta, block, index: 0, caller: FAKE_ROUTER }).log, blockHash: forkHash(block) }));
   const client = mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return `0x${(12_000).toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);

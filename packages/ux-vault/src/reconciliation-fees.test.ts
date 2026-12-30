@@ -104,9 +104,15 @@ describe.each(policies)('fee-boundary reconciliation for %s', (feePolicy) => {
       expect(summarizeInvoicePayments(invoice, restored.records, scope)).toMatchObject({ kind: 'unlinked', observationCount: 0 });
       expect((await recovered.proposals()).get(restored.records[0]!.id)).toEqual({ kind: 'none' });
 
+      // The restored link provisionally holds the invoice: a different payment cannot take it, and nothing is credited.
       const current = record(expectedNet, asset, 2);
-      expect((await recovered.proposals([current])).get(current.id)).toEqual({ kind: 'exact', invoice });
-      await recovered.confirmProposal(current, invoice.invoiceDigest, { current: [current] });
+      expect((await recovered.proposals([current])).get(current.id)).toEqual({ kind: 'ambiguous', candidates: [invoice], reason: 'restored-link' });
+      await expect(recovered.confirmProposal(current, invoice.invoiceDigest, { current: [current] }))
+        .rejects.toThrow('error.reconciliationVault.thisPaymentNoLongerHasASingleExactInvoiceMatch');
+      expect(summarizeInvoicePayments(invoice, (await recovered.readState()).records, scope)).toMatchObject({ kind: 'unlinked', observationCount: 0 });
+
+      // A fresh observation of the restored payment itself is evidence: counted once, at the exact maximum amount.
+      await recovered.observeInvoicePayments([record(expectedNet, asset, 1)]);
       expect(summarizeInvoicePayments(invoice, (await recovered.readState()).records, scope)).toEqual({
         kind: 'equal', observedMinorUnits: expectedNet.toString(), expectedMinorUnits: expectedNet.toString(), observationCount: 1,
       });

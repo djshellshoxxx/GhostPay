@@ -24,17 +24,18 @@ describe.skipIf(!erc20AnvilAvailable)('ERC-20 wrong chain, wrong token and subst
   beforeEach(() => { stubJournalWindow(vi.stubGlobal); newSeller(); });
   afterEach(() => { clearSession(); vi.unstubAllGlobals(); });
 
-  it('a payer who holds less than the gross is refused at the dry run before the payment is requested, after at most the exact approval', async () => {
+  it('a payer who holds less than the gross is refused before the approval and the payment are requested', async () => {
     const parsed = await signedInvoice(local);
     const brokeKey = `0x${'f1'.repeat(32)}` as const;
     const wallet = new AnvilWallet(local, brokeKey);
     await local.setBalance(wallet.account, 10n ** 18n);
     await local.mint(local.usdc, wallet.account, 99_999_999n); // one base unit short of the 100 USDC gross
     const setup = await payerSetup(local, parsed, wallet);
-    await approveIfNeeded(setup);
-    const sendsAfterApproval = wallet.sendCount;
-    await expect(prepareAndSend(setup)).rejects.toMatchObject({ translation: { key: 'error.txGuard.blockedADryRunOfThisTransactionFailsItWould' } });
-    expect(wallet.sendCount).toBe(sendsAfterApproval);
+    // GP-1230-S7-FUNDS: the funds check now refuses before the approval, so not even the exact approval is sent.
+    // The dry run (error.txGuard.blockedADryRunOfThisTransactionFailsItWould) remains the next guard behind it.
+    await expect(approveIfNeeded(setup)).rejects.toMatchObject({ translation: { key: 'error.pay.fundsTokenShort' } });
+    await expect(prepareAndSend(setup)).rejects.toMatchObject({ translation: { key: 'error.pay.fundsTokenShort' } });
+    expect(wallet.sendCount).toBe(0);
     expect(await local.balanceOf(local.usdc, wallet.account)).toBe(99_999_999n);
     expect(await scanSeller(local)).toEqual([]);
   });

@@ -106,6 +106,18 @@ describe('Sweep onCheckStatus cross-tab route & privacy guard', () => {
     expect(m.calls).toEqual([]);
   });
 
+  it('refuses to call RPC when another tab changes only the second RPC before Check status', async () => {
+    const m = await mountWithAttempt();
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...DEFAULT_SETTINGS, rpcUrlsSecondary: { [String(CHAIN)]: 'https://other.example/' } }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    await settle();
+
+    expect(screen.getByText(/changed in another tab after this page opened/)).toBeTruthy();
+    expect(m.getRpcCalls()).toBe(0);
+    expect(m.calls).toEqual([]);
+  });
+
   it('refuses to call RPC when another tab enables privatePathRequired before Check status', async () => {
     const m = await mountWithAttempt();
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify(PRIVATE));

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeManifest } from '../test/fakeManifest';
 import { mockRpc } from '../test/mockRpc';
 import { clearSession, generateSession } from './session';
-import { directSweep, DirectSweepOutcomeUnknownError, relayedSweep, reviewDirectSweep, type DirectSweepAttempt, type SweepTarget } from './sweep';
+import { DIRECT_SWEEP_REVIEW_TTL_SECONDS, directSweep, DirectSweepOutcomeUnknownError, relayedSweep, reviewDirectSweep, type DirectSweepAttempt, type SweepTarget } from './sweep';
 
 // Observe actual signing and derivation while retaining their cryptographic implementations.
 // Assert call counts separately so a failure never asks the reporter to render secret arguments.
@@ -277,5 +277,79 @@ describe('native sweep reviewed balance', () => {
     expect(parseTransaction(raw).value).toBe(BALANCE - maximumGas);
     expect(result.sent).toBe(BALANCE - maximumGas); expect(result.maxGasCost).toBe(maximumGas);
     expect(await recoverTransactionAddress({ serializedTransaction: raw })).toBe(target.owner);
+  });
+});
+
+describe('direct sweep review lifetime', () => {
+  /** A device clock that can be set back, and a page clock that only runs forward. */
+  function timed(onRequest: (method: string, clock: { wall: number; monotonic: number }) => void = () => undefined) {
+    const clock = { wall: NOW, monotonic: 5_000 };
+    const h = directInput((method) => { onRequest(method, clock); });
+    return { ...h, clock, input: { ...h.input, nowSeconds: () => clock.wall, monotonicNow: () => clock.monotonic } };
+  }
+  const expectNothingSigned = (h: Pick<ReturnType<typeof directInput>, 'rpc' | 'handoff'>): void => {
+    expect(vi.mocked(deriveStealthSecret).mock.calls.length).toBe(0);
+    expect(vi.mocked(signDigest).mock.calls.length).toBe(0); expect(h.handoff).not.toHaveBeenCalled();
+    expect(h.rpc.calls.map((call) => call.method)).not.toContain('eth_sendRawTransaction');
+  };
+
+  it('refuses a review older than its limit after the device clock was set back', async () => {
+    const h = timed();
+    const review = await reviewDirectSweep(h.input);
+    h.clock.monotonic += DIRECT_SWEEP_REVIEW_TTL_SECONDS * 1000 + 1;
+    h.clock.wall += 1;
+    const reads = h.rpc.calls.length;
+    await expect(directSweep({ ...h.input, review })).rejects.toThrow(/expired or the clock moved back/);
+    expect(h.rpc.calls).toHaveLength(reads);
+    expectNothingSigned(h);
+  });
+
+  it('refuses a device clock set back to a moment while the review was still being prepared', async () => {
+    const h = timed((method, clock) => { if (method === 'eth_estimateGas') clock.wall += 10; });
+    const review = await reviewDirectSweep(h.input);
+    expect(review.reviewedAt).toBe(NOW);
+    h.clock.wall = NOW + 5;
+    await expect(directSweep({ ...h.input, review })).rejects.toThrow(/expired or the clock moved back/);
+    expectNothingSigned(h);
+  });
+
+  it.each(['wall', 'monotonic'] as const)('counts slow preparation on the %s clock and stops reading once the limit has passed', async (name) => {
+    const h = timed((method, clock) => {
+      if (method === 'eth_gasPrice') clock[name] += name === 'wall' ? DIRECT_SWEEP_REVIEW_TTL_SECONDS + 1 : DIRECT_SWEEP_REVIEW_TTL_SECONDS * 1000 + 1;
+    });
+    await expect(reviewDirectSweep(h.input)).rejects.toThrow(/expired or the clock moved back/);
+    expect(h.rpc.calls.map((call) => call.method)).toEqual(['eth_gasPrice']);
+    expectNothingSigned(h);
+  });
+
+  it('uses each review for one confirmation only, also while the first is still running', async () => {
+    let release: (() => void) | undefined;
+    let reached: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => { reached = resolve; });
+    const h = timed();
+    const review = await reviewDirectSweep(h.input);
+    const base = h.input.rpc;
+    const slow = { ...base, request: async (method: string, params: readonly unknown[]) => {
+      if (method === 'eth_gasPrice') { reached(); await new Promise<void>((resolve) => { release = resolve; }); }
+      return base.request(method, params);
+    } };
+    const first = directSweep({ ...h.input, review, rpc: slow });
+    await started;
+    await expect(directSweep({ ...h.input, review })).rejects.toThrow(/Review the sweep again/);
+    expectNothingSigned(h);
+    release?.();
+    expect((await first).attempt.status).toBe('submitted');
+    await expect(directSweep({ ...h.input, review })).rejects.toThrow(/Review the sweep again/);
+    expect(vi.mocked(signDigest).mock.calls.length).toBe(1); expect(h.handoff).toHaveBeenCalledTimes(1);
+    expect(h.rpc.calls.filter((call) => call.method === 'eth_sendRawTransaction')).toHaveLength(1);
+  });
+
+  it('refuses a copy of a review before any read', async () => {
+    const h = timed();
+    const review = await reviewDirectSweep(h.input);
+    const reads = h.rpc.calls.length;
+    await expect(directSweep({ ...h.input, review: { ...review } })).rejects.toThrow(/Review the sweep again/);
+    expect(h.rpc.calls).toHaveLength(reads);
+    expectNothingSigned(h);
   });
 });

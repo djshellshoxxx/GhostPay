@@ -146,11 +146,13 @@ describe('sendViaWallet on the durable cross-tab journal', () => {
     const base = new MockWallet();
     let atSend: string | null = null;
     const s = await session({ request: (args) => { if (args.method === 'eth_sendTransaction') atSend = window.localStorage.getItem(ATTEMPT_JOURNAL_KEY); return base.request(args); } });
-    await sendViaWallet(s, tx, undefined, invoice('a'));
-    const digest = attemptTxDigest(84532, s.account, tx.to, tx.data, tx.value);
+    // Long enough that the random attempt ids and digests in the record cannot contain it by chance.
+    const payment: TxRequest = { ...tx, data: `0x${'abcd'.repeat(8)}` };
+    await sendViaWallet(s, payment, undefined, invoice('a'));
+    const digest = attemptTxDigest(84532, s.account, payment.to, payment.data, payment.value);
     expect(JSON.parse(atSend ?? '[]')).toMatchObject([{ status: 'unknown', txDigest: digest }]);
     expect(readAttempts()[0]).toMatchObject({ status: 'submitted', txDigest: digest });
-    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).not.toMatch(/abcd/i);
+    expect(window.localStorage.getItem(ATTEMPT_JOURNAL_KEY)).not.toMatch(new RegExp(payment.data.slice(2), 'i'));
   });
 
   it('refuses before any wallet request when browser locks are unavailable', async () => {

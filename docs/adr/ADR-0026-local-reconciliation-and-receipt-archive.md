@@ -44,13 +44,20 @@ deleting old data.
 4. **Matching rules** (`proposeInvoiceMatch`, constants in `reconciliationMatch.ts`):
    - Only an *eligible* observation takes part: `evidenceStatus === 'verified-at-scan'`, `evidenceSource ===
      'verified-router-scan'`, no `invoiceDigest` annotation, and `provenance` absent or `'live-scan'` (`eligible`).
-     Imported history and reorg-invalidated observations never take part.
+     Imported history and reorg-invalidated observations never take part: neither is proposed, confirmed or counted as
+     paid. An imported link does hold its invoice provisionally (see "Links restored from a backup"). The one linked
+     record that gets a proposal is a verified payment that proved late and still lacks the late decision (see
+     "Confirmation and late payments").
    - A registered invoice is a *candidate* for an observation when chain id and asset match, the invoice's
      `expectedNetMinorUnits` equals the observation's `amountMinorUnits`, and the canonical block timestamp is at
      least `createdAt - 300` seconds (`candidate`). The timestamp comes from the same canonical header whose number
      and hash were checked against the announcement.
-   - Invoices already linked to a current verified observation are removed from the open set before matching
-     (`proposeInvoiceMatch`, `claimed`).
+   - Invoices held by a link are removed from the open set before matching (`proposeInvoiceMatch`, `claimed`,
+     `reservesInvoice`): every linked observation that is not invalidated holds its invoice, whether it is verified,
+     pending, quarantined or restored from a backup (also a restored one invalidated only as a precaution, see below).
+     When nothing else is open and only restored links hold the matching invoices, the result is `ambiguous`, reason
+     `restored-link`, which cannot be confirmed. If the payment is late for the single invoice so held, the reason is
+     `restored-link-late`: it still cannot be confirmed, but the seller may accept it by the explicit late decision.
    - More than one candidate invoice: `ambiguous`, reason `multiple-invoices`.
    - For the single candidate invoice, another eligible observation that is also a candidate: `ambiguous`, reason
      `multiple-payments` (`competing`). When this observation is verified and late, and every competing one is late and
@@ -158,10 +165,15 @@ Encrypted backup:
   the current database and merges with `mergeImport`. Plaintext legacy ledgers and seller receipts are not accepted as
   backups (UI hint in `ReconciliationLedger.tsx`).
 - An observation the vault already holds stays local, but takes over the backup's invoice link and late decision when it
-  has no link of its own, states the same transfer, neither copy is invalidated and no payment that only this vault
-  linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
-  belongs to. One exception: a link without a late decision is not taken over when the invoice is registered here (or in
+  has no link of its own, or the late decision alone when both carry the same link and only the backup has one. Either
+  way the copies must state the same transfer, neither may be invalidated for a confirmed replaced block, and no
+  payment that only this vault linked may hold that invoice. A backup's decision, with its link, is not taken over when
+  this vault already holds a decision for that invoice. It also takes the backup's block time if it has none. Unless
+  another payment was linked to the invoice here, the order of restoring and scanning therefore does not change which
+  invoice a payment belongs to. One further exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
+- A link that arrives only in a backup is untrusted history until a scan verifies its payment (see "Links restored
+  from a backup").
 - The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
   does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
   each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit
@@ -236,10 +248,55 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   later imports of observations the vault did not hold.
 - A tombstoned observation id is refused for good by `withSaved` ("This historical observation was invalidated by a
   reorg").
-- If tombstones exceed `MAX_RECONCILIATION_RECORDS`, the vault becomes `saturated` (read-only). `invalidateFrom` then
+- If tombstones exceed `MAX_RECONCILIATION_RECORDS`, the vault becomes `saturated` (read-only) and the cutoff is widened
+  to cover the tombstones that no longer fit. `invalidateFrom` then
   throws a `UserFacingError` telling the seller to export the history.
-- An invalidated observation no longer counts as `claimed`, so an invoice linked only to it reopens for matching
+- A tombstoned observation no longer counts as `claimed`, so an invoice linked only to it reopens for matching
   (`proposeInvoiceMatch`, `claimed` filter).
+
+### Links restored from a backup
+
+An imported observation keeps `provenance: 'imported-history'`. It is never payment evidence, and archived receipts are
+not involved.
+
+- Provisional reservation. An imported link holds its invoice unless its inclusion is tombstoned, so a different
+  payment of the same amount is not offered or confirmed for it. That includes a copy invalidated only as a precaution,
+  by a reorg cutoff (for example after `discardUnreadable`). The seller can still link another on-time payment by hand,
+  as with a link this vault made itself (partial and top-up payments stay possible), and can accept a late one by the
+  explicit late decision. That decision is offered only when no other matching invoice is open, exactly one matching
+  invoice is held by restored links, and no other matching payment is on time, pending, or has lost its
+  verification.
+- Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
+  index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
+  `confirmProposal` elsewhere). The link and late decision survive when the live facts agree with the restored copy:
+  same block number, asset and amount, and agreeing block times. Otherwise the record becomes an ordinary unlinked live
+  observation. A payment that proves late keeps its link: it is the seller's annotation and counts nothing until the
+  late decision (see "Confirmation and late payments"). An imported block time is never used when the live observation
+  has none: a scan then writes nothing for an imported link that has a block time, and `save` is refused. During a scan,
+  a pending or unverified observation leaves an imported link as it is, and a read-only vault promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
+- Release. A web scan checks the block hash of imported linked observations in its range, and so does a confirmed
+  rollback. A confirmed replaced block invalidates and tombstones the observation, which frees the invoice. A missing
+  log, an unchanged block or an unreadable block hash changes nothing; after an unreadable hash the scan is asked to
+  read that block again. A sighting that could not be verified asks for no replay of its own: rescan from the block. `readState` reports the tombstones so that a caller of `proposeInvoiceMatch`
+  releases the same links the vault does.
+
+Accepted residual: if the seller links another payment to an invoice (by hand or by a late decision) while the original
+payment's restored link is still unverified, or before restoring a backup while this device does not yet hold the
+original payment, both links are kept after verification and the invoice shows an amount above the expected one. If the
+original payment is already saved here without a link, and the backup does not also link the other payment to that
+invoice, the backup's link is not taken and the other payment keeps the invoice.
+
+Known limits:
+
+- A restored link whose payment can never be verified keeps its invoice. A different payment can still be linked by
+  hand when on time, or accepted late under the conditions above. "Delete encrypted observations" (`clearRecords`; CLI
+  `reconcile clear-records`) releases the link, together with every other stored observation. No action removes a single
+  link. When restored links hold several matching invoices, a late payment gets no decision until the other
+  registrations are removed.
+- A late link that the seller does not accept, or cannot because it is a part payment, keeps holding its invoice.
+- A saturated (read-only) vault cannot store another tombstone, so it keeps holding a restored link after a replaced
+  block.
+- The CLI has no scan, so it never releases a restored link after a reorg, and it has no late acceptance.
 
 ## Why a seller-signed receipt is never payment evidence
 
@@ -289,6 +346,12 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   invoice the payment is on time for. A payment that predates the named invoice, such as a reissue created after a
   late payment, is judged like an unregistered digest: the link is refused while a compatible registered invoice that
   no other payment holds had expired by the payment's block time. The check uses the block time that will be stored.
+- A link can prove late after it was made: the invoice was registered afterwards, the record had no block time yet, or
+  the link came from a backup. The payment is not counted. `proposeInvoiceMatch` offers the late decision for the linked
+  invoice only, under the conditions that would apply to the payment without the link, so an on-time or unverified
+  rival, or another live or saved link on the invoice, withholds it. Several late links to one invoice that all lack
+  the decision are rivals of each other, not holders: the seller accepts one. A link that only a backup holds leaves
+  the decision on offer, as it does for an unlinked late payment.
 
 ## Consequences
 
