@@ -136,7 +136,7 @@ describe('W6-04 / RG-REC-06: no record is stuck in submitted forever', () => {
     a.chain.block += 5n;
     const r = await a.provider.reconcile({ intentDigest: a.d });
     expect(r).toMatchObject({ status: 'confirmed', state: 'confirmed', evidence: 'receipt', feeCheck: 'match' });
-    expect(a.chain.logQueries[0]?.fromBlock).toBe(BigInt(CAPTURE.shield.receipt.blockNumber) - 2n); // W4-FUNDS-2: one confirmation below the submission
+    expect(a.chain.logQueries[0]?.fromBlock).toBe(BigInt(CAPTURE.shield.receipt.blockNumber) - 1n);
   });
   it('W6-04: a submitted deposit that never lands becomes abandonable at depth, abandon records evidence, late inclusion is still found', async () => {
     const chain = new (await import('./testkit.testutil.js')).FakeChain();

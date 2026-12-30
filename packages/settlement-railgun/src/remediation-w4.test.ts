@@ -1,13 +1,13 @@
 // Regression tests for the wave 4 review of the provider (GP-RAILGUN-01, W4-FUNDS-*, W4-GATES-1). Each test carries its finding
 // id and was written to fail on the code before its fix, unless its comment says that it is a control.
 import { readFileSync, readdirSync } from 'node:fs';
-import { createIntent, SYNTHETIC_TUSD, type SettlementIntent } from '@ghostpay/settlement-provider';
-import { getAddress } from 'viem';
+import { createIntent, createNetworkPolicy, SYNTHETIC_TUSD, type SettlementIntent } from '@ghostpay/settlement-provider';
+import { decodeFunctionData, getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
+import { MAX_LOG_RANGE_BLOCKS, erc20ViewAbi } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import { contextOf, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, submitted, type Op } from './remediation.testutil.js';
-import { EXIT, NOW, TOKEN, authorizeReviewed, harness, lower, prepare, receiptOf, spendReceipt } from './testkit.testutil.js';
+import { DEPOSITOR, EXIT, FIX, NOW, TOKEN, authorizeReviewed, harness, lower, prepare, receiptOf, spendReceipt } from './testkit.testutil.js';
 import { reconcileView, settlementErrorView } from './ui-model.js';
 import { VERIFIER_KAT } from './verifier-kat.js';
 
@@ -23,16 +23,21 @@ describe('W4-FUNDS-1: a withdrawal to a token contract is refused', () => {
   const to = (recipient: string): SettlementIntent => createIntent({
     providerId: 'railgun-v2', operation: 'withdrawal', submission: 'self-submission', chainId: 31337, asset: TOKEN, amount: 100_000n, recipient, createdAt: NOW, expiresAt: NOW + 600,
   });
-  it('W4-FUNDS-1: no quote and no authorization to the own token or to another token of the policy, in any letter case', async () => {
+  it('W4-FUNDS-1: no quote to the own token or to another token of the policy, in any letter case', async () => {
     const s = await harness({ wallet: 'payee' });
     for (const token of [TOKEN, SYNTHETIC_TUSD.address]) {
-      for (const spelled of [token, getAddress(token)]) {
-        expect(await err(prepare(s.provider, to(spelled)))).toBe('RECIPIENT_INVALID/RECIPIENT_INVALID');
-        const reviewed = await prepare(s.provider, to(EXIT));
-        expect(await err(s.provider.authorize(to(spelled), { ...contextOf('withdrawal'), reviewed }))).not.toBe('accepted');
-      }
+      for (const spelled of [token, getAddress(token)]) expect(await err(prepare(s.provider, to(spelled)))).toBe('RECIPIENT_INVALID/RECIPIENT_INVALID');
     }
-    expect(s.port.calls).not.toContain('proveUnshield');
+  });
+  it('W4-FUNDS-1: no authorization either, with a quote from a provider whose policy does not list that token (V4P-4)', async () => {
+    const s = await harness({ wallet: 'payee' });
+    const narrow = await harness({ wallet: 'payee', policy: createNetworkPolicy({ chainIds: [31337], assets: [FIX] }) });
+    for (const spelled of [SYNTHETIC_TUSD.address, getAddress(SYNTHETIC_TUSD.address)]) {
+      const i = to(spelled); // one intent: another one has another digest and is refused before its recipient is read
+      const reviewed = await prepare(narrow.provider, i);
+      expect(await err(s.provider.authorize(i, { ...contextOf('withdrawal'), reviewed }))).toBe('RECIPIENT_INVALID/RECIPIENT_INVALID');
+    }
+    expect(s.port.calls).toEqual([]);
     expect(await s.guard.records()).toEqual([]);
   });
   it('W4-FUNDS-1 (control): a public address that is no token still works, and the text names token contracts', async () => {
@@ -64,12 +69,53 @@ describe('W4-FUNDS-2: a payment outside the first search window is found without
     const b = await submitted('deposit', { ...pinned, chain });
     b.chain.block = 9n;
     expect(await b.provider.reconcile({ intentDigest: b.d })).toMatchObject({ status: 'pending', evidence: 'no-receipt', abandonable: true });
-    expect(b.chain.logQueries[0]?.fromBlock).toBe(0n);
+    expect(b.chain.logQueries.map((q) => q.fromBlock).sort()).toEqual([0n, 1n]);
+  });
+  for (const op of ['deposit', 'transfer'] as const) {
+    it(`W4-FUNDS-2: the first window of a ${op} still ends where it did, 100,000 blocks from the submission (V4P-1)`, async () => {
+      for (const late of [MAX_LOG_RANGE_BLOCKS - 3n, MAX_LOG_RANGE_BLOCKS - 1n]) {
+        for (const wait of [2n, 450_000n]) {
+          const a = await submitted(op, pinned);
+          mine(a, a.chain.block + late);
+          a.chain.block += late + wait;
+          expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+          expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+        }
+      }
+    });
+  }
+  it('W4-FUNDS-2: when the blocks below the submission cannot be read, a deposit is not called absent, and one in the window is still found', async () => {
+    const cut = async () => {
+      const a = await submitted('deposit', pinned);
+      const [from, base] = [a.chain.block, a.chain.getLogs.bind(a.chain)];
+      a.chain.getLogs = (q) => (q.fromBlock < from ? Promise.reject(new Error('refused')) : base(q));
+      return a;
+    };
+    const a = await cut();
+    a.chain.block += 10n;
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
+    const b = await cut();
+    mine(b, b.chain.block + 1n);
+    b.chain.block += 10n;
+    expect(await b.provider.reconcile({ intentDigest: b.d })).toMatchObject({ status: 'confirmed' });
+  });
+  it('W4-FUNDS-2: a named start block up to the submission block covers the blocks below it too, a later one does not (V4P-5)', async () => {
+    const a = await submitted('deposit', pinned);
+    const at = Number(a.chain.block);
+    a.chain.block += 10n;
+    for (const searchFromBlock of [at - 3, at - 1, at]) {
+      expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock })).toMatchObject({ status: 'pending', evidence: 'no-receipt', abandonable: true });
+    }
+    expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: at + 1 })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
+    mine(a, BigInt(at) - 1n);
+    expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: at })).toMatchObject({ status: 'confirmed' });
   });
   for (const op of ['transfer', 'withdrawal'] as const) {
     it(`W4-FUNDS-2: a ${op} that the wallet sent long after the first window is confirmed`, async () => {
-      // [blocks after the submission, blocks until the check]
-      for (const [late, wait] of [[MAX_LOG_RANGE_BLOCKS + 10n, 20n], [MAX_LOG_RANGE_BLOCKS - 1n, 20n], [150_000n, 200_000n], [100_001n, 330_000n]] as const) {
+      const M = MAX_LOG_RANGE_BLOCKS;
+      // [blocks after the submission, blocks until the check]. V4P-3: M is the first block after the first window. The newest window
+      // ends M - 1 blocks below the head, so the waits M - 1 and M are on both sides of its lower end, and 2M - 1 and 2M of the next one.
+      for (const [late, wait] of [[M, 2n], [M, M - 1n], [M, 330_000n], [M + 10n, 20n], [150_000n, 200_000n], [250_000n, M - 1n], [250_000n, M], [250_000n, 2n * M - 1n], [250_000n, 2n * M]] as const) {
         const a = await submitted(op, pinned);
         mine(a, a.chain.block + late);
         a.chain.block += late + wait;
@@ -100,7 +146,7 @@ describe('W4-FUNDS-2: a payment outside the first search window is found without
     const want = { status: 'needs-scan', evidence: 'nullifier-spent', abandonable: false };
     const a = await lost();
     expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject(want);
-    expect(a.chain.logQueries.length).toBe(5 * 20);
+    expect(a.chain.logQueries.length).toBe(5 * 20 + 1); // five windows, and the blocks below the submission
     a.chain.logQueries.length = 0;
     expect(await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: 0 })).toMatchObject(want);
     expect(a.chain.logQueries.length).toBe(20);
@@ -130,6 +176,9 @@ describe('W4-FUNDS-3: a deposit needs the tokens in the public wallet', () => {
       expect(settlementErrorView(e).summary).toMatch(/public wallet/);
       expect(await s.guard.records()).toEqual([]);
       expect(s.port.calls).not.toContain('populateShield');
+      // V4P-2: the balance is that of the paying wallet, read from the token of the intent.
+      const read = s.chain.calls.filter((c) => c.to === TOKEN).map((c) => decodeFunctionData({ abi: erc20ViewAbi, data: c.data })).filter((c) => c.functionName === 'balanceOf');
+      expect(read.map((c) => c.args?.map((x) => lower(String(x))))).toEqual([[DEPOSITOR]]);
     }
   });
   it('W4-FUNDS-3: the exact amount passes, and an answer that is no number is a failed read', async () => {

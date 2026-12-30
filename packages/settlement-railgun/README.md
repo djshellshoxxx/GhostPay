@@ -242,13 +242,14 @@ key, so a shield of another token or amount in somebody else's transaction is sk
 - A shield whose transaction the RPC does not return (AB2-NEW-01). With the same token and amount it is a match as above; otherwise the
   search counts as not complete.
 
-The search starts `minConfirmations` blocks below the submission block, because a reorganisation can put the transaction
-below it (W4-FUNDS-2). For a spend whose notes are spent, the blocks after the first window are searched too, the newest first, in at
+The search starts at the submission block, or at `searchFromBlock`. A reorganisation can put the transaction below the submission
+block, so the `minConfirmations` blocks below it are read too, with their own queries (W4-FUNDS-2). A `searchFromBlock` above the submission block leaves
+blocks out: then "not found" counts as an incomplete search, also when the range is short. For a spend whose notes are spent, the blocks after the first window are searched too, the newest first, in at
 most four more windows (about 8 weeks at 12 s): a wallet can send a transaction long after it was handed out. This stops at the first window that
 the provider does not serve in full, and does not run when `searchFromBlock` is given. The limits below count for each window.
 
 Log searches are bounded (R2, REG-08, REG-08b): at most 100,000 blocks from that start or from `searchFromBlock`,
-256 queries and 10,000 logs per query. The first queries find the widest span that the provider answers (5,000 blocks at
+256 queries and 10,000 logs per query. The blocks below the submission block do not count into the 100,000. The first queries find the widest span that the provider answers (5,000 blocks at
 most), and the later ones keep it (AB2-R3-06). A refused range of a span that was answered before is asked up to three times
 in a row, without a pause, and then split in half; the next range has the old span again (R3SR-V2-02). A single block that
 still fails is left out, and three of them in a row end the search. An RPC that refuses many calls can still use up the queries. What was read always counts (AB2-NEW-02): the own

@@ -277,7 +277,9 @@ export interface RailgunSettlementProvider extends SettlementProvider {
   /**
    * Reads chain evidence bound to this intent and advances the journal. Required before any retry. R2: without a usable
    * `txHash` it reads the recorded one, then searches the logs from the submission block, or from `searchFromBlock`, over
-   * at most `MAX_LOG_RANGE_BLOCKS` (a deposit's own `Shield`, a spent note's `Nullified`).
+   * at most `MAX_LOG_RANGE_BLOCKS` (a deposit's own `Shield`, a spent note's `Nullified`). W4-FUNDS-2: unless `searchFromBlock` is
+   * above the submission block, the `minConfirmations` blocks below that block are searched too. For a spent note without
+   * `searchFromBlock`, so are the blocks after that range, in a few more windows of the same size.
    *
    * AB2-NEW-03: with `previous` (the last verified inventory of this wallet), a record that may be on chain and whose journal
    * payload does not open any more gets its evidence back from there, and is then reconciled as usual. The submission
@@ -1158,25 +1160,28 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
    * rebuilt from the inventory is searched from the newest block back, unless the caller named the first one.
    */
   async function searchLogs(p: JournalPayload, head: bigint, from: bigint | undefined, topic: Hex, keep: (l: ChainLog) => boolean): Promise<LogRead & { readonly whole: boolean }> {
-    const { start, whole } = searchStart(p, head, from);
+    const { first, start, whole } = searchStart(p, head, from);
     const last = start + MAX_LOG_RANGE_BLOCKS - 1n;
-    const { logs, complete } = await readLogs(o.reader, d.proxy, start, last < head ? last : head, topic, keep, from === undefined && p.searchFrom !== undefined);
-    return { logs, complete: complete && last >= head, whole };
+    const read = (a: bigint, b: bigint): Promise<LogRead> => readLogs(o.reader, d.proxy, a, b < head ? b : head, topic, keep, from === undefined && p.searchFrom !== undefined);
+    const main = await read(start, last);
+    // Read on their own, so that the window keeps its length and its end (V4P-1).
+    const below = whole ? await read(first, start - 1n).catch(nothingRead) : { logs: [], complete: true };
+    return { logs: [...below.logs, ...main.logs], complete: main.complete && below.complete && last >= head, whole };
   }
 
   /**
-   * Where the log search of `p` starts: at `from`, else `minConfirmations` blocks below the submission block, because a
-   * reorganisation can put the transaction below it (W4-FUNDS-2). A payload rebuilt from the inventory does not know that block (AB2-NEW-03): the newest window is searched, back to the wallet creation block at most.
-   * `whole` is false when the transaction may be in an earlier block.
+   * Where the log search of `p` starts: at `from`, else at the submission block. A payload rebuilt from the inventory does not know
+   * that block (AB2-NEW-03): the newest window is searched, back to the wallet creation block at most. `whole` is false when the
+   * transaction may be in an earlier block. When it is true, the blocks from `first` up to `start` are searched too: a
+   * reorganisation can put the transaction up to `minConfirmations` blocks below the submission block (W4-FUNDS-2).
    */
-  function searchStart(p: JournalPayload, head: bigint, from?: bigint): { readonly start: bigint; readonly whole: boolean } {
+  function searchStart(p: JournalPayload, head: bigint, from?: bigint): { readonly first: bigint; readonly start: bigint; readonly whole: boolean } {
     const known = p.searchFrom === undefined ? p.submittedAtBlock : p.searchFrom;
     const block = known === null ? 0n : BigInt(known);
     const margin = p.searchFrom === undefined ? BigInt(d.minConfirmations) : 0n;
-    const first = block > margin ? block - margin : 0n;
     const newest = head >= MAX_LOG_RANGE_BLOCKS ? head - MAX_LOG_RANGE_BLOCKS + 1n : 0n;
-    const start = from ?? (p.searchFrom === undefined || first > newest ? first : newest);
-    return { start, whole: start <= first };
+    const start = from ?? (p.searchFrom === undefined || block > newest ? block : newest);
+    return { first: block > margin ? block - margin : 0n, start, whole: start <= block };
   }
 
   /**
@@ -1199,10 +1204,15 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     return { own: null, matching: exact.length > 0, complete: complete && whole && !unknown };
   }
 
+  /** For `readLogs(..).catch`: an RPC that serves no logs has read nothing. Any other failure stays one. */
+  function nothingRead(e: unknown): LogRead {
+    if (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE') return { logs: [], complete: false };
+    throw e;
+  }
+
   /** For `findShieldTx(..).catch`: an RPC that serves no logs has searched nothing. Any other failure stays one. */
   function notSearched(e: unknown): ShieldSearch {
-    if (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE') return { own: null, matching: false, complete: false };
-    throw e;
+    return { own: null, matching: false, complete: nothingRead(e).complete };
   }
 
   /** Payloads of the other submitted records of this journal (unreadable ones are skipped). */
@@ -1275,14 +1285,13 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     const known = await judge([...named, ...own]);
     if (known !== null) return known;
     const keep = (l: ChainLog): boolean => usesNotesOf(decodeNullifiedLog(l), p);
-    const search = (read: Promise<LogRead>): Promise<LogRead> =>
-      read.catch((e: unknown) => (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? { logs: [], complete: false } : Promise.reject(e as Error)));
-    const first = await judge((await search(searchLogs(p, head, from, NULLIFIED_TOPIC, keep))).logs.map((l) => l.transactionHash));
-    if (first !== null || from !== undefined || p.searchFrom !== undefined) return first;
+    const first = await judge((await searchLogs(p, head, from, NULLIFIED_TOPIC, keep).catch(nothingRead)).logs.map((l) => l.transactionHash));
+    if (first !== null || from !== undefined) return first;
+    // A payload rebuilt from the inventory has no late window: its first one ends at the head.
     const low = searchStart(p, head).start + MAX_LOG_RANGE_BLOCKS;
     for (let end = head, i = 0; end >= low && i < MAX_LATE_WINDOWS; i++) {
       const begin = end - low >= MAX_LOG_RANGE_BLOCKS ? end - MAX_LOG_RANGE_BLOCKS + 1n : low;
-      const { logs, complete } = await search(readLogs(o.reader, d.proxy, begin, end, NULLIFIED_TOPIC, keep, true));
+      const { logs, complete } = await readLogs(o.reader, d.proxy, begin, end, NULLIFIED_TOPIC, keep, true).catch(nothingRead);
       const late = await judge(logs.map((l) => l.transactionHash));
       if (late !== null || !complete) return late; // an RPC that does not serve one window is not asked for the next
       end = begin - 1n;
