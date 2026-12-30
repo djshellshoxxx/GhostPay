@@ -182,6 +182,18 @@ function header(N: number, r: number, p: number, salt: Uint8Array): Uint8Array<A
 }
 
 
+const ALLOWED_PAYLOAD_KEYS = new Set(['stealthAddress', 'announcementId', 'logIndex', 'clientLabel', 'invoiceLabel', 'notes']);
+
+function validateHistory(hist: unknown): Record<string, string> {
+  if (typeof hist !== 'object' || hist === null || Array.isArray(hist)) throw new UserFacingError(BAD);
+  const history: Record<string, string> = {};
+  for (const [k, v] of Object.entries(hist)) {
+    if (!/^[1-9]\d{0,9}$/.test(k) || typeof v !== 'string') throw new UserFacingError(BAD);
+    history[k] = v;
+  }
+  return history;
+}
+
 /** Encrypts archive contents under a passphrase. Throws on a weak passphrase or out-of-cap contents. */
 async function encodeArchive(contents: ArchiveContents, passphrase: string, options: ArchiveOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
   const rawContents: unknown = contents;
@@ -204,23 +216,31 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
   const rawRecords = contents.records;
   const recordCount = rawRecords.length;
   if (recordCount > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
-  const normalizedRecords: { chainId: unknown; createdAt: number; updatedAt: number; payload: unknown }[] = [];
+  const normalizedRecords: { chainId: number; createdAt: number; updatedAt: number; payload: TagPayload }[] = [];
   for (let i = 0; i < recordCount; i++) {
     if (!Object.hasOwn(rawRecords, i)) throw new UserFacingError(BAD);
     const e: unknown = rawRecords[i];
     if (typeof e !== 'object' || e === null || Array.isArray(e)) throw new UserFacingError(BAD);
     const entry = e as { readonly chainId?: unknown; readonly createdAt?: unknown; readonly updatedAt?: unknown; readonly payload?: unknown };
+    const chainId = time(entry.chainId);
+    if (chainId < 1) throw new UserFacingError(BAD);
     // Older local records can predate a clock rollback. Validate both values before taking the later one.
     const createdAt = time(entry.createdAt);
     const updatedAt = Math.max(createdAt, time(entry.updatedAt));
-    normalizedRecords.push({ chainId: entry.chainId, createdAt, updatedAt, payload: entry.payload });
+    const pay = entry.payload;
+    if (typeof pay !== 'object' || pay === null || Array.isArray(pay)) throw new UserFacingError(BAD);
+    if (Object.keys(pay).some((k) => !ALLOWED_PAYLOAD_KEYS.has(k))) throw new UserFacingError(BAD);
+    let payload: TagPayload;
+    try { payload = validatePayload(pay as TagPayload); } catch { throw new UserFacingError(BAD); }
+    normalizedRecords.push({ chainId, createdAt, updatedAt, payload });
   }
+  const history = validateHistory(contents.history);
   const body = utf8ToBytes(JSON.stringify({
     version: 1,
     createdAt: time(contents.createdAt),
     keyVersion: time(contents.keyVersion),
     records: normalizedRecords,
-    history: contents.history,
+    history,
   })) as Uint8Array<ArrayBuffer>;
   try {
     if (body.byteLength + HEADER + IV_LEN + 16 > MAX_ARCHIVE_BYTES) throw new UserFacingError({ key: 'error.tagArchive.thisArchiveWouldExceedThe20MBLimit' });
@@ -307,19 +327,12 @@ async function readArchive(bytes: Uint8Array, passphrase: string, dates: 'strict
       }
       const pay = e['payload'];
       if (typeof pay !== 'object' || pay === null || Array.isArray(pay)) throw new UserFacingError(BAD);
-      const allowed = new Set(['stealthAddress', 'announcementId', 'logIndex', 'clientLabel', 'invoiceLabel', 'notes']);
-      if (Object.keys(pay).some((k) => !allowed.has(k))) throw new UserFacingError(BAD);
+      if (Object.keys(pay).some((k) => !ALLOWED_PAYLOAD_KEYS.has(k))) throw new UserFacingError(BAD);
       let payload: TagPayload;
       try { payload = validatePayload(pay as TagPayload); } catch { throw new UserFacingError(BAD); }
       return { chainId, createdAt, updatedAt, payload };
     });
-    const hist = doc['history'];
-    if (typeof hist !== 'object' || hist === null || Array.isArray(hist)) throw new UserFacingError(BAD);
-    const history: Record<string, string> = {};
-    for (const [k, v] of Object.entries(hist)) {
-      if (!/^[1-9]\d{0,9}$/.test(k) || typeof v !== 'string') throw new UserFacingError(BAD);
-      history[k] = v;
-    }
+    const history = validateHistory(doc['history']);
     return { createdAt: time(doc['createdAt']), keyVersion: time(doc['keyVersion']), records, history };
   } catch (e) {
     if (e instanceof UserFacingError) throw e;
