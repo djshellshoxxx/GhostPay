@@ -41,7 +41,7 @@ Real: the deployed Entrypoint, ETH and USDC pools and verifiers, the circuit fil
 Simulated, on the fork only:
 
 - **Money.** ETH through `anvil_setBalance`, USDC by writing the token's balance slot. All keys are made per run.
-- **ASP.** A local stand-in serves `mt-leaves` and `events`. It starts from the live test ASP's public lists (two whole-list GET requests per pool), cut back to match the roots at the fork block, and adds the deposits made on the fork.
+- **ASP.** A local stand-in serves `mt-leaves` and `events`. It starts from the live test ASP's public lists, read whole with GET requests (events in pages of 500), with the leaf lists cut back to match the roots at the fork block, and adds the deposits made on the fork.
 - **ASP postman.** The harness impersonates the real role holder and calls `updateRoot`.
 - **Relayer.** A local stand-in answers `details`, `quote` and `request` in the upstream shape, and submits `Entrypoint.relay` itself. Fees are 10 bps and 50 bps.
 

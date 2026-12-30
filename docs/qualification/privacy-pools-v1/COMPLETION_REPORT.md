@@ -43,9 +43,9 @@ It was not merged when this was written.
 | Provider access from a browser | On 2026-12-30 the approval list and both relayers answered read requests from a `localhost` origin with CORS headers that allow it. Only that origin was tried, and not as a full run of the app. No request was posted to a relayer. |
 | Encrypted recovery | Backup must be saved and read back before a deposit. Restore is tested in package tests and in a second browser context. Notes can be rebuilt from the seed, with the conditions below. |
 | Interrupted transactions | Tests stop the page at every vault write, lose the relayer's request or answer, and restart. Nothing is resent on its own. |
-| Fail-closed behaviour | Wrong chain, wrong Entrypoint implementation, artifact mismatch, approval-list root mismatch, unknown state root, fee above the cap, expired quote and swapped recipient are refused before anything is signed or sent. |
+| Fail-closed behaviour | A wrong chain is refused. A changed Entrypoint implementation stops deposits and relayed exits, not the return. A circuit file that does not match its pin stops any proof that uses it; a deposit makes no proof and does not check the files. An approval-list root mismatch, unknown state root, fee above the cap, expired quote or swapped recipient stops a relayed exit before it is sent. |
 | Browsers | CI runs Chromium, Firefox and WebKit, including Pixel 7 and iPhone 14 emulation (no real devices). The result for the final commit is on the pull request. |
-| Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. It does need a working RPC, the key of the depositing address and ETH there for gas. |
+| Emergency exit | Return to the depositing address needs no approval list and no relayer, and still works after an Entrypoint upgrade. It does need a working RPC, circuit files that match their pins, the key of the depositing address and ETH there for gas. |
 
 V2 is not touched and nothing substitutes V2 contracts for V1. There is no new contract, custom cryptography, backend, database or GhostPay relayer.
 
@@ -80,7 +80,7 @@ The change went through AI-assisted adversarial review by separate agents. The f
 9. The vault at rest names records by unsalted hashes of depositing addresses and note ids, so someone who can read the browser's storage can match them to public deposits. The backup file does not have this problem. Fixing it means changing the shared `Vault` (DEVIATIONS 38).
 10. A vault above roughly 4 MiB of records can't be exported (DEVIATIONS 37).
 11. If the approval list has not yet listed a fresh deposit, a note search can report itself unfinished and block new deposits until it is run again. That is the safe direction.
-12. A deposit or return that was interrupted stays open until the chain shows what happened, or until you abandon it after the app's warning. A relayed withdrawal that a lock stopped before it was sent needs a new quote.
+12. A deposit or return that was interrupted stays open until the chain shows what happened, or until you abandon it after the app's warning. A relayed withdrawal that a lock stopped before it was sent needs a new quote. If the lock hit just as it was about to be sent, the open attempt has to be abandoned first.
 13. **A proof can stall in WebKit.** CI runs in Playwright's WebKit stalled twice on a proof step; the second time the log showed that the prover worker had started and never answered. The likely cause is [WebKit bug 325822](https://bugs.webkit.org/show_bug.cgi?id=325822), fixed upstream after the builds in use. The app now keeps a timer running while a proof is pending. That this cures it is not proven.
 14. Spanish, Japanese and Arabic strings are machine drafted.
 15. No real-device testing and no independent audit.
