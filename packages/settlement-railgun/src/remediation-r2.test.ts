@@ -128,9 +128,9 @@ describe('W6-12: other caller objects', () => {
       } }) };
     };
     const e = counted({ chainId: 31337, asset: TOKEN, amount: 5n });
-    await a.provider.checkEligibility(e.q);
+    await a.provider.checkEligibility?.(e.q);
     const b = counted({ chainId: 31337, asset: TOKEN });
-    await a.provider.readBalance(b.q);
+    await a.provider.readBalance?.(b.q);
     const r = counted({ intentDigest: a.d });
     await a.provider.reconcile(r.q);
     const g = counted({ intentDigest: a.d, userAcknowledged: true as const });
@@ -297,6 +297,21 @@ describe('REG-04 / REG-04b: journal moves outside the provider keep payloads rea
     expect(await a.provider.recoveryBindings()).toMatchObject({ unreadable: [a.d], intents: [], journalRecordCount: 1, ownActivity: null });
     expect((await authorizeReviewed(next, transfer(), ctx)).operation).toBe('private-transfer');
   });
+  it('REG-04 / REG-4: the evidence of an unreadable open record is taken from the previous inventory', async () => {
+    const a = await submitted('withdrawal');
+    const previous = (await (a.options.recoveryState as NonNullable<RailgunProviderOptions['recoveryState']>)()).inventory;
+    const before = await a.provider.recoveryBindings();
+    const cur = await record(a, a.d);
+    await a.journal.compareAndSet(a.d, cur.version, { ...cur, version: cur.version + 1, payload: new Uint8Array([1, 2, 3]) });
+    const b = await a.provider.recoveryBindings({ previous });
+    expect(b.unreadable).toEqual([a.d]);
+    expect(b.intents).toEqual(before.intents);
+    expect(b.intents[0]?.nullifiers).toHaveLength(1);
+    // Only a verified inventory of this wallet is evidence.
+    expect(await err(a.provider.recoveryBindings({ previous: { ...previous } }))).toBe('INVALID_INPUT');
+    const other = await harness({ over: sealed });
+    expect(await err(a.provider.recoveryBindings({ previous: (await (other.options.recoveryState as NonNullable<RailgunProviderOptions['recoveryState']>)()).inventory }))).toBe('INVALID_INPUT');
+  });
   it('REG-04: a locked or failing sealer is reported, never exported as unreadable records', async () => {
     let locked = false;
     const lockable = { seal, open: (b: Uint8Array, c: SealContext) => (locked ? Promise.reject(new Error('locked')) : open(b, c)) };
@@ -404,6 +419,27 @@ describe('REG-03: an attempt whose notes another transaction spent can be closed
       expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed', evidence: 'receipt' });
     }
   });
+  it('REG-03 / REG-05: a payment landed by another sender confirms from its recorded hash, and a reorg of it can be abandoned', async () => {
+    const landedByOther = async () => {
+      const a = await submitted('transfer', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+      a.chain.spent.add(`0:${NULLIFIER}`);
+      const rc = spendReceipt(T, a.chain.block, [[NULLIFIER]], TRANSFER_COMMITMENTS);
+      a.chain.receipts.set(T, rc);
+      a.chain.txs.set(T, foreignTx(T, OUTPUTS, DEPOSITOR));
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'included', state: 'included' });
+      a.chain.block += 5n;
+      return { ...a, rc };
+    };
+    const kept = await landedByOther();
+    kept.chain.down.add('getLogs');
+    expect(await kept.provider.reconcile({ intentDigest: kept.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    const reorged = await landedByOther();
+    reorged.chain.spent.clear();
+    expect(await reorged.provider.reconcile({ intentDigest: reorged.d })).toMatchObject({ status: 'needs-scan', state: 'included', evidence: 'receipt-not-bound' }); // contradictory RPC
+    reorged.chain.receipts.set(T, { ...reorged.rc, status: 'reverted', logs: [] });
+    expect(await reorged.provider.reconcile({ intentDigest: reorged.d })).toMatchObject({ status: 'pending', state: 'submitted', abandonable: true });
+    expect(await reorged.provider.abandon({ intentDigest: reorged.d, userAcknowledged: true })).toMatchObject({ status: 'abandoned', state: 'abandoned' });
+  });
   it('REG-03: an unshield without change is told apart by its Unshield event', async () => {
     const setup = async () => {
       const a = await submitted('withdrawal');
@@ -458,6 +494,18 @@ describe('REG-05 / FV2-03: reconcile uses the recorded hash and never keeps a st
     a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
     await a.provider.reconcile({ intentDigest: a.d, txHash: shieldHash });
     expect(await a.provider.reconcile({ intentDigest: a.d, txHash: h32(99) })).toMatchObject({ status: 'included', state: 'included' });
+  });
+  it('REG-05: an included deposit whose recorded receipt is gone steps back, whether or not the caller names that hash', async () => {
+    for (const named of [false, true]) {
+      const a = await submitted('deposit', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+      const sentAt = a.chain.block;
+      a.chain.block = BigInt(CAPTURE.shield.receipt.blockNumber);
+      a.chain.receipts.set(shieldHash, receiptOf(CAPTURE.shield));
+      expect((await a.provider.reconcile({ intentDigest: a.d, txHash: shieldHash })).state).toBe('included');
+      a.chain.receipts.clear();
+      a.chain.block = sentAt + MAX_LOG_RANGE_BLOCKS + 100n; // past the search window from the submission block
+      expect(await a.provider.reconcile({ intentDigest: a.d, ...(named ? { txHash: shieldHash } : {}) })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large', abandonable: false });
+    }
   });
   it('REG-05: an included record without a recorded hash keeps its state when the search cannot cover the range', async () => {
     const a = await submitted('deposit');
