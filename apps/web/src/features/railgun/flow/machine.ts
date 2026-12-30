@@ -1,4 +1,4 @@
-import { MAX_WORD_ATTEMPTS, type Phase, type PhaseKey, type Reduce } from '../contract';
+import type { Phase, PhaseKey, Reduce } from '../contract';
 
 /** Where `back` may lead from each phase. */
 const BACK: Partial<Record<PhaseKey, readonly PhaseKey[]>> = {
@@ -19,7 +19,7 @@ export const reduce: Reduce = (p, e) => {
     case 'probed': return p.k === 'checking' && !e.view.supported ? { k: 'unsupported', view: e.view } : p;
     case 'gate': return p.k === 'checking' ? { k: 'unavailable', why: e.why } : p;
     case 'lock-state':
-      if (e.vault === 'elsewhere') return at('checking', 'no-vault', 'locked', 'wipe-failed') ? { k: 'elsewhere' } : p;
+      if (e.vault === 'elsewhere') return at('checking', 'no-vault', 'locked', 'unlocking', 'wipe-failed') ? { k: 'elsewhere' } : p;
       if (e.vault === 'none') return at('checking', 'unlocking') ? { k: 'no-vault', error: null } : p;
       return p.k === 'checking' ? { k: 'locked', error: null } : p;
     case 'unlock-start': return p.k === (e.doing === 'open' ? 'locked' : 'no-vault') ? { k: 'unlocking', doing: e.doing } : p;
@@ -27,8 +27,8 @@ export const reduce: Reduce = (p, e) => {
     case 'created': return p.k === 'unlocking' ? { k: 'seed-show' } : p;
     case 'unlocked': return p.k === 'unlocking' ? READY : p;
     case 'recovery-needed': return at('unlocking', 'needs-recovery', 'restoring') ? { k: 'needs-recovery', why: e.why } : p;
-    case 'seed-needed': return at('unlocking', 'ready') ? { k: 'seed-confirm', purpose: e.purpose, attemptsLeft: MAX_WORD_ATTEMPTS, canShowAgain: e.canShowAgain } : p;
-    case 'seed-seen': return p.k === 'seed-show' ? { k: 'seed-confirm', purpose: 'first', attemptsLeft: MAX_WORD_ATTEMPTS, canShowAgain: true } : p;
+    case 'seed-needed': return at('unlocking', 'ready') ? { k: 'seed-confirm', purpose: e.purpose, attemptsLeft: e.attemptsLeft, canShowAgain: e.canShowAgain } : p;
+    case 'seed-seen': return p.k === 'seed-show' ? { k: 'seed-confirm', purpose: 'first', attemptsLeft: e.attemptsLeft, canShowAgain: true } : p;
     case 'seed-again': return p.k === 'seed-confirm' && p.canShowAgain ? { k: 'seed-show' } : p;
     case 'seed-wrong':
       if (p.k !== 'seed-confirm') return p;

@@ -170,8 +170,9 @@ export type FlowEvent =
   | { readonly t: 'created' }
   | { readonly t: 'unlocked' }
   | { readonly t: 'recovery-needed'; readonly why: RecoveryReasonCode }
-  | { readonly t: 'seed-needed'; readonly purpose: 'first' | 'recheck'; readonly canShowAgain: boolean }
-  | { readonly t: 'seed-seen' } | { readonly t: 'seed-again' } | { readonly t: 'seed-wrong' } | { readonly t: 'seed-confirmed' }
+  /** `attemptsLeft`: the tries are counted for one unlock, so looking at the words again gives no new ones. */
+  | { readonly t: 'seed-needed'; readonly purpose: 'first' | 'recheck'; readonly canShowAgain: boolean; readonly attemptsLeft: number }
+  | { readonly t: 'seed-seen'; readonly attemptsLeft: number } | { readonly t: 'seed-again' } | { readonly t: 'seed-wrong' } | { readonly t: 'seed-confirmed' }
   | { readonly t: 'restore-start'; readonly pass: 1 | 2 }
   | { readonly t: 'restore-progress'; readonly phase: RestorePhase; readonly block: number | null }
   | { readonly t: 'restored' } | { readonly t: 'loss-found' }

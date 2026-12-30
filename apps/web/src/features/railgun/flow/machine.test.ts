@@ -19,7 +19,7 @@ const PHASE: { readonly [K in PhaseKey]: Extract<Phase, { k: K }> } = {
   'seed-confirm': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 3, canShowAgain: true }, 'needs-recovery': { k: 'needs-recovery', why: 'unresolved' },
   restoring: { k: 'restoring', pass: 2, phase: 'restore-required', block: null }, 'loss-review': { k: 'loss-review' }, 'possibly-paid-review': { k: 'possibly-paid-review', intentDigest: ID }, ready: READY,
   compose: { k: 'compose', op: 'deposit', from: 'form' }, quoting: { k: 'quoting' }, review: { k: 'review', repeat: false }, authorizing: { k: 'authorizing', step: 'prepare', fraction: 0 },
-  wallet: { k: 'wallet', index: 0, total: 2, step: 'approval', stage: 'confirming' }, 'not-sent': NOT_SENT as Extract<Phase, { k: 'not-sent' }>, submitted: { k: 'submitted' }, reconciling: { k: 'reconciling' },
+  wallet: { k: 'wallet', index: 0, total: 2, step: 'approval', stage: 'confirming' }, 'not-sent': NOT_SENT, submitted: { k: 'submitted' }, reconciling: { k: 'reconciling' },
   result: { k: 'result', status: 'failed' }, 'abandon-review': { k: 'abandon-review' }, wiping: { k: 'wiping' }, 'wipe-failed': { k: 'wipe-failed' }, failed: { k: 'failed', view: FAULT },
 };
 
@@ -30,7 +30,7 @@ const EVENTS: Readonly<Record<string, FlowEvent>> = {
   'start create': { t: 'unlock-start', doing: 'create' }, 'start import': { t: 'unlock-start', doing: 'import' }, 'start open': { t: 'unlock-start', doing: 'open' },
   'failed, vault left': { t: 'unlock-failed', error: 'wrong-passphrase', vault: 'present' }, 'failed, no vault': { t: 'unlock-failed', error: 'quota', vault: 'none' },
   created: { t: 'created' }, unlocked: { t: 'unlocked' }, 'recovery-needed': { t: 'recovery-needed', why: 'engine-empty' },
-  'seed-needed': { t: 'seed-needed', purpose: 'recheck', canShowAgain: false }, 'seed-seen': { t: 'seed-seen' }, 'seed-again': { t: 'seed-again' }, 'seed-wrong': { t: 'seed-wrong' }, 'seed-confirmed': { t: 'seed-confirmed' },
+  'seed-needed': { t: 'seed-needed', purpose: 'recheck', canShowAgain: false, attemptsLeft: 4 }, 'seed-seen': { t: 'seed-seen', attemptsLeft: 2 }, 'seed-again': { t: 'seed-again' }, 'seed-wrong': { t: 'seed-wrong' }, 'seed-confirmed': { t: 'seed-confirmed' },
   'restore-start': { t: 'restore-start', pass: 2 }, 'restore-progress': { t: 'restore-progress', phase: 'balances-unverified', block: 7 }, restored: { t: 'restored' }, 'loss-found': { t: 'loss-found' },
   'possibly-paid': { t: 'possibly-paid', intentDigest: ID }, 'view-only': { t: 'view-only' }, compose: { t: 'compose', op: 'withdrawal', from: 'form' }, quote: { t: 'quote' }, quoted: { t: 'quoted', repeat: true },
   'terms-changed': { t: 'terms-changed', to: COMPOSE }, 'back to ready': { t: 'back', to: READY }, 'back to compose': { t: 'back', to: COMPOSE }, 'back to not-sent': { t: 'back', to: NOT_SENT }, 'back to locked': { t: 'back', to: { k: 'locked', error: null } },
@@ -61,9 +61,9 @@ const NEXT: Readonly<Record<PhaseKey, Readonly<Record<string, Phase>>>> = {
   locked: { 'start open': { k: 'unlocking', doing: 'open' }, 'wipe-start': WIPING, 'lock elsewhere': { k: 'elsewhere' } },
   unlocking: {
     ...open, 'failed, vault left': { k: 'locked', error: 'wrong-passphrase' }, 'failed, no vault': { k: 'no-vault', error: 'quota' }, 'no vault': { k: 'no-vault', error: null }, created: { k: 'seed-show' }, unlocked: READY,
-    'recovery-needed': RECOVER, 'seed-needed': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 5, canShowAgain: false }, 'restore-start': RESTORING,
+    'lock elsewhere': { k: 'elsewhere' }, 'recovery-needed': RECOVER, 'seed-needed': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 4, canShowAgain: false }, 'restore-start': RESTORING,
   },
-  'seed-show': { ...open, 'seed-seen': { k: 'seed-confirm', purpose: 'first', attemptsLeft: 5, canShowAgain: true }, 'wipe-start': WIPING },
+  'seed-show': { ...open, 'seed-seen': { k: 'seed-confirm', purpose: 'first', attemptsLeft: 2, canShowAgain: true }, 'wipe-start': WIPING },
   'seed-confirm': { ...open, 'seed-again': { k: 'seed-show' }, 'seed-wrong': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 2, canShowAgain: true }, 'seed-confirmed': READY, 'back to ready': READY, 'wipe-start': WIPING },
   'needs-recovery': { ...open, 'restore-start': RESTORING, 'possibly-paid': PAID, 'view-only': READY, 'recovery-needed': RECOVER, 'wipe-start': WIPING },
   restoring: {
@@ -72,7 +72,7 @@ const NEXT: Readonly<Record<PhaseKey, Readonly<Record<string, Phase>>>> = {
   'loss-review': { ...open, 'restore-start': RESTORING, 'possibly-paid': PAID, 'view-only': READY, 'wipe-start': WIPING },
   'possibly-paid-review': { ...open, 'back to loss-review': { k: 'loss-review' }, 'loss-found': { k: 'loss-review' }, 'restore-start': RESTORING },
   ready: {
-    ...open, 'seed-needed': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 5, canShowAgain: false }, 'restore-start': RESTORING, compose: COMPOSE, 'open final': DONE, 'open pending': { k: 'submitted' }, 'wipe-start': WIPING,
+    ...open, 'seed-needed': { k: 'seed-confirm', purpose: 'recheck', attemptsLeft: 4, canShowAgain: false }, 'restore-start': RESTORING, compose: COMPOSE, 'open final': DONE, 'open pending': { k: 'submitted' }, 'wipe-start': WIPING,
   },
   compose: { ...open, quote: { k: 'quoting' }, 'back to ready': READY },
   quoting: { ...open, quoted: REPEAT, 'terms-changed': COMPOSE, 'cancel to compose': COMPOSE },
