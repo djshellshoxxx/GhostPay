@@ -1,12 +1,11 @@
 /** Create, unlock or restore the pool vault. It has its own password, separate from the seller keys. */
 import { Vault, type VaultKdf, type VaultStorage } from '@ghostpay/external-pools';
-import { restoreBackup } from '@ghostpay/external-pools-privacypools';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from '../../components/Common';
 import { TaskError } from './common';
 import { usePoolText, useTask } from './hooks';
 import { backupFileError } from './messages';
-import { poolVaultExists } from './vaultStorage';
+import { poolVaultExists, replaceFromBackup } from './vaultStorage';
 
 /** The vault's own minimum; checked here so the reason can be shown. */
 const MIN_PASSWORD = 10;
@@ -21,6 +20,8 @@ function Password(props: { readonly label: string; readonly value: string; reado
 
 export function VaultGate(props: {
   readonly storage: VaultStorage;
+  /** A new store for a vault that a restore replaces. */
+  readonly aside: () => VaultStorage;
   readonly kdf: VaultKdf | undefined;
   /** Called when an unlock starts; the answer takes the vault once it is open. */
   readonly opening: () => (vault: Vault) => void;
@@ -33,6 +34,7 @@ export function VaultGate(props: {
   const [problem, setProblem] = useState<'short' | 'mismatch'>();
   const [file, setFile] = useState<File>();
   const [backupPassword, setBackupPassword] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -56,15 +58,41 @@ export function VaultGate(props: {
     if (wrong === undefined) open(e, () => Vault.create(props.storage, password, props.kdf));
   };
 
+  const restore = (e: FormEvent): void => {
+    if (file === undefined) e.preventDefault();
+    else open(e, async () => replaceFromBackup(props.storage, props.aside(), await file.text(), backupPassword).catch(backupFileError));
+  };
+  const restoreFields = (
+    <>
+      <Field label={t('privacyPools.vault.restoreFile')}>
+        {(id) => <input id={id} type="file" accept="application/json,.json" onChange={(e) => { setFile(e.target.files?.[0]); }} />}
+      </Field>
+      <Password label={t('privacyPools.vault.restorePassword')} value={backupPassword} onChange={setBackupPassword} />
+    </>
+  );
+  const restoreReady = !task.busy && file !== undefined && backupPassword !== '';
+
   return (
     <section className="card stack">
       <h3>{t('privacyPools.vault.title')}</h3>
       <p>{t('privacyPools.vault.intro')}</p>
       {exists ? (
-        <form className="stack" onSubmit={(e) => { open(e, () => Vault.open(props.storage, password)); }}>
-          <Password label={t('privacyPools.vault.password')} value={password} onChange={setPassword} />
-          <button type="submit" className="btn btn-primary" disabled={task.busy || password === ''}>{t('privacyPools.vault.unlock')}</button>
-        </form>
+        <>
+          <form className="stack" onSubmit={(e) => { open(e, () => Vault.open(props.storage, password)); }}>
+            <Password label={t('privacyPools.vault.password')} value={password} onChange={setPassword} />
+            <button type="submit" className="btn btn-primary" disabled={task.busy || password === ''}>{t('privacyPools.vault.unlock')}</button>
+          </form>
+          <form className="stack" onSubmit={restore}>
+            <h4>{t('privacyPools.replace.title')}</h4>
+            <p className="hint">{t('privacyPools.replace.text')}</p>
+            {restoreFields}
+            <label className="check">
+              <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); }} />
+              <span>{t('privacyPools.replace.confirm')}</span>
+            </label>
+            <button type="submit" className="btn btn-danger" disabled={!restoreReady || !confirmed}>{t('privacyPools.replace.button')}</button>
+          </form>
+        </>
       ) : (
         <>
           <form className="stack" onSubmit={create}>
@@ -72,13 +100,10 @@ export function VaultGate(props: {
             <Password fresh label={t('privacyPools.vault.repeat')} value={repeat} onChange={setRepeat} error={problem === 'mismatch' ? t('privacyPools.vault.mismatch') : undefined} />
             <button type="submit" className="btn btn-primary" disabled={task.busy}>{t('privacyPools.vault.create')}</button>
           </form>
-          <form className="stack" onSubmit={(e) => { if (file !== undefined) open(e, async () => restoreBackup(props.storage, await file.text(), backupPassword).catch(backupFileError)); else e.preventDefault(); }}>
+          <form className="stack" onSubmit={restore}>
             <h4>{t('privacyPools.vault.restoreTitle')}</h4>
-            <Field label={t('privacyPools.vault.restoreFile')}>
-              {(id) => <input id={id} type="file" accept="application/json,.json" onChange={(e) => { setFile(e.target.files?.[0]); }} />}
-            </Field>
-            <Password label={t('privacyPools.vault.restorePassword')} value={backupPassword} onChange={setBackupPassword} />
-            <button type="submit" className="btn btn-secondary" disabled={task.busy || file === undefined || backupPassword === ''}>{t('privacyPools.vault.restore')}</button>
+            {restoreFields}
+            <button type="submit" className="btn btn-secondary" disabled={!restoreReady}>{t('privacyPools.vault.restore')}</button>
           </form>
         </>
       )}

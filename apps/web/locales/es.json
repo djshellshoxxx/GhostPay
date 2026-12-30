@@ -3134,6 +3134,10 @@
     "privacyPools.error.spent": "Esta nota ya se gastó, así que no hay nada que devolver.",
     "privacyPools.error.noSeed": "Esta bóveda todavía no tiene semilla de recuperación, así que no hay nada que buscar. Restaura primero una copia de seguridad.",
     "privacyPools.error.scopeIncomplete": "La última búsqueda de notas no pudo comprobarlo todo, así que los depósitos siguen desactivados. Vuelve a buscar notas.",
-    "privacyPools.deposit.termsError": "No se pudieron leer de tu RPC la comisión ni el mínimo del fondo común. Los depósitos esperan hasta que se puedan leer."
+    "privacyPools.deposit.termsError": "No se pudieron leer de tu RPC la comisión ni el mínimo del fondo común. Los depósitos esperan hasta que se puedan leer.",
+    "privacyPools.replace.title": "Restaurar una copia de seguridad sobre esta bóveda",
+    "privacyPools.replace.text": "Para una bóveda que no se puede desbloquear o que no es la que necesitas. La bóveda que hay ahora se mueve a una base de datos aparte en este navegador. No se borra, pero esta página no vuelve a abrirla.",
+    "privacyPools.replace.confirm": "Apartar la bóveda actual y restaurar esta copia de seguridad en su lugar.",
+    "privacyPools.replace.button": "Reemplazar con la copia"
   }
 }

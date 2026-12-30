@@ -165,7 +165,9 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
   const token: TokenLedger | undefined = over.usdc === true ? { balances: new Map([[owner.toLowerCase(), 25_000_000n]]) } : undefined;
   const { rpc, raws } = envRpc(env, faults, token);
   const storage = new MemoryVaultStorage();
+  const aside = new MemoryVaultStorage();
   const runtime: PoolRuntime = {
+    aside: () => aside,
     manifest: over.manifest ?? (over.usdc === true ? usdcManifest() : testManifest()),
     createCrypto: () => Promise.resolve(env.crypto),
     storage: () => storage,
@@ -192,5 +194,5 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
       </PoolRuntimeContext.Provider>
     </ServicesContext.Provider>,
   );
-  return { env, rpc, raws, faults, storage, owner, other: second?.owner, app, runtime, services, relayerCalls, view };
+  return { env, rpc, raws, faults, storage, aside, owner, other: second?.owner, app, runtime, services, relayerCalls, view };
 }

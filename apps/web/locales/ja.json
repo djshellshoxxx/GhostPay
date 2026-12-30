@@ -3134,6 +3134,10 @@
     "privacyPools.error.spent": "このノートはすでに使用されているため、戻すものはありません。",
     "privacyPools.error.noSeed": "この保管庫にはまだ復元用のシードがないため、検索するものがありません。先にバックアップから復元してください。",
     "privacyPools.error.scopeIncomplete": "前回のノート検索ですべてを確認できなかったため、預け入れは無効のままです。もう一度ノートを検索してください。",
-    "privacyPools.deposit.termsError": "プールの手数料と最低額を RPC から読み取れませんでした。読み取れるまで預け入れはできません。"
+    "privacyPools.deposit.termsError": "プールの手数料と最低額を RPC から読み取れませんでした。読み取れるまで預け入れはできません。",
+    "privacyPools.replace.title": "この保管庫をバックアップで置き換える",
+    "privacyPools.replace.text": "ロックを解除できない保管庫や、必要なものではない保管庫の場合に使います。現在の保管庫は、このブラウザー内の別のデータベースに移されます。削除はされませんが、このページで再び開くことはできません。",
+    "privacyPools.replace.confirm": "現在の保管庫を別の場所に移し、このバックアップを代わりに復元します。",
+    "privacyPools.replace.button": "バックアップで置き換える"
   }
 }

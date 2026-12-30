@@ -133,7 +133,7 @@ export default function PrivacyPoolsView(): ReactNode {
           </>
         )}
         {vault === undefined
-          ? <VaultGate storage={storage} kdf={runtime.kdf} opening={opening} />
+          ? <VaultGate storage={storage} aside={() => runtime.aside()} kdf={runtime.kdf} opening={opening} />
           : <PoolWorkspace engine={engine} entry={entry} vault={vault} rpc={rpc} deposits={availability.deposits} relayedExit={availability.relayedExit} onLock={lock} />}
       </>
     );

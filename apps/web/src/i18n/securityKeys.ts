@@ -2648,6 +2648,10 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.error.noSeed',
     'privacyPools.error.scopeIncomplete',
     'privacyPools.deposit.termsError',
+    'privacyPools.replace.title',
+    'privacyPools.replace.text',
+    'privacyPools.replace.confirm',
+    'privacyPools.replace.button',
     'privacyPools.unavailable.locks',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
