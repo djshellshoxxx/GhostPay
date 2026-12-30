@@ -101,6 +101,20 @@ function assertFresh(q: ExitQuote, nowMs: number): void {
   if (!Number.isFinite(q.expiresAt) || checkedNow(nowMs) > q.expiresAt) fail('RELAYER_REJECTED', 'quote expired');
 }
 
+/** The expiry is caller input. Quotes of an earlier version had none, so a longer life than a new quote gets is refused. */
+function assertFreshSelfQuote(q: ExitQuote, nowMs: number): void {
+  assertFresh(q, nowMs);
+  if (q.expiresAt > nowMs + SELF_QUOTE_TTL_MS) fail('RELAYER_REJECTED', 'the quote has no valid expiry; ask for a new quote');
+}
+
+/**
+ * The engine looks for coins in one note tree at a time and may pass over the exact coin of another tree (DEVIATIONS item
+ * 18). Paying with other coins would finish other notes, and change would be a private note that this package does not list.
+ */
+function assertExactCoin(exactCoin: boolean): void {
+  if (!exactCoin) fail('NOTE_STATE', 'the wallet would pay with other private coins than the one of this note; exit your newer notes first, or use the emergency exit');
+}
+
 /** Reads the request once. A later change by the caller, for example while the signer prompt is open, has no effect. */
 function readRequest(r: RouteRequest) {
   const { chainId, asset, amount, rootSeed } = r;
@@ -560,10 +574,11 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     await this.verifyArtifacts(entry);
     const unshieldBps = await this.fee(n.chainId, proxy, 'unshieldFee', true);
     this.assertPoiValid(await this.poiStatus(walletId, n.chainId, token)); // the quote may be a minute old
-    const { tx, value: unshieldValue } = checkUnshieldTx(
+    const { tx, value: unshieldValue, exactCoin } = checkUnshieldTx(
       await this.populateUnshield({ walletId, chainId: n.chainId, token, amount: n.depositedAmount, recipient: dest, broadcasterFee: bf, sendWithPublicWallet: false }),
       { proxy, chainId: n.chainId, token, destination: dest, maxValue: n.depositedAmount, selfSent: false },
     );
+    assertExactCoin(exactCoin);
     const unshieldFee = feeFloor(unshieldValue, unshieldBps);
     const received = unshieldValue - unshieldFee;
     if (received !== q.netAmount || unshieldValue + bf.feeAmount !== n.depositedAmount) return fail('ACCOUNTING_MISMATCH', 'the unshield amounts differ from the quote');
@@ -603,14 +618,17 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     return { proxy, token };
   }
 
-  private async selfUnshield(n: PoolNote, resolved: { proxy: Address; token: Address }, walletId: string, dest: Address, from: Address): Promise<PreparedTx[]> {
+  private async selfUnshield(n: PoolNote, resolved: { proxy: Address; token: Address }, walletId: string, dest: Address, from: Address): Promise<{ tx: PreparedTx; exactCoin: boolean }> {
     const { proxy, token } = resolved;
-    const { tx, value } = checkUnshieldTx(
+    const { tx, value, exactCoin } = checkUnshieldTx(
       await this.populateUnshield({ walletId, chainId: n.chainId, token, amount: n.depositedAmount, recipient: dest, sendWithPublicWallet: true }),
       { proxy, chainId: n.chainId, token, destination: dest, maxValue: n.depositedAmount, selfSent: true },
     );
     if (value !== n.depositedAmount) return sdkReject('a self-broadcast unshield must move the whole note');
-    return [{ kind: 'unshield', from, to: proxy, data: tx.data, value: 0n, chainId: n.chainId, description: 'Unshield from Railgun with your own transaction (public)' }];
+    return {
+      exactCoin,
+      tx: { kind: 'unshield', from, to: proxy, data: tx.data, value: 0n, chainId: n.chainId, description: 'Unshield from Railgun with your own transaction (public)' },
+    };
   }
 
   /**
@@ -618,8 +636,12 @@ export class RailgunAdapter implements ExternalPoolAdapter {
    * needs a `confirmed` note that no broadcaster has, and a fresh quote: the wallet picks coins by amount, so a second
    * exit of the same note could spend the coin of an equal note. {@link prepareEmergencyExit} has no such limit.
    *
-   * @param note Note. Store it as `exiting` before the transaction is sent.
-   * @param quote Quote with `via: 'self'`.
+   * Store the note with `Vault.startSelfExit` before the wallet is asked. If the user refuses there, `Vault.cancelSelfExit`
+   * makes the note usable again. If the transaction reverts, send the same one again: it spends the same coin, so it
+   * cannot pay twice. A newly prepared one could.
+   *
+   * @param note Note.
+   * @param quote Quote with `via: 'self'`, at most 10 minutes old.
    * @param from Gas-funded address that will send the transaction (funding it links it to its funder, N3).
    */
   public async prepareSelfUnshield(note: PoolNote, quote: ExitQuote, from: Address): Promise<PreparedTx[]> {
@@ -639,17 +661,18 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     }
     if (n.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     this.assertNotHandedOver(n.noteId);
-    assertFresh(q, this.clock());
+    assertFreshSelfQuote(q, this.clock());
     const sender = checkedAddress(from, 'sender', 'INVALID_INPUT');
     const dest = checkedAddress(q.destination, 'destination', 'INVALID_INPUT');
     const walletId = q.adapterData['walletId'];
     if (typeof walletId !== 'string' || walletId.length === 0) return fail('INVALID_INPUT', 'quote is missing walletId');
     const resolved = await this.resolveSelfUnshield(n);
-    const txs = await this.selfUnshield(n, resolved, walletId, dest, sender);
+    const { tx, exactCoin } = await this.selfUnshield(n, resolved, walletId, dest, sender);
+    assertExactCoin(exactCoin);
     // A proof can take minutes: check again what may have changed.
     this.assertNotHandedOver(n.noteId);
-    assertFresh(q, this.clock());
-    return txs;
+    assertFreshSelfQuote(q, this.clock());
+    return [tx];
   }
 
   public async prepareEmergencyExit(note: PoolNote, seed?: SecretBox): Promise<PreparedTx[]> {
@@ -665,7 +688,9 @@ export class RailgunAdapter implements ExternalPoolAdapter {
     const resolved = await this.resolveSelfUnshield(n);
     const { walletId } = await this.openWallet(rootSeed);
     // Operator-free: no broadcaster, no PPOI call, no fee cap (a governance fee change must not trap the funds).
-    return this.selfUnshield(n, resolved, walletId, depositor, depositor);
+    const { tx, exactCoin } = await this.selfUnshield(n, resolved, walletId, depositor, depositor);
+    // Other coins are no reason to refuse here: this is the way out that must always work. The money goes to the user.
+    return [exactCoin ? tx : { ...tx, description: `${tx.description}. The wallet pays with other private coins than the one of this note; scan again before you exit another note` }];
   }
 
   /* ---------- recovery ---------- */

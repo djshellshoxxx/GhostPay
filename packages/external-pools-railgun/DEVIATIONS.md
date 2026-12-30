@@ -20,7 +20,7 @@ Spec: `external-pools.md` sections 3.2, 6.4. Date 2026-10-21.
 11. EP-VAULT-2 for Railgun depends on `scanShields` from an engine rescan (glue); if it throws, `recoverNotes` marks the scope incomplete (tested). The spec's `lost-sync` fallback is the vault's scope status, not a note state written by this adapter.
 12. `ExitQuote.expiresAt` for broadcaster quotes is a 60 s clock window set by the adapter (the real broadcaster fee commitment lifetime is unknown).
 
-## Review of 2026-12-30 (findings EP-RG-R01 to EP-RG-R15, EP-V01 to EP-V11 and EP-W01 to EP-W07, tests in `ep-review.test.ts`)
+## Review of 2026-12-30 (findings EP-RG-R01 to EP-RG-R15, EP-V01 to EP-V11, EP-W01 to EP-W07 and EP-X01 to EP-X07, tests in `ep-review.test.ts`)
 
 13. `ExitResult.newState` is `exiting` after a broadcast, where the mock and Privacy Pools adapters report `exited`. `exited` is final in the vault and allows the key of the one-time address to be purged, so it needs a receipt or a rescan.
 14. New dependency edge: `@ghostpay/secret-box` (workspace), used to check the root seed before it is lent out.
@@ -28,17 +28,30 @@ Spec: `external-pools.md` sections 3.2, 6.4. Date 2026-10-21.
 16. A failed or missing reply after the hand-over is an unknown outcome: `executeExit` returns `exiting` with `txHash: null` instead of an error. One adapter instance gives a note to a broadcaster once. The port can throw `RELAYER_NOT_ALLOWED` when nothing left the device; only then the note stays usable.
 17. `ScannedShield.spentBlock` is new. The glue must fill it from the receipt of the engine's `spendtxid`. Without it a spent note stays `pending` or `exiting` and never becomes `exited`.
 18. The engine picks coins by amount (`spendsByAmount`). After an exit, the vault counts spent coins per amount and does not tie a note to one coin. Two equal notes can therefore swap their coins; the totals per amount stay right. A scan that does not return every finished or exiting note of an amount decides nothing for that amount (`external-pools` DEVIATIONS item 14).
-    - This rule does not cover an exit that is paid with coins of other amounts. The engine looks for an exact coin in one note tree at a time and takes the first tree that can pay. Example: the user exits a note of 1000, tree 0 holds coins of 400 and 600, and the exact coin is in tree 1. The engine spends 400 and 600. The next rescan sets the notes of 400 and 600 to `exited`, which is right, but the note of 1000 stays `exiting` although its coin is unspent. The emergency exit still works for it, a new quote does not. If the coins add up to more than the amount, the rest comes back as a private note that this package does not list.
-    - This needs notes in more than one tree, or no exact coin. It is rare on a test network. To close it, the glue would have to report which exit spent which coins. Read in `engine` 9.9.1 (`dist/solutions`); no full SDK run was made.
+    - The engine can also pay with coins of other amounts, although the exact coin is there. It looks for coins in one note tree at a time, and an exact coin only counts inside that tree. The last tree with coins wins if it can pay. If it holds too little, the engine starts again at the oldest tree. Source: `engine` 9.9.1, `dist/transaction/transaction-batch.js` (`createSimpleSatisfyingUTXOGroup`, a loop without a `break`) and `dist/solutions/complex-solutions.js`.
+
+      | Exit of 1000, coins per tree | Coins that the installed engine picks |
+      |---|---|
+      | tree 0: 400, 600; tree 1: 1000 | 1000 |
+      | tree 0: 1000; tree 1: 400, 600 | 400 + 600 |
+      | tree 0: 1000; tree 1: 5000 | 5000, with 4000 as change |
+      | tree 0: 400, 600; tree 1: 1000; tree 2: 5 | 400 + 600 |
+
+      The selection code was run with stubbed balances. No full SDK run was made.
+    - `executeExit` and `prepareSelfUnshield` therefore refuse a transaction that spends more than one coin or makes change (`NOTE_STATE`, before anything is signed or sent). Exit the newest notes first; then the exact coin is picked, as long as the wallet holds no private coins that this package does not list. With a broadcaster payment of 0, one change output looks like the payment and is not detected.
+    - `prepareEmergencyExit` does not refuse, because it is the last way out and pays the user. Its description says when other coins are used. The next rescan then sets the notes of these coins to `exited`, which is right, and the note itself stays open with its coin. Change comes back as a private note that this package does not list; a RAILGUN wallet with the same seed shows it.
+    - An exit that needs more than one transaction is refused, also as an emergency exit. It needs coins of several trees. Here too, exit the newest notes first.
 19. Values that the caller passes (request, note, quote, options) are read once at the start of a call.
-20. `prepareSelfUnshield` needs a `confirmed` note that this instance did not give to a broadcaster, and a quote that is not older than 10 minutes. Both are checked again after the proof. The spec has no expiry for a self-sent quote. `prepareEmergencyExit` has none of these limits, because it pays the one-time address of the note.
+20. `prepareSelfUnshield` needs a `confirmed` note that this instance did not give to a broadcaster, and a quote with an expiry at most 10 minutes ahead. A quote of an earlier version, which had no real expiry, is refused. Both are checked again after the proof. The spec has no expiry for a self-sent quote. `prepareEmergencyExit` has none of these limits, because it pays the one-time address of the note.
+    - Store the note with `Vault.startSelfExit` before the wallet is asked. If the user refuses in the wallet, `Vault.cancelSelfExit` makes the note usable again.
+    - If the transaction reverts or its outcome is unknown, there is no way back. Keep the prepared transaction and send the same one again: it spends the same coin, so it cannot pay twice. If the app lost it, only the emergency exit is left, which pays the one-time address and not the chosen destination.
 21. The one-time address signs only the text `RAILGUN_SHIELD` for the shield key. This is what `getShieldPrivateKeySignatureMessage()` returns in `wallet` 11.3.5 with `engine` 9.9.1. Any other value from the port is refused before the signer is asked. If a later SDK changes the text, this constant must change with it.
 
 Known limits:
 
 - The code hash pins the bytecode of the proxy, not the implementation behind it. `ChainReader` has no storage read. `@ghostpay/settlement-railgun` checks the implementation.
 - Private outputs (change, broadcaster fee) of an unshield are not checked against note preimages here. `@ghostpay/settlement-railgun` does that. A wrong private output from the SDK is not detected by this package.
-- The adapter does not remember that it prepared a self-sent exit, because the user may refuse to sign it. The app must store the note as `exiting` before it sends the transaction. Until then a broadcaster exit of the same note is still possible.
+- The adapter does not remember that it prepared a self-sent exit, because the user may refuse to sign it. The app must call `Vault.startSelfExit` before it sends the transaction. Until then a broadcaster exit of the same note is still possible.
 - If a broadcaster never submits, the note stays `exiting`. The emergency exit still works for it; a new broadcaster quote does not.
 - The emergency exit needs a `verified` manifest entry and matching artifact digests. An entry that is set back to `unverified` also blocks it.
 - Calls into the SDK port have no time limit, except: the status that is only shown (5 s), the ownership check of a mined shield (10 s), the reply of a broadcaster (120 s) and closing the scan (1 s). The glue must bound the others. When the ownership check runs out of time, the entropy stays in memory until the SDK call ends.

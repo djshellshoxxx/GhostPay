@@ -27,8 +27,8 @@ Status: **proof of concept, not wired into any app, and the SDK glue is not buil
 - The one-time address signs one fixed text for the shield key, `RAILGUN_SHIELD`. If the SDK returns anything else, the signer is not asked.
 - **EP-GEN-4** `prepareEntry` reads the code hash and the shield fee again. A fee that differs from the quote is refused.
 - **EP-RG-4** `shieldFee()` / `unshieldFee()` are read from the proxy and capped (default 100 bps); the emergency exit ignores the cap so a governance fee change cannot trap funds.
-- **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one transaction with one plain unshield (`NORMAL`, never `REDIRECT`), no relay adapt target, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote.
-- **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address. It needs a `confirmed` note that no broadcaster has, and a quote not older than 10 minutes. Store the note as `exiting` before you send the transaction. `prepareEmergencyExit` has no such limits and needs no broadcaster, PPOI call or fetch.
+- **EP-RG-5** Broadcaster fee must be in the note's token and within `maxBroadcasterFeeBps` (default 100) and the user's limit; the unshield calldata is decoded: exactly one transaction with one plain unshield (`NORMAL`, never `REDIRECT`), no relay adapt target, bound to the chain, token = note token, destination = the chosen address, value within the note, amounts equal to the quote. It must spend one coin and make no change; if the wallet picked other coins than the exact one, the exit is refused and the note stays usable (DEVIATIONS item 18).
+- **EP-RG-6** Self-broadcast needs the N3 acknowledgement and builds the unshield for a gas-funded address. It needs a `confirmed` note that no broadcaster has, and a quote with an expiry at most 10 minutes ahead. Call `Vault.startSelfExit` before the wallet is asked, and `Vault.cancelSelfExit` if the user refuses there. After a revert or an unknown outcome, send the same transaction again; do not prepare a new one. `prepareEmergencyExit` has no such limits and needs no broadcaster, PPOI call or fetch.
 - **EP-RG-7** `ppoiStatus` from the port is carried in the quote and read again before the proof and before the hand-over. Only `valid` is submitted to a broadcaster; `pending`, `blocked`, `unsupported`, missing and unknown values are refused. A self-broadcast quote shows the status, or `unknown` when no list provider answers within 5 s.
 - `executeExit` returns `newState: 'exiting'` once the transaction may have left the device. A broadcaster hash is not a receipt, and `txHash: null` means that the outcome is unknown. The note becomes `exited` when a rescan sees the spend with enough confirmations, or when the app has checked the receipt.
 - A mined shield with a valid receipt is recorded as `pending` when the wallet cannot confirm ownership within 10 s. A later rescan moves it to `confirmed`, and also finds a shield that was never recorded.
@@ -38,7 +38,7 @@ Only ERC-20 tokens are supported (native coin would need a wrap step: not implem
 
 ## Tests
 
-2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 83 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
+2026-12-30, `npm test` with `RG_CONTRACTS_OUT` and `REQUIRE_ANVIL=1`: 86 tests pass, including the anvil test; it is skipped without them. Coverage thresholds 95/90/95/95 are unchanged.
 
 ```bash
 export PATH=/home/user/tools:$PATH

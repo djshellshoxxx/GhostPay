@@ -133,6 +133,45 @@ describe('SDK output is untrusted (EP-RG-2, EP-RG-5)', () => {
     expect(r).toEqual({ broadcaster: 'none', emergency: 'SDK_OUTPUT_REJECTED', sent: 1 });
   });
 
+  it('EP-X04: an exit that spends other coins than one of the note amount is refused, and the emergency exit says so', async () => {
+    const run = async (coins: number, outputs: number): Promise<{ self: string; broadcaster: string; sent: number; warned: boolean | undefined }> => {
+      const t = make();
+      const note = await t.enter();
+      const self = await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed, selfBroadcast: true, ackN3: true });
+      const q = await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed });
+      t.wallet.unshieldTx = (a) => ({ to: PROXY, value: 0n, data: transactCalldata({ token: a.token, dest: a.recipient, value: a.amount - (a.broadcasterFee?.feeAmount ?? 0n), coins, outputs }) });
+      const refusal = await errOf(t.adapter.prepareSelfUnshield(note, self, D2));
+      if (refusal.code !== 'none') expect(refusal.message).toMatch(/other private coins .* newer notes first/);
+      const [tx] = await t.adapter.prepareEmergencyExit(note, t.req.rootSeed);
+      expect(tx).toMatchObject({ kind: 'unshield', from: S1, to: PROXY });
+      return { self: refusal.code, broadcaster: await code(t.adapter.executeExit(note, q, t.transport)), sent: t.wallet.broadcasts.length, warned: tx?.description.includes('other private coins') };
+    };
+    const no = 'NOTE_STATE';
+    // Coins and outputs as engine 9.9.1 gives them for an exit of 1000.
+    expect(await run(1, 1)).toEqual({ self: 'none', broadcaster: 'none', sent: 1, warned: false }); // the exact coin
+    expect(await run(2, 1)).toEqual({ self: no, broadcaster: no, sent: 0, warned: true }); // 400 + 600
+    expect(await run(1, 2)).toEqual({ self: no, broadcaster: 'none', sent: 1, warned: true }); // 5000 with change; for a broadcaster the second output is its payment
+    expect(await run(1, 3)).toEqual({ self: no, broadcaster: no, sent: 0, warned: true }); // payment and change
+    expect(await run(2, 2)).toEqual({ self: no, broadcaster: no, sent: 0, warned: true }); // 700 + 700
+    // No circuit has these shapes, so the contract would refuse them, also for the emergency exit.
+    for (const [coins, outputs] of [[0, 1], [1, 0]] as const) {
+      const t = make();
+      const note = await t.enter();
+      t.wallet.unshieldTx = (a) => ({ to: PROXY, value: 0n, data: transactCalldata({ token: a.token, dest: a.recipient, value: a.amount, coins, outputs }) });
+      expect(await code(t.adapter.prepareEmergencyExit(note, t.req.rootSeed)), `${String(coins)}x${String(outputs)}`).toBe('SDK_OUTPUT_REJECTED');
+    }
+  });
+
+  it('EP-X04: a broadcaster exit that is refused for its coins leaves the note usable', async () => {
+    const t = make();
+    const note = await t.enter();
+    const q = await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed });
+    t.wallet.unshieldTx = (a) => ({ to: PROXY, value: 0n, data: transactCalldata({ token: a.token, dest: a.recipient, value: a.amount - 100n, coins: 2, outputs: 2 }) });
+    expect(await code(t.adapter.executeExit(note, q, t.transport))).toBe('NOTE_STATE');
+    t.wallet.unshieldTx = undefined; // the newer coins have left, the exact one is picked now
+    expect(await code(t.adapter.executeExit(note, q, t.transport))).toBe('none');
+  });
+
   it('EP-RG-R14: malformed signatures, shield keys and wallet records are refused before a transaction is built', async () => {
     const run = async (setup: (t: ReturnType<typeof make>) => void, signature?: Hex): Promise<{ code: string; built: number }> => {
       const t = make();
@@ -470,7 +509,8 @@ describe('funds stay reachable (EP-GEN-6)', () => {
     t.wallet.unshieldCalls = [];
     t.clock.now = q.expiresAt + 1;
     expect(await errOf(t.adapter.prepareSelfUnshield(note, q, D2))).toEqual({ code: 'RELAYER_REJECTED', message: 'quote expired' });
-    for (const expiresAt of [Number.NaN, Number.POSITIVE_INFINITY, undefined as never]) {
+    // EP-X05: quotes of an earlier version had no real expiry, and no quote may claim a longer life than a new one gets.
+    for (const expiresAt of [Number.NaN, Number.POSITIVE_INFINITY, undefined as never, Number.MAX_SAFE_INTEGER, t.clock.now + 600_001]) {
       expect(await code(t.adapter.prepareSelfUnshield(note, { ...q, expiresAt }, D2)), String(expiresAt)).toBe('RELAYER_REJECTED');
     }
     expect(t.wallet.unshieldCalls).toHaveLength(0);
@@ -487,6 +527,31 @@ describe('funds stay reachable (EP-GEN-6)', () => {
       return prove(a);
     };
     expect(await code(t.adapter.prepareSelfUnshield(note, q, D2))).toBe('RELAYER_REJECTED');
+  });
+
+  it('EP-X03: a self-sent exit that the user declined can be made again, and any other outcome stays open', async () => {
+    const t = make();
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', { N: 1 << 14, r: 8, p: 1 });
+    const note = await t.enter();
+    await vault.putNote(note);
+    t.wallet.scanned = [scanRow({ txHash: note.depositTx, logIndex: 3, blockNumber: note.depositBlock, amount: note.depositedAmount })];
+    const [q, viaBroadcaster] = [await selfQuote(t, note), await t.adapter.quoteExit(note, { destination: D1, rootSeed: t.req.rootSeed })];
+    const [tx] = await t.adapter.prepareSelfUnshield(note, q, D2);
+    const exiting = await vault.startSelfExit(note.noteId); // README: store it before the wallet is asked
+    expect((await recoverNotes([t.adapter], t.req.rootSeed, scanCtx(t), vault)).errors).toEqual([]);
+    expect(await code(t.adapter.prepareSelfUnshield(exiting, q, D2))).toBe('NOTE_STATE');
+    // A revert, a timeout or a lost connection is no proof that nothing was sent. The same transaction can be sent again.
+    for (const e of [new Error('execution reverted'), new Error('timeout'), { code: 4900 }]) expect(await code(vault.cancelSelfExit(note.noteId, e))).toBe('NOTE_STATE');
+    expect((await vault.getNote(note.noteId))?.state).toBe('exiting');
+
+    const back = await vault.cancelSelfExit(note.noteId, Object.assign(new Error('User rejected the request.'), { code: 4001 }));
+    expect(back).toEqual(note);
+    expect(await t.adapter.prepareSelfUnshield(back, q, D2)).toEqual([tx]);
+    expect(await code(selfQuote(t, back))).toBe('none');
+    // After a broadcaster has the note there is no way back.
+    await vault.setState(note.noteId, (await t.adapter.executeExit(back, viaBroadcaster, t.transport)).newState);
+    expect(await code(vault.cancelSelfExit(note.noteId, { code: 4001 }))).toBe('NOTE_STATE');
+    expect(await code(t.adapter.prepareSelfUnshield(back, q, D2))).toBe('NOTE_STATE');
   });
 
   it('EP-W03 (EP-V11): a self-sent quote is read once', async () => {
