@@ -19,6 +19,8 @@ const BY_CODE: Partial<Record<ExternalPoolErrorCode, MessageKey>> = {
   NOT_SUPPORTED: 'privacyPools.error.unsupported',
   ACK_REQUIRED: 'privacyPools.error.needBackup',
   NOTE_STATE: 'privacyPools.error.earlier',
+  SCOPE_INCOMPLETE: 'privacyPools.error.scopeIncomplete',
+  KEY_REQUIRED_FOR_NOTE: 'privacyPools.error.noSeed',
   RELAYER_REJECTED: 'privacyPools.error.relayer',
   RELAYER_SCHEMA_DRIFT: 'privacyPools.error.relayer',
   RELAYER_NOT_ALLOWED: 'privacyPools.error.relayer',

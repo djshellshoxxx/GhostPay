@@ -22,6 +22,7 @@ export function RecoverSection(): ReactNode {
     <section className="card stack">
       <h3>{t('privacyPools.recover.title')}</h3>
       <p>{t('privacyPools.recover.intro')}</p>
+      <p className="hint">{t('privacyPools.recover.warning')}</p>
       <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={run}>{t('privacyPools.recover.button')}</button>
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       {result !== undefined && <p role="status">{t('privacyPools.recover.result', { count: result.notes.length })}</p>}

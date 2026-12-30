@@ -1,22 +1,24 @@
 /** Relayed exit (D7): the user picks the relayer, sees the quote and the fee cap, then confirms once. */
 import type { ExitQuote, PoolNote } from '@ghostpay/external-pools';
 import { DEFAULT_RELAY_FEE_CAP_BPS, RelayFeeAboveCapError, decodeNoteData } from '@ghostpay/external-pools-privacypools';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { getAddress, isAddress } from 'viem';
 import { Field } from '../../components/Common';
 import { isOwnOneTimeAddress } from '../../lib/destinationReuse';
+import { UserFacingError } from '../../lib/errors';
 import { formatUnits } from '../../lib/format';
+import { useServices } from '../../lib/services';
 import { useApp } from '../../state';
-import { TaskError } from './common';
-import { usePoolText, useTask } from './hooks';
+import { usePoolText, type Task } from './hooks';
 import { assetInfo, percent } from './terms';
 import { useWorkspace } from './workspace';
 
-export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
+/** The outcome is the parent's to show: this form is gone as soon as an attempt is open, which is when it matters. */
+export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; readonly task: Task; readonly onSent: (sent: boolean) => void }): ReactNode {
   const t = usePoolText();
   const app = useApp();
+  const services = useServices();
   const ws = useWorkspace();
-  const task = useTask();
   const title = useId();
   const relayers = ws.entry.relayers ?? [];
   const [relayer, setRelayer] = useState(relayers[0] ?? '');
@@ -24,11 +26,16 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
   const [cap, setCap] = useState(DEFAULT_RELAY_FEE_CAP_BPS);
   const [quote, setQuote] = useState<ExitQuote>();
   const [aboveCap, setAboveCap] = useState<number>();
-  const [sent, setSent] = useState(false);
   const { symbol, decimals } = assetInfo(note.asset);
 
   const to = destination.trim();
-  const own = isOwnOneTimeAddress(to, app.matches.map((m) => m.stealthAddress));
+  // Every one-time address this view knows, with or without a scan in this session.
+  const own = isOwnOneTimeAddress(to, [
+    ...app.matches.map((m) => m.stealthAddress),
+    ...ws.data.notes.map((n) => n.note.depositor),
+    ...ws.data.pending.map((p) => p.depositor),
+    ...ws.data.links.keys(),
+  ]);
   const forbidden = [note.depositor, decodeNoteData(note.adapterData).pool, ...Object.values(ws.entry.contracts)];
   const valid = isAddress(to) && !own && !forbidden.some((a) => a.toLowerCase() === to.toLowerCase());
   const problem = to === '' ? undefined : own ? t('privacyPools.exit.ownAddress') : valid ? undefined : t('privacyPools.exit.badAddress');
@@ -37,24 +44,39 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
     setQuote(undefined);
     setAboveCap(undefined);
   };
+  /** Which destination and relayer an answer was asked for. */
+  const version = useRef(0);
+  const changed = (): void => {
+    version.current += 1;
+    // A raised limit was accepted for one quote the user saw, not for the next relayer or destination (D7).
+    setCap(DEFAULT_RELAY_FEE_CAP_BPS);
+    clear();
+  };
   const getQuote = (limit: number): void => {
     void task.run(async () => {
       clear();
-      setSent(false);
+      onSent(false);
+      const asked = version.current;
       try {
-        setQuote(await ws.engine.session(ws.vault, relayer).quoteExit(note.noteId, { destination: getAddress(to), maxFeeBps: limit }));
+        const answer = await ws.engine.session(ws.vault, relayer).quoteExit(note.noteId, { destination: getAddress(to), maxFeeBps: limit });
+        if (version.current !== asked) return;
+        setQuote(answer);
         setCap(limit);
       } catch (e) {
         if (!(e instanceof RelayFeeAboveCapError)) throw e;
-        setAboveCap(e.quotedBps);
+        if (version.current === asked) setAboveCap(e.quotedBps);
       }
     });
   };
   const withdraw = (): void => {
     void task.run(async () => {
+      if (services.nowMs() >= quote!.expiresAt) {
+        clear();
+        throw new UserFacingError({ key: 'privacyPools.error.quoteExpired' });
+      }
       try {
         await ws.session.exit(note.noteId, quote!);
-        setSent(true);
+        onSent(true);
       } finally {
         // No second send from the same quote; an unknown outcome stays visible as an open attempt.
         clear();
@@ -67,11 +89,11 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
     <section className="stack" aria-labelledby={title}>
       <h4 id={title}>{t('privacyPools.exit.title')}</h4>
       <Field label={t('privacyPools.exit.destination')} hint={t('privacyPools.exit.destinationHint')} error={problem}>
-        {(id, d) => <input id={id} aria-describedby={d} spellCheck={false} autoComplete="off" value={destination} onChange={(e) => { setDestination(e.target.value); clear(); }} />}
+        {(id, d) => <input id={id} aria-describedby={d} spellCheck={false} autoComplete="off" disabled={task.busy} value={destination} onChange={(e) => { setDestination(e.target.value); changed(); }} />}
       </Field>
       <Field label={t('privacyPools.exit.relayer')}>
         {(id) => (
-          <select id={id} value={relayer} onChange={(e) => { setRelayer(e.target.value); clear(); }}>
+          <select id={id} value={relayer} disabled={task.busy} onChange={(e) => { setRelayer(e.target.value); changed(); }}>
             {relayers.map((url) => <option key={url} value={url}>{url}</option>)}
           </select>
         )}
@@ -92,12 +114,11 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
               symbol, time: `${new Date(quote.expiresAt).toISOString().slice(11, 19)} UTC`,
             })}
           </p>
+          <p>{t('privacyPools.exit.to')} <code className="mono" dir="ltr" data-testid="quote-destination">{quote.destination}</code></p>
           <button type="button" className="btn btn-primary" disabled={task.busy} onClick={withdraw}>{t('privacyPools.exit.confirm')}</button>
         </>
       )}
       {task.running && <p role="status">{t(quote === undefined ? 'privacyPools.working' : 'privacyPools.exit.proving')}</p>}
-      {sent && <p role="status">{t('privacyPools.exit.sent')}</p>}
-      <TaskError error={task.error} />
     </section>
   );
 }

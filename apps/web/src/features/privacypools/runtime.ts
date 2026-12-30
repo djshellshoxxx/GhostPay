@@ -7,12 +7,14 @@ import { artifactProvider } from './artifacts';
 import type { EngineInput } from './engine';
 import { webCrypto } from './proverClient';
 import { SEPOLIA } from './review';
-import { poolVaultStorage } from './vaultStorage';
+import { asideStorage, poolVaultStorage } from './vaultStorage';
 
 export interface PoolRuntime {
   readonly manifest: PoolManifest;
   createCrypto(fetchFn: FetchFn, pageUrl: string): Promise<PrivacyPoolsCrypto>;
   storage(): VaultStorage;
+  /** Where a replaced vault is kept: a new, empty store each time. */
+  aside(): VaultStorage;
   readonly kdf?: VaultKdf;
   readonly sources?: EngineInput['sources'];
 }
@@ -26,6 +28,7 @@ export const browserRuntime: PoolRuntime = {
     return webCrypto(await createSdkCrypto(artifacts), artifacts);
   },
   storage: () => poolVaultStorage(),
+  aside: asideStorage,
 };
 
 export const PoolRuntimeContext = createContext<PoolRuntime>(browserRuntime);
