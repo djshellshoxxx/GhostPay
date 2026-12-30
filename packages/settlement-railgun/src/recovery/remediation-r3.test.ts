@@ -100,7 +100,7 @@ describe('AB2-R3-02 (restore side): a spend given up as possibly paid does not b
     const inv = await verified({ intents: [paid] });
     expect(inv.intents[0]).toMatchObject({ possiblyPaid: true });
     expect(new TextDecoder().decode(await R.encodeInventory(R.buildInventory(baseInput({ intents: [spendIntent(5)] }))))).not.toContain('possiblyPaid');
-    for (const intent of [{ ...paid, possiblyPaid: false }, { ...paid, possiblyPaid: 1 }, { ...depositIntent(5, { state: 'abandoned' }), possiblyPaid: true }]) {
+    for (const intent of [{ ...paid, possiblyPaid: false }, { ...paid, possiblyPaid: 1 }]) {
       expect(await errReason(async () => verified({ intents: [intent as never] }))).toBe(MALFORMED);
     }
     expect((await verified({ intents: [{ ...paid, state: 'included' }] })).intents[0]).not.toHaveProperty('possiblyPaid');
@@ -108,6 +108,78 @@ describe('AB2-R3-02 (restore side): a spend given up as possibly paid does not b
     const next = (state: SettlementState) => exportNext(inv, { journal: [live(5, state, true)], intents: [spendIntent(5, { state, txHash: null, nullifiers: [], txKeccak: [] })], ownActivity: null });
     expect(next('abandoned').intents[0]).toMatchObject({ possiblyPaid: true });
     expect(next('included').intents[0]).not.toHaveProperty('possiblyPaid');
+  });
+});
+
+describe('AB2-R3-02 (restore side): a payment of a lost journal that may already be made has an acknowledged end too', () => {
+  const told = { possiblyPaidAcknowledged: [digestN(5)] };
+  const END = { outcome: 'abandoned-watched', detail: 'possibly-paid-acknowledged' };
+  const spend = (at = 150) => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    s.chain.spent.set(txN(55), at);
+    s.chain.spentBy.set(txN(55), txN(9));
+    s.chain.receipts.set(txN(9), spendReceipt('success', at, 777, [txN(55)]));
+    return s;
+  };
+
+  it('AB2-R3-02: a spend whose notes an unknown transaction spent: the loss and this payment are acknowledged separately', async () => {
+    const s = spend();
+    expect(recOf(await s.accept(), 5)).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
+    expect(recOf(await s.restore(told), 5)).toMatchObject({ outcome: 'conflict' }); // the loss itself is not accepted
+    expect(recOf(await s.restore({ ...ACK, possiblyPaidAcknowledged: [digestN(6)] }), 5)).toMatchObject({ outcome: 'conflict' });
+    const r = await s.restore({ ...ACK, ...told });
+    expect(recOf(r, 5)).toMatchObject({ ...END, evidence: 'nullifiers-spent', block: 150, recommendedState: 'abandoned' });
+    expect(r).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    const next = await seal(r.nextInventory!);
+    expect(next.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true, possiblyPaid: true });
+    // it is not asked again, and the wallet can pay
+    const again = await s.restore({ inventory: next, journal: [] });
+    expect(recOf(again, 5)).toMatchObject(END);
+    expect(await gate(await seal(again.nextInventory!), s, { policy: ALLOW_LOSS })).toBe('NO_ERROR');
+  });
+
+  it('AB2-R3-02: the same when the notes were spent after the loss was accepted', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    const inventory = await seal((await s.accept()).nextInventory!);
+    s.chain.spent.set(txN(55), 204);
+    s.chain.head = 205;
+    expect(recOf(await s.restore({ inventory, journal: [], ...told }), 5)).toMatchObject({ outcome: 'unresolved' }); // not final yet
+    s.chain.head = 206;
+    expect(recOf(await s.restore({ inventory, journal: [] }), 5)).toMatchObject({ outcome: 'unresolved' });
+    const r = await s.restore({ inventory, journal: [], ...told });
+    expect(recOf(r, 5)).toMatchObject({ ...END, recommendedState: null });
+    expect(r.nextInventory?.intents[0]).toMatchObject({ possiblyPaid: true });
+  });
+
+  it('AB2-R3-02: a deposit whose note is on chain in a transaction that cannot be matched', async () => {
+    const s = setup({ intents: [depositIntent(5)], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+    s.chain.receipts.set(txN(50), shieldReceipt('success', 150, 777, txN(65)));
+    s.chain.shields.set(txN(65), txN(50));
+    expect(recOf(await s.accept(), 5)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved' });
+    const r = await s.restore({ ...ACK, ...told });
+    expect(recOf(r, 5)).toMatchObject({ ...END, evidence: 'receipt-unbound', block: 150 });
+    const next = await seal(r.nextInventory!);
+    expect(next.intents[0]).toMatchObject({ possiblyPaid: true });
+    expect(recOf(await s.restore({ inventory: next, journal: [] }), 5)).toMatchObject(END);
+    // a success that cannot be bound for lack of inputs is the same question
+    const u = setup({ intents: [depositIntent(5, { txKeccak: [], npk: null })], journalRecordCount: 1 });
+    u.chain.receipts.set(txN(5), shieldReceipt('success', 150, 5, txN(65)));
+    expect(recOf(await u.accept(), 5)).toMatchObject({ outcome: 'unresolved', detail: 'receipt-unbindable' });
+    expect(recOf(await u.restore({ ...ACK, ...told }), 5)).toMatchObject(END);
+  });
+
+  it('AB2-R3-02: it never covers a live record, better evidence, or a malformed list', async () => {
+    const s = spend();
+    expect(recOf(await s.restore({ ...told, journal: [live(5, 'submitted', true)] }), 5)).toMatchObject({ outcome: 'conflict' });
+    const own = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    own.chain.spent.set(txN(55), 150);
+    own.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    expect(recOf(await own.accept(told), 5)).toMatchObject({ outcome: 'confirmed' });
+    const none = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    expect(recOf(await none.accept(told), 5)).toMatchObject({ evidence: 'not-found', detail: 'journal-loss-accepted' });
+    for (const possiblyPaidAcknowledged of [true, digestN(5), ['x'], [5]]) {
+      expect(await errReason(async () => s.restore({ possiblyPaidAcknowledged: possiblyPaidAcknowledged as never }))).toBe('INVALID_INPUT');
+    }
   });
 });
 

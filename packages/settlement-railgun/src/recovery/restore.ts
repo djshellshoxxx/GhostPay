@@ -154,8 +154,8 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * accepted that: it is abandoned and stays watched.
  * R2 (REG-03). `notes-spent-elsewhere`: the intent was abandoned and another transaction spent one of its notes for
  * good (for example its confirmed retry), so it can never land.
- * R3 (AB2-R3-02). `possibly-paid-acknowledged`: a final transaction spent all of its notes, nobody can tell whether it was this
- * payment, and the user gave it up knowing that (`InventoryIntent.possiblyPaid`).
+ * R3 (AB2-R3-02). `possibly-paid-acknowledged`: a final transaction spent all of its notes, or carries its deposit, nobody can
+ * tell whether it was this payment, and the user gave it up knowing that (`InventoryIntent.possiblyPaid`).
  * R3 (C2V2-05). `shield-search-missing`: the user accepted the loss, but the adapter has no `findShieldTransaction`, so nobody
  * looked for the note of this deposit. It stays unresolved.
  */
@@ -282,10 +282,19 @@ export interface RestoreArgs {
    * INVENTORY_INCOMPLETE (`scan-start-unknown`) when a chain has no known deployment block. Then intents whose journal
    * record is gone and that nothing on chain points to become `abandoned` and watched, and `nextInventory` records the
    * acceptance and forgets the creation blocks. An intent whose notes are spent, that is included or contradictory, or
-   * whose transaction succeeded but cannot be matched, still blocks. The spend gate honours the acceptance only under
+   * whose transaction succeeded but cannot be matched, still blocks (see `possiblyPaidAcknowledged`). The spend gate honours the acceptance only under
    * `SpendSafeguardPolicy.allowAcceptedJournalLoss`. Pass `journal` as well when a new journal exists.
    */
   readonly journalLossAcknowledged?: true;
+  /**
+   * R3 (AB2-R3-02): digests of payments that the user gives up one by one, after being told that each MAY ALREADY HAVE BEEN
+   * MADE and that making it again can pay twice. For intents that an earlier restore left `conflict` or `unresolved` because a
+   * final transaction spent all their notes, or carries their deposit, and nothing can tell whether it was this payment.
+   * Only where the journal record is gone and its loss is accepted, now or before; a payment that the live journal holds
+   * is given up there (provider `abandon`). Better evidence wins. The intent ends `abandoned-watched` with
+   * `possibly-paid-acknowledged`, and no later restore asks again (`InventoryIntent.possiblyPaid`).
+   */
+  readonly possiblyPaidAcknowledged?: readonly string[];
 }
 
 export const SESSION_FORMAT_TAG = 'ghostpay.railgun-restore-session';
@@ -528,6 +537,7 @@ interface Options {
   readonly proxies: ReadonlyMap<number, string>;
   readonly journal: readonly JournalView[] | null;
   readonly acknowledged: boolean;
+  readonly possiblyPaid: ReadonlySet<string>;
 }
 
 function chainTable(v: unknown, what: string): [number, unknown][] {
@@ -573,9 +583,11 @@ function options(a: RestoreArgs): Options {
   const journal = a.journal === undefined ? null : checkJournalView(a.journal);
   const acknowledged: unknown = a.journalLossAcknowledged;
   if (acknowledged !== undefined && acknowledged !== true) fail('INVALID_INPUT', 'the journal loss acknowledgement must be true or omitted');
+  const paid: unknown = a.possiblyPaidAcknowledged ?? [];
+  if (!Array.isArray(paid) || paid.length > 512 || !paid.every((x): x is string => typeof x === 'string' && DIGEST_RE.test(x))) return fail('INVALID_INPUT', 'possiblyPaidAcknowledged must list intent digests');
   const now = a.now;
   return {
-    acknowledged: acknowledged === true, lease, minConf: a.minConfirmations, proxies, journal, subtle: a.subtle === undefined ? defaultSubtle() : a.subtle,
+    possiblyPaid: new Set(paid), acknowledged: acknowledged === true, lease, minConf: a.minConfirmations, proxies, journal, subtle: a.subtle === undefined ? defaultSubtle() : a.subtle,
     clock: () => {
       const t = now();
       if (!isTime(t)) fail('INVALID_INPUT', 'clock returned an invalid time');
@@ -657,6 +669,8 @@ interface IntentContext {
   readonly sharing: readonly InventoryIntent[];
   /** The user accepted that this intent's journal record is gone (R2, REG-2). */
   readonly lossAccepted: boolean;
+  /** The user gave up this intent, whose journal record is gone, knowing that it may already be paid (AB2-R3-02). */
+  readonly possiblyPaid: boolean;
 }
 
 /**
@@ -671,7 +685,8 @@ interface IntentContext {
  *    one transaction that cannot be bound for lack of inputs (R2, REG-1): `unresolved` with `spender-unbindable`,
  *    unless the inventory recorded another hash (`conflict`). For an abandoned intent, a note that another transaction
  *    provably spent for good ends it (R2, REG-03): `abandoned-watched` with `notes-spent-elsewhere`. So does the user's word
- *    that it may already be paid, once all notes are spent for good (AB2-R3-02): `possibly-paid-acknowledged`.
+ *    that it may already be paid, once all notes are spent, or its deposit made, for good (AB2-R3-02):
+ *    `possibly-paid-acknowledged`.
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
  *    `failed` at the finality depth, unless the Shield lookup names another transaction with its note (RV-C2-04).
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
@@ -726,6 +741,7 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   const sources: readonly [Read, ReconciliationEvidence][] = [[recorded, 'receipt-success'], [byNullifier, 'nullifiers-spent'], [byShield, 'shield-event']];
 
   const watched = intentClass(i) === 'watched';
+  const told = (watched && i.possiblyPaid === true) || ((watched || ctx.lossAccepted) && ctx.possiblyPaid);
   const abandoned = (r: Reconciliation, detail?: ReconciliationDetail): Reconciliation =>
     Object.freeze({ ...r, outcome: 'abandoned-watched' as const, recommendedState: watched ? null : 'abandoned' as const, ...(detail === undefined ? {} : { detail }) });
   let out: Reconciliation;
@@ -735,7 +751,7 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   else if (success !== undefined) out = spent.length > 0 && !allSpent ? make(success[1], 'conflict', success[0].block, null) : included(success[1], success[0].block!);
   else if (!noneSpent && (watched || ctx.lossAccepted) && (await spentElsewhere())) {
     return abandoned(make(allSpent ? 'nullifiers-spent' : 'nullifiers-partially-spent', 'abandoned-watched', Math.max(...spentAt), null), 'notes-spent-elsewhere');
-  } else if (watched && i.possiblyPaid === true && allSpent && final(Math.max(...spentAt))) {
+  } else if (told && allSpent && final(Math.max(...spentAt))) {
     return abandoned(make('nullifiers-spent', 'abandoned-watched', Math.max(...spentAt), null), 'possibly-paid-acknowledged');
   } else if (!noneSpent && !allSpent) out = make('nullifiers-partially-spent', 'conflict', null, null);
   else if (allSpent) {
@@ -751,6 +767,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   else out = make(live === undefined && intentClass(i) === 'before-submission' ? 'journal-missing' : 'not-found', 'unresolved', null, null);
 
   if (out.outcome !== 'unresolved' || out.evidence === 'nullifiers-spent') return out;
+  const carrier = i.nullifiers.length > 0 ? undefined : [byShield, recorded].find((r) => (r.kind === 'unbindable' || (r.kind === 'unbound' && (r === byShield || r.ownNote === true))) && final(r.block!));
+  if (told && carrier !== undefined) return abandoned({ ...out, block: carrier.block }, 'possibly-paid-acknowledged');
   if (sources.some(([r]) => r.kind === 'unbindable')) return Object.freeze({ ...out, detail: 'receipt-unbindable' as const });
   // W6-04: abandoned after submission and nothing points to an inclusion: final for restore, still watched.
   if (watched) return abandoned(out);
@@ -797,14 +815,14 @@ function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportCon
       }),
       intents: inv.intents.map((i) => {
         const r = recs.get(i.intentDigest);
-        if (r === undefined || r.recommendedState === null) {
-          const seen: { -readonly [K in keyof InventoryIntent]: InventoryIntent[K] } = { ...i };
-          if (ctx.seenSubmitted.has(i.intentDigest)) delete seen.neverSeenSubmitted;
-          return seen;
-        }
+        const n: { -readonly [K in keyof InventoryIntent]: InventoryIntent[K] } = { ...i };
+        if (ctx.seenSubmitted.has(i.intentDigest)) delete n.neverSeenSubmitted;
+        if (r?.detail === 'possibly-paid-acknowledged') n.possiblyPaid = true;
+        if (r === undefined || r.recommendedState === null) return n;
         // `not-sent` is the only final outcome of an intent that was never submitted.
         const sent = r.outcome !== 'not-sent';
-        return { ...i, state: r.recommendedState, everSubmitted: sent, includedBlock: r.outcome === 'confirmed' ? r.block : i.includedBlock, ...(sent && !i.everSubmitted ? { neverSeenSubmitted: true as const } : {}) };
+        if (sent && !i.everSubmitted) n.neverSeenSubmitted = true;
+        return { ...n, state: r.recommendedState, everSubmitted: sent, includedBlock: r.outcome === 'confirmed' ? r.block : i.includedBlock };
       }),
     });
   }
@@ -1001,6 +1019,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
       recs.push(await reconcileIntent(port, i, {
         head: await headOf(i.chainId), minConf: depths.get(i.chainId)!, proxy: o.proxies.get(i.chainId), live: o.journal === null ? undefined : live.get(i.intentDigest),
         scanStart: s.chains.find((c) => c.chainId === i.chainId)!.startBlock, lossAccepted: accepting && !live.has(i.intentDigest),
+        possiblyPaid: o.possiblyPaid.has(i.intentDigest) && !live.has(i.intentDigest),
         sharing: inv.intents.filter((x) => x !== i && x.chainId === i.chainId && x.nullifiers.some((n) => i.nullifiers.some((m) => m.treeNumber === n.treeNumber && m.nullifier === n.nullifier))),
       }));
     }

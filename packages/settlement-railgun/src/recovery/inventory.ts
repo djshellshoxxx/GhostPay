@@ -70,9 +70,9 @@ export interface InventoryIntent {
    */
   readonly npk?: string | null;
   /**
-   * AB2-R3-02: `true` when the user gave this spend up knowing that a final transaction spent its notes and that it may be
-   * this payment (provider `acknowledgePossiblyPaid`). Kept only while the intent is `abandoned`. A restore then does not ask
-   * again. Omitted otherwise.
+   * AB2-R3-02: `true` when the user gave this payment up knowing that a final transaction spent its notes (or carries its
+   * deposit) and may be this payment (provider `acknowledgePossiblyPaid`, restore `possiblyPaidAcknowledged`). Kept only
+   * while the intent is `abandoned`. A restore then does not ask again. Omitted otherwise.
    */
   readonly possiblyPaid?: true;
   /**
@@ -209,8 +209,7 @@ function intentRecord(v: unknown, chainIds: ReadonlySet<number>): InventoryInten
   const npk = i['npk'] ?? null;
   if (!(npk === null || (typeof npk === 'string' && HASH_RE.test(npk)))) bad('intent note public key is invalid');
   if (npk !== null && nullifiers.length > 0) bad('a deposit (npk) has no nullifiers');
-  if (!(i['possiblyPaid'] === undefined || (i['possiblyPaid'] === true && nullifiers.length > 0))) bad('only a spend can be marked as possibly paid');
-  if (!(i['neverSeenSubmitted'] === undefined || i['neverSeenSubmitted'] === true)) bad('an intent mark must be true or omitted');
+  for (const m of ['possiblyPaid', 'neverSeenSubmitted'] as const) if (!(i[m] === undefined || i[m] === true)) bad('an intent mark must be true or omitted');
   const marks = state === 'abandoned' && i['everSubmitted']; // both marks end with that state
   return Object.freeze({
     intentDigest: i['intentDigest'], chainId: i['chainId'], state, everSubmitted: i['everSubmitted'],
