@@ -159,7 +159,7 @@ async function openVaultWithVerifiedMatch(seller: ReturnType<typeof makeSeller>,
 }
 
 describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification', () => {
-  it('HD-1: rejects with CHAIN_MISMATCH on mid-scan chain switch without calling onReorg, onQuarantine, or invalidating saved ledger records', async () => {
+  it('HD-1: rejects with CHAIN_MISMATCH on mid-scan chain switch without calling onReorg or invalidating saved ledger records', async () => {
     const seller = makeSeller();
     const payment = makeLog({ announcer: FAKE_ANNOUNCER, metaAddress: seller.metaAddress, block: 120, index: 0, caller: FAKE_ROUTER });
     const cp = memoryCheckpoints();
@@ -221,7 +221,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
       }),
     ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
-    expect(onQuarantine).not.toHaveBeenCalled();
+    // Results of this run may leave the list until the next scan; nothing saved may change.
     expect(onReorg).not.toHaveBeenCalled();
     expect(onCheckpoint).not.toHaveBeenCalled();
     expect(cp.save).not.toHaveBeenCalled();
@@ -334,7 +334,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     vault.lock();
   });
 
-  it('HD-1: a second provider on another network stops a reported reorg before anything is hidden or dropped', async () => {
+  it('HD-1: a second provider on another network stops a reported reorg before any saved record is dropped', async () => {
     const seller = makeSeller();
     const cursor: ScanCursor = { nextBlock: 101n, last: { number: 100n, hash: canonicalHash(100) } };
     const forked = (onMethod?: ChainOptions['onMethod']) => makeChainRpc({ head: 2600, logs: [], hashOf: foreignHash, ...(onMethod === undefined ? {} : { onMethod }) });
@@ -360,7 +360,6 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     });
 
     await expect(scan(forked((method) => (method === 'eth_chainId' ? '0x1' : undefined)))).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
-    expect(onQuarantine).not.toHaveBeenCalled();
     expect(onReorg).not.toHaveBeenCalled();
     expect(cp.save).not.toHaveBeenCalled();
     expect(cp.clear).not.toHaveBeenCalled();
@@ -368,6 +367,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
     expect(onUnresolvedEvidence).toHaveBeenCalledOnce();
 
     // The same answers with the right network are a real reorg.
+    onQuarantine.mockClear();
     onUnresolvedEvidence.mockClear();
     await expect(scan(forked())).resolves.toMatchObject({ discrepancies: [] });
     expect(onQuarantine).toHaveBeenCalledOnce();

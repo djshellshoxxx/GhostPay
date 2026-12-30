@@ -1,6 +1,6 @@
-# Release readiness, main `6a70ba65e`
+# Release readiness, after consolidation batch 5
 
-Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2). The blocker evidence below was not re-run after batch 2. This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
+Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). A separate read-only check re-ran the blocker evidence on `8b0e0c462`: RR-03 to RR-14 and RR-M1 to RR-M6 still hold. RR-13 rests on an old SonarCloud run (2026-11-07). This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
 
 ## Verdict
 
@@ -48,8 +48,29 @@ The completion gate files the professional audit under "mainnet or public launch
 - Full `npm audit` showed a high `parse5` advisory, dev only through `jsdom`. Batch 2 bumped it. A moderate `minimatch` advisory, also dev only, remains. `npm audit --omit=dev` finds 0.
 - Batch 2 merged fixes for the scan network check (#1297), the direct sweep review (#1298) and the second RPC after
   direct consent (#1299, #1302).
-- `ts-test (web)` took 25 minutes on the batch 2 head against a 30 minute limit, and slower runners have cut it off on
-  other heads. Batch 3 carries #1311, which moves more key derivation tests out of the coverage pass.
+- `ts-test (web)` was close to its 30 minute limit and slow runners cut it off. #1311 (batch 3) moved more key
+  derivation tests out of the coverage pass.
+- HD-1 (a saved payment marked invalidated when the RPC changes chain during a reorg check) was still open on
+  `8b0e0c462`, although the recovery qualification record said it was fixed. #1325 (batch 5) closes it. What is left:
+  one RPC behind a mixed or flapping pool can still answer a block read from another chain and the chain id from the
+  right one, and records already invalidated stay invalidated. A second RPC guards against the first.
+- Open, low to medium, from batch 3: with one RPC whose route moves to another chain and back, a replayed page that fails
+  its chain check can leave empty results cached, so later resumes pass over a payment. Reproduced by a reviewer; a fix
+  is assigned to the reconciliation session.
+- HD-6, medium, open: a checkout tab left open keeps saying "included in block" after the payment is reorged out
+  (`apps/web/src/views/Pay.tsx`). Known to the reorg test matrix. A fix is proposed in draft #1135, which waits on the
+  owner's decision.
+- The relayer follows ERC-3668 `OffchainLookup` reverts, so a dishonest RPC or a token can make it request internal
+  URLs (medium). Not part of the static Pages beta; it blocks any relayer deployment. Fix in open #1322, which also
+  covers these low to medium items, all confirmed on `main`: a misspelt `GHOSTPAY_TOR_*` variable is ignored and the CLI
+  connects directly; `NODE_TLS_REJECT_UNAUTHORIZED=0` disables certificate checks over Tor; Node fetch paths resolve
+  `.onion` names locally; two unused scan sources hide contradicting records; one relayer client can drain the shared
+  rate limit bucket.
+- The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check
+  (`EMISSINGSIGNATUREKEY`, `semver@5.7.3`, a dev dependency). The same lockfile entry passed the day before. Cause not
+  established. `npm audit signatures` passed locally later the same day (653 packages), so a failed key fetch is
+  likely but unproven; check the next Nightly.
+- Secret scanning and push protection are disabled on the public repository (low). Owner setting.
 
 ## Records that are out of date
 
@@ -60,10 +81,13 @@ The completion gate files the professional audit under "mainnet or public launch
 
 ## What did pass
 
+- On the batch 3 head `b61dbb34c` (same tree as `8b0e0c462`): 41 checks passed, 3 deploy or release jobs skipped, 1
+  neutral, none failing. One Tor Browser job needed its one re-run. The `main` run after this merge (52796879826) later passed
+  all 27 jobs.
 - On the batch 2 head `9c80c59a5` (same tree as `6a70ba65e`): 40 checks passed, 3 deploy or release jobs skipped, 1
   neutral, none failed. The macOS P13 Chrome job did not run (no runner). The `main` run after this merge had not
   finished when this was written.
-- On `main` `43937dc76`: all 29 checks passed, the first green `main` run since the web test timeouts.
+- On `main` `43937dc76`: all 29 push checks passed (the scheduled Nightly on the same commit did not), the first green `main` run since the web test timeouts.
 - On pull request head `a2aab777d` (same tree as `43937dc76`): 43 checks passed, 3 deploy or release jobs skipped, 1
   neutral. That includes CI with all web tests, both e2e profiles, contracts, Mythril, Pages, beta acceptance, hosting
   kit, integration, CLI operator, mobile engines and Tor compatibility.

@@ -1,7 +1,11 @@
-import { ChainAdapterError } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcHttpError, createClient, findChain, type ClientOptions } from '@ghostpay/chain-adapters';
 import { GhostPayCryptoError } from '@ghostpay/core-crypto';
 import { FragmentFormatError, FragmentTooLargeError, SchemaError, DecryptionError } from '@ghostpay/invoice-schema';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import ar from '../../locales/ar.json';
+import en from '../../locales/en.json';
+import es from '../../locales/es.json';
+import ja from '../../locales/ja.json';
 import { UserFacingError, userMessage } from './errors';
 
 describe('userMessage', () => {
@@ -28,4 +32,52 @@ it('keeps untrusted invoice property names out of schema errors', () => {
   for (const field of ['invoice-winter-sample', '76219.843', `0x${'ab'.repeat(20)}`, `0x${'cd'.repeat(32)}`]) {
     expect(userMessage(new SchemaError(field))).not.toContain(field);
   }
+});
+
+describe('transport failures', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const url = 'https://rpc.example/key-12345';
+  const failed = (opts: ClientOptions): Promise<unknown> =>
+    createClient(findChain(84532)!, url, { retries: 0, ...opts }).then(() => undefined, (e: unknown) => e);
+  const throws = (error: Error): ClientOptions => ({ transport: { send: () => Promise.reject(error) } });
+
+  it('says what happened, without the URL, node text or retry advice', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError(`connect failed ${url}`)));
+    const unreachable = await failed({});
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')); });
+    }));
+    const timedOut = await failed({ timeoutMs: 1 });
+    const cases: [unknown, RegExp][] = [
+      [unreachable, /could not be reached/],
+      [timedOut, /did not answer in time/],
+      [await failed(throws(new RpcHttpError(429, 30_000))), /limiting requests/],
+      [await failed(throws(new RpcHttpError(503))), /HTTP 503/],
+      [await failed({ transport: { send: () => Promise.resolve('<html>node text</html>') } }), /not with a usable RPC response/],
+    ];
+    for (const [error, expected] of cases) {
+      const text = userMessage(error);
+      expect(text).toMatch(expected);
+      expect(text).not.toMatch(/safety check|key-12345|rpc\.example|node text|try|again|\bpay|send|Nothing was sent/i);
+    }
+  });
+
+  it('keeps every other RPC_FAILURE as a safety block', async () => {
+    const nodeError = await failed({ transport: { send: (_url, body) => {
+      const { id } = JSON.parse(body) as { id: number };
+      return Promise.resolve(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'node text' } }));
+    } } });
+    expect(userMessage(nodeError)).toBe('Blocked by a safety check (RPC_FAILURE).');
+    expect(userMessage(new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap'))).toBe('Blocked by a safety check (RESPONSE_TOO_LARGE).');
+  });
+
+  it('carries no retry advice in any reviewed locale', () => {
+    const retry = /try|again|intenta|de nuevo|otra vez|もう一度|再試行|やり直|حاول|مجدد|مرة أخرى/i;
+    for (const { messages } of [en, es, ja, ar]) {
+      const texts = Object.entries(messages as Record<string, string>).filter(([key]) => key.startsWith('error.rpc.'));
+      expect(texts).toHaveLength(5);
+      for (const [key, text] of texts) expect(text, key).not.toMatch(retry);
+    }
+  });
 });

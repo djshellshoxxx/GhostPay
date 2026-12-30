@@ -238,6 +238,23 @@ describe('Sweep balance read and scan privacy', () => {
     expect(m.secondaryCalls()).toBe(0);
   });
 
+  it('sends nothing when another tab changed only the second RPC after Sweep opened', async () => {
+    const saved = (second: string): void => {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        ...DEFAULT_SETTINGS, rpcUrls: { [String(CHAIN)]: 'https://first.example/' }, rpcUrlsSecondary: { [String(CHAIN)]: second },
+      }));
+    };
+    saved('https://second.example/');
+    const m = mount();
+    saved('https://other.example/');
+    clickRead();
+    await settle();
+    expect(screen.getByText(/changed in another tab after this page opened/)).toBeTruthy();
+    expect(m.getRpcCalls()).toBe(0);
+    expect(m.calls).toEqual([]);
+    expect(m.secondaryCalls()).toBe(0);
+  });
+
   it('drops a read whose RPC arrives after another tab changed the scan privacy settings (W3 stale consent)', async () => {
     let release!: () => void;
     const rpcReady = new Promise<void>((resolve) => { release = resolve; });
