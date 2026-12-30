@@ -658,7 +658,7 @@ describe('T18: restore', () => {
     expect(d.getSnapshot().wallet?.blocks.deposit).toBe('journal-lost');
   });
 
-  it('W4-PEOPLE-01: a wallet that can only be viewed says so, also after a reload, and its report names no loss to accept', async () => {
+  it('W4-PEOPLE-01: a wallet that can only be viewed says so, and its report names no loss to accept', async () => {
     const { c } = await ready();
     expect(c.getSnapshot().recovery?.viewOnly).toBe(false);
     const made = await c.exportBackup(FILE_PASS);
@@ -673,12 +673,13 @@ describe('T18: restore', () => {
     c.continueViewOnly();
     await idle(c);
     expect(c.getSnapshot().recovery?.viewOnly).toBe(true);
-    await c.dispose();
+  });
 
+  it('W4-PEOPLE-01: after a reload, when no report and no review is left, the wallet is still marked as one to view only', async () => {
     const words = await rig();
     const d = await start(words);
-    await d.restore({ kind: 'words', words: WORDS, passphrase: PASS });
-    d.continueViewOnly();
+    expect(await d.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual(ok);
+    expect(d.continueViewOnly()).toEqual(ok);
     const e = await reload(words, d);
     await e.unlock(PASS);
     expect(e.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, recovery: { viewOnly: true, loss: null, report: null } });
