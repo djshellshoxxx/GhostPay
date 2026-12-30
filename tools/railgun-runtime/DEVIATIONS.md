@@ -17,6 +17,7 @@ Differences from the design of this runtime, from upstream and from the qualific
 | S9 | The gas estimate of a deposit is always the fixed 1,000,000, so the limit is 1,200,000. The harness simulates when the allowance is there. | The message carries no sender address for a deposit estimate. | The shown maximum fee is higher than the real one. The unused part is not charged. |
 | S10 | A gas estimate for a spend is used again for five minutes for the same operation. | The SDK estimate differs by a few gas between calls. A review must see the same limit as the confirmation. | Fee caps are always read again. |
 | S11 | After a scan the tree number, the number of notes and the root are compared with the contract at the scanned block, and each unspent note with its `nullifiers` entry. | The SDK takes a log answer that is too short for a complete one. It moves its start block on and never asks for the missing logs again. | A difference gives another try and then `sync-incomplete`. After any failed try the next one starts at the last stored note. A missing spend needs a full rescan, which deletes the stored notes first and is finished by the next worker if this one ends. Each sync and each estimate makes 3 more calls and one for each unspent note. |
+| S12 | A contract with a second tree always gives `sync-incomplete`. | The contract tells the size of its newest tree only, so missing notes of an older tree would not be found. An older tree has about 65,536 notes, and the store holds at most 50,000 records. | A complete scan of such a chain is not possible in v1 in any case. A local test chain does not get there. |
 
 ## Store
 
@@ -46,8 +47,6 @@ Differences from the design of this runtime, from upstream and from the qualific
 
 - The seed exists as text in the worker while a wallet is made, imported or derived.
 - A worker cannot stop an SDK call. The app ends the whole worker to cancel.
-- A tree that is full (65,536 notes) is not compared with the contract again, because the contract keeps only its history of
-  roots. A log answer that ends early inside a full tree would not be found. A local test chain does not get there.
 - The comparison after a scan uses the same node as the scan. It finds missing logs, not a node that lies in both answers.
 - The runtime is untrusted for transactions. The settlement provider checks calldata, notes, proof and chain state.
 - One worker makes the proof in one thread. The page policy and the guards refuse nested workers.

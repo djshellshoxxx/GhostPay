@@ -138,7 +138,8 @@ export async function startEngine({ rpcUrl, rpc, deploymentBlock, store, source 
     },
     /**
      * The contract knows how many notes exist and which are spent. `leaves`: a deposit or transfer is missing here.
-     * `spent`: a note counts as unspent here and is spent on chain. A tree that is full (65,536 notes) is not checked again.
+     * `spent`: a note counts as unspent here and is spent on chain. The contract knows the size of its newest tree only.
+     * An older tree has about 65,536 notes, more than STORE_LIMITS allows. So with a second tree, notes are missing here.
      */
     compare: async (block) => {
       const read = async (name, args = []) => {
@@ -148,7 +149,7 @@ export async function startEngine({ rpcUrl, rpc, deploymentBlock, store, source 
       const latest = await tree().getLatestTreeAndIndex();
       const root = await tree().getRoot(latest.tree);
       const [number, leaves, onChain] = await Promise.all([read('treeNumber'), read('nextLeafIndex'), read('merkleRoot')]);
-      if (Number(number) !== latest.tree || Number(leaves) !== latest.index + 1 || BigInt(onChain) !== E.ByteUtils.hexToBigInt(root)) return 'leaves';
+      if (Number(number) !== 0 || latest.tree !== 0 || Number(leaves) !== latest.index + 1 || BigInt(onChain) !== E.ByteUtils.hexToBigInt(root)) return 'leaves';
       const unspent = (await current().TXOs(TXID_VERSION, CHAIN)).filter((x) => x.spendtxid === false);
       const spent = await Promise.all(unspent.map((x) => read('nullifiers', [x.tree, toBeHex(E.ByteUtils.hexToBigInt(x.nullifier), 32)])));
       return spent.includes(true) ? 'spent' : 'equal';

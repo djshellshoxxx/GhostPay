@@ -527,6 +527,33 @@ test('WP3-ASK versionchange: a wipe by the page finishes within a second while t
   }
 });
 
+test('RT-W06 full tree: notes missing in a closed tree are not taken for a complete scan', LATER, async (t) => {
+  const { anvil, railgun } = env.stack;
+  const snapshot = await anvil.rpc('evm_snapshot', []);
+  t.after(() => anvil.rpc('evm_revert', [snapshot]));
+  const p = await open(t);
+  await p.boot('r', newKey());
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+  const one = await deposit(p, 'r', address, [5000n]);
+  await p.ok('r', 'engine.sync', C);
+  assert.equal(await spendable(p, 'r'), one);
+  // The contract gets a full first tree. The logs of the other notes do not exist, as if the node had lost them.
+  const proxy = env.stack.config.deployment.proxy;
+  const now = await railgun.nextLeafIndex();
+  const word = (n) => `0x${n.toString(16).padStart(64, '0')}`;
+  for (let slot = 0; slot < 500 && await railgun.nextLeafIndex() !== 65_536n; slot++) {
+    if (BigInt(await anvil.rpc('eth_getStorageAt', [proxy, word(slot), 'latest'])) !== now) continue;
+    await anvil.rpc('anvil_setStorageAt', [proxy, word(slot), word(65_536)]);
+    if (await railgun.nextLeafIndex() !== 65_536n) await anvil.rpc('anvil_setStorageAt', [proxy, word(slot), word(now)]);
+  }
+  await deposit(p, 'r', address, [2000n]);
+  assert.deepEqual([await railgun.treeNumber(), await railgun.nextLeafIndex()], [1n, 1n], 'the deposit opened the second tree');
+  const known = await p.ok('r', 'restore.localState', C);
+  assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
+  assert.deepEqual(await p.ok('r', 'restore.localState', C), known);
+  await staysUsable(p, 'r');
+});
+
 test('wallet: create, import, load and derive refuse what does not fit, and a refusal writes nothing', LATER, async (t) => {
   const p = await open(t);
   const key = newKey();
