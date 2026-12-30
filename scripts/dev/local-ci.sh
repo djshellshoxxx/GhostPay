@@ -16,7 +16,9 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "run inside the re
 cd "$ROOT" || exit 2
 
 PACKAGES=(core-crypto invoice-schema payment-uri chain-adapters sdk cli merchant-hooks merchant-ledger relayer-guard
-  relayer pool-relayer solana-stealth tron-adapter btc-silent-payments)
+  relayer pool-relayer solana-stealth tron-adapter btc-silent-payments
+  address-safety secret-box tx-review qr-exchange net-transport scan-source light-indexer ux-vault ux-receipts i18n
+  sandbox)
 STEPS=(build-libs typecheck lint)
 for p in "${PACKAGES[@]}"; do STEPS+=("pkg-$p"); done
 STEPS+=(scan-secrets check-headers deploy-selftest scripts-tests php kit web-build web-coverage web-nocov)
@@ -55,10 +57,10 @@ scripts_tests() {
   local status=0
   # scripts/testnet needs Foundry's cast; CI installs it, so it runs only when cast is on PATH.
   if command -v cast >/dev/null; then
-    node --test scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs || status=1
+    node --test scripts/testnet/*.test.mjs scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs scripts/pages/*.test.mjs || status=1
   else
     note "cast not found: skipping scripts/testnet"
-    node --test scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs || status=1
+    node --test scripts/regtest/*.test.mjs scripts/tests/*.test.mjs scripts/agent/*.test.mjs scripts/pages/*.test.mjs || status=1
   fi
   if command -v anvil >/dev/null && command -v cast >/dev/null && command -v forge >/dev/null; then
     { (cd packages/contracts && forge build) && REQUIRE_ANVIL=1 node --test scripts/recovery/*.test.mjs; } || status=1

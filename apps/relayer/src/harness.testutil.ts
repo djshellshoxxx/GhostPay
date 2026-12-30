@@ -46,6 +46,10 @@ export class FakeChain implements ChainClient {
    * `withHash` throws {@link SendOutcomeUnknown} with the signed hash like the viem client; otherwise a plain error.
    */
   public sendUnknown: { readonly accepted: boolean; readonly withHash?: boolean } | undefined;
+  /** Native fee beyond gas * price (the OP Stack L1 data fee) reported by `quoteExtraFee` and `estimateExtraFee`. */
+  public extraFee = 0n;
+  /** The extra fee cannot be read: both methods reject. */
+  public extraFeeFails = false;
   public simulateError: Error | undefined;
   public readonly simulationFailures = new Map<number, Error>();
   /** Awaited inside simulation; useful for testing admission races before reservation. */
@@ -99,6 +103,12 @@ export class FakeChain implements ChainClient {
   }
   /** Hashes passed to `onSigned`, in order (the journal must see each one before its broadcast). */
   public readonly signed: Hex[] = [];
+  public quoteExtraFee(): Promise<bigint> {
+    return this.extraFeeFails ? Promise.reject(new Error('rpc_failure')) : Promise.resolve(this.extraFee);
+  }
+  public estimateExtraFee(): Promise<bigint> {
+    return this.extraFeeFails ? Promise.reject(new Error('rpc_failure')) : Promise.resolve(this.extraFee);
+  }
   public async sendSweep(call: SweepCall, opts: SendOptions): Promise<Hex> {
     this.inFlight += 1;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
@@ -147,9 +157,12 @@ export class FakeChain implements ChainClient {
   public readPermitState(): Promise<PermitTokenState> {
     return this.rpcDown ? Promise.reject(new Error('down')) : Promise.resolve(this.permitState);
   }
-  public getReceipt(): Promise<MinedReceipt | null> {
+  /** Per-hash lookup results; a hash without an entry falls back to {@link lookup}. */
+  public readonly lookupByHash = new Map<Hex, MinedReceipt | null>();
+  public getReceipt(hash?: Hex): Promise<MinedReceipt | null> {
     this.lookups += 1;
-    return this.rpcDown ? Promise.reject(new Error('down')) : Promise.resolve(this.lookup);
+    if (this.rpcDown) return Promise.reject(new Error('down'));
+    return Promise.resolve(hash !== undefined && this.lookupByHash.has(hash) ? (this.lookupByHash.get(hash) ?? null) : this.lookup);
   }
 }
 

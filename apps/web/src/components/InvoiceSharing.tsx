@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import { downloadText, Notice } from './Common';
 
@@ -22,6 +22,7 @@ export function InvoiceMetadataChoice(props: { readonly minimal: boolean; readon
 export function DownloadInvoiceLink({ link }: { readonly link: string }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [link]);
   return (
     <>
       <button type="button" className="btn" onClick={() => {

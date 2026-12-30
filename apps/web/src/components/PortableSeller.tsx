@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_LIMITS, keystoreTextFromRecoveryFile, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
-import { createFailureMessage } from '../lib/backupInventory';
+import { createFailureMessage, readSweepJournalState } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDeployments } from '../lib/portableSeller';
 import { downloadText, Field, Mono, Notice } from './Common';
@@ -22,6 +22,8 @@ export function PortableSeller(props: Props): ReactNode {
   const pass = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
   const temporary = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const pendingPreviewFocus = useRef(false);
   const [open, setOpen] = useState(false);
   const [packing, setPacking] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -29,19 +31,28 @@ export function PortableSeller(props: Props): ReactNode {
   const [preview, setPreview] = useState<VerifiedRecoveryBundle>();
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [sweepsLeftOut, setSweepsLeftOut] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const clearPasswords = (): void => {
     if (pass.current) pass.current.value = '';
     if (repeat.current) repeat.current.value = '';
   };
   const reset = (): void => {
+    pendingPreviewFocus.current = false;
     form.current?.reset();
     setFiles([]); setBundle(undefined); setPreview(undefined);
-    setBusy(false); setDownloaded(false); setError(undefined);
+    setBusy(false); setDownloaded(false); setSweepsLeftOut(false); setError(undefined);
   };
   const operation = useExportOperation(reset);
   const clear = (): void => { props.cancel(); operation.stop(); reset(); };
   const active = busy || props.importing;
+
+  // Move focus to the preview region when user-initiated preview verification mounts it and unmounts the Preview button.
+  useEffect(() => {
+    if (!pendingPreviewFocus.current || !preview?.bundle.artifacts) return;
+    pendingPreviewFocus.current = false;
+    previewRef.current?.focus();
+  }, [preview]);
 
   const run = (action: (signal: AbortSignal) => Promise<() => void>, failure: (e: unknown) => DisplayMessage): void => {
     const controller = operation.start();
@@ -104,14 +115,19 @@ export function PortableSeller(props: Props): ReactNode {
       if (problem) { setError(problem); return; }
       run(async signal => {
         const json = await packageSellerFiles(files, secret, ephemeral, signal);
-        return () => save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
+        // The bundle has no place for sweep records. Say so unless there is positively nothing pending.
+        const sweeps = await readSweepJournalState();
+        return () => {
+          setSweepsLeftOut(!sweeps.readable || sweeps.unresolved);
+          save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
+        };
       }, createFailureMessage);
     } else if (preview?.bundle.artifacts.keystore) {
       props.load?.(keystoreTextFromRecoveryFile(preview.bundle.artifacts.keystore.payload), secret);
     } else if (bundle) {
       run(async () => {
         const checked = await previewSellerBundle(bundle, secret);
-        return () => { setPreview(checked); setBundle(undefined); };
+        return () => { pendingPreviewFocus.current = true; setPreview(checked); setBundle(undefined); };
       }, () => ({ key: 'backupInventory.checkFailed' }));
     }
   };
@@ -137,7 +153,7 @@ export function PortableSeller(props: Props): ReactNode {
             <input id={id} type="file" multiple={packing} disabled={active} onChange={e => { select(e.currentTarget); }} />}
           </Field>
           {files.length > 0 && <p role="status">{t('backupInventory.count', { count: files.length })}</p>}
-          {packing && <label><input type="checkbox" disabled={active} ref={temporary} /> {t('backupInventory.temporary')}</label>}
+          {packing && <label className="check"><input type="checkbox" disabled={active} ref={temporary} /> {t('backupInventory.temporary')}</label>}
           {(packing || bundle) && <>
             <Field label={t('backupInventory.passphrase')}>{id =>
               <input id={id} type="password" required disabled={active} ref={pass} autoComplete={packing ? 'new-password' : 'off'} />}
@@ -145,12 +161,12 @@ export function PortableSeller(props: Props): ReactNode {
             {packing && <Field label={t('backupInventory.repeat')}>{id =>
               <input id={id} type="password" required disabled={active} ref={repeat} autoComplete="new-password" />}
             </Field>}
-            <button className="btn btn-primary" type="submit" disabled={active || (packing && !files.length)}>
+            <button className="btn btn-primary" type="submit" disabled={active || (packing && !files.length)} aria-busy={active || undefined}>
               {packing ? t('portableSeller.download') : t('portableSeller.preview')}
             </button>
           </>}
         </>}
-        {preview && artifacts && <>
+        {preview && artifacts && <div ref={previewRef} tabIndex={-1} className="stack" role="region" aria-label={t('portableSeller.checked')}>
           <p role="status">{t('portableSeller.checked')}</p>
           <Notice kind="warn">{t('portableSeller.next')}</Notice>
           <SensitiveContent>
@@ -181,12 +197,13 @@ export function PortableSeller(props: Props): ReactNode {
             <Field label={t('portableSeller.password')}>{id =>
               <input id={id} type="password" autoComplete="off" ref={pass} required disabled={active} />}
             </Field>
-            <button type="submit" className="btn btn-primary" disabled={active}>{t('portableSeller.load')}</button>
+            <button type="submit" className="btn btn-primary" disabled={active} aria-busy={active || undefined}>{t('portableSeller.load')}</button>
           </> : <p>{t('portableSeller.occupied')}</p>}
-        </>}
+        </div>}
         <button type="button" className="btn" onClick={clear}>{props.importing ? t('sellerKeys.cancelKeystore') : t('backupInventory.clear')}</button>
         {active && <p role="status">{t('walletAttempts.backup.busy')}</p>}
         {downloaded && <p role="status">{t('portableSeller.saved')}</p>}
+        {downloaded && sweepsLeftOut && <Notice kind="warn">{t('portableSeller.sweepsNotIncluded')}</Notice>}
         {error && <Notice kind="error">{displayMessage(error, t)}</Notice>}
       </form>
     </>}
