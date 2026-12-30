@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type JournalRecord, SettlementError, SettlementGuard, payloadContext } from '@ghostpay/settlement-provider';
-import { type AppVault, type VaultError, RailgunVaultError, createVault, deleteVault, openVault, vaultExists } from './index';
-import { type FakeStorage, type RawStore, FakeIndexedDb, dump, installLocalStorage, installLocks, keyId } from './storage.testutil';
+import { type AppVault, type VaultError, RailgunVaultError, createVault, deleteAllRailgunData, deleteVault, exportRailgunBackup, openVault, vaultExists } from './index';
+import { type FakeStorage, type RawStore, FakeIndexedDb, acceptedReport, dump, encodeStub, installLocalStorage, installLocks, keyId } from './storage.testutil';
+import { coreOf } from './vault';
 
 const APP_DB = 'ghostpay-railgun';
 const ANCHOR = 'ghostpay.railgun.anchor';
@@ -22,6 +23,7 @@ const settlementCode = async (f: () => Promise<unknown>): Promise<string> => {
 const record = (o: Partial<JournalRecord> = {}): JournalRecord => ({ intentDigest: D1, version: 1, state: 'authorized', everSubmitted: false, released: false, payload: utf8('p'), ...o });
 let idb: FakeIndexedDb;
 let local: FakeStorage;
+const accept = (v: AppVault): Promise<void> => v.acceptFreshness(acceptedReport(), encodeStub);
 const anchorG = (): number => (JSON.parse(local.map.get(ANCHOR) ?? '{"g":-1}') as { g: number }).g;
 
 /** A vault with two journal records and one document, closed again. */
@@ -87,6 +89,22 @@ describe('create, open and lock', () => {
     expect((await createVault(PASS)).freshness).toBe('ok');
   });
 
+  it('WP3-V5: while another page holds a deleted database open, every call answers with unavailable instead of hanging', async () => {
+    (await createVault(PASS)).lock();
+    const release = idb.holdOpen(APP_DB);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const answers = [deleteVault(), vaultExists(), openVault(PASS), createVault(PASS)].map((p) => code(() => p));
+    await new Promise((r) => { setImmediate(() => setImmediate(r)); });
+    vi.advanceTimersByTime(60_000);
+    expect(await Promise.all(answers)).toEqual(['unavailable', 'unavailable', 'unavailable', 'unavailable']);
+    vi.useRealTimers();
+    release();
+    // The browser now finishes the delete, and the late opens leave nothing behind.
+    expect(await vaultExists()).toBe(false);
+    expect(idb.databases.size).toBe(0);
+    expect((await createVault(PASS)).freshness).toBe('ok');
+  });
+
   it('after lock every call is refused and nothing is written', async () => {
     const v = await createVault(PASS);
     await v.journal.putIfAbsent(record());
@@ -97,7 +115,7 @@ describe('create, open and lock', () => {
     for (const f of [
       () => v.journal.get(D1), () => v.journal.list(), () => v.journal.putIfAbsent(record({ intentDigest: D2 })), () => v.journal.compareAndSet(D1, 1, record({ version: 2 })),
       () => v.sessions.get('k'), () => v.docs.get('profile'), () => v.docs.put('profile', utf8('x')), () => v.contentKeySecret(), () => v.engineStoreKey(),
-      () => v.seal(utf8('x'), { intentDigest: D1, version: 1, state: 'authorized' }), () => v.open(sealed, { intentDigest: D1, version: 1, state: 'authorized' }), () => v.acceptFreshness(),
+      () => v.seal(utf8('x'), { intentDigest: D1, version: 1, state: 'authorized' }), () => v.open(sealed, { intentDigest: D1, version: 1, state: 'authorized' }), () => accept(v),
     ]) expect(await code(f)).toBe('locked');
     expect(idb.snapshot(APP_DB)).toEqual(before);
   });
@@ -245,15 +263,15 @@ describe('rollback anchor', () => {
     v = await reopen();
     expect([v.freshness, v.failed()]).toEqual(['rolled-back', null]);
     // Restore work writes sessions. That must not let the generation grow past the anchor and hide the rollback.
-    for (let i = 0; i < 4; i++) await v.docs.put('inventory', utf8(String(i)));
+    for (let i = 0; i < 4; i++) await v.docs.put('profile', utf8(String(i)));
     v.lock();
     v = await reopen();
     expect(v.freshness).toBe('rolled-back');
-    await v.acceptFreshness();
+    await accept(v);
     expect(v.freshness).toBe('ok');
     v.lock();
     v = await reopen();
-    expect([v.freshness, text(await v.docs.get('inventory'))]).toEqual(['ok', '3']);
+    expect([v.freshness, text(await v.docs.get('profile'))]).toEqual(['ok', '3']);
     v.lock();
     // Every earlier copy stays behind the anchor.
     for (const copy of [old, newest]) {
@@ -274,9 +292,9 @@ describe('rollback anchor', () => {
     const lost = idb.snapshot(APP_DB); // 5
     idb.restore(APP_DB, old);
     v = await reopen();
-    await v.acceptFreshness();
+    await accept(v);
     v.lock();
-    expect(anchorG()).toBe(6);
+    expect(anchorG()).toBeGreaterThan(6);
     idb.restore(APP_DB, lost);
     expect((await reopen()).freshness).toBe('rolled-back');
   });
@@ -320,21 +338,17 @@ describe('rollback anchor', () => {
     v.lock();
     v = await reopen();
     expect(v.freshness).toBe('anchor-missing');
-    await v.acceptFreshness();
-    await v.acceptFreshness(); // nothing left to accept
-    expect([v.freshness, anchorG()]).toEqual(['ok', 5]);
+    await accept(v);
+    await accept(v); // nothing left to accept
+    expect([v.freshness, anchorG() > 5]).toEqual(['ok', true]);
     v.lock();
     expect((await reopen()).freshness).toBe('ok');
     local.failRead = true;
     expect((await reopen()).freshness).toBe('anchor-missing');
   });
 
-  it('RT-S06: a lower anchor (crash after a write) is repaired; a new empty vault needs no anchor', async () => {
+  it('RT-S06: a lower anchor (crash after a write) is repaired', async () => {
     let v = await createVault(PASS);
-    v.lock();
-    local.map.delete(ANCHOR);
-    v = await reopen();
-    expect([v.freshness, anchorG()]).toEqual(['ok', 0]);
     await v.docs.put('profile', utf8('1'));
     const lower = local.map.get(ANCHOR) ?? '';
     await v.docs.put('profile', utf8('2'));
@@ -342,6 +356,129 @@ describe('rollback anchor', () => {
     local.map.set(ANCHOR, lower);
     v = await reopen();
     expect([v.freshness, anchorG()]).toEqual(['ok', 2]);
+  });
+
+  it('RT-S06 WP3-V7 WP3-V8: a missing anchor is noticed after one write, and in a copy from right after the creation', async () => {
+    let v = await createVault(PASS);
+    const empty = idb.snapshot(APP_DB);
+    await v.journal.putIfAbsent(record({ version: 2, state: 'submitted', everSubmitted: true }));
+    v.lock();
+    const one = idb.snapshot(APP_DB);
+    for (const copy of [one, empty]) {
+      idb.restore(APP_DB, copy);
+      local.map.delete(ANCHOR);
+      v = await reopen();
+      expect([v.freshness, (await v.journal.list()).length]).toEqual(['anchor-missing', copy === one ? 1 : 0]);
+      v.lock();
+    }
+  });
+
+  it('T7: accepting without an anchor also leaves every earlier copy behind, although its generation is not known', async () => {
+    const old = await createVault(PASS);
+    old.lock();
+    const first = idb.snapshot(APP_DB);
+    let v = await reopen();
+    for (let i = 0; i < 6; i++) await v.docs.put('profile', utf8(String(i)));
+    v.lock();
+    const newest = idb.snapshot(APP_DB); // 6
+    idb.restore(APP_DB, first);
+    local.map.delete(ANCHOR);
+    v = await reopen();
+    expect(v.freshness).toBe('anchor-missing');
+    await accept(v);
+    v.lock();
+    idb.restore(APP_DB, newest);
+    expect((await reopen()).freshness).toBe('rolled-back');
+  });
+
+  it('T8 WP3-V8: a second create that loses the race leaves the anchor of the first vault alone', async () => {
+    const both = await Promise.allSettled([createVault(PASS), createVault(PASS)]);
+    expect(both.map((x) => (x.status === 'fulfilled' ? 'ok' : (x.reason as RailgunVaultError).code)).sort()).toEqual(['ok', 'vault-exists']);
+    for (const x of both) if (x.status === 'fulfilled') x.value.lock();
+    expect((await reopen()).freshness).toBe('ok');
+  });
+
+  it('WP3-V4: a vault whose anchor cannot be repaired opens for reading and for a backup, and writes nothing', async () => {
+    for (const [failure, want] of [['QuotaExceededError', 'quota'], ['SecurityError', 'write-failed']] as const) {
+      idb = new FakeIndexedDb().install();
+      local = installLocalStorage();
+      let v = await createVault(PASS);
+      await v.journal.putIfAbsent(record());
+      local.failWrite = new DOMException('no', failure);
+      expect(await code(() => v.journal.compareAndSet(D1, 1, record({ version: 2, state: 'submitted', everSubmitted: true })))).toBe(want);
+      v.lock();
+      for (let i = 0; i < 2; i++) {
+        v = await reopen();
+        expect([v.failed(), v.freshness, (await v.journal.get(D1))?.state]).toEqual([want, 'ok', 'submitted']);
+        expect(await exportRailgunBackup(v, 'another long passphrase', { address: ADDRESS, sequence: 1 })).toContain('ghostpay.railgun-backup/v1');
+        const before = idb.snapshot(APP_DB);
+        expect(await settlementCode(() => new SettlementGuard(v.journal).acquire(D2, utf8('b')))).toBe('JOURNAL_UNAVAILABLE');
+        expect(await code(() => accept(v))).toBe(want);
+        expect(idb.snapshot(APP_DB)).toEqual(before);
+        v.lock();
+      }
+      local.failWrite = null;
+      v = await reopen();
+      expect([v.failed(), v.freshness, anchorG()]).toEqual([null, 'ok', 2]);
+    }
+  });
+
+  it('WP3-V4: the anchor always takes the same room, so a full localStorage still takes the next one', async () => {
+    const v = await createVault(PASS);
+    const sizes = new Set<number | undefined>([local.map.get(ANCHOR)?.length]);
+    for (let i = 0; i < 11; i++) { await v.docs.put('profile', utf8(String(i))); sizes.add(local.map.get(ANCHOR)?.length); }
+    v.lock();
+    local.map.delete(ANCHOR);
+    const again = await reopen();
+    await accept(again);
+    sizes.add(local.map.get(ANCHOR)?.length);
+    expect([sizes.size, anchorG() > 11]).toEqual([1, true]);
+  });
+
+  it('WP3-V3: a vault of unknown age records no new payment, but still reconciles the old ones, and does not latch', async () => {
+    for (const freshness of ['rolled-back', 'anchor-missing'] as const) {
+      idb = new FakeIndexedDb().install();
+      local = installLocalStorage();
+      let v = await createVault(PASS);
+      await v.journal.putIfAbsent(record());
+      const old = idb.snapshot(APP_DB);
+      await v.docs.put('profile', utf8('newer'));
+      v.lock();
+      idb.restore(APP_DB, old);
+      if (freshness === 'anchor-missing') local.map.delete(ANCHOR);
+      v = await reopen();
+      const guard = new SettlementGuard(v.journal);
+      expect(v.freshness).toBe(freshness);
+      for (const digest of [D2, D1]) expect(await code(() => v.journal.putIfAbsent(record({ intentDigest: digest })))).toBe('restore-required');
+      expect(await settlementCode(() => guard.acquire(D2, utf8('b')))).toBe('JOURNAL_UNAVAILABLE');
+      expect((await guard.advance(D1, 1, 'abandoned', utf8('p'))).state).toBe('abandoned');
+      expect(await v.sessions.putIfAbsent({ key: 'k', version: 1, payload: utf8('s') })).toBe(true);
+      expect(v.failed()).toBeNull();
+      await accept(v);
+      expect(await v.journal.putIfAbsent(record({ intentDigest: D2 }))).toBe(true);
+    }
+  });
+
+  it('WP3-V1: only the report of a loss that was accepted after the vault was opened ends it, and its inventory is stored with it', async () => {
+    await filled();
+    local.map.delete(ANCHOR);
+    const v = await reopen();
+    const now = Math.floor(Date.now() / 1000);
+    const before = idb.snapshot(APP_DB);
+    for (const bad of [
+      undefined, null, 'x', {}, acceptedReport({ phase: 'reconciling' }), acceptedReport({ journalCoverage: 'complete' }), acceptedReport({ journalLossAccepted: false }), { ...acceptedReport(), nextInventory: null },
+      acceptedReport({}, { journalCoverage: 'complete' }), acceptedReport({}, { journalRecordCount: 2 }), acceptedReport({}, { journalRecordCount: null }), acceptedReport({}, { journalLossAcceptance: null }),
+      acceptedReport({}, { journalLossAcceptance: { acceptedAt: now - 60, intents: [] } }), acceptedReport({}, { journalLossAcceptance: { acceptedAt: '9' as never, intents: [] } }),
+    ]) expect(await code(() => v.acceptFreshness(bad as never, encodeStub))).toBe('restore-required');
+    for (const encode of [undefined, () => { throw new Error('secret text'); }, () => Promise.reject(new Error('secret text')), () => Promise.resolve('x')]) {
+      expect(await code(() => v.acceptFreshness(acceptedReport(), encode as never))).toBe('write-failed');
+    }
+    expect([v.freshness, v.failed(), idb.snapshot(APP_DB)]).toEqual(['anchor-missing', null, before]);
+    const good = acceptedReport();
+    await v.acceptFreshness(good, encodeStub);
+    expect([v.freshness, text(await v.docs.get('inventory'))]).toEqual(['ok', `next ${JSON.stringify(good.nextInventory)}`]);
+    await v.acceptFreshness(null as never, encodeStub); // a current vault needs nothing
+    expect(v.freshness).toBe('ok');
   });
 
   it('T7: when the anchor cannot be written the vault stops writing', async () => {
@@ -430,6 +567,39 @@ describe('writes', () => {
     expect([idb.databases.size, local.map.size]).toEqual([0, 0]);
   });
 
+  /** Runs `what` while the next record is being sealed. */
+  const duringSeal = (what: () => unknown): void => {
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'encrypt').mockImplementationOnce(async (...args) => { await what(); return encrypt(...args); });
+  };
+
+  it('WP3-V7: a lock while a write is being sealed or stored: nothing is written after it, and no opened record stays in memory', async () => {
+    const v = await createVault(PASS);
+    await v.journal.putIfAbsent(record());
+    const before = [idb.snapshot(APP_DB), new Map(local.map)];
+    duringSeal(() => { v.lock(); });
+    expect(await code(() => v.docs.put('profile', utf8('a')))).toBe('locked');
+    expect([idb.snapshot(APP_DB), new Map(local.map), v.failed()]).toEqual([...before, null]);
+    const again = await openVault(PASS);
+    const rows = (): number => (coreOf(again) as unknown as { rows: ReadonlyMap<string, unknown> }).rows.size;
+    idb.onPut = () => { idb.onPut = null; expect(rows()).toBe(1); again.lock(); };
+    await again.docs.put('profile', utf8('b'));
+    expect(rows()).toBe(0);
+  });
+
+  it('WP3-V7 T7: a wipe while a write is being sealed leaves neither a database nor an anchor, also for a rolled-back vault', async () => {
+    for (const rolledBack of [false, true]) {
+      let v = await createVault(PASS);
+      const old = idb.snapshot(APP_DB);
+      await v.docs.put('profile', utf8('a'));
+      if (rolledBack) { v.lock(); idb.restore(APP_DB, old); v = await openVault(PASS); }
+      expect(v.freshness).toBe(rolledBack ? 'rolled-back' : 'ok');
+      duringSeal(() => deleteAllRailgunData());
+      expect(await code(() => v.docs.put('profile', utf8('b')))).toBe('unavailable');
+      expect([idb.databases.size, local.map.size]).toEqual([0, 0]);
+    }
+  });
+
   it('parallel writes run one after the other: one insert wins, the generation counts each commit', async () => {
     const v = await createVault(PASS);
     const wins = await Promise.all(Array.from({ length: 12 }, (_, i) => v.journal.putIfAbsent(record({ payload: utf8(String(i)) }))));
@@ -508,6 +678,23 @@ describe('ports', () => {
     expect(await v.journal.list()).toEqual([record()]);
   });
 
+  it('WP3-V11: a record is read once: what is stored, what is read back and its key are the same', async () => {
+    let v = await createVault(PASS);
+    let reads = 0;
+    const changing = Object.defineProperty({ ...record() }, 'intentDigest', { enumerable: true, get: () => (reads++ === 0 ? D1 : D2) });
+    expect(await v.journal.putIfAbsent(changing)).toBe(true);
+    const sealedFor = { version: 1, state: 'authorized' as JournalRecord['state'] };
+    const next = v.journal.compareAndSet(D1, 1, record({ version: 3, state: 'submitted', everSubmitted: true, sealedFor }));
+    sealedFor.state = 'proving';
+    expect(await next).toBe(true);
+    const want = [[D1, { version: 1, state: 'authorized' }]];
+    expect((await v.journal.list()).map((r) => [r.intentDigest, r.sealedFor])).toEqual(want);
+    v.lock();
+    v = await openVault(PASS);
+    expect((await v.journal.list()).map((r) => [r.intentDigest, r.sealedFor])).toEqual(want);
+    expect(await v.journal.get(D2)).toBeUndefined();
+  });
+
   it('RT-S10: every field is kept, also one this code does not know, so a later journal field is never dropped in silence', async () => {
     let v = await createVault(PASS);
     const later = { ...record(), futureField: { a: [1, 'b', null, true] } };
@@ -561,6 +748,7 @@ describe('ports', () => {
       expect(await code(() => v.docs.put(key as never, bytes)), String(key)).toBe('write-failed');
       expect(await v.docs.get(key as never)).toBeNull();
     }
+    expect(await v.docs.get('content-key' as never)).toBeNull();
     expect(await code(() => v.docs.put('profile', 'x' as never))).toBe('write-failed');
   });
 });

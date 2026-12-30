@@ -26,12 +26,27 @@ export async function readAnchor(keys: VaultKeys): Promise<number | null> {
   return (await makeAnchor(keys, a.g)).t === a.t ? a.g : null;
 }
 
-/** @throws RailgunVaultError `quota` or `write-failed`. */
-export function writeAnchor(anchor: Anchor): void {
+/** Every anchor is stored with the length of the longest one, so a full localStorage still takes the next. */
+const ANCHOR_CHARS = JSON.stringify({ v: 1, g: Number.MAX_SAFE_INTEGER, t: '0'.repeat(64) } satisfies Anchor).length;
+
+/**
+ * @returns Puts the earlier anchor back, unless another write came in between.
+ * @throws RailgunVaultError `quota` or `write-failed`.
+ */
+export function writeAnchor(anchor: Anchor): () => void {
+  const text = JSON.stringify(anchor).padEnd(ANCHOR_CHARS);
   try {
-    globalThis.localStorage.setItem(ANCHOR_KEY, JSON.stringify(anchor));
+    const store = globalThis.localStorage;
+    const before = store.getItem(ANCHOR_KEY);
+    store.setItem(ANCHOR_KEY, text);
+    return () => {
+      try {
+        if (store.getItem(ANCHOR_KEY) !== text) return;
+        if (before === null) store.removeItem(ANCHOR_KEY); else store.setItem(ANCHOR_KEY, before);
+      } catch { /* the anchor of a vault that was not made; a later one replaces it */ }
+    };
   } catch (e) {
-    vaultFail((e as { readonly name?: unknown } | null)?.name === 'QuotaExceededError' ? 'quota' : 'write-failed');
+    return vaultFail((e as { readonly name?: unknown } | null)?.name === 'QuotaExceededError' ? 'quota' : 'write-failed');
   }
 }
 

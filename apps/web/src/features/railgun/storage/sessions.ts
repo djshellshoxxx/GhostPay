@@ -7,8 +7,10 @@ import type { VaultCore } from './vault';
 
 function encode(r: RestoreSessionRecord): { readonly key: string; readonly version: number; readonly payload: string } {
   const s = shape(r, ['key', 'version', 'payload'] satisfies (keyof RestoreSessionRecord)[]);
-  if (s === null || typeof s.key !== 'string' || !isVersion(s.version) || !isBytes(s.payload)) return vaultFail('write-failed');
-  return { key: s.key, version: s.version, payload: base64.encode(s.payload) };
+  if (s === null) return vaultFail('write-failed');
+  const { key, version, payload } = s;
+  if (typeof key !== 'string' || !isVersion(version) || !isBytes(payload)) return vaultFail('write-failed');
+  return { key, version, payload: base64.encode(payload) };
 }
 
 function decode(v: unknown): RestoreSessionRecord {

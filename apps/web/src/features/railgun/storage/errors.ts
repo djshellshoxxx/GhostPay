@@ -1,5 +1,6 @@
 export type VaultError =
-  | 'wrong-passphrase' | 'weak-passphrase' | 'no-vault' | 'vault-exists' | 'corrupt' | 'newer-version' | 'conflict' | 'quota' | 'write-failed' | 'locked' | 'unavailable';
+  | 'wrong-passphrase' | 'weak-passphrase' | 'no-vault' | 'vault-exists' | 'corrupt' | 'newer-version' | 'conflict' | 'quota' | 'write-failed' | 'locked' | 'unavailable'
+  | 'restore-required';
 
 /** Fixed texts for logs and tests. The view shows its own translated text for each code. */
 const TEXT: Readonly<Record<VaultError, string>> = {
@@ -14,6 +15,7 @@ const TEXT: Readonly<Record<VaultError, string>> = {
   'write-failed': 'RAILGUN data could not be written',
   locked: 'the RAILGUN vault is locked',
   unavailable: 'browser storage is not available, or another tab holds it',
+  'restore-required': 'stored RAILGUN data may miss payments: a restore and the answer of the user are needed first',
 };
 
 /** Carries a code and a fixed text only: no cause, and nothing from the passphrase, a key or a record. */

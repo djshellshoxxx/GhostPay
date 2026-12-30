@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import type { RailgunRecoveryInventory } from '@ghostpay/settlement-railgun';
+import type { LossReport } from './vault';
 
 /**
  * In-memory IndexedDB, localStorage and Web Locks for the storage tests (node has none of them). `src/test/memoryIndexedDb.ts`
@@ -331,6 +333,16 @@ export function dump(db: RawDb): string {
   for (const [name, rows] of db.stores) { parts.push(name); for (const r of rows.values()) { walk(r.key); walk(r.value); } }
   return parts.join('\n');
 }
+
+/** The parts of a `restoreRailgunWallet` report the vault reads, for a loss the user accepted just now. */
+export function acceptedReport(over: Partial<LossReport> = {}, next: Partial<RailgunRecoveryInventory> = {}): LossReport {
+  return {
+    phase: 'restored', journalCoverage: 'lost', journalLossAccepted: true, ...over,
+    nextInventory: { journalCoverage: 'lost', journalRecordCount: 0, journalLossAcceptance: { acceptedAt: Math.floor(Date.now() / 1000), intents: [] }, ...next },
+  } as LossReport;
+}
+/** Stands in for the recovery module's `encodeInventory`. */
+export const encodeStub = (inventory: RailgunRecoveryInventory): Promise<Uint8Array> => Promise.resolve(new TextEncoder().encode(`next ${JSON.stringify(inventory)}`));
 
 /** Real PBKDF2 with one iteration. Only for suites that open hundreds of vaults; the cost is checked elsewhere. */
 export function cheapPassphraseKdf(): void {

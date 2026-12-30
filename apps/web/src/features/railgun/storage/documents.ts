@@ -18,7 +18,7 @@ export const isDocKey = (v: unknown): v is DocKey => typeof v === 'string' && DO
 export function createDocs(core: VaultCore): VaultDocs {
   return Object.freeze({
     get: (key: DocKey) => core.after(() => {
-      const v = core.read('docs', key);
+      const v = isDocKey(key) ? core.read('docs', key) : undefined;
       return v === undefined ? null : decodeBytes(v);
     }),
     put: async (key: DocKey, value: Uint8Array) => {

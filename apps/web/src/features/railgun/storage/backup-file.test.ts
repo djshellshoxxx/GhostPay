@@ -2,7 +2,7 @@ import { base64 } from '@scure/base';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JournalRecord } from '@ghostpay/settlement-provider';
 import { type AppVault, RAILGUN_BACKUP_FILE_NAME, RailgunVaultError, createVault, exportRailgunBackup, importRailgunBackup, openVault } from './index';
-import { FakeIndexedDb, installLocalStorage } from './storage.testutil';
+import { FakeIndexedDb, acceptedReport, encodeStub, installLocalStorage } from './storage.testutil';
 
 const PASS = 'correct horse battery';
 const FILE_PASS = 'another long passphrase';
@@ -83,12 +83,12 @@ describe('backup file', () => {
     fresh.lock();
     const again = await openVault(PASS);
     await check(again); // the need for chain evidence survives a reload
-    await again.acceptFreshness();
+    await again.acceptFreshness(acceptedReport(), encodeStub);
     again.lock();
     expect((await openVault(PASS)).freshness).toBe('ok');
   });
 
-  it('RT-S11: the file has the fixed format and holds no words, no confirmation, no store key and nothing readable', async () => {
+  it('RT-S11: the file has the fixed format and holds no words, no confirmation, no store key and nothing readable; the tag key of the provider is inside', async () => {
     const v = await filled();
     const [file, second] = [await exportRailgunBackup(v, FILE_PASS, { address: ADDRESS, sequence: 7 }), await exportRailgunBackup(v, FILE_PASS, { address: ADDRESS, sequence: 7 })];
     const f = parse(file);
@@ -98,9 +98,11 @@ describe('backup file', () => {
     expect(file).not.toMatch(/0zk|sha256:|submitted|inventory|address/);
     let plain = {};
     await reseal(file, (p) => { plain = p; return p; });
-    expect(Object.keys(plain).sort()).toEqual(['address', 'docs', 'journal', 'sequence']);
+    expect(Object.keys(plain).sort()).toEqual(['address', 'contentKey', 'docs', 'journal', 'sequence']);
     const inside = JSON.stringify(plain);
-    const secrets = [await v.engineStoreKey(), await v.contentKeySecret(), utf8('words were written down'), utf8('profile of the old vault')];
+    // WP3-V2: without this key a new vault would not notice that a confirmed payment is made again. It opens no data.
+    expect((plain as { contentKey: string }).contentKey).toBe(base64.encode(await v.contentKeySecret()));
+    const secrets = [await v.engineStoreKey(), utf8('words were written down'), utf8('profile of the old vault')];
     for (const s of secrets) expect(inside).not.toContain(base64.encode(s));
     expect(inside).not.toMatch(/mnemonic|seed|backup-confirmation|profile/);
     expect(RAILGUN_BACKUP_FILE_NAME).toBe('ghostpay-railgun-backup.json');
@@ -142,7 +144,8 @@ describe('backup file', () => {
     const { file, v } = await moved();
     type Plain = { journal: Record<string, unknown>[]; docs: unknown[][] } & Record<string, unknown>;
     const changes: ((p: Plain) => unknown)[] = [
-      () => null, (p) => ({ ...p, more: 1 }), (p) => ({ ...p, sequence: 0 }), (p) => ({ ...p, sequence: '7' }), (p) => ({ ...p, address: 1 }), (p) => ({ ...p, journal: {} }), (p) => ({ ...p, docs: null }),
+      () => null, (p) => ({ ...p, more: 1 }), (p) => ({ ...p, sequence: 0 }), (p) => ({ ...p, sequence: '7' }), (p) => ({ ...p, address: 1 }),
+      (p) => ({ ...p, contentKey: undefined }), (p) => ({ ...p, contentKey: 'AAAA' }), (p) => ({ ...p, contentKey: '*' }), (p) => ({ ...p, contentKey: null }), (p) => ({ ...p, journal: {} }), (p) => ({ ...p, docs: null }),
       (p) => ({ ...p, journal: [...p.journal, p.journal[0]] }), (p) => ({ ...p, docs: [...p.docs, p.docs[0]] }), (p) => ({ ...p, journal: [null] }), (p) => ({ ...p, docs: [null] }),
       (p) => ({ ...p, journal: [{ ...p.journal[0], opened: 1 }] }), (p) => ({ ...p, journal: [{ ...p.journal[0], record: null }] }),
       (p) => ({ ...p, journal: [{ ...p.journal[0], record: { ...(p.journal[0]!['record'] as object), version: 0 } }] }),
@@ -174,6 +177,19 @@ describe('backup file', () => {
       expect([used.failed(), used.freshness]).toEqual([null, 'ok']);
     }
     expect(text(await v.docs.get('inventory'))).toBe('own');
+  });
+
+  it('WP3-V2: a vault whose tag key was already given out takes no backup, because its provider would miss repeated payments', async () => {
+    const { file, v } = await moved();
+    const own = await v.contentKeySecret();
+    expect(await code(() => importRailgunBackup(v, FILE_PASS, file, ADDRESS))).toBe('vault-exists');
+    expect([v.failed(), v.freshness, (await v.journal.list()).length]).toEqual([null, 'ok', 0]);
+    v.lock();
+    const again = await openVault(PASS); // no provider yet
+    const imported = importRailgunBackup(again, FILE_PASS, file, ADDRESS);
+    await imported;
+    expect(await again.contentKeySecret()).not.toEqual(own);
+    expect(await again.docs.get('content-key' as never)).toBeNull();
   });
 
   it('RT-S11: a crash or a full disk during the import leaves no half import, and the need for chain evidence', async () => {

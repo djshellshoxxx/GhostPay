@@ -4,7 +4,7 @@ import { base64 } from '@scure/base';
 import { isDocKey } from './documents';
 import { RailgunVaultError, vaultFail } from './errors';
 import { decodeBytes, decodeJournalRecord, encodeJournalRecord, isVersion } from './journal';
-import { KDF_ITERATIONS, SALT_BYTES, iterationsAllowed, normalizePassphrase, passphraseKey } from './keys';
+import { KDF_ITERATIONS, SALT_BYTES, TAG_KEY_BYTES, iterationsAllowed, normalizePassphrase, passphraseForUnlock, passphraseKey } from './keys';
 import { IV_BYTES, backupAad, decrypt, encrypt, isBytes, parseJson, randomBytes, shape, utf8 } from './record';
 import { type AppVault, type Put, coreOf, openPayload, sealPayload } from './vault';
 
@@ -27,7 +27,8 @@ const contextOf = (r: JournalRecord): SealContext => ({ intentDigest: r.intentDi
 
 /**
  * The backup file: inventory, journal, submissions and invoice links, encrypted with a passphrase of its own. It holds no
- * recovery words and no key: both the words and this file are needed on a new device. Payloads leave the vault opened,
+ * recovery words and no key that opens data: both the words and this file are needed on a new device. The key of the payment
+ * tags is inside, because a new vault could not notice a repeated payment without it. Payloads leave the vault opened,
  * because the seal key does not leave it. One that does not open is kept as it is.
  * @throws RailgunVaultError `weak-passphrase`, `locked`, or `write-failed` for bad facts or a file over 8 MiB.
  */
@@ -46,7 +47,7 @@ export async function exportRailgunBackup(vault: AppVault, passphrase: string, {
   }));
   const salt = randomBytes(SALT_BYTES);
   const saltText = base64.encode(salt);
-  const plain = utf8(JSON.stringify({ address, sequence, journal, docs: docs.map((d) => [d.key, d.value]) }));
+  const plain = utf8(JSON.stringify({ address, sequence, contentKey: base64.encode(await core.tagKey()), journal, docs: docs.map((d) => [d.key, d.value]) }));
   if (plain.length > MAX_CHARS) vaultFail('write-failed');
   const { iv, ct } = await encrypt(await passphraseKey(pass, salt, KDF_ITERATIONS), plain, backupAad(KDF_ITERATIONS, saltText));
   const file = JSON.stringify({ format: FORMAT, iter: KDF_ITERATIONS, salt: saltText, iv: base64.encode(iv), ct: base64.encode(ct) });
@@ -62,23 +63,27 @@ async function openFile(file: string, passphrase: string): Promise<unknown> {
   if (h === null || format !== FORMAT || !iterationsAllowed(h.iter) || typeof h.salt !== 'string') return vaultFail('corrupt');
   const [salt, iv, ct] = [decodeBytes(h.salt), decodeBytes(h.iv), decodeBytes(h.ct)];
   if (!isBytes(salt, SALT_BYTES) || !isBytes(iv, IV_BYTES) || ct.length === 0) return vaultFail('corrupt');
-  const pass = normalizePassphrase(passphrase) ?? vaultFail('wrong-passphrase');
+  const pass = passphraseForUnlock(passphrase) ?? vaultFail('wrong-passphrase');
   const plain = await decrypt(await passphraseKey(pass, salt, h.iter), iv, ct, backupAad(h.iter, h.salt));
   return parseJson(plain ?? vaultFail('wrong-passphrase'));
 }
 
 /**
- * Puts a backup of the wallet `address` into a new vault. Payloads are sealed again with the key of this vault. The vault
- * then counts as rolled back until `acceptFreshness`: the file may be old, so no spend before a restore against the chain.
+ * Puts a backup of the wallet `address` into a new vault. Payloads are sealed again with the key of this vault. Payments
+ * made after the file are not in it and nothing here can name them, so the vault then counts as rolled back until
+ * `acceptFreshness`. Call this before `contentKeySecret()`: the provider needs the key that comes with the file.
  * @throws RailgunVaultError `corrupt`, `newer-version`, `wrong-passphrase` (which a changed file also gives), `conflict`
- *   for the backup of another address, `vault-exists` when the vault holds more than its profile and backup confirmation.
+ *   for the backup of another address, `vault-exists` when the vault holds more than its profile and backup confirmation, or
+ *   `contentKeySecret()` was called since it was opened.
  *   After any of these the vault is as before. Otherwise a write failure, which latches as usual.
  */
 export async function importRailgunBackup(vault: AppVault, passphrase: string, file: string, address: string): Promise<RailgunBackupFacts> {
   const core = coreOf(vault);
-  const b = shape(await openFile(file, passphrase), ['address', 'sequence', 'journal', 'docs']);
+  const b = shape(await openFile(file, passphrase), ['address', 'sequence', 'contentKey', 'journal', 'docs']);
   if (b === null || typeof b.address !== 'string' || !isVersion(b.sequence) || !Array.isArray(b.journal) || !Array.isArray(b.docs)) return vaultFail('corrupt');
   if (b.address !== address) vaultFail('conflict');
+  const tagKey = decodeBytes(b.contentKey);
+  if (!isBytes(tagKey, TAG_KEY_BYTES)) vaultFail('corrupt');
   const stored = (r: JournalRecord): unknown => { try { return encodeJournalRecord(r); } catch { return vaultFail('corrupt'); } };
   const journal = await Promise.all(b.journal.map(async (entry: unknown): Promise<Put> => {
     const e = shape(entry, ['opened', 'record']);
@@ -94,7 +99,7 @@ export async function importRailgunBackup(vault: AppVault, passphrase: string, f
   });
   const puts = [...journal, ...docs];
   if (new Set(puts.map((p) => `${p.store} ${p.key}`)).size !== puts.length) vaultFail('corrupt');
-  await core.importRows(() => {
+  await core.importRows(tagKey, () => {
     if (core.list('journal').length > 0 || core.list('sessions').length > 0 || core.list('docs').some((d) => isBackupDoc(d.key))) vaultFail('vault-exists');
     return puts;
   });

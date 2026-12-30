@@ -3,4 +3,4 @@ export { type RailgunBackupFacts, RAILGUN_BACKUP_FILE_NAME, exportRailgunBackup,
 export { type DocKey, type VaultDocs } from './documents';
 export { type VaultError, RailgunVaultError } from './errors';
 export { withRailgunTabLock } from './lock';
-export { type AppVault, type Freshness, createVault, deleteAllRailgunData, deleteVault, openVault, vaultExists } from './vault';
+export { type AppVault, type EncodeInventory, type Freshness, type LossReport, createVault, deleteAllRailgunData, deleteVault, openVault, vaultExists } from './vault';
