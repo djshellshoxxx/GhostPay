@@ -2583,6 +2583,14 @@ export const SECURITY_KEY_GROUPS = {
     'backupChecklist.next',
     'backupChecklist.later',
   ],
+  pagesMirror: [
+    'pagesMirror.development',
+    'pagesMirror.demo',
+    'pagesMirror.beta',
+    'pagesMirror.shared',
+    'pagesMirror.integrity',
+    'pagesMirror.verify',
+  ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;
 
 export const SECURITY_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(Object.values(SECURITY_KEY_GROUPS).flat());
@@ -3142,6 +3150,8 @@ export const NEUTRAL_KEY_LIST = [
   'settings.scanLanes.score',
   'settings.scanLanes.transfers',
   'settings.scanLanes.errFlood',
+  'pagesMirror.title',
+  'pagesMirror.english',
 ] as const satisfies readonly MessageKey[];
 
 export const NEUTRAL_KEYS: ReadonlySet<MessageKey> = new Set<MessageKey>(NEUTRAL_KEY_LIST);
