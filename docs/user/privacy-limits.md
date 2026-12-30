@@ -47,7 +47,7 @@ GhostPay needs an RPC provider (a server that reads the blockchain for you). You
 
 1. **Timing.** A payment at one moment and a sweep soon after look connected. The optional payment delay is only a waiting period on the payer's side; no cover transactions are made.
 2. **Amounts.** The amount is public. If the same amount shows up at your destination, it points back to the payment.
-3. **Sweeping.** Moving funds from a one-time address to a wallet you already use shows everyone that the wallet is yours and who paid it. Sweeping several one-time addresses to one destination links them all. The app recommends a fresh destination but **does not check** whether you have used one before.
+3. **Sweeping.** Moving funds from a one-time address to a wallet you already use shows everyone that the wallet is yours and who paid it. Sweeping several one-time addresses to one destination links them all. The app recommends a fresh destination and warns locally only if the destination matches another one-time address from the current scan or a repeat sweep destination in this tab's session storage (see [Repeated EVM destinations](#repeated-evm-destinations)); it does **not** check on-chain history or other browsers and devices, so no warning does not mean an address is unused.
 4. **Gas funding.** Putting gas into a one-time address from another wallet links the two. The payer's optional gas buffer is public and links payer and one-time address.
 5. **Address reuse at the destination.** If your destination already has history, everyone can see it.
 6. **Which payments are yours, from your RPC provider.** See the table above.

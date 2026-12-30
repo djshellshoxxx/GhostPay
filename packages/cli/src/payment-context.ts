@@ -36,7 +36,7 @@ export const MANIFEST_OPTS = { manifest: 'value', 'manifest-digest': 'value', 'r
 const MAX_RPC_CALLS = 256;
 const MAX_RPC_BYTES = 16 * 1024 * 1024;
 const RPC_DEADLINE_MS = 60_000;
-const ONION_HOST_RE = /^https?:\/\/[^/?#]*\.onion\.?(?:[:/?#]|$)/i;
+const ONION_HOST_RE = /^https?:\/\/[^/?#]*\.onion\.*(?:[:/?#]|$)/i;
 
 function mapNetTransportError(error: NetTransportError): CliError {
   const isConfig = ['PROXY_LOCAL_DNS', 'PROXY_URL', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(error.code);
@@ -78,14 +78,14 @@ export function resolveCliTorConfig(ctx: Ctx, a: Parsed, forceEnabled = false): 
   // Without a Tor flag the environment is parsed unchanged, so STRICT=1 with Tor otherwise off stays refused.
   const flagEnabled = forceEnabled || a.flags.has('tor') || a.flags.has('tor-strict') || proxyFlag !== undefined;
   const envCfg = parseTorEnv(flagEnabled ? { ...ctx.io.env, GHOSTPAY_TOR_ENABLED: '1' } : ctx.io.env);
-  const requestTimeoutMs = timeoutFlag === undefined
-    ? envCfg.requestTimeoutMs
-    : parseIntOption(timeoutFlag, 'tor-timeout-ms', 1_000, 120_000);
-  const connectTimeoutMs = Math.min(envCfg.connectTimeoutMs, requestTimeoutMs);
   const enabled = flagEnabled || envCfg.enabled;
   if (!enabled && (isolateFlag !== undefined || timeoutFlag !== undefined || a.flags.has('tor-allow-non-loopback-proxy'))) {
     throw usageError('TOR_NOT_ENABLED', '--tor-isolate, --tor-timeout-ms and --tor-allow-non-loopback-proxy need --tor, --tor-proxy or GHOSTPAY_TOR_ENABLED=1; refusing a direct connection.');
   }
+  const requestTimeoutMs = timeoutFlag === undefined
+    ? envCfg.requestTimeoutMs
+    : parseIntOption(timeoutFlag, 'tor-timeout-ms', 1_000, 120_000);
+  const connectTimeoutMs = Math.min(envCfg.connectTimeoutMs, requestTimeoutMs);
   const envStrictSet = ctx.io.env['GHOSTPAY_TOR_STRICT'] !== undefined && ctx.io.env['GHOSTPAY_TOR_STRICT'].trim() !== '';
   const strict = a.flags.has('tor-strict')
     ? true
@@ -130,6 +130,9 @@ export async function readRpcEndpoint(
   if (raw.length > 4096) throw new CliError('config', 'RPC_URL_REJECTED', 'RPC endpoint is too long.');
   if (ONION_HOST_RE.test(raw) && !opts.torEnabled) {
     throw new CliError('config', 'TOR_REQUIRED_FOR_ONION', 'a .onion RPC endpoint requires --tor (or GHOSTPAY_TOR_ENABLED=1) with a SOCKS5h proxy.');
+  }
+  if (ONION_HOST_RE.test(raw) && !opts.allowOnion) {
+    throw new CliError('config', 'ONION_URL', 'onion destinations are disabled (GHOSTPAY_TOR_ALLOW_ONION=0).');
   }
   const url = validateRpcUrl(raw, {
     allowInsecureLocalhost: opts.allowInsecureLocalhost,
