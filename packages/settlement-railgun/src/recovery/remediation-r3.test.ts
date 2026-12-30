@@ -7,7 +7,7 @@ import type { InventoryChain, InventoryInput, InventoryIntent, JournalView, Veri
 import type { RestoreArgs, RestoreReport } from './restore.js';
 import type { SpendSafeguardInput } from './safeguards.js';
 import {
-  ADDRESS_A, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, keccakN, nodeSha256, shieldReceipt, spendIntent, spendReceipt, txN,
+  ADDRESS_A, FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, errReason, fingerprintOf, nodeSha256, shieldReceipt, spendIntent, spendReceipt, txN,
 } from './recovery.testutil.js';
 
 const NOW = 1_800_000_500;
@@ -114,7 +114,7 @@ describe('AB2-R3-02 (restore side): a spend given up as possibly paid does not b
 describe('C2V2-01: an intent given up with a lost journal, when that journal is back and never submitted it', () => {
   const early = (state: SettlementState = 'proving'): InventoryIntent => spendIntent(5, { state, everSubmitted: false, txHash: null, nullifiers: [], txKeccak: [] });
   const accepted = async () => {
-    const s = setup({ intents: [early()], journalRecordCount: 1 });
+    const s = setup({ intents: [early()], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
     const r = await s.accept();
     expect(recOf(r, 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
     const inventory = await seal(r.nextInventory!);
@@ -167,6 +167,13 @@ describe('C2V2-01: an intent given up with a lost journal, when that journal is 
     expect(next.intents[0]).not.toHaveProperty('neverSeenSubmitted');
     expect(recOf(await s.restore({ inventory: next, journal: [live(5, 'proving', false)] }), 5)).toMatchObject({ evidence: 'journal-conflict', outcome: 'conflict' });
     expect(exportNext(next, { journal: [live(5, 'proving', false)], intents: [early()], ownActivity: null })).toMatchObject({ journalCoverage: 'lost', journalLossAcceptance: null });
+  });
+
+  it('C2V2-01: a restore whose journal shows it as submitted ends the mark as well', async () => {
+    const s = await accepted();
+    const next = await seal((await s.restore({ inventory: s.inventory, journal: [live(5, 'abandoned', true)] })).nextInventory!);
+    expect(next.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true });
+    expect(next.intents[0]).not.toHaveProperty('neverSeenSubmitted');
   });
 
   it('C2V2-01: the mark is canonical and only an intent that an accepted loss made abandoned can hold it', async () => {
@@ -276,5 +283,63 @@ describe('C2V2-03: a stored restore result belongs to the journal and the invent
     expect(await versionOf(s)).toBeGreaterThan(before);
     await put({ ...rest, basis: 'x' });
     expect(await errReason(async () => s.restore({ journal }))).toMatch(/SESSION_CORRUPT/);
+  });
+});
+
+describe('C2V2-05: accepting a loss never gives up a deposit whose note nobody looked for', () => {
+  const noHash = depositIntent(5, { txHash: null });
+
+  it('C2V2-05: without the Shield lookup a deposit stays unresolved and the detail names the missing search', async () => {
+    const s = setup({ intents: [noHash], journalRecordCount: 1 });
+    s.chain.receipts.set(txN(50), shieldReceipt('success', 150, 5, txN(65))); // it landed; this adapter cannot tell
+    const r = await s.accept();
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'not-found', outcome: 'unresolved', detail: 'shield-search-missing', recommendedState: null });
+    expect(r).toMatchObject({ phase: 'reconciling', journalLossAccepted: false, nextInventory: null });
+    // an adapter with the lookup finds it
+    const w = new FakeRestorePortWithShieldLookup();
+    const t = setup({ intents: [noHash], journalRecordCount: 1 }, w);
+    t.chain.receipts.set(txN(50), shieldReceipt('success', 150, 5, txN(65)));
+    t.chain.shields.set(txN(65), txN(50));
+    expect(recOf(await t.accept(), 5)).toMatchObject({ evidence: 'shield-event', outcome: 'confirmed', block: 150 });
+    // and one that finds nothing may give it up, as may a spend without the lookup
+    expect(recOf(await setup({ intents: [noHash], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup()).accept(), 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
+    expect(recOf(await setup({ intents: [spendIntent(5)], journalRecordCount: 1 }).accept(), 5)).toMatchObject({ outcome: 'abandoned-watched' });
+  });
+
+  it('C2V2-05: a recorded transaction that carries the own note is never given up, although its calldata differs', async () => {
+    for (const Port of [FakeRestorePort, FakeRestorePortWithShieldLookup]) {
+      for (const railgunProxies of [PROXIES, undefined]) {
+        const s = setup({ intents: [depositIntent(5)], journalRecordCount: 1 }, new Port());
+        s.chain.receipts.set(txN(5), shieldReceipt('success', 150, 777, txN(65)));
+        const r = await s.accept(railgunProxies === undefined ? { railgunProxies: {} } : { railgunProxies });
+        expect(recOf(r, 5)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved' });
+        expect(recOf(r, 5)).not.toHaveProperty('detail');
+        expect(r.phase).toBe('reconciling');
+      }
+    }
+    // control: a foreign note in the recorded transaction is no hint; the search then decides
+    const s = setup({ intents: [depositIntent(5)], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+    s.chain.receipts.set(txN(5), shieldReceipt('success', 150, 777, txN(66)));
+    expect(recOf(await s.accept(), 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
+  });
+});
+
+describe('C2V2-07: conditions that had no test', () => {
+  it('C2V2-07: one chain without a deployment block is enough to refuse the acceptance', async () => {
+    const chains = [11155111, 84532].map((chainId) => ({ ...baseInput().chains[0]!, chainId }));
+    const s = setup({ chains, intents: [], journalCoverage: 'lost' }, new FakeRestorePort([11155111, 84532]));
+    const opts = { minConfirmations: 12 };
+    await s.restore(opts);
+    for (const c of s.port.chains.values()) c.head += 12;
+    expect(await detailOf(async () => s.restore({ ...opts, ...ACK }))).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+    expect((await s.restore({ ...opts, ...ACK, deploymentBlocks: { 11155111: 1, 84532: 5 } })).phase).toBe('restored');
+  });
+
+  it('C2V2-07: a session never says restored when the report could not be built', async () => {
+    const s = setup({ intents: [], sequence: Number.MAX_SAFE_INTEGER });
+    for (let k = 0; k < 2; k++) {
+      expect(await errReason(async () => s.restore({ journal: [] }))).toBe(MALFORMED);
+      expect(await R.readRestorePhase(s.sessions, FP)).toBe('reconciling');
+    }
   });
 });

@@ -156,8 +156,10 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * good (for example its confirmed retry), so it can never land.
  * R3 (AB2-R3-02). `possibly-paid-acknowledged`: a final transaction spent all of its notes, nobody can tell whether it was this
  * payment, and the user gave it up knowing that (`InventoryIntent.possiblyPaid`).
+ * R3 (C2V2-05). `shield-search-missing`: the user accepted the loss, but the adapter has no `findShieldTransaction`, so nobody
+ * looked for the note of this deposit. It stays unresolved.
  */
-export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere' | 'possibly-paid-acknowledged';
+export type ReconciliationDetail = 'spender-unbindable' | 'receipt-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere' | 'possibly-paid-acknowledged' | 'shield-search-missing';
 
 export interface Reconciliation {
   readonly intentDigest: string;
@@ -299,7 +301,7 @@ const EVIDENCE: readonly ReconciliationEvidence[] = [
   'receipt-success', 'receipt-reverted', 'nullifiers-spent', 'nullifiers-partially-spent', 'not-found', 'write-ahead-not-submitted',
   'receipt-unbound', 'shield-event', 'journal-missing', 'journal-conflict',
 ];
-const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'receipt-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere', 'possibly-paid-acknowledged'];
+const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'receipt-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere', 'possibly-paid-acknowledged', 'shield-search-missing'];
 const OUTCOMES: readonly ReconciliationOutcome[] = ['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -582,7 +584,7 @@ function options(a: RestoreArgs): Options {
   };
 }
 
-type Read = { readonly kind: 'not-found' | 'unbound' | 'unbindable' | 'success' | 'mismatch' | 'reverted'; readonly block: number | null };
+type Read = { readonly kind: 'not-found' | 'unbound' | 'unbindable' | 'success' | 'mismatch' | 'reverted'; readonly block: number | null; readonly ownNote?: true };
 const NOT_READ: Read = Object.freeze({ kind: 'not-found', block: null });
 
 /** Note public keys of the commitments in a proxy `Shield` log (empty when the log is not one). */
@@ -624,13 +626,16 @@ function effectMatches(logs: readonly ReceiptLog[], i: InventoryIntent, proxy: s
  * Reads a receipt and binds it to the intent (R1, W6-03): target is the chain's proxy, keccak256(calldata) is one of
  * the intent's `txKeccak`, and a success carries the intent's effect (else `mismatch`). `unbound`: a binding input is
  * known and differs. `unbindable` (R2, REG-1, RV-C2-04): a success where none differs but at least one is missing, the
- * effect to look for included. Neither is ever attributed.
+ * effect to look for included. Neither is ever attributed. `ownNote` (C2V2-05): an `unbound` success carries the deposit's note
+ * all the same.
  */
 async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: string, proxy: string | undefined): Promise<Read> {
   const r = await chainRead(() => port.receipt(i.chainId, hash), isReceipt);
   if (r.status === 'not-found') return NOT_READ;
   const { blockNumber: block, to, input, logs } = r;
-  const unbound: Read = { kind: 'unbound', block };
+  const npk = i.npk ?? null;
+  const ownNote = r.status === 'success' && npk !== null && logs?.some((l) => (proxy === undefined || l.address.toLowerCase() === proxy) && shieldNpks(l).includes(npk)) === true;
+  const unbound: Read = { kind: 'unbound', block, ...(ownNote ? { ownNote } : {}) };
   const digests = i.txKeccak ?? [];
   if (to === null || (to !== undefined && proxy !== undefined && to.toLowerCase() !== proxy)) return unbound;
   if (input !== undefined && digests.length > 0 && !digests.includes(keccak256(input.toLowerCase() as Hex))) return unbound;
@@ -672,7 +677,8 @@ interface IntentContext {
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
  *    for an intent abandoned after submission, `abandoned-watched`. The same for an intent whose journal loss the user
  *    accepted, with `abandoned` recommended (R2, REG-2). Not when a success that may be the intent's own cannot be bound:
- *    `unresolved` with `receipt-unbindable`; and a loss never covers a deposit whose note the lookup found (RV-C2-04).
+ *    `unresolved` with `receipt-unbindable`; and a loss never covers a deposit whose note was found (RV-C2-04), or was not
+ *    looked for because the adapter has no lookup (`shield-search-missing`, C2V2-05).
  */
 async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx: IntentContext): Promise<Reconciliation> {
   const make = (evidence: ReconciliationEvidence, outcome: ReconciliationOutcome, block: number | null, recommendedState: SettlementState | null): Reconciliation =>
@@ -703,8 +709,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
     const h = found?.toLowerCase() ?? null;
     if (h !== null) byShield = h === i.txHash ? recorded : await readBound(port, i, h, ctx.proxy);
   }
-  /** The adapter found this deposit's note on chain, in a transaction that cannot be matched with the intent. */
-  const noteFound = byShield.kind === 'unbindable' || byShield.kind === 'unbound';
+  /** This deposit's note is on chain, in a transaction that cannot be matched with the intent (C2V2-05: also the recorded one). */
+  const noteFound = byShield.kind === 'unbindable' || byShield.kind === 'unbound' || recorded.ownNote === true;
   const spentAt = spent.flatMap((x) => (x.spent ? [x.blockNumber] : []));
   /**
    * R2 (REG-03): whether another transaction spent one of this intent's notes for good, so this intent can never land. A
@@ -748,7 +754,9 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   if (sources.some(([r]) => r.kind === 'unbindable')) return Object.freeze({ ...out, detail: 'receipt-unbindable' as const });
   // W6-04: abandoned after submission and nothing points to an inclusion: final for restore, still watched.
   if (watched) return abandoned(out);
-  return ctx.lossAccepted && !noteFound ? abandoned(out, 'journal-loss-accepted') : out;
+  if (!ctx.lossAccepted || noteFound) return out;
+  if (npk !== null && port.findShieldTransaction === undefined) return Object.freeze({ ...out, detail: 'shield-search-missing' as const });
+  return abandoned(out, 'journal-loss-accepted');
 }
 
 interface ReportContext {
@@ -762,6 +770,8 @@ interface ReportContext {
   readonly acceptance: { readonly acceptedAt: number; readonly intents: readonly string[] } | null;
   /** This restore accepts the loss: the next scan plan must start at the deployment blocks. */
   readonly accepting: boolean;
+  /** Intents that the live journal shows as submitted: `neverSeenSubmitted` ends (C2V2-01). */
+  readonly seenSubmitted: ReadonlySet<string>;
 }
 
 function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportContext): RestoreReport {
@@ -787,7 +797,11 @@ function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportCon
       }),
       intents: inv.intents.map((i) => {
         const r = recs.get(i.intentDigest);
-        if (r === undefined || r.recommendedState === null) return i;
+        if (r === undefined || r.recommendedState === null) {
+          const seen: { -readonly [K in keyof InventoryIntent]: InventoryIntent[K] } = { ...i };
+          if (ctx.seenSubmitted.has(i.intentDigest)) delete seen.neverSeenSubmitted;
+          return seen;
+        }
         // `not-sent` is the only final outcome of an intent that was never submitted.
         const sent = r.outcome !== 'not-sent';
         return { ...i, state: r.recommendedState, everSubmitted: sent, includedBlock: r.outcome === 'confirmed' ? r.block : i.includedBlock, ...(sent && !i.everSubmitted ? { neverSeenSubmitted: true as const } : {}) };
@@ -851,6 +865,7 @@ export async function restoreRailgunWallet(input: RestoreArgs): Promise<RestoreR
     flags: completeness.flags, journalLost: completeness.journalLost, coverage, journalRecordCount,
     acceptance: covered ? (earlier === null ? null : { ...earlier, intents: earlier.intents.filter((x) => !live.has(x)) }) : accepting ? { acceptedAt: o.clock(), intents: inv.intents.filter((i) => !live.has(i.intentDigest)).map((i) => i.intentDigest) } : null, accepting,
     missingIntents: completeness.missingIntents, confirmation: confirmationFor(fingerprint, o.clock()),
+    seenSubmitted: new Set(journal.flatMap((j) => (j.everSubmitted === true ? [j.intentDigest] : []))),
   });
 
   const key = restoreSessionKey(fingerprint);
