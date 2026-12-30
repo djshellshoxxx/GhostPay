@@ -29,10 +29,10 @@ const hasKeys = (v: unknown, keys: string): v is Record<string, unknown> => type
  * The page checks the worker and the proof files against the same manifest. A file that changes between this check and the load of
  * the frame is a change on the server during a start; the pinned build of the app is the limit of what this can show (T1).
  */
-export async function checkRuntimeFiles(fetch: HostDeps['fetch'], pin: string, signal: AbortSignal): Promise<'ok' | 'no-runtime' | 'runtime-mismatch'> {
+export async function checkRuntimeFiles(fetchFn: HostDeps['fetch'], pin: string, signal: AbortSignal): Promise<'ok' | 'no-runtime' | 'runtime-mismatch'> {
   const read = async (name: string): Promise<{ readonly bytes: ArrayBuffer; readonly hash: string } | null> => {
     try {
-      const r = await fetch(`${BASE}${name}`, { signal, redirect: 'error', credentials: 'omit' });
+      const r = await fetchFn(`${BASE}${name}`, { signal, redirect: 'error', credentials: 'omit' });
       // A dev server answers an unknown path with the page of the app.
       if (!r.ok || (name === 'manifest.json' && r.headers.get('content-type')?.startsWith('text/html') === true)) return null;
       const bytes = await r.arrayBuffer();
