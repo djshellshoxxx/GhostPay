@@ -2978,7 +2978,7 @@
     "privacyPools.checking": "جارٍ فحص العقود عبر RPC الخاص بك…",
     "privacyPools.retry": "تحقق مرة أخرى",
     "privacyPools.working": "جارٍ العمل. أبقِ هذا التبويب مفتوحًا.",
-    "privacyPools.privatePath.text": "تتطلب إعدادات المسح لديك المسار الخاص. يتصل Privacy Pools مباشرة بـ RPC المحدد في الإعدادات، وعند السحب بالمرحّل وقائمة الموافقة، وليس عبر مسار المسح.",
+    "privacyPools.privatePath.text": "تتطلب إعدادات الفحص لديك المسار الخاص. لا يستخدم Privacy Pools مسار الفحص، بل يتصل مباشرة بـ RPC المحدد في الإعدادات. ويتصل كذلك مباشرة بقائمة الموافقة عند فتح خزنة مجمّع فيها سندات أو إيداعات غير مكتملة، وعند التحقق من السلسلة أو البحث عن السندات أو التحقق من الموافقة أو السحب، ويتصل بالمُرحِّل عند السحب.",
     "privacyPools.privatePath.button": "اتصل مباشرة في هذه الزيارة",
     "privacyPools.unavailable.title": "‏Privacy Pools محدود هنا",
     "privacyPools.unavailable.chain": "يُقدَّم Privacy Pools على Ethereum Sepolia فقط.",
@@ -3129,6 +3129,11 @@
     "privacyPools.review.maxFee": "أقصى رسوم لكل وحدة غاز",
     "privacyPools.review.vetting": "رسوم الفحص التي يحتفظ بها المجمّع",
     "privacyPools.review.credited": "المبلغ المقيّد في المجمّع",
-    "privacyPools.error.feeBound": "رسوم الشبكة الآن أعلى من الحد المعروض في المراجعة، لذا لم يُوقَّع شيء. راجع مرة أخرى."
+    "privacyPools.error.feeBound": "رسوم الشبكة الآن أعلى من الحد المعروض في المراجعة، لذا لم يُوقَّع شيء. راجع مرة أخرى.",
+    "privacyPools.recover.warning": "إذا فشل البحث عبر قائمة الموافقة أو فاته إيداع، يسأل GhostPay خدمة RPC لديك عن كل عنوان لمرة واحدة استلم أموالاً. وهذا يخبرها أن هذه العناوين تخص جهة واحدة.",
+    "privacyPools.error.spent": "أُنفق هذا السند من قبل، لذا لا يوجد ما يُعاد.",
+    "privacyPools.error.noSeed": "لا تحتوي هذه الخزنة على بذرة استرداد بعد، لذا لا يوجد ما يُبحث عنه. استعد نسخة احتياطية أولاً.",
+    "privacyPools.error.scopeIncomplete": "لم يتمكن البحث الأخير عن السندات من التحقق من كل شيء، لذا يبقى الإيداع متوقفاً. ابحث عن السندات مرة أخرى.",
+    "privacyPools.deposit.termsError": "تعذّرت قراءة رسوم المجمّع وحدّه الأدنى من RPC لديك. يتوقف الإيداع إلى أن تتم قراءتها."
   }
 }

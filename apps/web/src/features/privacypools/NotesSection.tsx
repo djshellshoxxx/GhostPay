@@ -37,7 +37,7 @@ function Abandon({ id }: { readonly id: string }): ReactNode {
   return (
     <>
       <p className="hint">{t('privacyPools.notes.abandonWarn')}</p>
-      <button type="button" className="btn btn-danger" disabled={task.busy} onClick={() => { void task.run(async () => { await ws.session.abandon(id); await ws.refresh(); }); }}>
+      <button type="button" className="btn btn-danger" disabled={task.busy} onClick={() => { void task.run(async () => { await ws.session.abandon(id); await ws.check(); }); }}>
         {t('privacyPools.notes.abandon')}
       </button>
       <TaskError error={task.error} />

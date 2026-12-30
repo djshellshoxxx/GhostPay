@@ -52,4 +52,11 @@ describe('received payments that can be deposited', () => {
       { invoice: TX, depositor: S2, state: undefined },
     ]);
   });
+
+  it('reports the note still in the pool when one payment made several', () => {
+    const links = new Map([[S1, { invoice: DIGEST, paymentTx: TX }]]);
+    const notes = [{ depositor: S1, state: 'ragequit' }, { depositor: S1, state: 'confirmed' }] as PoolNote[];
+    expect(invoiceStatuses(links, [], notes)).toEqual([{ invoice: DIGEST, depositor: S1, state: 'confirmed' }]);
+    expect(invoiceStatuses(links, [], notes.slice(0, 1))).toEqual([{ invoice: DIGEST, depositor: S1, state: 'ragequit' }]);
+  });
 });

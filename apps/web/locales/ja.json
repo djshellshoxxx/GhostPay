@@ -2978,7 +2978,7 @@
     "privacyPools.checking": "RPC を通じてコントラクトを確認しています…",
     "privacyPools.retry": "もう一度確認",
     "privacyPools.working": "処理中です。このタブを開いたままにしてください。",
-    "privacyPools.privatePath.text": "スキャン設定ではプライベート経路が必須です。Privacy Pools はスキャン経路を通さず、設定の RPC に直接接続し、引き出し時はリレイヤーと承認リストにも直接接続します。",
+    "privacyPools.privatePath.text": "スキャン設定ではプライベート経路が必須です。Privacy Pools はスキャン経路を使いません。設定の RPC に直接接続します。また、未完了のノートや預け入れがあるプール保管庫のロックを解除するとき、チェーンを確認するとき、ノートを検索するとき、承認を確認するとき、出金するときには承認リストにも直接接続し、出金するときにはリレイヤーにも直接接続します。",
     "privacyPools.privatePath.button": "この訪問に限り直接接続する",
     "privacyPools.unavailable.title": "ここでは Privacy Pools に制限があります",
     "privacyPools.unavailable.chain": "Privacy Pools は Ethereum Sepolia でのみ利用できます。",
@@ -3129,6 +3129,11 @@
     "privacyPools.review.maxFee": "ガス 1 単位あたりの手数料の上限",
     "privacyPools.review.vetting": "プールが受け取る審査手数料",
     "privacyPools.review.credited": "プールに入金される額",
-    "privacyPools.error.feeBound": "ネットワーク手数料が確認画面の上限を超えたため、何も署名していません。もう一度確認してください。"
+    "privacyPools.error.feeBound": "ネットワーク手数料が確認画面の上限を超えたため、何も署名していません。もう一度確認してください。",
+    "privacyPools.recover.warning": "承認リストを使った検索が失敗するか、預け入れを取りこぼすと、GhostPay は受け取ったすべてのワンタイムアドレスを RPC に問い合わせます。その結果、RPC はそれらのアドレスが同じ持ち主のものだと分かります。",
+    "privacyPools.error.spent": "このノートはすでに使用されているため、戻すものはありません。",
+    "privacyPools.error.noSeed": "この保管庫にはまだ復元用のシードがないため、検索するものがありません。先にバックアップから復元してください。",
+    "privacyPools.error.scopeIncomplete": "前回のノート検索ですべてを確認できなかったため、預け入れは無効のままです。もう一度ノートを検索してください。",
+    "privacyPools.deposit.termsError": "プールの手数料と最低額を RPC から読み取れませんでした。読み取れるまで預け入れはできません。"
   }
 }

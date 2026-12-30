@@ -2643,6 +2643,11 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.review.vetting',
     'privacyPools.review.credited',
     'privacyPools.error.feeBound',
+    'privacyPools.recover.warning',
+    'privacyPools.error.spent',
+    'privacyPools.error.noSeed',
+    'privacyPools.error.scopeIncomplete',
+    'privacyPools.deposit.termsError',
     'privacyPools.unavailable.locks',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;

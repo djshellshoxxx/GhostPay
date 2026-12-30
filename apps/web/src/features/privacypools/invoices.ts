@@ -117,7 +117,11 @@ export interface InvoiceStatus {
 }
 
 export function invoiceStatuses(links: ReadonlyMap<Address, InvoiceLink>, payments: readonly PoolPayment[], notes: readonly PoolNote[]): InvoiceStatus[] {
-  const stateOf = (depositor: string): NoteState | undefined => notes.find((n) => same(n.depositor, depositor))?.state;
+  /** One address can have several notes; the one still in the pool is what the invoice's money is doing. */
+  const stateOf = (depositor: string): NoteState | undefined => {
+    const own = notes.filter((n) => same(n.depositor, depositor));
+    return (own.find((n) => n.state !== 'exited' && n.state !== 'ragequit') ?? own[0])?.state;
+  };
   const linked = [...links].flatMap(([depositor, l]) => (l.invoice === undefined ? [] : [{ invoice: l.invoice, depositor, state: stateOf(depositor) }]));
   const open = payments.flatMap((p) => (p.invoice === undefined || [...links.keys()].some((d) => same(d, p.stealthAddress))
     ? [] : [{ invoice: p.invoice, depositor: p.stealthAddress, state: stateOf(p.stealthAddress) }]));

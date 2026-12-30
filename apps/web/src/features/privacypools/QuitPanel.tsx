@@ -1,5 +1,5 @@
 /** D9: ragequit back to the depositing address. No relayer and no approval list. */
-import type { PoolNote, PreparedTx } from '@ghostpay/external-pools';
+import { ExternalPoolError, type PoolNote, type PreparedTx } from '@ghostpay/external-pools';
 import { decodeNoteData } from '@ghostpay/external-pools-privacypools';
 import { useId, useState, type ReactNode } from 'react';
 import { UserFacingError } from '../../lib/errors';
@@ -30,7 +30,14 @@ export function QuitPanel({ note, task }: { readonly note: PoolNote; readonly ta
     void task.run(async () => {
       // Said before a proof is made, not after the user has read the review.
       await announcement();
-      const prepared = await ws.session.prepareRagequit(note.noteId);
+      const prepared = await ws.session.prepareRagequit(note.noteId).catch(async (e: unknown) => {
+        if (!(e instanceof ExternalPoolError) || e.code !== 'NOTE_STATE') throw e;
+        // The chain may know more than the stored note: read it before saying which refusal this was.
+        await ws.check();
+        const state = (await ws.session.notes()).find((n) => n.note.noteId === note.noteId)?.note.state;
+        if (state === 'exited' || state === 'ragequit') throw new UserFacingError({ key: 'privacyPools.error.spent' });
+        throw e;
+      });
       const { pool, commitment, value, label } = decodeNoteData(note.adapterData);
       assertRagequitTx(ws.entry, { pool, commitment, value, label }, note.depositor, prepared);
       setReview({ tx: prepared, maxFeePerGas: await feeCeiling(ws.rpc) });

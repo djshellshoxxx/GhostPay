@@ -30,6 +30,8 @@ export function DepositSection(): ReactNode {
   const stepUp = useStepUp();
   const [asset, setAsset] = useState<AssetId>('native');
   const [terms, setTerms] = useState<PoolTerms>();
+  const [termsFailed, setTermsFailed] = useState(false);
+  const [termsReads, setTermsReads] = useState(0);
   const [balances, setBalances] = useState<ReadonlyMap<Address, bigint>>();
   const [chosen, setChosen] = useState<Address>();
   const [amountText, setAmountText] = useState('');
@@ -50,9 +52,10 @@ export function DepositSection(): ReactNode {
   useEffect(() => {
     let live = true;
     setTerms(undefined);
-    poolTerms(ws.rpc, ws.entry, asset).then((v) => { if (live) setTerms(v); }, () => undefined);
+    setTermsFailed(false);
+    poolTerms(ws.rpc, ws.entry, asset).then((v) => { if (live) setTerms(v); }, () => { if (live) setTermsFailed(true); });
     return () => { live = false; };
-  }, [asset, ws.rpc, ws.entry]);
+  }, [asset, ws.rpc, ws.entry, termsReads]);
   // An allowance left by an earlier visit: asked for the chosen address only, whose balance was just read.
   useEffect(() => {
     const from = chosen === undefined || asset === 'native' ? undefined : payment(chosen);
@@ -145,6 +148,12 @@ export function DepositSection(): ReactNode {
         ))}
       </fieldset>
       <Disclosure terms={terms} asset={info} />
+      {termsFailed && (
+        <>
+          <p role="alert">{t('privacyPools.deposit.termsError')}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => { setTermsReads((n) => n + 1); }}>{t('privacyPools.retry')}</button>
+        </>
+      )}
       {app.session === undefined ? <p>{t('privacyPools.deposit.needKeys')}</p> : payments.length === 0 ? <p>{t('privacyPools.deposit.none')}</p> : (
         <>
           <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={read}>{t('privacyPools.deposit.read')}</button>
@@ -172,7 +181,7 @@ export function DepositSection(): ReactNode {
       )}
       {chosen !== undefined && (
         <>
-          <Field label={t('privacyPools.deposit.amount', { symbol: info.symbol })} error={amountText !== '' && !amountOk ? t('privacyPools.deposit.badAmount') : undefined}>
+          <Field label={t('privacyPools.deposit.amount', { symbol: info.symbol })} error={amountText !== '' && terms !== undefined && !amountOk ? t('privacyPools.deposit.badAmount') : undefined}>
             {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" autoComplete="off" disabled={task.busy} value={amountText} onChange={(e) => { setAmountText(e.target.value); setPlan(undefined); }} />}
           </Field>
           <button type="button" className="btn btn-primary" disabled={task.busy || !amountOk} onClick={review}>{t('privacyPools.deposit.review')}</button>

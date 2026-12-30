@@ -38,6 +38,7 @@ export default function PrivacyPoolsView(): ReactNode {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded>();
   const [failed, setFailed] = useState<DisplayMessage>();
+  const [rechecking, setRechecking] = useState(false);
   const [vault, setVault] = useState<Vault>();
   const open = useRef<Vault | undefined>(undefined);
   /** Moves on with every lock and when the view closes. */
@@ -89,6 +90,14 @@ export default function PrivacyPoolsView(): ReactNode {
   }, [allowed, tab, attempt, rpcUrl, getRpc, runtime, services]);
 
   const retry = <button type="button" className="btn btn-secondary" onClick={() => { setAttempt((n) => n + 1); }}>{t('privacyPools.retry')}</button>;
+  /** Only the deployment check again: the workspace and the unlocked vault stay as they are. */
+  const recheck = (current: Loaded): void => {
+    setRechecking(true);
+    void poolAvailability({ manifest: runtime.manifest, chains: services.chains, adapter: current.engine!.adapter }).then(
+      (availability) => { setLoaded((now) => (now === current ? { ...current, availability } : now)); },
+      (e: unknown) => { setFailed(poolMessage(e)); },
+    ).finally(() => { setRechecking(false); });
+  };
 
   const body = (): ReactNode => {
     if (!allowed) {
@@ -117,7 +126,12 @@ export default function PrivacyPoolsView(): ReactNode {
     }
     return (
       <>
-        {availability.notice !== undefined && <Notice kind="warn" title={t('privacyPools.unavailable.title')}>{t(availability.notice)}</Notice>}
+        {availability.notice !== undefined && (
+          <>
+            <Notice kind="warn" title={t('privacyPools.unavailable.title')}>{t(availability.notice)}</Notice>
+            <button type="button" className="btn btn-secondary" disabled={rechecking} onClick={() => { recheck(loaded); }}>{t('privacyPools.retry')}</button>
+          </>
+        )}
         {vault === undefined
           ? <VaultGate storage={storage} kdf={runtime.kdf} opening={opening} />
           : <PoolWorkspace engine={engine} entry={entry} vault={vault} rpc={rpc} deposits={availability.deposits} relayedExit={availability.relayedExit} onLock={lock} />}
