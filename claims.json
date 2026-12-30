@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:32Z",
+  "updated_at": "2026-12-30T08:50:35Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2187,7 +2187,7 @@
       "id": "GP-1229-S2-VAULT",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/ux-vault-encode-validation-1228",
       "scope": "Finish #1258 (red ts-test rest-2 and web) and port the typed passphrase length rule from fix/bughunt-r2-ux-vault-20261203 57b46b77e.",
@@ -2199,8 +2199,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T12:02:50Z",
-      "integration": "PR #1258 at 47d1fa0bf, CI pending"
+      "heartbeat_at": "2026-12-30T08:50:35Z",
+      "integration": "merged by #1296 (43937dc76)"
     },
     {
       "id": "GP-1229-S2-ONION",
