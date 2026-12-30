@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T09:11:39Z",
+  "updated_at": "2026-12-30T09:20:44Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3432,10 +3432,11 @@
         "apps/web/src/lib/useViewHistory.ts (cancelable change only)",
         "apps/web/locales/{ar,en,es,ja}.json and apps/web/src/i18n/securityKeys.ts (settings.leave.* only)",
         "apps/web/src/styles/app.css (.settings-leave-dialog only)",
-        "apps/web/src/views/Settings.leaveGuard.test.tsx (new)"
+        "apps/web/src/views/Settings.leaveGuard.test.tsx (new)",
+        "apps/web/e2e/settings-downgrade-confirm.spec.ts"
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
-      "heartbeat_at": "2026-12-30T08:59:34Z"
+      "heartbeat_at": "2026-12-30T09:20:44Z"
     },
     {
       "id": "GP-1230-S2-STARTFOCUS",
