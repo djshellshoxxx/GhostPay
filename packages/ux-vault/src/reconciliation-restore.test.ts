@@ -792,8 +792,9 @@ describe('a restored link and a payment without a block time', () => {
     expect(await stored(vault, P1.id)).toMatchObject({ blockTimestamp: '1500', invoiceDigest: A.invoiceDigest });
   });
 
+  const unlinked: Stored = { ...P1, provenance: 'live-scan' };
   it.each([
-    ['the restored copy has no link', { ...P1, provenance: 'live-scan' } as Stored],
+    ['the restored copy has no link', unlinked],
     ['the restored link has no time either', linked(timeless)],
   ])('saves when %s, so there is nothing to lose', async (_name, held) => {
     const { vault } = await profile({ backup: backupOf([held]) });
