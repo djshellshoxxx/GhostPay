@@ -8673,3 +8673,8 @@ Accept when the six step cases fail before and pass after, with every existing P
 ## GP-1229-S1-DEC24: residual port from #1084 (2026-12-29)
 
 Session 1 worker, branch `integration/s1-dec24-1229`, base `b7fe4e72a`. Ported only the chain order from `3a6333532`: views open on a chain with a bundled manifest (`apps/web/src/lib/defaultServices.ts` and its test). The default first-scan start block from the same commit belongs to Session 2 (`fix/first-scan-start-1229`). Checks: focused test (failed first), web typecheck, eslint on both files, desktop Playwright 303 passed, 3 skipped.
+## GP-1229-S1-STACK1225 · Residual check of the December 25 stack · 2026-12-29
+
+Session 1 triage worker on `integration/s1-stack1225-1229` from `b7fe4e72a`. Residual check of #1133 #1152 #1155 #1156 #1159 #1164 #1165 #1168 #1207 #1232.
+Owned paths: `apps/web/src/features/btc/{BtcView.tsx,BtcView.amount.test.tsx,requestAmount.ts,requestAmount.test.ts,sweep.test.ts}`, the additive `btc.request.amountInvalid` key in `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`, and one note in `packages/btc-silent-payments/DEVIATIONS.md`.
+Acceptance: an unusable typed BTC amount shows an error and no payment link. Fuzz, stress and mutation runs are deferred.
