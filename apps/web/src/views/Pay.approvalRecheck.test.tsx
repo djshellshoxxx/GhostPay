@@ -36,7 +36,7 @@ const loaded = (id: number): Services['loadManifest'] => () => Promise.resolve({
 const word = (v: bigint): string => `0x${v.toString(16).padStart(64, '0')}`;
 
 /** The approval is visible at once, but its receipt appears only when the test sets `approval` (K1). */
-async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint }) {
+async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number }) {
   const { fragment } = await makeParsed();
   window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rpcUrls: { '84532': 'https://rpc.test' } }));
   const rpc = mockRpc(84532, (method, params) => {
@@ -49,7 +49,9 @@ async function slowApproval(wallet: MockWallet, chain: { approval: '0x1' | '0x0'
     if (method === 'eth_getTransactionReceipt') {
       if (s === undefined) return null;
       if (String(s['to']).toLowerCase() !== USDC) return checkoutReceipt(params[0], s);
-      return chain.approval === undefined ? null : checkoutReceipt(params[0], s, chain.approval);
+      if (chain.receipts !== undefined) chain.receipts += 1;
+      const answer = chain.approval === undefined ? null : checkoutReceipt(params[0], s, chain.approval);
+      return chain.hold === undefined ? answer : chain.hold.then(() => answer);
     }
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
     if (method === 'eth_gasPrice') return '0x3b9aca00';
@@ -91,7 +93,9 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(screen.getByRole('heading', { name: SLOW })).toBeTruthy();
     expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
     for (const name of [APPROVE, SEND, 'Forget this invoice']) expect(screen.queryByRole('button', { name })).toBeNull();
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: RECHECK }).disabled).toBe(false));
+    await waitFor(() => expect(screen.getByRole('button', { name: RECHECK }).getAttribute('aria-disabled')).toBeNull());
+    // The payer can press the same button again without finding it again.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: RECHECK }));
 
     chain.approval = '0x1';
     chain.allowance = GROSS_AMOUNT;
@@ -100,6 +104,9 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(screen.queryByRole('heading', { name: SLOW })).toBeNull();
     expect(screen.queryByRole('button', { name: RECHECK })).toBeNull();
     expect(screen.queryByRole('button', { name: APPROVE })).toBeNull();
+    // Focus moves to the heading of the payment step, never to the button that asks the wallet.
+    expect(document.activeElement?.tagName).toBe('H3');
+    expect(send.closest('.panel')?.contains(document.activeElement)).toBe(true);
     expect(send.closest('.panel')?.textContent).toMatch(/Token approval confirmed/);
     expect(send.closest('.panel')?.textContent).toContain(HASH);
     // The check itself asked the wallet for nothing and changed no attempt.
@@ -117,6 +124,24 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(readAttempts().map((a) => [a.kind, a.status])).toEqual([['approval', 'submitted'], ['payment', 'submitted']]);
   }, 30_000);
 
+  it('runs one check at a time and keeps focus on the button meanwhile', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    let release: () => void = () => undefined;
+    chain.hold = new Promise((resolve) => { release = resolve; });
+    chain.receipts = 0;
+    const button = screen.getByRole('button', { name: RECHECK });
+    await user.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(button);
+    await user.click(button);
+    release();
+    await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
+    expect(chain.receipts).toBe(5);
+    expect(sends(wallet)).toHaveLength(1);
+  }, 30_000);
+
   it('a reverted approval returns to the approval step, where the journal still refuses a repeat', async () => {
     const wallet = new MockWallet();
     const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint } = { approval: undefined, allowance: 0n };
@@ -127,6 +152,8 @@ describe('Pay: checking a slow approval again (K1)', () => {
     await screen.findAllByText(/this approval reverted\. Nothing was paid/i, undefined, { timeout: 5000 });
     expect(screen.queryByRole('heading', { name: SLOW })).toBeNull();
     const approve = await screen.findByRole<HTMLButtonElement>('button', { name: APPROVE });
+    expect(document.activeElement?.textContent).toMatch(/this approval reverted/i);
+    expect(document.activeElement?.tagName).not.toBe('BODY');
     await waitFor(() => expect(approve.disabled).toBe(false));
     await user.click(approve);
     await screen.findByText(/previous wallet attempt for this action already exists/i, undefined, { timeout: 5000 });

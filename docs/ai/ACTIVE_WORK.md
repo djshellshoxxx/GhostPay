@@ -8737,3 +8737,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-APPROVALCHECK · The payer can check a slow token approval again · 2026-12-30
+
+Session 2 on `fix/approval-recheck-1230` from `43937dc76`. Takes over GP-1229-S6-APPROVALRESUME (`claude/s6-pay-resume-1229` `23b0b61c0`) after 24 hours without a push or post. Owns `followBroadcast` and `recheckApproval` in `apps/web/src/lib/payExec.ts`, the submitted-approval panel in `apps/web/src/views/Pay.tsx`, their two test files, three `pay.approval.recheck*` strings and one paragraph in `docs/user/review-and-pay-an-invoice.md`.
+
+Acceptance: after an approval whose receipt took too long, the payer can read its result again without any wallet request. Only a compared transaction, a success receipt and the allowance read back lead to the payment step, and the payer still has to press Send. Focus stays on the button while it checks and moves to the payment step when it is confirmed.

@@ -292,7 +292,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [receiptFileGeneration, setReceiptFileGeneration] = useState(0);
   const [approval, setApproval] = useState<CheckoutApproval | undefined>(undefined);
   const [approvalHash, setApprovalHash] = useState<string | undefined>(undefined);
-  // The send revision of a running "Check approval again"; it ends with that check, also when superseded.
+  // The send revision of a running "Check approval again"; it ends with that check, also when superseded. The button
+  // stays focusable meanwhile (aria-disabled), and onRecheckApproval ignores a second press.
   const [approvalRecheck, setApprovalRecheck] = useState<number | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
@@ -1824,6 +1825,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         }
         setGranted(checked.allowance);
         setError(undefined);
+        pendingFocus.current = resumePhase === 'prepared' ? 'final' : 'wallet';
         setPhase(resumePhase);
         announce({ key: 'pay.approval.confirmed' });
       } catch (e) {
@@ -2318,7 +2320,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           <p>{rich('pay.sent.body', { kind: broadcastKind, hash: broadcast }, monoTag('hash'))}</p>
           <div className="actions">
             <CopyButton text={broadcast} label={t('pay.copyHash')} />
-            {canRecheckApproval && <button type="button" className="btn" onClick={onRecheckApproval} disabled={!online || approvalRecheck !== undefined}>{t('pay.approval.recheck')}</button>}
+            {canRecheckApproval && <button type="button" className="btn" onClick={onRecheckApproval} disabled={!online} aria-disabled={approvalRecheck !== undefined || undefined}>{t('pay.approval.recheck')}</button>}
           </div>
         </section>
       )}
