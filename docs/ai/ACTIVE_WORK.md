@@ -8787,3 +8787,7 @@ Acceptance: a typed start and a saved position always win, an unusable or disput
 Branch `fix/scan-start-focus-1230` from `f6d30f983` (first scan start branch). Source: the scan button part of #1155 at `e1fe465ba` and the matching test waits of #1207 at `df02da69c`.
 Paths: the Start scan button in `apps/web/src/views/Scan.tsx`, `.btn[aria-disabled]` in `apps/web/src/styles/app.css`, `sweep.vaultPass.hint` and the manual link hint in four locales, `Scan.{c01Race,flood.nocov,privateCheckpoint,test}` tests.
 Acceptance: focus stays on Start scan while a scan runs, a press during a scan does nothing, and both hints match what the app does.
+## GP-1230-S2-VAULTCAP · Vault import cost cap and hidden character check · 2026-12-30
+- Branch `fix/vault-import-cost-bidi-1230`, base main `43937dc76`. Leftovers from the Session 8 backlog.
+- Paths: `packages/ux-vault/src/envelope{,.iterations.test}.ts`, `packages/ux-vault/src/fixtures/backup-ca30bf82-pr24.txt`, `packages/i18n/src/format.ts`, `apps/web/src/i18n/message.ts`, `scripts/tests/bidi-hygiene.test.mjs`.
+- Acceptance: a header above 1,000,000 PBKDF2 iterations is refused before key derivation; the oldest real backup still opens; no shipped source file holds a raw bidirectional control character.
