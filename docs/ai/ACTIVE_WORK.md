@@ -8743,3 +8743,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-REPLAYCHECK · A saved block whose network check gets no answer does not stop the scan · 2026-12-30
+
+Session 2 on `fix/scan-replay-network-check-1230` from #1297 (`641ce7efa`). Owns `confirmNetwork` and its callers in `apps/web/src/lib/scanClient.ts` and new cases in `apps/web/src/lib/scanClient.savedTail.test.ts`.
+
+Acceptance: a failed `eth_chainId` read on the page of a saved block leaves that block unchecked and the scan goes on. A provider that reports another network still stops the scan, also when the other provider gives no answer.
