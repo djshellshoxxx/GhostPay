@@ -87,16 +87,6 @@ describe('create, open and lock', () => {
     expect((await createVault(PASS)).freshness).toBe('ok');
   });
 
-  it('asks once for persistent storage at creation and reports the answer', async () => {
-    const persist = vi.fn(() => Promise.resolve(true));
-    vi.stubGlobal('navigator', { storage: { persist } });
-    const v = await createVault(PASS);
-    expect(await v.persistence).toBe('granted');
-    v.lock();
-    expect((await openVault(PASS)).persistence).toBeNull();
-    expect(persist).toHaveBeenCalledTimes(1);
-  });
-
   it('after lock every call is refused and nothing is written', async () => {
     const v = await createVault(PASS);
     await v.journal.putIfAbsent(record());

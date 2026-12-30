@@ -1,6 +1,5 @@
 import type { IntentJournalPort } from '@ghostpay/settlement-provider';
 import type { RailgunProviderOptions, RestoreSessionPort, SealContext } from '@ghostpay/settlement-railgun';
-import { type PersistRequestOutcome, requestPersistentStorage } from '../../../lib/storageHealth';
 import { makeAnchor, readAnchor, removeAnchor, writeAnchor } from './anchor';
 import { type VaultDocs, createDocs } from './documents';
 import { type VaultError, RailgunVaultError, vaultFail } from './errors';
@@ -34,8 +33,6 @@ export interface AppVault {
   failed(): VaultError | null;
   /** Drops the keys and the opened records. A transaction that already runs still finishes. */
   lock(): void;
-  /** The browser's answer to the one request for persistent storage, made at creation. Null for an opened vault. */
-  readonly persistence: Promise<PersistRequestOutcome> | null;
 }
 
 /** An opened record. `json` is the text of its value: every read parses its own copy. */
@@ -230,13 +227,13 @@ export async function openPayload(core: VaultCore, sealed: Uint8Array, ctx: Seal
   return plain ?? vaultFail('corrupt');
 }
 
-function appVault(core: VaultCore, persistence: AppVault['persistence']): AppVault {
+function appVault(core: VaultCore): AppVault {
   const vault: AppVault = Object.freeze({
     journal: createJournal(core), sessions: createSessions(core), docs: createDocs(core),
     seal: (plain: Uint8Array, ctx: SealContext) => sealPayload(core, plain, ctx), open: (sealed: Uint8Array, ctx: SealContext) => openPayload(core, sealed, ctx),
     contentKeySecret: async () => core.unlocked(true).secret('content-key'), engineStoreKey: async () => core.unlocked(true).secret('engine-store'),
     get freshness(): Freshness { return core.freshness; },
-    acceptFreshness: () => core.accept(), failed: () => core.failed(), lock: () => { core.lock(); }, persistence,
+    acceptFreshness: () => core.accept(), failed: () => core.failed(), lock: () => { core.lock(); },
   });
   cores.set(vault, core);
   return vault;
@@ -262,18 +259,20 @@ export async function vaultExists(): Promise<boolean> {
   }
 }
 
-/** @throws RailgunVaultError `weak-passphrase`, `vault-exists`, `newer-version`, `quota`, `write-failed`, `unavailable`. */
+/**
+ * Does not ask the browser for persistent storage: the shared storage panel (`components/BrowserStorage.tsx`) does, on a click.
+ * @throws RailgunVaultError `weak-passphrase`, `vault-exists`, `newer-version`, `quota`, `write-failed`, `unavailable`.
+ */
 export async function createVault(passphrase: string): Promise<AppVault> {
   if (normalizePassphrase(passphrase) === null) vaultFail('weak-passphrase');
   const { db, link } = await connect(true);
   if (db === null) return vaultFail('unavailable');
   try {
     if ((await readRows(db)).length > 0) vaultFail('vault-exists');
-    const persistence = requestPersistentStorage().then((r) => r.outcome);
     const { header, keys } = await createHeader(passphrase);
     const core = new VaultCore(db, link, keys, new Map(), 0, null);
     await core.create(header);
-    return appVault(core, persistence);
+    return appVault(core);
   } catch (e) {
     db.close();
     throw own(e, 'unavailable');
@@ -310,7 +309,7 @@ export async function openVault(passphrase: string): Promise<AppVault> {
     if (m === null || m.v !== 1 || typeof m.g !== 'number' || m.n !== rows.length || m.h !== await contentDigest(rows)) return vaultFail('corrupt');
     const core = new VaultCore(db, link, keys, new Map(rows.map((r) => [rowName(r.store, r.key), r])), m.g, recordIv(sealed));
     await core.checkAnchor();
-    return appVault(core, null);
+    return appVault(core);
   } catch (e) {
     db.close();
     throw own(e, 'unavailable');
