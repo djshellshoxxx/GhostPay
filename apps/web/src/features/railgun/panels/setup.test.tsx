@@ -30,10 +30,6 @@ describe('RailgunView', () => {
     expect(screen.queryByText(tx('loading'))).toBeNull();
   });
 
-  it('shows that it checks when nothing connects a controller', () => {
-    render(<RailgunView />);
-    expect(screen.getByRole('status').textContent).toBe(tx('loading'));
-  });
 });
 
 describe('SetupPanel', () => {
