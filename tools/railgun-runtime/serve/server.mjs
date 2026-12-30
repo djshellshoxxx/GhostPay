@@ -8,9 +8,9 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { RUNTIME_CSP } from '../src/csp.mjs';
 
-/** Same text as the meta tag of src/index.html. */
-export const RUNTIME_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+export { RUNTIME_CSP };
 export const RPC_METHODS = Object.freeze(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_call', 'eth_getLogs', 'eth_getBlockByNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas',
   'eth_feeHistory', 'eth_estimateGas', 'eth_getCode', 'eth_getStorageAt', 'eth_getBalance', 'eth_getTransactionByHash', 'eth_getTransactionReceipt']);
 const RUNTIME_PREFIX = '/railgun-runtime/';

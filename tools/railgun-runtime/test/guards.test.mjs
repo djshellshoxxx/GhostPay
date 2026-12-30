@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installGuards, selfCheck, PROBE_URL } from '../src/guards.mjs';
+import { RUNTIME_CSP, isRuntimePolicy } from '../src/csp.mjs';
 
 const ORIGIN = 'http://127.0.0.1:4100';
 function scope(over = {}) {
@@ -78,9 +79,10 @@ test('RT-W01 guards: a second install or a missing origin fails', () => {
 });
 
 test('RT-W02 self-check: passes only on an eval refusal plus a connect-src violation for the probe', async () => {
-  const event = { effectiveDirective: 'connect-src', blockedURI: PROBE_URL, disposition: 'enforce' };
+  const event = { effectiveDirective: 'connect-src', blockedURI: PROBE_URL, disposition: 'enforce', originalPolicy: RUNTIME_CSP };
   const run = async ({ evalWorks = false, violation = event, fetchFails = true, delay = 0 }) => {
-    const made = scope({ fetch: async () => { if (violation !== null) setTimeout(() => made.emit('securitypolicyviolation', violation), delay); if (fetchFails) throw new TypeError('failed'); return 'open'; } });
+    const all = violation === null ? [] : [violation].flat();
+    const made = scope({ fetch: async () => { for (const v of all) setTimeout(() => made.emit('securitypolicyviolation', v), delay); if (fetchFails) throw new TypeError('failed'); return 'open'; } });
     made.s.eval = (x) => { if (evalWorks) return x === '1+1' ? 2 : undefined; throw new EvalError('blocked'); };
     const g = installGuards(made.s);
     return selfCheck(made.s, g, { timeoutMs: 60 });
@@ -88,6 +90,8 @@ test('RT-W02 self-check: passes only on an eval refusal plus a connect-src viola
   await run({});
   await run({ delay: 20 });
   await run({ violation: { ...event, blockedURI: 'https://ghostpay-csp-check.invalid' } });
+  const wider = { ...event, originalPolicy: RUNTIME_CSP.replace("script-src 'self'", "script-src 'self' http://127.0.0.1:9") };
+  await run({ violation: [wider, event] }); // two policies: the browser enforces both, so the full one is enough
   for (const [name, o] of Object.entries({
     'eval works': { evalWorks: true },
     'no violation, only a network error': { violation: null },
@@ -96,8 +100,24 @@ test('RT-W02 self-check: passes only on an eval refusal plus a connect-src viola
     'violation for another address': { violation: { ...event, blockedURI: 'https://example.com/' } },
     'policy is report only': { violation: { ...event, disposition: 'report' } },
     'violation too late': { delay: 200 },
+    'policy with one more script host': { violation: wider },
+    'policy text is missing': { violation: { ...event, originalPolicy: undefined } },
     'request went out although a violation was reported': { fetchFails: false },
   })) await assert.rejects(run(o), { code: 'csp-not-enforced' }, name);
+});
+
+test('RT-W02 WP2-V02 policy: only the agreed policy counts, in any order, with or without frame-ancestors', () => {
+  const parts = RUNTIME_CSP.split('; ');
+  for (const ok of [RUNTIME_CSP, `${RUNTIME_CSP};`, `${RUNTIME_CSP}; frame-ancestors 'self'`, [...parts].reverse().join(' ;  '), RUNTIME_CSP.replace("'self' 'wasm-unsafe-eval'", "'wasm-unsafe-eval'  'self'"),
+    RUNTIME_CSP.replace('default-src', 'Default-Src')]) assert.equal(isRuntimePolicy(ok), true, ok);
+  const bad = [undefined, null, '', 1, {}, "default-src 'none'"];
+  for (const [i, part] of parts.entries()) {
+    bad.push(parts.filter((_, j) => j !== i).join('; '));
+    for (const more of ['http://127.0.0.1:9', 'https:', '*', "'unsafe-inline'", 'data:']) bad.push(parts.map((p, j) => (i === j ? `${part} ${more}` : p)).join('; '));
+    bad.push(`${part.split(' ')[0]} *; ${RUNTIME_CSP}`, `${RUNTIME_CSP}; ${part}`); // browsers use the first of two
+  }
+  for (const extra of ['script-src-elem *', "script-src-elem 'self' https://example.com", "script-src-attr 'unsafe-inline'", 'report-uri https://example.com/', 'report-to x', 'img-src *', 'style-src *', 'sandbox allow-scripts']) bad.push(`${RUNTIME_CSP}; ${extra}`);
+  for (const b of bad) assert.equal(isRuntimePolicy(b), false, String(b));
 });
 
 test('RT-W01 guards: a refused request is reported to one listener, also one that came before it', async () => {

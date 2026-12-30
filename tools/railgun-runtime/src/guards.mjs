@@ -1,5 +1,6 @@
 // Limits what code in the worker can reach. This is a second layer: the CSP of index.html is the boundary, and the
-// self-check below proves that it is active before anything else runs.
+// self-check below proves that it is active before anything else runs. Only the CSP can stop import() of foreign code.
+import { isRuntimePolicy } from './csp.mjs';
 import { RuntimeError } from './protocol.mjs';
 
 /** Never resolves (reserved top-level domain). The CSP must refuse it before any lookup. */
@@ -65,8 +66,8 @@ export function installGuards(scope) {
 }
 
 /**
- * Passes only when the browser refuses `eval` and reports an enforced `connect-src` violation for the probe address.
- * A plain network error is not enough: it also happens without any policy.
+ * Passes only when the browser refuses `eval` and reports an enforced `connect-src` violation for the probe address,
+ * by a policy with exactly the agreed text. A plain network error is not enough: it also happens without any policy.
  */
 export async function selfCheck(scope, guards, { timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   const fail = (why) => new RuntimeError('csp-not-enforced', why);
@@ -82,9 +83,9 @@ export async function selfCheck(scope, guards, { timeoutMs = PROBE_TIMEOUT_MS } 
   let onViolation;
   try {
     const violation = new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(fail('no violation event')), timeoutMs);
+      timer = setTimeout(() => reject(fail('no violation of the agreed policy')), timeoutMs);
       onViolation = (e) => {
-        if (e.effectiveDirective === 'connect-src' && e.disposition === 'enforce' && `${String(e.blockedURI).replace(/\/$/, '')}/` === PROBE_URL) resolve();
+        if (e.effectiveDirective === 'connect-src' && e.disposition === 'enforce' && `${String(e.blockedURI).replace(/\/$/, '')}/` === PROBE_URL && isRuntimePolicy(e.originalPolicy)) resolve();
       };
       scope.addEventListener('securitypolicyviolation', onViolation);
     });
