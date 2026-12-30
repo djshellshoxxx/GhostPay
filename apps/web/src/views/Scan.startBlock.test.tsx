@@ -47,7 +47,7 @@ async function openPending() {
   await selectBase();
   expect(loadManifest).toHaveBeenCalledWith(84532);
   expect(start().disabled).toBe(true);
-  expect(field().value).toBe('0');
+  expect(field().value).toBe('');
   const resolveManifest = async () => {
     await act(async () => { release(); await pending; });
     await ready();
@@ -86,7 +86,7 @@ describe('Scan start block while the manifest loads', () => {
     await visit('Settings');
     await visit('Scan and receive');
     expect(screen.getByLabelText<HTMLSelectElement>('Chain').value).toBe('11155111');
-    expect(field().value).toBe('0');
+    expect(field().value).toBe('');
     await selectBase();
     await ready();
     expect(field().value).toBe('123');
@@ -100,7 +100,7 @@ describe('Scan start block while the manifest loads', () => {
     expect(runner).toHaveBeenCalledOnce();
   });
 
-  it.each(['same', 'different'])('starts a new session at zero with %s seller keys', async (which) => {
+  it.each(['same', 'different'])('starts a new session with an empty field for %s seller keys', async (which) => {
     const { user, resolveManifest, createRpc } = await openPending();
     await resolveManifest();
     await user.clear(field());
@@ -110,7 +110,7 @@ describe('Scan start block while the manifest loads', () => {
       importSession(which === 'same' ? keys : { ...keys, spendingKeyHex: '21'.repeat(32) });
     });
     await ready();
-    expect(field().value).toBe('0');
+    expect(field().value).toBe('');
     expect(createRpc).not.toHaveBeenCalled();
   });
 
