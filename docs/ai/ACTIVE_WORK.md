@@ -8740,6 +8740,6 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 
 ## GP-1230-S2-FLAKYWEB · Two web tests that fail at random in CI · 2026-12-30
 
-Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns one entry in `keyDerivationTests` in `apps/web/vite.config.ts` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
+Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns the `keyDerivationTests` list in `apps/web/vite.config.ts`, its description in `apps/web/DEVIATIONS.md` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
 
-Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
