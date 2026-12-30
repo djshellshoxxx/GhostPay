@@ -95,6 +95,7 @@ export const STOPPED_ACTIVATION_FLAGS = Object.freeze([
   { flag: 'VITE_GHOSTID_OFFLINE_REVIEW', product: 'F08 GhostID', reason: 'renders the GhostID offline profile reviewer (MerchantProfilePanel)' },
   { flag: 'VITE_EMBED_IFRAME', product: 'lean-excluded embed iframe mode', reason: 'starts the iframe embedding host (MerchantProfilePanel startEmbedHost)' },
   { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', product: 'lean-excluded experimental policy accounts', reason: 'mounts the experimental policy view (features/policy/flag.ts)' },
+  { flag: 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN', product: 'lean-excluded experimental RAILGUN view', reason: 'mounts the experimental RAILGUN view (features/railgun/flag.ts)' },
 ].map((f) => Object.freeze(f)));
 
 /** False only for unset, empty, "0" and "false" (any case, surrounding space ignored); every other value activates. */
@@ -116,6 +117,7 @@ export function activeStoppedFlags(...envs) {
  */
 export const LEAN_STRIPPED_MESSAGE_PREFIXES = Object.freeze([
   Object.freeze({ prefix: 'ghostId.', product: 'F08 GhostID', reason: 'offline profile reviewer copy; its only renderer is gated off and excluded from lean' }),
+  Object.freeze({ prefix: 'railgun.', product: 'experimental RAILGUN view', reason: 'full-profile view copy; the view is flag-gated and excluded from lean' }),
 ]);
 
 /**

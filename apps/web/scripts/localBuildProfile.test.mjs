@@ -479,7 +479,7 @@ test('lean refuses every truthy stopped-product activation flag from env files o
     }
     assert.throws(() => leanEntry({ GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean', [flag]: '1' }).configResolved({ env: {} }), new RegExp(flag));
   }
-  for (const flag of ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME', 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY']) {
+  for (const flag of ['VITE_GHOSTID_OFFLINE_REVIEW', 'VITE_EMBED_IFRAME', 'VITE_GHOSTPAY_EXPERIMENTAL_POLICY', 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN']) {
     assert.ok(STOPPED_ACTIVATION_FLAGS.some((f) => f.flag === flag), flag);
   }
   assert.deepEqual(activeStoppedFlags({ VITE_GHOSTPAY_PAGES_ORIGIN: 'https://example.test' }), []);
@@ -489,15 +489,15 @@ test('lean refuses every truthy stopped-product activation flag from env files o
 
 test('lean strips stopped-product copy from shipped locale catalogs and nothing else', () => {
   const entry = leanEntry();
-  const catalog = { _meta: { locale: 'es', status: 'reviewed' }, messages: { 'pay.title': 'Pagar', 'ghostId.review.title': 'Revisar', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' } };
+  const catalog = { _meta: { locale: 'es', status: 'reviewed' }, messages: { 'pay.title': 'Pagar', 'ghostId.review.title': 'Revisar', 'railgun.nav': 'RAILGUN', 'railgunner.keep': 'r', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' } };
   const out = entry.transform(JSON.stringify(catalog), '/fixture/locales/es.json?import');
   const parsed = JSON.parse(out.code);
-  assert.deepEqual(parsed.messages, { 'pay.title': 'Pagar', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' });
+  assert.deepEqual(parsed.messages, { 'pay.title': 'Pagar', 'railgunner.keep': 'r', 'merchantProfile.x': 'Perfil', 'ghostIdea.keep': 'k' });
   assert.deepEqual(parsed._meta, catalog._meta);
   assert.equal(entry.transform(JSON.stringify(catalog), '/fixture/src/data/ghostId.json'), undefined);
   assert.equal(entry.transform(JSON.stringify(catalog), '/other/locales/es.json'), undefined);
   for (const bad of ['[]', '{"messages":[]}', '{"_meta":{}}', 'not json']) assert.throws(() => entry.transform(bad, '/fixture/locales/en.json'), undefined, bad);
-  assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title']);
+  assert.deepEqual(stripStoppedCatalogMessages(JSON.stringify(catalog)).removed, ['ghostId.review.title', 'railgun.nav']);
   assert.ok(LEAN_STRIPPED_MESSAGE_PREFIXES.every((p) => Object.isFrozen(p) && p.reason.length > 0));
 });
 

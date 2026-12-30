@@ -90,7 +90,10 @@ describe('W6S-07: no settlement package or RAILGUN SDK in apps/web', () => {
     expect(scanned.length).toBeGreaterThan(300);
     for (const f of ['vite.config.ts', 'package.json', 'index.html', join('scripts', 'localBuildProfile.mjs'), join('src', 'main.tsx')]) expect(scanned).toContain(join(WEB, f));
     expect(scanned.some((f) => f.startsWith(HERE))).toBe(false);
-    expect(settlementOffenders(WEB, HERE)).toEqual([]);
+    // The exclusion gate's own test names these paths as rejected fixtures. It may name them, never import them.
+    const gateTest = join('scripts', 'localBuildProfile.test.mjs');
+    expect(settlementOffenders(WEB, HERE).filter((o) => !o.startsWith(`${gateTest} -> /fixture/`))).toEqual([]);
+    expect(specifiers(readFileSync(join(WEB, gateTest), 'utf8')).filter((s) => SETTLEMENT_REF.test(s))).toEqual([]);
   });
 
   it('W6S-07: the guard finds every kind of reference in a synthetic tree (detector self-test)', () => {
