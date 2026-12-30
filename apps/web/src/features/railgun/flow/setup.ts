@@ -21,6 +21,7 @@ const STALE = { ok: false, why: 'stale' } as const;
 /** Longest scan of the balances. The provider has the same limit for its own scan. */
 const SCAN_MS = 900_000;
 const HEAD_MS = 15_000;
+const STORE_MS = 2_000;
 
 /** The words as the runtime takes them, or null for text that cannot be 12 words. The string itself cannot be wiped. */
 function wordsOf(text: string): Bytes | null {
@@ -188,8 +189,13 @@ export function createSetup(core: Core): Setup {
     });
     core.open = o;
     core.changed();
+    nextStoreCheck.start();
     return o;
   }
+  const nextStoreCheck = core.single(STORE_MS, () => {
+    core.checkStore();
+    if (core.open !== null) nextStoreCheck.start();
+  });
   /** Waits for a vault. When the action was ended meanwhile, the vault is locked again at once. */
   async function vaultFrom(r: Run, p: Promise<AppVault>): Promise<Open> {
     const vault = await p;
@@ -418,25 +424,29 @@ export function createSetup(core: Core): Setup {
       core.send({ t: 'unlock-failed', error, vault: error === 'no-vault' ? 'none' : 'present' });
       throw e;
     }
-    const profile = decodeProfile(await r.of(o.vault.docs.get('profile')));
+    let profile: ReturnType<typeof decodeProfile>;
+    try {
+      profile = decodeProfile(await r.of(o.vault.docs.get('profile')));
+      o.inventory = await r.of(loadInventory(o.vault));
+      o.confirmation = await r.of(readConfirmation(o));
+      await r.of(readPhase(o));
+    } catch (e) {
+      r.check();
+      return lockAgain(e, 'unavailable');
+    }
     if (profile === null) return needs('wallet-unseen');
-    o.address = profile.address;
-    o.exportedSequence = profile.exportedSequence;
-    o.inventory = await r.of(loadInventory(o.vault));
-    o.confirmation = await r.of(readConfirmation(o));
-    await r.of(readPhase(o));
+    const { address } = profile;
+    Object.assign(o, profile);
     let engine: Awaited<ReturnType<typeof engineOf>>;
     try {
       engine = await r.of(quietly(o, async () => {
         const holds = await engineOf(o);
-        return holds !== 'wallet' ? holds : await load(o, profile.address) ? 'wallet' : 'corrupt'; // a store with another wallet is of no use
+        return holds !== 'wallet' ? holds : await load(o, address) ? 'wallet' : 'corrupt'; // a store with another wallet is of no use
       }));
-      if (engine !== 'corrupt') await r.of(makeProvider(o, profile.address));
+      if (engine !== 'corrupt') await r.of(makeProvider(o, address));
     } catch (e) {
       r.check();
-      core.close({ ok: false, why: 'error', view: errorView(e) });
-      core.send({ t: 'lock', error: 'runtime-stopped' });
-      throw e;
+      return lockAgain(e, 'runtime-stopped');
     }
     // A record that cannot be read keeps the operations closed. The wallet opens all the same, because the way out is inside.
     const problem = await r.of(o.serial(() => (engine === 'wallet' && o.vault.freshness === 'ok' ? follow(o) : readRecords(o))).then(() => null, (e: unknown) => ({ e })));
@@ -447,6 +457,13 @@ export function createSetup(core: Core): Setup {
     if (problem !== null) core.show(problem.e);
     return null;
   });
+  /** The vault opened, and what is behind it did not. Nothing of it stays open, and the start screen says why. `other`: when it was not the vault. */
+  function lockAgain(e: unknown, other: 'unavailable' | 'runtime-stopped'): never {
+    const code = vaultCode(e) ?? (other === 'unavailable' ? other : null);
+    core.close(code === null ? { ok: false, why: 'error', view: errorView(e) } : { ok: false, why: 'vault', code });
+    core.send({ t: 'lock', error: code ?? other });
+    throw e;
+  }
   const needs = (why: RecoveryReasonCode): null => {
     core.send({ t: 'recovery-needed', why });
     return null;
@@ -713,18 +730,11 @@ export function createSetup(core: Core): Setup {
 
   const wipeAll: RailgunController['wipeAll'] = (consent) => core.act('wipeAll', async () => {
     if ((consent as { readonly understood?: unknown }).understood !== true) refuse(STALE);
-    const o = core.open;
-    core.open = null;
+    const o = core.drop();
     core.send({ t: 'wipe-start' });
     try {
       // The runtime first: a worker that still runs keeps its database open.
-      if (o !== null) {
-        o.close();
-        o.seed?.fill(0);
-        o.payer?.stop();
-        o.vault.lock();
-        await o.client.stop().catch(() => { throw new RailgunVaultError('unavailable'); });
-      }
+      await o?.client.stop().catch(() => { throw new RailgunVaultError('unavailable'); });
       await core.settled();
       if (!await holdTab()) throw new RailgunVaultError('unavailable');
       await storage.deleteAll();

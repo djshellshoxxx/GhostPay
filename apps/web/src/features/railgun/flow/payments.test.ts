@@ -5,6 +5,7 @@ import { bech32m } from '@scure/base';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
 import type { ActionResult, ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
+import { RailgunVaultError } from '../storage';
 import { APPROVAL_HASH, FILE_PASS, OK, OTHER_WORDS, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
 
 /** Switches for two answers that a real local deployment never gives. */
@@ -536,11 +537,11 @@ describe('T9: what the wallet did', () => {
   it('nothing is handed over when the inventory cannot be stored', async () => {
     const { r, c } = await funded();
     await review(c, 'private-transfer');
-    r.tap.put = (key) => { if (key === 'inventory') throw new Error('disk'); };
+    r.tap.put = (key) => { if (key === 'inventory') throw new RailgunVaultError('write-failed'); };
     expect(await go(c)).toEqual(OK);
     await at(c, 'not-sent');
     expect(r.provider.asked).toHaveLength(0);
-    expect(c.getSnapshot().error).not.toBeNull();
+    expect(c.getSnapshot().error).toMatchObject({ code: 'JOURNAL_UNAVAILABLE', title: 'Storage unavailable' }); // V3-FLOW-7: not "Unexpected error"
     r.tap.put = () => undefined;
     expect(await c.retrySend({ understood: true })).toEqual(OK);
     await at(c, 'submitted');
@@ -1378,14 +1379,15 @@ describe('a payment that may already be made, after the record was lost', () => 
 
   it('V3-FLOW-3: a second restore from the loss review does not double the wait for blocks', async () => {
     const { r, c } = await maybePaid();
-    const one = r.waiting(15_000);
+    const wait = async (): Promise<number> => { await r.advance(15_000); await new Promise((done) => { setTimeout(done, 20); }); return r.waiting(15_000); };
+    const one = await wait();
     for (let i = 0; i < 3; i += 1) {
       expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(OK);
       expect(phase(c)).toEqual({ k: 'loss-review' });
     }
     expect(r.waiting(15_000)).toBe(one);
     await laterBlocks(r, c);
-    await until(() => r.waiting(15_000) === 1, 'one timer for the next block');
+    expect(await wait()).toBe(one);
   });
 
   it('cannot be given up without the owner switch', async () => {

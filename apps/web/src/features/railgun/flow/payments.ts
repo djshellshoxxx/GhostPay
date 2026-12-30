@@ -542,8 +542,10 @@ export function createPayments(core: Core, setup: Setup): Payments {
   const nextRound = core.single(WATCHED_MS, () => { void lookAtWatched(); });
 
   const unwatch = clock.onVisibility(() => {
+    if (!clock.visible()) return;
+    core.checkStore();
     const o = core.open;
-    if (o !== null && core.phase.k === 'submitted' && clock.visible()) void look(o);
+    if (o !== null && core.phase.k === 'submitted') void look(o);
   });
 
   const openPayment: RailgunController['openPayment'] = (id) => core.now('openPayment', () => {

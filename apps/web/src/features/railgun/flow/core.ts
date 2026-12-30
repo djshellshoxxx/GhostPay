@@ -1,4 +1,4 @@
-import type { JournalRecord, PreparedOperation, SettlementGuard, SettlementIntent } from '@ghostpay/settlement-provider';
+import { SettlementError, type JournalRecord, type PreparedOperation, type SettlementGuard, type SettlementIntent } from '@ghostpay/settlement-provider';
 import {
   RailgunRuntimeError, RailgunSettlementError, railgunRequestErrorView, settlementErrorView,
   type AuthorizedSubmission, type BucketBalances, type ChainReader, type InvoiceFacts, type LocalEngineState, type RailgunErrorReason, type RailgunRecoveryBindings, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult,
@@ -36,6 +36,7 @@ export const hasCode = (e: unknown, ...codes: readonly RuntimeClientErrorCode[])
 /** Fixed text only: the message of an error is never shown. */
 export function errorView(e: unknown): SettlementErrorView | RailgunRequestErrorView {
   if (e instanceof RailgunRuntimeError) return settlementErrorView(new RailgunSettlementError(RUNTIME_REASON[e.code] ?? 'WALLET_UNAVAILABLE', 'runtime'));
+  if (e instanceof RailgunVaultError) return settlementErrorView(new SettlementError(e.code === 'conflict' ? 'JOURNAL_CONFLICT' : 'JOURNAL_UNAVAILABLE', 'vault'));
   return railgunRequestErrorView(e) ?? settlementErrorView(e);
 }
 
@@ -176,7 +177,9 @@ export class Core {
     this.told = false;
     queueMicrotask(() => {
       this.told = true;
-      if (!this.disposed) for (const listener of [...this.listeners]) listener();
+      if (this.disposed) return;
+      this.checkStore(); // so that nobody sees a wallet whose database is gone
+      for (const listener of [...this.listeners]) listener();
     });
   }
   public send(e: FlowEvent): void {
@@ -283,34 +286,47 @@ export class Core {
   /** Whether `o` is still the open vault. */
   public alive(o: Open): boolean { return this.open === o; }
 
-  /** Drops the open vault and every secret, now. The worker ends a little later: see {@link settled}. */
+  /** Drops the open vault, every secret and everything that waits. The runtime is left to the caller. */
+  public drop(): Open | null {
+    const o = this.open;
+    this.open = null;
+    for (const stop of [...this.timers]) stop();
+    this.timers.clear();
+    o?.close();
+    o?.seed?.fill(0);
+    o?.payer?.stop();
+    o?.vault.lock();
+    return o;
+  }
+  /** Ends the session, now. The worker ends a little later: see {@link settled}. */
   public close(why: Refusal): void {
     const slow = this.run?.name === 'connectWallet'; // waits for a wallet window, not for the vault
     const run = this.cut(why);
-    const o = this.open;
-    this.open = null;
+    const o = this.drop();
     this.error = null;
     this.backTo = null;
     this.connecting = false;
     this.sepolia = this.idle;
-    for (const stop of [...this.timers]) stop();
-    this.timers.clear();
-    if (o !== null) {
-      o.close();
-      o.seed?.fill(0);
-      o.payer?.stop();
-      o.vault.lock();
-    }
     this.trailing = Promise.allSettled([this.trailing, o?.client.stop(), slow ? null : run]);
     this.changed();
   }
   /** Resolves when the worker and the last action of the session before are gone. */
   public settled(): Promise<unknown> { return this.trailing; }
-  public lock(error: VaultError | LockReason | null): void {
+  public lock(error: VaultError | LockReason | null, why: Refusal = { ok: false, why: 'locked' }): void {
     if (this.disposed || CLOSED.includes(this.phase.k)) return;
     const failed = this.phase.k === 'failed';
-    this.close({ ok: false, why: 'locked' });
+    this.close(why);
     this.send({ t: 'lock', error: failed ? 'runtime-stopped' : error });
+  }
+  /**
+   * The browser took the database away, or somebody else wrote to it: only a new unlock can go on (V3-FLOW-7). The vault does not tell by
+   * itself, so this is asked with every change, when the page comes back, and every few seconds. A full or failing disk is no reason:
+   * everything can still be read then.
+   */
+  public checkStore(): void {
+    const code = this.open?.vault.failed() ?? null;
+    // While a vault is opened or made, that action cleans up itself.
+    if ((code === 'unavailable' || code === 'conflict') && this.phase.k !== 'unlocking') this.lock(code, { ok: false, why: 'vault', code });
   }
   /** The runtime failed: nothing goes on in this session. */
   public fail(): void {

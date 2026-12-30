@@ -14,6 +14,7 @@ afterEach(tearDown);
 const start = (r: Rig, over?: Parameters<Rig['open']>[0]): Promise<RailgunController> => r.open(over);
 const phase = (c: RailgunController) => c.getSnapshot().phase;
 const ok = OK;
+const refusedInput = (code: string) => ({ ok: false, why: 'input', code });
 
 describe('start checks', () => {
   it('leads to no-vault and names the provider and the assets', async () => {
@@ -225,6 +226,26 @@ describe('unlock', () => {
     expect(await f.unlock(PASS)).toEqual(ok);
   });
 
+  it('V3-FLOW-8: a database that is lost right after the vault opened locks again and says why', async () => {
+    const { r, c } = await ready();
+    let d = c;
+    const real = r.deps.storage.openVault;
+    for (const [code, open] of [
+      ['unavailable', async (p: string) => { const v = await real(p); r.idb.loseConnections(APP_DB); return v; }],
+      ['corrupt', async (p: string) => { const v = await real(p); return { ...v, docs: { ...v.docs, get: () => Promise.reject(new RailgunVaultError('corrupt')) } }; }],
+    ] as const) {
+      d = await reload(r, d);
+      Object.assign(r.deps.storage, { openVault: open });
+      expect(await d.unlock(PASS)).toEqual({ ok: false, why: 'vault', code });
+      expect(phase(d)).toEqual({ k: 'locked', error: code });
+      expect(d.getSnapshot()).toMatchObject({ busy: null, runtime: 'stopped', wallet: null });
+      Object.assign(r.deps.storage, { openVault: real });
+      expect(await d.unlock(PASS)).toEqual(OK);
+      await idle(d);
+      expect(phase(d)).toEqual({ k: 'ready' });
+    }
+  });
+
   it('waits until the runtime of the last session is gone', async () => {
     let gone: (() => void) | null = null;
     const { r, c } = await ready();
@@ -313,6 +334,48 @@ describe('RT-F02, T17: lock', () => {
     expect(c.back()).toEqual(ok);
     expect(phase(c)).toEqual({ k: 'locked', error: 'runtime-stopped' });
     expect(await c.unlock(PASS)).toEqual(ok);
+  });
+
+  it('V3-FLOW-7: a database that the browser took away locks the wallet, and the next unlock opens it again', async () => {
+    const { r, c } = await ready();
+    const phases: string[] = [];
+    c.subscribe(() => { const s = c.getSnapshot(); phases.push(`${s.phase.k} ${s.wallet?.storage ?? '-'}`); });
+    r.idb.loseConnections(APP_DB);
+    await r.advance(2_000);
+    expect(phase(c)).toEqual({ k: 'locked', error: 'unavailable' });
+    expect(c.getSnapshot()).toMatchObject({ wallet: null, runtime: 'stopped', error: null });
+    expect(await c.unlock(PASS)).toEqual(OK);
+    await idle(c);
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, wallet: { storage: 'ok', blocks: { deposit: null } } });
+    expect(phases).not.toContain('ready write-failed');
+  });
+
+  it('V3-FLOW-7: an action or a look at the page finds the lost database at once', async () => {
+    const { r, c } = await ready();
+    r.idb.loseConnections(APP_DB);
+    expect(await c.exportBackup(FILE_PASS)).toEqual({ ok: false, why: 'vault', code: 'unavailable' });
+    expect(phase(c)).toEqual({ k: 'locked', error: 'unavailable' });
+    await c.unlock(PASS);
+    await idle(c);
+    r.idb.loseConnections(APP_DB);
+    await r.turn(true);
+    expect(phase(c)).toEqual({ k: 'locked', error: 'unavailable' });
+    await c.unlock(PASS);
+    await idle(c);
+    r.idb.loseConnections(APP_DB);
+    expect(c.startCompose('deposit')).toEqual(refusedInput('operation-blocked'));
+    await until(() => phase(c).k === 'locked');
+  });
+
+  it('V3-FLOW-7: somebody else wrote to the database: locked, with that reason. A full one stays open for reading', async () => {
+    const { r, c } = await ready();
+    Object.assign(r.vault as object, { failed: () => 'quota' });
+    await c.refreshBalances();
+    await r.advance(2_000);
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, wallet: { storage: 'quota' } });
+    Object.assign(r.vault as object, { failed: () => 'conflict' });
+    await r.advance(2_000);
+    expect(phase(c)).toEqual({ k: 'locked', error: 'conflict' });
   });
 
   it('dispose ends everything; later calls say so', async () => {
