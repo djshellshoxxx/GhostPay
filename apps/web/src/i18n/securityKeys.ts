@@ -1003,6 +1003,7 @@ export const SECURITY_KEY_GROUPS = {
     'ledger.late.recheckFailed',
     'ledger.ambiguity.late',
     'ledger.ambiguity.blockTimeMissing',
+    'ledger.ambiguity.restoredLink',
     'ledger.ui.noRegisteredInvoiceMatchesThisPayment',
     'ledger.ui.ambiguousInvoiceMatchNotConfirmed',
     'ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates',

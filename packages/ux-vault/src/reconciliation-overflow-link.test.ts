@@ -171,4 +171,59 @@ describe('reconciliation-portable tombstone overflow and mergeImport link safety
     const linkedActive = after.filter((r) => r.evidenceStatus !== 'invalidated-after-reorg' && r.invoiceDigest === inv.invoiceDigest);
     expect(linkedActive.map((r) => r.id)).toEqual([r2.id]);
   });
+
+  it('widens the cutoff when invalidateFrom overflows tombstones so evicted records with recordedAt >= now cannot resurrect', async () => {
+    const staleInDoc = makeRecord(21, '500', { recordedAt: AT });
+    const observed = makeRecord(22, '500', { recordedAt: AT + 500 });
+    const store = new MemoryCasStore();
+    store.data.set(
+      storeKey,
+      encryptDocument(
+        emptyDocument({
+          records: [{ ...staleInDoc, provenance: 'live-scan' }],
+          tombstones: cappedTombstones(2000),
+          invalidatedFrom: '1000',
+          invalidatedAt: AT,
+          saturated: false,
+        }),
+      ),
+    );
+    const vault = await openVault(store, { now: () => AT });
+    await expect(
+      vault.invalidateFrom(400n, [observed], () => Promise.resolve(hex64(0x9999))),
+    ).rejects.toThrow('error.reconciliationVault.reorgInvalidationWasSavedButItsHistoryReachedTheSafety');
+
+    const backup = encryptDocument(emptyDocument({ records: [{ ...observed, provenance: 'live-scan' }] }));
+    await vault.activateImport(await vault.previewImport(backup));
+    expect((await vault.read()).find((r) => r.id === observed.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+
+    await vault.clearRecords();
+    const olderBackup = encryptDocument(emptyDocument({ records: [{ ...staleInDoc, provenance: 'live-scan' }] }));
+    await vault.activateImport(await vault.previewImport(olderBackup));
+    expect((await vault.read()).find((r) => r.id === staleInDoc.id)?.evidenceStatus).toBe('invalidated-after-reorg');
+  });
+
+  it('ignores non-string canonicalHash values with matching toString() in observeInvoicePayments', async () => {
+    const paid = makeRecord(31, '500', { recordedAt: AT });
+    const store = new MemoryCasStore();
+    store.data.set(storeKey, encryptDocument(emptyDocument({ records: [{ ...paid, provenance: 'live-scan' }] })));
+    const vault = await openVault(store, { now: () => AT });
+    const fakeHash = { toString: () => hex64(0x8888) } as unknown as string;
+    await vault.observeInvoicePayments([], undefined, {
+      from: 0n,
+      through: 600n,
+      deep: true,
+      canonicalHash: () => Promise.resolve(fakeHash),
+    });
+    expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
+  });
+
+  it('reports newer-version envelopes before validating scope fields in previewImport', async () => {
+    const store = new MemoryCasStore();
+    const vault = await openVault(store, { now: () => AT });
+    const futureEnvelope = JSON.stringify({ format: 'ghostpay-reconciliation', version: 2 });
+    await expect(vault.previewImport(futureEnvelope)).rejects.toThrow(
+      'error.reconciliationVault.thisReconciliationDataWasMadeByANewerGhostPayAndCannot',
+    );
+  });
 });

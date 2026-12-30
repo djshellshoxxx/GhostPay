@@ -2031,6 +2031,7 @@
     "ledger.late.recheckFailed": "The RPC could not reverify this payment. The decision was not saved. Scan again before relying on this observation.",
     "ledger.ambiguity.late": "This payment's verified block timestamp is at or after invoice expiry, so an on-time payment cannot be inferred.",
     "ledger.ambiguity.blockTimeMissing": "This record has no verified block time. Review invoice match manually.",
+    "ledger.ambiguity.restoredLink": "A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment's block again before matching.",
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "لا توجد فاتورة مسجّلة تطابق هذه الدفعة.",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "مطابقة فاتورة ملتبسة (غير مؤكدة)",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " لا تُؤكَّد المطابقات الملتبسة تلقائيًا أبدًا. المرشحات:",

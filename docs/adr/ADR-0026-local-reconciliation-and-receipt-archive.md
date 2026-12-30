@@ -44,13 +44,16 @@ deleting old data.
 4. **Matching rules** (`proposeInvoiceMatch`, constants in `reconciliationMatch.ts`):
    - Only an *eligible* observation takes part: `evidenceStatus === 'verified-at-scan'`, `evidenceSource ===
      'verified-router-scan'`, no `invoiceDigest` annotation, and `provenance` absent or `'live-scan'` (`eligible`).
-     Imported history and reorg-invalidated observations never take part.
+     Imported history and reorg-invalidated observations never take part: neither is proposed, confirmed or counted as
+     paid. An imported link does hold its invoice provisionally (see "Links restored from a backup").
    - A registered invoice is a *candidate* for an observation when chain id and asset match, the invoice's
      `expectedNetMinorUnits` equals the observation's `amountMinorUnits`, and the canonical block timestamp is at
      least `createdAt - 300` seconds (`candidate`). The timestamp comes from the same canonical header whose number
      and hash were checked against the announcement.
-   - Invoices already linked to a current verified observation are removed from the open set before matching
-     (`proposeInvoiceMatch`, `claimed`).
+   - Invoices held by a link are removed from the open set before matching (`proposeInvoiceMatch`, `claimed`,
+     `reservesInvoice`): every linked observation that is not invalidated holds its invoice, whether it is verified,
+     pending, quarantined or restored from a backup. When nothing else is open and only restored links hold the
+     matching invoices, the result is `ambiguous`, reason `restored-link`, which cannot be confirmed or accepted late.
    - More than one candidate invoice: `ambiguous`, reason `multiple-invoices`.
    - For the single candidate invoice, another eligible observation that is also a candidate: `ambiguous`, reason
      `multiple-payments` (`competing`). When this observation is verified and late, and every competing one is late and
@@ -162,6 +165,8 @@ Encrypted backup:
   linked holds that invoice. The order of restoring and scanning therefore does not change which invoice a payment
   belongs to. One exception: a link without a late decision is not taken over when the invoice is registered here (or in
   the backup) and the payment is late for it, so the seller can still accept it.
+- A link that arrives only in a backup is untrusted history until a scan verifies its payment (see "Links restored
+  from a backup").
 - The merge is bounded by `MAX_RECONCILIATION_RECORDS` as well. `mergeImport` keeps every backup observation the vault
   does not hold yet (invalidated ones included), so the merged count can pass the limit although the backup and the vault
   each fit. `previewImport` reports that count (`mergedRecordCount`, from the same `mergeImport` call), the limit
@@ -236,10 +241,45 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
   later imports of observations the vault did not hold.
 - A tombstoned observation id is refused for good by `withSaved` ("This historical observation was invalidated by a
   reorg").
-- If tombstones exceed `MAX_RECONCILIATION_RECORDS`, the vault becomes `saturated` (read-only). `invalidateFrom` then
+- If tombstones exceed `MAX_RECONCILIATION_RECORDS`, the vault becomes `saturated` (read-only) and the cutoff is widened
+  to cover the tombstones that no longer fit. `invalidateFrom` then
   throws a `UserFacingError` telling the seller to export the history.
 - An invalidated observation no longer counts as `claimed`, so an invoice linked only to it reopens for matching
   (`proposeInvoiceMatch`, `claimed` filter).
+
+### Links restored from a backup
+
+An imported observation keeps `provenance: 'imported-history'`. It is never payment evidence, and archived receipts are
+not involved.
+
+- Provisional reservation. An imported link that is not invalidated holds its invoice, so a different payment of the
+  same amount is not offered or confirmed for it. The seller can still link another payment by hand, as with a link this
+  vault made itself (partial and top-up payments stay possible).
+- Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
+  index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
+  `confirmProposal` elsewhere). The link and late decision survive only under the `withImportedLink` rules: same block
+  number, asset and amount, agreeing block times, and a late payment only with the seller's decision. Otherwise the
+  record becomes an ordinary unlinked live observation. An imported block time is never used when the live observation
+  has none. During a scan, a pending or unverified observation leaves an imported link as it is, and a read-only vault
+  promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
+- Release. A web scan checks the block hash of imported linked observations in its range. A confirmed replaced block
+  invalidates and tombstones the observation, which frees the invoice. A missing log, an unchanged block or an
+  unreadable block hash changes nothing.
+
+Accepted residual: if the seller links another payment to an invoice before restoring a backup that links the original
+payment, both links are kept after verification and the invoice shows an amount above the expected one. Nothing is
+hidden or dropped.
+
+Known limits:
+
+- A restored link whose payment can never be verified keeps its invoice. A different payment that is on time can still
+  be linked by hand. A late one can be neither accepted nor linked while the restored link holds the invoice.
+  "Delete encrypted observations" (`clearRecords`; CLI `reconcile clear-records`) releases it, together with every other
+  stored observation. No action removes a single link.
+- The CLI has no scan, so it never releases a restored link after a reorg.
+- A backup restored under a reorg cutoff, for example after `discardUnreadable`, holds its records as invalidated. Those
+  do not reserve an invoice, so another payment can be matched before the original is recorded again. Recording the
+  original keeps its link under the rules above.
 
 ## Why a seller-signed receipt is never payment evidence
 
