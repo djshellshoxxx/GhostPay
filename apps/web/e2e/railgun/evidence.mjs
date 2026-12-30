@@ -43,8 +43,9 @@ export function makeEvidence(report, { head, changed, allowDirty }) {
     const last = test.results.at(-1);
     for (const a of test.annotations ?? []) if (a.type in facts) facts[a.type].add(a.description);
     // A test that is expected to fail names a known defect. It counts as such and never as passed.
-    const result = test.expectedStatus === 'failed' ? 'known-defect' : test.status === 'expected' && last?.status === 'passed' ? 'passed' : last?.status ?? 'not-run';
-    return { id: /^((?:RT|ASMV|V3)-[A-Z0-9]+(?:-F\d+)?):/.exec(spec.title)?.[1] ?? null, title: spec.title, project: test.projectName, result, durationMs: last?.duration ?? 0 };
+    const known = test.expectedStatus === 'failed';
+    const result = test.status !== 'expected' ? (known ? 'known defect is gone' : last?.status ?? 'not-run') : known ? 'known-defect' : last?.status ?? 'not-run';
+    return { id: /^([A-Z0-9]+(?:-[A-Z0-9]+)+):/.exec(spec.title)?.[1] ?? null, title: spec.title, project: test.projectName, result, durationMs: last?.duration ?? 0 };
   }));
   for (const { id, projects } of REQUIRED) {
     for (const project of projects) if (!results.some((r) => r.id === id && r.project === project)) problems.push(`${id} did not run in ${project}`);

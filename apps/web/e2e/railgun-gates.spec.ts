@@ -89,4 +89,5 @@ test('control: evidence is refused for a wrong commit, a changed tree, a missing
   expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'failed')])).toEqual(['RT-E04: text (railgun-desktop): failed']);
   expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'skipped')])).toEqual(['RT-E04: text (railgun-desktop): skipped']);
   expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'failed', 'failed')]), 'a known defect is counted apart').toEqual([]);
+  expect(problems([...all, spec('RT-E04', 'railgun-desktop', 'passed', 'failed')])).toEqual(['RT-E04: text (railgun-desktop): known defect is gone']);
 });

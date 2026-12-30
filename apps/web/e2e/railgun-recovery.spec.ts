@@ -124,50 +124,93 @@ test('RT-R05: an older copy of the app database is noticed, the balance is exact
   expect(person.wallet.asked).toHaveLength(3);
 });
 
-test('V3-ASM-F2: a restore that a lock or a reload stops is never called an unseen wallet, and it can start again', async ({ site }) => {
+test('V3-ASM-F2: a restore that a lock, a reload or a crash stops is never called an unseen wallet, and it can start again', async ({ site }) => {
   const old = await funded(site);
   const device = await site.person('new device');
   device.words = old.person.words;
-  const app = await device.open();
+  let app = await device.open();
   const neverCalledNew = async (): Promise<void> => {
     await expect(app.view).not.toContainText(app.x('recovery.walletUnseen'));
     await expect(app.view).not.toContainText(app.x('seed.lostFirst'));
   };
 
   // 1. The runtime does not start, so the restore stops before the app knows the address.
-  const host = '**/railgun-runtime/index.html*';
-  for (const stop of ['lock', 'reload'] as const) {
-    await app.at('noVault'); // the check of the runtime files reads the same file before
-    let held = false;
-    await device.context.route(host, () => { held = true; });
+  // A request that is held gets no answer at all, also later. So the restore stands still until something stops it.
+  const gate = { holds: false, held: 0 };
+  await app.at('noVault'); // the check of the runtime files has read the same file before
+  await device.context.route('**/railgun-runtime/index.html*', async (route) => {
+    if (gate.holds) gate.held += 1;
+    else await route.continue();
+  });
+  for (const [i, stop] of (['lock', 'crash', 'reload'] as const).entries()) {
+    gate.holds = true;
     await app.restore(null);
+    await expect.poll(() => gate.held, 'the vault is written, and the runtime was asked for').toBe(i + 1);
     await app.at('unlocking');
-    await expect.poll(() => held, 'the vault is written, and the runtime was asked for').toBe(true);
-    await device.context.unroute(host);
+    gate.holds = false;
     if (stop === 'lock') await app.lock();
-    else await app.reload();
-    await app.at('locked');
-    await app.unlock();
-    await app.at('needsRecovery');
-    await expect(app.view).toContainText(app.x('recovery.importUnfinished'));
+    if (stop === 'reload') await app.reload();
+    if (stop === 'crash') {
+      const crashed = app.page.waitForEvent('crash');
+      void (await device.context.newCDPSession(app.page)).send('Page.crash').catch(() => undefined); // it gives no answer
+      await crashed;
+      await app.page.close();
+      app = await device.open();
+    }
+    // A reload ends the frame of the runtime first. The app can then still take the unfinished vault away by itself.
+    await app.at('locked', ...(stop === 'reload' ? ['noVault' as const] : []));
+    if (await app.heading.innerText() === app.h('locked')) {
+      await app.unlock();
+      await app.at('needsRecovery');
+      await expect(app.view).toContainText(app.x('recovery.importUnfinished'));
+      await neverCalledNew();
+      await app.button(app.x('recovery.startOver')).click();
+      await app.at('noVault');
+      expect(await railgunStores(app.page)).toEqual([]);
+    }
     await neverCalledNew();
-    await app.button(app.x('recovery.startOver')).click();
-    await app.at('noVault');
-    expect(await railgunStores(app.page)).toEqual([]);
   }
 
   // 2. The chain does not answer, so the restore stops in the scan. The wallet is known by then.
-  await device.context.route('**/rpc', async (route) => { if (route.request().postData()?.includes('eth_getLogs') !== true) await route.continue(); });
-  await app.restore(null);
-  await app.at('restoring');
-  await app.lock();
-  await device.context.unroute('**/rpc');
-  await app.unlock();
-  await app.at('needsRecovery');
+  await stopInScan(app);
   await expect(app.view).toContainText(app.x('recovery.restoreRequired'));
   await neverCalledNew();
+  // The note "a restore is running" in the vault ends after 5 minutes. E2E-RG-01 below is about the time before that.
+  await app.page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 301_000; });
   await app.restoreAgain();
   await app.expectViewOnly('9.975');
+});
+
+/** Starts a restore from the words, holds the answer of the chain, locks, and unlocks. */
+async function stopInScan(app: App): Promise<void> {
+  let scans = 0;
+  await app.person.context.route('**/rpc', async (route) => {
+    if (route.request().postData()?.includes('eth_getLogs') === true) scans += 1;
+    else await route.continue();
+  });
+  await app.restore(null);
+  await expect.poll(() => scans, 'the scan has asked the chain').toBeGreaterThan(0);
+  await app.at('restoring');
+  await app.lock();
+  await app.person.context.unroute('**/rpc');
+  await app.unlock();
+  await app.at('needsRecovery');
+}
+
+test('E2E-RG-01: a restore that a lock stopped in the scan can start again at once', async ({ site }) => {
+  const old = await funded(site);
+  const device = await site.person('new device');
+  device.words = old.person.words;
+  const app = await device.open();
+  await stopInScan(app);
+  await app.restoreAgain();
+  const refused = app.view.getByText('Another restore is running, for example in another tab.');
+  await expect(refused.or(app.heading.filter({ hasText: app.h('loss') }))).toBeVisible({ timeout: 120_000 });
+  // Known defect, and the fix is not in the tests. The restore keeps a note in the vault for 300 s (`leaseSeconds` of
+  // restoreRailgunWallet), and a lock gives it no time to end the note. Until then the app names another tab, although
+  // this tab holds the only lock. Nothing is lost: the same restore works after 5 minutes, see V3-ASM-F2 above.
+  test.fail(true, 'after a lock in the scan the app refuses the next restore for up to 5 minutes and blames another tab');
+  await expect(refused).toHaveCount(0, { timeout: 1_000 });
 });
 
 test('a deletion leaves nothing of RAILGUN in the browser and says before that a restored wallet can only be viewed', async ({ site }) => {

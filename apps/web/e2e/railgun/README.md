@@ -24,12 +24,15 @@ own `apps/web/dist` stays as it is. The chain and the server use free ports on `
 |---|---|
 | `railgun-gates.spec.ts` | RT-E01 to RT-E03: builds without the view, without a pin, with a wrong pin |
 | `railgun-payments.spec.ts` | RT-E04 to RT-E08, ASMV-F1 to ASMV-F3: deposit, request, withdrawal, reload, lock, wrong answers of the public wallet |
-| `railgun-recovery.spec.ts` | RT-R02 to RT-R05, V3-ASM-F2: lost and old databases, a restore that is stopped |
+| `railgun-recovery.spec.ts` | RT-R02 to RT-R05, V3-ASM-F2, E2E-RG-01: lost and old databases, a restore that is stopped |
 | `railgun-storage.spec.ts` | RT-S07 to RT-S09: two tabs, an aborted transaction, no space left |
 | `railgun-layout.spec.ts` | RT-E09: axe, sideways scroll and 44 px targets on the desktop, Pixel 7, iPhone SE, iPad Mini and in Arabic |
 
 The device projects emulate the screen, touch and user agent on the Chromium engine. They are no test of WebKit or of a real
 device.
+
+E2E-RG-01 shows a known defect, so it is marked with `test.fail`. The list reporter prints a cross next to it and counts it
+as passed. The run fails when the defect is gone, so that the mark is taken away.
 
 Every spec also fails when a page asks another origin for something, or when the console has an error.
 
