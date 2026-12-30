@@ -1,4 +1,4 @@
-import { ChainAdapterError, RpcHttpError, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, RpcHttpError, isUnroutableOnionFetch, validateRpcUrl, type RpcTransport } from '@ghostpay/chain-adapters';
 import { NetTransportError } from './errors.js';
 
 /** Minimal fetch shape (global `fetch`, a Nym `mixFetch`, or a test double). */
@@ -42,7 +42,8 @@ export function isI2pHost(host: string): boolean {
  *
  * @security The URL is validated with chain-adapters `validateRpcUrl` (https, no userinfo/fragment;
  * loopback http or canonical v3 `.onion` http only with explicit flags), so it is always http(s).
- * `.i2p` destinations are rejected so non-I2P transports cannot leak them.
+ * `.i2p` destinations are rejected so non-I2P transports cannot leak them, and so are `.onion` destinations when the
+ * request would go out through Node's own `fetch`.
  * @param o Options.
  */
 export function createFetchTransport(o: FetchTransportOptions = {}): RpcTransport {
@@ -67,6 +68,10 @@ export function createFetchTransport(o: FetchTransportOptions = {}): RpcTranspor
         ...(o.allowOnionHttp === true ? { allowOnionHttp: true } : {}),
       });
       if (!checked.startsWith('http')) throw new NetTransportError('URL_REJECTED', 'destination URL rejected');
+      // Node's own fetch would resolve the name locally (a DNS leak) and never connect. An injected fetch routes itself.
+      if (o.fetchImpl === undefined && isUnroutableOnionFetch(checked)) {
+        throw new NetTransportError('ONION_URL', 'onion destinations need a Tor transport');
+      }
       const f = o.fetchImpl ?? (typeof fetch === 'function' ? fetch : undefined);
       if (f === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no fetch implementation available');
       const ctl = new AbortController();

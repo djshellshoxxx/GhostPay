@@ -422,11 +422,18 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     const maxAnnouncements = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.maxAnnouncementsPerScan) ? p.maxAnnouncementsPerScan! : 100_000));
     const maxMatches = Math.max(1, Math.min(10_000, Number.isSafeInteger(p.maxMatchesPerScan) ? p.maxMatchesPerScan! : 10_000));
     const openBudget = Math.max(1, Math.min(100_000, Number.isSafeInteger(p.openLaneBudget) ? p.openLaneBudget! : 20_000));
+    const clearScanWindowCaches = (): void => {
+      clearScanWindowCache(p.client);
+      if (p.secondaryClient !== undefined) clearScanWindowCache(p.secondaryClient);
+    };
     for (let page = 0; page < maxPages + replayPlan.length; page++) {
       if (p.signal.aborted) break;
       const pageStartCursor = cursor.nextBlock;
       const replayBlock = replayPlan[page];
       const replaying = replayBlock !== undefined;
+      // Logs read to revalidate saved blocks never answer for new pages: an answer can be short. Cleared whatever the
+      // replay pages decided, because a request that depends on it would tell the provider which payments are saved.
+      if (replayPlan.length > 0 && page === replayPlan.length) clearScanWindowCaches();
       if (replaying && replayStopped) { unreplayed.add(replayBlock); continue; }
       const fetchCursor = replaying ? { nextBlock: replayBlock } : cursor;
       // With a second provider, end the page at the lower of the two heads: a second RPC a few blocks behind the
@@ -501,8 +508,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // below it were read). The page still starts at the cursor; only a rollback below it moves the start back.
       const pageFrom = res.reorg !== undefined && res.reorg.rolledBackTo < fetchCursor.nextBlock ? res.reorg.rolledBackTo : fetchCursor.nextBlock;
       if (res.reorg !== undefined) {
-        clearScanWindowCache(p.client);
-        if (p.secondaryClient !== undefined) clearScanWindowCache(p.secondaryClient);
+        clearScanWindowCaches();
         // The floor only ever moves back. Raising it to a rollback point above the page start would save the
         // checkpoint past the finality tail and past pending matches, which the next session would never list.
         if (res.reorg.rolledBackTo < persistenceFloor) persistenceFloor = res.reorg.rolledBackTo;

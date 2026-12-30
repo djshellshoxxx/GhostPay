@@ -1,4 +1,4 @@
-# Release readiness, after consolidation batch 5
+# Release readiness, after consolidation batch 6
 
 Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). A separate read-only check re-ran the blocker evidence on `8b0e0c462`: RR-03 to RR-14 and RR-M1 to RR-M6 still hold. RR-13 rests on an old SonarCloud run (2026-11-07). This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
 
@@ -54,18 +54,20 @@ The completion gate files the professional audit under "mainnet or public launch
   `8b0e0c462`, although the recovery qualification record said it was fixed. #1325 (batch 5) closes it. What is left:
   one RPC behind a mixed or flapping pool can still answer a block read from another chain and the chain id from the
   right one, and records already invalidated stay invalidated. A second RPC guards against the first.
-- Open, low to medium, from batch 3: with one RPC whose route moves to another chain and back, a replayed page that fails
-  its chain check can leave empty results cached, so later resumes pass over a payment. Reproduced by a reviewer; a fix
-  is assigned to the reconciliation session.
+- From batch 3, closed by #1329 (batch 6): with one RPC whose route moved to another chain and back, a replayed page
+  could leave empty results cached, so later resumes passed over a payment. With the optional indexer source, its
+  operator can now tell that the resume window holds a saved payment.
 - HD-6, medium, open: a checkout tab left open keeps saying "included in block" after the payment is reorged out
   (`apps/web/src/views/Pay.tsx`). Known to the reorg test matrix. A fix is proposed in draft #1135, which waits on the
   owner's decision.
-- The relayer follows ERC-3668 `OffchainLookup` reverts, so a dishonest RPC or a token can make it request internal
-  URLs (medium). Not part of the static Pages beta; it blocks any relayer deployment. Fix in open #1322, which also
-  covers these low to medium items, all confirmed on `main`: a misspelt `GHOSTPAY_TOR_*` variable is ignored and the CLI
-  connects directly; `NODE_TLS_REJECT_UNAUTHORIZED=0` disables certificate checks over Tor; Node fetch paths resolve
-  `.onion` names locally; two unused scan sources hide contradicting records; one relayer client can drain the shared
-  rate limit bucket.
+- Fixed in batch 6 (#1322 and a follow-up): the relayer no longer follows ERC-3668 `OffchainLookup` reverts or HTTP
+  redirects from an RPC; a misspelt `GHOSTPAY_TOR_*` variable is refused; `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer
+  disables certificate checks over Tor; more Node fetch paths refuse `.onion`; two unused scan sources report
+  contradicting records; a full rate limit table no longer leaves one shared bucket.
+- Still open, low to medium: the frozen `pool-relayer` follows both redirects and `OffchainLookup`; the SDK merchant
+  client follows redirects and re-sends the body; several paths have no `.onion` guard (listed in
+  `docs/operators/tor-compatibility.md`). One takes a URL from the payee: the Bitcoin payjoin v1 sender, so paying such
+  a request can show the `.onion` name to the payer's DNS resolver.
 - The scheduled Nightly on `43937dc76` (run 52734205698) failed its dependency signature check
   (`EMISSINGSIGNATUREKEY`, `semver@5.7.3`, a dev dependency). The same lockfile entry passed the day before. Cause not
   established. `npm audit signatures` passed locally later the same day (653 packages), so a failed key fetch is
