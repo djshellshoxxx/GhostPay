@@ -499,7 +499,7 @@ function SweepPanel(): ReactNode {
       // The lock is persisted before handoff; on an uncertain outcome it simply stays as begun (unknown-after-handoff).
       // A replacement takes over the recorded lock only by compare-and-swap and only with the same nonce, and the lock
       // as recorded keeps the replaced hashes.
-      const handoff: { lock?: SweepLock } = {};
+      const handoff: { lock?: SweepLock; begun?: true } = {};
       let res: DirectSweepResult;
       try {
         res = await directSweep({
@@ -507,6 +507,7 @@ function SweepPanel(): ReactNode {
           ...(replaces === undefined ? {} : { replaceNonce: replaces.nonce }),
           onBeforeHandoff: async (a) => {
             assertReviewCurrent();
+            handoff.begun = true;
             handoff.lock = await beginSweepAttempt(a, replaces);
             rememberDestination(dest);
           },
@@ -519,8 +520,11 @@ function SweepPanel(): ReactNode {
           setDryRunSkipped(e.simulation === 'unavailable');
           setFocusAttemptNonce((n) => n + 1);
         } else {
+          // Advise a fresh review only where no other sweep from this address is involved: a replacement, a pending
+          // sweep or a refused record needs a status check first, and its own message says so.
           const key = e instanceof UserFacingError ? e.translation?.key : undefined;
-          setReviewUsedUp(key !== 'sweep.reviewChanged' && key !== 'error.sweep.directReviewExpired');
+          setReviewUsedUp(replaces === undefined && handoff.begun === undefined && key !== 'sweep.reviewChanged' &&
+            key !== 'error.sweep.directReviewExpired' && key !== 'error.sweepState.pending');
         }
         throw e;
       }

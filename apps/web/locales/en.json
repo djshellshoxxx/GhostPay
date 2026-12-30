@@ -214,7 +214,7 @@
     "sweep.reviewNeedsBalance": "Read the on-chain balance first before reviewing this sweep.",
     "sweep.direct.gasPrivacyWarning": "Funding gas from a known wallet publicly links that wallet to this payment.",
     "sweep.direct.rpcDisclosure": "Reviewing sends the one-time address, destination and, for token transfers, the token contract to your configured RPC provider. Review does not sign or broadcast a transaction.",
-    "sweep.direct.reviewAgain": "Nothing was sent. Review the sweep again before signing. If the balance has changed, read it again first.",
+    "sweep.direct.reviewAgain": "This attempt sent nothing. Review the sweep again before signing. If the balance has changed, read it again first.",
     "sweep.vaultCancelled": "Vault check cancelled.",
     "sweep.chain": "Chain",
     "sweep.oneTimeAddress": "One-time address",
