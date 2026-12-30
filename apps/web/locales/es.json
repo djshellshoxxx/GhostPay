@@ -1364,6 +1364,7 @@
     "portableSeller.load": "Cargar las claves en esta pestaña",
     "portableSeller.occupied": "Ya hay claves cargadas. Usa otra sesión para restaurar sin sustituirlas.",
     "portableSeller.saved": "Descarga iniciada. Comprueba el archivo antes de cerrar la pestaña.",
+    "portableSeller.sweepsNotIncluded": "Este paquete no incluye los registros de barridos. Este navegador tiene barridos pendientes o no puede leer su registro de barridos. Antes de cerrar esta sesión, elige un pago de cada red en la que hayas hecho barridos y usa «Copia de seguridad de los barridos pendientes» en la página Barrido. Si falla, comprueba esas transacciones en un explorador de bloques antes de volver a barrer las mismas direcciones.",
     "backupInventory.title": "Inventario cifrado de copias de seguridad",
     "backupInventory.intro": "Guarda una lista de tus archivos para detectar copias que faltan o han cambiado en un navegador nuevo o con la herramienta de recuperación sin conexión. GhostPay lee los archivos en este dispositivo.",
     "backupInventory.limits": "La comparación solo comprueba los nombres y bytes de los archivos. Conserva los originales y verifica el archivo de claves por separado. Un inventario no restaura claves, no demuestra que puedas abrir los archivos ni indica si un pago o barrido tuvo éxito.",

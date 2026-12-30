@@ -241,7 +241,9 @@ async function sealSelection(
   }
   signal.throwIfAborted();
   const checkPayments = sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'payment-journal-v1');
-  const checkSweeps = sessionProfile === 'tor-ephemeral' && !entries.some((entry) => entry.kind === 'sweep-journal-v1');
+  // A portable bundle cannot carry a sweep record file, so refusing there would be a dead end. Its panel warns instead.
+  const checkSweeps = target === 'standalone' && sessionProfile === 'tor-ephemeral' &&
+    !entries.some((entry) => entry.kind === 'sweep-journal-v1');
   if (checkPayments) await requireClearPaymentJournal(signal, journal);
   if (checkSweeps) await requireClearSweepJournal(signal, sweeps);
   const doc = createBackupInventory({ entries, sessionProfile, createdAt: new Date() });

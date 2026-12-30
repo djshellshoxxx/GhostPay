@@ -52,6 +52,7 @@ export const SECURITY_KEY_GROUPS = {
     'portableSeller.load',
     'portableSeller.occupied',
     'portableSeller.saved',
+    'portableSeller.sweepsNotIncluded',
   ],
   backupInventory: [
     'backupInventory.title',

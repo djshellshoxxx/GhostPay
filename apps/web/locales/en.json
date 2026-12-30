@@ -1364,6 +1364,7 @@
     "portableSeller.load": "Load seller keys into this tab",
     "portableSeller.occupied": "Keys are already loaded. Use a fresh browser session to restore without replacing them.",
     "portableSeller.saved": "Download started. Check the saved file before closing this tab.",
+    "portableSeller.sweepsNotIncluded": "This bundle does not include sweep records. This browser has pending sweeps, or its sweep record cannot be read. Before closing this session, choose a payment on each network you swept from and use “Back up pending sweep records” on the Sweep page. If that fails, check those transactions on a block explorer before sweeping the same addresses again.",
     "backupInventory.title": "Encrypted backup inventory",
     "backupInventory.intro": "Keep a list of your saved files so you can detect missing or changed copies in a fresh browser or with the offline recovery tool. GhostPay reads the files on this device.",
     "backupInventory.limits": "A match only checks the file names and bytes. Keep the original files and verify the keystore separately. An inventory cannot restore keys, prove that files open or tell you whether a payment or sweep succeeded.",

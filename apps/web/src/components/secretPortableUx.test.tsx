@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   buildInventoryEntry, createBackupInventory, sealBackupInventory, type VerifiedRecoveryBundle,
 } from '@ghostpay/ux-vault/portable';
@@ -266,7 +266,8 @@ describe('PortableSeller UX polish', () => {
       resolvePack(bundleJson);
       await Promise.resolve();
     });
-    expect(submitBtn.getAttribute('aria-busy')).toBeNull();
+    // The panel also reads the sweep journal before it settles.
+    await waitFor(() => { expect(submitBtn.getAttribute('aria-busy')).toBeNull(); });
   });
 
   it('sets aria-busy during preview and load submits, and moves focus to preview region after user Preview submit', async () => {
