@@ -2123,6 +2123,7 @@
     "error.invoiceCreate.linePrice": "{line} 行目: 価格は小数点以下 {digits} 桁までの小数である必要があります。",
     "error.invoiceCreate.lineQuantity": "{line} 行目: 数量は 1 から 999999999 までの整数である必要があります。",
     "error.wallet.invoiceChainMismatch": "ウォレットはチェーン {chain} 上にありますが、この請求書にはチェーン {expected} が必要です。ウォレットでネットワークを切り替えてください。",
+    "error.wallet.invoiceChainUnknownToWallet": "ウォレットはネットワーク {network}（チェーン ID {expected}）を認識していません。ウォレットでこのテストネットワークを追加してから、再接続してください。",
     "ledger.recordCount": "{count, plural, =1 {# stored record in the current seller and chain scope.} other {# stored records in the current seller and chain scope.}}",
     "ledger.import.counts": "{records, plural, =1 {# historical observation} other {# historical observations}}; {invoices, plural, =1 {# registered invoice} other {# registered invoices}}; {receipts, plural, =1 {# archived receipt} other {# archived receipts}}.",
     "ledger.import.meaning": "有効化すると、記録は信頼できない履歴として統合され、既知の無効化は保持されます。支払いは検証されません。",

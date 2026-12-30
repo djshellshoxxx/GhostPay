@@ -1078,6 +1078,7 @@ export const SECURITY_KEY_GROUPS = {
     'error.invoiceCreate.linePrice',
     'error.invoiceCreate.lineQuantity',
     'error.wallet.invoiceChainMismatch',
+    'error.wallet.invoiceChainUnknownToWallet',
     'ledger.recordCount',
     'ledger.import.counts',
     'ledger.import.meaning',

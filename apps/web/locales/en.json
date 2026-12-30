@@ -2123,6 +2123,7 @@
     "error.invoiceCreate.linePrice": "Line {line}: price must be a decimal with at most {digits} fractional digits.",
     "error.invoiceCreate.lineQuantity": "Line {line}: quantity must be a whole number from 1 to 999999999.",
     "error.wallet.invoiceChainMismatch": "Your wallet is on chain {chain} but this invoice requires chain {expected}. Switch networks in your wallet.",
+    "error.wallet.invoiceChainUnknownToWallet": "Your wallet does not know the network {network} (chain ID {expected}). Add this testnet in your wallet, then reconnect.",
     "ledger.recordCount": "{count, plural, one {# stored record in the current seller and chain scope.} other {# stored records in the current seller and chain scope.}}",
     "ledger.import.counts": "{records, plural, one {# historical observation} other {# historical observations}}; {invoices, plural, one {# registered invoice} other {# registered invoices}}; {receipts, plural, one {# archived receipt} other {# archived receipts}}.",
     "ledger.import.meaning": "Activation merges records as untrusted history, preserves known invalidation and does not verify payment.",
