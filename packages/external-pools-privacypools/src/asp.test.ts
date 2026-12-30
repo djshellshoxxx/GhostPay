@@ -28,12 +28,15 @@ const withdrawal = { type: 'withdrawal', createdAt: 'x', amount: '1', address: n
 interface Seen { url: URL; init: RequestInit }
 function server(handler: (url: URL) => unknown): { transport: ExitTransport; seen: Seen[] } {
   const seen: Seen[] = [];
-  const fetch = (async (input: unknown, init?: RequestInit) => {
-    const url = new URL(String(input));
+  const fetch = ((input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
     seen.push({ url, init: init ?? {} });
-    const body = handler(url);
-    if (body instanceof Response) return body;
-    return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200 });
+    try {
+      const body = handler(url);
+      return Promise.resolve(body instanceof Response ? body : new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200 }));
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+    }
   }) as typeof globalThis.fetch;
   return { transport: { fetch, now: () => 0 }, seen };
 }
