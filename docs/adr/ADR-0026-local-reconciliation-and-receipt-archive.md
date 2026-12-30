@@ -52,8 +52,10 @@ deleting old data.
      and hash were checked against the announcement.
    - Invoices held by a link are removed from the open set before matching (`proposeInvoiceMatch`, `claimed`,
      `reservesInvoice`): every linked observation that is not invalidated holds its invoice, whether it is verified,
-     pending, quarantined or restored from a backup. When nothing else is open and only restored links hold the
-     matching invoices, the result is `ambiguous`, reason `restored-link`, which cannot be confirmed or accepted late.
+     pending, quarantined or restored from a backup (also a restored one invalidated only as a precaution, see below).
+     When nothing else is open and only restored links hold the matching invoices, the result is `ambiguous`, reason
+     `restored-link`, which cannot be confirmed. If the payment is late for the single invoice so held, the reason is
+     `restored-link-late`: it still cannot be confirmed, but the seller may accept it by the explicit late decision.
    - More than one candidate invoice: `ambiguous`, reason `multiple-invoices`.
    - For the single candidate invoice, another eligible observation that is also a candidate: `ambiguous`, reason
      `multiple-payments` (`competing`). When this observation is verified and late, and every competing one is late and
@@ -244,7 +246,7 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
 - If tombstones exceed `MAX_RECONCILIATION_RECORDS`, the vault becomes `saturated` (read-only) and the cutoff is widened
   to cover the tombstones that no longer fit. `invalidateFrom` then
   throws a `UserFacingError` telling the seller to export the history.
-- An invalidated observation no longer counts as `claimed`, so an invoice linked only to it reopens for matching
+- A tombstoned observation no longer counts as `claimed`, so an invoice linked only to it reopens for matching
   (`proposeInvoiceMatch`, `claimed` filter).
 
 ### Links restored from a backup
@@ -252,9 +254,11 @@ Plaintext exports (deliberately unencrypted, each behind a confirmation):
 An imported observation keeps `provenance: 'imported-history'`. It is never payment evidence, and archived receipts are
 not involved.
 
-- Provisional reservation. An imported link that is not invalidated holds its invoice, so a different payment of the
-  same amount is not offered or confirmed for it. The seller can still link another payment by hand, as with a link this
-  vault made itself (partial and top-up payments stay possible).
+- Provisional reservation. An imported link holds its invoice unless its inclusion is tombstoned, so a different
+  payment of the same amount is not offered or confirmed for it. That includes a copy invalidated only as a precaution,
+  by a reorg cutoff (for example after `discardUnreadable`). The seller can still link another on-time payment by hand,
+  as with a link this vault made itself (partial and top-up payments stay possible), and can accept a late one by the
+  explicit late decision.
 - Revalidation. Only a fresh verified observation of the same inclusion (same transaction, recipient, block hash and log
   index) replaces the imported record, using the live facts (`observeInvoicePayments` in the web scan, `save` and
   `confirmProposal` elsewhere). The link and late decision survive only under the `withImportedLink` rules: same block
@@ -262,9 +266,10 @@ not involved.
   record becomes an ordinary unlinked live observation. An imported block time is never used when the live observation
   has none. During a scan, a pending or unverified observation leaves an imported link as it is, and a read-only vault
   promotes nothing. Conflicting copies of one transaction are disputed as live observations are.
-- Release. A web scan checks the block hash of imported linked observations in its range. A confirmed replaced block
-  invalidates and tombstones the observation, which frees the invoice. A missing log, an unchanged block or an
-  unreadable block hash changes nothing.
+- Release. A web scan checks the block hash of imported linked observations in its range, and so does a confirmed
+  rollback. A confirmed replaced block invalidates and tombstones the observation, which frees the invoice. A missing log, an unchanged block or an
+  unreadable block hash changes nothing. `readState` reports the tombstones so that a caller of `proposeInvoiceMatch`
+  releases the same links the vault does.
 
 Accepted residual: if the seller links another payment to an invoice before restoring a backup that links the original
 payment, both links are kept after verification and the invoice shows an amount above the expected one. Nothing is
@@ -272,14 +277,10 @@ hidden or dropped.
 
 Known limits:
 
-- A restored link whose payment can never be verified keeps its invoice. A different payment that is on time can still
-  be linked by hand. A late one can be neither accepted nor linked while the restored link holds the invoice.
-  "Delete encrypted observations" (`clearRecords`; CLI `reconcile clear-records`) releases it, together with every other
-  stored observation. No action removes a single link.
-- The CLI has no scan, so it never releases a restored link after a reorg.
-- A backup restored under a reorg cutoff, for example after `discardUnreadable`, holds its records as invalidated. Those
-  do not reserve an invoice, so another payment can be matched before the original is recorded again. Recording the
-  original keeps its link under the rules above.
+- A restored link whose payment can never be verified keeps its invoice. A different payment can still be linked by
+  hand when on time, or accepted late. "Delete encrypted observations" (`clearRecords`; CLI `reconcile clear-records`)
+  releases the link, together with every other stored observation. No action removes a single link.
+- The CLI has no scan, so it never releases a restored link after a reorg, and it has no late acceptance.
 
 ## Why a seller-signed receipt is never payment evidence
 

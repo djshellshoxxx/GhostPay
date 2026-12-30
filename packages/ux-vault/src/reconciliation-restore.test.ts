@@ -167,13 +167,25 @@ describe('a restored link provisionally reserves its invoice', () => {
     expect(await proposalFor(vault, P2)).toMatchObject({ kind: 'exact' });
   });
 
-  it('keeps a late second payment refused: no late acceptance over a restored link', async () => {
+  it('offers a late second payment only as an explicit late decision that names the restored hold', async () => {
     const lateOther = payment(2, { blockTimestamp: '2500' });
     const { vault } = await profile({ backup: backupOf([linked(P1)]) });
-    expect(await proposalFor(vault, lateOther)).toEqual(restoredLink(A));
+    expect(await proposalFor(vault, lateOther)).toEqual({ ...restoredLink(A), reason: 'restored-link-late' });
+    await expect(vault.confirmProposal(lateOther, A.invoiceDigest, { current: [lateOther] })).rejects.toThrow(/SingleExact/);
+    expect(await stored(vault, lateOther.id)).toBeUndefined();
+    await vault.confirmProposal(lateOther, A.invoiceDigest, { current: [lateOther], acceptLate: true });
+    expect(await stored(vault, lateOther.id)).toMatchObject({ invoiceDigest: A.invoiceDigest, lateAcceptedAt: AT });
+    // Verifying the original later keeps both, so the double payment is visible rather than silently merged.
+    await vault.save(P1);
+    expect(await credited(vault)).toMatchObject({ kind: 'above', observationCount: 2 });
+  });
+
+  it('offers no late decision while restored links hold more than one matching invoice', async () => {
+    const lateOther = payment(9, { blockTimestamp: '2500' });
+    const { vault } = await profile({ backup: backupOf([linked(P1), linked(payment(3), B)], [A, B]) });
+    expect(await proposalFor(vault, lateOther)).toEqual(restoredLink(A, B));
     await expect(vault.confirmProposal(lateOther, A.invoiceDigest, { current: [lateOther], acceptLate: true }))
       .rejects.toThrow(/SingleExact/);
-    expect(await stored(vault, lateOther.id)).toBeUndefined();
   });
 
   it('still lets the seller link another on-time payment explicitly (top-up or partial payment)', async () => {
@@ -591,5 +603,79 @@ describe('recovery after discarding an unreadable vault', () => {
     expect(await stored(vault, late.id)).toMatchObject({
       evidenceStatus: 'verified-at-scan', invoiceDigest: A.invoiceDigest, lateAcceptedAt: AT - 99,
     });
+  });
+});
+
+// A backup restored under a reorg cutoff holds its records as invalidated without a tombstone. That is a precaution,
+// not a confirmed replacement, so the restored link must still hold its invoice until the chain says otherwise.
+describe('restored links invalidated only as a precaution', () => {
+  async function discarded() {
+    const { vault, store } = await profile();
+    store.data.set(storeKey, 'corrupt');
+    await vault.discardUnreadable('corrupt');
+    await restore(vault, backupOf([linked(P1)]));
+    expect(await stored(vault, P1.id)).toMatchObject({ evidenceStatus: 'invalidated-after-reorg', provenance: 'imported-history' });
+    return { vault, store };
+  }
+
+  it('holds the invoice against another payment and credits nothing', async () => {
+    const { vault, store } = await discarded();
+    expect(await proposalFor(vault, P2)).toEqual(restoredLink(A));
+    const before = store.data.get(storeKey);
+    await expect(vault.confirmProposal(P2, A.invoiceDigest, { current: [P2] })).rejects.toThrow(/SingleExact/);
+    expect(store.data.get(storeKey)).toBe(before);
+    expect(await credited(vault)).toMatchObject({ kind: 'unlinked' });
+  });
+
+  it('is revalidated by a verified scan observation and then counted once', async () => {
+    const { vault } = await discarded();
+    await vault.observeInvoicePayments([P1], undefined, page().value);
+    expect(await stored(vault, P1.id)).toMatchObject({
+      evidenceStatus: 'verified-at-scan', provenance: 'live-scan', invoiceDigest: A.invoiceDigest,
+    });
+    expect(await credited(vault)).toMatchObject(paidOnce);
+  });
+
+  it('is released and tombstoned when the scan finds its block replaced', async () => {
+    const { vault } = await discarded();
+    await vault.observeInvoicePayments([], undefined, page(OTHER_BLOCK).value);
+    expect(await proposalFor(vault, P2)).toMatchObject({ kind: 'exact' });
+    await vault.observeInvoicePayments([P1], undefined, page().value);
+    expect(await stored(vault, P1.id)).toMatchObject({ evidenceStatus: 'invalidated-after-reorg', provenance: 'imported-history' });
+  });
+
+  it('keeps holding when the block is unchanged or unreadable and the payment is not seen', async () => {
+    const { vault } = await discarded();
+    await vault.observeInvoicePayments([], undefined, page(BLOCK).value);
+    await vault.observeInvoicePayments([], undefined, page(() => Promise.reject(new Error('rpc'))).value);
+    expect(await proposalFor(vault, P2)).toEqual(restoredLink(A));
+  });
+
+  it('is released by a confirmed rollback that finds its block replaced, and kept when the block is unchanged', async () => {
+    const { vault } = await discarded();
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(BLOCK));
+    expect(await proposalFor(vault, P2)).toEqual(restoredLink(A));
+    await vault.invalidateFrom(100n, [], () => Promise.resolve(OTHER_BLOCK));
+    expect(await proposalFor(vault, P2)).toMatchObject({ kind: 'exact' });
+    expect((await vault.readState()).tombstones).toEqual([P1.id]);
+  });
+
+  it('does not hold when the backup carries the tombstone of that inclusion', async () => {
+    const dead = linked(payment(1, { evidenceStatus: 'invalidated-after-reorg' }), A, { provenance: 'imported-history' });
+    const { vault } = await profile({
+      backup: encryptDocument(emptyDocument({ records: [dead], invoices: [A], tombstones: [dead.id], invalidatedFrom: '100', invalidatedAt: AT })),
+    });
+    expect(await proposalFor(vault, P2)).toMatchObject({ kind: 'exact' });
+  });
+
+  it('exposes the confirmed invalidations to a caller that proposes matches itself', async () => {
+    const { vault } = await discarded();
+    const state = await vault.readState();
+    expect(state.tombstones).toBeUndefined();
+    expect(api.proposeInvoiceMatch(P2, [A], state.records, new Set(state.tombstones ?? []))).toEqual(restoredLink(A));
+    await vault.observeInvoicePayments([], undefined, page(OTHER_BLOCK).value);
+    const after = await vault.readState();
+    expect(after.tombstones).toEqual([P1.id]);
+    expect(api.proposeInvoiceMatch(P2, [A], after.records, new Set(after.tombstones))).toMatchObject({ kind: 'exact' });
   });
 });

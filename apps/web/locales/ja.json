@@ -2032,6 +2032,7 @@
     "ledger.ambiguity.late": "This payment's verified block timestamp is at or after invoice expiry, so an on-time payment cannot be inferred.",
     "ledger.ambiguity.blockTimeMissing": "This record has no verified block time. Review invoice match manually.",
     "ledger.ambiguity.restoredLink": "A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment's block again before matching.",
+    "ledger.ambiguity.restoredLinkLate": "A restored backup links this invoice to a different payment that this vault has not verified, and this payment arrived at or after invoice expiry. Scan the other payment's block again before accepting this one.",
     "ledger.ui.noRegisteredInvoiceMatchesThisPayment": "この支払いに一致する登録済み請求書はありません。",
     "ledger.ui.ambiguousInvoiceMatchNotConfirmed": "あいまいな請求書の一致（未確認）",
     "ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates": " あいまいな一致が自動で確認されることはありません。候補:",

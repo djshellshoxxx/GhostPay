@@ -1004,6 +1004,7 @@ export const SECURITY_KEY_GROUPS = {
     'ledger.ambiguity.late',
     'ledger.ambiguity.blockTimeMissing',
     'ledger.ambiguity.restoredLink',
+    'ledger.ambiguity.restoredLinkLate',
     'ledger.ui.noRegisteredInvoiceMatchesThisPayment',
     'ledger.ui.ambiguousInvoiceMatchNotConfirmed',
     'ledger.ui.ambiguousMatchesAreNeverConfirmedAutomaticallyCandidates',

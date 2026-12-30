@@ -23,6 +23,7 @@ vi.mock('../lib/reconciliationVault', async (original) => ({
 }));
 
 const MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified. Scan that payment\'s block again before matching.';
+const LATE_MESSAGE = 'A restored backup links this invoice to a different payment that this vault has not verified, and this payment arrived at or after invoice expiry. Scan the other payment\'s block again before accepting this one.';
 const BLOCK = `0x${'c'.repeat(64)}`;
 const ADDRESS = `0x${'d'.repeat(40)}`;
 const now = Math.floor(Date.now() / 1000);
@@ -105,22 +106,24 @@ describe('restored-link proposal in the ledger', () => {
     expect(screen.queryByText(/Exact local match proposed/)).toBeNull();
   });
 
-  it('offers no late acceptance for a later second payment while the restored link holds the invoice', async () => {
+  it('offers a late second payment only as an explicit decision that names the restored hold', async () => {
     await vault.activateImport(await vault.previewImport(backup));
     const lateMatch = match(2, invoice.expiresAt + 10);
     await open({
       matches: [lateMatch], freshLateMatches: [lateMatch], verifyLateEvidence: () => Promise.resolve(true),
     });
-    expect(await screen.findByText((text) => text.includes(MESSAGE))).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Accept late payment for this invoice' })).toBeNull();
+    expect(await screen.findByText((text) => text.includes(LATE_MESSAGE))).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Accept late payment for this invoice' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm proposed invoice match' })).toBeNull();
+    expect((await vault.readState()).records.filter((record) => record.provenance === 'live-scan')).toEqual([]);
   });
 
-  it('keeps the message in every catalog as a reviewed-English security disclosure', () => {
-    const key = 'ledger.ambiguity.restoredLink';
+  it.each([
+    ['ledger.ambiguity.restoredLink', MESSAGE], ['ledger.ambiguity.restoredLinkLate', LATE_MESSAGE],
+  ])('keeps %s in every catalog as a reviewed-English security disclosure', (key, message) => {
     expect([en, ar, es, ja].map((catalog) => typeof (catalog.messages as Record<string, unknown>)[key]))
       .toEqual(['string', 'string', 'string', 'string']);
-    expect((en.messages as Record<string, unknown>)[key]).toBe(MESSAGE);
+    expect((en.messages as Record<string, unknown>)[key]).toBe(message);
     expect((SECURITY_KEYS as ReadonlySet<string>).has(key)).toBe(true);
   });
 });
