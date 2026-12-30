@@ -1,6 +1,9 @@
 import { ExternalPoolError } from '@ghostpay/external-pools';
 import type { Hex } from 'viem';
 
+/** A caught value as short printable text, for reports that reach a UI or a log. */
+export const printable = (e: unknown, fallback: string): string => (e instanceof Error ? e.message : fallback).replace(/[^\x20-\x7e]/g, '?').slice(0, 200);
+
 /**
  * A relayer refused over HTTP. Nothing was sent. Only the status, the relayer's upper-case error code and its
  * suggested minimum are kept: the free text echoes request data.

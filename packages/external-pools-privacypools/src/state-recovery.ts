@@ -15,6 +15,7 @@ import { entrypointAbi, poolAbi } from './abi.js';
 import type { PrivacyPoolsDeps } from './adapter.js';
 import { isKnownStateRoot, readContract } from './chain.js';
 import { withEntropy } from './derive.js';
+import { printable } from './errors.js';
 import { depositId } from './journal.js';
 import { buildNote, commitmentOf } from './note-build.js';
 import { GAP_LIMIT } from './recovery.js';
@@ -139,7 +140,7 @@ export async function recoverFromState(d: PrivacyPoolsDeps, seed: SecretBox, cha
         else if (found !== 'unused') notes.push(found);
       }
     } catch (e) {
-      failures.push({ asset, message: (e instanceof Error ? e.message : 'recovery failed').replace(/[^\x20-\x7e]/g, '?').slice(0, 200) });
+      failures.push({ asset, message: printable(e, 'recovery failed') });
     }
   }
   return { notes, unverified, failures };
