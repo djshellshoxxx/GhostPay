@@ -93,6 +93,17 @@ describe('app database', () => {
     expect(await write(rec(1).iv, rec(2).iv)).toBe('NO_ERROR');
   });
 
+  it('WP3-V7 T8: one different byte in the iv is a conflict', async () => {
+    const db = await open();
+    await commitRows(db, [{ store: 'docs', key: id(1), iv: null, value: rec(1) }]);
+    for (let i = 0; i < 12; i++) {
+      const iv = rec(1).iv;
+      iv[i] = 9;
+      expect(await code(() => commitRows(db, [{ store: 'docs', key: id(1), iv, value: rec(2) }]))).toBe('conflict');
+    }
+    expect([...idb.rows(APP_DB, 'docs').values()][0]?.value).toEqual(rec(1));
+  });
+
   it('RT-S09: no room, at a put or at the commit, is quota', async () => {
     const db = await open();
     const put = (): Promise<string> => code(() => commitRows(db, [{ store: 'docs', key: id(1), iv: null, value: rec(1) }]));
@@ -117,6 +128,27 @@ describe('app database', () => {
     await open();
     idb.loseConnections(APP_DB);
     expect(lost).toHaveBeenCalledTimes(2);
+  });
+
+  it('WP3-V5: an open that waits for a blocked delete ends as unavailable, and its late success is closed and creates nothing', async () => {
+    (await open()).close();
+    const release = idb.holdOpen(APP_DB);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const results = [deleteDb(APP_DB), openAppDb(false, lost), openAppDb(true, lost)].map((p) => code(() => p));
+    await new Promise((r) => { setImmediate(() => setImmediate(r)); });
+    vi.advanceTimersByTime(60_000);
+    expect(await Promise.all(results)).toEqual(['unavailable', 'unavailable', 'unavailable']);
+    vi.useRealTimers();
+    release();
+    await deleteDb(APP_DB); // ends only when the late connections are closed
+    expect([idb.databases.size, lost.mock.calls.length]).toEqual([0, 0]);
+    // An open that is only slow still works.
+    (await open()).close();
+    const again = idb.holdOpen(APP_DB);
+    const [gone, db] = [deleteDb(APP_DB), openAppDb(false, lost)];
+    setTimeout(again, 20);
+    await gone;
+    expect(await db).toBeNull();
   });
 
   it('a delete that another page blocks fails after a bounded wait instead of hanging', async () => {

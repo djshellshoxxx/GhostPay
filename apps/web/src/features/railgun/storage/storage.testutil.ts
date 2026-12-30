@@ -3,7 +3,8 @@ import { vi } from 'vitest';
 /**
  * In-memory IndexedDB, localStorage and Web Locks for the storage tests (node has none of them). `src/test/memoryIndexedDb.ts`
  * covers string keys only; the vault needs binary keys, structured clones, faults, raw access and blocked deletes.
- * Transactions of one database run one after the other, in the order they were made.
+ * Transactions of one database run one after the other, in the order they were made. So do its open and delete requests: an
+ * open that comes after a blocked delete waits for it, without any event, as in a browser.
  */
 type Handler = ((event?: unknown) => void) | null;
 type Key = string | Uint8Array;
@@ -38,6 +39,7 @@ export class FakeIndexedDb {
   public readonly opened: string[] = [];
   private readonly connections = new Map<string, Set<Connection>>();
   private readonly chains = new Map<string, Promise<void>>();
+  private readonly requests = new Map<string, Promise<void>>();
 
   public install(): this {
     vi.stubGlobal('indexedDB', this.factory());
@@ -104,17 +106,25 @@ export class FakeIndexedDb {
     return fake as unknown as IDBFactory;
   }
 
+  /** Runs an open or delete request of `name` when every earlier one has ended. */
+  private inOrder(name: string, run: (end: () => void) => void): void {
+    const previous = this.requests.get(name) ?? Promise.resolve();
+    this.requests.set(name, new Promise((end) => { void previous.then(() => { tick(() => { run(end); }); }); }));
+  }
+
   private open(name: string, version = 1): unknown {
     this.opened.push(name);
     const req = { ...request(), onupgradeneeded: null as Handler, onblocked: null as Handler, transaction: null as { abort(): void } | null };
-    tick(() => {
+    this.inOrder(name, (end) => {
       const existing = this.databases.get(name);
       if (existing !== undefined && existing.version > version) {
+        end();
         req.error = new DOMException('The stored version is higher.', 'VersionError');
         req.onerror?.();
         return;
       }
       if (existing !== undefined && existing.version === version) {
+        end();
         req.result = this.connect(name, existing, () => false);
         req.onsuccess?.();
         return;
@@ -127,6 +137,7 @@ export class FakeIndexedDb {
       req.transaction = { abort: () => { aborted = true; } };
       req.onupgradeneeded?.({ oldVersion: existing?.version ?? 0, newVersion: version });
       tick(() => {
+        end();
         upgrading = false;
         req.transaction = null;
         if (aborted) {
@@ -145,12 +156,13 @@ export class FakeIndexedDb {
 
   private remove(name: string): unknown {
     const req = { ...request(), onblocked: null as Handler };
-    tick(() => {
+    this.inOrder(name, (end) => {
       const open = [...(this.connections.get(name) ?? [])];
       for (const c of open) if (!c.closed) c.onversionchange?.();
       const finish = (): void => {
         if ((this.connections.get(name)?.size ?? 0) > 0) return;
         this.databases.delete(name);
+        end();
         tick(() => { req.onsuccess?.(); });
       };
       const waiting = this.connections.get(name)?.size ?? 0;
