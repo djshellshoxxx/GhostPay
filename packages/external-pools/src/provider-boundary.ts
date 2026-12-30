@@ -840,9 +840,9 @@ function safeReadProp(obj: unknown, key: string): unknown {
 
 const SECRET_NAME = String.raw`[\w-]*(?:api[_-]?key|private[_-]?key|spending[_-]?key|viewing[_-]?key|encryption[_-]?key|token|secret|passphrase|password|seed|mnemonic|phrase|nullifier|note|commitment|preimage|authorization)`;
 /** `name: value`, also with quotes. The value runs to its closing quote, or to the next separator. */
-const SECRET_PAIR_RE = new RegExp(String.raw`["']?\b${SECRET_NAME}["']?\s*[:=]\s*(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^,;}\n]+)`, 'gi');
+const SECRET_PAIR_RE = new RegExp(String.raw`["']?\b${SECRET_NAME}["']?\s*[:=]\s*(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^,;}]+)`, 'gi');
 /** `passphrase is value`. Only for names that always mean a secret, because `note is missing` is a useful text. */
-const SPOKEN_SECRET_RE = /\b(?:passphrase|password|mnemonic|(?:seed|recovery) phrase|(?:private|spending|viewing|encryption|api)[ _-]?key|secret)\s+(?:is|was)\s+[^,;}\n]+/gi;
+const SPOKEN_SECRET_RE = /\b(?:passphrase|password|mnemonic|(?:seed|recovery) phrase|(?:private|spending|viewing|encryption|api)[ _-]?key|secret)\s+(?:is|was)\s+[^,;}]+/gi;
 /** 12 or more words of 3 to 8 letters: a wallet phrase as plain text, a list, a JSON array, numbered or in capitals. */
 const PHRASE_RE = /(?<![a-z])(?:[a-z]{3,8}[\s\d,;:.'"()[\]_/\\-]{1,16}){11,}[a-z]{3,8}(?![a-z])/gi;
 /** `host/path` without a scheme. The path of an RPC endpoint often is its key. */
@@ -852,7 +852,8 @@ const BARE_ENDPOINT_RE = /(?<![\w.-])(?:localhost|(?:[\w-]{1,63}\.){1,8}[a-z0-9-
  * Strips URLs, `host/path` endpoints, hexadecimal addresses/hashes/payloads, key=value secrets, numeric amounts,
  * wallet phrases, bearer tokens and control characters from arbitrary diagnostic text.
  *
- * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible.
+ * @remarks Best effort, for text that a person reads. Prefer a fixed message where one is possible. Known gaps: wallet
+ *   words separated by other signs (`|`, `*`, `=`, HTML tags), split words, and values without a known name next to them.
  */
 export function redactSensitiveText(input: string): string {
   if (typeof input !== 'string') return '';
@@ -861,6 +862,9 @@ export function redactSensitiveText(input: string): string {
   return text
     .replace(/\b(?:https?|wss?|socks5h?|file):\/\/[^\s"'<>]+/gi, '[redacted-url]')
     .replace(BARE_ENDPOINT_RE, '[redacted-url]')
+    // Before the other patterns, so that invisible characters, line breaks and long gaps cannot hide a secret from them.
+    // After the endpoints, because an invisible character inside an endpoint does not end its key.
+    .replace(/[^\x21-\x7e]+/g, ' ')
     // Before the pairs: a pair ends at the first comma and would leave the rest of a list.
     .replace(PHRASE_RE, '[redacted-secret]')
     .replace(SECRET_PAIR_RE, '[redacted-secret]')
@@ -871,8 +875,6 @@ export function redactSensitiveText(input: string): string {
     .replace(/\b[0-9a-fA-F]{32,}\b/g, '[redacted-hex]')
     .replace(/\b\d+(?:[.,_]\d+)?\s*(?:wei|gwei|eth|usdc|eurc|usd|eur|bps)\b/gi, '[redacted-amount]')
     .replace(/\b\d{4,}(?:[.,_]\d+)?\b/g, '[redacted-amount]')
-    .replace(/[^\x20-\x7e]/g, ' ')
-    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 160);
 }

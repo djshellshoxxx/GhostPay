@@ -586,6 +586,29 @@ describe('error redaction', () => {
     }
   });
 
+  it('EP-W06: invisible characters and long runs of whitespace do not hide a secret from the patterns', () => {
+    const w = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+    const gaps = ['\u200b', '\u200b\u200b', '\u200c', '\u200d', '\u2060', '\u00ad', '\ufeff', '\u202e', '\u0000', '\u0007', '\u3164', '\u{e0020}', '\u00a0', ' '.repeat(40), '\t\t\r\n'.repeat(9), ' \u200b '.repeat(9)];
+    for (const gap of gaps) {
+      const shapes = [
+        w.join(gap), `mnemonic:${gap}${w.join(gap)}`, `password${gap}:${gap}hunter2`, `passphrase${gap}is${gap}hunter2hunter2`, `Bearer${gap}hunter2hunter2`,
+        `GET${gap}rpc.example.com/v3/hunter2KEY${gap}failed`, `sent${gap}0x${'ab'.repeat(20)}${gap}to`, `paid 1234567${gap}wei`,
+      ];
+      for (const c of shapes) expect(redactSensitiveText(c), JSON.stringify(c)).not.toMatch(/hunter2|aband|abil|absor|abuse|access|accid|abab|1234567/i);
+    }
+    expect(redactSensitiveText(JSON.stringify(w, null, 24))).not.toMatch(/aband|accid/); // deep indentation
+    expect(redactSensitiveText('engine\u200b\u200boffline\n\n  now')).toBe('engine offline now');
+    // A cut inside a run of joined words leaves no half of a secret behind.
+    expect(redactSensitiveText(`${' '.repeat(4_070)}token=s3cr3t\u200bs3cr3t\u200b${'s3cr3t'.repeat(9)}`)).not.toContain('s3cr3t');
+    // An endpoint ends at a visible gap only, so the rest of its key goes too.
+    for (const url of ['https://rpc.example.com/v3/ab\u200bhunter2KEY', 'rpc.example.com/v3/ab\u200bhunter2KEY']) expect(redactSensitiveText(`GET ${url} failed`)).toBe('GET [redacted-url] failed');
+    for (const slow of ['\u200b'.repeat(4_096), 'abc\u200b'.repeat(1_024), `abc${' '.repeat(30)}`.repeat(120)]) {
+      const t0 = performance.now();
+      redactSensitiveText(slow);
+      expect(performance.now() - t0).toBeLessThan(500);
+    }
+  });
+
   it('EP-R26: huge input is cut before it is searched, without leaving a partial secret', () => {
     const huge = `${'x '.repeat(2_000)}token=${'s3cr3t'.repeat(200_000)}`;
     const t0 = performance.now();
