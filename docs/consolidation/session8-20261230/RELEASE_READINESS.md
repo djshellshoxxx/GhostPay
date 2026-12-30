@@ -50,9 +50,13 @@ The completion gate files the professional audit under "mainnet or public launch
   direct consent (#1299, #1302).
 - `ts-test (web)` was close to its 30 minute limit and slow runners cut it off. #1311 (batch 3) moved more key
   derivation tests out of the coverage pass.
-- Open (HD-1): when the RPC changes chain during a reorg check, a saved payment can still be marked invalidated for good,
-  although the recovery qualification record said this was fixed. The fix is draft #1325, held by its author after
-  their own review found a regression in it. Treat it as needed before a beta. A second RPC guards against it.
+- HD-1 (a saved payment marked invalidated when the RPC changes chain during a reorg check) was still open on
+  `8b0e0c462`, although the recovery qualification record said it was fixed. #1325 (batch 5) closes it. What is left:
+  one RPC behind a mixed or flapping pool can still answer a block read from another chain and the chain id from the
+  right one, and records already invalidated stay invalidated. A second RPC guards against the first.
+- Open, low to medium, from batch 3: with one RPC whose route moves to another chain and back, a replayed page that fails
+  its chain check can leave empty results cached, so later resumes pass over a payment. Reproduced by a reviewer; a fix
+  is assigned to the reconciliation session.
 - HD-6, medium, open: a checkout tab left open keeps saying "included in block" after the payment is reorged out
   (`apps/web/src/views/Pay.tsx`). Known to the reorg test matrix. A fix is proposed in draft #1135, which waits on the
   owner's decision.

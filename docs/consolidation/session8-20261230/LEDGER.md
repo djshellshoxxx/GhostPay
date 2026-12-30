@@ -95,7 +95,8 @@ noble and scure cryptography libraries with no security reason on record. Left o
   `tor/w4-network-ux`). A timeout on the private scan transport still reads as before; es, ja and ar need native review.
 - A check started by Continue no longer lands under an open revoke request (it hid the Revoke panel and lost the
   wallet's answer).
-- #1325 (HD-1) was taken out again before the push: its author found a regression and will send a new head.
+- #1325 checks the chain before a reorg can invalidate saved records (HD-1, reconciliation session). Its first head
+  made one unanswered chain id request mark an unchanged record unverified; the author found that and sent a new head.
 - #1324 adds a test for a typed scan start block and says where an empty one begins. Session 8 completed that sentence
   (clear Resume from checkpoint to scan earlier blocks).
 - Session 8 corrected the recovery qualification record on HD-1 and put one misplaced work log line back.
@@ -120,8 +121,8 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
 | #1314 transport hardening | its own session | sent back, re-review on a new head |
 | #1315 validation and hygiene caps | its own session | sent back, re-review on a new head |
 | #1322 relayer SSRF, Tor leaks, hidden scan conflicts | its own session | draft, review when ready |
-| HD-1 fix, #1325 | reconciliation session | held by its author for a new head |
 | #1294 RAILGUN | its own session | deferred scope, not merged |
+| Scan window cache after a tolerated chain check (payment passed over, one RPC) | reconciliation session | fix assigned |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
 | Pay resume | Session 6 | claimed |
 
@@ -153,6 +154,8 @@ Separate agents, read-only. It is AI review, not an audit, and it did not read e
   wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
 - #1316: an earlier recheck error stays next to the pending status, and the focus ring on the dimmed button is below
   3:1 in the light theme.
+- One unanswered block read in the saved-record check marks a record that only a Deep scan covers as unverified and
+  holds the checkpoint there until a Deep scan (since #1253).
 - A timeout or lost connection on the private scan transport (net-transport) still reads "Blocked by a safety check".
 - After an expired buffer quote, a failed Continue hides the amounts and the Revoke button until a check succeeds.
 - From code only: the idle lock resets checkout with no keys loaded, including a shown payment hash and proof.
