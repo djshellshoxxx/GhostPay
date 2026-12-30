@@ -15,7 +15,7 @@ import { isRailgunError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import { checkBalances, checkBroadcasterQuote, checkProved, checkReceipt, checkUnsignedTx, type ProvedTransact } from './port.js';
 import {
-  EXIT, FIX, FakeChain, PAYER_0ZK, PROXY, TOKEN, transferRules, unshieldRules, authorizeReviewed, capturedVerifier, fakePort, harness, lower, receiptOf, syntheticDeployment, toUnsigned,
+  EXIT, FIX, FakeChain, PAYER_0ZK, PROXY, TOKEN, transferRules, unshieldRules, authorizeReviewed, capturedVerifier, fakePort, harness, lower, receiptOf, spendReceipt, syntheticDeployment, toUnsigned,
   transferProved, unshieldProved,
 } from './testkit.testutil.js';
 import { SNARK_SCALAR_FIELD, type Hex } from './util.js';
@@ -156,43 +156,54 @@ describe('fee disclosure properties', () => {
 });
 
 describe('reconcile state machine properties', () => {
-  it('any chain observation leads to a legal journal state, never fails a spend, and never releases spent-unknown funds for retry (1,000 runs)', async () => {
+  // R2 (REG-03/REG-05): the recorded hash and the proxy logs are read too, so a payment also confirms without a given hash,
+  // and a spend is `failed` only when a final transaction with other outputs spent its notes (`superseded`).
+  it('any chain observation leads to a legal journal state, fails a spend only when its notes were finally spent elsewhere, and never releases spent-unknown funds for retry (1,000 runs)', async () => {
     const p0 = await provider();
     const tIntent = createIntent({ providerId: 'railgun-v2', operation: 'private-transfer', submission: 'self-submission', chainId: 31337, asset: TOKEN, amount: 250_000n, recipient: CAPTURE.wallets.payee.railgunAddress, createdAt: NOW, expiresAt: NOW + 600 });
     await authorizeReviewed(p0, tIntent, { from: lower(CAPTURE.eoas.submitter) });
     const snapshot = await (await import('@ghostpay/settlement-provider')).intentDigest(tIntent);
     const steps = fc.array(fc.record({
-      receipt: fc.constantFrom('none', 'success', 'reverted', 'foreign'), spent: fc.boolean(), depth: fc.integer({ min: 0, max: 4 }), withHash: fc.boolean(),
+      receipt: fc.constantFrom('none', 'success', 'reverted', 'foreign', 'superseded'), spent: fc.boolean(), depth: fc.integer({ min: 0, max: 4 }), withHash: fc.boolean(),
     }), { minLength: 1, maxLength: 5 });
     await fc.assert(fc.asyncProperty(steps, async (obs) => {
       const journal = new InMemoryIntentJournal();
       // Rebuild a submitted record in a fresh journal by re-authorizing with a fresh provider.
       const chain = new FakeChain();
       const h = await provider(chain, journal);
+      const submittedAt = chain.block;
       const p = h.provider;
       await authorizeReviewed(h, tIntent, { from: lower(CAPTURE.eoas.submitter) });
       let prev: SettlementState = 'submitted';
       const hash = lower(CAPTURE.transfer.receipt.transactionHash);
+      const spender = `0x${'0b'.repeat(32)}` as const;
       for (const o of obs) {
         chain.receipts.clear();
         chain.spent.clear();
-        if (o.spent || o.receipt === 'success') chain.spent.add(`0:${lower(CAPTURE.transfer.nullifiers[0] as string)}`);
+        if (o.spent || o.receipt === 'success' || o.receipt === 'superseded') chain.spent.add(`0:${lower(CAPTURE.transfer.nullifiers[0] as string)}`);
         if (o.receipt === 'success') chain.receipts.set(hash, receiptOf(CAPTURE.transfer));
         if (o.receipt === 'reverted') chain.receipts.set(hash, receiptOf(CAPTURE.transfer, 'reverted'));
         if (o.receipt === 'foreign') chain.receipts.set(hash, { ...receiptOf(CAPTURE.unshield), transactionHash: hash });
-        chain.block = BigInt(CAPTURE.transfer.receipt.blockNumber) + BigInt(o.depth) - 1n;
+        // The spender is searched from the submission block on; the captured receipt has its own (earlier) block.
+        const block = o.receipt === 'superseded' ? submittedAt : BigInt(CAPTURE.transfer.receipt.blockNumber);
+        if (o.receipt === 'superseded') {
+          chain.receipts.set(spender, spendReceipt(spender, block, [[lower(CAPTURE.transfer.nullifiers[0] as string)]], [spender]));
+          chain.txs.set(spender, { hash: spender, from: EXIT, to: PROXY, input: '0x00' });
+        }
+        chain.block = block + BigInt(o.depth) - 1n;
+        const superseded = o.receipt === 'superseded' && o.depth >= 1;
         let r;
         try {
           r = await p.reconcile({ intentDigest: snapshot, ...(o.withHash ? { txHash: hash } : {}) });
         } catch (e) {
-          if (!(isRailgunError(e) && e.reason === 'RECEIPT_INVALID' && o.receipt === 'foreign' && o.withHash)) return false;
+          if (!(isRailgunError(e) && e.reason === 'RECEIPT_INVALID' && o.receipt === 'foreign')) return false;
           continue;
         }
         if (r.state !== prev && !canTransition(prev, r.state) && !(prev === 'submitted' && r.state === 'confirmed')) return false;
-        if (r.status === 'failed' && prev !== 'failed' && (o.spent || o.receipt === 'success')) return false;
-        // R1 (W6-03/W6-10): a bound spend is never `failed` on chain evidence: a reverted one with unspent nullifiers stays replayable.
-        if ((r.state as string) === 'failed') return false;
-        if (r.status === 'confirmed' && !(o.receipt === 'success' && o.withHash) && prev !== 'confirmed') return false;
+        if (r.status === 'failed' && prev !== 'failed' && !superseded) return false;
+        // R1 (W6-03/W6-10): a bound reverted spend with unspent nullifiers stays replayable, never `failed`.
+        if (superseded && prev !== 'confirmed' && r.state !== 'failed') return false;
+        if (r.status === 'confirmed' && o.receipt !== 'success' && prev !== 'confirmed') return false;
         prev = r.state;
       }
       const open = await new SettlementGuard(journal).open();

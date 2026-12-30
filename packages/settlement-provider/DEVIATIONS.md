@@ -52,6 +52,21 @@ Additions made while wiring the RAILGUN adapter to the recovery package. Tests: 
 | R1-INT-RG-PRIV-02 | `LOCAL_OBSERVERS` (`'local-device'`), `OBSERVERS`, optional `PrivacyGuarantees.atRest` | `Observer` is **not** widened: the UI text table (`ui-model-text.ts`, `Record<Observer, string>`, owned by worker F) would stop compiling. OWNER DECISION / worker F: widen `Observer` and add the party text, or keep `atRest` separate |
 | R1-INT-W6-04 | `RevertedReplayableAbandonEvidence` (`receiptFound: 'reverted-bound'`), `SubmittedAbandonEvidence`; `validateAbandonEvidence` returns the union; `TransitionOptions.abandonEvidence` takes it | Safe only with the adapter's retry rule (a retry must share a nullifier with the abandoned attempt and is refused once those are spent): the old proof stays valid, and the contract reverts the second of two transactions that spend one nullifier. This package cannot enforce that rule. OWNER DECISION: the stricter rule (no retry at all while the old proof could land) would strand notes until the user spends them some other way |
 
+## R2 remediation (W6 pass 2)
+
+Tests: `src/remediation-r2.test.ts`.
+
+| Id | Change | Residual / owner decision |
+|---|---|---|
+| R2-REG-04 | `JournalRecord.sealedFor` and `payloadContext(record)`: a journal move that keeps the payload (`advanceTo`, `release`, the loser of an `acquire` race) records the version and state it was sealed for. A payload still never opens under another digest | Chosen over dropping version and state from the seal context. `sealedFor` is not authenticated: whoever can write the journal can already put back a whole older record. An adapter should refuse a submitted record whose payload was sealed before submission |
+| R2-REG-02 | Content encoding v2 leaves out the submission mode; the W6-09 known-answer test was updated because this is the fix | Tags written with v1 no longer match. The package is dormant and no journal exists. OWNER DECISION: none expected |
+| R2-REG-09 | `AcquireOptions.repeatAcknowledged` lets an identical payment follow a confirmed one | OWNER DECISION: confirmed payments keep blocking by default; the alternative (block only pending ones) would let a stale tab repeat a payment without any question |
+| R2-REG-08 | `AbandonEvidence.searchIncomplete` (deposits only) | ACCEPTED-RESIDUAL: absence is not shown; a retry can shield twice |
+| R2-FV2-02 | `validateIntent` reads each field once | — |
+| R2-NEW-03 | `SettlementGuard.replacePayload`: a new payload without a state change, only for records that may still be on chain | The journal cannot check that the new payload is evidence of the same intent; the adapter must |
+| R2-NEW-06 | Not changed: a record tagged with content encoding v1 is not recognized as the same payment under v2. After an abandon, a retry over other notes could pay twice | ACCEPTED-RESIDUAL: no such journal exists |
+| R2-NEW-07 | `AbandonEvidence.matchingDeposit` (deposits only) | ACCEPTED-RESIDUAL: the deposit has most likely landed; only the user can decide to pay again |
+
 ## Unverified
 
 - Privacy Pools v2 capabilities and transaction model: not characterized.

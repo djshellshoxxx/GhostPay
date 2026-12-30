@@ -181,7 +181,8 @@ describe('W6-09: duplicate guard on payment content', () => {
     expect(a.id).not.toBe(b.id);
     const ka = await intentContentKey(a, SECRET);
     expect(await intentContentKey(b, SECRET)).toBe(ka);
-    const content = '["ghostpay.settlement-content/v1","mock-synthetic","deposit","self-submission","31337","0x7e57000000000000000000000000000000000001","1000000","0x7e570000000000000000000000000000000000aa"]';
+    // R2 (REG-02): content encoding v2 leaves the submission mode out.
+    const content = '["ghostpay.settlement-content/v2","mock-synthetic","deposit","31337","0x7e57000000000000000000000000000000000001","1000000","0x7e570000000000000000000000000000000000aa"]';
     expect(new TextDecoder().decode(encodeIntentContent(a))).toBe(content);
     expect(ka).toBe('hmac-sha256:' + createHmac('sha256', SECRET).update(content).digest('hex'));
     expect(await intentContentKey(createIntent({ ...PAY, amount: 1_000_001n }), SECRET)).not.toBe(ka);

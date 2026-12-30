@@ -680,12 +680,14 @@ describe('R1 chain readers (RG-REC-06 / W6-03 / W1c-INFO / W1c-D1)', () => {
   it('RG-REC-06: readLogs reads long ranges in chunks, refuses logs outside the address or range, and stops beyond the scan cap', async () => {
     const c = new FakeChain();
     c.receipts.set(shieldHash, receiptOf(CAPTURE.shield));
-    const logs = await readLogs(c, PROXY, 0n, 12_000n, SHIELD_TOPIC);
+    // R2 (AB2-NEW-02): the logs come with `complete`; an unfinished search no longer drops what it read.
+    const { logs, complete } = await readLogs(c, PROXY, 0n, 12_000n, SHIELD_TOPIC);
     expect(c.logQueries).toEqual([{ fromBlock: 0n, toBlock: 4_999n }, { fromBlock: 5_000n, toBlock: 9_999n }, { fromBlock: 10_000n, toBlock: 12_000n }]);
-    expect(logs?.map((l) => l.transactionHash)).toEqual([shieldHash]);
-    expect(await readLogs(c, PROXY, 10n, 9n)).toEqual([]);
-    expect(await readLogs(c, PROXY, 0n, MAX_LOG_RANGE_BLOCKS)).toBeNull();
-    const base = (await readLogs(c, PROXY, 0n, 100n))?.[0] as ChainLog;
+    expect(logs.map((l) => l.transactionHash)).toEqual([shieldHash]);
+    expect(complete).toBe(true);
+    expect(await readLogs(c, PROXY, 10n, 9n)).toEqual({ logs: [], complete: true });
+    expect(await readLogs(c, PROXY, 0n, MAX_LOG_RANGE_BLOCKS)).toEqual({ logs: [], complete: false });
+    const base = (await readLogs(c, PROXY, 0n, 100n)).logs[0] as ChainLog;
     const lie = (l: unknown) => {
       const x = new FakeChain();
       x.getLogs = () => Promise.resolve([l] as never);
