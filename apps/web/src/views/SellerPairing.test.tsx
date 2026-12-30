@@ -79,6 +79,9 @@ describe('SellerPairing', () => {
     await user.click(within(pairing()).getByRole('button', { name: 'Use pasted text' }));
     expect(await within(pairing()).findByText(/differ from the keys loaded/)).toBeTruthy();
     expect(getSessionPublic()).toEqual(me);
+    // Long addresses and keys need the shared layout: it aligns the pairs and wraps the values.
+    const preview = within(pairing()).getByRole('region', { name: 'Received config (untrusted preview)' });
+    expect(preview.querySelector('dl')?.className).toBe('details');
   });
 
   it('says the keys match when the same config comes back', async () => {

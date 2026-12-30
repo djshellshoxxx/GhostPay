@@ -14,7 +14,7 @@ Sources: root `README.md` ("Build and test"), `package.json`, `.github/workflows
 | Python 3 | any recent | `scripts/check-natspec.sh`, Slither | |
 | Playwright Chromium | `@playwright/test` 1.64.1 | web e2e | see section 6 |
 | Slither | 0.11.6 + `solc-select` 1.2.0 | CI static analysis | optional locally |
-| Echidna | 2.3.1 + `crytic-compile` 0.4.2 | property fuzzing | optional, not in CI |
+| Echidna | 2.2.7 + `crytic-compile` 0.4.2 | property fuzzing | `contract-analysis.yml` (contract PRs, `nightly.yml`, `release.yml`); optional locally |
 
 `packages/contracts` has **no `package.json`**: it is a Foundry project, not an npm workspace member. OpenZeppelin 5.6.1
 and forge-std are vendored in `packages/contracts/lib/` (no git submodules, no `forge install`); remappings live in
@@ -32,8 +32,9 @@ Workspaces often resolve dependencies through `dist/`. After installation or a d
 - For focused tests or development, run `node scripts/agent/affected.mjs --prepare apps/web` from the root.
   Supply multiple directories together, e.g. `--prepare apps/web packages/cli`, to share prerequisite builds.
   This runs no checks and builds a requested workspace only if another target needs it.
-- For repository-wide checks, `npm run build:libs` builds the libraries under `packages/` in dependency order,
-  including `policy-scheme` and `btc-silent-payments`. Build apps separately when you need their output.
+- For repository-wide checks, `npm run build:libs` (`node scripts/build-workspaces.mjs --libraries`) dynamically discovers
+  and builds every `packages/*` workspace with a `build` script in dependency order. Build apps separately (or run
+  `npm run build`) when you need their output.
 
 ```bash
 # Repository-wide checks

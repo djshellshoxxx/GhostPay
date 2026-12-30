@@ -35,7 +35,7 @@ export function FeeSummary(): ReactNode {
   return (
     <div className="fee-summary">
       <p>{t('home.fees.summary', { pct: bpsToPercent(FEE_SCHEDULE.ROUTER_FEE_BPS) })}</p>
-      <div className="table-wrap">
+      <div className="table-wrap" role="region" aria-label={t('home.fees.caption')} tabIndex={0}>
         <table>
           <caption>{t('home.fees.caption')}</caption>
           <thead>

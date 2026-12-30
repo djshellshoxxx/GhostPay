@@ -122,3 +122,64 @@ test('runManifest reports corrupt vitest JSON report as a problem instead of thr
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { scanSiteContent, scanText } from '../release/emitted-content-scan.mjs';
+
+const EXCLUSIONS_CLI = fileURLToPath(new URL('../release/verify-release-exclusions.mjs', import.meta.url));
+
+test('scanSiteContent refuses symlinked, missing, or non-directory root without throwing or following symlinks', () => {
+  const dir = makeTempDir();
+  try {
+    const real = join(dir, 'site');
+    const link = join(dir, 'site-link');
+    const file = join(dir, 'not-a-dir');
+    mkdirSync(real);
+    writeFileSync(join(real, 'index.html'), 'ok');
+    symlinkSync(real, link);
+    writeFileSync(file, 'hi');
+    assert.ok(scanSiteContent(link).problems.some((p) => /symlink/.test(p)));
+    assert.ok(scanSiteContent(file).problems.some((p) => /not a directory/.test(p)));
+    assert.ok(scanSiteContent(join(dir, 'missing')).problems.some((p) => /cannot inspect site directory/.test(p)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('verifyReleaseExclusions does not follow symlinked siteDir or crash on missing siteDir, and CLI rejects extra/empty args', () => {
+  const dir = makeTempDir();
+  try {
+    const real = join(dir, 'site');
+    const link = join(dir, 'site-link');
+    const reportPath = join(dir, 'report.json');
+    mkdirSync(join(real, 'assets'), { recursive: true });
+    writeFileSync(join(real, 'index.html'), 'ok');
+    writeFileSync(join(real, 'assets', 'app.js'), 'GhostID leaked');
+    symlinkSync(real, link);
+    writeFileSync(reportPath, JSON.stringify(validReport()));
+
+    const resLink = verifyReleaseExclusions(reportPath, link);
+    assert.ok(resLink.problems.some((p) => /symlink/.test(p)));
+    assert.ok(!resLink.problems.some((p) => /GhostID leaked/.test(p)), `followed symlinked siteDir:\n${resLink.problems.join('\n')}`);
+
+    const resMissing = verifyReleaseExclusions(reportPath, join(dir, 'missing'));
+    assert.ok(resMissing.problems.some((p) => /cannot inspect site directory/.test(p)));
+
+    const badExtra = spawnSync(process.execPath, [EXCLUSIONS_CLI, reportPath, real, 'extra'], { encoding: 'utf8' });
+    assert.equal(badExtra.status, 2);
+    const badEmpty = spawnSync(process.execPath, [EXCLUSIONS_CLI, ''], { encoding: 'utf8' });
+    assert.equal(badEmpty.status, 2);
+    const badEmptySite = spawnSync(process.execPath, [EXCLUSIONS_CLI, reportPath, ''], { encoding: 'utf8' });
+    assert.equal(badEmptySite.status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('emitted-content-scan matches #/multi-chain, #/multi_chain, and #/tipjar stopped routes', () => {
+  for (const route of ['#/multi-chain', '#/multi_chain', '#/tipjar', '?view=multi-chain', '?view=tipjar']) {
+    const hits = scanText(`<a href="${route}">go</a>`);
+    assert.ok(hits.some((h) => h.rule === 'stopped-route'), `expected stopped-route hit for ${route}`);
+  }
+});

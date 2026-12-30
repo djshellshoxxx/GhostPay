@@ -8,7 +8,13 @@ import type { SolanaStealthError } from './errors.js';
 import { findAssociatedTokenAddress } from './instructions.js';
 import { deriveStealthKeysFromSeed } from './keys.js';
 import { encodeMetaAddress } from './meta-address.js';
-import { MEMO_PROGRAM, MEMO_PROGRAM_V1, SYSTEM_PROGRAM, TOKEN_PROGRAM } from './programs.js';
+import {
+  MEMO_PROGRAM,
+  MEMO_PROGRAM_V1,
+  SCANNED_MEMO_PROGRAMS,
+  SYSTEM_PROGRAM,
+  TOKEN_PROGRAM,
+} from './programs.js';
 import { legacyMessageToJson, MockRpc } from './rpc.mock.testutil.js';
 import {
   creditsFor,
@@ -370,6 +376,33 @@ describe('Solana adapter scan over mock RPC', () => {
     expect(memosOf(tx)[0]?.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
     const k = encodeAnnouncementMemo(alice.viewPublicKey, 1);
     expect(k.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
+  });
+
+  // Literal bounds on purpose: 96 bytes is the longest announcement memo read, 132 characters its longest base58 form.
+  it('memosOf skips data too long for an announcement before decoding and reads at most 64 memos', async () => {
+    const { txs } = await fixtureChain();
+    const recs = await collect(fetchAnnouncements(chainRpc(txs), { fromSlot: 0n }));
+    const tx = recs[0]!.tx;
+    const ix = tx.instructions.find((i) => SCANNED_MEMO_PROGRAMS.some((id) => id === tx.accountKeys[i.programIdIndex]))!;
+    const announcement = memosOf({ ...tx, instructions: [ix] });
+    expect(announcement[0]?.startsWith(ANNOUNCEMENT_PREFIX)).toBe(true);
+
+    const widest = new Uint8Array(96);
+    for (let i = 0; i < widest.length; i += 4) widest.set([0xf4, 0x8f, 0xbf, 0xbf], i);
+    const atLimit = { ...ix, data: base58.encode(widest) };
+    const overLimit = { ...ix, data: base58.encode(utf8ToBytes('a'.repeat(97))) };
+    expect([atLimit.data.length, overLimit.data.length]).toEqual([132, 133]);
+    const oversized = { ...ix, data: '1'.repeat(40_000) };
+    expect(memosOf({ ...tx, instructions: [atLimit] })).toHaveLength(1);
+    expect(memosOf({ ...tx, instructions: [oversized, overLimit, ix] })).toEqual(announcement);
+
+    // A successful transaction has at most 64 instructions, so the 64th memo must still be read.
+    // Skipped data does not use up the count.
+    const filler = { ...ix, data: base58.encode(utf8ToBytes('x')) };
+    const last = memosOf({ ...tx, instructions: [oversized, ...Array.from({ length: 63 }, () => filler), ix] });
+    expect(last).toHaveLength(64);
+    expect(last[63]).toBe(announcement[0]);
+    expect(memosOf({ ...tx, instructions: Array.from({ length: 65 }, () => ix) })).toHaveLength(64);
   });
 });
 
