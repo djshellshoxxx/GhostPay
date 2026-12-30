@@ -107,7 +107,8 @@ export async function buildChainClients(config: RelayerConfig, hotKey: Uint8Arra
     // CHAIN-ADAPTERS-05: the manifest's router/fee recipient/announcer/code hashes must match the chain. Fail closed.
     if (c.manifest !== undefined) await verifyManifestOnChain(c.manifest, rpc);
     const chain = defineChain({ id: c.chainId, name: c.name, nativeCurrency: { name: 'Native', symbol: known.nativeSymbol, decimals: 18 }, rpcUrls: { default: { http: [c.rpcUrl] } } });
-    const transport = http(c.rpcUrl, { timeout: 10_000, retryCount: 1, ...(metrics === undefined ? {} : { fetchFn: timedRpcFetch(metrics, c.chainId, now) }) });
+    // Redirects are refused: a node answering 307 would make the relayer re-send the POST to any URL it names (SSRF).
+    const transport = http(c.rpcUrl, { timeout: 10_000, retryCount: 1, fetchOptions: { redirect: 'error' }, ...(metrics === undefined ? {} : { fetchFn: timedRpcFetch(metrics, c.chainId, now) }) });
     // ERC-3668 stays off: viem would follow an `OffchainLookup` revert with its own `fetch` to URLs the node or token chose.
     const publicClient = createPublicClient({ chain, transport, ccipRead: false });
     const walletClient = createWalletClient({ chain, transport, account });

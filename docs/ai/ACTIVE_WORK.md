@@ -8866,3 +8866,11 @@ Acceptance: a start block that the user typed stays through Deep scan, an RPC ch
 Session 8 on `nodata/youthful-planck-j4uxic` (batch 6). Ports the unported part of `tor/w4-network-ux`. Owns the RPC failure mapping in `apps/web/src/lib/errors.ts`, the `error.rpc.*` strings in four locales and `securityKeys.ts`, and, in `apps/web/src/views/Pay.tsx`, the manifest sentence predicate and the line in `onRevoke` that drops a running check.
 
 Acceptance: a timeout, unreachable, rate limited, HTTP error or unusable answer reads as such with no retry advice; every other error reads as before.
+
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
+
+## GP-1322-S8-RPCREDIRECT · Relayer refuses RPC redirects · 2026-12-30
+
+Session on `s8/relayer-redirect` from `50091ccbd` (#1322 head). Owns `apps/relayer/src/{runtime,ops}.ts`, `apps/relayer/src/ccipRead.test.ts`, `docs/operators/tor-compatibility.md` section 4 and the superseded note in `docs/handoffs/OTHER_LANES_LOCAL_QUALIFICATION_20261222.md`.
+
+Acceptance: an RPC answering 307 gets no request through to the `Location` URL from either relayer viem transport (test red before, green after). The `.onion` gap list matches the source. `packages/pool-relayer` is not touched.

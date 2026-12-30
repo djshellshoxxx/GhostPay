@@ -41,6 +41,12 @@ Nothing running.
 - **`SOLC_BIN` path.** CI uses `$HOME/.svm/0.8.28/solc-0.8.28`. In this VM `forge` stored it at `/root/.local/share/svm/0.8.28/solc-0.8.28`. A wrong path made `chain-adapters` fail its `REQUIRE_ANVIL=1` guard (environment, not code).
 
 ## Open owner questions
+
+> **Superseded 2026-12-30.** Both questions are closed on `main`; the text below is the 2026-12-22 record. Hosted
+> Actions runs again (`CI` succeeded on `8b0e0c46`). The web view marks noncharacters, U+2800 and, since `85f7acce`,
+> Latin mixed with Armenian, Cherokee, Coptic or Lisu. More than four stacked marks is flagged but not marked, by
+> design (`packages/address-safety/DEVIATIONS.md` item 8, which lists what is still open).
+
 1. Hosted Actions billing or spending limit (blocks every job, including #1061 and any new PR).
 2. `apps/web/src/lib/displayText.ts` keeps its own script list and hostile-character class. The three new `address-safety` rejections (noncharacter, U+2800, more than four stacked marks) therefore only flag a line in the web view and are not shown as visible `U+XXXX` markers. Latin mixed with Armenian, Cherokee, Coptic or Lisu is unmarked in both places (`packages/address-safety/DEVIATIONS.md` items 8 and 8a). Needs a web-owner decision.
 
