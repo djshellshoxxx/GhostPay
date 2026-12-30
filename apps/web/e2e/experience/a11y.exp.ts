@@ -385,7 +385,7 @@ test.describe('keyboard', () => {
     await page.keyboard.type(String(block - 1));
     await press(page, page.getByRole('button', { name: 'Start scan' }), 'Start scan', 'Enter', async () => {
       await expect(page.getByText(/^Finished\./)).toBeVisible({ timeout: 60_000 });
-    }, 'scan-focus');
+    });
     await announced(page, 'scan result', [/1 payments found/, /Scan finished/]);
     await press(page, scanMatches(page).getByRole('button', { name: /^Sweep this payment\b/ }), 'Sweep this payment');
     const sweep = sweepView(page);
