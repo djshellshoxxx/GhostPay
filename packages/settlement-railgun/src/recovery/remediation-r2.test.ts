@@ -155,3 +155,62 @@ describe('REG-1: a spend whose own transaction cannot be bound for lack of input
     expect(r.phase).toBe('reconciling');
   });
 });
+
+// ------------------------------------------------------------------------------------------------------ REG-INFO-3
+
+describe('REG-INFO-3: a restore session written before R2 is re-run, never replayed', () => {
+  const KEY = R.restoreSessionKey(FP);
+  const oldBody = (over: Record<string, unknown> = {}): string => JSON.stringify({
+    walletFingerprint: FP, inventorySequence: 3, attemptId: '0'.repeat(31) + '1', leaseExpiresAt: 0, phase: 'restored',
+    chains: [{ chainId: 31337, startBlock: 10, source: 'creation-block', checkpointBlock: 200, scannedToBlock: 200, scannedAt: NOW - 10 }],
+    // what a pre-R1 restore recorded from a receipt it never bound to the intent
+    reconciliations: [{ intentDigest: digestN(5), chainId: 31337, evidence: 'receipt-success', outcome: 'confirmed', block: 150, recommendedState: 'confirmed' }], ...over,
+  });
+  const store = async (s: { sessions: R.RestoreSessionPort }, body: string, version = 1): Promise<void> => {
+    expect(await s.sessions.putIfAbsent({ key: KEY, version: 1, payload: envelope(`${R.SESSION_FORMAT_TAG}/v${String(version)}`, body) })).toBe(true);
+  };
+
+  it('REG-INFO-3: the stale confirmation is not replayed; the restore scans and reconciles again', async () => {
+    const s = setup({ intents: [CONFIRMED_1, spendIntent(5)] });
+    s.port.engineAt(31337, 10, 200); // the engine still holds everything: the old code replayed the session
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 777, [txN(55)])); // someone else's transaction
+    await store(s, oldBody());
+    const r = await R.restoreRailgunWallet(await s.args());
+    expect(recOf(r, 5)).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved' });
+    expect(r.phase).toBe('reconciling');
+    expect(r.nextInventory).toBeNull();
+    expect(s.port.scanCalls).toHaveLength(1);
+  });
+
+  it('REG-INFO-3: until then the old phase does not let the spend gate pass, and one new restore clears it', async () => {
+    const s = setup();
+    s.port.engineAt(31337, 10, 200);
+    await store(s, oldBody({ reconciliations: [] }));
+    expect(await R.readRestorePhase(s.sessions, FP)).toBe('restore-required');
+    expect(await errReason(async () => R.assertRailgunSpendSafeguards(await gate(await verified(), s)))).toBe('RECOVERY_SAFEGUARD_UNMET/RESTORE_REQUIRED');
+    expect((await R.restoreRailgunWallet(await s.args())).phase).toBe('restored');
+    expect(await R.readRestorePhase(s.sessions, FP)).toBe('restored');
+    expect(new TextDecoder().decode((await s.sessions.get(KEY))!.payload).split('\n')[0]).toBe(`${R.SESSION_FORMAT_TAG}/v2`);
+  });
+
+  it('REG-INFO-3: an old session with another scan plan under the same sequence is re-run, not a manual reset', async () => {
+    const s = setup();
+    await store(s, oldBody({ chains: [{ chainId: 31337, startBlock: 0, source: 'deployment-block', checkpointBlock: 200, scannedToBlock: 200, scannedAt: NOW - 10 }] }));
+    expect((await R.restoreRailgunWallet(await s.args())).phase).toBe('restored');
+  });
+
+  it('REG-INFO-3: an old session still refuses an older inventory and a second live attempt; a damaged or newer format fails closed', async () => {
+    const run = async (body: string, version = 1): Promise<string> => {
+      const s = setup();
+      await store(s, body, version);
+      return errReason(async () => R.restoreRailgunWallet(await s.args()));
+    };
+    expect(await run(oldBody({ inventorySequence: 4 }))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_ROLLBACK');
+    expect(await run(oldBody({ leaseExpiresAt: NOW + 5 }))).toBe('JOURNAL_CONFLICT/RESTORE_IN_PROGRESS');
+    for (const version of [1, 2]) {
+      expect(await run(oldBody({ phase: 'done' }), version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
+      expect(await run(oldBody({ walletFingerprint: fingerprintOf(ADDRESS_B) }), version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
+    }
+    expect(await run(oldBody(), 3)).toBe('INVALID_INPUT/SESSION_CORRUPT');
+  });
+});

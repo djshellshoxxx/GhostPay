@@ -67,22 +67,24 @@ describe('inventory edge cases', () => {
 });
 
 describe('restore edge cases', () => {
-  const head = `${SESSION_FORMAT_TAG}/v1`;
-  const seal = (body: string): Uint8Array => new TextEncoder().encode(`${head}\n${nodeSha256(`${head}\n${body}`)}\n${body}`);
+  const seal = (body: string, version: number): Uint8Array => {
+    const head = `${SESSION_FORMAT_TAG}/v${String(version)}`;
+    return new TextEncoder().encode(`${head}\n${nodeSha256(`${head}\n${body}`)}\n${body}`);
+  };
   const validBody = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
     walletFingerprint: fingerprintOf(ADDRESS_A), inventorySequence: 3, attemptId: '0'.repeat(31) + '1', leaseExpiresAt: 0, phase: 'balances-unverified',
     chains: [{ chainId: 31337, startBlock: 10, source: 'creation-block', checkpointBlock: 40, scannedToBlock: null, scannedAt: null }],
     reconciliations: [], ...over,
   });
-  const run = async (body: string) => {
+  const run = async (body: string, version: number) => {
     const sessions = new InMemoryRestoreSessionStore();
-    await sessions.putIfAbsent({ key: restoreSessionKey(fingerprintOf(ADDRESS_A)), version: 1, payload: seal(body) });
+    await sessions.putIfAbsent({ key: restoreSessionKey(fingerprintOf(ADDRESS_A)), version: 1, payload: seal(body, version) });
     const inventory = await decodeInventory(await encodeInventory(buildInventory(baseInput())));
     return errReason(() => restoreRailgunWallet({ inventory, port: new FakeRestorePort(), sessions, now: () => 1_800_000_500, minConfirmations: 1 }));
   };
 
-  it('digest-valid sessions with invalid content fail closed', async () => {
-    expect(await run(JSON.stringify(validBody()))).toBe('NO_ERROR');
+  it.each([1, 2])('digest-valid sessions (format %i) with invalid content fail closed', async (version) => {
+    expect(await run(JSON.stringify(validBody()), version)).toBe('NO_ERROR');
     const bad = [
       validBody({ phase: 'done' }), validBody({ attemptId: 'zz' }), validBody({ inventorySequence: 0 }), validBody({ leaseExpiresAt: -1 }),
       validBody({ chains: [{ chainId: 31337, startBlock: 10, source: 'genesis', checkpointBlock: null, scannedToBlock: null, scannedAt: null }] }),
@@ -90,10 +92,11 @@ describe('restore edge cases', () => {
       validBody({ reconciliations: [{ intentDigest: 'x', chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: null }] }),
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'vibes', outcome: 'unresolved', block: null, recommendedState: null }] }),
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: 'gone' }] }),
+      validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: null, detail: 'vibes' }] }),
     ];
-    for (const b of bad) expect(await run(JSON.stringify(b)), JSON.stringify(b).slice(0, 80)).toBe('INVALID_INPUT/SESSION_CORRUPT');
-    expect(await run(JSON.stringify(validBody(), null, 1))).toBe('INVALID_INPUT/SESSION_CORRUPT');
-    expect(await run('{')).toBe('INVALID_INPUT/SESSION_CORRUPT');
+    for (const b of bad) expect(await run(JSON.stringify(b), version), JSON.stringify(b).slice(0, 80)).toBe('INVALID_INPUT/SESSION_CORRUPT');
+    expect(await run(JSON.stringify(validBody(), null, 1), version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
+    expect(await run('{', version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
   });
 
   it('malformed local engine state from the port is a chain read failure', async () => {

@@ -6,7 +6,7 @@ import {
 import { decodeAbiParameters, decodeEventLog, keccak256, toEventSelector, type AbiEvent, type Hex } from 'viem';
 import { confirmationFor, deriveWalletFingerprint, type VerifiedBackupConfirmation } from './backup.js';
 import {
-  DIGEST_RE, boundedArray, decodeEnvelope, defaultSubtle, encodeEnvelope, exactRecord, isBlock, isTime, parseJson, rethrowAs,
+  DIGEST_RE, boundedArray, decodeEnvelope, defaultSubtle, encodeEnvelope, exactRecord, isBlock, isTime, parseJson, rethrowAs, shapeRecord,
 } from './codec.js';
 import { recoveryFail } from './errors.js';
 import {
@@ -243,13 +243,19 @@ export interface RestoreArgs {
 }
 
 export const SESSION_FORMAT_TAG = 'ghostpay.railgun-restore-session';
-const SESSION_VERSION = 1;
+/**
+ * 2 since R2 (REG-INFO-3). Version 1 sessions may hold outcomes from before receipts were bound to intents (R1), and
+ * nothing in them tells the two apart, so their results are never reused: see {@link readRestorePhase}.
+ */
+const SESSION_VERSION = 2;
+const V1_HEADER = new TextEncoder().encode(`${SESSION_FORMAT_TAG}/v1\n`);
 const SESSION_REASONS = { malformed: 'SESSION_CORRUPT', integrity: 'SESSION_CORRUPT', version: 'SESSION_CORRUPT' } as const;
 const FINAL: readonly ReconciliationOutcome[] = ['confirmed', 'failed', 'not-sent', 'abandoned-watched'];
 const EVIDENCE: readonly ReconciliationEvidence[] = [
   'receipt-success', 'receipt-reverted', 'nullifiers-spent', 'nullifiers-partially-spent', 'not-found', 'write-ahead-not-submitted',
   'receipt-unbound', 'shield-event', 'journal-missing', 'journal-conflict',
 ];
+const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable'];
 const OUTCOMES: readonly ReconciliationOutcome[] = ['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -280,6 +286,7 @@ function sessionBody(s: RestoreSession): string {
     chains: s.chains.map((c) => ({ chainId: c.chainId, startBlock: c.startBlock, source: c.source, checkpointBlock: c.checkpointBlock, scannedToBlock: c.scannedToBlock, scannedAt: c.scannedAt })),
     reconciliations: s.reconciliations.map((r) => ({
       intentDigest: r.intentDigest, chainId: r.chainId, evidence: r.evidence, outcome: r.outcome, block: r.block, recommendedState: r.recommendedState,
+      ...(r.detail === undefined ? {} : { detail: r.detail }),
     })),
   });
 }
@@ -301,9 +308,10 @@ function parseSession(body: string): RestoreSession {
     return Object.freeze(c as unknown as RestoreChainStatus);
   });
   const reconciliations = boundedArray(o['reconciliations'], 512, 'SESSION_CORRUPT', 'session reconciliations').map((v): Reconciliation => {
-    const r = exactRecord(v, ['intentDigest', 'chainId', 'evidence', 'outcome', 'block', 'recommendedState'], 'SESSION_CORRUPT', 'reconciliation');
+    const r = shapeRecord(v, ['intentDigest', 'chainId', 'evidence', 'outcome', 'block', 'recommendedState'], ['detail'], 'SESSION_CORRUPT', 'reconciliation');
     if (typeof r['intentDigest'] !== 'string' || !DIGEST_RE.test(r['intentDigest']) || !isTime(r['chainId']) || !EVIDENCE.includes(r['evidence'] as ReconciliationEvidence) ||
-      !OUTCOMES.includes(r['outcome'] as ReconciliationOutcome) || !nb(r['block']) || !(r['recommendedState'] === null || SETTLEMENT_STATES.includes(r['recommendedState'] as SettlementState))) {
+      !OUTCOMES.includes(r['outcome'] as ReconciliationOutcome) || !nb(r['block']) || !(r['recommendedState'] === null || SETTLEMENT_STATES.includes(r['recommendedState'] as SettlementState)) ||
+      !(r['detail'] === undefined || DETAILS.includes(r['detail'] as ReconciliationDetail))) {
       return corrupt('reconciliation is invalid');
     }
     return Object.freeze(r as unknown as Reconciliation);
@@ -313,10 +321,14 @@ function parseSession(body: string): RestoreSession {
   return s;
 }
 
-async function decodeSession(rec: unknown, key: string, subtle: DigestPort | null): Promise<{ session: RestoreSession; version: number }> {
+/** `reusable` is false for a valid version 1 session: only its sequence and lease still count. */
+async function decodeSession(rec: unknown, key: string, subtle: DigestPort | null): Promise<{ session: RestoreSession; version: number; reusable: boolean }> {
   const r = rec as Partial<RestoreSessionRecord> | null;
   if (typeof r !== 'object' || r === null || r.key !== key || !isTime(r.version) || !(r.payload instanceof Uint8Array)) return corrupt('session record is malformed');
-  return { session: parseSession(await decodeEnvelope(r.payload, SESSION_FORMAT_TAG, SESSION_VERSION, subtle, SESSION_REASONS)), version: r.version };
+  const payload = r.payload;
+  const v1 = V1_HEADER.every((b, k) => payload[k] === b);
+  const session = parseSession(await decodeEnvelope(payload, SESSION_FORMAT_TAG, v1 ? 1 : SESSION_VERSION, subtle, SESSION_REASONS));
+  return { session, version: r.version, reusable: !v1 };
 }
 
 async function store<T>(f: () => Promise<T>): Promise<T> {
@@ -379,14 +391,17 @@ async function enginesHold(port: RailgunRestorePort, chains: readonly RestoreCha
   return true;
 }
 
-/** @returns The restore phase stored for this wallet, or null when no session exists. */
+/**
+ * @returns The restore phase stored for this wallet, or null when no session exists. A session written before R2 reads
+ *   as `restore-required` whatever its phase (REG-INFO-3): run {@link restoreRailgunWallet} once more to clear it.
+ */
 export async function readRestorePhase(sessions: RestoreSessionPort, walletFingerprint: string, subtle: DigestPort | null = defaultSubtle()): Promise<RestorePhase | null> {
   const key = restoreSessionKey(walletFingerprint);
   const rec = await store(() => sessions.get(key));
   if (rec === undefined) return null;
-  const { session } = await decodeSession(rec, key, subtle);
+  const { session, reusable } = await decodeSession(rec, key, subtle);
   if (session.walletFingerprint !== walletFingerprint) corrupt('session belongs to another wallet');
-  return session.phase;
+  return reusable ? session.phase : 'restore-required';
 }
 
 /**
@@ -738,7 +753,7 @@ export async function restoreRailgunWallet(args: RestoreArgs): Promise<RestoreRe
     const cur = await decodeSession(existing, key, o.subtle);
     if (cur.session.walletFingerprint !== fingerprint) corrupt('session belongs to another wallet');
     if (cur.session.inventorySequence > inv.sequence) recoveryFail('INVENTORY_ROLLBACK', 'inventory is older than the one a previous restore used');
-    if (cur.session.inventorySequence === inv.sequence) {
+    if (cur.reusable && cur.session.inventorySequence === inv.sequence) {
       // Same sequence must mean same content: the scan plan has to match, or the caller reused a sequence number.
       const plan = completeness.scanPlan;
       if (cur.session.chains.length !== plan.length || cur.session.chains.some((c, k) => c.chainId !== plan[k]!.chainId || c.startBlock !== plan[k]!.startBlock || c.source !== plan[k]!.source)) {
@@ -752,7 +767,7 @@ export async function restoreRailgunWallet(args: RestoreArgs): Promise<RestoreRe
     }
     if (cur.session.leaseExpiresAt > now0) recoveryFail('RESTORE_IN_PROGRESS', 'another restore attempt holds the session');
     const attemptId = newIntentId(args.random);
-    s = cur.session.inventorySequence < inv.sequence ? fresh(attemptId, now0) : Object.freeze({ ...cur.session, attemptId, leaseExpiresAt: now0 + o.lease });
+    s = !cur.reusable || cur.session.inventorySequence < inv.sequence ? fresh(attemptId, now0) : Object.freeze({ ...cur.session, attemptId, leaseExpiresAt: now0 + o.lease });
     const payload = await encode(s);
     if (!(await store(() => sessions.compareAndSet(key, cur.version, { key, version: cur.version + 1, payload })))) recoveryFail('RESTORE_IN_PROGRESS', 'another restore attempt took the session');
     version = cur.version + 1;
