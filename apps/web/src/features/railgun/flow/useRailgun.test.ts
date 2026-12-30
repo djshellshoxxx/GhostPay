@@ -127,6 +127,22 @@ describe('T1, T18: what the RAILGUN flow may reach', () => {
     expect(document.querySelector('iframe')).toBeNull();
   });
 
+  it('T1: does not ask the app page for what only the runtime frame may do, and still sees a browser that lacks it', async () => {
+    // The policy of the app page forbids to compile WebAssembly and to start a worker from a blob. The frame has its own policy and its own check.
+    vi.stubGlobal('Worker', class { public constructor() { throw new Error('blocked by the policy'); } });
+    vi.stubGlobal('WebAssembly', { validate: () => true, instantiate: () => Promise.reject(new Error('blocked by the policy')) });
+    const { probe } = depsOf(side()).host;
+    try {
+      expect(await probe()).toMatchObject({ supported: true, missing: [] });
+      vi.stubGlobal('WebAssembly', undefined);
+      expect(await probe()).toMatchObject({ supported: false, missing: [{ feature: 'webassembly' }] });
+      vi.stubGlobal('Worker', undefined);
+      expect((await probe()).missing.map((m) => m.feature)).toEqual(['webassembly', 'web-worker']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reads the pin by its own name', () => {
     vi.stubEnv('VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256', 'ab'.repeat(32));
     expect(depsOf(side()).host.runtimePin).toBe('ab'.repeat(32));

@@ -1,6 +1,7 @@
 import { createClient, type ChainConfig, type RpcClient } from '@ghostpay/chain-adapters';
 import { WrongPassphraseError, invoiceDigest, openFragment } from '@ghostpay/invoice-schema';
-import { createRuntimeClient, probeRuntimeSupport, signRailgunRequest } from '@ghostpay/settlement-railgun';
+import { detectRuntime } from '@ghostpay/settlement-provider';
+import { createRuntimeClient, runtimeSupportView, signRailgunRequest, type RuntimeSupportView } from '@ghostpay/settlement-railgun';
 import { toHex } from 'viem';
 import { clearAttemptLocked, readAttempts } from '../../../lib/duplicateAttemptJournal';
 import { extractFragment } from '../../../lib/fragment';
@@ -10,7 +11,6 @@ import { getSessionPublic, withSigningKey } from '../../../lib/session';
 import { connectWallet, observeConnectedWallet, pollReceipt, sendViaWallet, walletAttemptKey } from '../../../lib/wallet';
 import type { WalletDisclosureGate } from '../../../lib/walletDisclosure';
 import type { AppState } from '../../../state';
-import { RUNTIME_FEATURES } from '../config/descriptor';
 import { LOCAL_CHAIN } from '../config/local-config';
 import { runtimePin } from '../config/runtime-pin';
 import type { InvoiceDeps, JsonRpc, RailgunControllerDeps } from '../contract';
@@ -30,6 +30,16 @@ const MAX_TIMER = 2_147_483_647;
 const LOCAL: ChainConfig = Object.freeze({
   chainId: LOCAL_CHAIN, name: 'Local test chain', nativeSymbol: 'ETH', nativeDecimals: 18, testnet: true, enabled: false, finalityDepth: 1, getLogsMaxRange: 10_000, blockTimeMs: 1_000,
 });
+
+/**
+ * What the browser lacks. The policy of the app page forbids to compile WebAssembly and to start a worker from a blob, and it stays that
+ * way. Only the runtime frame may do both, and it checks that by itself at each start. So the app page asks only whether they exist.
+ */
+function probe(): Promise<RuntimeSupportView> {
+  const report = detectRuntime();
+  const gone = (['webassembly', 'web-worker'] as const).filter((f) => !report[f]);
+  return Promise.resolve(runtimeSupportView(['bigint', 'crypto-random', 'crypto-subtle', ...gone], report));
+}
 
 /** The local chain, only at the own origin. The client checks the chain id before the first answer. */
 function localRpc(path: '/rpc'): JsonRpc {
@@ -79,7 +89,7 @@ export function createRailgunDeps(side: () => AppSide): RailgunControllerDeps {
   const configured = typeof pin === 'string' ? pin : undefined;
   const readFile: RailgunControllerDeps['host']['fetch'] = (path, init) => side().services.fetchFn(path, { ...init, cache: 'no-store' });
   return {
-    host: { hostname: window.location.hostname, fetch: readFile, runtimePin: configured, probe: () => probeRuntimeSupport(RUNTIME_FEATURES) },
+    host: { hostname: window.location.hostname, fetch: readFile, runtimePin: configured, probe },
     runtime: {
       start: async () => {
         const checked = runtimePin(configured);

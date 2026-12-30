@@ -562,7 +562,10 @@ export interface HostDeps {
   readonly fetch: (path: string, init: { readonly signal: AbortSignal; readonly redirect: 'error'; readonly credentials: 'omit' }) => Promise<Response>;
   /** `VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256`, read by its literal name. */
   readonly runtimePin: string | undefined;
-  /** `probeRuntimeSupport` with the features of the provider. */
+  /**
+   * What the app page needs, and whether WebAssembly and workers exist at all. Not `probeRuntimeSupport`: the policy of the app page forbids
+   * to compile WebAssembly and to start a worker from a blob. The runtime frame may do both and checks that at each start.
+   */
   readonly probe: () => Promise<RuntimeSupportView>;
 }
 
