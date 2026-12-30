@@ -80,9 +80,7 @@ test('RT-W01 guards: a second install or a missing origin fails', () => {
 test('RT-W02 self-check: passes only on an eval refusal plus a connect-src violation for the probe', async () => {
   const event = { effectiveDirective: 'connect-src', blockedURI: PROBE_URL, disposition: 'enforce' };
   const run = async ({ evalWorks = false, violation = event, fetchFails = true, delay = 0 }) => {
-    let emit;
-    const made = scope({ fetch: async () => { if (violation !== null) setTimeout(() => emit('securitypolicyviolation', violation), delay); if (fetchFails) throw new TypeError('failed'); return 'open'; } });
-    emit = made.emit;
+    const made = scope({ fetch: async () => { if (violation !== null) setTimeout(() => made.emit('securitypolicyviolation', violation), delay); if (fetchFails) throw new TypeError('failed'); return 'open'; } });
     made.s.eval = (x) => { if (evalWorks) return x === '1+1' ? 2 : undefined; throw new EvalError('blocked'); };
     const g = installGuards(made.s);
     return selfCheck(made.s, g, { timeoutMs: 60 });

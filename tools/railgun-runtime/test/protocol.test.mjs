@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { ERROR_CODES, HEAVY_OPS, LIMITS, OPS, P, V, checkReply, checkValue, decodeRequest } from '../src/protocol.mjs';
 import { expand, invalidMessages } from './vectors.testutil.mjs';
 
@@ -71,6 +71,8 @@ const refused = (msg, code) => {
   return r;
 };
 
+const without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+
 test('RT-P02 worker validator: every op of the table round-trips', () => {
   assert.deepEqual([...OPS].sort(), Object.keys(GOOD).sort());
   assert.equal(OPS.length, 20);
@@ -120,7 +122,7 @@ test('RT-P02 worker validator: unknown, missing and extra keys are refused for e
   for (const op of OPS) {
     refused(base(op, { ...GOOD[op], extra: 1 }), 'bad-request');
     for (const k of Object.keys(GOOD[op])) {
-      const { [k]: _gone, ...rest } = GOOD[op];
+      const rest = without(GOOD[op], k);
       refused(base(op, rest), 'bad-request');
     }
     const symbol = { ...GOOD[op] };
@@ -217,7 +219,7 @@ test('RT-P02 worker validator: a result that breaks its own schema throws instea
   for (const op of OPS) {
     assert.throws(() => checkValue(op, { ...(VALUES[op] ?? {}), extra: 1 }), op);
     for (const k of Object.keys(VALUES[op])) {
-      const { [k]: _gone, ...rest } = VALUES[op];
+      const rest = without(VALUES[op], k);
       assert.throws(() => checkValue(op, rest), `${op}.${k}`);
     }
   }

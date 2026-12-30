@@ -51,7 +51,8 @@ npm run test:e2e             # deposit, transfer, withdrawal with real proofs, i
    npm run build
    ```
 
-2. Build the web app in the repository root with the flag and that value.
+2. Build the web app in the repository root with the flag and that value. The app part (runtime pin, local config,
+   RAILGUN view) is separate work. An app without it ignores the value and does not load the runtime.
 
    ```sh
    VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1 VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256=<manifest sha256> npm run build -w @ghostpay/web
