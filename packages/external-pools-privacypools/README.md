@@ -68,7 +68,7 @@ Rules it keeps:
 - Every deposit, exit and ragequit is written to the encrypted vault **before** anything is sent. An unresolved attempt blocks a second one (ragequit stays possible while a relayed exit is unanswered). Nothing is resent automatically.
 - A deposit value that one address may already have published (abandoned or reverted after it was handed to the sender) is never signed by another address. The same address can use it again. If recovery could no longer reach the next free index, the deposit is refused (`PRECOMMITMENT_EXHAUSTED`).
 - A note moves forward only, and only on chain evidence: `confirmed` when its commitment is in the pool's tree; `exited` or `ragequit` when the chain shows which. `exiting` is not written to the vault: it is a note with an open attempt.
-- The backup file is the vault's encrypted records plus a sealed digest of them. It counts after it was restored into memory and compared.
+- The backup file is one encrypted bundle of the vault's encrypted records (several pieces for a very large vault): without the password it shows its size and scrypt cost, not the record names, which are hashes of depositing addresses and note ids. It counts after it was restored into memory and compared.
 - An incomplete `recover` marks the chain's scope `incomplete`, which blocks new deposits until a later one succeeds.
 
 ## Fail-closed rules

@@ -1,10 +1,12 @@
 /**
  * The encrypted backup of the whole vault, which a deposit requires (D5).
  *
- * A backup is the vault's own encrypted records plus a seal: a second vault under the same passphrase holding the SHA-256
- * of those records. So a removed, added or swapped record is found even though each record would still decrypt, and
- * nothing is restored unless the whole file opens. A backup is only counted once it has been restored into scratch memory
- * and compared with the vault it came from.
+ * A backup is a second vault under the same passphrase, the seal, which holds only the bundle of the vault's records: one
+ * record, or several of {@link CHUNK} bytes for a large vault.
+ * Without the passphrase the file shows its size and scrypt parameters, not the record names: those are hashes of note
+ * ids and depositing addresses, which anyone could match against the pool's public list. No record can be removed, added
+ * or swapped without the passphrase, and nothing is restored unless the whole file opens. A backup is only counted once
+ * it has been restored into scratch memory and compared with the vault it came from.
  */
 import { MemoryVaultStorage, Vault, fail, type VaultStorage } from '@ghostpay/external-pools';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -15,30 +17,28 @@ import { ensureRootSeed, loadRootSeed } from './seed.js';
 import { assertSafePlainObject, parseSafeJson } from './validate.js';
 
 const FORMAT = 'ghostpay-ppv1-backup';
+const VERSION = 2;
 const VERIFIED_ID = 'ppv1-backup-verified';
-const DIGEST_ID = 'digest';
+/** Bundle bytes per record. The vault checks a record's hex with a regex that overflows the stack on a very large one. */
+const CHUNK = 256 * 1024;
 const HEADER_KEY = 'hdr';
 const MAX_FILE = 16 * 1024 * 1024;
 
 const corrupt = (): never => fail('VAULT_CORRUPT', 'the backup file is damaged');
-const digestOf = (text: string): Uint8Array => sha256(utf8ToBytes(text));
+/** Name of record `i` of `n` in the seal. It holds the count, so none can be added or dropped unnoticed. */
+export const bundleRecordId = (i: number, n: number): string => `ppv1-backup:${String(i)}:${String(n)}`;
 const same = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && bytesToHex(a) === bytesToHex(b);
-
-interface BackupFile {
-  readonly bundle: string;
-  readonly seal: string;
-}
 
 function json(text: string): Record<string, unknown> {
   if (typeof text !== 'string' || text.length > MAX_FILE) return corrupt();
   return assertSafePlainObject(parseSafeJson(text, 'VAULT_CORRUPT', 'the backup file is damaged', 4), 'backup', 'VAULT_CORRUPT');
 }
 
-function parseFile(text: string): BackupFile {
-  const o = json(text);
-  const { format, v, bundle, seal, ...rest } = o;
-  if (format !== FORMAT || v !== 1 || typeof bundle !== 'string' || typeof seal !== 'string' || Object.keys(rest).length > 0) return corrupt();
-  return { bundle, seal };
+/** The sealed bundle of a backup file: the export of the seal. */
+function parseFile(text: string): string {
+  const { format, v, bundle, ...rest } = json(text);
+  if (format !== FORMAT || v !== VERSION || typeof bundle !== 'string' || Object.keys(rest).length > 0) return corrupt();
+  return bundle;
 }
 
 /** The entries of a vault bundle with the header moved last: a store cut short part way is then not a vault. */
@@ -57,7 +57,7 @@ async function contentOf(vault: Vault): Promise<string> {
   const depositors = [...notes.map((n) => n.depositor), ...journals.flatMap((j) => (j.deposit === undefined ? [] : [j.deposit.depositor]))];
   const signers = await Promise.all([...new Set(depositors)].map((d) => vault.getSignerRef(d)));
   const rest = JSON.stringify({ notes, deposits, journals, signers }, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
-  return bytesToHex(digestOf(`${seed === undefined ? '' : bytesToHex(seed)}|${rest}`));
+  return bytesToHex(sha256(utf8ToBytes(`${seed === undefined ? '' : bytesToHex(seed)}|${rest}`)));
 }
 
 /** The header's scrypt parameters, so the seal is never a cheaper way to guess the passphrase than the vault itself. */
@@ -67,13 +67,24 @@ function kdfOf(bundle: string): { N: number; r: number; p: number } {
   return typeof N === 'number' && typeof r === 'number' && typeof p === 'number' ? { N, r, p } : corrupt();
 }
 
-/** Checks the seal, then restores into scratch memory and reads everything back. */
-async function scratchRestore(file: BackupFile, passphrase: string): Promise<Vault> {
-  const seal = await Vault.importBundle(new MemoryVaultStorage(), file.seal, passphrase);
-  if (!same(await seal.getCache(DIGEST_ID), digestOf(file.bundle))) return corrupt();
-  const vault = await Vault.importBundle(new MemoryVaultStorage(), file.bundle, passphrase);
-  await contentOf(vault);
-  return vault;
+/** Decrypts the bundle a seal holds. */
+async function unseal(seal: string, passphrase: string): Promise<string> {
+  const storage = new MemoryVaultStorage();
+  const vault = await Vault.importBundle(storage, seal, passphrase);
+  // Everything but the header must be a record of the bundle.
+  const n = (await storage.keys()).length - 1;
+  const decoder = new TextDecoder();
+  let bundle = '';
+  for (let i = 0; i < n; i++) bundle += decoder.decode((await vault.getCache(bundleRecordId(i, n))) ?? corrupt(), { stream: true });
+  return bundle + decoder.decode();
+}
+
+/** Opens the file, then restores into scratch memory and reads everything back. */
+async function scratchRestore(text: string, passphrase: string): Promise<{ bundle: string; copy: Vault }> {
+  const bundle = await unseal(parseFile(text), passphrase);
+  const copy = await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase);
+  await contentOf(copy);
+  return { bundle, copy };
 }
 
 /** SHA-256 of the root seed: what a backup mark refers to, without keeping a copy of the seed around. */
@@ -107,10 +118,14 @@ export async function exportBackup(vault: Vault, passphrase: string): Promise<st
   // Under the write lock, so no note or journal write lands between two records of the snapshot.
   const bundle = await withVault(vault, () => vault.exportBundle());
   await Vault.importBundle(new MemoryVaultStorage(), bundle, passphrase);
-  const sealStorage = new MemoryVaultStorage();
-  const seal = await Vault.create(sealStorage, passphrase, kdfOf(bundle));
-  await seal.putCache(DIGEST_ID, digestOf(bundle));
-  return JSON.stringify({ format: FORMAT, v: 1, bundle, seal: await seal.exportBundle() });
+  const seal = await Vault.create(new MemoryVaultStorage(), passphrase, kdfOf(bundle));
+  const bytes = utf8ToBytes(bundle);
+  const n = Math.ceil(bytes.length / CHUNK);
+  for (let i = 0; i < n; i++) await seal.putCache(bundleRecordId(i, n), bytes.subarray(i * CHUNK, (i + 1) * CHUNK));
+  const file = JSON.stringify({ format: FORMAT, v: VERSION, bundle: await seal.exportBundle() });
+  // Never hand out a file that restoring would refuse.
+  if (file.length > MAX_FILE) return fail('NOT_SUPPORTED', 'the vault is too large for a backup file');
+  return file;
 }
 
 /**
@@ -120,7 +135,7 @@ export async function exportBackup(vault: Vault, passphrase: string): Promise<st
  * @throws ExternalPoolError VAULT_BAD_PASSPHRASE; VAULT_CORRUPT when damaged or behind the vault.
  */
 export async function verifyBackup(vault: Vault, text: string, passphrase: string): Promise<void> {
-  const copy = await scratchRestore(parseFile(text), passphrase);
+  const { copy } = await scratchRestore(text, passphrase);
   await withVault(vault, async () => {
     if ((await contentOf(copy)) !== (await contentOf(vault))) fail('VAULT_CORRUPT', 'the backup does not match this vault; export it again');
     await markVerified(vault);
@@ -134,10 +149,9 @@ export async function verifyBackup(vault: Vault, text: string, passphrase: strin
  */
 export async function restoreBackup(storage: VaultStorage, text: string, passphrase: string): Promise<Vault> {
   if ((await storage.keys()).length !== 0) return fail('VAULT_CORRUPT', 'target storage is not empty');
-  const file = parseFile(text);
-  await scratchRestore(file, passphrase);
+  const { bundle } = await scratchRestore(text, passphrase);
   try {
-    const vault = await Vault.importBundle(storage, headerLast(file.bundle), passphrase);
+    const vault = await Vault.importBundle(storage, headerLast(bundle), passphrase);
     await markVerified(vault);
     return vault;
   } catch (e) {

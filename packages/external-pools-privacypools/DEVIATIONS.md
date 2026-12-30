@@ -55,3 +55,5 @@ Spec: `external-pools.md` section 6.3. Design: [privacy-pools-v1](../../docs/qua
 34. A verified backup is required once per root seed. A later backup is not forced; signer references added after it are not in it.
 35. A restore cut short by the process dying leaves records without a header. Clear that store before restoring again.
 36. The `ragequit` receipt is taken from the caller's sender; only the pool's own event with the note's label moves the note. Otherwise `reconcile` decides.
+37. The backup file is format 2: the vault bundle sealed in records of 256 KiB, because the shared `Vault` cannot read back a record of several MiB. Files of format 1, which only unreleased builds wrote, are refused. A vault too large for the 16 MiB file limit (about 4 MiB of records) cannot be exported (`NOT_SUPPORTED`).
+38. **The vault at rest** still names its records by unsalted SHA-256 of depositing addresses and note ids, so whoever reads the browser storage can match them against the public deposit list. Only the backup file hides them. The naming is in `Vault` of `@ghostpay/external-pools`.
