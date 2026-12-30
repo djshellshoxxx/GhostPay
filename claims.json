@@ -3568,6 +3568,32 @@
       ],
       "pr": 1314,
       "head_sha": "c5f22c8d"
+    },
+    {
+      "id": "GP-1230-AG-VALIDATION-CAPS",
+      "coordinator": "Antigravity",
+      "worker": "Antigravity autonomous",
+      "branch": "fix/validation-hygiene-calldata-caps-1230",
+      "base_sha": "43937dc76735df3cb885709c0c7af08d5081ff92",
+      "status": "in_progress",
+      "claimed_at": "2026-12-30T12:13:06.251Z",
+      "heartbeat_at": "2026-12-30T12:13:06.251Z",
+      "scope": "Calldata length caps (router.ts, tx-review decode.ts), ux-receipts truncation bounds/Unicode hygiene/canonicalJson cycle+DAG node cap, payment-uri mixed-script alignment, invoice-schema receipt MAX_INVOICE_TIME and canonicalize DAG node cap.",
+      "paths": [
+        "packages/chain-adapters/src/router.ts",
+        "packages/tx-review/src/decode.ts",
+        "packages/ux-receipts/src/disclose.ts",
+        "packages/ux-receipts/src/validate.ts",
+        "packages/ux-receipts/src/canonical.ts",
+        "packages/ux-receipts/src/hardening-20261230.test.ts",
+        "packages/payment-uri/src/text.ts",
+        "packages/payment-uri/src/mixed-script.test.ts",
+        "packages/invoice-schema/src/receipts.ts",
+        "packages/invoice-schema/src/json.ts",
+        "packages/invoice-schema/src/hardening-20261230.test.ts",
+        "packages/tx-review/src/calldata-cap.test.ts",
+        "docs/ai/ACTIVE_WORK.md (GP-1230-AG-VALIDATION-CAPS additive entry)"
+      ]
     }
   ],
   "observed_external": [
