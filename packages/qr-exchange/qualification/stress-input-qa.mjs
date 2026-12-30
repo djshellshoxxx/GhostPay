@@ -332,7 +332,7 @@ const results = {
 
   // Max device settings export (2900 bytes limit)
   const devJson = exportDeviceSettingsExchange(
-    { rpcUrls: { '1': `https://rpc.example/${'k'.repeat(900)}`, '84532': `wss://rpc2.example/${'k'.repeat(900)}` }, relayerUrl: 'https://relay.example/' },
+    { rpcUrls: { '1': `https://rpc.example/${'k'.repeat(900)}`, '84532': `https://rpc2.example/${'k'.repeat(900)}` }, relayerUrl: 'https://relay.example/' },
     { allowedChainIds: [1, 84532], validateRpcUrl: (u) => u, validateRelayerUrl: (u) => u },
   );
   if (new TextEncoder().encode(devJson).byteLength > MAX_DEVICE_SETTINGS_EXCHANGE_BYTES) throw new Error('Max device settings exceeded');

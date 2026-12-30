@@ -8737,3 +8737,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-HTTPSONLY · RPC URLs are HTTPS only: last script and docs · 2026-12-30
+
+Session 2 on `fix/https-only-rpc-leftovers-1230` from `43937dc76`. Owns one URL in `packages/qr-exchange/qualification/stress-input-qa.mjs`, the RPC URL lines in `docs/operators/{hosting,local-scanner-and-rpc,mirror-hosting}.md` and `docs/qr/DEVELOPER_REFERENCE.md`, item 19 of `packages/chain-adapters/DEVIATIONS.md` and item 20 of `apps/web/DEVIATIONS.md`.
+
+Acceptance: the input QA script runs to the end, and no current guide tells a user to enter a `wss://` RPC URL.
