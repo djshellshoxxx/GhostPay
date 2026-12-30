@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:50:39Z",
+  "updated_at": "2026-12-30T08:50:42Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2356,7 +2356,7 @@
       "id": "GP-1229-S2-RETRYAFTER",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "e5a162f4c034a0f4c6120ac8356d307fec9fc8ee",
       "branch": "fix/rpc-retry-after-1229",
       "scope": "Port the missing W4 parts of tor/w4-network-ux bcbed9b4d: Retry-After, abort, sanitized Settings status. Handoff was asked for in #380 8149880569, no push from the owner since 2026-12-25.",
@@ -2368,8 +2368,8 @@
       ],
       "acceptance": "One focused test per behavior that fails first, plus affected typecheck, lint and tests. Stress, fuzz and mutation runs deferred.",
       "claimed_at": "2026-12-29T06:51:23Z",
-      "heartbeat_at": "2026-12-29T11:48:05Z",
-      "integration": "PR #1285 d2d57a278, waits for CI"
+      "heartbeat_at": "2026-12-30T08:50:42Z",
+      "integration": "merged by #1296 (43937dc76)"
     },
     {
       "id": "GP-1229-S2-JOURNALCHECK",
