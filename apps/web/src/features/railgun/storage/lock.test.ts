@@ -70,6 +70,15 @@ describe('deleteAllRailgunData', () => {
     await deleteAllRailgunData(); // nothing left is fine
   });
 
+  it('a wipe that starts while a write runs leaves no anchor behind, and the write is reported as failed', async () => {
+    const v = await createVault('correct horse battery');
+    let wipe: Promise<void> | null = null;
+    idb.onPut = () => { wipe ??= deleteAllRailgunData(); };
+    expect(await code(() => v.docs.put('profile', new Uint8Array([1])))).toBe('unavailable');
+    await wipe;
+    expect([idb.databases.size, local.map.size, v.failed()]).toEqual([0, 0, 'unavailable']);
+  });
+
   it('tries every part and says so when one is not confirmed', async () => {
     (await createVault('correct horse battery')).lock();
     seedEngine();

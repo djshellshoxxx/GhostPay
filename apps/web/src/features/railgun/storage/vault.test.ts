@@ -274,6 +274,23 @@ describe('rollback anchor', () => {
     }
   });
 
+  it('RT-S05: accepting goes above every earlier generation, so the newer state that was lost is an older copy too', async () => {
+    await filled();
+    const old = idb.snapshot(APP_DB); // 3
+    let v = await reopen();
+    await v.docs.put('profile', utf8('newer'));
+    await v.docs.put('profile', utf8('newest'));
+    v.lock();
+    const lost = idb.snapshot(APP_DB); // 5
+    idb.restore(APP_DB, old);
+    v = await reopen();
+    await v.acceptFreshness();
+    v.lock();
+    expect(anchorG()).toBe(6);
+    idb.restore(APP_DB, lost);
+    expect((await reopen()).freshness).toBe('rolled-back');
+  });
+
   it('RT-S05: a crash right after a write made while rolled-back still reads as rolled-back', async () => {
     await filled();
     const old = idb.snapshot(APP_DB);
