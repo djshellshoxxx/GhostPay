@@ -108,6 +108,32 @@ it('retains an omitted observation when another payment from the same canonical 
   expect(result.unreplayedBlocks).toEqual([120n]);
 });
 
+it.each([
+  { state: 'replaced', check: true, left: undefined },
+  { state: 'replaced', check: false, left: [120n] },
+  { state: 'unreadable', check: true, left: [120n] },
+  { state: 'unchanged', check: true, left: [120n] },
+])('a missing payment in a block that is $state, with the record check reading it: $check, leaves $left', async ({ state, check, left }) => {
+  const { provider, scan } = fixture();
+  const rpc = provider(block + CHAIN.finalityDepth + 20, []);
+  if (state === 'replaced') rpc.chain.fork(block);
+  if (state === 'unreadable') rpc.chain.intercept = (method, args) => method === 'eth_getBlockByNumber' && Number(args[0]) === block ? null : undefined;
+  const save = vi.fn<NonNullable<ScanParams['onCheckpoint']>>(() => Promise.resolve());
+  const result = await scan({
+    client: await rpc.connect('primary'), secondaryClient: await rpc.connect('secondary'), onCheckpoint: save,
+    replayBlocks: [120n], replayExpected: [{ blockNumber: 120n, id: `${blockHash(block)}:100` }],
+    onPageMatches: async (_matches, page) => {
+      if (check) await page.canonicalHash(120n).catch(() => undefined);
+      return true;
+    },
+  });
+  expect(result.unreplayedBlocks).toEqual(left);
+  expect(save.mock.lastCall?.[3]).toEqual(left ?? []);
+  // The scan itself never asks for the block of the missing payment.
+  const reads = rpc.calls.mock.calls.filter(([method, args]) => method === 'eth_getBlockByNumber' && Number(args[0]) === block);
+  expect(reads.length > 0).toBe(check);
+});
+
 it.each([119, 120])('does not carry an orphan once a fork at block %i is confirmed', async (fork) => {
   const { provider, scan } = fixture();
   const rpc = provider(block, []);
