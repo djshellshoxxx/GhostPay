@@ -4,13 +4,11 @@
  *
  * Every function returns frozen, plain-language data that a component renders as summary + details. Amounts are
  * formatted from exact base units with `formatAmount` (bigint string arithmetic, never floating point).
- * Status views (progress, sync, eligibility, transaction, recovery, runtime) live in ./ui-model-status.ts, error views
- * in ./ui-model-errors.ts, reconcile and abandon views in ./ui-model-reconcile.ts, restore and lost-journal views in
- * ./ui-model-restore.ts, and views for damaged records and the backup confirmation in ./ui-model-records.ts; all are
- * re-exported here.
+ * Status, error, reconcile, restore and record views live in ./ui-model-status.ts, -errors.ts, -reconcile.ts, -restore.ts
+ * and -records.ts; all are re-exported here.
  *
- * R1 decisions of worker F (conservative defaults; owner may revisit; to be copied into DEVIATIONS.md by the owner of
- * that file):
+ * R1 decisions of worker F (conservative defaults; owner may revisit), recorded with the later UI decisions in
+ * DEVIATIONS.md, section "UI model":
  * - R1-F-OBSERVER: settlement-provider `Observer` stays network-only; `atRest` (`local-device`) is its own section with
  *   its own text (`LOCAL_PARTY_TEXT`) and its own acknowledgement.
  * - R1-F-DEVICE-ACK: the `device-storage` acknowledgement is always required; a provider that states no `atRest` is shown
