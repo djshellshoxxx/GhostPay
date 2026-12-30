@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T22:37:43Z",
+  "updated_at": "2026-12-30T22:43:29Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3705,8 +3705,8 @@
         "apps/relayer/src/sourceChecks.lag.test.ts"
       ],
       "claimed_at": "2026-12-30T17:10:27Z",
-      "heartbeat_at": "2026-12-30T17:30:00Z",
-      "integration": "pushed 1eef8cc27 and 84d38f710, held for the owner's decision, CI running"
+      "heartbeat_at": "2026-12-30T22:43:29Z",
+      "integration": "PR 1134 d6466ee0e, only the second RPC lag limit is left, held for the owner"
     },
     {
       "id": "GP-1230-S2-HELD1135",
