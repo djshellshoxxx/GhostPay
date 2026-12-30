@@ -27,15 +27,17 @@ export interface RuntimeInstance {
 export interface RuntimeClientOptions {
   /** Starts a new worker. It must settle within its own limits, because {@link RuntimeClient.stop} waits for it. */
   readonly start: () => Promise<RuntimeInstance>;
+  /** `proxy` may be written in any letter case. */
   readonly boot: { readonly chainId: 31337; readonly proxy: Hex; readonly deploymentBlock: number };
   /** A fresh 32-byte copy for each boot. The client transfers it (the view is detached then) or wipes it. */
   readonly storeKey: () => Promise<Uint8Array<ArrayBuffer>>;
   /**
    * Milliseconds. `boot` (60 s) covers starting the worker and its boot, and a wipe. `light` (20 s) covers the reads.
    * `wallet` (60 s) covers the wallet calls, gas estimates, `populateShield` and the verifier. Scans and proofs have no
-   * limit here: the caller aborts them with a signal. A call that runs out of time ends the runtime.
+   * limit here: the caller aborts them with a signal. A call that runs out of time ends the runtime. `checkpoint` (5 s) is
+   * how long a scan that ends early waits for the checkpoint that still runs.
    */
-  readonly timeouts?: Partial<Record<'boot' | 'wallet' | 'light', number>>;
+  readonly timeouts?: Partial<Record<'boot' | 'wallet' | 'light' | 'checkpoint', number>>;
 }
 
 /** `failed`: the runtime ended by itself, broke the protocol, ran out of time or could not be ended. `start` works again. */
@@ -43,7 +45,8 @@ export type RuntimeState = 'stopped' | 'starting' | 'ready' | 'busy' | 'failed';
 
 /**
  * The app side of the isolated RAILGUN runtime. Everything the worker returns is untrusted: this client checks its shape,
- * and the provider checks its meaning. One call runs at a time; the others wait.
+ * and the provider checks its meaning. One call runs at a time and at most 32 wait; one more is refused with `busy`. A
+ * call waits as long as a scan or a proof runs, also when its caller gave up, so do not poll while the state is `busy`.
  *
  * Rejections are {@link RailgunRuntimeError}. Only errors of the `start`, `storeKey` and `checkpoint` callbacks pass
  * through unchanged.
@@ -54,7 +57,11 @@ export interface RuntimeClient {
   /** Runs in the same worker as the prover, so it is not an independent check of the proof. */
   readonly verifier: ProofVerifier;
   readonly wallet: {
-    /** The seed words are UTF-8. The caller shows them once and wipes them. */
+    /**
+     * The seed words are UTF-8. The caller shows them once and wipes them. When this call is stopped or runs out of time,
+     * the worker may have stored the wallet all the same: the next `start` then says `wallet: true`, but nobody has seen
+     * its words or its address, and `create` is refused with `wallet-exists`. `wipe` is the only way on.
+     */
     create(creationBlock: number): Promise<{ readonly address: string; readonly mnemonic: Uint8Array<ArrayBuffer> }>;
     /** Takes `mnemonic`: it is transferred, or wiped when the call is refused. */
     import(req: { readonly mnemonic: Uint8Array<ArrayBuffer>; readonly creationBlock: number; readonly expectedAddress: string | null }): Promise<string>;
@@ -70,11 +77,17 @@ export interface RuntimeClient {
   activity(chainId: number): Promise<(ActivityRange & { readonly scannedFromBlock: number }) | null>;
   localState(chainId: number): Promise<LocalEngineState>;
   /**
-   * Scans from `fromBlock` to the head. Each stored block goes to `checkpoint`, one after the other. A checkpoint that
-   * rejects ends the runtime, because the worker cannot stop a scan, and its error is thrown.
+   * Scans from `fromBlock` to the head. Each stored block goes to `checkpoint`, one after the other, and the scan resolves
+   * when the last one is done. A checkpoint that rejects ends the scan with its error. While the worker still scans, that
+   * and an abort also end the runtime, because the worker cannot stop a scan.
+   *
+   * After an error, an abort or a stop no further checkpoint starts, and the scan rejects only when the one that runs is
+   * done, so that nothing is written after the rejection. A checkpoint that hangs is waited for up to its time limit only;
+   * what it writes after that can still arrive.
    */
   scan(chainId: number, fromBlock: number, checkpoint: (block: number) => Promise<void>, signal?: AbortSignal): Promise<number>;
   state(): RuntimeState;
+  /** The listener gets every change in order, but a little later. `state()` is always the newest one. */
   subscribe(listener: (s: RuntimeState) => void): () => void;
   start(): Promise<{ readonly store: 'empty' | 'opened'; readonly wallet: boolean; readonly shapes: readonly string[] }>;
   /** Rejects open calls with `stopped` and resolves when the worker is gone. Rejects with `timeout` when it stays. */
@@ -100,6 +113,8 @@ interface Run {
   open: OpenCall | null;
   /** Settles when the calls before the next one are done. */
   turn: Promise<unknown>;
+  /** Number of calls that wait for their turn. */
+  queued: number;
   /** Rejects everything that waits for this run. */
   readonly waiting: Set<(e: unknown) => void>;
 }
@@ -108,8 +123,11 @@ interface CallOptions {
   readonly limit?: number;
   readonly signal?: AbortSignal | undefined;
   readonly onEvent?: (n: number) => void;
+  /** Runs after the answer. The call is done when this is, but the next call does not wait for it. */
+  readonly after?: () => Promise<void>;
 }
 
+const MAX_QUEUED = 32;
 const noop = (): void => undefined;
 const quietly = (f: () => void): void => {
   try {
@@ -125,27 +143,40 @@ const wipe = (b: ArrayBuffer): void => {
 /** A buffer with exactly the bytes of `v`. When that needs a copy, `v` is wiped. */
 function take(v: Uint8Array<ArrayBuffer>): ArrayBuffer {
   if (v.byteLength === v.buffer.byteLength) return v.buffer;
-  const copy = v.slice();
+  // Not `slice`: on a Node `Buffer` that is a view of the same memory.
+  const copy = new Uint8Array(v);
   v.fill(0);
   return copy.buffer;
 }
+/** Resolves when `p` has settled, at the latest after `ms`. */
+const settled = (p: Promise<unknown>, ms: number): Promise<void> => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  void p.catch(noop).then(() => {
+    clearTimeout(timer);
+    resolve();
+  });
+});
 const low = (a: string): Hex => a.toLowerCase() as Hex;
 const transaction = (t: RuntimeValues['engine.populateShield']['shield']): UnsignedEvmTransaction => ({
   chainId: t.chainId, to: t.to, data: t.data, value: BigInt(t.value), gasLimit: BigInt(t.gasLimit), maxFeePerGas: BigInt(t.maxFeePerGas), maxPriorityFeePerGas: BigInt(t.maxPriorityFeePerGas),
 });
 
 export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
-  const limits = { boot: 60_000, wallet: 60_000, light: 20_000, ...o.timeouts };
+  const limits = { boot: 60_000, wallet: 60_000, light: 20_000, checkpoint: 5_000, ...o.timeouts };
   const listeners = new Set<(s: RuntimeState) => void>();
   let state: RuntimeState = 'stopped';
   let run: Run | null = null;
   /** End of the last worker. */
   let ending: Promise<void> = Promise.resolve();
+  /** Settles when the listeners know all changes so far. A listener may call the client, so no change is told inside another one. */
+  let told: Promise<void> = Promise.resolve();
 
   const set = (s: RuntimeState): void => {
     if (s === state) return;
     state = s;
-    for (const f of [...listeners]) quietly(() => f(s));
+    told = told.then(() => {
+      for (const f of [...listeners]) quietly(() => f(s));
+    });
   };
 
   /** Ends `r` once. Everything that waits for it rejects with `why`. */
@@ -207,8 +238,11 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
     const link = r.link as RuntimeInstance;
     // Checked now, so that a wrong call is refused before it waits.
     const message = encodeRuntimeRequest(link.epoch, 1, op, args);
+    if (r.queued >= MAX_QUEUED) throw new RailgunRuntimeError('busy');
+    r.queued++;
     let id = 0;
     const answer = r.turn.then(() => new Promise<RuntimeValues[O]>((resolve, reject) => {
+      r.queued--;
       if (run !== r || signal?.aborted === true) return reject(new RailgunRuntimeError('stopped'));
       id = r.nextId++;
       const timer = c.limit === undefined ? undefined : setTimeout(() => end(r, 'failed', new RailgunRuntimeError('timeout')), c.limit);
@@ -221,13 +255,17 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
       }
     }));
     r.turn = answer.catch(noop);
+    const done = answer.then(async (v) => {
+      await c.after?.();
+      return v;
+    });
     return new Promise((resolve, reject) => {
       const onAbort = (): void => {
         reject(new RailgunRuntimeError('aborted'));
         if (id !== 0 && r.open?.id === id) end(r, 'stopped', new RailgunRuntimeError('stopped'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
-      until(r, answer).then(resolve, reject).finally(() => signal?.removeEventListener('abort', onAbort)).catch(noop);
+      until(r, done).then(resolve, reject).finally(() => signal?.removeEventListener('abort', onAbort)).catch(noop);
     });
   }
 
@@ -240,7 +278,7 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
     if (run !== null) throw new RailgunRuntimeError('already-booted');
     const before = ending;
     const instance = before.catch(noop).then(() => (run === r ? o.start() : Promise.reject(new RailgunRuntimeError('stopped'))));
-    const r: Run = { instance, before, link: null, booted: false, nextId: 1, open: null, turn: Promise.resolve(), waiting: new Set() };
+    const r: Run = { instance, before, link: null, booted: false, nextId: 1, open: null, turn: Promise.resolve(), queued: 0, waiting: new Set() };
     run = r;
     set('starting');
     const timer = setTimeout(() => end(r, 'failed', new RailgunRuntimeError('timeout')), limits.boot);
@@ -277,7 +315,7 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
     });
     return handOver(await until(r, key), async (storeKey) => {
       const { chainId, proxy, deploymentBlock } = o.boot;
-      const { store, wallet, shapes } = await send(r, 'boot', { chainId, proxy, deploymentBlock, rpcPath: '/rpc', storeKey }, { transfer: [storeKey] });
+      const { store, wallet, shapes } = await send(r, 'boot', { chainId, proxy: low(proxy), deploymentBlock, rpcPath: '/rpc', storeKey }, { transfer: [storeKey] });
       r.booted = true;
       set('ready');
       return { store, wallet, shapes };
@@ -363,8 +401,9 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
         await launch(async (r) => {
           await send(r, 'wallet.wipe', {});
           end(r, 'stopped', new RailgunRuntimeError('stopped'));
+          // The end of this worker only. A listener may have started the next one by now.
+          await ending;
         });
-        await stop();
       },
     }),
     activity: (chainId) => call('engine.activity', { chainId: chainId as 31337 }, { limit: light }),
@@ -375,9 +414,10 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
     scan: async (chainId, fromBlock, checkpoint, signal) => {
       const failed = new AbortController();
       let failure: { readonly error: unknown } | undefined;
+      let closed = false;
       let writes = Promise.resolve();
       const onEvent = (block: number): void => {
-        writes = writes.then(() => checkpoint(block));
+        writes = writes.then(() => (closed ? undefined : checkpoint(block)));
         writes.catch((error: unknown) => {
           failure ??= { error };
           failed.abort();
@@ -385,13 +425,15 @@ export function createRuntimeClient(o: RuntimeClientOptions): RuntimeClient {
       };
       try {
         const { scannedToBlock } = await call('restore.scan', { chainId: chainId as 31337, fromBlock }, {
-          signal: signal === undefined ? failed.signal : AbortSignal.any([signal, failed.signal]), onEvent,
+          signal: signal === undefined ? failed.signal : AbortSignal.any([signal, failed.signal]), onEvent, after: () => writes,
         });
-        await writes;
         return scannedToBlock;
       } catch (e) {
         // `failure` holds the error of the checkpoint that ended the scan.
-        throw failure === undefined ? e : failure.error;
+        const cause = failure === undefined ? e : failure.error;
+        closed = true;
+        await settled(writes, limits.checkpoint);
+        throw cause;
       }
     },
     state: () => state,

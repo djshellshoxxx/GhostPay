@@ -17,7 +17,8 @@ const failed = (what: string): never => recoveryFail('CHAIN_READ_FAILED', what);
  * look settled or unsent.
  *
  * The app imports the wallet with the creation block of the scan plan before it restores. After a scan that was
- * interrupted the runtime may be stopped; start it and load the wallet again before the next attempt.
+ * interrupted the runtime may be stopped. Wait until the attempt has rejected, because it still finishes its last write,
+ * then start the runtime and load the wallet again before the next attempt.
  *
  * @param o.mnemonic A fresh copy of the words the user entered, as UTF-8. It is transferred to the worker or wiped.
  */

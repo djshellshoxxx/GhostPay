@@ -116,6 +116,28 @@ describe('RT-C01: engine port over the wire', () => {
   });
 });
 
+describe('waiting calls', () => {
+  it('WP1-R9: at most 32 calls wait, one more is refused with busy and the runtime stays usable', async () => {
+    let done: () => void = () => undefined;
+    const { client, runtime } = await started({ on: { 'engine.sync': () => new Promise((r) => { done = () => r({ scannedToBlock: 1 }); }) } });
+    const sync = client.port.sync({ chainId: 31337, signal: signal(), onProgress: () => undefined });
+    await settle();
+    const reads = Array.from({ length: 500 }, () => codeOf(client.port.balances({ chainId: 31337, token: TOKEN })));
+    const words = seed();
+    expect(await codeOf(client.wallet.derive(words))).toBe('busy');
+    expect(words.every((b) => b === 0)).toBe(true);
+    expect(client.state()).toBe('busy');
+    done();
+    await sync;
+    const codes = await Promise.all(reads);
+    expect([codes.filter((c) => c === 'accepted').length, codes.filter((c) => c === 'busy').length]).toEqual([32, 468]);
+    expect(runtime.worker.ops().filter((o) => o === 'engine.balances').length).toBe(32);
+    // The places are free again.
+    expect(await Promise.all(Array.from({ length: 32 }, () => codeOf(client.port.walletAddress())))).toEqual(new Array(32).fill('accepted'));
+    expect(client.state()).toBe('ready');
+  });
+});
+
 describe('start and stop', () => {
   it('reports the store, the wallet and the shapes; a second start is refused', async () => {
     const { client, states } = idle();
@@ -153,6 +175,31 @@ describe('start and stop', () => {
     expect(await p).toBe('stopped');
     await settle();
     expect([key.every((b) => b === 0), runtime.worker.received]).toEqual([true, []]);
+  });
+  it('WP1-R7: seed words and a store key in a pooled Node Buffer are copied, and the rest of the pool stays as it is', async () => {
+    const other = Buffer.from('other data in the same pool');
+    const words = Buffer.from(SEED_TEXT) as Uint8Array<ArrayBuffer>;
+    const key = Buffer.from(new Uint8Array(32).fill(7)) as Uint8Array<ArrayBuffer>;
+    // Without this the test would show nothing.
+    expect([words.buffer === other.buffer, key.buffer === other.buffer]).toEqual([true, true]);
+    const seen: Uint8Array[] = [];
+    const { client, runtime } = await started({ on: { 'wallet.derive': (a) => { seen.push(new Uint8Array(a.mnemonic)); return { address: PAYER_0ZK }; } } }, { storeKey: () => Promise.resolve(key) });
+    expect(await client.wallet.derive(words)).toBe(PAYER_0ZK);
+    expect(seen.map((b) => new TextDecoder().decode(b))).toEqual([SEED_TEXT]);
+    expect(new Uint8Array((runtime.worker.received[0]?.args as { storeKey: ArrayBuffer }).storeKey)).toEqual(new Uint8Array(32).fill(7));
+    expect([other.toString(), words.every((b) => b === 0), key.every((b) => b === 0)]).toEqual(['other data in the same pool', true, true]);
+    // A refused call wipes the copy and the words, and nothing else.
+    await client.stop();
+    const again = Buffer.from(SEED_TEXT) as Uint8Array<ArrayBuffer>;
+    expect(await codeOf(client.wallet.import({ mnemonic: again, creationBlock: 0, expectedAddress: null }))).toBe('stopped');
+    expect([other.toString(), again.every((b) => b === 0)]).toEqual(['other data in the same pool', true]);
+  });
+  it('WP1-R8: a checksummed proxy is sent in lowercase', async () => {
+    const proxy = CAPTURE.deployment.proxy as `0x${string}`;
+    expect(proxy).not.toBe(PROXY);
+    const { client, runtime } = await started({}, { boot: { chainId: 31337, proxy, deploymentBlock: 3 } });
+    expect(client.state()).toBe('ready');
+    expect(runtime.worker.received[0]?.args).toMatchObject({ proxy: PROXY });
   });
   it('a boot refusal ends the worker and keeps the code; the next start uses a new epoch', async () => {
     let refuse = true;
@@ -275,6 +322,39 @@ describe('start and stop', () => {
     off();
     await client.stop();
     expect(seen).toEqual(['starting', 'ready']);
+  });
+});
+
+describe('state listeners', () => {
+  it('WP1-R5: every listener sees the changes in the same order, also when one of them starts the client again', async () => {
+    const { client, runtime } = await started({ on: { 'engine.walletAddress': () => NEVER } });
+    let again: Promise<unknown> = Promise.resolve();
+    client.subscribe((s) => { if (s === 'failed') again = client.start(); });
+    const seen: RuntimeState[] = [];
+    client.subscribe((s) => seen.push(s));
+    const p = codeOf(client.port.walletAddress());
+    await settle();
+    runtime.worker.reply(0, { t: 'fatal', code: 'rpc' });
+    expect(await p).toBe('rpc');
+    await again;
+    await settle();
+    expect([seen, client.state()]).toEqual([['busy', 'failed', 'starting', 'ready'], 'ready']);
+  });
+  it.each(['every time', 'after the wipe'] as const)('WP1-R5: a wipe finishes and leaves a runtime alone that a listener starts on stopped: %s', async (when) => {
+    const { client, runtime } = await started();
+    const restarts: Promise<string>[] = [];
+    client.subscribe((s) => { if (s === 'stopped' && (when === 'every time' || runtime.workers.length === 2)) restarts.push(codeOf(client.start())); });
+    await client.wallet.wipe();
+    const codes = await Promise.all(restarts);
+    expect(codes.at(-1)).toBe('accepted');
+    // The start that comes while the wipe runs is refused, it does not take the place of the wipe.
+    expect(codes.slice(0, -1)).toEqual(when === 'every time' ? ['already-booted'] : []);
+    expect([client.state(), runtime.workers.map((w) => [w.ops(), w.terminated])]).toEqual(['ready', [[['boot'], true], [['wallet.wipe'], true], [['boot'], false]]]);
+  });
+  it('WP1-R5: a wipe whose worker does not go away rejects', async () => {
+    const { client } = idle({ terminate: () => Promise.reject(new Error('lock still held')) });
+    expect(await codeOf(client.wallet.wipe())).toBe('timeout');
+    expect(client.state()).toBe('failed');
   });
 });
 
@@ -500,6 +580,61 @@ describe('recovery calls', () => {
       seen.push(`end ${String(b)}`);
     });
     expect([to, seen]).toEqual([1000, ['start 4', 'end 4', 'start 1000', 'end 1000']]);
+  });
+  type End = (r: Rig, ac: AbortController) => void;
+  const ends: readonly [string, string, End][] = [
+    ['a refusal', 'rpc', (r) => r.runtime.worker.reply(2, { t: 'res', ok: false, code: 'rpc' })],
+    ['a fatal message', 'store-write', (r) => r.runtime.worker.reply(0, { t: 'fatal', code: 'store-write' })],
+    ['a stop', 'stopped', (r) => void r.client.stop()],
+    ['an abort', 'aborted', (_r, ac) => ac.abort()],
+  ];
+  it.each(ends)('WP1-R1: %s in a scan starts no further checkpoint and waits for the one that runs', async (_name, want, stopIt) => {
+    const rig = await started({ on: { 'restore.scan': (_a, c) => { for (const n of [5, 6, 7, 8]) c.event('checkpoint', n); return NEVER; } } });
+    const log: string[] = [];
+    let finish: () => void = () => undefined;
+    const checkpoint = async (b: number): Promise<void> => {
+      log.push(`start ${String(b)}`);
+      await new Promise<void>((r) => { finish = r; });
+      log.push(`end ${String(b)}`);
+    };
+    const ac = new AbortController();
+    const p = codeOf(rig.client.scan(31337, 0, checkpoint, ac.signal)).then((c) => { log.push(`rejected ${c}`); });
+    await settle();
+    stopIt(rig, ac);
+    await settle();
+    expect(log).toEqual(['start 5']);
+    finish();
+    await p;
+    await settle();
+    expect(log).toEqual(['start 5', 'end 5', `rejected ${want}`]);
+  });
+  it('WP1-R1: the reason of the end stays when the write that still runs fails after it', async () => {
+    const rig = await started({ on: { 'restore.scan': (_a, c) => { c.event('checkpoint', 5); return NEVER; } } });
+    let fail: () => void = () => undefined;
+    const p = codeOf(rig.client.scan(31337, 0, () => new Promise((_, reject) => { fail = () => reject(new Error('lost the lease')); })));
+    await settle();
+    void rig.client.stop();
+    await settle();
+    fail();
+    expect(await p).toBe('stopped');
+  });
+  it.each(ends.filter(([name]) => name !== 'a refusal'))('WP1-R6: %s after the answer ends the wait for a checkpoint that hangs, after its time limit', async (_name, want, stopIt) => {
+    const rig = await started({}, { timeouts: { checkpoint: 60 } });
+    const ac = new AbortController();
+    const calls: number[] = [];
+    let release: () => void = () => undefined;
+    const p = codeOf(rig.client.scan(31337, 0, (b) => { calls.push(b); return new Promise((r) => { release = r; }); }, ac.signal));
+    await settle();
+    // The worker has answered: the scan only waits for the write.
+    expect([rig.client.state(), calls]).toEqual(['ready', [1]]);
+    expect(await rig.client.port.walletAddress()).toBe(PAYER_0ZK);
+    stopIt(rig, ac);
+    expect(await p).toBe(want);
+    // The write comes back late: the next checkpoint does not start.
+    release();
+    await settle();
+    expect(calls).toEqual([1]);
+    expect(rig.client.state()).toBe(want === 'aborted' ? 'ready' : want === 'stopped' ? 'stopped' : 'failed');
   });
   it('a checkpoint that fails ends the scan with its own error, during the scan and after it', async () => {
     const during = await started({ on: { 'restore.scan': (_a, c) => { c.event('checkpoint', 5); c.event('checkpoint', 6); return NEVER; } } });

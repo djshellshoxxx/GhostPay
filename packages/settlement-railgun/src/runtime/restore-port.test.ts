@@ -5,11 +5,12 @@ import { CAPTURE } from '../fixtures.testutil.js';
 import type { ChainReceipt } from '../port.js';
 import {
   InMemoryRestoreSessionStore, buildInventory, decodeInventory, encodeInventory, railgunWalletFingerprint, restoreRailgunWallet, type InventoryIntent, type RailgunRestorePort,
+  type RestoreSessionPort, type RestoreSessionRecord,
 } from '../recovery/index.js';
 import { digestN, errReason } from '../recovery/recovery.testutil.js';
 import { FakeChain, PAYER_0ZK, PAYEE_0ZK, PROXY, eventLog, lower, receiptOf } from '../testkit.testutil.js';
 import { createRuntimeClient, type RuntimeClient } from './client.js';
-import { FakeRuntime, NEVER, Refusal, seed, type FakeRuntimeOptions } from './fake-runtime.testutil.js';
+import { FakeRuntime, NEVER, Refusal, seed, type FakeRuntimeOptions, type HandlerContext } from './fake-runtime.testutil.js';
 import { createRuntimeRestorePort } from './restore-port.js';
 
 const open: RuntimeClient[] = [];
@@ -188,6 +189,55 @@ describe('restoreRailgunWallet over the runtime', () => {
   it('a runtime that stops in the scan leaves an interrupted scan', async () => {
     const { port, client } = await rig({ on: { 'restore.scan': (_a, c) => { setTimeout(() => void client.stop(), 20); c.event('checkpoint', 5); return NEVER; } } });
     expect(await errReason(async () => restoreRailgunWallet(await args(port)))).toBe('RECOVERY_SAFEGUARD_UNMET/SCAN_INTERRUPTED');
+  });
+  /** Session store that does one operation at a time and takes some milliseconds for each, like IndexedDB. */
+  class SlowStore implements RestoreSessionPort {
+    public writes = 0;
+    private readonly inner = new InMemoryRestoreSessionStore();
+    private last: Promise<unknown> = Promise.resolve();
+    private run<T>(f: () => Promise<T>): Promise<T> {
+      const p = this.last.then(() => new Promise((r) => setTimeout(r, 3))).then(f);
+      this.last = p.catch(() => undefined);
+      return p;
+    }
+    public get(k: string): ReturnType<RestoreSessionPort['get']> {
+      return this.run(() => this.inner.get(k));
+    }
+    public putIfAbsent(r: RestoreSessionRecord): Promise<boolean> {
+      return this.run(() => { this.writes++; return this.inner.putIfAbsent(r); });
+    }
+    public compareAndSet(k: string, v: number, n: RestoreSessionRecord): Promise<boolean> {
+      return this.run(() => { this.writes++; return this.inner.compareAndSet(k, v, n); });
+    }
+  }
+  const cut: readonly [string, number, (c: HandlerContext, client: RuntimeClient) => unknown][] = [
+    ['the worker refuses after one checkpoint', 1, () => { throw new Refusal('rpc'); }],
+    ['the worker refuses after five checkpoints', 5, () => { throw new Refusal('sync-incomplete'); }],
+    ['the user stops the runtime', 5, (_c, client) => { setTimeout(() => void client.stop(), 10); return NEVER; }],
+    ['the worker ends itself', 5, (c) => { c.worker.reply(0, { t: 'fatal', code: 'store-write' }); return NEVER; }],
+  ];
+  it.each(cut)('WP1-R1: a restore can be repeated at once after a scan that was cut short: %s', async (_name, checkpoints, end) => {
+    let first = true;
+    const { port, client }: Rig = await rig({ on: { 'restore.scan': (_a, c) => {
+      if (!first) { c.event('checkpoint', 1000); return { scannedToBlock: 1000 }; }
+      first = false;
+      for (let i = 1; i <= checkpoints; i++) c.event('checkpoint', i * 10);
+      return end(c, client);
+    } } });
+    const sessions = new SlowStore();
+    const a = { ...await args(port), sessions };
+    expect(await errReason(() => restoreRailgunWallet(a))).toBe('RECOVERY_SAFEGUARD_UNMET/SCAN_INTERRUPTED');
+    const { writes } = sessions;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(sessions.writes).toBe(writes);
+    if (client.state() !== 'ready') await client.start();
+    expect((await restoreRailgunWallet(a)).phase).toBe('restored');
+  });
+  it('WP1-R8: a checksummed proxy works in the restore port too', async () => {
+    const { chain, client } = await rig();
+    const port = createRuntimeRestorePort({ client, reader: chain, proxy: CAPTURE.deployment.proxy as `0x${string}`, mnemonic: seed });
+    expect(await port.nullifierStatus(31337, 0, NULLIFIER)).toMatchObject({ spent: true, txHash: TRANSFER });
+    expect(await port.findShieldTransaction?.(31337, NPK, 0)).toBe(SHIELD);
   });
   it('a chain that cannot be read stops the restore', async () => {
     const { port, chain } = await rig();
