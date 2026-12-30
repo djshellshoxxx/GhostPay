@@ -176,3 +176,44 @@ describe('C2V2-01: an intent given up with a lost journal, when that journal is 
     for (const state of ['submitted', 'included', 'confirmed'] as const) expect((await verified({ intents: [{ ...marked, state }] })).intents[0]).not.toHaveProperty('neverSeenSubmitted');
   });
 });
+
+describe('C2V2-02: activity below the creation block is not forgotten while the first block is unknown', () => {
+  const chain = (over: Partial<InventoryChain> = {}): InventoryChain => ({ chainId: 31337, creationBlock: 100, firstActivityBlock: null, lastFullScanBlock: 200, lastFullScanAt: NOW, lastActivityBlock: null, ...over });
+  const none = { journal: [], intents: [], ownActivity: null };
+  const planOf = (i: R.RailgunRecoveryInventory) => R.checkInventoryCompleteness(i, { journal: [] }).scanPlan[0];
+
+  it('C2V2-02: two exports: notes at block 70 from a late scan, then own activity at 150', async () => {
+    const one = await seal(exportNext(await verified({ chains: [chain()] }), { ...none, receivedActivity: { firstBlock: 70, lastBlock: 170, scannedFromBlock: 60 } }));
+    expect(one.chains[0]).toMatchObject({ firstActivityBlock: 70, lastActivityBlock: 170 });
+    const two = await seal(exportNext(one, { ...none, ownActivity: { firstBlock: 150, lastBlock: 150 } }));
+    expect(two.chains[0]).toMatchObject({ firstActivityBlock: 70, lastActivityBlock: 170 });
+    expect(planOf(two)).toMatchObject({ startBlock: 0, source: 'deployment-block' });
+    const s = setup();
+    s.port.engineAt(31337, 100, 200);
+    expect(await gate(two, s, { restorePhase: null })).toBe('SCAN_INCOMPLETE/scan-starts-too-late');
+  });
+
+  it('C2V2-02: the same for a last activity and for own activity below the creation block', async () => {
+    const last = exportNext(await verified({ chains: [chain({ lastActivityBlock: 80 })] }), { ...none, ownActivity: { firstBlock: 150, lastBlock: 150 } });
+    expect(last.chains[0]).toMatchObject({ firstActivityBlock: 80, lastActivityBlock: 150 });
+    const own = exportNext(await verified({ chains: [chain()] }), { ...none, ownActivity: { firstBlock: 90, lastBlock: 95 }, receivedActivity: { firstBlock: 85, lastBlock: 170, scannedFromBlock: 60 } });
+    expect(own.chains[0]).toMatchObject({ firstActivityBlock: 85, lastActivityBlock: 170 });
+  });
+
+  it('C2V2-02 (control): received notes above the creation block still do not show that it is early enough', async () => {
+    const n = await seal(exportNext(await verified({ chains: [chain()] }), { ...none, receivedActivity: { firstBlock: 120, lastBlock: 170, scannedFromBlock: 60 } }));
+    expect(n.chains[0]).toMatchObject({ firstActivityBlock: null, lastActivityBlock: 170 });
+    expect(planOf(n)).toMatchObject({ source: 'deployment-block' });
+  });
+
+  it('C2V2-02: a restore does not forget it either when it finds later activity', async () => {
+    const s = setup({ chains: [chain({ lastActivityBlock: 80 })], intents: [spendIntent(5)] });
+    s.chain.spent.set(txN(55), 150);
+    s.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [txN(55)]));
+    const next = await seal((await s.restore({ journal: [live(5, 'submitted', true)] })).nextInventory!);
+    expect(next.chains[0]).toMatchObject({ lastActivityBlock: 150 });
+    expect(planOf(next)).toMatchObject({ source: 'deployment-block' });
+    const later = exportNext(next, { ...none, journal: [live(5, 'confirmed', true)], ownActivity: { firstBlock: 150, lastBlock: 150 } });
+    expect(planOf(later)).toMatchObject({ source: 'deployment-block' });
+  });
+});

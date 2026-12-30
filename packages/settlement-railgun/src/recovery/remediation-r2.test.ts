@@ -975,8 +975,10 @@ describe('RV-C2-08: activity blocks only widen', () => {
       return [c.firstActivityBlock, c.lastActivityBlock];
     };
     const own = (firstBlock: number, lastBlock: number) => ({ ownActivity: { firstBlock, lastBlock } });
-    expect(await first([included(5, 50)], {})).toEqual([null, 50]);
-    expect(await first([included(5, 50)], own(170, 170))).toEqual([null, 170]);
+    // C2V2-02: below the creation block (60) it is recorded, so the creation block stays unusable in every later export
+    expect(await first([included(5, 50)], {})).toEqual([50, 50]);
+    expect(await first([included(5, 50)], own(170, 170))).toEqual([50, 170]);
+    expect(await first([included(5, 65)], own(170, 170))).toEqual([null, 170]);
     expect(await first([included(5, 50)], own(50, 170))).toEqual([50, 170]);
     // a note received below the own activity, found by a scan that started late
     expect(await first([], { ...own(150, 150), receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 60 } })).toEqual([null, 150]);

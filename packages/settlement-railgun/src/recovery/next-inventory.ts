@@ -98,6 +98,7 @@ function withKnownEvidence(p: InventoryIntent, i: InventoryIntent): InventoryInt
  * - A final intent is kept while it shares a nullifier with an intent that is still watched, so a restore can tell who
  *   spent the note.
  * - Activity blocks only widen, on every chain. The blocks of an intent that leaves are kept in the chain record (RV-C2-08).
+ *   Activity below the creation block is recorded as the first block even when an earlier one is possible (C2V2-02).
  *
  * The result still has to be encoded, stored and decoded before the gate or a restore accepts it.
  * @throws RailgunRecoveryError INVENTORY_UNVERIFIED, INVENTORY_INCOMPLETE (`chain-not-covered`) or INVENTORY_MALFORMED
@@ -160,7 +161,11 @@ export function nextInventoryFrom(previous: VerifiedRailgunInventory, input: Nex
     const found = lowest([ownHere?.firstBlock ?? null, fromDeployment ? receivedHere.firstBlock : null]);
     // Without a recorded first block, activity below the first block found says that the true one is still unknown.
     const seen = lowest([known, c.lastActivityBlock, receivedHere?.firstBlock ?? null]);
-    const first = recorded !== null ? lowest([known, found, receivedHere?.firstBlock ?? null]) : found !== null && seen !== null && seen < found ? null : found;
+    // C2V2-02: one below the creation block is recorded all the same. It says that the creation block is too late, and a
+    // later export would not know it any more.
+    const late = seen !== null && c.creationBlock !== null && seen < c.creationBlock;
+    const first = recorded !== null ? lowest([known, found, receivedHere?.firstBlock ?? null])
+      : late ? lowest([seen, found]) : found !== null && seen !== null && seen < found ? null : found;
     return {
       ...c, firstActivityBlock: first, lastActivityBlock: highest([last, ownHere?.lastBlock ?? null, receivedHere?.lastBlock ?? null]),
       ...(!here || scanned === null || scanned.lastFullScanBlock < (c.lastFullScanBlock ?? 0) ? {} : scanned),

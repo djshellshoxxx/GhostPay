@@ -10,7 +10,7 @@ import {
 } from './codec.js';
 import { recoveryFail } from './errors.js';
 import {
-  buildInventory, checkInventoryCompleteness, checkJournalView, deploymentTable, effectiveLastActivity, intentClass, inventoryDigest, isVerifiedInventory,
+  buildInventory, checkInventoryCompleteness, checkJournalView, deploymentTable, effectiveFirstActivity, effectiveLastActivity, intentClass, inventoryDigest, isVerifiedInventory,
   type CompletenessFlag, type InventoryIntent, type JournalCoverage, type JournalView, type RailgunRecoveryInventory, type ScanPlanEntry,
   type VerifiedRailgunInventory,
 } from './inventory.js';
@@ -773,8 +773,11 @@ function report(inv: RailgunRecoveryInventory, s: RestoreSession, ctx: ReportCon
         const sc = s.chains.find((x) => x.chainId === c.chainId)!;
         let activity = effectiveLastActivity(inv, c.chainId);
         for (const r of s.reconciliations) if (r.chainId === c.chainId && r.outcome === 'confirmed' && r.block !== null && (activity === null || r.block > activity)) activity = r.block;
+        // C2V2-02: the last activity moves up here. One below the creation block has to be remembered as the first.
+        const late = [effectiveFirstActivity(inv, c.chainId), c.lastActivityBlock].filter((b): b is number => b !== null && c.creationBlock !== null && b < c.creationBlock);
         return {
-          chainId: c.chainId, creationBlock: ctx.accepting || afterActivity.has(c.chainId) ? null : c.creationBlock, firstActivityBlock: c.firstActivityBlock ?? null,
+          chainId: c.chainId, creationBlock: ctx.accepting || afterActivity.has(c.chainId) ? null : c.creationBlock,
+          firstActivityBlock: c.firstActivityBlock ?? (late.length === 0 ? null : Math.min(...late)),
           lastFullScanBlock: sc.scannedToBlock, lastFullScanAt: sc.scannedAt, lastActivityBlock: activity,
         };
       }),
