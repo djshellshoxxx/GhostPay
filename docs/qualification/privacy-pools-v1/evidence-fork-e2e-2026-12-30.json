@@ -1,0 +1,679 @@
+{
+  "schema": "ghostpay/privacy-pools-v1/sepolia-fork-e2e/1",
+  "generatedAt": "2026-12-30T07:44:37.205Z",
+  "passed": true,
+  "code": {
+    "commit": "9b676e1f411d1f17a46dfd906c739a4f834acd15",
+    "dirty": false
+  },
+  "fork": {
+    "chainId": 11155111,
+    "block": "12441510",
+    "blockHash": "0x7b4393d22482c19085fdb3a60db2f2df0b1e824a0b786da6b5a3f6f3e768cea4",
+    "rpcHost": "sepolia.drpc.org",
+    "anvil": "anvil Version: 1.8.5",
+    "hardfork": "Amsterdam",
+    "node": "v22.24.0"
+  },
+  "artifactSha256": {
+    "commitment.wasm": "254d2130607182fd6fd1aee67971526b13cfe178c88e360da96dce92663828d8",
+    "commitment.zkey": "494ae92d64098fda2a5649690ddc5821fcd7449ca5fe8ef99ee7447544d7e1f3",
+    "commitment.vkey": "7d48b4eb3dedc12fb774348287b587f0c18c3c7254cd60e9cf0f8b3636a570d8",
+    "withdraw.wasm": "36cda22791def3d520a55c0fc808369cd5849532a75fab65686e666ed3d55c10",
+    "withdraw.zkey": "2a893b42174c813566e5c40c715a8b90cd49fc4ecf384e3a6024158c3d6de677",
+    "withdraw.vkey": "666bd0983b20c1611543b04f7712e067fbe8cad69f07ada8a310837ff398d21e"
+  },
+  "aspSnapshot": {
+    "ETH": {
+      "scope": "13541713702858359530363969798588891965037210808099002426745892519913535247342",
+      "listedAspLeaves": 978,
+      "listedStateLeaves": 1525,
+      "aspLeavesAtFork": 978,
+      "stateLeavesAtFork": 1525,
+      "events": 1371
+    },
+    "USDC": {
+      "scope": "18021368285297593722986850677939473668942851500120722179451099768921996600282",
+      "listedAspLeaves": 978,
+      "listedStateLeaves": 311,
+      "aspLeavesAtFork": 978,
+      "stateLeavesAtFork": 311,
+      "events": 282
+    }
+  },
+  "summary": {
+    "steps": 24,
+    "failed": 0,
+    "transactions": 22
+  },
+  "relayGas": {
+    "upstreamMaximum": "1200000",
+    "estimates": [
+      "1048312",
+      "1044995",
+      "1039297",
+      "1048300",
+      "1048288"
+    ],
+    "bufferedLimits": [
+      "1257974",
+      "1253994",
+      "1247156",
+      "1257960",
+      "1257945"
+    ],
+    "withinUpstreamMaximum": false
+  },
+  "steps": [
+    {
+      "name": "preflight: pinned deployment, artifacts, ASP and state roots on the fork",
+      "ok": true,
+      "ms": 853,
+      "observed": {
+        "health": {
+          "lifecycle": "active"
+        },
+        "implementation": "0x457F219308Fd4f06ffb39dc7B532a51B1580F58b",
+        "artifactDigestsMatch": true,
+        "artifactLoadMs": 420,
+        "pools": {
+          "ETH": {
+            "scope": "13541713702858359530363969798588891965037210808099002426745892519913535247342",
+            "aspLeaves": 978,
+            "stateRoot": "1000851069539828406379028097557381439710494340567806768518773642502537417543",
+            "minimumDeposit": "1000000000000000",
+            "vettingFeeBPS": "100",
+            "maxRelayFeeBPS": "100"
+          },
+          "USDC": {
+            "scope": "18021368285297593722986850677939473668942851500120722179451099768921996600282",
+            "aspLeaves": 978,
+            "stateRoot": "15568079140749130846973368984337932126948589424231602328310964409245721257804",
+            "minimumDeposit": "10000000",
+            "vettingFeeBPS": "100",
+            "maxRelayFeeBPS": "3000"
+          }
+        }
+      }
+    },
+    {
+      "name": "backup gate: no deposit before a verified encrypted backup (D5)",
+      "ok": true,
+      "ms": 5132,
+      "observed": {
+        "before": {
+          "code": "ACK_REQUIRED",
+          "name": "ExternalPoolError",
+          "message": "export and verify an encrypted backup before depositing"
+        },
+        "wrongPassphrase": {
+          "code": "VAULT_BAD_PASSPHRASE",
+          "name": "ExternalPoolError",
+          "message": "wrong passphrase or damaged vault"
+        },
+        "tampered": {
+          "code": "VAULT_CORRUPT",
+          "name": "ExternalPoolError",
+          "message": "the backup file is damaged"
+        },
+        "verified": true,
+        "backupBytes": 1369
+      }
+    },
+    {
+      "name": "deposit A: 0.01 ETH from a one-time address",
+      "ok": true,
+      "ms": 1297,
+      "observed": {
+        "depositedAmount": "9900000000000000",
+        "vettingFee": "100000000000000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit B: 25 USDC from a one-time address",
+      "ok": true,
+      "ms": 931,
+      "observed": {
+        "depositedAmount": "24750000",
+        "vettingFee": "250000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit C: 0.005 ETH from a one-time address",
+      "ok": true,
+      "ms": 1136,
+      "observed": {
+        "depositedAmount": "4950000000000000",
+        "vettingFee": "50000000000000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit D: 0.006 ETH from a one-time address",
+      "ok": true,
+      "ms": 1049,
+      "observed": {
+        "depositedAmount": "5940000000000000",
+        "vettingFee": "60000000000000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit E: 0.007 ETH from a one-time address",
+      "ok": true,
+      "ms": 1020,
+      "observed": {
+        "depositedAmount": "6930000000000000",
+        "vettingFee": "70000000000000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit F: 12 USDC from a one-time address",
+      "ok": true,
+      "ms": 872,
+      "observed": {
+        "depositedAmount": "11880000",
+        "vettingFee": "120000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit H: 0.003 ETH from a one-time address",
+      "ok": true,
+      "ms": 1032,
+      "observed": {
+        "depositedAmount": "2970000000000000",
+        "vettingFee": "30000000000000",
+        "state": "confirmed",
+        "planReuse": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "deposit G: page dies after broadcast, then restart and reconcile (no second send)",
+      "ok": true,
+      "ms": 4722,
+      "observed": {
+        "died": "harness: the page is gone",
+        "pendingBefore": 1,
+        "secondDeposit": "NOTE_STATE",
+        "reconciled": "confirmed",
+        "depositorNonce": 1
+      }
+    },
+    {
+      "name": "fail closed before ASP approval: no relay request, no transaction",
+      "ok": true,
+      "ms": 1598,
+      "observed": {
+        "review": "pending",
+        "notApproved": {
+          "code": "ASP_UNAVAILABLE",
+          "name": "ExternalPoolError",
+          "message": "this deposit is not in the association set; use the emergency exit (ragequit)"
+        },
+        "notPublished": {
+          "code": "ASP_UNAVAILABLE",
+          "name": "ExternalPoolError",
+          "message": "ASP association set does not match Entrypoint.latestRoot; retry later"
+        },
+        "relayRequests": 0,
+        "noteState": "confirmed"
+      }
+    },
+    {
+      "name": "quotes refused before any proof: fee over cap or pool maximum, substituted recipient, expired",
+      "ok": true,
+      "ms": 101,
+      "observed": {
+        "overPool": {
+          "code": "FEE_TOO_HIGH",
+          "name": "ExternalPoolError",
+          "message": "relayer fee exceeds the pool maximum"
+        },
+        "overCap": {
+          "code": "FEE_TOO_HIGH",
+          "name": "RelayFeeAboveCapError",
+          "message": "relayer fee of 150 bps exceeds your limit of 100 bps"
+        },
+        "substituted": {
+          "code": "RELAYER_REJECTED",
+          "name": "ExternalPoolError",
+          "message": "relayer substituted the recipient"
+        },
+        "expired": {
+          "code": "RELAYER_REJECTED",
+          "name": "ExternalPoolError",
+          "message": "quote already expired"
+        }
+      }
+    },
+    {
+      "name": "ASP postman publishes a root that includes the approved labels",
+      "ok": true,
+      "ms": 1099,
+      "observed": {
+        "root": "3723581077844543534225024058075708933175211287644322172052094564542513310264",
+        "approved": [
+          "A",
+          "B",
+          "D",
+          "E",
+          "G"
+        ],
+        "declined": [
+          "C",
+          "F",
+          "H"
+        ],
+        "associationSetSize": 983,
+        "nonPostmanRefused": "ContractFunctionExecutionError"
+      }
+    },
+    {
+      "name": "relayed exit A (ETH): funds at a fresh address, note spent on chain",
+      "ok": true,
+      "ms": 7206,
+      "observed": {
+        "destination": "0x975E3bA3934e9087143a73f8ab45f5AB1D145dbC",
+        "feeBps": 10,
+        "netAmount": "9890100000000000",
+        "feeAmount": "9900000000000",
+        "txHash": "0xcb6677c21f154f62932e372c5128a7339dc0e2a750c29ee2d3436222b99713e2",
+        "replay": "NullifierAlreadySpent",
+        "secondExit": "NOTE_STATE"
+      }
+    },
+    {
+      "name": "relayed exit B (USDC): funds at a fresh address, note spent on chain",
+      "ok": true,
+      "ms": 5399,
+      "observed": {
+        "destination": "0x925A1E8c70A590Aa925D2b86Fd51CBD119E69F9e",
+        "feeBps": 10,
+        "netAmount": "24725250",
+        "feeAmount": "24750",
+        "txHash": "0xd1ca48888ca4b86bf37447b11bb7c698c1c34145bef05ee11144a7d673a84a05",
+        "replay": "NullifierAlreadySpent",
+        "secondExit": "NOTE_STATE"
+      }
+    },
+    {
+      "name": "interrupted exit D: lost request, then lost answer; restart, reconcile, never resent",
+      "ok": true,
+      "ms": 19438,
+      "observed": {
+        "dropped": "the relay may or may not have been sent (connection lost or timed out); do not resend, check the chain",
+        "secondExitWhileOpen": "NOTE_STATE",
+        "unanswered": "the relay may or may not have been sent (connection lost or timed out); do not resend, check the chain",
+        "reconciled": "exited",
+        "relayRequests": 2,
+        "relayTransactions": 1,
+        "thirdExit": "NOTE_STATE"
+      }
+    },
+    {
+      "name": "relayer refuses for gas: nothing sent, note unspent, no attempt left open",
+      "ok": true,
+      "ms": 5414,
+      "observed": {
+        "refusal": "RELAYER_REJECTED",
+        "noteState": "confirmed",
+        "ragequitStillOffered": "ragequit"
+      }
+    },
+    {
+      "name": "unapproved deposit C: relayed exit refused, non-depositor refused, depositor ragequits",
+      "ok": true,
+      "ms": 1855,
+      "observed": {
+        "relayedExit": "ASP_UNAVAILABLE",
+        "nonDepositor": {
+          "call": "OnlyOriginalDepositor",
+          "strangerTransaction": "reverted",
+          "adapter": "DEPOSITOR_MISMATCH",
+          "copiedTransaction": "INVALID_INPUT"
+        },
+        "returnedToDepositor": "4950000000000000",
+        "secondRagequit": "NOTE_STATE"
+      }
+    },
+    {
+      "name": "unapproved USDC deposit F: ragequit returns the tokens to the depositor",
+      "ok": true,
+      "ms": 537,
+      "observed": {
+        "returnedToDepositor": "11880000"
+      }
+    },
+    {
+      "name": "interrupted ragequit H: page dies after broadcast; restart and reconcile, never resent",
+      "ok": true,
+      "ms": 3461,
+      "observed": {
+        "died": "harness: the page is gone",
+        "secondWhileOpen": "NOTE_STATE",
+        "reconciled": "ragequit",
+        "depositorNonce": 2
+      }
+    },
+    {
+      "name": "encrypted backup restores into an empty store only, and the restored note E exits (D5)",
+      "ok": true,
+      "ms": 18045,
+      "observed": {
+        "wrongPassphrase": "VAULT_BAD_PASSPHRASE",
+        "tampered": "VAULT_CORRUPT",
+        "nonEmptyStore": "VAULT_CORRUPT",
+        "restoredNotes": 8,
+        "exit": {
+          "destination": "0xA3954c4A1Ae2798DA7233E0e0D303e870c9126Ac",
+          "feeBps": 10,
+          "netAmount": "6923070000000000",
+          "feeAmount": "6930000000000",
+          "txHash": "0x504b85abefb193ed1aba84d40d43c0988129c9f9503ba02e3d36822155585365"
+        },
+        "originalVault": "NOTE_STATE"
+      }
+    },
+    {
+      "name": "log-free recovery from a backup holding only the seed: all eight notes, correct states",
+      "ok": true,
+      "ms": 13394,
+      "observed": {
+        "recovered": {
+          "A": "exited",
+          "B": "exited",
+          "C": "ragequit",
+          "D": "exited",
+          "E": "exited",
+          "F": "ragequit",
+          "G": "confirmed",
+          "H": "ragequit"
+        },
+        "logOrReceiptReads": 0,
+        "recoveredNoteExited": {
+          "destination": "0xaE7cb75f743BAC2bFcEF59f3481c37A8b342Da58",
+          "feeBps": 10,
+          "netAmount": "7912080000000000",
+          "feeAmount": "7920000000000",
+          "txHash": "0x59d5063d164a046e08318daec2b87785ddff199eeed00ba3e7744165e950c83e"
+        },
+        "nextDepositUnused": true
+      }
+    },
+    {
+      "name": "upgraded implementation: deposit and relayed exit refused, ragequit still works (D4, D9)",
+      "ok": true,
+      "ms": 1943,
+      "observed": {
+        "health": {
+          "lifecycle": "unknown",
+          "reason": "could not verify the deployment"
+        },
+        "deposit": "POOL_NOT_ACTIVE",
+        "relayedExit": "MANIFEST_MISMATCH",
+        "ragequitReturned": "1980000000000000"
+      }
+    },
+    {
+      "name": "third parties saw only whole public lists; no live host, no history scan (D6)",
+      "ok": true,
+      "ms": 0,
+      "observed": {
+        "aspPaths": [
+          "events",
+          "mt-leaves"
+        ],
+        "refusedOrigins": [],
+        "chainReads": {
+          "logScans": 0,
+          "upstreamScans": 0,
+          "receipts": 1
+        },
+        "relayRequests": 7,
+        "relayTransactions": 5
+      }
+    }
+  ],
+  "proofs": [
+    {
+      "name": "withdraw",
+      "ms": 5325
+    },
+    {
+      "name": "withdraw",
+      "ms": 4088
+    },
+    {
+      "name": "withdraw",
+      "ms": 4699
+    },
+    {
+      "name": "withdraw",
+      "ms": 4985
+    },
+    {
+      "name": "withdraw",
+      "ms": 4053
+    },
+    {
+      "name": "ragequit",
+      "ms": 231
+    },
+    {
+      "name": "ragequit",
+      "ms": 243
+    },
+    {
+      "name": "ragequit",
+      "ms": 257
+    },
+    {
+      "name": "ragequit",
+      "ms": 256
+    },
+    {
+      "name": "ragequit",
+      "ms": 283
+    },
+    {
+      "name": "withdraw",
+      "ms": 4572
+    },
+    {
+      "name": "withdraw",
+      "ms": 4836
+    },
+    {
+      "name": "ragequit",
+      "ms": 306
+    }
+  ],
+  "transactions": [
+    {
+      "label": "deposit A:deposit",
+      "hash": "0xc1ca2e02d480f962747bc443fa21f33bea12fa79d2d7637181ee31b5929d1230",
+      "status": "success",
+      "gasUsed": "739037",
+      "effectiveGasPrice": "1000347059",
+      "block": "12441511"
+    },
+    {
+      "label": "deposit B:approve",
+      "hash": "0x376a6d1520c64c279842fe6a8e862214e9641cf3e2a599331ad8c2e0cd34dd4b",
+      "status": "success",
+      "gasUsed": "137769",
+      "effectiveGasPrice": "1000203657",
+      "block": "12441515"
+    },
+    {
+      "label": "deposit B:deposit",
+      "hash": "0x34ed6ff852d202fbea24ea51a7f5b2491949f72de827d763544f50405a66f43b",
+      "status": "success",
+      "gasUsed": "744963",
+      "effectiveGasPrice": "1000119405",
+      "block": "12441519"
+    },
+    {
+      "label": "deposit C:deposit",
+      "hash": "0x1ac214111669386bf306a60fbb600f21fc378a71a4e234fc0304be2a2f43d87d",
+      "status": "success",
+      "gasUsed": "739037",
+      "effectiveGasPrice": "1000070070",
+      "block": "12441523"
+    },
+    {
+      "label": "deposit D:deposit",
+      "hash": "0x185423922baa1b25aa5b2fe2c0e825a2214770ce7fbaf3ae521d7403e39d7718",
+      "status": "success",
+      "gasUsed": "747912",
+      "effectiveGasPrice": "1000041118",
+      "block": "12441527"
+    },
+    {
+      "label": "deposit E:deposit",
+      "hash": "0x84223975978634d592452f045c56453539bd31bc3f624e0e2754efd730ce42aa",
+      "status": "success",
+      "gasUsed": "730163",
+      "effectiveGasPrice": "1000024129",
+      "block": "12441531"
+    },
+    {
+      "label": "deposit F:approve",
+      "hash": "0x77152cdbc2b15a666b080a70236e97ae86a1b264eab6f07b603edeb6362330da",
+      "status": "success",
+      "gasUsed": "137745",
+      "effectiveGasPrice": "1000014161",
+      "block": "12441535"
+    },
+    {
+      "label": "deposit F:deposit",
+      "hash": "0x1d8e89feeeae7d51435bccbb7a5acaf65e0c1d2c7c0140c87c4e77eb84891852",
+      "status": "success",
+      "gasUsed": "727191",
+      "effectiveGasPrice": "1000008304",
+      "block": "12441539"
+    },
+    {
+      "label": "deposit H:deposit",
+      "hash": "0xdeaa8f0a6d132eb06daae693b79d1e4dcb274908d81e0b4a91615c633655f271",
+      "status": "success",
+      "gasUsed": "739037",
+      "effectiveGasPrice": "1000004874",
+      "block": "12441543"
+    },
+    {
+      "label": "deposit G:deposit",
+      "hash": "0xa2f1d5ddc49156bf448bb206aba681a1050ad9b2ad74eff5cb2f6cfc325b1098",
+      "status": "success",
+      "gasUsed": "739037",
+      "effectiveGasPrice": "1000002862",
+      "block": "12441547"
+    },
+    {
+      "label": "postman:updateRoot",
+      "hash": "0xa22a5428b8bcbedb5a95cd3b8adfdf9c015ddf03e09ac92c2e45517b93a826dc",
+      "status": "success",
+      "gasUsed": "591069",
+      "effectiveGasPrice": "1000001680",
+      "block": "12441551"
+    },
+    {
+      "label": "relayer:relay",
+      "hash": "0xcb6677c21f154f62932e372c5128a7339dc0e2a750c29ee2d3436222b99713e2",
+      "status": "success",
+      "gasUsed": "1020256",
+      "effectiveGasPrice": "1000000987",
+      "block": "12441555"
+    },
+    {
+      "label": "relayer:relay",
+      "hash": "0xd1ca48888ca4b86bf37447b11bb7c698c1c34145bef05ee11144a7d673a84a05",
+      "status": "success",
+      "gasUsed": "1006990",
+      "effectiveGasPrice": "1000000581",
+      "block": "12441559"
+    },
+    {
+      "label": "relayer:relay",
+      "hash": "0xe9c3ead2bab63252bb235936fa40c1f076a60a9b51825fda816ad0530f8ce14f",
+      "status": "success",
+      "gasUsed": "1011381",
+      "effectiveGasPrice": "1000000343",
+      "block": "12441563"
+    },
+    {
+      "label": "stranger:ragequit",
+      "hash": "0xa3a1fffcdab5d2b5bd04307bf71ca9f8ecffe844a05c9070832f63977ddfb955",
+      "status": "reverted",
+      "gasUsed": "39832",
+      "effectiveGasPrice": "1000000203",
+      "block": "12441567"
+    },
+    {
+      "label": "ragequit C:ragequit",
+      "hash": "0xaceb0451b407ab45b1d6d3fc0efd4e65e2239ac5493123e72b7721accb451dde",
+      "status": "success",
+      "gasUsed": "364416",
+      "effectiveGasPrice": "1000000120",
+      "block": "12441571"
+    },
+    {
+      "label": "ragequit F:ragequit",
+      "hash": "0x56d7b6a32613c34415e456b70c6622cca8c1ba63d65cd252afc8a607209eec0d",
+      "status": "success",
+      "gasUsed": "494691",
+      "effectiveGasPrice": "1000000072",
+      "block": "12441575"
+    },
+    {
+      "label": "ragequit H:ragequit",
+      "hash": "0xd8e8609b1f77b8f0d96e107114a43e9dbb33395399fd5fd8f41427de0692f829",
+      "status": "success",
+      "gasUsed": "364416",
+      "effectiveGasPrice": "1000000043",
+      "block": "12441579"
+    },
+    {
+      "label": "relayer:relay",
+      "hash": "0x504b85abefb193ed1aba84d40d43c0988129c9f9503ba02e3d36822155585365",
+      "status": "success",
+      "gasUsed": "1020244",
+      "effectiveGasPrice": "1000000027",
+      "block": "12441583"
+    },
+    {
+      "label": "relayer:relay",
+      "hash": "0x59d5063d164a046e08318daec2b87785ddff199eeed00ba3e7744165e950c83e",
+      "status": "success",
+      "gasUsed": "1020232",
+      "effectiveGasPrice": "1000000017",
+      "block": "12441587"
+    },
+    {
+      "label": "deposit I:deposit",
+      "hash": "0x089195405da27d76867e266a0adf8fd8a7e1ab4b6c697760e763b6c15f52d825",
+      "status": "success",
+      "gasUsed": "745170",
+      "effectiveGasPrice": "1000000012",
+      "block": "12441591"
+    },
+    {
+      "label": "ragequit I:ragequit",
+      "hash": "0x560b31003f6ebcfb8bf5aeec576548493f4d6aedddb4b56a3c9341c82132371d",
+      "status": "success",
+      "gasUsed": "364392",
+      "effectiveGasPrice": "1000000008",
+      "block": "12441595"
+    }
+  ]
+}
