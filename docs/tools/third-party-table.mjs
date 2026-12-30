@@ -49,7 +49,7 @@ const NOTES = {
   '@bufbuild/protobuf': ['Protobuf runtime for the optional BlindBit gRPC-Web client in `btc-silent-payments` (`src/scan/blindbitGrpc.ts` and the generated `src/scan/proto/*_pb.ts`).', 'Runtime dependency of `btc-silent-payments`, pinned exactly. Compound licence `(Apache-2.0 AND BSD-3-Clause)` from the lockfile: both sets of terms apply; the schema licence notices are kept under `packages/btc-silent-payments/proto/blindbit/`. `apps/web` imports the client in `src/features/btc/oracleBridge.ts`; whether tree-shaking keeps this package in the browser bundle has not been measured. Review so far is the licence field only: no code review and no `npm audit` result are recorded for this version.'],
   '@scure/base': ['Bech32m encoding for BIP-352 `sp1` addresses.', 'Same author as noble. Direct runtime dependency of several workspaces (see the direct list in the Used by column). `btc-silent-payments`, which uses it for BIP-352 addresses, is imported by `apps/web` and `packages/cli`.'],
   '@scure/bip32': ['BIP-32 derivation: dev dependency of `btc-silent-payments` (tests); also a runtime dependency of viem.', 'viem pins its own 1.7.0 -> noble 1.9.x chain.'],
-  '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`).', 'Pulled in by viem; GhostPay does not call it. Bundled only if tree-shaking keeps it (not measured).'],
+  '@scure/bip39': ['Mnemonic support inside viem (`viem/accounts`) and in the Privacy Pools V1 adapter.', 'Runtime dependency of `external-pools-privacypools` (`entropyToMnemonic` for the pool vault seed), also pulled in by viem. Whether other bundles keep it is not measured.'],
   abitype: ['Type-level ABI helpers used by viem.', 'Transitive of viem.'],
   ox: ['Low-level Ethereum utilities used by viem.', 'Transitive of viem. Carries its own `@noble/curves` 1.9.1, `@noble/hashes` 1.8.0 and `@noble/ciphers` 1.3.0.'],
   isows: ['Isomorphic WebSocket shim used by viem.', 'Transitive of viem.'],
@@ -198,7 +198,7 @@ for (const [path, entry] of Object.entries(packages)) {
   const file = licenceFiles.get(`${name}@${entry.version}`);
   if (lic.source === 'none' && file) flags.push(`Installed ${file[0]} reviewed as ${file[1]} (section 6).`);
   else if (lic.source !== 'lock') flags.push(lic.source === 'installed' ? 'licence read from installed package.json' : 'no licence declared: check manually');
-  if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only`);
+  if (/MPL|GPL|AGPL|LGPL|SSPL|BUSL/i.test(lic.value)) flags.push(`${lic.value} copyleft: confirm it stays build-time only (the opt-in local Privacy Pools build inlines the pool SDK's copies, see docs/qualification/privacy-pools-v1/LICENCES.md)`);
   rows.push({
     path, name, label: nested ? `\`${name}\` (nested in \`${owner}\`)` : `\`${name}\``, version: entry.version, licence: lic.value, runtime, nested,
     used: users || '-',

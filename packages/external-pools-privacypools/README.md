@@ -2,7 +2,7 @@
 
 `EP-1`: 0xbow Privacy Pools **V1** adapter for [`@ghostpay/external-pools`](../external-pools/README.md). `private`, `UNLICENSED`, ESM, **testnet only, experimental and unaudited**. It is not the Privacy Pools v2 integration.
 
-Scope: the [owner instruction of 2026-12-30](../../docs/ai/OWNER_SCOPE_20261230_PPV1.md) asks for this V1 integration, disabled by default and outside the lean beta release. Decisions: [design](../../docs/qualification/privacy-pools-v1/DESIGN.md). This package on its own is not wired into any app.
+Scope: the [owner instruction of 2026-12-30](../../docs/ai/OWNER_SCOPE_20261230_PPV1.md) asks for this V1 integration, disabled by default and outside the lean beta release. Decisions: [design](../../docs/qualification/privacy-pools-v1/DESIGN.md). The only app wiring is the web app's opt-in local Privacy Pools build (`npm run build:privacy-pools -w @ghostpay/web`); the default and lean builds do not include it.
 
 ## What it does
 
