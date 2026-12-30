@@ -91,21 +91,20 @@ export function newIntentId(random: RandomFill = systemRandom): string {
 /** @throws SettlementError INVALID_INPUT, MAINNET_REFUSED, CHAIN_NOT_ALLOWED, ASSET_INVALID, AMOUNT_INVALID, AMOUNT_OUT_OF_BOUNDS. */
 export function validateIntent(raw: unknown): SettlementIntent {
   if (typeof raw !== 'object' || raw === null) return fail('INVALID_INPUT', 'intent must be an object');
-  const i = raw as Record<string, unknown>;
-  if (i['version'] !== 1 || typeof i['id'] !== 'string' || !/^[0-9a-f]{32}$/.test(i['id'])) fail('INVALID_INPUT', 'intent version or id');
-  if (typeof i['providerId'] !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(i['providerId'])) fail('INVALID_INPUT', 'intent providerId');
-  if (!OPERATIONS.includes(i['operation'] as Operation) || !SUBMISSION_MODES.includes(i['submission'] as SubmissionMode)) fail('INVALID_INPUT', 'intent operation or submission');
-  const chainId = assertChainAllowed(i['chainId']);
-  const asset = canonicalAddress(i['asset']);
-  if (asset !== i['asset']) fail('INVALID_INPUT', 'intent asset must be canonical lowercase');
-  const amount = i['amount'];
+  // R2 (FV2-02, W6-12): every field is read once; only these locals are checked and stored.
+  const { version, id, providerId, operation, submission, chainId: rawChain, asset: rawAsset, amount, recipient, createdAt, expiresAt } = raw as Record<string, unknown>;
+  if (version !== 1 || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return fail('INVALID_INPUT', 'intent version or id');
+  if (typeof providerId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(providerId)) return fail('INVALID_INPUT', 'intent providerId');
+  if (!OPERATIONS.includes(operation as Operation) || !SUBMISSION_MODES.includes(submission as SubmissionMode)) fail('INVALID_INPUT', 'intent operation or submission');
+  const chainId = assertChainAllowed(rawChain);
+  const asset = canonicalAddress(rawAsset);
+  if (asset !== rawAsset) fail('INVALID_INPUT', 'intent asset must be canonical lowercase');
   if (typeof amount !== 'bigint') return fail('AMOUNT_INVALID', 'intent amount must be a bigint');
   if (amount <= 0n || amount > UINT256_MAX) fail('AMOUNT_OUT_OF_BOUNDS', 'intent amount out of range');
-  if (typeof i['recipient'] !== 'string' || !/^[A-Za-z0-9:._-]{1,256}$/.test(i['recipient'])) fail('INVALID_INPUT', 'intent recipient');
-  if (!isTime(i['createdAt']) || !isTime(i['expiresAt']) || i['expiresAt'] <= i['createdAt']) fail('INVALID_INPUT', 'intent times');
+  if (typeof recipient !== 'string' || !/^[A-Za-z0-9:._-]{1,256}$/.test(recipient)) return fail('INVALID_INPUT', 'intent recipient');
+  if (!isTime(createdAt) || !isTime(expiresAt) || expiresAt <= createdAt) return fail('INVALID_INPUT', 'intent times');
   return Object.freeze({
-    version: 1, id: i['id'], providerId: i['providerId'], operation: i['operation'] as Operation, submission: i['submission'] as SubmissionMode,
-    chainId, asset, amount, recipient: i['recipient'], createdAt: i['createdAt'], expiresAt: i['expiresAt'],
+    version: 1, id, providerId, operation: operation as Operation, submission: submission as SubmissionMode, chainId, asset, amount, recipient, createdAt, expiresAt,
   });
 }
 
@@ -178,14 +177,16 @@ export async function digestFields(tag: string, fields: readonly string[], subtl
 }
 
 /**
- * Canonical payment-content encoding v1 (R1, W6-09): UTF-8 of `JSON.stringify` of
- * `["ghostpay.settlement-content/v1", providerId, operation, submission, chainId, asset, amount, recipient]`. It leaves out
- * the random `id` and the times, so two intents for the same payment (double click, naive retry) encode equally.
+ * Canonical payment-content encoding v2 (R1, W6-09; R2, REG-02): UTF-8 of `JSON.stringify` of
+ * `["ghostpay.settlement-content/v2", providerId, operation, chainId, asset, amount, recipient]`. It leaves out the random
+ * `id`, the times and (v2) the submission mode, so two intents for the same payment (double click, naive retry, retry
+ * through a broadcaster) encode equally. `recipient` is encoded as given: an adapter whose address format has several
+ * encodings of one recipient must pass a canonical one.
  * @throws SettlementError {@link validateIntent} codes.
  */
 export function encodeIntentContent(raw: SettlementIntent): Uint8Array {
   const i = validateIntent(raw);
-  return new TextEncoder().encode(JSON.stringify(['ghostpay.settlement-content/v1', i.providerId, i.operation, i.submission, String(i.chainId), i.asset, i.amount.toString(), i.recipient]));
+  return new TextEncoder().encode(JSON.stringify(['ghostpay.settlement-content/v2', i.providerId, i.operation, String(i.chainId), i.asset, i.amount.toString(), i.recipient]));
 }
 
 /** Structural subset of `SubtleCrypto` used for HMAC-SHA-256 (WebCrypto; no custom cryptography). */
@@ -266,6 +267,12 @@ export interface AbandonEvidence {
   readonly nullifiersUnspent: true | null;
   /** Literal true: the user was told a signed copy may still land later and chose to stop waiting. */
   readonly userAcknowledged: true;
+  /**
+   * R2 (REG-08): deposits only. Present (literal true) when the adapter could not search the whole range from submission
+   * to `checkedAtBlock` for this deposit (log window, too many logs). Absence is then NOT shown: `userAcknowledged` also
+   * covers that the deposit may already be on chain and that paying again can pay twice.
+   */
+  readonly searchIncomplete?: true;
 }
 
 /**
@@ -312,7 +319,7 @@ const isBlockNo = (v: unknown): v is number => typeof v === 'number' && Number.i
 export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence {
   if (typeof raw !== 'object' || raw === null) return fail('RECONCILIATION_REQUIRED', 'abandoning a submitted intent needs chain evidence');
   const e = raw as Record<string, unknown>;
-  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock } = e;
+  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock, searchIncomplete } = e;
   const chainId = assertChainAllowed(rawChain);
   if (!OPERATIONS.includes(operation as Operation)) fail('INVALID_INPUT', 'abandon evidence operation');
   if (!isBlockNo(submittedAtBlock) || !isBlockNo(checkedAtBlock) || typeof minConfirmations !== 'number' || !Number.isSafeInteger(minConfirmations) ||
@@ -321,6 +328,7 @@ export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence 
   }
   const reverted = receiptFound === 'reverted-bound';
   if (receiptFound !== false && !reverted) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
+  if (searchIncomplete !== undefined && (searchIncomplete !== true || operation !== 'deposit' || reverted)) fail('INVALID_INPUT', 'abandon evidence search status');
   if (reverted ? !isBlockNo(revertedAtBlock) : revertedAtBlock !== undefined) fail('INVALID_INPUT', 'abandon evidence reverted block');
   if (chainId !== LOCAL_CHAIN_ID && minConfirmations < MIN_PUBLIC_TESTNET_CONFIRMATIONS) fail('RECONCILIATION_REQUIRED', 'abandon evidence finality depth is below the public-testnet floor');
   if (checkedAtBlock - submittedAtBlock < minConfirmations) fail('RECONCILIATION_REQUIRED', 'abandon evidence is not final yet: wait for more blocks');
@@ -332,7 +340,7 @@ export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence 
   if (userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
   const common = { chainId, operation: operation as Operation, submittedAtBlock, checkedAtBlock, minConfirmations };
   if (reverted) return Object.freeze({ ...common, receiptFound: 'reverted-bound', revertedAtBlock: revertedAtBlock as number, nullifiersUnspent: true, userAcknowledged: true });
-  return Object.freeze({ ...common, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null, userAcknowledged: true });
+  return Object.freeze({ ...common, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null, userAcknowledged: true, ...(searchIncomplete === true ? { searchIncomplete: true as const } : {}) });
 }
 
 export interface TransitionOptions {

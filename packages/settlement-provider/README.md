@@ -19,7 +19,7 @@ before any value moves. Written for GP-RAILGUN-01 (2026-12-16); see [DEVIATIONS.
 | `fees.ts` | Fee disclosure, conservation, summary, re-quote check | `validateFeeDisclosure`, `assertFeeConservation`, `assertDisclosureComplete`, `feeFromBps`, `renderFeeSummary`, `assertQuoteUnchanged`, `feeDisclosureDigest` |
 | `eligibility.ts` | Fail-closed eligibility (PPOI, ASP) | `authorizes`, `assertEligible`, `eligibilityRequirement` |
 | `lifecycle.ts` | Intent, canonical digest, keyed content tag, state machine, abandon evidence | `createIntent`, `validateIntent`, `encodeIntent`, `intentDigest`, `intentContentKey`, `digestFields`, `sha256Digest`, `transition`, `transitionTo`, `reconciliationPath`, `validateAbandonEvidence`, `lifecycleInvariantViolation`, `classifyInterruption`, `classifyRecord`, `assertRetryAllowed`, `TRANSITIONS` |
-| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` (`records()` R1 integration) |
+| `journal.ts` | Duplicate-submission guard over an injected journal port | `IntentJournalPort`, `InMemoryIntentJournal`, `SettlementGuard` (`records()` R1 integration), `payloadContext` (R2) |
 | `recovery.ts` | Recovery requirements and spend gate | `validateRequirements`, `checkRecoveryInventory`, `assertRecoverySafeguards` |
 | `runtime.ts` | Browser capability detection | `detectRuntime`, `detectRuntimeAsync`, `assertRuntime`, `explainMissing`, `RUNTIME_PROFILES` |
 | `activation.ts` | Default-off activation policy | `evaluateActivation`, `assertActivated`, `evaluateBoundActivation`, `assertBoundActivation`, `encodeApprovalRecord`, `DEFAULT_ACTIVATION` |
@@ -147,6 +147,8 @@ false`, at least `minConfirmations` blocks between `submittedAtBlock` and `check
 be mined, so it can move to `included` and `confirmed`, or to `failed`, on later chain evidence. A deposit has no
 nullifier, so "unspent" proves nothing; a user who retries after abandoning a deposit may pay twice if the old
 transaction is mined later. The adapter must show this before asking for the acknowledgement.
+`searchIncomplete: true` (R2, REG-08; deposits only) records that the adapter could not search the whole range for the
+deposit: its absence is then not shown, and the acknowledgement also covers that it may already be on chain.
 
 **Abandon after a bound revert (R1 integration, W6-04 follow-up).** `RevertedReplayableAbandonEvidence`
 (`receiptFound: 'reverted-bound'`, `revertedAtBlock`) covers a spend whose own transaction reverted at depth while its
@@ -176,8 +178,9 @@ record.
 
 **Content tag (R1, W6-09).** Each intent has a random id, so the digest guard alone does not catch a double click or a
 naive retry of the same payment. `intentContentKey(intent, secret)` is HMAC-SHA-256 (WebCrypto), with a 16..256-byte
-caller secret, over `["ghostpay.settlement-content/v1", providerId, operation, submission, chainId, asset, amount,
-recipient]`. It is stored in clear in the journal, so it must be keyed: a plain hash of a low-entropy amount and
+caller secret, over `["ghostpay.settlement-content/v2", providerId, operation, chainId, asset, amount, recipient]`. The submission mode is
+left out (R2, REG-02): self- and relayed submission of one payment are the same payment. The recipient is taken as
+given, so an adapter whose addresses have several encodings must pass a canonical one. The tag is stored in clear in the journal, so it must be keyed: a plain hash of a low-entropy amount and
 recipient could be brute-forced. `digestFields(tag, fields)` is a generic SHA-256 of a tagged string list (for example
 for a deployment digest).
 
@@ -199,6 +202,17 @@ and refuses inconsistent records. `records()` (R1 integration, RG-REC-01) lists 
 as frozen copies, for a recovery inventory or journal view that must count them. Port failures become
 `JOURNAL_UNAVAILABLE`: stop.
 `InMemoryIntentJournal` is a non-durable reference for tests.
+
+**Paying the same thing again (R2, REG-09).** A confirmed payment keeps blocking an identical one, so that a stale tab
+cannot repeat it. When the user is told about the earlier payment and still wants to pay again, pass
+`repeatAcknowledged: true` to `acquire`: confirmed records with the same tag then no longer refuse. Records in progress or
+possibly on chain still do. `release` of the confirmed record also ends the block.
+
+**Payload context (R2, REG-04).** A payload may be sealed for its record version and state. `advance` with a new payload
+expects it sealed for the version and state being written. `advanceTo`, `release` and an `advance` that passes the
+stored bytes again keep the payload; the record then carries `sealedFor: { version, state }`, the context it was sealed
+for. Always open with `payloadContext(record)`. A journal port must store `sealedFor` with the record; a record whose
+`sealedFor` is malformed or not older than the record is refused (`INVALID_INPUT`).
 
 **Recovery.** Requirements have a kind (`secret-material`, `local-record`, `chain-state`, `external-service`),
 `mandatory` and `offlineCapable` (always false for chain and service state). `checkRecoveryInventory` separates
