@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T17:29:12Z",
+  "updated_at": "2026-12-30T17:30:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3693,7 +3693,7 @@
       "id": "GP-1230-S2-HELD1134",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "in_progress",
+      "status": "ready_for_owner",
       "base_sha": "8b0e0c462",
       "branch": "feat/antigravity-scan-chain-and-lag-integrity",
       "scope": "Owner-held #1134, fix allowed by the owner, no merge. Bring it to current main: use main's network check (#1297, #1309), keep only what main lacks: the network check when a reorg is reported (HD-1) and the separate limit for a second RPC that is behind (web and relayer).",
@@ -3705,13 +3705,14 @@
         "apps/relayer/src/sourceChecks.lag.test.ts"
       ],
       "claimed_at": "2026-12-30T17:10:27Z",
-      "heartbeat_at": "2026-12-30T17:10:27Z"
+      "heartbeat_at": "2026-12-30T17:30:00Z",
+      "integration": "pushed 1eef8cc27 and 84d38f710, held for the owner's decision, CI running"
     },
     {
       "id": "GP-1230-S2-HELD1135",
       "coordinator": "Session 2",
       "worker": "Session 2 lead",
-      "status": "in_progress",
+      "status": "ready_for_owner",
       "base_sha": "8b0e0c462",
       "branch": "feat/antigravity-payment-ux-and-reorg-integrity",
       "scope": "Owner-held #1135, fix allowed by the owner, no merge. Bring it to current main and add the missing checkout half of HD-6 from #1155: a finished payment follows a later status check.",
@@ -3721,7 +3722,8 @@
         "apps/web/src/components/WalletAttempts.tsx"
       ],
       "claimed_at": "2026-12-30T17:29:12Z",
-      "heartbeat_at": "2026-12-30T17:29:12Z"
+      "heartbeat_at": "2026-12-30T17:30:00Z",
+      "integration": "pushed 1eef8cc27 and 84d38f710, held for the owner's decision, CI running"
     }
   ],
   "observed_external": [
