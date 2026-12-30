@@ -62,6 +62,10 @@ function rawSkippedSignature(log: RpcLog): string {
   return `${log.address.toLowerCase()}|${log.blockNumber}|${topics}|${data}|${txHash}`;
 }
 
+const DEFAULT_MIN_COMPARE_REQUESTS = 50n;
+const DEFAULT_MAX_COMPARE_REQUESTS = 1_000n;
+const MAX_EXPLICIT_COMPARE_REQUESTS = 10_000;
+
 /**
  * Re-fetches `[fromBlock, toBlock]` from a second, independent provider and compares it with what the primary
  * returned (G-21). Call at each checkpoint. Never throws on RPC/provider errors: failures become discrepancies,
@@ -96,6 +100,8 @@ export async function compareProviders(o: {
   readonly primaryRouterOnlyBlocks?: readonly bigint[];
   /** Optional cancellation signal for secondary RPC reads. */
   readonly signal?: AbortSignal;
+  /** Maximum `eth_getLogs` calls against the secondary provider (default: derived from range windows and router-only blocks, clamped to `[50, 1000]`; explicit override clamped to `[1, 10000]`). */
+  readonly maxRequests?: number;
 }): Promise<ProviderComparison> {
   if (
     typeof o.fromBlock !== 'bigint' ||
@@ -125,6 +131,24 @@ export async function compareProviders(o: {
     // Blocks compared on their router lane only; an unfiltered request never spans one of them.
     const routerOnly = new Set((o.primaryRouterOnlyBlocks ?? []).filter((b) => b >= o.fromBlock && b <= o.toBlock));
     if (routerOnly.size > 0 && router === undefined) throw new ChainAdapterError('INVALID_INPUT', 'router lane needs the router');
+    const span = o.toBlock - o.fromBlock + 1n;
+    const windows = (span + cap - 1n) / cap;
+    const derived = windows * 8n + BigInt(routerOnly.size) * 2n;
+    const defaultMaxRequests = Number(
+      derived < DEFAULT_MIN_COMPARE_REQUESTS
+        ? DEFAULT_MIN_COMPARE_REQUESTS
+        : derived > DEFAULT_MAX_COMPARE_REQUESTS
+          ? DEFAULT_MAX_COMPARE_REQUESTS
+          : derived,
+    );
+    const maxRequests =
+      o.maxRequests !== undefined && Number.isSafeInteger(o.maxRequests)
+        ? Math.max(1, Math.min(MAX_EXPLICIT_COMPARE_REQUESTS, o.maxRequests))
+        : defaultMaxRequests;
+    let requests = 0;
+    const takeRequest = (): void => {
+      if (++requests > maxRequests) throw new ChainAdapterError('RPC_FAILURE', 'secondary comparison request budget exhausted');
+    };
     let narrowedHere = false;
     const theirs = new Map<string, ScannedAnnouncement>();
     const theirsSkipped = new Map<string, string>();
@@ -155,12 +179,16 @@ export async function compareProviders(o: {
     // The router lane of one block; the provider must honour the caller filter.
     const laneOf = async (b: bigint): Promise<readonly RpcLog[]> => {
       checkAborted();
+      takeRequest();
       const logs = await secondary.getLogs({ address: o.announcer, topics: routerAnnouncementTopics(schemeId, router as Address), fromBlock: b, toBlock: b });
       checkAborted();
       if (logs.some((l) => rawCallerTopic(l) !== routerTopic)) throw new ChainAdapterError('INVALID_LOG', 'log outside the requested caller filter');
       return logs;
     };
     let window = cap;
+    let regrow = true;
+    let regrowAfter: bigint | undefined;
+    let served = 0n;
     for (let from = o.fromBlock; from <= o.toBlock;) {
       checkAborted();
       if (routerOnly.has(from)) {
@@ -172,13 +200,18 @@ export async function compareProviders(o: {
       for (const b of routerOnly) if (b > from && b <= to) to = b - 1n;
       let logs: readonly RpcLog[];
       try {
+        takeRequest();
         logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
         checkAborted();
+        if (to - from + 1n > served) served = to - from + 1n;
       } catch (e) {
         checkAborted();
         if (!isLogLimitError(e)) throw e;
         if (to > from) {
           window = (to - from + 1n) / 2n;
+          regrow = false;
+          // Mirror fetchAnnouncements: keep the halved window after a fixed provider range limit instead of failing on every window.
+          regrowAfter = (e instanceof ChainAdapterError && e.code === 'RESPONSE_TOO_LARGE') || to - from + 1n <= served || window === 1n ? to : undefined;
           continue;
         }
         // One block over this provider's limit: compare its router lane only, as the scanner does.
@@ -186,19 +219,25 @@ export async function compareProviders(o: {
         if (!mayBeRateLimit(e)) {
           routerOnly.add(from);
           narrowedHere = true;
+          regrow = true;
+          regrowAfter = undefined;
           continue;
         }
         // -32005 may be a rate limit: as the scanner does, read the router lane, then ask for the whole block once more and
         // narrow it only if that is refused as too large again. Any other failure is a secondary_error (page withheld).
         const routerLogs = await laneOf(from);
         try {
+          takeRequest();
           logs = await secondary.getLogs({ address: o.announcer, topics: [ANNOUNCEMENT_TOPIC, topic1], fromBlock: from, toBlock: to });
           checkAborted();
+          if (to - from + 1n > served) served = to - from + 1n;
         } catch (again) {
           checkAborted();
           if (!isLogSizeError(again)) throw again;
           routerOnly.add(from);
           narrowedHere = true;
+          regrow = true;
+          regrowAfter = undefined;
           accept(routerLogs, from, from);
           from += 1n;
           continue;
@@ -206,7 +245,14 @@ export async function compareProviders(o: {
       }
       accept(logs, from, to);
       from = to + 1n;
-      window = window * 2n > cap ? cap : window * 2n;
+      if (regrowAfter !== undefined && from > regrowAfter) {
+        regrow = true;
+        regrowAfter = undefined;
+      }
+      if (regrow) {
+        if (window < cap) served = 0n;
+        window = window * 2n > cap ? cap : window * 2n;
+      }
     }
     const lane = (a: ScannedAnnouncement): boolean => !routerOnly.has(a.blockNumber) || a.caller.toLowerCase() === router?.toLowerCase();
     // Ids are keyed by block hash, so a fork on either side shows up as missing on both.

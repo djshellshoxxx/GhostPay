@@ -194,6 +194,7 @@ async function probeChainId(t: RpcTransport, opts: SelfTestOptions, timeoutMs: n
     const req = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
       timeoutMs,
       maxBytes: 4096,
+      ...(sig === undefined ? {} : { signal: sig }),
     });
     let onAbort: (() => void) | undefined;
     const text =
@@ -206,6 +207,10 @@ async function probeChainId(t: RpcTransport, opts: SelfTestOptions, timeoutMs: n
               reject(new Error('aborted'));
             };
             sig.addEventListener('abort', onAbort, { once: true });
+            if (isAborted()) {
+              onAbort();
+              return;
+            }
             req.then(resolve, reject);
           }).finally(() => {
             if (onAbort !== undefined) sig.removeEventListener('abort', onAbort);
@@ -249,13 +254,14 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
     if (!PURPOSES.includes(purpose)) throw new NetTransportError('INVALID_CONFIG', 'unknown purpose');
   };
 
-  const makeOpener = (purpose: Purpose): OpenTunnel => (host, port, remaining) =>
+  const makeOpener = (purpose: Purpose): OpenTunnel => (host, port, remaining, signal) =>
     socks5Connect({
       proxy,
       host,
       port,
       credentials: creds.next(purpose),
       timeoutMs: Math.min(config.connectTimeoutMs, remaining),
+      signal,
     });
 
   const rawRpc = (purpose: Purpose): RpcTransport => ({
@@ -276,7 +282,7 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
     async selfTest(selfOpts: SelfTestOptions = {}): Promise<SelfTestResult> {
       const checks: SelfTestCheck[] = [];
       try {
-        await socks5Probe(proxy, creds.next('health'), config.connectTimeoutMs);
+        await socks5Probe(proxy, creds.next('health'), config.connectTimeoutMs, selfOpts.signal);
         checks.push(
           { id: 'proxy-handshake', ok: true, detail: 'SOCKS5h proxy handshake well-formed' },
           { id: 'remote-dns', ok: true, detail: 'hostnames are sent to proxy (ATYP 0x03), never resolved locally' },
@@ -285,11 +291,17 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
         checks.push({
           id: 'proxy-handshake',
           ok: false,
-          detail: e instanceof NetTransportError ? `failed: ${e.code}` : 'proxy unreachable',
+          detail: selfOpts.signal?.aborted === true
+            ? 'aborted'
+            : e instanceof NetTransportError ? `failed: ${e.code}` : 'proxy unreachable',
         });
       }
-      if (selfOpts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
+      if (selfOpts.probe !== undefined) {
+        if (checks.every((c) => c.ok)) {
+          checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
+        } else if (selfOpts.signal?.aborted === true) {
+          checks.push({ id: 'probe-chain-id', ok: false, detail: 'aborted' });
+        }
       }
       const ok = checks.every((c) => c.ok);
       blocked = !ok;

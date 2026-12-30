@@ -13,6 +13,8 @@ export interface HttpConnectOptions {
   readonly port: number;
   /** Deadline for TCP connect plus the CONNECT exchange, ms. */
   readonly timeoutMs: number;
+  /** Optional caller abort signal; destroys the socket immediately during connect/handshake. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /** Longest CONNECT response head accepted. */
@@ -35,6 +37,8 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
   if (o.host === '' || /[\u0000- \u007f]/.test(o.host) || !Number.isInteger(o.port) || o.port < 1 || o.port > 65535) {
     throw new NetTransportError('URL_REJECTED', 'destination host cannot be sent to the proxy');
   }
+  const isAborted = (): boolean => o.signal?.aborted === true;
+  if (isAborted()) throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
   const authority = `${o.host}:${String(o.port)}`;
   const sock = net.connect({
     host: o.proxy.host,
@@ -44,7 +48,15 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
     },
   });
   const reader = new SocketReader(sock, o.timeoutMs, 'PROXY_CONNECT', MAX_CONNECT_HEAD, 'HTTP_PROXY');
+  const onAbort = (): void => {
+    reader.fail('PROXY_CONNECT', 'proxy connect aborted');
+  };
+  o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    if (isAborted()) {
+      onAbort();
+      throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
+    }
     sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
     const head = await reader.takeUntil('\r\n\r\n', MAX_CONNECT_HEAD, new NetTransportError('HTTP_PROXY', 'proxy response head too large'));
     const line = head.toString('latin1').split('\r\n', 1)[0] as string;
@@ -57,5 +69,7 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
     reader.dispose();
     sock.destroy();
     throw e;
+  } finally {
+    o.signal?.removeEventListener('abort', onAbort);
   }
 }
