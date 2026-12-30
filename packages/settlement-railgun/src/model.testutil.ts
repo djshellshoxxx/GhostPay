@@ -9,7 +9,7 @@ import type { ChainReceipt } from './port.js';
 import { noteCommitment, notePublicKey } from './poseidon.js';
 import type { ReconcileResult } from './provider.js';
 import {
-  DEFAULT_SPEND_SAFEGUARD_POLICY, InMemoryRestoreSessionStore, applyReconciliation, assertRailgunSpendSafeguards, confirmRailgunBackup, decodeInventory, encodeInventory, intentClass,
+  DEFAULT_SPEND_SAFEGUARD_POLICY, InMemoryRestoreSessionStore, applyReconciliation, assertRailgunSpendSafeguards, buildInventory, confirmRailgunBackup, decodeInventory, encodeInventory, intentClass,
   isRecoveryError, nextInventoryFrom, readRestorePhase, restoreRailgunWallet, type RailgunRecoveryInventory, type RailgunRestorePort, type RestoreReport,
   type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
@@ -22,7 +22,7 @@ import {
 export type Kind = 'transfer' | 'deposit';
 export type EventName =
   | 'pay' | 'crash' | 'own' | 'own-reverts' | 'copy' | 'copy-reverts' | 'wrap' | 'other' | 'reorg' | 'wait' | 'long-wait' | 'rpc-down' | 'logs-down' | 'logs-refused' | 'rpc-up'
-  | 'reconcile' | 'abandon' | 'abandon-told' | 'export' | 'lose' | 'back' | 'repair' | 'restore' | 'restore-blind' | 'restore-accept';
+  | 'reconcile' | 'abandon' | 'abandon-told' | 'export' | 'received' | 'late-birth' | 'lose' | 'back' | 'repair' | 'restore' | 'restore-blind' | 'restore-accept';
 /** `who`: which payment, counted from the latest one. `n`: the variant of the event. */
 export type Event = readonly [name: EventName, who: number, n: number];
 type Part = EventName | readonly [EventName, number];
@@ -33,7 +33,12 @@ export const FRAGMENTS: readonly (readonly Part[])[] = [
   ['own', 'wait', 'wait', ['reconcile', 1]], ['reconcile', 'abandon-told'], ['wait', 'wait', 'wait', 'abandon'], ['wrap', 'wait', 'wait', 'reconcile'], ['other', 'wait', 'wait', 'reconcile'],
   ['copy', ['reconcile', 2], 'reorg', ['reconcile', 0], 'copy-reverts'], ['own-reverts', 'copy', 'wait', 'wait'], ['own-reverts', 'copy', 'wait', 'wait', 'logs-down', ['reconcile', 1]],
   ['repair', 'other', 'wait', 'wait', 'reconcile', 'abandon-told'], ['other', 'wait', 'wait', 'repair', 'abandon-told'], ['crash', 'export'], ['lose', ['restore', 1], 'wait', 'wait', 'restore-accept'], [['restore-blind', 1], 'wait', 'wait', 'restore-accept'], ['back', 'restore'],
+  ['late-birth'], ['received'], ['own', 'wait', 'wait', 'late-birth', 'repair', 'wait', 'wait', 'wait', 'abandon'], ['received', ['pay', 0], ['own', 0], ['reconcile', 1], 'export'],
+  ['wrap', ['reconcile', 3], 'export', 'lose', 'wait', ['restore', 1]], ['copy', ['reconcile', 2], 'reorg', 'wait', 'wait', 'copy-reverts', ['reconcile', 0], 'abandon'],
+  ['lose', ['restore', 1], 'wait', 'wait', ['restore-accept', 40], 'back', ['restore', 1]], ['own', 'lose', ['restore', 1], 'wait', 'wait', ['restore-accept', 41]],
 ];
+/** The proxy exists from the first block. The recovery module needs that once a creation block is too late. */
+const DEPLOYED = { 31337: 0 };
 const DEPTH = 3n;
 /** Finds a note that no event used, so the wallet can pay in the end. */
 const FRESH_NOTE = 9;
@@ -55,7 +60,11 @@ interface Attempt {
   over: boolean;
   /** The user gave it up after being told that it may be on chain already. */
   told: boolean;
+  /** Part of that: the notes were spent by an unknown transaction and the user said "it may be paid". */
+  mayBePaid: boolean;
   last: ReconcileResult | null;
+  /** The state of the chain and the journal when `last` offered an abandon. */
+  offer: string | null;
 }
 
 const fault = (e: unknown): string => {
@@ -105,7 +114,9 @@ export class Model {
 
   // ------------------------------------------------------------------------------------------------- the device
 
+  private opened = 0;
   private async open(journal: InMemoryIntentJournal): Promise<void> {
+    this.opened++;
     this.armed = false; // the factory tests the real verifier
     this.h = await harness({
       chain: this.chain, journal,
@@ -113,7 +124,7 @@ export class Model {
         ...sealed, deployment: syntheticDeployment({ minConfirmations: Number(DEPTH) }), verifier: (vk, s, p) => (this.armed ? Promise.resolve(true) : capturedVerifier(vk, s, p)),
         recoveryState: async () => ({
           inventory: this.vault, backupConfirmation: this.confirmation, local: await (await this.port()).readLocalState(31337), policy: { ...DEFAULT_SPEND_SAFEGUARD_POLICY, allowAcceptedJournalLoss: true },
-          restorePhase: await readRestorePhase(this.sessions, this.vault.walletFingerprint),
+          restorePhase: await readRestorePhase(this.sessions, this.vault.walletFingerprint), deploymentBlocks: DEPLOYED,
         }),
       },
       portOver: { proveTransfer: () => this.prove(journal), populateShield: () => this.shield() },
@@ -206,9 +217,12 @@ export class Model {
     const base = 0x1000_0000 + this.next.serial * 8;
     const a: Attempt = {
       d, kind, hashes: { own: h32(base), copy: h32(base + 1), wrap: h32(base + 2), other: h32(base + 3) }, note: kind === 'transfer' ? noteOf(note) : null,
-      commitments: [], npk: null, handedOut: false, exported: false, over: false, told: false, last: null,
+      commitments: [], npk: null, handedOut: false, exported: false, over: false, told: false, mayBePaid: false, last: null, offer: null,
     };
+    const before = await this.records();
+    const repeats = this.attempts.some((x) => x.kind === kind && (before.get(x.d)?.state === 'confirmed' || (x.mayBePaid && before.get(x.d)?.state === 'abandoned')));
     let out = await this.call('pay', null, () => authorizeReviewed(this.h, i, contextOf(kind)));
+    if (repeats && typeof out !== 'string') throw new Error('a payment that is or may be made is repeated without a question');
     if (out === 'DUPLICATE_AUTHORIZATION/REPEAT_PAYMENT') {
       this.informed = true; // the user says yes
       this.reached.add('repeat');
@@ -232,11 +246,19 @@ export class Model {
   }
 
   private async reconcile(a: Attempt, extra: { readonly txHash?: Hex; readonly previous?: VerifiedRailgunInventory; readonly searchFromBlock?: number } = {}): Promise<void> {
+    a.offer = null;
     const out = await this.call(`reconcile${Object.keys(extra).join()}`, a, () => this.h.provider.reconcile({ intentDigest: a.d, ...extra }));
+    const own = this.mined.get(a.hashes.own);
+    // AB2-R3-04: the receipt is there and final. Without the logs only the search for a second copy is open.
+    if (typeof out === 'string' && out.includes('RPC_UNAVAILABLE') && !this.down.has('rpc') && a.kind === 'deposit' && extra.txHash === a.hashes.own && own?.ok === false) throw new Error('a deposit that reverted has no answer without the logs');
     if (typeof out === 'string') return;
     a.last = out;
+    if (out.abandonable) a.offer = this.now();
     if (out.possiblyPaidIn !== undefined) this.reached.add('possibly-paid');
     if (out.status === 'failed' && this.landed(a)) throw new Error('a landed payment is reported as failed');
+  }
+  private now(): string {
+    return `${String(this.chain.block)} ${[...this.mined.keys()].join()} ${[...this.down].join()} ${String(this.opened)}`;
   }
   /** `told`: the user saw the last answer and accepts what it says. */
   private async abandon(a: Attempt, told: boolean): Promise<void> {
@@ -246,16 +268,43 @@ export class Model {
       ...(a.last.possiblyPaidIn !== undefined ? { acknowledgePossiblyPaid: true as const, txHashes: [a.last.possiblyPaidIn as Hex] } : {}),
     };
     const warned = Object.keys(acks).length > 0;
+    const offered = a.offer === this.now();
     const out = await this.call(warned ? `abandon(${Object.keys(acks).join()})` : 'abandon', a, () => this.h.provider.abandon({ intentDigest: a.d, userAcknowledged: true, ...acks }), !warned);
-    if (typeof out !== 'string' && warned) a.told = true;
+    a.offer = null;
+    if (typeof out === 'string') {
+      if (offered) throw new Error('an abandon that the last answer offered is refused');
+      return;
+    }
+    if (warned) a.told = true;
+    if (a.last?.possiblyPaidIn !== undefined && warned) a.mayBePaid = true;
   }
 
   private async store(i: RailgunRecoveryInventory): Promise<void> {
     this.vault = await decodeInventory(await encodeInventory(i));
     for (const a of this.attempts) if (this.vault.intents.some((x) => x.intentDigest === a.d)) a.exported = true;
   }
-  private async export(): Promise<void> {
-    await this.store(nextInventoryFrom(this.vault, { chainId: 31337, ...(await this.h.provider.recoveryBindings({ previous: this.vault })) }));
+  /** `received`: with a note that the wallet received in this block, found by a scan from the creation block. */
+  private async export(received = false): Promise<void> {
+    const block = Number(this.chain.block);
+    await this.store(nextInventoryFrom(this.vault, {
+      chainId: 31337, ...(await this.h.provider.recoveryBindings({ previous: this.vault })),
+      ...(received ? { receivedActivity: { firstBlock: block, lastBlock: block, scannedFromBlock: this.vault.chains[0]!.creationBlock ?? 0 } } : {}),
+    }));
+  }
+  /** The inventory of a wallet that was set up again: its creation block is this block, and nothing says that this is too late. */
+  private async lateBirth(): Promise<void> {
+    const { walletFingerprint, derivationIndex, usesMnemonicPassword, sequence, journalCoverage, journalRecordCount, journalLossAcceptance, chains, intents } = this.vault;
+    const creationBlock = Number(this.chain.block);
+    await this.store(buildInventory({
+      walletFingerprint, derivationIndex, usesMnemonicPassword, sequence: sequence + 1, journalCoverage, journalRecordCount: journalRecordCount ?? null, journalLossAcceptance: journalLossAcceptance ?? null, intents,
+      chains: chains.map((c) => ({ ...c, creationBlock, firstActivityBlock: null, lastActivityBlock: null, lastFullScanBlock: creationBlock })),
+    }));
+  }
+  /** The last inventory holds the payment with its block, and it is still there: every later answer has to know that. */
+  private seenLanded(a: Attempt): boolean {
+    const i = this.vault.intents.find((x) => x.intentDigest === a.d);
+    const at = i?.includedBlock === null ? undefined : this.mined.get(i?.txHash as Hex);
+    return at?.a === a && at.ok;
   }
   /** The stored payload of `a` is damaged and rebuilt from the last inventory. */
   private async repair(a: Attempt): Promise<void> {
@@ -263,15 +312,22 @@ export class Model {
     if (rec === undefined || !['may-be-on-chain', 'watched'].includes(intentClass(rec)) || !this.vault.intents.some((i) => i.intentDigest === a.d && i.txKeccak?.length !== 0)) return;
     await this.h.journal.compareAndSet(a.d, rec.version, { ...rec, version: rec.version + 1, payload: new Uint8Array([1, 2, 3]) });
     this.reached.add('repair');
+    a.last = null;
+    const landed = this.seenLanded(a);
     await this.reconcile(a, { previous: this.vault });
+    const status = (a.last as ReconcileResult | null)?.status;
+    if (landed && status !== undefined && !this.down.has('rpc') && !['included', 'confirmed'].includes(status)) throw new Error(`a repair forgets that the payment landed: ${status}`);
   }
 
-  private async restore(how: { readonly journal: boolean; readonly accept?: 'loss' | 'all'; readonly store?: boolean }): Promise<RestoreReport | string> {
+  private async restore(how: { readonly journal: boolean; readonly accept?: 'loss' | 'all'; readonly store?: boolean; readonly lookup?: boolean }): Promise<RestoreReport | string> {
     const b = await this.h.provider.recoveryBindings({ previous: this.vault });
     const possiblyPaidAcknowledged = how.accept !== 'all' ? [] : (this.report?.reconciliations ?? [])
       .filter((r) => ['conflict', 'unresolved'].includes(r.outcome) && ['nullifiers-spent', 'receipt-unbound'].includes(r.evidence)).map((r) => r.intentDigest);
+    const seen = new Set(this.attempts.filter((a) => this.seenLanded(a)));
+    const port = await this.port();
+    if (how.lookup === false) delete port.findShieldTransaction;
     const out = await this.call(`restore ${JSON.stringify(how)}`, null, async () => restoreRailgunWallet({
-      inventory: this.vault, port: await this.port(), sessions: this.sessions, now: () => NOW, railgunProxies: b.railgunProxies, minConfirmations: b.minConfirmations,
+      inventory: this.vault, port, sessions: this.sessions, now: () => NOW, deploymentBlocks: DEPLOYED, railgunProxies: b.railgunProxies, minConfirmations: b.minConfirmations,
       ...(how.journal ? { journal: b.journal } : {}), ...(how.accept !== undefined ? { journalLossAcknowledged: true as const, possiblyPaidAcknowledged } : {}),
     }));
     if (typeof out === 'string') return out;
@@ -283,6 +339,7 @@ export class Model {
       this.reached.add(r.detail ?? r.outcome);
       this.trace.push(`  #${String(this.attempts.indexOf(a))} ${r.evidence} ${r.outcome} ${r.detail ?? ''}`);
       const landed = this.landed(a);
+      if (seen.has(a) && !['included', 'confirmed'].includes(r.outcome)) throw new Error(`a restore forgets that the payment landed: ${r.evidence} ${r.outcome}`);
       if (r.outcome === 'confirmed' && !landed) throw new Error('a restore confirms a payment that is not on chain');
       if (['failed', 'not-sent'].includes(r.outcome) && landed) throw new Error(`a restore reports a landed payment as ${r.outcome}`);
       if (r.detail === 'journal-loss-accepted' && landed) throw new Error('an accepted loss gives up a landed payment without a warning');
@@ -329,6 +386,8 @@ export class Model {
       case 'abandon': if (live !== undefined) await this.abandon(live, false); break;
       case 'abandon-told': if (live !== undefined) await this.abandon(live, true); break;
       case 'export': await this.export(); break;
+      case 'received': await this.export(true); break;
+      case 'late-birth': await this.lateBirth(); break;
       case 'lose':
         this.lost = this.h.journal;
         // Payments made after the last export are unknown now (documented).
@@ -341,7 +400,7 @@ export class Model {
       case 'repair': if (live !== undefined) await this.repair(live); break;
       case 'restore': await this.restore({ journal: true, store: n % 4 !== 0 }); break;
       case 'restore-blind': await this.restore({ journal: false, store: n % 4 !== 0 }); break;
-      case 'restore-accept': await this.restore({ journal: n % 3 !== 0, accept: n % 5 < 2 ? 'loss' : 'all', store: n % 4 !== 0 }); break;
+      case 'restore-accept': await this.restore({ journal: n % 3 !== 0, accept: n % 5 < 2 ? 'loss' : 'all', store: n % 4 !== 0, lookup: n % 7 !== 6 }); break;
     }
   }
 
@@ -395,7 +454,7 @@ export class Model {
       assertRailgunSpendSafeguards({
         inventory: this.vault, chainId: 31337, backupConfirmation: this.confirmation, openJournal: b.journal, journalRecordCount: b.journalRecordCount, headBlock: Number(this.chain.block), now: NOW,
         local: await (await this.port()).readLocalState(31337), restorePhase: await readRestorePhase(this.sessions, this.vault.walletFingerprint),
-        policy: { ...DEFAULT_SPEND_SAFEGUARD_POLICY, allowAcceptedJournalLoss: true },
+        policy: { ...DEFAULT_SPEND_SAFEGUARD_POLICY, allowAcceptedJournalLoss: true }, deploymentBlocks: DEPLOYED,
       });
     }).then((r) => { if (typeof r === 'string') throw new Error(`no way out of the spend gate: ${r}`); });
     // One payment too many: the same transfer landed twice and nobody was asked.
