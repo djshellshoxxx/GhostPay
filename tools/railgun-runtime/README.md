@@ -101,13 +101,35 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
   first. A spend that needs more than three notes is refused with `shape-unsupported`.
 - A spend of exactly the value of the chosen notes leaves no change. It needs a circuit that is not included, so it is
   refused in the same way. Choose a slightly smaller amount.
-- A proof takes about 6 to 10 seconds on a 4-core machine. After a stop in the middle of a proof the browser needs about
+- A proof takes about 3 to 10 seconds on a 4-core machine. After a stop in the middle of a proof the browser needs about
   2 seconds until the engine lock is free. This also happens after a reload of the page. A new start waits up to 6 seconds
   for the lock, so `store-locked` for a second open tab also comes after 6 seconds.
 - The policy check finds a page or a server with a wrong policy. It does not help against someone who can change the files
   of the page, because that person can also remove the check.
 - After each scan the stored notes are compared with the contract through the same RPC path. This finds missing logs. It
   does not find a node that gives wrong logs and wrong contract values that fit them.
+- The engine database holds at most 50,000 records. Every note of the contract since the creation block of the wallet
+  takes about four records when it is an own note and three when it is not, and a spend takes more. So the limit is
+  reached at about 12,000 to 16,000 notes. The runtime then ends with `store-full`, and so does every later scan of that
+  chain. A full first tree (65,536 notes) does not fit. A contract with a second tree gives `sync-incomplete`.
+- When a page deletes the engine database, the delete does not wait for the worker, also not in the middle of a proof. The
+  runtime ends with `store-write`, and an open call gives no result. In a proof that end comes only when the proof is
+  done, about 5 seconds later for three notes on a 4-core machine.
+- The engine database also holds the wallet with its encrypted recovery words. After a delete the wallet is gone from
+  this browser. A start makes an empty database without a wallet, and a scan alone brings nothing back: the recovery
+  words have to be imported first. Without them the private balance is lost.
 - The proof check in the worker uses the same code as the prover. The independent checks are in the settlement provider.
+
+## Latest full run
+
+2026-12-30, commit `965c19be5ff1a70875dcf5604ffeedf702ea0830`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
+159.0.8154.112 through `RG_CHROMIUM` (the Chromium of Playwright 1.64.1 is 156.0.8078.4), 4 vCPU at 2.10 GHz:
+
+| Command | Result |
+|---|---|
+| `npm test` | 129 passed, 0 failed, 0 skipped. Line coverage of all files 99.61 % |
+| `npm run test:browser` | 25 passed, 0 failed, 0 skipped |
+| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.3 to 4.2 seconds |
+| `npm run build`, twice | equal files, manifest SHA-256 `8ccd88e3cae790faf5ef451f9d843c28a9913c0431e20dd4706557ef420fa2c9` |
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).

@@ -1,5 +1,5 @@
 // Small in-memory IndexedDB for Node tests. It has only what store.mjs uses: versions, readwrite transactions that
-// apply all or nothing, binary keys, and fault injection. The real IndexedDB runs in test/runtime.browser.test.mjs.
+// apply all or nothing, binary keys, `versionchange`, and fault injection. The real IndexedDB runs in test/runtime.browser.test.mjs.
 const keyBytes = (k) => (typeof k === 'string' ? `s:${k}` : `b:${Buffer.from(k instanceof ArrayBuffer ? new Uint8Array(k) : k).toString('hex')}`);
 
 class Request {
@@ -9,9 +9,9 @@ const fire = (r, type) => r[`on${type}`]?.({ target: r });
 
 class Tx {
   oncomplete = null; onabort = null; onerror = null; error = null;
-  #db; #mode; #queue = []; #views = new Map(); #done = false; #fault;
-  constructor(db, names, mode) {
-    this.#db = db; this.#mode = mode;
+  #db; #mode; #queue = []; #views = new Map(); #done = false; #fault; #ended;
+  constructor(db, names, mode, ended) {
+    this.#db = db; this.#mode = mode; this.#ended = ended;
     for (const n of names) this.#views.set(n, new Map(db.data.get(n)));
     this.#fault = db.factory.faults.shift?.() ?? null;
     if (mode === 'readwrite') db.factory.commits += 1;
@@ -20,7 +20,7 @@ class Tx {
   abort() {
     if (this.#done) return;
     this.#done = true;
-    setImmediate(() => this.onabort?.({ target: this }));
+    setImmediate(() => { this.onabort?.({ target: this }); this.#ended(); });
   }
   objectStore(name) {
     const view = this.#views.get(name);
@@ -55,11 +55,13 @@ class Tx {
     this.#done = true;
     if (this.#mode === 'readwrite') for (const [n, v] of this.#views) this.#db.data.set(n, v);
     this.oncomplete?.({ target: this });
+    this.#ended();
   }
   #fail(name) {
     this.#done = true;
     this.error = new DOMException('injected', name);
     this.onabort?.({ target: this });
+    this.#ended();
   }
 }
 
@@ -73,23 +75,59 @@ export class FakeIndexedDB {
     setImmediate(() => {
       const have = this.dbs.get(name);
       if (have !== undefined && have.version > version) { r.error = new DOMException('newer', 'VersionError'); fire(r, 'error'); return; }
-      const state = have ?? { version, data: new Map(), factory: this };
+      const state = have ?? { version, data: new Map(), factory: this, connections: new Set(), waiting: [] };
+      const c = { closed: false, running: 0 };
+      const gone = () => {
+        if (c.closed && c.running === 0) state.connections.delete(c);
+        if (state.connections.size === 0) for (const f of state.waiting.splice(0)) setImmediate(f);
+      };
       const db = {
+        onversionchange: null,
+        onclose: null,
         objectStoreNames: { contains: (n) => state.data.has(n) },
         createObjectStore: (n) => { state.data.set(n, new Map()); },
-        transaction: (names, mode = 'readonly', options = {}) => { this.lastOptions = { mode, ...options }; return new Tx(state, [names].flat(), mode); },
-        close: () => { state.closed = (state.closed ?? 0) + 1; },
+        transaction: (names, mode = 'readonly', options = {}) => {
+          if (c.closed) throw new DOMException('closing', 'InvalidStateError');
+          this.lastOptions = { mode, ...options };
+          c.running += 1;
+          return new Tx(state, [names].flat(), mode, () => { c.running -= 1; gone(); });
+        },
+        close: () => { c.closed = true; gone(); },
       };
+      c.db = db;
+      state.connections.add(c);
       r.result = db;
-      if (have === undefined) { this.dbs.set(name, state); r.onupgradeneeded?.({ target: r }); }
+      if (have === undefined) {
+        this.dbs.set(name, state);
+        let aborted = false;
+        r.transaction = { abort: () => { aborted = true; } };
+        r.onupgradeneeded?.({ target: r });
+        r.transaction = null;
+        // As in a browser: without its first upgrade there is no database.
+        if (aborted) { this.dbs.delete(name); r.result = undefined; r.error = new DOMException('aborted', 'AbortError'); fire(r, 'error'); return; }
+      }
       fire(r, 'success');
     });
     return r;
   }
+  /** As in a browser: open connections hear `versionchange`, and the delete waits until all of them are closed. */
   deleteDatabase(name) {
     const r = new Request();
-    setImmediate(() => { this.dbs.delete(name); fire(r, 'success'); });
+    const done = () => { this.dbs.delete(name); fire(r, 'success'); };
+    setImmediate(() => {
+      const state = this.dbs.get(name);
+      const open = [...(state?.connections ?? [])];
+      for (const c of open) if (!c.closed) c.db.onversionchange?.({ target: c.db });
+      if (open.some((c) => !c.closed)) fire(r, 'blocked');
+      if (open.some((c) => state.connections.has(c))) state.waiting.push(done);
+      else done();
+    });
     return r;
+  }
+  /** The browser takes the connections away, for example when the user deletes the site data. */
+  lose(name) {
+    const { connections } = this.dbs.get(name);
+    for (const c of [...connections]) { c.closed = true; connections.delete(c); c.db.onclose?.({ target: c.db }); }
   }
   // ---- test access to the bytes at rest
   raw(name, store) { return this.dbs.get(name).data.get(store); }

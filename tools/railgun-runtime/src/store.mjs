@@ -5,6 +5,10 @@
 // - A change writes its records and the new manifest in one strict transaction, so IndexedDB applies both or none.
 // - The first failure is latched: every later read, write and iteration fails. The memory index may then be ahead of
 //   the disk, so nothing may continue on it.
+// - When another page deletes the database, the connection is closed at once, so the delete does not wait for this worker.
+//   That is a failure like any other: nothing may continue on a memory index without a database.
+// - A proof keeps the thread busy, so no such event is heard. It runs without a connection (`unattended`), and the
+//   database is looked at again before the result counts.
 // - A complete older copy of the database opens. It is a cache: a sync brings it up to date from the chain.
 import MemDown from 'memdown';
 import { Buffer } from 'buffer';
@@ -39,10 +43,19 @@ async function deriveKeys(storeKey) {
   return { enc, id, wallet: hex(wallet) };
 }
 
-const openDatabase = (indexedDB, name) => new Promise((resolve, reject) => {
+/**
+ * `onGone` runs when another page deletes the database or the browser takes it away. The connection is closed then.
+ * Without `create` a missing database stays missing and gives `store-write`.
+ */
+const openDatabase = (indexedDB, name, onGone, create) => new Promise((resolve, reject) => {
   const r = indexedDB.open(name, DB_VERSION);
-  r.onupgradeneeded = () => { for (const s of STORES) r.result.createObjectStore(s); };
+  r.onupgradeneeded = () => {
+    if (create) for (const s of STORES) r.result.createObjectStore(s);
+    else r.transaction.abort(); // no database is made then, and the open ends in an error
+  };
   r.onsuccess = () => {
+    r.result.onversionchange = () => { r.result.close(); onGone(); };
+    r.result.onclose = onGone;
     if (STORES.every((s) => r.result.objectStoreNames.contains(s))) { resolve(r.result); return; }
     r.result.close();
     reject(corrupt('object store missing'));
@@ -63,7 +76,8 @@ export const deleteStore = ({ indexedDB, name = DB_NAME }) => new Promise((resol
 /**
  * Opens and authenticates the store.
  * @param {{indexedDB: IDBFactory, storeKey: Uint8Array, name?: string, limits?: object, onFailure: (code: string) => void}} o
- *   `storeKey` is overwritten. `onFailure` runs once, on the first failure after the open.
+ *   `storeKey` is overwritten. `onFailure` runs once, on the first failure after the open. It also runs when the database
+ *   goes away during the open, which then fails as well.
  */
 export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = STORE_LIMITS, onFailure }) {
   const keys = await deriveKeys(storeKey);
@@ -115,7 +129,17 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     return hex(await crypto.subtle.digest('SHA-256', out));
   };
 
-  const idb = await openDatabase(indexedDB, name);
+  let failure = null;
+  const fail = (code, detail) => {
+    if (failure === null) {
+      failure = new RuntimeError(code, detail);
+      onFailure(failure.code);
+    }
+    return failure;
+  };
+  const gone = () => fail('store-write', 'the database was taken away');
+  /** The connection, or null in unattended work. */
+  let idb = await openDatabase(indexedDB, name, gone, true);
   let generation = 0;
   let manifestIv = null;
   let meta = {};
@@ -160,21 +184,41 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
       generation = m.g;
       manifestIv = sealed.iv;
     }
+    if (failure !== null) throw failure; // it was deleted while it was read
   } catch (e) {
     idb.close();
     throw e instanceof RuntimeError ? e : corrupt('store does not read');
   }
 
   // ---------------------------------------------------------------------------------------------------------- writes
-  let failure = null;
   let closed = false;
-  const fail = (code, detail) => {
-    if (failure === null) {
-      failure = new RuntimeError(code, detail);
-      onFailure(failure.code);
-    }
-    return failure;
+  const usable = () => { if (failure !== null || closed) throw failure ?? new RuntimeError('store-write', 'closed'); };
+  /** Whether the manifest on disk is the one that this store read or wrote last. */
+  const isOurs = (sealed) => {
+    const iv = sealed?.iv ?? null;
+    return manifestIv === null ? iv === null : iv !== null && sameBytes(iv, manifestIv);
   };
+
+  /** Connects again in or after unattended work. The database must still be there and hold what this store left. */
+  async function attach() {
+    const db = await openDatabase(indexedDB, name, gone, false);
+    try {
+      const sealed = await new Promise((resolve, reject) => {
+        const t = db.transaction('meta', 'readonly');
+        const q = t.objectStore('meta').get('manifest');
+        t.oncomplete = () => resolve(q.result);
+        t.onabort = () => reject(new RuntimeError('store-write', t.error?.name));
+      });
+      usable(); // it was deleted or closed in the meantime
+      if (!isOurs(sealed)) throw corrupt('another writer');
+    } catch (e) {
+      db.close();
+      throw e;
+    }
+    idb = db;
+  }
+  let attaching = null;
+  const connect = () => (attaching ??= attach().finally(() => { attaching = null; }));
 
   /** One transaction: check that nobody else wrote, then put or delete the records and put the manifest. */
   const commitTransaction = (changes, manifest) => new Promise((resolve, reject) => {
@@ -184,8 +228,7 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     t.onabort = () => reject(foreign ? corrupt('another writer') : new RuntimeError(t.error?.name === 'QuotaExceededError' ? 'store-full' : 'store-write', t.error?.name));
     const q = t.objectStore('meta').get('manifest');
     q.onsuccess = () => {
-      const iv = q.result?.iv ?? null;
-      if (manifestIv === null ? iv !== null : iv === null || !sameBytes(iv, manifestIv)) {
+      if (!isOurs(q.result)) {
         foreign = true;
         t.abort();
         return;
@@ -210,6 +253,7 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
       else index.set(`${c.store}:${hex(c.id)}`, c.record.iv);
     }
     const manifest = await seal(te.encode(JSON.stringify({ v: 1, g: generation + 1, n: index.size, h: await indexHash() })), manifestAad);
+    if (idb === null) await connect();
     await commitTransaction(changes, manifest);
     generation += 1;
     manifestIv = manifest.iv;
@@ -238,6 +282,23 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     running ??= Promise.resolve().then(run);
   };
   const flush = async () => { while (running !== null) await running; };
+
+  /**
+   * Runs `work` without a connection, so that a delete by a page does not wait for it. For work that keeps the thread busy.
+   * Reads come from memory. A write in `work` connects again. The result counts only when the database is still there
+   * and unchanged. Else the store fails, and this call fails with the same code.
+   */
+  async function unattended(work) {
+    await flush();
+    usable();
+    idb?.close();
+    idb = null;
+    const settle = await Promise.resolve().then(work).then((value) => () => value, (e) => () => { throw e; });
+    await flush();
+    if (idb === null && failure === null && !closed) await connect().catch((e) => { if (!closed) fail(e instanceof RuntimeError ? e.code : 'store-write', e?.name); });
+    usable();
+    return settle();
+  }
 
   class EncryptedDown extends MemDown {
     #refused(cb) {
@@ -296,7 +357,7 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
 
   async function close() {
     await flush();
-    if (!closed) idb.close();
+    if (!closed) idb?.close();
     closed = true;
   }
 
@@ -317,6 +378,7 @@ export async function openStore({ indexedDB, storeKey, name = DB_NAME, limits = 
     }),
     failed: () => failure?.code ?? null,
     flush,
+    unattended,
     close,
   };
 }

@@ -6,6 +6,19 @@ with esbuild, serves it on loopback, deploys the unmodified upstream contracts o
 tokens only. No public-chain writes. Proof files come from a local mirror of the upstream IPFS paths; every other
 outbound request is refused and recorded.
 
+Status since 2026-12-30: this fixture is a measurement, not a product path. `tools/railgun-runtime` supersedes it for
+everything that the app uses: the SDK in its own worker under a strict policy, the encrypted store, the shield, scan,
+transfer and withdrawal with real proofs, and the failure cases. It stays because it alone measures:
+
+- proving on the main thread and with the worker pool of the prover, next to a single worker, with the time that the page
+  is blocked;
+- the same flow with an emulated slow CPU (`throttle4`, `throttle6`);
+- the SDK under the production policy of the web app, which refuses WebAssembly, and in a browser without WebAssembly;
+- memory and CPU time of the browser processes, and the runtime detection of the settlement provider.
+
+`evidence/browser-perf.json` is from the date in the file. It was not made again on a later commit. Its times say nothing
+about the runtime, which proves in one thread.
+
 ```sh
 npm install --ignore-scripts      # esbuild 0.28.2 and level-js 6.1.0, exact pins, this folder only
 node src/build.mjs                # dist/ + dist/build-report.json (sizes raw/gzip/brotli, inputs, shims)

@@ -114,14 +114,15 @@ export function createEngineOps(engine) {
     const { gasEstimate } = await estimateSpend(operation, token, amount, recipient);
     source.markProof();
     const progress = (p) => onProgress(Math.round(Math.max(0, Math.min(100, Number(p))) * 100));
-    const populated = await sdk('prove-failed', async () => {
+    // The proof blocks this thread for seconds. A page that deletes the database must not wait for it.
+    const populated = await engine.store.unattended(() => sdk('prove-failed', async () => {
       if (operation === 'transfer') {
         await W.generateTransferProof(...spendArgs(id), engine.walletKey, false, undefined, recipients, [], undefined, true, undefined, progress);
         return W.populateProvedTransfer(...spendArgs(id), false, undefined, recipients, [], undefined, true, undefined, gasDetails(gasEstimate, gas));
       }
       await W.generateUnshieldProof(...spendArgs(id), engine.walletKey, recipients, [], undefined, true, undefined, progress);
       return W.populateProvedUnshield(...spendArgs(id), recipients, [], undefined, true, undefined, gasDetails(gasEstimate, gas));
-    });
+    }));
     const transaction = wireTx(populated.transaction);
     const calls = RAILGUN.decodeFunctionData('transact', transaction.data)[0];
     const nullifiers = populated.nullifiers.map(hex32);

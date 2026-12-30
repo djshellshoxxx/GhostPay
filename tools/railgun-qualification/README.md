@@ -105,6 +105,20 @@ Gas used: transfer 01x02 about 1,079,200, unshield 01x02 about 1,134,950, transf
 Artifact sizes on disk: 01x02 zkey 6,121,318 B, wasm 3,007,613 B, vkey 3,255 B. 02x02 zkey 8,461,426 B,
 wasm 3,936,627 B, vkey 3,421 B. Compressed downloads: 01x02 4,429,517 B, 02x02 5,652,671 B.
 
+### Latest runs (2026-12-30, 4 vCPU Xeon @ 2.10 GHz, 16 GB, warm cache)
+
+All three ran on commit `0497a5010bea2029e5d9105fadff40a8e0b87b5b` with no changed source files.
+
+| | `npm run e2e` | `test/port.e2e.test.mjs` | `test/recovery.e2e.test.mjs` |
+|---|---|---|---|
+| Evidence | `evidence/local-e2e.json` | `evidence/port-e2e.json` | `evidence/recovery-e2e.json` |
+| Result | PASS 55/55 checks | PASS 80/80 checks, 1 accepted residual (W1c D1) | PASS 60/60 checks |
+| Time of the run | 13.0 s | 28.5 s | 14.9 s |
+| Proofs | 01x02 1,779 and 1,597 ms, 02x02 1,890 ms | 6 proofs, 1,214 to 1,933 ms | 3 proofs, 991 to 1,274 ms |
+
+The two files of 2026-12-16 above were not made again. A run with a clean cache would delete `.cache`, which several
+checkouts shared on that day.
+
 ## Files
 
 - `src/engine.mjs`: reusable wrapper (`startLocalEngine`, `createWallets`, `shield`, `proveTransfer`/`transfer`,
@@ -133,6 +147,7 @@ the repo root first). Nothing here is shipped. Nothing in `packages/*` changes.
   interrupted-rescan cases).
 - `src/port-testkit.mjs`, `src/port-e2e.mjs`, `src/port-recovery-e2e.mjs`, `src/port-testrunner.mjs`: setup and
   the two runners.
+- `src/repo-state.mjs`: the `base` of every evidence file (see below).
 - `test/port.unit.test.mjs` (offline, always runs), `test/port.e2e.test.mjs`, `test/recovery.e2e.test.mjs`.
 
 Run:
@@ -148,8 +163,22 @@ Each anvil test starts its own anvil on a random loopback port and stops it at t
 is a `todo` test that fails while the defect is reproduced; once it is fixed, the defect becomes a normal check (R1:
 W1c D2 and D3 are now checks `7b.*` and `5b.*`). An accepted residual (R1: W1c D1, engine-asserted POI, which 31337
 cannot exercise) is a `todo` test that always fails: documented, never counted as a pass. The runners follow the
-FINAL settlement-railgun API: reviewed quotes, exclusive journal guard, bound receipts, branded backup confirmation;
-see DEVIATIONS.md P1-P9.
+FINAL settlement-railgun API: reviewed quotes, exclusive journal guard, bound receipts, branded backup confirmation,
+the next inventory from `nextInventoryFrom`; see DEVIATIONS.md P1-P11.
+
+`base` in an evidence file says what the run used: `commit` is the checked-out commit, `changedFiles` lists source files
+that differed from it (an empty list is the normal case, evidence files are left out), and `adapterDistSha256` is one
+digest over the built adapter files, because git does not track `dist/`. Both cover the two adapter packages and every
+workspace that they need, also `packages/secret-box`. Files of 2026-12-16 have no `base`. Commit first, build, then run.
+The evidence is committed after the run, so its own commit is always a later one.
+
+What the checks of `port-e2e` that the review questioned compare now:
+
+| Check | Compares |
+|---|---|
+| `b.spendGate.*Refused`, `e.spendGate.*Refused` | Five spends with a recovery state that must not pass: a replaced journal, a state older than the allowed scan lag, a scan that starts above the deployment block for a wallet without a first activity (REG-5), an inventory without an open intent, and an open intent. Each is refused with its own reason, before a proof and before a journal record. |
+| `b.artifactDigests.*` (W6S-06, REG-INFO-1) | A load of the used circuit was recorded after the authorization began, and its zkey and wasm digests equal what the port told the adapter, the deployment pins and the cached files, which are read again when the check runs. `f.vi.*` changes a cached file and expects the refusal with the digest of the changed bytes. |
+| `b.reconcileNoHash.*` | Without a transaction hash: no logs from the node leaves `needs-scan`, a full log search finds the transaction and gives `confirmed`. |
 
 Harness-only choices (none weakens a check in the adapter):
 
@@ -166,7 +195,7 @@ Harness-only choices (none weakens a check in the adapter):
 
 ## Sepolia implementation provenance (read-only)
 
-`node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia.json` (with
+`node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia-<day>.json` (with
 `NODE_USE_ENV_PROXY=1` behind the proxy) compares the runtime bytecode of the Sepolia RAILGUN proxy's
 implementation with local builds of upstream RAILGUN commits. It uses only read-only calls (`eth_chainId`,
 `eth_blockNumber`, `eth_getStorageAt`, `eth_getCode`, one `eth_call` to PoseidonT3) and broadcasts nothing.
@@ -179,12 +208,31 @@ not a byte-identical rebuild. See the evidence file for the commit list, verdict
 
 ## Sepolia read-only verification (`sepolia/verify.mjs`)
 
-`NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs` writes `sepolia/evidence/sepolia-verification.json`. It never signs
-or sends a transaction. Its egress is listed in the script header: the Sepolia RPC (read-only methods through
-`cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys and 3 sample zkey/wasm artifacts), and, only with
-`--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off by default; not on the R1 egress allowlist).
-The implementation verdict is read from `evidence/provenance-sepolia.json` and holds only while the live
-implementation has the same address, runtime SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is
-`null` when no artifact hash check ran, for example with `--skip-download` (W6S-02). Inputs come from the harness
-(`node_modules`, `.cache/sepolia-artifacts`, `.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT`
-and `SEPOLIA_RPC` override them.
+`NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs --provenance evidence/provenance-sepolia-<day>.json` writes
+`sepolia/evidence/sepolia-verification-<day>.json`. It never signs or sends a transaction. Its egress is listed in the
+script header: the Sepolia RPC (read-only methods through `cast`), the IPFS gateway `ipfs-lb.com` through `curl` (vkeys
+and 3 sample zkey/wasm artifacts), and, only with `--poi-probe`, one `ppoi_health` POST to the public POI aggregator (off
+by default; not on the R1 egress allowlist). The implementation verdict is read from the `--provenance` file (without the
+option `evidence/provenance-sepolia.json`) and holds only while the live implementation has the same address, runtime
+SHA-256 and CBOR solc version (W6S-01). `artifactHashChecksPassed` is `null` when no artifact hash check ran, for example
+with `--skip-download` (W6S-02). Inputs come from the harness (`node_modules`, `.cache/sepolia-artifacts`,
+`.cache/rg-build/out`); `CAST`, `SEPOLIA_ARTIFACTS_DIR`, `RG_BUILD_OUT` and `SEPOLIA_RPC` override them.
+
+`evidence/provenance-sepolia.json` (block 12348244) and `sepolia/evidence/sepolia-verification.json` (block 12349130) are
+the reads of 2026-12-16. The adapter (`SEPOLIA_CANDIDATE.provenance`) and the qualification documents cite them with
+their blocks, and an offline test compares the two. So a later read gets a file with its day in the name.
+
+### Latest Sepolia reads (2026-12-30, no transaction, no key)
+
+| | Value |
+|---|---|
+| Evidence | `evidence/provenance-sepolia-2026-12-30.json`, `sepolia/evidence/sepolia-verification-2026-12-30.json`, both on `0497a5010` |
+| Chain and blocks | 11155111, block 12443161 (provenance) and 12443162 (verification, 2026-12-30T13:29:36Z) |
+| Implementation | `0x16dc2574cc30e4deecfb9ba22d95e5126a2fc0b3`, named by the proxy slot, not paused |
+| Runtime code of the implementation | SHA-256 `caaeab321d8c7e3016fe03bfd108fef29b23cb248c2304931523892fbeb2b37f`, keccak `0xd9ed4f83c7592b5a366858ae7a4f6c764543373bf7465ab457b80edc3d74b016`, the same as on 2026-12-16 |
+| Runtime code of the proxy | keccak `0xe9bcdc3bea3cda0b9e8e9337899c43175a19aac915d12bde6fa519df72cb95a9` |
+| Provenance | MATCH MODULO LINKS+METADATA with `4beb117` and `665a08e`. MISMATCH with `7b2834d`, `3921efd` and the harness pin `36bcf5e` |
+| Fees | shield 25 bps, unshield 25 bps |
+| Verification keys | 54 of 54 circuit shapes equal the key on chain. 6 of 6 sampled zkey and wasm files have the hash of the wallet |
+
+The local tests use the contracts of `36bcf5e`. They are not the contracts that Sepolia runs.

@@ -9,9 +9,10 @@
 //   context) but is NOT encryption. Real authenticated encryption of the journal payload is the integration's job
 //   (settlement-railgun README);
 // - wires a provider to the FINAL R1 API (createRailgunProvider): expected wallet, content-key secret, bound owner
-//   approval, and a live recovery state (branded backup confirmation, inventory re-exported from recoveryBindings()
-//   on every read, local engine state from the real restore port).
+//   approval, and a live recovery state (branded backup confirmation, inventory carried on with nextInventoryFrom() from
+//   recoveryBindings() on every read, received notes from the engine, local engine state from the real restore port).
 import { createHash, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
@@ -30,7 +31,7 @@ export const HARDHAT_PROXY = '0x610178dA211FEF7D417bC0e6FeD39F05609AD788';
 export const SHAPES = [[1, 2], [2, 2]];
 
 export const jsonSafe = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x)));
-export const errInfo = (e) => ({ name: e?.name ?? null, code: e?.code ?? null, reason: e?.reason ?? null, message: String(e?.message ?? e).slice(0, 200) });
+export const errInfo = (e) => ({ name: e?.name ?? null, code: e?.code ?? null, reason: e?.reason ?? null, detail: e?.detail ?? null, message: String(e?.message ?? e).slice(0, 200) });
 
 export class Recorder {
   constructor() {
@@ -62,6 +63,23 @@ export const phase = async (timings, name, fn) => {
     timings[name] = { ms: Math.round(performance.now() - t0), cpuMs: Math.round((cpu.user + cpu.system) / 1000) };
   }
 };
+
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+/** Digests of the cached circuit files as they are now. The deployment pins are made from an earlier read, at the setup. */
+export async function cachedArtifactDigests(shape, dir = ARTIFACT_DIR) {
+  const [zkeySha256, wasmSha256] = await Promise.all(['zkey', 'wasm'].map(async (f) => sha256(await readFile(join(dir, 'artifacts-v2.1', shape, f)))));
+  return { zkeySha256, wasmSha256 };
+}
+const DIGEST = /^[0-9a-f]{64}$/;
+/**
+ * REG-INFO-1 / W6S-06: the prover loaded this shape after `since`, and the digests of the loaded bytes are the ones that the
+ * port gave to the adapter, the deployment pins, and the cached files at the time of the check (cachedArtifactDigests). The
+ * other half, that the port answers with the loaded bytes and not with the pins, is the tampered cache of port-e2e `f.vi`.
+ */
+export function artifactDigestsHold({ since, load, reported, pinned, onDisk }) {
+  if (!load || !(load.seq > since)) return false;
+  return ['zkeySha256', 'wasmSha256'].every((k) => DIGEST.test(load[k]) && [reported, pinned, onDisk].every((x) => x?.[k] === load[k]));
+}
 
 /** Expect `fn` to throw; returns the error info (or {threw:false}). */
 export async function refusal(fn) {
@@ -120,8 +138,6 @@ export function testSealer() {
     count: () => sealed,
   };
 }
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
 /**
  * Anvil + upstream deployment + token + verification keys + adapter configuration.
@@ -209,8 +225,8 @@ export const syntheticContentKeySecret = () => new Uint8Array(randomBytes(32));
 
 /**
  * A provider wired to the FINAL R1 API for ONE wallet: the expected wallet is the restore port's re-derived 0zk address,
- * the backup confirmation is branded by `confirmRailgunBackup` over that port, and `recoveryState` re-exports the
- * inventory from `provider.recoveryBindings()` on every read with the restore port's current local engine state.
+ * the backup confirmation is branded by `confirmRailgunBackup` over that port, and `recoveryState` makes the next inventory
+ * with `nextInventoryFrom` on every read, as an integration has to (R2, REG-4), with the restore port's current local state.
  * @param {object} o
  * @param {object} o.base  shared options (deployment, policy, reader, verifier, seal, open, approval)
  * @param {object} o.port  RailgunEnginePort
@@ -218,32 +234,32 @@ export const syntheticContentKeySecret = () => new Uint8Array(randomBytes(32));
  * @param {object} o.restore  RailgunRestorePort of this wallet (deriveRailgunAddress, readLocalState)
  * @param {number} o.creationBlock  wallet creation block recorded in the inventory
  * @param {() => Promise<string|null>} [o.restorePhase]  restore session phase (default: no restore session)
- * @param {() => ({firstBlock:number,lastBlock:number}|null)} [o.activity]  wallet activity the integration knows beyond its own
- *   journal (e.g. received notes), merged with recoveryBindings().ownActivity
+ * @param {() => Promise<{firstBlock:number,lastBlock:number,scannedFromBlock:number}|null>} [o.activity]  blocks of the notes that the
+ *   engine found (port-engine.mjs walletActivity). Never a value that the runner knows from elsewhere (REG-5)
  * @param {object} [o.extra]  option overrides
  */
-export async function createRailgunProvider({ base, port, journal, restore, creationBlock, contentKeySecret = syntheticContentKeySecret(), restorePhase = async () => null, activity = () => null, extra = {} }) {
+export async function createRailgunProvider({ base, port, journal, restore, creationBlock, contentKeySecret = syntheticContentKeySecret(), restorePhase = async () => null, activity = async () => null, extra = {} }) {
   const wallet = await restore.deriveRailgunAddress();
   const walletFingerprint = await RG.railgunWalletFingerprint(wallet);
   const backupConfirmation = await RG.confirmRailgunBackup({ walletFingerprint, port: restore, now: Math.floor(Date.now() / 1000) - 1 });
-  const self = { provider: null, sequence: 1, reads: 0 };
+  const stored = async (inv) => RG.decodeInventory(await RG.encodeInventory(inv));
+  const self = {
+    provider: null,
+    reads: 0,
+    inventory: await stored(RG.buildInventory({
+      walletFingerprint, derivationIndex: 0, usesMnemonicPassword: false, sequence: 1, journalCoverage: 'complete', journalRecordCount: 0,
+      chains: [{ chainId: 31337, creationBlock, firstActivityBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [],
+    })),
+  };
   const recoveryState = async () => {
     self.reads += 1;
     const local = await restore.readLocalState(31337);
-    const exp = self.provider === null ? { intents: [], journalRecordCount: 0, ownActivity: null } : await self.provider.recoveryBindings();
-    const now = Math.floor(Date.now() / 1000);
-    const known = [exp.ownActivity, activity()].filter((a) => a !== null && a !== undefined);
-    const firstBlock = known.length === 0 ? null : Math.min(...known.map((a) => a.firstBlock));
-    const lastBlock = known.length === 0 ? null : Math.max(...known.map((a) => a.lastBlock));
-    const inv = RG.buildInventory({
-      walletFingerprint, derivationIndex: 0, usesMnemonicPassword: false, sequence: self.sequence++, journalCoverage: 'complete', journalRecordCount: exp.journalRecordCount,
-      chains: [{
-        chainId: 31337, creationBlock, firstActivityBlock: firstBlock,
-        lastFullScanBlock: local.scannedToBlock, lastFullScanAt: local.scannedToBlock === null ? null : (local.scannedAt ?? now), lastActivityBlock: lastBlock,
-      }],
-      intents: exp.intents,
-    });
-    return { inventory: await RG.decodeInventory(await RG.encodeInventory(inv)), backupConfirmation, local, restorePhase: await restorePhase() };
+    const { journal: views, journalRecordCount, intents, ownActivity } = await self.provider.recoveryBindings({ previous: self.inventory });
+    self.inventory = await stored(RG.nextInventoryFrom(self.inventory, {
+      chainId: 31337, journal: views, journalRecordCount, intents, ownActivity, receivedActivity: local.walletLoaded ? await activity() : null,
+      fullScan: local.scannedToBlock === null || local.scannedAt === null ? null : { block: local.scannedToBlock, at: local.scannedAt },
+    }));
+    return { inventory: self.inventory, backupConfirmation, local, restorePhase: await restorePhase() };
   };
   const provider = await RG.createRailgunSettlementProvider({
     ...base, journal, port, expectedWallet: wallet, contentKeySecret, recoveryState, ...extra,

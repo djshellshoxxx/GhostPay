@@ -60,3 +60,23 @@ test('W6S-05: verify.mjs resolves its inputs from the harness, not from a sessio
   assert.equal(V.defaultPaths({ CAST: '/opt/x/cast', SEPOLIA_ARTIFACTS_DIR: '/var/a' }).cast, '/opt/x/cast');
   assert.equal(V.defaultPaths({ SEPOLIA_ARTIFACTS_DIR: '/var/a' }).artifactsDir, '/var/a');
 });
+
+test('V3T-6: a committed Sepolia read has the block that the adapter names for it', async () => {
+  const REPO = resolve(ROOT, '..', '..');
+  const { SEPOLIA_CANDIDATE } = await import('../../../packages/settlement-railgun/dist/index.js');
+  const blockOf = (file) => JSON.parse(readFileSync(join(REPO, file), 'utf8')).pinnedBlock;
+  const verification = 'tools/railgun-qualification/sepolia/evidence/sepolia-verification.json';
+  const provenance = 'tools/railgun-qualification/evidence/provenance-sepolia.json';
+  const shipped = SEPOLIA_CANDIDATE.provenance.find((l) => l.startsWith(verification));
+  assert.equal(Number(/pinnedBlock (\d+)/.exec(shipped)[1]), blockOf(verification), shipped);
+  const source = readFileSync(join(REPO, 'packages/settlement-railgun/src/deployment.ts'), 'utf8').replace(/\n \* /g, ' ');
+  assert.equal(Number(/read-only, block (\d+), [^`]*`[^`]*sepolia-verification\.json`/.exec(source)[1]), blockOf(verification));
+  assert.equal(Number(/provenance-sepolia\.json`, block (\d+)/.exec(source)[1]), blockOf(provenance));
+});
+
+test('V3T-6: a new read goes into a file of its own day and names the provenance file that it used', () => {
+  assert.match(V.defaultPaths({}).out, /sepolia-verification-\d{4}-\d\d-\d\d\.json$/, 'the cited file is not written over');
+  const live = { address: PROVENANCE.implementation, runtimeSha256: PROVENANCE.chainRuntime.sha256, solcFromCbor: PROVENANCE.chainRuntime.solcFromCbor };
+  assert.equal(V.implementationProvenance(live, PROVENANCE, 'evidence/other.json').source, 'evidence/other.json');
+  assert.equal(V.implementationProvenance(live, null, 'evidence/other.json').source, 'evidence/other.json');
+});

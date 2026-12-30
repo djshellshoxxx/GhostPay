@@ -17,6 +17,7 @@ Differences from the design of this runtime, from upstream and from the qualific
 | S9 | The gas estimate of a deposit is always the fixed 1,000,000, so the limit is 1,200,000. The harness simulates when the allowance is there. | The message carries no sender address for a deposit estimate. | The shown maximum fee is higher than the real one. The unused part is not charged. |
 | S10 | A gas estimate for a spend is used again for five minutes for the same operation. | The SDK estimate differs by a few gas between calls. A review must see the same limit as the confirmation. | Fee caps are always read again. |
 | S11 | After a scan the tree number, the number of notes and the root are compared with the contract at the scanned block, and each unspent note with its `nullifiers` entry. | The SDK takes a log answer that is too short for a complete one. It moves its start block on and never asks for the missing logs again. | A difference gives another try and then `sync-incomplete`. After any failed try the next one starts at the last stored note. A missing spend needs a full rescan, which deletes the stored notes first and is finished by the next worker if this one ends. Each sync and each estimate makes 3 more calls and one for each unspent note. |
+| S12 | A contract with a second tree always gives `sync-incomplete`. | The contract tells the size of its newest tree only, so missing notes of an older tree would not be found. | A full first tree cannot be reached either: it has 65,536 notes, a note takes three to four records, and the store holds at most 50,000. At about 12,000 to 16,000 notes the runtime ends with `store-full`. A local test chain does not get there. |
 
 ## Store
 
@@ -26,6 +27,8 @@ Differences from the design of this runtime, from upstream and from the qualific
 | D2 | A complete older copy of the engine database opens. | It holds only data that the chain gives again. The rollback check is in the app vault. | The next sync brings it up to date. A spend with an old view fails on chain or in the checks of the provider. |
 | D3 | Sizes, counts and write times of the records are visible to someone who can read the browser profile. | Records are sealed one by one. | Documented, not hidden. |
 | D4 | The seed text and the decrypted notes are JavaScript strings and maps in the worker while it runs. | The SDK works that way. Strings cannot be overwritten. | Buffers are overwritten. The rest goes away when the worker ends. |
+| D5 | When another page deletes the database, the worker closes it and ends with `store-write`. | The design does not name this case. Without it a wipe by the app waits until the worker ends. | The delete takes a few milliseconds. The wallet record is in the same database, so the recovery words must be imported again afterwards. |
+| D6 | A proof runs without a connection to the database. After it the worker opens the database again and compares the manifest. | The proof blocks the only thread for up to about 5 s here, longer on a slower computer. No `versionchange` event is heard in that time, and the app gives up a delete after 5 s. | A delete in a proof takes a few milliseconds too. The proof still runs to its end. Until then the notes stay in memory and the engine lock is taken, so a start in another tab can get `store-locked`. Then the open call gets `store-write` in place of a transaction. A database with other content gives `store-corrupt`. The app should end the runtime at once when its own vault is deleted. |
 
 ## Protocol and start
 
@@ -45,8 +48,6 @@ Differences from the design of this runtime, from upstream and from the qualific
 
 - The seed exists as text in the worker while a wallet is made, imported or derived.
 - A worker cannot stop an SDK call. The app ends the whole worker to cancel.
-- A tree that is full (65,536 notes) is not compared with the contract again, because the contract keeps only its history of
-  roots. A log answer that ends early inside a full tree would not be found. A local test chain does not get there.
 - The comparison after a scan uses the same node as the scan. It finds missing logs, not a node that lies in both answers.
 - The runtime is untrusted for transactions. The settlement provider checks calldata, notes, proof and chain state.
 - One worker makes the proof in one thread. The page policy and the guards refuse nested workers.

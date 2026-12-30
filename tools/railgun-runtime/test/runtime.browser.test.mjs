@@ -2,6 +2,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { id } from 'ethers';
+import { STORE_LIMITS } from '../src/store.mjs';
 import { HEADER_MODES, feeOf, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
 
 const C = { chainId: 31337 };
@@ -484,6 +485,132 @@ test('RT-W07/RT-W08: a kill in a scan and in a proof frees the lock, and a resca
   t.diagnostic(`lock free after terminate: idle ${inIdle.free} ms, scan ${inScan.free} ms, proof ${inProof.free} ms`);
   for (const m of [inIdle, inScan, inProof]) assert.ok(m.free < 10_000, JSON.stringify(m));
   assert.equal(p.workers(), 4, 'RT-W09: one worker for each start, none nested');
+});
+
+/** The app deletes the engine database, as its wipe does. `blocked`: the worker kept its connection open. */
+const pageWipes = (p) => p.page.evaluate(() => new Promise((resolve) => {
+  const at = performance.now();
+  const r = indexedDB.deleteDatabase('ghostpay-railgun-engine');
+  const done = (blocked) => async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    resolve({ blocked, ms: Math.round(performance.now() - at), names });
+  };
+  r.onsuccess = done(false);
+  r.onblocked = done(true);
+}));
+
+test('WP3-ASK versionchange: a wipe by the page finishes within a second while the worker holds the database, idle and in a scan', LATER, async (t) => {
+  const p = await open(t);
+  for (const busy of [false, true]) {
+    const key = newKey();
+    await p.boot('r', key);
+    await p.ok('r', 'wallet.create', { creationBlock: await head() });
+    await p.ok('r', 'engine.sync', C);
+    let asked = 0;
+    if (busy) {
+      await env.stack.anvil.rpc('anvil_mine', ['0x3']);
+      env.tap.answer = async (c) => { if (c.method === 'eth_getLogs') { asked += 1; await pause(400); } };
+      await p.rg('post', 'r', 'engine.sync', C);
+      await until('scan runs', async () => asked > 0);
+    }
+    const wipe = await pageWipes(p);
+    t.diagnostic(`${busy ? 'scan' : 'idle'}: ${wipe.ms} ms`);
+    assert.deepEqual([wipe.blocked, wipe.names], [false, []], JSON.stringify(wipe));
+    assert.ok(wipe.ms < 1000, JSON.stringify(wipe));
+    assert.equal(await fatalOf(p, 'r'), 'store-write');
+    for (const [op, args] of [['engine.walletAddress', {}], ['engine.sync', C], ['engine.balances', { ...C, token: token() }]]) assert.equal((await p.call('r', op, args)).code, 'store-write', op);
+    env.tap.answer = null;
+    await p.rg('terminate', 'r');
+    assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], 'the worker does not make it again');
+    const fresh = await p.boot('q', key);
+    assert.deepEqual([fresh.store, fresh.wallet], ['empty', false]);
+    await p.rg('terminate', 'q');
+  }
+});
+
+test('V3T-1: a wipe by the page in a proof of three notes finishes within a second, and the open call never answers with a transaction', { timeout: 300_000 }, async (t) => {
+  const p = await open(t);
+  // Before the first progress, at its start, and deep in the part that keeps the thread busy.
+  for (const [moment, wait] of [['called', 0], ['progress', 0], ['progress', 400], ['progress', 2000]]) {
+    const key = newKey();
+    await p.boot('r', key);
+    const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+    await deposit(p, 'r', address, [4000n, 4000n, 4000n]);
+    await p.ok('r', 'engine.sync', C);
+    const args = { ...C, token: token(), amount: '11000', recipient: `0x${'33'.repeat(20)}`, ...SELF };
+    await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
+    const events = await p.rg('events', 'r');
+    await p.rg('post', 'r', 'engine.proveUnshield', { ...args, gas: FEE });
+    if (moment === 'progress') await until('proof runs', async () => await p.rg('events', 'r') > events);
+    await pause(wait);
+    const answers = (await p.rg('log', 'r')).filter((m) => m.t === 'res').length;
+    const wipe = await pageWipes(p);
+    const name = `${moment} + ${wait} ms`;
+    t.diagnostic(`${name}: ${wipe.ms} ms`);
+    assert.deepEqual([wipe.blocked, wipe.names], [false, []], `${name}: ${JSON.stringify(wipe)}`);
+    assert.ok(wipe.ms < 1000, `${name}: ${JSON.stringify(wipe)}`);
+    await until('fatal', async () => await p.rg('fatal', 'r') !== null);
+    const after_ = (await p.rg('log', 'r')).filter((m) => m.t === 'res').slice(answers);
+    assert.deepEqual(after_.map((m) => [m.ok, m.code]), [[false, 'store-write']], name);
+    assert.equal(await p.rg('fatal', 'r'), 'store-write', name);
+    await p.rg('terminate', 'r');
+    assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], `${name}: the worker does not make it again`);
+  }
+});
+
+test('RT-W06 full tree: notes missing in a closed tree are not taken for a complete scan', LATER, async (t) => {
+  const { anvil, railgun } = env.stack;
+  const snapshot = await anvil.rpc('evm_snapshot', []);
+  t.after(() => anvil.rpc('evm_revert', [snapshot]));
+  const p = await open(t);
+  await p.boot('r', newKey());
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+  const one = await deposit(p, 'r', address, [5000n]);
+  await p.ok('r', 'engine.sync', C);
+  assert.equal(await spendable(p, 'r'), one);
+  // The contract gets a full first tree. The logs of the other notes do not exist, as if the node had lost them.
+  const proxy = env.stack.config.deployment.proxy;
+  const now = await railgun.nextLeafIndex();
+  const word = (n) => `0x${n.toString(16).padStart(64, '0')}`;
+  for (let slot = 0; slot < 500 && await railgun.nextLeafIndex() !== 65_536n; slot++) {
+    if (BigInt(await anvil.rpc('eth_getStorageAt', [proxy, word(slot), 'latest'])) !== now) continue;
+    await anvil.rpc('anvil_setStorageAt', [proxy, word(slot), word(65_536)]);
+    if (await railgun.nextLeafIndex() !== 65_536n) await anvil.rpc('anvil_setStorageAt', [proxy, word(slot), word(now)]);
+  }
+  await deposit(p, 'r', address, [2000n]);
+  assert.deepEqual([await railgun.treeNumber(), await railgun.nextLeafIndex()], [1n, 1n], 'the deposit opened the second tree');
+  const known = await p.ok('r', 'restore.localState', C);
+  assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
+  assert.deepEqual(await p.ok('r', 'restore.localState', C), known);
+  await staysUsable(p, 'r');
+});
+
+test('V3T-3: each note of the contract takes three to five records, so the store is full long before the first tree is', LATER, async (t) => {
+  const [own, foreign] = [await open(t), await open(t)];
+  const records = (p) => p.page.evaluate(() => new Promise((resolve) => {
+    const r = indexedDB.open('ghostpay-railgun-engine');
+    r.onsuccess = () => { r.result.transaction('r').objectStore('r').count().onsuccess = (e) => { r.result.close(); resolve(e.target.result); }; };
+  }));
+  const creationBlock = await head();
+  let address;
+  for (const p of [foreign, own]) {
+    await p.boot('r', newKey());
+    ({ address } = await p.ok('r', 'wallet.create', { creationBlock }));
+  }
+  const notes = 16;
+  const each = [];
+  for (const amounts of [[4000n], Array(notes).fill(4000n)]) { // the first note also brings the path to the root
+    await deposit(own, 'r', address, amounts);
+    for (const [i, p] of [own, foreign].entries()) {
+      await p.ok('r', 'engine.sync', C);
+      const now = await records(p);
+      each[i] = { now, perNote: (now - (each[i]?.now ?? 0)) / notes };
+    }
+  }
+  const [mine, theirs] = each.map((x) => x.perNote);
+  t.diagnostic(`records for each note: own ${mine}, foreign ${theirs}. Notes at the limit: ${Math.floor(STORE_LIMITS.records / mine)} to ${Math.floor(STORE_LIMITS.records / theirs)}`);
+  assert.ok(theirs >= 3 && theirs <= mine && mine <= 5, JSON.stringify(each));
+  assert.ok(STORE_LIMITS.records / theirs < 65_536, 'README and DEVIATIONS S12 say that a full first tree does not fit');
 });
 
 test('wallet: create, import, load and derive refuse what does not fit, and a refusal writes nothing', LATER, async (t) => {

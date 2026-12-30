@@ -1,16 +1,21 @@
 {
   "schema": 1,
   "kind": "railgun-adapter-real-sdk-port-e2e",
-  "label": "node-test-2026-12-16T11:04:30.706Z",
-  "generatedAt": "2026-12-16T11:04:31.871Z",
+  "label": "node-test-2026-12-30T13:28:47.438Z",
+  "generatedAt": "2026-12-30T13:28:48.642Z",
+  "base": {
+    "commit": "0497a5010bea2029e5d9105fadff40a8e0b87b5b",
+    "changedFiles": [],
+    "adapterDistSha256": "4e473b345dd540e4521a814d0ff6a604929738dfe049859c4ed585d4c5d69636"
+  },
   "scope": "Local anvil chain 31337 only. Synthetic assets and keys. Adapter imported from packages/settlement-railgun/dist (built). No public-chain access.",
   "environment": {
-    "node": "v22.23.5",
+    "node": "v22.24.0",
     "platform": "linux",
     "arch": "x64",
     "cpus": 4,
-    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
-    "totalMemBytes": 16868511744
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemBytes": 16868573184
   },
   "journalSeal": "TEST-ONLY tagged reversible wrapper bound to the SealContext (port-testkit.mjs testSealer), NOT encryption; real sealing is the integration's job",
   "engineDb": "in-memory memdown only (port-engine.mjs refuses any other store, RG-PRIV-02)",
@@ -18,9 +23,9 @@
     "id": "railgun-v2-local-31337",
     "chainId": 31337,
     "proxy": "0x610178da211fef7d417bc0e6fed39f05609ad788",
-    "proxyCodeHash": "0x22e879b6843fb155300a3b4ae6b47a37dab6a42c4c4f6bc72795164b7f25e5b4",
+    "proxyCodeHash": "0xd1a14132e58db26a3257e9ae09c968efda7e56abc73726f6d844e7fc3113f0d2",
     "implementation": "0xb7f8bc63bbcad18155201308c8f3540b07f84f5e",
-    "implementationCodeHash": "0x162d143b1566e03504427b7bdb66a844a990374e2e10170f0e8e9354e20e69fd",
+    "implementationCodeHash": "0xd7d60f8460f125c57467ad6cd52f7074aa3c86694e16c99e767d0a9029f6a0df",
     "shieldFeeBpsMax": 25,
     "unshieldFeeBpsMax": 25,
     "artifacts": {
@@ -70,12 +75,15 @@
   },
   "engine": {
     "startMs": 1,
-    "loadProviderMs": 111
+    "loadProviderMs": 145
   },
   "wallets": {
-    "payer": "0zk1qy8q0a84...",
-    "payee": "0zk1qyrqyhwg...",
-    "creationBlock": 21,
+    "payer": "0zk1qydkrlvl...",
+    "payee": "0zk1qyqv75w2...",
+    "creationBlock": {
+      "payer": 21,
+      "payee": 0
+    },
     "note": "random synthetic mnemonics, never persisted"
   },
   "a": {
@@ -96,21 +104,21 @@
       {
         "op": "transfer",
         "shape": "01x02",
-        "proofMs": 1096,
-        "proofCpuMs": 2900,
+        "proofMs": 1569,
+        "proofCpuMs": 3162,
         "gasEstimate": "1101020"
       }
     ]
   },
   "c": {
-    "gasUsed": "1129610",
+    "gasUsed": "1129562",
     "proofs": [
       {
         "op": "unshield",
         "shape": "01x02",
-        "proofMs": 1225,
-        "proofCpuMs": 2559,
-        "gasEstimate": "1152276"
+        "proofMs": 1614,
+        "proofCpuMs": 2971,
+        "gasEstimate": "1152264"
       }
     ]
   },
@@ -126,7 +134,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:c9c9b5ce02fb122eb868e150c39b1596349b841518294063084ae0a6b6558bbb"
+        "digest": "sha256:d37220b0b394171ea956711cf233b036dd1031674a8371c85166a425b8ef2abe"
       },
       "ii.proofByte": {
         "refused": true,
@@ -135,7 +143,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:e859c34f2f15fbfa9ba485089bcb8bf51966e6d93e9d57431c7365e0cedf213e"
+        "digest": "sha256:2df27f09c5fbc165f07732c74557cd5534437de6ee04b71f5bda58d7f1b3012e"
       },
       "iii.commitment": {
         "refused": true,
@@ -144,7 +152,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:356be1a02640695ee20fd24aa5e94967db61a060868fb2db328d2c9a8583d57e"
+        "digest": "sha256:0926316b66bd49d46e0f0ff1e6e1fce7d10cf9d4a6806ae372031fd2cd44cd34"
       },
       "iv.target": {
         "refused": true,
@@ -153,7 +161,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:c2fcd5e1fb089978ac0828e3fcc391897175223aceb2f5e6ac113125723560cd"
+        "digest": "sha256:e2cfda33e491102b6b9cd16df7dc094140a47904868d46af46e055fc2ce3a30c"
       },
       "control.honestReplay": {
         "refused": false,
@@ -162,7 +170,7 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:23947778539be8d230a408762d07a314860e0654cf81d0fdd300a75d39a30a47"
+        "digest": "sha256:302f9f6b5e58f3fde386d2f0395430658d581f9da23d4e5db4993454ec4203ad"
       },
       "v.statusPoiMismatch": {
         "refused": true,
@@ -171,7 +179,7 @@
         "journalState": null,
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:84ca06aa2765f490e0be7cd2ae61d8d2b09b375fb1a43f1a2590ccd93378e4c8"
+        "digest": "sha256:9d7082584b79273faa891fe4dff4af567d5c4ffd434801aa4583f149b05e2329"
       },
       "vi.tamperedCachedArtifact": {
         "refused": true,
@@ -180,7 +188,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:3101b0661fe7ff069eba561589e8bff9fac679d7cc97408eeecafa53f9130aa7"
+        "digest": "sha256:12951e4f68d354e865d5a5a1daa56496e67149ff5e8b621ef1101d6cd996eb32"
       },
       "vi.afterCacheRestored": {
         "refused": false,
@@ -189,7 +197,7 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:8afe5268f564168ea8c7afe124857bd1c407e404f5b3be9e2b68e1f538772a6c"
+        "digest": "sha256:d08be9232b55bfd766e8d75992f8009b5cd8761dae1a4202f6697dfe24eb09ca"
       }
     }
   },
@@ -199,6 +207,7 @@
       "name": "RailgunSettlementError",
       "code": "DEPENDENCY_UNAVAILABLE",
       "reason": "RPC_UNAVAILABLE",
+      "detail": null,
       "message": "chain read failed",
       "journalState": "failed"
     },
@@ -206,7 +215,7 @@
       "code": "DEPENDENCY_UNAVAILABLE",
       "reason": "WALLET_UNAVAILABLE",
       "injected": {
-        "eth_getLogs": 2
+        "eth_getLogs": 3
       }
     },
     "relayed.noBroadcaster": {
@@ -227,44 +236,44 @@
     {
       "op": "transfer",
       "shape": "01x02",
-      "proofMs": 1096,
-      "proofCpuMs": 2900,
+      "proofMs": 1569,
+      "proofCpuMs": 3162,
       "gasEstimate": "1101020"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1889,
-      "proofCpuMs": 3187,
-      "gasEstimate": "1133340"
+      "proofMs": 1933,
+      "proofCpuMs": 3557,
+      "gasEstimate": "1133328"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1068,
-      "proofCpuMs": 3006,
-      "gasEstimate": "1133340"
+      "proofMs": 1312,
+      "proofCpuMs": 3633,
+      "gasEstimate": "1133328"
     },
     {
       "op": "transfer",
       "shape": "02x02",
-      "proofMs": 1290,
-      "proofCpuMs": 3161,
-      "gasEstimate": "1133316"
-    },
-    {
-      "op": "transfer",
-      "shape": "02x02",
-      "proofMs": 1180,
-      "proofCpuMs": 3040,
+      "proofMs": 1262,
+      "proofCpuMs": 3645,
       "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "shape": "02x02",
+      "proofMs": 1214,
+      "proofCpuMs": 3532,
+      "gasEstimate": "1133340"
     },
     {
       "op": "unshield",
       "shape": "01x02",
-      "proofMs": 1225,
-      "proofCpuMs": 2559,
-      "gasEstimate": "1152276"
+      "proofMs": 1614,
+      "proofCpuMs": 2971,
+      "gasEstimate": "1152264"
     }
   ],
   "estimates": [
@@ -295,13 +304,43 @@
     },
     {
       "op": "transfer",
-      "ms": 398,
+      "ms": 229,
+      "gasEstimate": "1100996"
+    },
+    {
+      "op": "transfer",
+      "ms": 208,
+      "gasEstimate": "1100996"
+    },
+    {
+      "op": "transfer",
+      "ms": 228,
+      "gasEstimate": "1100996"
+    },
+    {
+      "op": "transfer",
+      "ms": 202,
+      "gasEstimate": "1100996"
+    },
+    {
+      "op": "transfer",
+      "ms": 208,
+      "gasEstimate": "1100984"
+    },
+    {
+      "op": "transfer",
+      "ms": 207,
+      "gasEstimate": "1101008"
+    },
+    {
+      "op": "transfer",
+      "ms": 215,
       "gasEstimate": "1101020"
     },
     {
       "op": "transfer",
-      "ms": 241,
-      "gasEstimate": "1101044"
+      "ms": 196,
+      "gasEstimate": "1100960"
     },
     {
       "op": "shield",
@@ -314,128 +353,148 @@
       "gasEstimate": "1000000"
     },
     {
-      "op": "shield",
-      "source": "fallback-bound (allowance short)",
-      "gasEstimate": "1000000"
-    },
-    {
-      "op": "shield",
-      "source": "fallback-bound (allowance short)",
-      "gasEstimate": "1000000"
+      "op": "transfer",
+      "ms": 225,
+      "gasEstimate": "1064997"
     },
     {
       "op": "transfer",
-      "ms": 262,
-      "gasEstimate": "1133340"
+      "ms": 223,
+      "gasEstimate": "1064985"
     },
     {
       "op": "transfer",
-      "ms": 333,
-      "gasEstimate": "1133328"
-    },
-    {
-      "op": "transfer",
-      "ms": 247,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "ms": 178,
-      "gasEstimate": "1133316"
-    },
-    {
-      "op": "transfer",
-      "ms": 166,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 198,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "ms": 164,
-      "gasEstimate": "1133280"
-    },
-    {
-      "op": "transfer",
-      "ms": 175,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "ms": 203,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "ms": 255,
-      "gasEstimate": "1133364"
-    },
-    {
-      "op": "transfer",
-      "ms": 258,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 176,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 167,
-      "gasEstimate": "1133340"
-    },
-    {
-      "op": "transfer",
-      "ms": 203,
-      "gasEstimate": "1133316"
-    },
-    {
-      "op": "transfer",
-      "ms": 299,
-      "gasEstimate": "1133364"
-    },
-    {
-      "op": "transfer",
-      "ms": 176,
-      "gasEstimate": "1133352"
-    },
-    {
-      "op": "transfer",
-      "ms": 166,
-      "gasEstimate": "1133364"
-    },
-    {
-      "op": "transfer",
-      "ms": 184,
-      "gasEstimate": "1133376"
-    },
-    {
-      "op": "transfer",
-      "ms": 163,
-      "gasEstimate": "1133304"
+      "ms": 214,
+      "gasEstimate": "1064985"
     },
     {
       "op": "transfer",
       "ms": 194,
-      "gasEstimate": "1133292"
+      "gasEstimate": "1065009"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "shield",
+      "source": "fallback-bound (allowance short)",
+      "gasEstimate": "1000000"
+    },
+    {
+      "op": "transfer",
+      "ms": 229,
+      "gasEstimate": "1133328"
+    },
+    {
+      "op": "transfer",
+      "ms": 182,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 197,
+      "gasEstimate": "1133328"
+    },
+    {
+      "op": "transfer",
+      "ms": 209,
+      "gasEstimate": "1133304"
+    },
+    {
+      "op": "transfer",
+      "ms": 203,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 197,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 202,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 212,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 197,
+      "gasEstimate": "1133352"
     },
     {
       "op": "transfer",
       "ms": 189,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 194,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 207,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 198,
+      "gasEstimate": "1133244"
+    },
+    {
+      "op": "transfer",
+      "ms": 208,
+      "gasEstimate": "1133352"
+    },
+    {
+      "op": "transfer",
+      "ms": 192,
+      "gasEstimate": "1133280"
+    },
+    {
+      "op": "transfer",
+      "ms": 207,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 191,
       "gasEstimate": "1133364"
     },
     {
-      "op": "unshield",
-      "ms": 174,
-      "gasEstimate": "1152276"
+      "op": "transfer",
+      "ms": 211,
+      "gasEstimate": "1133364"
+    },
+    {
+      "op": "transfer",
+      "ms": 252,
+      "gasEstimate": "1133340"
+    },
+    {
+      "op": "transfer",
+      "ms": 206,
+      "gasEstimate": "1133316"
+    },
+    {
+      "op": "transfer",
+      "ms": 209,
+      "gasEstimate": "1133352"
     },
     {
       "op": "unshield",
-      "ms": 164,
+      "ms": 304,
+      "gasEstimate": "1152264"
+    },
+    {
+      "op": "unshield",
+      "ms": 234,
       "gasEstimate": "1152264"
     }
   ],
@@ -445,13 +504,13 @@
         "head": 23,
         "lastSyncedBlock": 23,
         "attempts": 1,
-        "ms": 123
+        "ms": 83
       },
       {
         "head": 23,
         "lastSyncedBlock": 23,
         "attempts": 1,
-        "ms": 15
+        "ms": 35
       },
       {
         "head": 23,
@@ -463,324 +522,414 @@
         "head": 23,
         "lastSyncedBlock": 23,
         "attempts": 1,
-        "ms": 27
+        "ms": 16
       },
       {
-        "head": 24,
-        "lastSyncedBlock": 24,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 22
+        "ms": 45
       },
       {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 67
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 34
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 36
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 27
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 15
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 30
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 26
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 14
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 27
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 19
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 34
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 20
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 33
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 36
-      },
-      {
-        "head": 28,
-        "lastSyncedBlock": 28,
-        "attempts": 1,
-        "ms": 29
-      },
-      {
-        "head": 29,
-        "lastSyncedBlock": 29,
-        "attempts": 1,
-        "ms": 37
-      },
-      {
-        "head": 29,
-        "lastSyncedBlock": 29,
-        "attempts": 1,
-        "ms": 15
-      },
-      {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
         "ms": 28
       },
       {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
         "ms": 32
       },
       {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 34
+        "ms": 29
       },
       {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 26
+        "ms": 17
       },
       {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 14
+        "ms": 35
       },
       {
-        "head": 29,
-        "lastSyncedBlock": 29,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 26
+        "ms": 29
       },
       {
-        "head": 30,
-        "lastSyncedBlock": 30,
+        "head": 63,
+        "lastSyncedBlock": 63,
         "attempts": 1,
-        "ms": 38
+        "ms": 17
       },
       {
-        "head": 30,
-        "lastSyncedBlock": 30,
-        "attempts": 1,
-        "ms": 14
-      },
-      {
-        "head": 30,
-        "lastSyncedBlock": 30,
-        "attempts": 1,
-        "ms": 26
-      },
-      {
-        "head": 30,
-        "lastSyncedBlock": 30,
+        "head": 64,
+        "lastSyncedBlock": 64,
         "attempts": 1,
         "ms": 27
       },
       {
-        "head": 31,
-        "lastSyncedBlock": 31,
-        "attempts": 2,
-        "ms": 357
-      },
-      {
-        "head": 32,
-        "lastSyncedBlock": 31,
-        "failed": true,
-        "ms": 670
-      }
-    ],
-    "payee": [
-      {
-        "head": 24,
-        "lastSyncedBlock": 24,
+        "head": 65,
+        "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 60
+        "ms": 31
       },
       {
-        "head": 24,
-        "lastSyncedBlock": 24,
+        "head": 65,
+        "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 14
+        "ms": 32
       },
       {
-        "head": 24,
-        "lastSyncedBlock": 24,
+        "head": 65,
+        "lastSyncedBlock": 65,
         "attempts": 1,
-        "ms": 26
+        "ms": 31
       },
       {
-        "head": 24,
-        "lastSyncedBlock": 24,
+        "head": 65,
+        "lastSyncedBlock": 65,
+        "attempts": 1,
+        "ms": 17
+      },
+      {
+        "head": 65,
+        "lastSyncedBlock": 65,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 65,
+        "lastSyncedBlock": 65,
+        "attempts": 1,
+        "ms": 17
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 80
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
         "attempts": 1,
         "ms": 18
       },
       {
-        "head": 25,
-        "lastSyncedBlock": 25,
+        "head": 68,
+        "lastSyncedBlock": 68,
         "attempts": 1,
-        "ms": 86
+        "ms": 37
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 18
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 30
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 31
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 17
+      },
+      {
+        "head": 68,
+        "lastSyncedBlock": 68,
+        "attempts": 1,
+        "ms": 30
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 42
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 27
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 16
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 27
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 15
+      },
+      {
+        "head": 69,
+        "lastSyncedBlock": 69,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 42
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 28
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 70,
+        "lastSyncedBlock": 70,
+        "attempts": 1,
+        "ms": 30
+      },
+      {
+        "head": 71,
+        "lastSyncedBlock": 71,
+        "attempts": 1,
+        "ms": 41
+      },
+      {
+        "head": 72,
+        "lastSyncedBlock": 71,
+        "failed": true,
+        "ms": 680
+      }
+    ],
+    "payee": [
+      {
+        "head": 64,
+        "lastSyncedBlock": 64,
+        "attempts": 1,
+        "ms": 69
+      },
+      {
+        "head": 64,
+        "lastSyncedBlock": 64,
+        "attempts": 1,
+        "ms": 20
+      },
+      {
+        "head": 64,
+        "lastSyncedBlock": 64,
+        "attempts": 1,
+        "ms": 29
+      },
+      {
+        "head": 64,
+        "lastSyncedBlock": 64,
+        "attempts": 1,
+        "ms": 31
+      },
+      {
+        "head": 65,
+        "lastSyncedBlock": 65,
+        "attempts": 1,
+        "ms": 78
       }
     ]
   },
-  "verifierCalls": 65,
+  "verifierCalls": 83,
   "verifierCallsNote": "includes the factory known-answer test (W6-CRYPTO-09) run by every createRailgunSettlementProvider",
   "artifactLoads": 6,
   "chainReaderCalls": {
-    "eth_chainId": 56,
-    "eth_getCode": 110,
-    "eth_getStorageAt": 110,
-    "eth_call": 193,
-    "eth_blockNumber": 104,
-    "eth_getBlockByNumber": 35,
-    "eth_maxPriorityFeePerGas": 35,
+    "eth_chainId": 66,
+    "eth_getCode": 130,
+    "eth_getStorageAt": 130,
+    "eth_blockNumber": 134,
+    "eth_call": 225,
+    "eth_getBlockByNumber": 45,
+    "eth_maxPriorityFeePerGas": 45,
     "eth_estimateGas": 10,
     "eth_getTransactionReceipt": 5,
     "eth_getTransactionByHash": 4,
-    "eth_getLogs": 4
+    "eth_getLogs": 5
   },
   "egress": {
     "poiSentinelRequests": [],
     "engineRpc": "loopback fault proxy -> anvil only",
     "faultProxy": {
       "forwarded": {
-        "eth_blockNumber": 31,
-        "eth_call": 48,
-        "eth_getLogs": 7,
-        "eth_getBlockByNumber": 18,
-        "eth_gasPrice": 18,
-        "eth_maxPriorityFeePerGas": 18,
-        "eth_estimateGas": 25
+        "eth_blockNumber": 42,
+        "eth_call": 61,
+        "eth_getLogs": 8,
+        "eth_getBlockByNumber": 24,
+        "eth_gasPrice": 24,
+        "eth_maxPriorityFeePerGas": 24,
+        "eth_estimateGas": 35
       },
       "injected": {
-        "eth_getLogs": 2
+        "eth_getLogs": 3
       }
     }
   },
   "engineErrorLogs": [],
   "timings": {
     "forgeBuild": {
-      "ms": 59,
-      "cpuMs": 4
+      "ms": 81,
+      "cpuMs": 5
     },
     "deploy": {
-      "ms": 1058,
-      "cpuMs": 174
+      "ms": 1119,
+      "cpuMs": 195
     },
     "engineStart": {
-      "ms": 114,
-      "cpuMs": 132
+      "ms": 147,
+      "cpuMs": 166
     },
     "a.authorize": {
-      "ms": 157,
-      "cpuMs": 84
+      "ms": 70,
+      "cpuMs": 66
     },
     "a.signAndSend": {
-      "ms": 99,
-      "cpuMs": 17
+      "ms": 81,
+      "cpuMs": 18
     },
     "a.reconcile": {
-      "ms": 23,
-      "cpuMs": 10
+      "ms": 14,
+      "cpuMs": 12
     },
     "a.scan": {
-      "ms": 123,
-      "cpuMs": 50
+      "ms": 84,
+      "cpuMs": 53
     },
     "b.authorize(sync+prove+verify)": {
-      "ms": 2025,
-      "cpuMs": 3213
+      "ms": 2354,
+      "cpuMs": 3538
     },
     "b.signAndSend": {
-      "ms": 39,
-      "cpuMs": 17
+      "ms": 59,
+      "cpuMs": 30
     },
     "b.scanPayee": {
-      "ms": 60,
-      "cpuMs": 27
+      "ms": 69,
+      "cpuMs": 26
     },
     "c.authorize(sync+prove+verify)": {
-      "ms": 1845,
-      "cpuMs": 2807
+      "ms": 2486,
+      "cpuMs": 3263
     },
     "c.signAndSend": {
       "ms": 48,
-      "cpuMs": 11
+      "cpuMs": 13
     },
     "f.i.recipientSwap(prove)": {
-      "ms": 3099,
-      "cpuMs": 3649
+      "ms": 2948,
+      "cpuMs": 4162
     },
     "f.ii.proofByte(prove)": {
-      "ms": 1693,
-      "cpuMs": 3396
+      "ms": 2032,
+      "cpuMs": 4064
     },
     "f.vi.tamperedCachedArtifact(prove)": {
-      "ms": 2219,
-      "cpuMs": 3724
+      "ms": 2084,
+      "cpuMs": 4297
     },
     "f.vi.afterCacheRestored(prove)": {
-      "ms": 1915,
-      "cpuMs": 3498
+      "ms": 2049,
+      "cpuMs": 3994
     }
   },
-  "elapsedMs": 23177,
+  "elapsedMs": 28493,
   "checks": [
     {
       "id": "setup.pin.01x02.equalsOfficial",
@@ -819,7 +968,7 @@
         "walletLoaded": true,
         "scannedToBlock": null,
         "scannedAt": null,
-        "walletFingerprint": "sha256:62072aa1a1aead15075b60b983067140d0452ce3d468cb3b055e2dc00155889c",
+        "walletFingerprint": "sha256:47d43c2ee62dc69b98a02dd6ec1c298fb57b8a005fe89df88ccd8115fcfaaa44",
         "scannedFromBlock": 21
       }
     },
@@ -831,6 +980,7 @@
         "name": "SettlementError",
         "code": "PROVIDER_DISABLED",
         "reason": null,
+        "detail": null,
         "message": "provider not active: disabled by default; no owner approval record",
         "portCalls": {}
       }
@@ -843,6 +993,7 @@
         "name": "SettlementError",
         "code": "CONSENT_REQUIRED",
         "reason": null,
+        "detail": null,
         "message": "authorize needs the prepared operation the user reviewed",
         "portCalls": {}
       }
@@ -855,6 +1006,7 @@
         "name": "RailgunSettlementError",
         "code": "ACTIVATION_REFUSED",
         "reason": "ENGINE_MISMATCH",
+        "detail": null,
         "message": "RAILGUN engine wallet differs from the pinned wallet"
       }
     },
@@ -866,6 +1018,7 @@
         "name": "Error",
         "code": null,
         "reason": null,
+        "detail": null,
         "message": "not a test-sealed payload"
       }
     },
@@ -875,7 +1028,7 @@
       "detail": {
         "id": "railgun-v2",
         "family": "railgun",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "interfaceVersion": 1,
         "maturity": "research",
         "enabledByDefault": false,
@@ -908,7 +1061,7 @@
           "deployment railgun-v2-local-31337 (synthetic)",
           "local anvil anvil/v1.8.5; upstream Railgun-Privacy/contract @36bcf5ed built with solc 0.8.17+commit.8df45f5f, 200 runs",
           "pins computed by tools/railgun-qualification/src/port-testkit.mjs from the live local deployment",
-          "Railgun-Privacy/contract @36bcf5ed",
+          "adapter ABI and checks transcribed from Railgun-Privacy/contract @36bcf5ed; the deployed implementation is named by the deployment entries above",
           "@railgun-community/wallet 11.3.5, engine 9.9.1 (W1 harness)"
         ]
       }
@@ -972,7 +1125,7 @@
       "id": "a.reconcile.approveReceiptNotBound(W6-03)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:5b83d70b13614c74100596956efedf47b76c4db7bbee792558dfda1edce04c34",
+        "intentDigest": "sha256:af0de1cecbbcd6abcb74065eb1fc0c4d40d76cfc15d4a4807528dbbf21f205b8",
         "status": "needs-scan",
         "state": "submitted",
         "journalVersion": 2,
@@ -985,7 +1138,7 @@
       "id": "a.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:5b83d70b13614c74100596956efedf47b76c4db7bbee792558dfda1edce04c34",
+        "intentDigest": "sha256:af0de1cecbbcd6abcb74065eb1fc0c4d40d76cfc15d4a4807528dbbf21f205b8",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
@@ -998,7 +1151,7 @@
       "id": "a.reconcile.feeCheckMatch(W6-CRYPTO-04)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:5b83d70b13614c74100596956efedf47b76c4db7bbee792558dfda1edce04c34",
+        "intentDigest": "sha256:af0de1cecbbcd6abcb74065eb1fc0c4d40d76cfc15d4a4807528dbbf21f205b8",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
@@ -1011,7 +1164,7 @@
       "id": "a.reconcile.terminalStaysConfirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:5b83d70b13614c74100596956efedf47b76c4db7bbee792558dfda1edce04c34",
+        "intentDigest": "sha256:af0de1cecbbcd6abcb74065eb1fc0c4d40d76cfc15d4a4807528dbbf21f205b8",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
@@ -1039,6 +1192,7 @@
         "name": "SettlementError",
         "code": "DUPLICATE_AUTHORIZATION",
         "reason": null,
+        "detail": null,
         "message": "this intent was already authorized",
         "error": {
           "code": "DUPLICATE_AUTHORIZATION",
@@ -1063,7 +1217,64 @@
       "pass": true
     },
     {
-      "id": "b.spendGateReadRecoveryState",
+      "id": "b.spendGate.replacedJournalRefused(REG-INFO-1)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "INVENTORY_INCOMPLETE",
+        "detail": "journal-behind",
+        "message": "inventory is incomplete",
+        "portCalls": {
+          "estimateGas": 2,
+          "status": 1,
+          "walletAddress": 1,
+          "sync": 1,
+          "balances": 1
+        }
+      }
+    },
+    {
+      "id": "b.spendGate.staleScanRefused(REG-INFO-1)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "SCAN_STALE",
+        "detail": null,
+        "message": "last full scan is behind the head or inconsistent with it",
+        "portCalls": {
+          "estimateGas": 2,
+          "status": 1,
+          "walletAddress": 1,
+          "sync": 1,
+          "balances": 1
+        }
+      }
+    },
+    {
+      "id": "b.spendGate.receiveOnlyScanFromCreationBlockRefused(REG-5)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "SCAN_INCOMPLETE",
+        "detail": "scan-starts-too-late",
+        "message": "full scan does not start at or below the scan plan start",
+        "portCalls": {
+          "estimateGas": 2,
+          "status": 1,
+          "walletAddress": 1,
+          "sync": 1,
+          "balances": 1
+        }
+      }
+    },
+    {
+      "id": "b.spendGate.readsStateOnAuthorize(only a count, the refusals are above)",
       "pass": true,
       "detail": {
         "reads": 1
@@ -1081,17 +1292,35 @@
       }
     },
     {
-      "id": "b.artifactDigestsFromLoadedBytes(W6S-06)",
-      "pass": true,
-      "detail": {
-        "loadSeq": 1
-      }
-    },
-    {
       "id": "b.progress.reported",
       "pass": true,
       "detail": {
-        "count": 10
+        "count": 12
+      }
+    },
+    {
+      "id": "b.artifactDigests.loadedForThisProof=reported=pinned=onDisk(W6S-06, REG-INFO-1)",
+      "pass": true,
+      "detail": {
+        "shape": "01x02",
+        "since": 0,
+        "load": {
+          "seq": 1,
+          "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+        },
+        "reported": {
+          "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+        },
+        "pinned": {
+          "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+        },
+        "onDisk": {
+          "zkeySha256": "8ef8e7abcfb5e60fb593d4d961657465f498435a0835adef05acc09534d7557b",
+          "wasmSha256": "6ce87ddb4e33cff9564338a8b1f58047b22809e5d198f243c777d1aa4eaaa1e3"
+        }
       }
     },
     {
@@ -1102,7 +1331,7 @@
       "id": "b.reconcileBeforeSend.pending",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:1fe4c282f1d44af364c86bbb3985fcd63d0a99394ff508f6a34ca16d6c2169a4",
+        "intentDigest": "sha256:065997b27700d1bf63a6961a5efb5458ab288e0b42621b2ad812ec79c9a4fbb3",
         "status": "pending",
         "state": "submitted",
         "journalVersion": 4,
@@ -1116,10 +1345,10 @@
       "pass": true
     },
     {
-      "id": "b.reconcileNoHash.needsScan",
+      "id": "b.reconcileNoHash.logsDown.needsScan",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:1fe4c282f1d44af364c86bbb3985fcd63d0a99394ff508f6a34ca16d6c2169a4",
+        "intentDigest": "sha256:065997b27700d1bf63a6961a5efb5458ab288e0b42621b2ad812ec79c9a4fbb3",
         "status": "needs-scan",
         "state": "submitted",
         "journalVersion": 4,
@@ -1129,10 +1358,24 @@
       }
     },
     {
+      "id": "b.reconcileNoHash.fullLogSearchConfirms(R2-E2E)",
+      "pass": true,
+      "detail": {
+        "intentDigest": "sha256:065997b27700d1bf63a6961a5efb5458ab288e0b42621b2ad812ec79c9a4fbb3",
+        "status": "confirmed",
+        "state": "confirmed",
+        "journalVersion": 6,
+        "evidence": "receipt",
+        "abandonable": false,
+        "feeCheck": "not-applicable",
+        "recordedHash": "0x7f1614f3742dc15ffc71679ba9f012f0c93e4293d2e6a222d9b8479ef04b269e"
+      }
+    },
+    {
       "id": "b.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:1fe4c282f1d44af364c86bbb3985fcd63d0a99394ff508f6a34ca16d6c2169a4",
+        "intentDigest": "sha256:065997b27700d1bf63a6961a5efb5458ab288e0b42621b2ad812ec79c9a4fbb3",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
@@ -1164,6 +1407,15 @@
       }
     },
     {
+      "id": "b.payeeActivityFoundByEngine(REG-5)",
+      "pass": true,
+      "detail": {
+        "firstBlock": 64,
+        "lastBlock": 64,
+        "scannedFromBlock": 0
+      }
+    },
+    {
       "id": "c.fees.netAmount",
       "pass": true,
       "detail": {
@@ -1183,7 +1435,7 @@
       "id": "c.reconcile.confirmed",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:07e521d1f1eec5689afe5fada440102494a3b4efd7d8c531a94d229db1e94841",
+        "intentDigest": "sha256:310ae1ecf444fc44f3b20db3d2ff969641fa4803de48d59aac719f425f2ba068",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 6,
@@ -1201,6 +1453,44 @@
         "spendable": "150000",
         "blocked": "0",
         "pending": "0"
+      }
+    },
+    {
+      "id": "e.spendGate.inventoryWithoutOpenIntentRefused(REG-INFO-1)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECOVERY_SAFEGUARD_UNMET",
+        "reason": "INVENTORY_INCOMPLETE",
+        "detail": "intents-missing-from-inventory",
+        "message": "inventory is incomplete",
+        "portCalls": {
+          "estimateGas": 2,
+          "status": 1,
+          "walletAddress": 1,
+          "sync": 1,
+          "balances": 1
+        }
+      }
+    },
+    {
+      "id": "e.spendGate.openIntentRefused(REG-INFO-1)",
+      "pass": true,
+      "detail": {
+        "threw": true,
+        "name": "RailgunRecoveryError",
+        "code": "RECONCILIATION_REQUIRED",
+        "reason": "UNRECONCILED_INTENTS",
+        "detail": null,
+        "message": "an intent may still be on chain",
+        "portCalls": {
+          "estimateGas": 2,
+          "status": 1,
+          "walletAddress": 1,
+          "sync": 1,
+          "balances": 1
+        }
       }
     },
     {
@@ -1223,6 +1513,7 @@
         "name": "SettlementError",
         "code": "RECONCILIATION_REQUIRED",
         "reason": null,
+        "detail": null,
         "message": "reconcile chain state before retrying",
         "error": {
           "code": "RECONCILIATION_REQUIRED",
@@ -1238,6 +1529,7 @@
         "name": "SettlementError",
         "code": "DUPLICATE_AUTHORIZATION",
         "reason": null,
+        "detail": null,
         "message": "this intent was already authorized",
         "error": {
           "code": "DUPLICATE_AUTHORIZATION",
@@ -1249,7 +1541,7 @@
       "id": "e.newInstanceReconcilesConfirmed(noHash, Shield log by npk)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:10c8eb93136dcf0c4bb0874b791ce17a88ad5510ecf2f0d16fac89f7abd9e6a2",
+        "intentDigest": "sha256:5cd1f5a87dc48f3e3a9b522d8e7c333ff7f2ae6c4364f1b4bf9f4a56cddc3493",
         "status": "confirmed",
         "state": "confirmed",
         "journalVersion": 4,
@@ -1266,6 +1558,7 @@
         "name": "SettlementError",
         "code": "ILLEGAL_TRANSITION",
         "reason": null,
+        "detail": null,
         "message": "cannot retry from confirmed",
         "error": {
           "code": "ILLEGAL_TRANSITION",
@@ -1277,7 +1570,7 @@
       "id": "e.unsentReconcile.pendingStaysSubmitted",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:4a1fd8f4dc8b6b7b73ffb7bda17add7eeed25d960cc9d7f8b5de6c965247cdc9",
+        "intentDigest": "sha256:6f5b10fd8aac05d1c1449a403910f0c0ed75114e4cf36d1a9f911a899d7b4bbe",
         "status": "pending",
         "state": "submitted",
         "journalVersion": 2,
@@ -1294,6 +1587,7 @@
         "name": "SettlementError",
         "code": "RECONCILIATION_REQUIRED",
         "reason": null,
+        "detail": null,
         "message": "reconcile chain state before retrying",
         "error": {
           "code": "RECONCILIATION_REQUIRED",
@@ -1309,6 +1603,7 @@
         "name": "SettlementError",
         "code": "CONSENT_REQUIRED",
         "reason": null,
+        "detail": null,
         "message": "the user must acknowledge that a signed transaction may still land"
       }
     },
@@ -1316,7 +1611,7 @@
       "id": "e.unsentDepositAbandoned(watched)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:4a1fd8f4dc8b6b7b73ffb7bda17add7eeed25d960cc9d7f8b5de6c965247cdc9",
+        "intentDigest": "sha256:6f5b10fd8aac05d1c1449a403910f0c0ed75114e4cf36d1a9f911a899d7b4bbe",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 3,
@@ -1329,7 +1624,7 @@
       "id": "e.abandonedStaysWatched(reconcile still checks the chain)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:4a1fd8f4dc8b6b7b73ffb7bda17add7eeed25d960cc9d7f8b5de6c965247cdc9",
+        "intentDigest": "sha256:6f5b10fd8aac05d1c1449a403910f0c0ed75114e4cf36d1a9f911a899d7b4bbe",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 3,
@@ -1348,7 +1643,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:c9c9b5ce02fb122eb868e150c39b1596349b841518294063084ae0a6b6558bbb"
+        "digest": "sha256:d37220b0b394171ea956711cf233b036dd1031674a8371c85166a425b8ef2abe"
       }
     },
     {
@@ -1361,7 +1656,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:e859c34f2f15fbfa9ba485089bcb8bf51966e6d93e9d57431c7365e0cedf213e"
+        "digest": "sha256:2df27f09c5fbc165f07732c74557cd5534437de6ee04b71f5bda58d7f1b3012e"
       }
     },
     {
@@ -1374,7 +1669,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:356be1a02640695ee20fd24aa5e94967db61a060868fb2db328d2c9a8583d57e"
+        "digest": "sha256:0926316b66bd49d46e0f0ff1e6e1fce7d10cf9d4a6806ae372031fd2cd44cd34"
       }
     },
     {
@@ -1387,7 +1682,7 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:c2fcd5e1fb089978ac0828e3fcc391897175223aceb2f5e6ac113125723560cd"
+        "digest": "sha256:e2cfda33e491102b6b9cd16df7dc094140a47904868d46af46e055fc2ce3a30c"
       }
     },
     {
@@ -1400,14 +1695,14 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:23947778539be8d230a408762d07a314860e0654cf81d0fdd300a75d39a30a47"
+        "digest": "sha256:302f9f6b5e58f3fde386d2f0395430658d581f9da23d4e5db4993454ec4203ad"
       }
     },
     {
       "id": "f.control.unsentSpendAbandoned(nullifiersUnspent)",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:23947778539be8d230a408762d07a314860e0654cf81d0fdd300a75d39a30a47",
+        "intentDigest": "sha256:302f9f6b5e58f3fde386d2f0395430658d581f9da23d4e5db4993454ec4203ad",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 5,
@@ -1424,6 +1719,7 @@
         "name": "RailgunSettlementError",
         "code": "INVALID_INPUT",
         "reason": "DEPLOYMENT_INVALID",
+        "detail": null,
         "message": "poiRequired must be false on 31337 and true on public testnets"
       }
     },
@@ -1435,6 +1731,7 @@
         "name": "RailgunSettlementError",
         "code": "INVALID_INPUT",
         "reason": "DEPLOYMENT_INVALID",
+        "detail": null,
         "message": "poiRequired must be false on 31337 and true on public testnets"
       }
     },
@@ -1446,6 +1743,7 @@
         "name": "Error",
         "code": null,
         "reason": null,
+        "detail": null,
         "message": "POI is not required on this network: the engine enforces no POI lists"
       }
     },
@@ -1463,7 +1761,7 @@
         "journalState": null,
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:84ca06aa2765f490e0be7cd2ae61d8d2b09b375fb1a43f1a2590ccd93378e4c8"
+        "digest": "sha256:9d7082584b79273faa891fe4dff4af567d5c4ffd434801aa4583f149b05e2329"
       }
     },
     {
@@ -1476,8 +1774,9 @@
         "journalState": "failed",
         "txReturned": false,
         "nonceUnchanged": true,
-        "digest": "sha256:3101b0661fe7ff069eba561589e8bff9fac679d7cc97408eeecafa53f9130aa7",
+        "digest": "sha256:12951e4f68d354e865d5a5a1daa56496e67149ff5e8b621ef1101d6cd996eb32",
         "attestedWasmSha256": "4da49249e8d37bff056af134c30ea9be5ba5c8a620c18f9d098f0e5edae0a0d6",
+        "changedWasmSha256": "4da49249e8d37bff056af134c30ea9be5ba5c8a620c18f9d098f0e5edae0a0d6",
         "pinnedWasmSha256": "8595023762a3067b70960be81e1a983c1630c9900d4caef3d608b9d849568829"
       }
     },
@@ -1491,14 +1790,14 @@
         "journalState": "submitted",
         "txReturned": true,
         "nonceUnchanged": true,
-        "digest": "sha256:8afe5268f564168ea8c7afe124857bd1c407e404f5b3be9e2b68e1f538772a6c"
+        "digest": "sha256:d08be9232b55bfd766e8d75992f8009b5cd8761dae1a4202f6697dfe24eb09ca"
       }
     },
     {
       "id": "f.vi.unsentControlAbandoned",
       "pass": true,
       "detail": {
-        "intentDigest": "sha256:8afe5268f564168ea8c7afe124857bd1c407e404f5b3be9e2b68e1f538772a6c",
+        "intentDigest": "sha256:d08be9232b55bfd766e8d75992f8009b5cd8761dae1a4202f6697dfe24eb09ca",
         "status": "abandoned",
         "state": "abandoned",
         "journalVersion": 5,
@@ -1515,6 +1814,7 @@
         "name": "RailgunSettlementError",
         "code": "DEPENDENCY_UNAVAILABLE",
         "reason": "RPC_UNAVAILABLE",
+        "detail": null,
         "message": "chain read failed",
         "journalState": "failed"
       }
@@ -1527,6 +1827,7 @@
         "name": "RailgunSettlementError",
         "code": "DEPENDENCY_UNAVAILABLE",
         "reason": "RPC_UNAVAILABLE",
+        "detail": null,
         "message": "chain read failed"
       }
     },
@@ -1538,9 +1839,10 @@
         "name": "RailgunSettlementError",
         "code": "DEPENDENCY_UNAVAILABLE",
         "reason": "WALLET_UNAVAILABLE",
+        "detail": null,
         "message": "RAILGUN port call failed",
         "injected": {
-          "eth_getLogs": 2
+          "eth_getLogs": 3
         }
       }
     },
@@ -1589,8 +1891,8 @@
     }
   ],
   "summary": {
-    "checks": 73,
-    "passed": 73,
+    "checks": 80,
+    "passed": 80,
     "failed": [],
     "defectsReproduced": [],
     "residuals": [
@@ -1699,6 +2001,42 @@
         1290,
         1180,
         1225
+      ]
+    },
+    {
+      "label": "node-test-2026-12-30T12:44:44.224Z",
+      "generatedAt": "2026-12-30T12:44:45.381Z",
+      "result": "PASS",
+      "checks": 80,
+      "passed": 80,
+      "commit": "7b7ef038849beeb10e3160a55d48d0b794f48007",
+      "defectsReproduced": [],
+      "elapsedMs": 28155,
+      "proofMs": [
+        1188,
+        1417,
+        1351,
+        1303,
+        1318,
+        1341
+      ]
+    },
+    {
+      "label": "node-test-2026-12-30T13:28:47.438Z",
+      "generatedAt": "2026-12-30T13:28:48.642Z",
+      "result": "PASS",
+      "checks": 80,
+      "passed": 80,
+      "commit": "0497a5010bea2029e5d9105fadff40a8e0b87b5b",
+      "defectsReproduced": [],
+      "elapsedMs": 28493,
+      "proofMs": [
+        1569,
+        1933,
+        1312,
+        1262,
+        1214,
+        1614
       ]
     }
   ]

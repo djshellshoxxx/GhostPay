@@ -10,13 +10,15 @@
 //      the public POI aggregator https://ppoi-agg.horsewithsixlegs.xyz. That host is not on the R1 egress allowlist:
 //      do not pass --poi-probe where it is not allowed.
 //
-// Usage: NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs [--out FILE] [--artifacts-dir DIR] [--shapes-file FILE]
-//        [--skip-download] [--poi-probe]
+// Usage: NODE_USE_ENV_PROXY=1 node sepolia/verify.mjs [--out FILE] [--provenance FILE] [--artifacts-dir DIR]
+//        [--shapes-file FILE] [--skip-download] [--poi-probe]
+// The default output has the day of the run in its name. sepolia-verification.json is the read that the adapter and the
+// documents cite with its block, so it is not written over (V3T-6).
 // Inputs resolve from the harness (W6S-05), never from a session directory:
 //   CAST (default `cast` on PATH), SEPOLIA_ARTIFACTS_DIR (default .cache/sepolia-artifacts), RG_BUILD_OUT (event ABI;
 //   default .cache/rg-build/out, written by `npm run e2e`), node_modules/@railgun-community/{shared-models,wallet}
-//   (artifact shapes, artifact hashes, network config), evidence/provenance-sepolia.json (implementation provenance,
-//   written by src/provenance.mjs; W6S-01).
+//   (artifact shapes, artifact hashes, network config), evidence/provenance-sepolia.json or --provenance (implementation
+//   provenance, written by src/provenance.mjs; W6S-01).
 // W6S-02: artifactHashChecksPassed is null when no artifact hash check ran (never a vacuous true).
 // Importing this module runs nothing; only `node sepolia/verify.mjs` runs the verification.
 import { execFile } from 'node:child_process';
@@ -27,6 +29,7 @@ import { createRequire } from 'node:module';
 import { brotliDecompressSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repoState } from '../src/repo-state.mjs';
 
 const pexec = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -54,7 +57,7 @@ export function defaultPaths(env = process.env) {
     cast: env.CAST ?? 'cast',
     eventAbi: join(env.RG_BUILD_OUT ?? join(ROOT, '.cache', 'rg-build', 'out'), 'RailgunSmartWallet.sol', 'RailgunSmartWallet.json'),
     provenance: join(ROOT, 'evidence', 'provenance-sepolia.json'),
-    out: join(HERE, 'evidence', 'sepolia-verification.json'),
+    out: join(HERE, 'evidence', `sepolia-verification-${new Date().toISOString().slice(0, 10)}.json`),
   };
 }
 
@@ -73,8 +76,7 @@ export function artifactHashSummary(shapes) {
  * while the live implementation is the one that file describes: same address, same runtime sha256, same CBOR solc.
  * Any difference, or a provenance verdict that is not a match, is PROVENANCE_MISMATCH (fail closed).
  */
-export function implementationProvenance(live, prov) {
-  const source = 'evidence/provenance-sepolia.json';
+export function implementationProvenance(live, prov, source = 'evidence/provenance-sepolia.json') {
   if (prov === null || typeof prov !== 'object') {
     return { verdict: 'PROVENANCE_MISSING', matchingCommit: null, compiler: null, source, sameRuntime: false, provenancePinnedBlock: null };
   }
@@ -126,6 +128,7 @@ async function contractReport(addr, label) {
 async function main(argv = process.argv.slice(2)) {
   const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
   const paths = defaultPaths();
+  paths.provenance = resolve(opt('--provenance', paths.provenance));
   CAST = paths.cast;
   const ART_DIR = resolve(opt('--artifacts-dir', paths.artifactsDir));
   const SKIP_DL = argv.includes('--skip-download');
@@ -141,7 +144,7 @@ async function main(argv = process.argv.slice(2)) {
     note: 'Only eth_call/eth_getCode/eth_getStorageAt/eth_getLogs/eth_blockNumber/eth_getBlockByNumber/eth_chainId. No transactions.',
     egress: { rpc: RPC, ipfsGateway: IPFS, poiProbe: POI_PROBE ? POI_DOC_URL : 'not run (opt-in --poi-probe)' },
     rpc: RPC, chainId, pinnedBlock: BLOCK, blockTimestamp: Number(blk.timestamp), blockTimestampIso: new Date(Number(blk.timestamp) * 1000).toISOString(),
-    runStartedAt: t0, foundry: await cast(['--version']).then((s) => s.split('\n')[0]),
+    runStartedAt: t0, base: repoState(), foundry: await cast(['--version']).then((s) => s.split('\n')[0]),
     sources: {
       contractsFixtureRevision: '36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)',
       wallet: `@railgun-community/wallet@${pkgVersion('wallet')}`, sharedModels: `@railgun-community/shared-models@${pkgVersion('shared-models')}`,
@@ -172,7 +175,7 @@ async function main(argv = process.argv.slice(2)) {
   implRep.runtimeSha256 = sha256(Buffer.from(codeHex, 'hex'));
   implRep.solcFromCbor = solcFromMetadata(codeHex);
   const prov = existsSync(paths.provenance) ? JSON.parse(readFileSync(paths.provenance, 'utf8')) : null;
-  implRep.provenance = implementationProvenance({ address: impl, runtimeSha256: implRep.runtimeSha256, solcFromCbor: implRep.solcFromCbor }, prov);
+  implRep.provenance = implementationProvenance({ address: impl, runtimeSha256: implRep.runtimeSha256, solcFromCbor: implRep.solcFromCbor }, prov, rel(paths.provenance));
   implRep.verdict = implRep.provenance.verdict;
   const relay = await contractReport(RELAY, 'RelayAdapt (Sepolia, wallet 11.3.5 relayAdaptContract)');
   relay.note = 'RelayAdapt is not built in the local 36bcf5ed fixture (only contracts/logic is built); no bytecode comparison possible [UNVERIFIED parity].';

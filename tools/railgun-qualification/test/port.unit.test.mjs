@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Interface, Mnemonic, randomBytes } from 'ethers';
 import { createWalletHandle } from '../src/port-engine.mjs';
 import { RELAYED_SUBMISSION, createJsonRpcChainReader, createSnarkjsProofVerifier, faultyChainReader } from '../src/port.mjs';
-import { RG, testSealer } from '../src/port-testkit.mjs';
+import { RG, artifactDigestsHold, cachedArtifactDigests, testSealer } from '../src/port-testkit.mjs';
 import { compareRuntime } from '../src/provenance.mjs';
 
 const synthetic = () => Mnemonic.fromEntropy(randomBytes(16)).phrase; // SYNTHETIC, in-memory only
@@ -403,4 +403,85 @@ test('W6-CRYPTO-09: the harness snarkjs verifier passes the adapter verifier kno
   await RG.assertVerifierKnownAnswers(v);
   assert.ok(v.calls() >= 2, `known-answer test ran the verifier (${v.calls()} calls)`);
   await assert.rejects(() => RG.assertVerifierKnownAnswers(async () => true), 'an accept-all verifier fails the KAT');
+});
+
+test('REG-INFO-1 / W6S-06: the digest check of port-e2e fails when no load was recorded or when one digest differs', () => {
+  const d = (x) => ({ zkeySha256: x.repeat(64), wasmSha256: 'f'.repeat(64) });
+  const good = { since: 4, load: { ...d('a'), seq: 5 }, reported: d('a'), pinned: d('a'), onDisk: d('a') };
+  assert.equal(artifactDigestsHold(good), true);
+  const bad = {
+    'nothing recorded': { load: null },
+    'recorded for an earlier proof': { load: { ...good.load, seq: 4 } },
+    'other bytes were loaded': { load: { ...d('b'), seq: 5 } },
+    'the port told the adapter something else': { reported: d('b') },
+    'the port told the adapter nothing': { reported: undefined },
+    'another pin': { pinned: d('b') },
+    'another file on disk': { onDisk: { ...d('a'), wasmSha256: 'e'.repeat(64) } },
+    'no digest anywhere': { load: { seq: 5 }, reported: {}, pinned: {}, onDisk: {} },
+  };
+  for (const [name, change] of Object.entries(bad)) assert.equal(artifactDigestsHold({ ...good, ...change }), false, name);
+});
+
+test('V3T-2: the digests of the files on disk are read when the check runs, so a file that changed after the setup is seen', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rgq-art-'));
+  try {
+    const shape = join(dir, 'artifacts-v2.1', '01x02');
+    mkdirSync(shape, { recursive: true });
+    for (const f of ['zkey', 'wasm']) writeFileSync(join(shape, f), `synthetic ${f}`);
+    const sha = (f) => createHash('sha256').update(readFileSync(join(shape, f))).digest('hex');
+    const setup = await cachedArtifactDigests('01x02', dir);
+    assert.deepEqual(setup, { zkeySha256: sha('zkey'), wasmSha256: sha('wasm') });
+    const holds = async () => artifactDigestsHold({ since: 0, load: { ...setup, seq: 1 }, reported: setup, pinned: setup, onDisk: await cachedArtifactDigests('01x02', dir) });
+    assert.equal(await holds(), true);
+    for (const f of ['zkey', 'wasm']) {
+      const kept = readFileSync(join(shape, f));
+      appendFileSync(join(shape, f), 'x');
+      assert.equal(await holds(), false, f);
+      writeFileSync(join(shape, f), kept);
+      assert.equal(await holds(), true, f);
+    }
+    rmSync(join(shape, 'wasm'));
+    await assert.rejects(holds(), /ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.match(readFileSync(join(HARNESS, 'src/port-e2e.mjs'), 'utf8'), /\bonDisk: await K\.cachedArtifactDigests\(bShape\)/);
+});
+
+test('V3T-5: the evidence base covers every workspace that the built adapter loads', async () => {
+  const { ADAPTER } = await import('../src/repo-state.mjs');
+  const { REPO_ROOT } = await import('../src/paths.mjs');
+  const loaded = new Set(ADAPTER);
+  for (const p of ADAPTER) {
+    for (const f of readdirSync(join(REPO_ROOT, p, 'dist'), { recursive: true }).filter((x) => x.endsWith('.js'))) {
+      for (const [, name] of readFileSync(join(REPO_ROOT, p, 'dist', f), 'utf8').matchAll(/['"]@ghostpay\/([a-z0-9-]+)['"/]/g)) loaded.add(`packages/${name}`);
+    }
+  }
+  assert.deepEqual([...loaded].sort(), [...ADAPTER].sort());
+  assert.ok(ADAPTER.includes('packages/settlement-railgun') && ADAPTER.includes('packages/secret-box'), ADAPTER.join());
+});
+
+test('evidence names its base: the commit, changed source files and the digest of the built adapter', async () => {
+  const { ADAPTER, repoState } = await import('../src/repo-state.mjs');
+  const { REPO_ROOT } = await import('../src/paths.mjs');
+  const git = (...a) => execFileSync('git', ['-C', REPO_ROOT, ...a], { encoding: 'utf8' }).trim();
+  const s = repoState();
+  assert.deepEqual(Object.keys(s).sort(), ['adapterDistSha256', 'changedFiles', 'commit']);
+  assert.equal(s.commit, git('rev-parse', 'HEAD'));
+  assert.ok(Array.isArray(s.changedFiles) && s.changedFiles.every((f) => ['tools/railgun-qualification', 'tools/railgun-runtime', ...ADAPTER].some((d) => f.startsWith(`${d}/`)) && !/\/evidence\//.test(f)), JSON.stringify(s.changedFiles));
+  assert.match(s.adapterDistSha256, /^[0-9a-f]{64}$/);
+  // A changed source file shows up, evidence files do not.
+  const probe = join(HARNESS, 'src', `zz-probe-${process.pid}.mjs`);
+  writeFileSync(probe, '');
+  try {
+    assert.ok(repoState().changedFiles.includes(relative(REPO_ROOT, probe).split('\\').join('/')));
+  } finally {
+    rmSync(probe);
+  }
+});
+
+test('every writer of an evidence file records its base', () => {
+  for (const f of ['src/e2e.mjs', 'src/port-e2e.mjs', 'src/port-recovery-e2e.mjs', 'src/provenance.mjs', 'sepolia/verify.mjs']) {
+    assert.match(readFileSync(join(HARNESS, f), 'utf8'), /\bbase: repoState\(\)/, f);
+  }
 });

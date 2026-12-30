@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bytecode provenance of the Ethereum Sepolia RAILGUN V2 implementation (read-only).
 //
-//   NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia.json
+//   NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA src/provenance.mjs --out evidence/provenance-sepolia-<day>.json
 //
 // Builds RailgunSmartWallet from upstream commits with the upstream compiler settings (solc 0.8.17, optimizer 200
 // runs, hardhat.config.ts of each commit) and compares its runtime bytecode with `eth_getCode` of the Sepolia
@@ -20,6 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { FIXTURES, FORGE_BIN, RG_SOURCE, UPSTREAM_OPTIMIZER_RUNS, UPSTREAM_SOLC } from './contracts.mjs';
+import { repoState } from './repo-state.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -188,6 +189,7 @@ export async function runProvenance({ out, maxBuilds = MAX_BUILDS } = {}) {
     schema: 1,
     kind: 'railgun-sepolia-implementation-provenance',
     generatedAt: new Date().toISOString(),
+    base: repoState(),
     scope: 'Read-only: eth_chainId, eth_blockNumber, eth_getStorageAt, eth_getCode, eth_call on Ethereum Sepolia. No transaction was sent.',
     rpc: SEPOLIA_RPC,
     pinnedBlock: parseInt(block, 16),

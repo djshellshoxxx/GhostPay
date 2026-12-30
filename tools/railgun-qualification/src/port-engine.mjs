@@ -168,6 +168,18 @@ export function walletCreationBlock(walletId) {
   return v === undefined || v === null ? null : Number(v);
 }
 
+/**
+ * First and last block of the notes and transactions of `walletId` as the engine found them, and the block its scan
+ * started from; null without any. The same answer as `engine.activity` of tools/railgun-runtime.
+ */
+export async function walletActivity(walletId) {
+  const wallet = walletForID(walletId);
+  const blocks = [...await wallet.TXOs(TXID_VERSION, CHAIN), ...await wallet.getTransactionHistory(CHAIN, undefined)].map((x) => x.blockNumber).filter(Number.isSafeInteger);
+  if (blocks.length === 0) return null;
+  const [firstBlock, lastBlock] = [Math.min(...blocks), Math.max(...blocks)];
+  return { firstBlock, lastBlock, scannedFromBlock: Math.min(walletCreationBlock(walletId) ?? 0, firstBlock) };
+}
+
 /** Highest block whose RAILGUN events the engine's UTXO merkletree holds (engine-private getter; read only). */
 export async function lastSyncedBlock() {
   const v = await getEngine().getLastSyncedBlock(TXID_VERSION, CHAIN);
