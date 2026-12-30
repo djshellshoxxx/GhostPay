@@ -14,3 +14,4 @@ export * from './verifier-kat.js';
 export { BN254_BASE_FIELD, addressToField, shapeKey } from './util.js';
 export * from './recovery/index.js';
 export * from './ui-model.js';
+export * from './runtime/index.js';
