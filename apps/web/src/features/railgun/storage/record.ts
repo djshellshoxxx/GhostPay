@@ -26,6 +26,7 @@ const aad = (...fields: readonly (string | number)[]): Bytes => utf8(JSON.string
 export const headerAad = (iter: number, saltHex: string, vaultIdHex: string): Bytes => aad('ghostpay.railgun.vault', 1, 'PBKDF2-SHA256', iter, saltHex, vaultIdHex);
 export const recordAad = (db: string, store: string, idHex: string, vaultIdHex: string): Bytes => aad('ghostpay.railgun.record', 1, db, store, idHex, vaultIdHex);
 export const manifestAad = (db: string, vaultIdHex: string): Bytes => aad('ghostpay.railgun.manifest', 1, db, vaultIdHex);
+export const backupAad = (iter: number, saltText: string): Bytes => aad('ghostpay.railgun.backup', 1, iter, saltText);
 export const payloadAad = (c: SealContext): Bytes => aad('ghostpay.railgun.payload', 1, c.intentDigest, c.version, c.state);
 
 /** AES-256-GCM with a fresh random iv. */
