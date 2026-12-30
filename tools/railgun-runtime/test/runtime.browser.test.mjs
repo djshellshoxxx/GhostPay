@@ -486,6 +486,47 @@ test('RT-W07/RT-W08: a kill in a scan and in a proof frees the lock, and a resca
   assert.equal(p.workers(), 4, 'RT-W09: one worker for each start, none nested');
 });
 
+/** The app deletes the engine database, as its wipe does. `blocked`: the worker kept its connection open. */
+const pageWipes = (p) => p.page.evaluate(() => new Promise((resolve) => {
+  const at = performance.now();
+  const r = indexedDB.deleteDatabase('ghostpay-railgun-engine');
+  const done = (blocked) => async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name);
+    resolve({ blocked, ms: Math.round(performance.now() - at), names });
+  };
+  r.onsuccess = done(false);
+  r.onblocked = done(true);
+}));
+
+test('WP3-ASK versionchange: a wipe by the page finishes within a second while the worker holds the database, idle and in a scan', LATER, async (t) => {
+  const p = await open(t);
+  for (const busy of [false, true]) {
+    const key = newKey();
+    await p.boot('r', key);
+    await p.ok('r', 'wallet.create', { creationBlock: await head() });
+    await p.ok('r', 'engine.sync', C);
+    let asked = 0;
+    if (busy) {
+      await env.stack.anvil.rpc('anvil_mine', ['0x3']);
+      env.tap.answer = async (c) => { if (c.method === 'eth_getLogs') { asked += 1; await pause(400); } };
+      await p.rg('post', 'r', 'engine.sync', C);
+      await until('scan runs', async () => asked > 0);
+    }
+    const wipe = await pageWipes(p);
+    t.diagnostic(`${busy ? 'scan' : 'idle'}: ${wipe.ms} ms`);
+    assert.deepEqual([wipe.blocked, wipe.names], [false, []], JSON.stringify(wipe));
+    assert.ok(wipe.ms < 1000, JSON.stringify(wipe));
+    assert.equal(await fatalOf(p, 'r'), 'store-write');
+    for (const [op, args] of [['engine.walletAddress', {}], ['engine.sync', C], ['engine.balances', { ...C, token: token() }]]) assert.equal((await p.call('r', op, args)).code, 'store-write', op);
+    env.tap.answer = null;
+    await p.rg('terminate', 'r');
+    assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], 'the worker does not make it again');
+    const fresh = await p.boot('q', key);
+    assert.deepEqual([fresh.store, fresh.wallet], ['empty', false]);
+    await p.rg('terminate', 'q');
+  }
+});
+
 test('wallet: create, import, load and derive refuse what does not fit, and a refusal writes nothing', LATER, async (t) => {
   const p = await open(t);
   const key = newKey();

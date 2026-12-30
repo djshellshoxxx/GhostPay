@@ -263,3 +263,68 @@ test('store: error text never holds a key, a value or the store key', async () =
   const e = await call(s.db, 'put', 'secret-key-text', 'secret-value-text').then(() => null, (x) => x);
   assert.equal(/secret|0707/.test(`${e.message} ${e.stack} ${String(e.cause)}`), false);
 });
+
+/** Deletes the database as the app does. `blocked` tells whether a connection stayed open after `versionchange`. */
+const pageDeletes = (idb) => new Promise((resolve) => {
+  const r = idb.deleteDatabase(DB_NAME);
+  let blocked = false;
+  r.onblocked = () => { blocked = true; setTimeout(() => resolve({ blocked }), 50); };
+  r.onsuccess = () => resolve({ blocked });
+});
+const refusesAll = async (s) => {
+  await assert.rejects(call(s.db, 'get', 'alpha'), { code: 'store-write' });
+  await assert.rejects(call(s.db, 'put', 'x', 'y'), { code: 'store-write' });
+  await assert.rejects(call(s.db.iterator({}), 'next'), { code: 'store-write' });
+  await assert.rejects(s.setMeta({}), { code: 'store-write' });
+  assert.equal(s.failed(), 'store-write');
+  assert.deepEqual(s.failures, ['store-write'], 'the failure is reported once');
+};
+
+test('WP3-ASK versionchange: a page that deletes the database is not blocked, and the store latches store-write', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  assert.deepEqual(await pageDeletes(idb), { blocked: false });
+  assert.equal(idb.dbs.has(DB_NAME), false);
+  await refusesAll(s);
+  await s.close();
+  assert.equal(idb.dbs.has(DB_NAME), false, 'nothing makes the database again');
+});
+
+test('WP3-ASK versionchange: writes in flight end, the delete finishes and no write comes back', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  const writes = Array.from({ length: 20 }, (_, i) => call(s.db, 'put', `k${i}`, 'v').then(() => 'done', (e) => e.code));
+  await new Promise((r) => { setImmediate(r); });
+  assert.deepEqual(await pageDeletes(idb), { blocked: false });
+  for (const r of await Promise.all(writes)) assert.ok(r === 'done' || r === 'store-write', r);
+  await refusesAll(s);
+  assert.equal(idb.dbs.has(DB_NAME), false);
+});
+
+test('WP3-ASK versionchange: a delete while the store still opens refuses the open', async () => {
+  const idb = await seeded();
+  const failures = [];
+  const opening = openStore({ indexedDB: idb, storeKey: KEY(), onFailure: (c) => failures.push(c) });
+  opening.catch(() => {});
+  while ((idb.dbs.get(DB_NAME).connections.size) === 0) await new Promise((r) => { setImmediate(r); });
+  assert.deepEqual(await pageDeletes(idb), { blocked: false });
+  await assert.rejects(opening, { code: 'store-write' });
+  assert.deepEqual(failures, ['store-write']);
+  assert.equal(idb.dbs.has(DB_NAME), false);
+});
+
+test('store: a database that the browser takes away latches store-write', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  idb.lose(DB_NAME);
+  await refusesAll(s);
+});
+
+test('store: its own delete after a close is not a failure', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  await s.close();
+  await deleteStore({ indexedDB: idb });
+  assert.deepEqual(s.failures, []);
+  assert.equal(s.failed(), null);
+});

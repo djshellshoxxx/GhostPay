@@ -26,6 +26,7 @@ Differences from the design of this runtime, from upstream and from the qualific
 | D2 | A complete older copy of the engine database opens. | It holds only data that the chain gives again. The rollback check is in the app vault. | The next sync brings it up to date. A spend with an old view fails on chain or in the checks of the provider. |
 | D3 | Sizes, counts and write times of the records are visible to someone who can read the browser profile. | Records are sealed one by one. | Documented, not hidden. |
 | D4 | The seed text and the decrypted notes are JavaScript strings and maps in the worker while it runs. | The SDK works that way. Strings cannot be overwritten. | Buffers are overwritten. The rest goes away when the worker ends. |
+| D5 | When another page deletes the database, the worker closes it and ends with `store-write`. | The design does not name this case. Without it a wipe by the app waits until the worker ends. | The wipe finishes at once when the worker is idle or scans. In a proof it waits for the running step, about 2 s. The app ends the runtime before a wipe anyway. |
 
 ## Protocol and start
 
