@@ -85,6 +85,10 @@ test('RT-B05 build: the licence file lists every bundled package with its versio
   const want = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).dependencies;
   for (const [name, version] of Object.entries(want)) if (!['process', 'path-browserify'].includes(name)) assert.ok(packages.some((p) => p.startsWith(`${name}@${version} `)), name);
   assert.ok(packages.length > 40, String(packages.length));
+  // snarkjs and ffjavascript ship one prebuilt browser file each. The packages inside do not show up as own files.
+  for (const inner of ['wasmcurves@0.2.2 (GPL-3.0)', 'fastfile@0.0.20 (GPL-3.0)', 'r1csfile@0.0.48 (GPL-3.0)', '@iden3/binfileutils@0.0.12 (GPL-3.0)', '@iden3/bigarray@0.0.2 (GPL-3.0)', 'circom_runtime@0.1.28 (Apache-2.0)', 'web-worker@1.2.0 (Apache-2.0)']) {
+    assert.ok(packages.some((p) => p.startsWith(inner)), inner);
+  }
   assert.equal(new Set(packages).size, packages.length);
   assert.equal(packages.some((p) => /graphql/.test(p)), false, 'the removed clients must not be in the bundle');
 });

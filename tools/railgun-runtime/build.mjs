@@ -74,7 +74,28 @@ export function checkBundle(text) {
 }
 
 const LICENCE_FILE = /^(?:LICEN[CS]E|COPYING|NOTICE)(?:[.-].*)?$/i;
-/** One entry for each bundled package, from the files that are really in the output. */
+/** A file that already holds other packages. esbuild sees one file, so the dependencies are read from package.json. */
+const PREBUILT = /^(.*node_modules\/(?:snarkjs|ffjavascript))\/build\//;
+/** Adds what `dir` depends on, as Node would find it, and what that depends on. */
+function addDependencies(dir, dirs) {
+  const { dependencies = {} } = JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
+  for (const name of Object.keys(dependencies)) {
+    let at = dir;
+    while (!existsSync(join(ROOT, at, 'node_modules', name))) {
+      if (at === '.') throw new Error(`${name}, a dependency of ${dir}, is not installed`);
+      at = at.includes('/node_modules/') ? at.slice(0, at.lastIndexOf('/node_modules/')) : '.';
+    }
+    const found = normalize(join(at, 'node_modules', name));
+    if (dirs.has(found)) continue;
+    dirs.add(found);
+    addDependencies(found, dirs);
+  }
+}
+
+/**
+ * One entry for each bundled package, from the files that are really in the output. For the two prebuilt files it lists
+ * all their dependencies, so it can name a few packages that are not inside.
+ */
 function licences(inputs) {
   const dirs = new Set();
   for (const i of inputs) {
@@ -82,6 +103,7 @@ function licences(inputs) {
     const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(i);
     if (m !== null) dirs.add(m[1]);
   }
+  for (const dir of [...new Set(inputs.map((i) => PREBUILT.exec(i)?.[1]).filter(Boolean))]) addDependencies(dir, dirs);
   for (const name of Object.keys(WASM)) dirs.add(`node_modules/${name}`);
   const rows = new Map();
   for (const dir of dirs) {
