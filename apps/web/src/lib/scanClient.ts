@@ -788,9 +788,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // Include the agreed finality boundary even when no new blocks were scanned.
       const finalizedThrough = finalizedAt(pageHead);
       const resumed = p.cursor.last !== undefined;
+      // Block hashes that the caller's own check of saved records reads for this page.
+      const recordHashes = new Map<bigint, Hex>();
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
-        canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height),
+        canonicalHash: async (height) => {
+          const hash = await canonicalHashAt(fetchClient, secondaryClient, height);
+          recordHashes.set(height, hash);
+          return hash;
+        },
         retryFrom: (height) => {
           const retry = height > pageHead ? pageHead + 1n : height;
           // A resumed scan may need to revisit a linked observation quarantined during an earlier interruption.
@@ -844,9 +850,9 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         continue;
       }
       if (unreplayed.size > 0 && !Array.isArray(saved)) {
-        // Only use hashes already confirmed by the normal page or its checkpoint. A targeted read
-        // for a missing payment would reveal its block. Without a hash, keep it for the next resume.
-        const hashes = new Map<bigint, Hex>();
+        // Only use hashes already confirmed by the normal page, its checkpoint or the caller's check of saved records.
+        // A read only for a missing payment would reveal its block. Without a hash, keep it for the next resume.
+        const hashes = new Map(recordHashes);
         for (const a of res.announcements) if (unreplayed.has(a.blockNumber)) hashes.set(a.blockNumber, a.blockHash);
         if (res.cursor.last !== undefined) hashes.set(res.cursor.last.number, res.cursor.last.hash);
         if (saved !== undefined && 'last' in saved && saved.last !== undefined) hashes.set(saved.last.number, saved.last.hash);
