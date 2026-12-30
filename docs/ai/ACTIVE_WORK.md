@@ -38,6 +38,11 @@ Acceptance: `retainRollback` never overwrites `held.awaitingRecheck === 'submitt
 Worker: Antigravity (`fix/cli-qr-stdin-twice-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `qr.ts` and `invoice.ts`).
 Owned paths: `packages/cli/src/commands/invoice.ts` (export `passphraseOnStdin`), `packages/cli/src/commands/qr.ts`, `packages/cli/src/qr-tty.test.ts`, and this additive claim. Zero overlap with `#1255`–`#1263`.
 Acceptance: `qr encode` and `qr decode` with `--kind invoice` reject `--in -` (or `--frame-file -`) combined with `--passphrase-stdin` or `--passphrase-file -` upfront with `STDIN_TWICE` (exit 2, 0 stdin reads) on both terminals and pipes, matching `invoice.ts`.
+## Align offline-recovery GPA1 validation with tag-archive-portable.ts (2026-12-28)
+
+Worker: Antigravity (`fix/offline-recovery-gpa-parity-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`; verified zero diff vs `#1254`/`#1247` on `tools/offline-recovery/crypto-core.ts`).
+Owned paths: `tools/offline-recovery/crypto-core.ts`, `tools/offline-recovery/test.mjs`, and this additive claim. Zero overlap with `#1255`–`#1264`.
+Acceptance: `parseGpaHeader` reports `GPA2`–`GPA9` as `unsupportedVersion` before size/layout checks; `decryptTagArchive` checks `version` before exact v1 keys (treating `version > 1` as `unsupportedVersion` and `< 1`/non-integer as `invalidFile`), rejects `records[].chainId < 1`, and enforces `/^[1-9]\d{0,9}$/` for `history` keys. Historical reversed record timestamps (`updatedAt < createdAt`) remain unchanged for recovery compatibility.
 
 ## Developer, security, and user-guide documentation sync (2026-12-28)
 ## Manual selection of a payer proof (2026-12-27)
