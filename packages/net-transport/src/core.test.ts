@@ -408,6 +408,8 @@ describe('settings schema (NP-T-2, AT-NP-11)', () => {
     expect(code('own-node', ['https://rpc.example.test'])).toBe('INVALID_CONFIG'); // not loopback
     expect(code('own-node', ['http://127.0.0.1:8545'])).toBe('RPC_URL_REJECTED'); // http needs the flag
     expect(code('own-node', ['http://propub3r6espa33w.onion/'])).toBe('ONION_URL');
+    expect(code('own-node', ['http://propub3r6espa33w.onion./'])).toBe('ONION_URL');
+    expect(code('own-node', ['https://propub3r6espa33w.onion../'])).toBe('ONION_URL');
     expect(code('single', ['http://a.test'])).toBe('RPC_URL_REJECTED');
     expect(code('single', ['https://u:p@a.test'])).toBe('RPC_URL_REJECTED');
     expect(code('telepathy' as 'single', ['https://a.test'])).toBe('INVALID_CONFIG');
