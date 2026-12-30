@@ -730,6 +730,8 @@ describe('checks of a submitted payment', () => {
       await new Promise((done) => { setTimeout(done, 5); });
     }
     await until(() => heads.mock.calls.length > 0);
+    await until(() => r.waiting(15_000) >= one, 'the next automatic check'); // it is set when this check is over
+    await idle(c);
     expect(heads).toHaveBeenCalledTimes(1);
     expect(r.waiting(15_000)).toBe(one);
   });
