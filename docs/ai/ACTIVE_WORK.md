@@ -11,6 +11,12 @@ Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `7f6b73e02` (P
 Owned paths: the page loop in `apps/web/src/lib/scanClient.ts` and its new regression test `apps/web/src/lib/scanClient.replayCache.test.ts`.
 Acceptance: regression tests that fail on the base and pass with the change; new pages never reuse logs read by replay pages; which requests are made does not depend on what a replay page decided, so it cannot tell a provider which payments are the seller's.
 
+## Fix reconciliation MAX_TIME_MS cutoff overflow and backup late-decision determinism (2026-12-30)
+
+Worker: Antigravity (`fix/reconciliation-cutoff-max-time-1230`). Base: `origin/main` `50d67fb93cb7fbea552dfae9eafd7bb1132161a9`.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts`, `packages/ux-vault/src/reconciliation-overflow-link.test.ts`, `tools/payment-journal-reader/README.md`, and this additive claim. Not owned: `apps/web/src/lib/scanClient.ts` (PR #1327 batch 5).
+Acceptance: (1) `mergeImport`, `observeInvoicePayments`, and `invalidateFrom` clamp tombstone-overflow cutoffs (including `this.now()`) against `MAX_TIME_MS` (`8_640_000_000_000_000`) via a shared `overflowCutoffAt` helper returning `null` when `recordedAt + 1` or `now` would exceed `MAX_TIME_MS`, and reuse `MAX_TIME_MS` at lines 275/286/695/751/1964. (2) `mergeImport` refuses to auto-adopt imported `lateAcceptedAt` decisions for an invoice when `imported.records` itself contains more than one reserving record with `lateAcceptedAt` for that invoice (order-independent across `[A, B]` and `[B, A]`, preserving all `#1308` single-decision tests). (3) Regression tests cover `recordedAt === MAX_TIME_MS`, `recordedAt === MAX_TIME_MS - 1`, `now() > MAX_TIME_MS`, and dual `lateAcceptedAt` backup ordering in `reconciliation-overflow-link.test.ts`. (4) `tools/payment-journal-reader/README.md` restore instructions include the mandatory **Check this file** step matching `WalletAttemptsBackup.tsx` and `apps/web/locales/en.json`.
+
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
