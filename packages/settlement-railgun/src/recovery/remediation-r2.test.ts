@@ -1,8 +1,8 @@
 // R2 remediation regression tests for work package C2 (src/recovery). Each test is named with the finding id it covers
-// (W6 pass 2: FV-01, REG-1, REG-2, REG-3, REG-4, REG-5, REG-INFO-3, RG-REC-03 PARTIAL). New R2 API is reached through
-// the module namespace so that, run against the R1 sources, each test fails on its own. SYNTHETIC data only.
+// (W6 pass 2: FV-01, REG-03 restore side, REG-1, REG-2, REG-3, REG-4, REG-5, REG-INFO-3, RG-REC-03 PARTIAL). SYNTHETIC data only.
 import { describe, expect, it } from 'vitest';
 import type { SettlementState } from '@ghostpay/settlement-provider';
+import type { RailgunRecoveryBindings } from '../provider.js';
 import * as R from './index.js';
 import type { InventoryInput, InventoryIntent, JournalView, VerifiedRailgunInventory } from './inventory.js';
 import type { ReceiptEvidence, RestoreArgs, RestoreReport } from './restore.js';
@@ -14,12 +14,6 @@ import {
 const NOW = 1_800_000_500;
 const FP = fingerprintOf(ADDRESS_A);
 const CONFIRMED_1 = baseInput().intents[0]!;
-const api = R as unknown as Record<string, (...a: never[]) => unknown>;
-const call = <T>(name: string, ...a: unknown[]): T => {
-  const f = api[name];
-  if (typeof f !== 'function') throw new Error(`R2 export ${name} is missing`);
-  return (f as (...x: unknown[]) => T)(...a);
-};
 let counter = 0;
 const random = (b: Uint8Array): Uint8Array => {
   counter += 1;
@@ -264,10 +258,11 @@ describe('REG-2: INVENTORY_INCOMPLETE says which condition failed', () => {
 // ----------------------------------------------------------------------------------------------------------- REG-4
 
 describe('REG-4: the next inventory is built from the previous one, so a lost journal cannot be exported away', () => {
-  interface Bindings { journal: readonly JournalView[]; journalRecordCount: number; intents: readonly InventoryIntent[]; ownActivity: { firstBlock: number; lastBlock: number } | null }
+  type Bindings = RailgunRecoveryBindings; // exactly what provider.recoveryBindings() returns
   const bind = (journal: readonly JournalView[], intents: readonly InventoryIntent[], ownActivity: Bindings['ownActivity'] = null): Bindings =>
-    ({ journal, journalRecordCount: journal.length, intents, ownActivity });
-  const next = (previous: unknown, b: Bindings, over: object = {}): R.RailgunRecoveryInventory => call('nextInventoryFrom', previous, { chainId: 31337, ...b, ...over });
+    ({ journal, journalRecordCount: journal.length, intents, ownActivity, railgunProxies: PROXIES, minConfirmations: { 31337: 3 } });
+  const next = (previous: VerifiedRailgunInventory, b: Bindings, over: Partial<R.NextInventoryInput> = {}): R.RailgunRecoveryInventory =>
+    R.nextInventoryFrom(previous, { chainId: 31337, ...b, ...over });
   const gateWhy = async (inv: VerifiedRailgunInventory, b: Bindings): Promise<string> => {
     const s = setup();
     s.port.engineAt(31337, 0, 200);
@@ -351,7 +346,7 @@ describe('REG-4: the next inventory is built from the previous one, so a lost jo
     expect(chain(next(legacy, bind([], [], { firstBlock: 90, lastBlock: 95 })))).toMatchObject({ firstActivityBlock: 90, lastActivityBlock: 100 });
     // an older scan never replaces a newer one
     expect(chain(next(await seal(full), none, { fullScan: { block: 150, at: NOW } }))).toMatchObject({ lastFullScanBlock: 200 });
-    expect(await errReason(() => next(receiveOnly, none, { receivedActivity: { firstBlock: 1, lastBlock: 2, scannedFromBlock: 0 }, deploymentBlocks: 'x' }))).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
+    expect(await errReason(() => next(receiveOnly, none, { receivedActivity: { firstBlock: 1, lastBlock: 2, scannedFromBlock: 0 }, deploymentBlocks: 'x' as never }))).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
   });
 });
 
@@ -372,6 +367,9 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
 
   it('REG-2: without the acknowledgement nothing changes; with it, the wait, the full scan and the owner policy still apply', async () => {
     const s = setup(inFlight);
+    // the very first restore cannot accept anything: nothing recorded the loss yet
+    expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
+    expect(await s.sessions.get(R.restoreSessionKey(FP))).toBeUndefined();
     const first = await R.restoreRailgunWallet(await s.args());
     expect(first).toMatchObject({ phase: 'reconciling', journalCoverage: 'lost', nextInventory: null });
     expect(await detailOf(async () => R.restoreRailgunWallet(await s.args(ACK)))).toBe('SCAN_INCOMPLETE/journal-loss-too-recent');
@@ -399,7 +397,9 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
     expect(after.journalLossAcceptance).toEqual(accepted.journalLossAcceptance);
     const ok = R.assertRailgunSpendSafeguards(await gate(after, s, { policy: ALLOW }));
     expect(ok).toMatchObject({ journalLossAccepted: true, watchedIntents: [digestN(5)] });
-    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(after, s)))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    for (const policy of [undefined, { maxScanLagBlocks: 32, maxScanAgeSeconds: 600 }, { ...ALLOW, allowAcceptedJournalLoss: false }]) {
+      expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(after, s, policy === undefined ? {} : { policy })))).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    }
   });
 
   it('REG-2: the acknowledgement never covers evidence that a payment landed or may land', async () => {
@@ -416,6 +416,7 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
       const r = await accept(s);
       expect(recOf(r, 5)?.outcome, name).toBe(outcome);
       expect(r, name).toMatchObject({ phase: 'reconciling', journalLossAccepted: false, nextInventory: null });
+      expect(await seen(s), name).toBe(true); // refused, so the wait already served still counts
     }
     // a payment that did land is confirmed, not abandoned
     const s = setup(inFlight);
@@ -488,7 +489,8 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
     const inv = await verified({ ...ok, journalLossAcceptance: a });
     expect(inv.journalLossAcceptance).toEqual({ acceptedAt: NOW, intents: [digestN(1), digestN(5)] });
     expect(new TextDecoder().decode(await R.encodeInventory(R.buildInventory(baseInput())))).not.toContain('journalLossAcceptance');
-    const bad = async (over: object): Promise<string> => errReason(async () => verified({ ...ok, journalLossAcceptance: a, ...over }));
+    const bad = async (over: object): Promise<string> => errReason(async () => verified({ ...ok, journalRecordCount: null, journalLossAcceptance: a, ...over }));
+    expect(await bad({})).toBe('NO_ERROR');
     expect(await bad({ journalCoverage: 'complete' })).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
     expect(await bad({ journalRecordCount: 0 })).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
     for (const x of [{ acceptedAt: 0 }, { intents: [digestN(6)] }, { intents: [digestN(9)] }, { intents: [digestN(1), digestN(1)] }, { intents: ['x'] }, { extra: 1 }]) {
@@ -557,6 +559,9 @@ describe('REG-03 (recovery side): an abandoned spend whose notes a retry spent d
     spentBy(success, txN(9), 150, A);
     success.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [A, B]));
     expect(recOf(await R.restoreRailgunWallet(await success.args()), 5)).toMatchObject({ evidence: 'nullifiers-partially-spent', outcome: 'conflict' });
+    const silent = setup({ intents: [S] }); // its own transaction took a note, but the adapter has no receipt for it
+    spentBy(silent, txN(5), 150, A);
+    expect(recOf(await R.restoreRailgunWallet(await silent.args()), 5)).toMatchObject({ evidence: 'nullifiers-partially-spent', outcome: 'conflict' });
     const early = setup({ intents: [S] });
     spentBy(early, txN(9), 199, A);
     expect(recOf(await R.restoreRailgunWallet(await early.args()), 5)).toMatchObject({ outcome: 'conflict' });

@@ -93,6 +93,7 @@ describe('restore edge cases', () => {
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'vibes', outcome: 'unresolved', block: null, recommendedState: null }] }),
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: 'gone' }] }),
       validBody({ reconciliations: [{ intentDigest: fingerprintOf(ADDRESS_A), chainId: 31337, evidence: 'not-found', outcome: 'unresolved', block: null, recommendedState: null, detail: 'vibes' }] }),
+      validBody({ journalLossSeen: 'x' }), validBody({ journalLossSeen: [{ chainId: 31337, block: -1 }] }), validBody({ journalLossSeen: [{ chainId: 0, block: 1 }] }), validBody({ journalLossSeen: [{ chainId: 31337 }] }),
     ];
     for (const b of bad) expect(await run(JSON.stringify(b), version), JSON.stringify(b).slice(0, 80)).toBe('INVALID_INPUT/SESSION_CORRUPT');
     expect(await run(JSON.stringify(validBody(), null, 1), version)).toBe('INVALID_INPUT/SESSION_CORRUPT');
