@@ -312,10 +312,36 @@ export interface RevertedReplayableAbandonEvidence {
 }
 
 /**
- * Evidence accepted for `submitted -> abandoned`: no receipt at depth ({@link AbandonEvidence}, R1 W6-04) or (R1-INT) a
- * bound reverted spend whose nullifiers are unspent ({@link RevertedReplayableAbandonEvidence}).
+ * AB2-R3-02: a transaction at least `minConfirmations` deep spent every note of this spend, and the adapter cannot tell
+ * whether it was this payment or another one (its own record of the payment was lost). The proof can never be included
+ * again, so there is nothing left to wait for, but THE PAYMENT MAY ALREADY HAVE BEEN MADE. The intent stays watched, and
+ * the adapter MUST ask again before it pays the same content a second time. Spends only.
  */
-export type SubmittedAbandonEvidence = AbandonEvidence | RevertedReplayableAbandonEvidence;
+export interface PossiblyPaidAbandonEvidence {
+  readonly chainId: number;
+  /** A spend; a deposit is refused. */
+  readonly operation: Operation;
+  readonly submittedAtBlock: number;
+  readonly checkedAtBlock: number;
+  readonly minConfirmations: number;
+  /** Literal: a receipt was found that spent the notes, and it can be neither bound to this intent nor told apart from it. */
+  readonly receiptFound: 'spender-unattributed';
+  /** Block of that receipt: `checkedAtBlock - spentAtBlock + 1 >= minConfirmations`. */
+  readonly spentAtBlock: number;
+  /** Literal false: the notes are spent. */
+  readonly nullifiersUnspent: false;
+  /** Literal true: the payment may already have been made. */
+  readonly possiblyPaid: true;
+  /** Literal true: the user was told exactly that and chose to stop waiting. */
+  readonly userAcknowledged: true;
+}
+
+/**
+ * Evidence accepted for `submitted -> abandoned`: no receipt at depth ({@link AbandonEvidence}, R1 W6-04), (R1-INT) a
+ * bound reverted spend whose nullifiers are unspent ({@link RevertedReplayableAbandonEvidence}), or (AB2-R3-02) notes spent
+ * at depth by a transaction that cannot be attributed ({@link PossiblyPaidAbandonEvidence}).
+ */
+export type SubmittedAbandonEvidence = AbandonEvidence | RevertedReplayableAbandonEvidence | PossiblyPaidAbandonEvidence;
 
 const isBlockNo = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
@@ -328,7 +354,7 @@ const isBlockNo = (v: unknown): v is number => typeof v === 'number' && Number.i
 export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence {
   if (typeof raw !== 'object' || raw === null) return fail('RECONCILIATION_REQUIRED', 'abandoning a submitted intent needs chain evidence');
   const e = raw as Record<string, unknown>;
-  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock, searchIncomplete, matchingDeposit } = e;
+  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock, searchIncomplete, matchingDeposit, spentAtBlock, possiblyPaid } = e;
   const chainId = assertChainAllowed(rawChain);
   if (!OPERATIONS.includes(operation as Operation)) fail('INVALID_INPUT', 'abandon evidence operation');
   if (!isBlockNo(submittedAtBlock) || !isBlockNo(checkedAtBlock) || typeof minConfirmations !== 'number' || !Number.isSafeInteger(minConfirmations) ||
@@ -336,14 +362,26 @@ export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence 
     return fail('INVALID_INPUT', 'abandon evidence blocks or confirmation depth');
   }
   const reverted = receiptFound === 'reverted-bound';
-  if (receiptFound !== false && !reverted) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
-  for (const f of [searchIncomplete, matchingDeposit]) if (f !== undefined && (f !== true || operation !== 'deposit' || reverted)) fail('INVALID_INPUT', 'abandon evidence search status');
+  const spent = receiptFound === 'spender-unattributed';
+  if (receiptFound !== false && !reverted && !spent) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
+  for (const f of [searchIncomplete, matchingDeposit]) if (f !== undefined && (f !== true || operation !== 'deposit' || reverted || spent)) fail('INVALID_INPUT', 'abandon evidence search status');
   if (reverted ? !isBlockNo(revertedAtBlock) : revertedAtBlock !== undefined) fail('INVALID_INPUT', 'abandon evidence reverted block');
+  if (spent ? !isBlockNo(spentAtBlock) : spentAtBlock !== undefined || possiblyPaid !== undefined) fail('INVALID_INPUT', 'abandon evidence spending block');
   if (chainId !== LOCAL_CHAIN_ID && minConfirmations < MIN_PUBLIC_TESTNET_CONFIRMATIONS) fail('RECONCILIATION_REQUIRED', 'abandon evidence finality depth is below the public-testnet floor');
-  if (checkedAtBlock - submittedAtBlock < minConfirmations) fail('RECONCILIATION_REQUIRED', 'abandon evidence is not final yet: wait for more blocks');
+  // Blocks since the submission prove an absence. A transaction that spent the notes has a depth of its own (AB2-R3-02).
+  if (!spent && checkedAtBlock - submittedAtBlock < minConfirmations) fail('RECONCILIATION_REQUIRED', 'abandon evidence is not final yet: wait for more blocks');
   if (reverted && operation === 'deposit') fail('RECONCILIATION_REQUIRED', 'a reverted deposit is final: reconcile it to failed instead of abandoning');
   if (reverted && ((revertedAtBlock as number) > checkedAtBlock || checkedAtBlock - (revertedAtBlock as number) + 1 < minConfirmations)) {
     fail('RECONCILIATION_REQUIRED', 'the reverted receipt is not final yet: wait for more blocks');
+  }
+  if (spent) {
+    if (operation === 'deposit' || nullifiersUnspent !== false) fail('RECONCILIATION_REQUIRED', 'only a spend whose notes are spent has a spender');
+    if ((spentAtBlock as number) > checkedAtBlock || checkedAtBlock - (spentAtBlock as number) + 1 < minConfirmations) fail('RECONCILIATION_REQUIRED', 'the spending transaction is not final yet: wait for more blocks');
+    if (possiblyPaid !== true || userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that the payment may already have been made');
+    return Object.freeze({
+      chainId, operation: operation as Operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound: 'spender-unattributed', spentAtBlock: spentAtBlock as number,
+      nullifiersUnspent: false, possiblyPaid: true, userAcknowledged: true,
+    });
   }
   if (operation === 'deposit' ? nullifiersUnspent !== null : nullifiersUnspent !== true) fail('RECONCILIATION_REQUIRED', 'abandon evidence needs every nullifier unspent (spends) or none (deposits)');
   if (userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
