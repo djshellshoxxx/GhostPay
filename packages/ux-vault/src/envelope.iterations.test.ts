@@ -18,8 +18,12 @@ function withIterations(blob: Uint8Array, n: number): Uint8Array<ArrayBuffer> {
 }
 function countingDeps(): { deps: CryptoDeps; derive: ReturnType<typeof vi.fn> } {
   const base = defaultCryptoDeps();
-  const derive = vi.fn(base.subtle.deriveBits.bind(base.subtle));
-  const subtle = new Proxy(base.subtle, { get: (t, k) => (k === 'deriveBits' ? derive : Reflect.get(t, k, t) as unknown) });
+  const derive = vi.fn(base.subtle.deriveKey.bind(base.subtle));
+  const subtle = new Proxy(base.subtle, { get: (t, k) => {
+    if (k === 'deriveKey') return derive;
+    const value = Reflect.get(t, k, t) as unknown;
+    return typeof value === 'function' ? value.bind(t) as unknown : value;
+  } });
   return { deps: { ...base, subtle }, derive };
 }
 const code = async (p: Promise<unknown>): Promise<string> => p.then(() => 'ok', (e: { code?: string }) => e.code ?? 'other');
@@ -41,6 +45,10 @@ describe('PBKDF2 iteration ceiling', () => {
   it('refuses a hostile header asking for 10,000,000 iterations before running any KDF', async () => {
     const forged = withIterations(backupFromText(OLDEST), 10_000_000);
     const { deps, derive } = countingDeps();
+    // The same counter sees the derivation of a backup that is accepted.
+    expect(await code(decodeBackup(deps, backupFromText(OLDEST), OLDEST_PASS))).toBe('ok');
+    expect(derive).toHaveBeenCalledTimes(1);
+    derive.mockClear();
     expect(await code(decodeBackup(deps, forged, OLDEST_PASS))).toBe('CORRUPT');
     expect(derive).not.toHaveBeenCalled();
   });
