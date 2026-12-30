@@ -6,7 +6,7 @@
  * and settled. An unknown value is "needs review" or "unknown", never final. Nothing here allows a spend.
  */
 import { isRecoveryError } from './recovery/errors.js';
-import type { CompletenessFlag } from './recovery/inventory.js';
+import { isVerifiedInventory, type CompletenessFlag } from './recovery/inventory.js';
 import type {
   Reconciliation, ReconciliationDetail, ReconciliationEvidence, ReconciliationOutcome, RestoreArgs, RestoreChainStatus, RestoreReport, assessLocalState,
 } from './recovery/restore.js';
@@ -142,10 +142,21 @@ export function reconciliationItemView(rec: Reconciliation): ReconciliationItemV
 // Restore report
 
 /**
- * REG-2: what the report says about this device's record of earlier payments. `loss-accepted` only for a restored
- * report; `unknown` when the fields are missing, unknown or contradict each other.
+ * REG-2: what the report says about this device's record of earlier payments. `loss-accepted` for a restored report that
+ * says so, or (UI-V2-04) for an unfinished one whose recovery record already holds the acceptance; `unknown` when the
+ * fields are missing, unknown or contradict each other.
  */
 export type JournalStatus = 'complete' | 'lost' | 'loss-accepted' | 'unknown';
+
+/**
+ * UI-V2-04: what the caller passed to the `restoreRailgunWallet` call that gave the report. An unfinished report does not
+ * say whether an earlier restore accepted the loss; the recovery record does. Pass null when it is not known any more:
+ * the views then show the loss as not accepted.
+ */
+export interface RestoreInputs {
+  readonly inventory: RestoreArgs['inventory'];
+  readonly journal?: RestoreArgs['journal'] | undefined;
+}
 
 export interface RestoreReportView {
   readonly phase: RestorePhase | 'unknown';
@@ -199,6 +210,9 @@ const JOURNAL_TEXT: Readonly<Record<Exclude<JournalStatus, 'complete'>, readonly
   unknown: ['Whether the record of earlier payments on this device is complete is not known.', 'Restore again with the record of this device. Do not repeat a recent payment before that.'],
 });
 
+/** UI-V2-04: a restore that has not finished gives no new recovery record yet. */
+const ACCEPTED_OPEN_NEXT = 'Check with the recipient before you repeat a payment. Restore again until every payment listed here is settled.';
+
 /** Text per completeness flag; the scan start is safe for all but the last one. */
 const FLAG_TEXT: Readonly<Record<CompletenessFlag['flag'], string>> = freeze({
   'creation-block-missing': 'the wallet creation block is not recorded, so the scan starts at the contract deployment block.',
@@ -231,16 +245,44 @@ function flagText(f: unknown): readonly [string, boolean] {
   return [say(`${networkName(f['chainId'])}: ${FLAG_TEXT[flag]}`), flag !== 'scan-start-unknown'];
 }
 
-function journalStatus(r: RestoreReport): JournalStatus {
+/** The inputs, or null when they cannot be read or belong to another restore than the report. */
+function inputsOf(r: RestoreReport, inputs: unknown): RestoreInputs | null {
+  if (!isObj(inputs) || !isVerifiedInventory(inputs['inventory'])) return null;
+  const { inventory } = inputs as unknown as RestoreInputs;
+  const { journal } = inputs;
+  if (inventory.walletFingerprint !== r.walletFingerprint || inventory.sequence !== r.inventorySequence) return null;
+  if (!(journal === undefined || (Array.isArray(journal) && journal.every((j) => isObj(j) && typeof j['intentDigest'] === 'string')))) return null;
+  return inputs as unknown as RestoreInputs;
+}
+
+/** Whether an earlier restore accepted this loss and nothing was lost since (recovery/restore.ts, `covered`). */
+function acceptedEarlier(i: RestoreInputs | null): boolean {
+  const accepted = i?.inventory.journalLossAcceptance ?? null;
+  if (i?.journal === undefined || accepted === null) return false;
+  const live = new Set(i.journal.map((j) => j.intentDigest));
+  return i.inventory.intents.every((x) => live.has(x.intentDigest) || accepted.intents.includes(x.intentDigest)) && i.journal.length >= (i.inventory.journalRecordCount ?? 0);
+}
+
+function journalStatus(r: RestoreReport, inputs: RestoreInputs | null): JournalStatus {
   if (r.phase === 'restored' && r.journalCoverage === 'lost' && r.journalLossAccepted === true) return 'loss-accepted';
-  if ((r.journalLost as unknown) === true || r.journalCoverage === 'lost') return 'lost';
+  if ((r.journalLost as unknown) === true || r.journalCoverage === 'lost') return r.phase !== 'restored' && acceptedEarlier(inputs) ? 'loss-accepted' : 'lost';
   return r.journalCoverage === 'complete' && (r.journalLost as unknown) === false && r.journalLossAccepted !== true ? 'complete' : 'unknown';
 }
 
 const readable = (r: unknown): r is RestoreReport => isObj(r) && oneOf(RESTORE_PHASES, r['phase']);
 
-/** Plain view of a recovery `RestoreReport`. Never allows spending; an unreadable report is "Unknown restore state". */
-export function restoreReportView(report: RestoreReport): RestoreReportView {
+/** Digests the report leaves open without an entry: payments of this device that the recovery record does not list. */
+function missingFrom(r: RestoreReport): number {
+  const recs: readonly unknown[] = Array.isArray(r.reconciliations) ? r.reconciliations : [];
+  const listed = new Set(recs.map((x) => (isObj(x) ? x['intentDigest'] : undefined)));
+  return Array.isArray(r.unresolved) ? (r.unresolved as readonly unknown[]).filter((d) => typeof d === 'string' && !listed.has(d)).length : 0;
+}
+
+/**
+ * Plain view of a recovery `RestoreReport`. Never allows spending; an unreadable report is "Unknown restore state".
+ * `inputs`: see {@link RestoreInputs}.
+ */
+export function restoreReportView(report: RestoreReport, inputs: RestoreInputs | null): RestoreReportView {
   if (!readable(report)) {
     return freeze({
       phase: 'unknown', phaseLabel: say('Unknown restore state'), tone: 'danger', summary: say(`The restore report could not be read. ${GATE_NOTE}`), canSpend: false, journal: 'unknown',
@@ -251,16 +293,16 @@ export function restoreReportView(report: RestoreReport): RestoreReportView {
   const flags = Array.isArray(report.flags) ? report.flags.map(flagText) : [];
   const networks = Array.isArray(report.chains) ? report.chains.map(networkText) : [];
   const unresolved: readonly unknown[] = Array.isArray(report.unresolved) ? report.unresolved : [];
-  const listed = new Set(items.map((x) => x.intentDigest));
-  const missing = unresolved.filter((d) => typeof d === 'string' && !listed.has(d)).length;
+  const missing = missingFrom(report);
   const settled = Array.isArray(report.reconciliations) && items.every((x) => x.final) && Array.isArray(report.unresolved) && unresolved.length === 0 && Array.isArray(report.flags) && Array.isArray(report.chains) &&
     [...flags, ...networks].every(([, ok]) => ok);
-  const journal = journalStatus(report);
+  const journal = journalStatus(report, inputsOf(report, inputs));
   const base = PHASE_TEXT[report.phase];
   const [phaseLabel, tone, summary]: PhaseText = report.phase !== 'restored'
     ? [base[0], journal === 'complete' ? base[1] : 'warning', base[2]]
     : journal !== 'complete' ? RESTORED_TEXT[journal] : settled ? base : RESTORED_OPEN;
-  const [warning, next] = journal === 'complete' ? [null, null] : JOURNAL_TEXT[journal];
+  const [warning, usual] = journal === 'complete' ? [null, null] : JOURNAL_TEXT[journal];
+  const next = journal === 'loss-accepted' && report.phase !== 'restored' ? ACCEPTED_OPEN_NEXT : usual;
   return freeze({
     phase: report.phase, phaseLabel: say(phaseLabel), tone, summary: say(`${summary} ${GATE_NOTE}`), canSpend: false, journal,
     journalWarning: warning === null ? null : say(warning), journalNextAction: next === null ? null : say(next),
@@ -305,7 +347,13 @@ export interface JournalLossReviewInput {
   readonly report: RestoreReport | null;
   /** `SpendSafeguardPolicy.allowAcceptedJournalLoss`: the owner's switch (OD-18), off by default. */
   readonly ownerAllows: boolean;
-  /** What the last attempt to accept the loss threw, if anything. */
+  /** UI-V2-03, UI-V2-04: what the restore that gave `report` was called with; null without a report. */
+  readonly inputs: RestoreInputs | null;
+  /**
+   * What the last attempt to accept the loss threw, if anything. UI-V2-02: a refusal for lack of blocks
+   * (`journal-loss-too-recent`) counts until a block count is given that is high enough. A caller without block counts
+   * must drop the error when a new block arrives, or the view waits for ever.
+   */
   readonly lastError?: unknown;
   /**
    * Blocks since the restore that first found this loss, on the network that is furthest behind, and the number of
@@ -315,13 +363,18 @@ export interface JournalLossReviewInput {
   readonly blocksNeeded?: number;
 }
 
-export type JournalLossKind = 'ready' | 'waiting' | 'restore-first' | 'switched-off' | 'accepted' | 'no-loss' | 'unknown';
+export type JournalLossKind = 'ready' | 'waiting' | 'restore-first' | 'record-incomplete' | 'switched-off' | 'accepted' | 'no-loss' | 'unknown';
 
 /** Flag to pass to `restoreRailgunWallet` once every acknowledgement is ticked. */
 export type JournalLossConsent = Required<Pick<RestoreArgs, 'journalLossAcknowledged'>>;
 
 export interface JournalLossReviewView {
   readonly kind: JournalLossKind;
+  /**
+   * UI-V2-07: the wallet and recovery record this review is about; null without a readable report. Show it, and drop
+   * every tick when it changes.
+   */
+  readonly subject: { readonly walletFingerprint: string; readonly inventorySequence: number; readonly text: string } | null;
   readonly allowed: boolean;
   readonly title: string;
   readonly summary: string;
@@ -359,32 +412,63 @@ const BLOCKED_TITLE = 'The loss cannot be accepted now';
 const LOSS_BLOCKED: Readonly<Record<Exclude<JournalLossKind, 'ready'>, readonly [string, string, Tone]>> = freeze({
   waiting: ['More blocks needed first', 'Not enough new blocks have passed since the restore that found the loss.', 'info'],
   'restore-first': [BLOCKED_TITLE, 'Run a restore first. It records the loss, and the wait starts there.', 'info'],
+  'record-incomplete': [
+    BLOCKED_TITLE, 'A payment on this device is missing from the recovery record, so the restore cannot finish and nothing can be accepted. Save a new recovery record, then restore again.', 'warning',
+  ],
   'switched-off': [BLOCKED_TITLE, 'Spending after a lost payment record is switched off in this app. Spending stays blocked; your balance stays visible.', 'warning'],
-  accepted: ['Loss already accepted', 'You accepted this loss in the last restore.', 'neutral'],
+  accepted: ['Loss already accepted', 'You already accepted this loss, so there is nothing to accept again.', 'neutral'],
   'no-loss': ['Nothing was lost', 'The record of earlier payments is complete, so there is nothing to accept.', 'neutral'],
   unknown: ['Restore state not known', 'The restore report could not be read, so nothing can be accepted. Restore again.', 'danger'],
 });
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
-/** Payments with chain evidence that is not settled: the restore accepts nothing while one of them is open (RV-C2-04). */
-const heldUp = (r: RestoreReport): number => {
+/** Evidence that can hold the acceptance up although the entry has no detail (RV-C2-04, UI-V2-03). */
+const HOLDS_UP: readonly ReconciliationEvidence[] = freeze(['nullifiers-spent', 'receipt-unbound']);
+
+/** Why the restore may accept nothing even after the wait (UI-V2-03): one line per reason. */
+function openReasons(r: RestoreReport, inputs: RestoreInputs | null): readonly string[] {
+  const live = new Set((inputs?.journal ?? []).map((j) => j.intentDigest));
   const recs: readonly Reconciliation[] = Array.isArray(r.reconciliations) ? r.reconciliations : [];
-  return recs.filter((x) => {
+  let evidence = 0;
+  let held = 0;
+  let unsearched = 0;
+  for (const x of recs) {
     const v = reconciliationItemView(x);
-    return !v.final && (v.outcome !== 'unresolved' || x.evidence === 'nullifiers-spent' || x.detail !== undefined);
-  }).length;
-};
+    if (v.final) continue;
+    if (live.has(v.intentDigest)) held += 1;
+    else if ((x.detail as KnownDetail | undefined) === 'shield-search-missing') unsearched += 1;
+    else if (v.outcome !== 'unresolved' || x.detail !== undefined || HOLDS_UP.includes(x.evidence)) evidence += 1;
+  }
+  const count = (n: number, what: string, one: string, many: string): string => (n === 1 ? `1 ${what} ${one}` : `${String(n)} ${what}s ${many}`);
+  return [
+    ...(evidence === 0 ? [] : [
+      `${count(evidence, 'payment', 'has', 'have')} chain evidence that is not settled. If the restore still cannot settle it, nothing is accepted, and its report goes on listing ${evidence === 1 ? 'it' : 'them'}.`,
+    ]),
+    ...(held === 0 ? [] : [`${count(held, 'payment', 'in the payment record of this device is', 'in the payment record of this device are')} not settled yet. Nothing is accepted until ${held === 1 ? 'it is' : 'they are'}.`]),
+    ...(unsearched === 0 ? [] : [`${count(unsearched, 'deposit', 'was', 'were')} not looked for on the chain. Nothing is accepted until an app version that can look for deposits has restored this wallet.`]),
+  ];
+}
+
+const isTooRecent = (e: unknown): boolean => isRecoveryError(e, 'SCAN_INCOMPLETE') && e.detail === 'journal-loss-too-recent';
+/** UI-V2-02: the block count is high enough, but the count of the caller may be older than a wait that started again. */
+const W_TOO_EARLY = 'The last attempt came too early. If it is refused again, the wait has started again.';
+
+function subjectOf(r: RestoreReport): JournalLossReviewView['subject'] {
+  const { walletFingerprint, inventorySequence } = r;
+  if (typeof walletFingerprint !== 'string' || !DIGEST.test(walletFingerprint) || !isCount(inventorySequence)) return null;
+  return freeze({ walletFingerprint, inventorySequence, text: say(`Recovery record number ${String(inventorySequence)} of this wallet`) });
+}
 
 function lossKind(i: JournalLossReviewInput): JournalLossKind {
   if (i.report === null) return 'restore-first';
-  if (!readable(i.report)) return 'unknown';
-  const status = journalStatus(i.report);
+  if (!readable(i.report) || subjectOf(i.report) === null) return 'unknown';
+  const status = journalStatus(i.report, inputsOf(i.report, i.inputs));
   if (status !== 'lost') return status === 'complete' ? 'no-loss' : status === 'loss-accepted' ? 'accepted' : 'unknown';
   if ((i.ownerAllows as unknown) !== true) return 'switched-off';
-  if (isRecoveryError(i.lastError, 'SCAN_INCOMPLETE') && i.lastError.detail === 'journal-loss-too-recent') return 'waiting';
-  const counted = i.blocksSinceFound !== undefined || i.blocksNeeded !== undefined;
-  return counted && !(isCount(i.blocksSinceFound) && isCount(i.blocksNeeded) && i.blocksSinceFound >= i.blocksNeeded) ? 'waiting' : 'ready';
+  if (missingFrom(i.report) > 0) return 'record-incomplete';
+  if (i.blocksSinceFound === undefined && i.blocksNeeded === undefined) return isTooRecent(i.lastError) ? 'waiting' : 'ready';
+  return isCount(i.blocksSinceFound) && isCount(i.blocksNeeded) && i.blocksSinceFound >= i.blocksNeeded ? 'ready' : 'waiting';
 }
 
 /**
@@ -393,20 +477,22 @@ function lossKind(i: JournalLossReviewInput): JournalLossKind {
  */
 export function journalLossReviewView(i: JournalLossReviewInput): JournalLossReviewView {
   const kind = isObj(i) ? lossKind(i) : 'unknown';
+  const subject = isObj(i) && readable(i.report) ? subjectOf(i.report) : null;
   if (kind !== 'ready') {
     const [title, reason, tone] = LOSS_BLOCKED[kind];
     const count = kind === 'waiting' && isCount(i.blocksSinceFound) && isCount(i.blocksNeeded) && i.blocksSinceFound < i.blocksNeeded
       ? ` ${String(i.blocksSinceFound)} of ${String(i.blocksNeeded)} blocks have passed.` : '';
     return freeze({
-      kind, allowed: false, title: say(title), summary: say(reason), tone, warnings: freeze([]), waitingRules: kind === 'waiting' || kind === 'restore-first' ? sayAll(WAITING_RULES) : freeze([]),
+      kind, subject, allowed: false, title: say(title), summary: say(reason), tone, warnings: freeze([]),
+      waitingRules: kind === 'waiting' || kind === 'restore-first' || kind === 'record-incomplete' ? sayAll(WAITING_RULES) : freeze([]),
       acknowledgements: freeze([]), consent: null, confirmText: null, blockedReason: say(`${reason}${count}`),
     });
   }
-  const open = heldUp(i.report as RestoreReport);
-  const openText = `${open === 1 ? '1 payment has' : `${String(open)} payments have`} chain evidence that is not settled. The restore accepts nothing until it is, and its report says which one.`;
+  const report = i.report as RestoreReport;
+  const extra = [...openReasons(report, inputsOf(report, i.inputs)), ...(isTooRecent(i.lastError) ? [W_TOO_EARLY] : [])];
   return freeze({
-    kind, allowed: true, title: say('Accept the lost payment record?'), summary: say('Without the lost record the app cannot know every payment you made. Accept this only if you know what it means.'), tone: 'warning',
-    warnings: sayAll([...LOSS_WARNINGS, ...(open === 0 ? [] : [openText])]), waitingRules: sayAll(WAITING_RULES), acknowledgements: LOSS_ACKS,
+    kind, subject, allowed: true, title: say('Accept the lost payment record?'), summary: say('Without the lost record the app cannot know every payment you made. Accept this only if you know what it means.'), tone: 'warning',
+    warnings: sayAll([...LOSS_WARNINGS, ...extra]), waitingRules: sayAll(WAITING_RULES), acknowledgements: LOSS_ACKS,
     consent: freeze({ journalLossAcknowledged: true }), confirmText: say('Accept the loss and restore'), blockedReason: null,
   });
 }

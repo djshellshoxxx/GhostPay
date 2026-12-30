@@ -4,15 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import * as R from './recovery/index.js';
 import type { Reconciliation, ReconciliationDetail, RestoreArgs, RestoreReport } from './recovery/restore.js';
-import { FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, fingerprintOf, ADDRESS_A, shieldReceipt, spendIntent, txN } from './recovery/recovery.testutil.js';
+import { FakeRestorePort, FakeRestorePortWithShieldLookup, PROXIES, baseInput, depositIntent, digestN, fingerprintOf, ADDRESS_A, shieldReceipt, spendIntent, spendReceipt, txN } from './recovery/recovery.testutil.js';
 import { SettlementError, createIntent, intentDigest, type JournalRecord, type SettlementState } from '@ghostpay/settlement-provider';
 import { RailgunSettlementError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import type { SealContext } from './provider.js';
 import { DEPOSITOR, NOW as PROVIDER_NOW, PAYER_0ZK, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment } from './testkit.testutil.js';
 import {
-  backupStatusView, journalLossReviewView, localStateView, reconcileView, reconciliationItemView, restoreReportView, settlementErrorView, unreadableRecordsView, type JournalLossReviewInput,
-  type UnreadableRecordsInput,
+  backupStatusView, journalLossReviewView, localStateView, reconcileView, reconciliationItemView, restoreReportView as reportViewOf, settlementErrorView, unreadableRecordsView,
+  type JournalLossReviewInput, type RestoreInputs, type UnreadableRecordsInput,
 } from './ui-model.js';
 import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
 
@@ -46,6 +46,8 @@ const report = (over: Partial<RestoreReport> = {}): RestoreReport => ({
   phase: 'restored', walletFingerprint: fingerprintOf(ADDRESS_A), inventorySequence: 3, canSpend: false, journalLost: false, flags: [], chains: [], reconciliations: [rec()], unresolved: [],
   nextInventory: null, journalCoverage: 'complete', journalLossAccepted: false, ...over,
 });
+/** Without the inputs of the restore, unless a test gives them (UI-V2-04). */
+const restoreReportView = (r: RestoreReport, inputs: RestoreInputs | null = null) => reportViewOf(r, inputs);
 const lost = { journalLost: true, journalCoverage: 'lost', journalLossAccepted: false } as const;
 const accepted = { journalLost: true, journalCoverage: 'lost', journalLossAccepted: true } as const;
 
@@ -103,7 +105,7 @@ describe('REG-2: a restore with a lost payment record is never shown as a finish
 });
 
 describe('REG-2: accepting the loss is an explicit step with its own waiting rules', () => {
-  const view = (over: Partial<JournalLossReviewInput> = {}) => journalLossReviewView({ report: report(lost), ownerAllows: true, ...over });
+  const view = (over: Partial<JournalLossReviewInput> = {}) => journalLossReviewView({ report: report(lost), ownerAllows: true, inputs: null, ...over });
 
   it('REG-2: ready: the pay-twice risk, three acknowledgements, the waiting rules, and only then the consent flag', () => {
     const v = view();
@@ -172,6 +174,207 @@ describe('REG-2: accepting the loss is an explicit step with its own waiting rul
     const v = restoreReportView(done);
     expect(v).toMatchObject({ phaseLabel: 'Restored, payment record lost', tone: 'warning', journal: 'loss-accepted', watchedCount: 1 });
     expect(v.items[0]).toMatchObject({ label: 'Given up, still watched', tone: 'warning', watched: true });
+    clean(v);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('UI-V2-02 / UI-V2-03 / UI-V2-04: the review of a lost payment record follows the restore', () => {
+  const view = (over: Partial<JournalLossReviewInput> = {}) => journalLossReviewView({ report: report(lost), ownerAllows: true, inputs: null, ...over });
+  const live = (n: number, state: SettlementState = 'submitted') => ({ intentDigest: digestN(n), state, everSubmitted: true });
+  const encoded = async (over: Parameters<typeof baseInput>[0]) => R.decodeInventory(await R.encodeInventory(R.buildInventory(baseInput(over))));
+  const tooRecent = new R.RailgunRecoveryError('SCAN_INCOMPLETE', 'fixed', 'journal-loss-too-recent');
+
+  it('UI-V2-02: a valid block count that is high enough ends the wait of an earlier refusal, and the view says that it came too early', () => {
+    const v = view({ lastError: tooRecent, blocksSinceFound: 50, blocksNeeded: 3 });
+    expect(v).toMatchObject({ kind: 'ready', allowed: true, consent: { journalLossAcknowledged: true } });
+    expect(v.warnings.join(' ')).toMatch(/last attempt came too early\. If it is refused again, the wait has started again/);
+    clean(v);
+    // Variants: too few blocks, or a count that is not one, stay a wait.
+    for (const counts of [{ blocksSinceFound: 2, blocksNeeded: 3 }, { blocksSinceFound: 50 }, { blocksSinceFound: 50, blocksNeeded: -1 }, { blocksSinceFound: Number.NaN, blocksNeeded: 3 }, { blocksSinceFound: 1e9, blocksNeeded: '3' as never }]) {
+      expect(view({ lastError: tooRecent, ...counts }), JSON.stringify(counts)).toMatchObject({ kind: 'waiting', allowed: false, consent: null });
+    }
+    expect(view({ blocksSinceFound: 50, blocksNeeded: 3 }).warnings.join(' ')).not.toMatch(/too early/);
+    expect(view({ lastError: new Error('other') }).warnings.join(' ')).not.toMatch(/too early/);
+  });
+
+  it('UI-V2-02 real restore: refused too early, then enough blocks: the review offers what the restore accepts', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    const from = s.chain.head;
+    const first = await R.restoreRailgunWallet(await s.args());
+    const early = await R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: true })).then(() => null, (e: unknown) => e);
+    for (const [blocks, kind] of [[2, 'waiting'], [3, 'ready']] as const) {
+      s.chain.head = from + blocks;
+      const v = view({ report: first, lastError: early, blocksSinceFound: s.chain.head - from, blocksNeeded: 3 });
+      expect(v.kind, String(blocks)).toBe(kind);
+      const accepts = await R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: true })).then((r) => r.journalLossAccepted, () => false);
+      expect(accepts).toBe(kind === 'ready');
+    }
+  });
+
+  it('UI-V2-03 real restore: a deposit of a smart account that cannot be tied to its attempt is named as a reason why nothing is accepted', async () => {
+    const port = new FakeRestorePortWithShieldLookup();
+    const s = setup({ intents: [depositIntent(5, { txHash: null })], journalRecordCount: 1 }, port);
+    s.chain.receipts.set(txN(900), shieldReceipt('success', 150, 900, txN(65), { to: `0x${'5c'.repeat(20)}` }));
+    s.chain.shields.set(txN(65), txN(900));
+    const args = await s.args();
+    let last = await R.restoreRailgunWallet(args);
+    expect(last.reconciliations[0]).toMatchObject({ evidence: 'receipt-unbound', outcome: 'unresolved' });
+    expect(last.reconciliations[0]).not.toHaveProperty('detail');
+    for (let k = 0; k < 2; k += 1) {
+      s.chain.head += 50;
+      const v = view({ report: last, inputs: args, blocksSinceFound: 50, blocksNeeded: 3 });
+      expect(v.kind).toBe('ready');
+      expect(v.warnings.join(' ')).toMatch(/1 payment has chain evidence that is not settled\. If the restore still cannot settle it, nothing is accepted/);
+      clean(v);
+      last = await R.restoreRailgunWallet({ ...args, ...v.consent });
+      expect(last).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+    }
+  });
+
+  it('UI-V2-03 real restore: a payment that the new payment record holds is named, because it blocks the acceptance until it is settled', async () => {
+    const s = setup({ intents: [spendIntent(5), spendIntent(6)], journalRecordCount: 5 });
+    const args = await s.args({ journal: [live(6)] });
+    const first = await R.restoreRailgunWallet(args);
+    const v = view({ report: first, inputs: args });
+    expect(v).toMatchObject({ kind: 'ready' });
+    expect(v.warnings.join(' ')).toMatch(/1 payment in the payment record of this device is not settled yet\. Nothing is accepted until it is/);
+    expect(v.warnings.join(' ')).not.toMatch(/chain evidence/);
+    clean(v);
+    s.chain.head += 5;
+    expect(await R.restoreRailgunWallet({ ...args, ...v.consent })).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+    // Without that record nothing holds the acceptance up.
+    const free = await s.args();
+    expect(view({ report: first, inputs: free }).warnings.join(' ')).not.toMatch(/not settled/);
+  });
+
+  it('UI-V2-03 real restore: with a payment that the recovery record does not list nothing can be accepted, and the reason is given', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 5 });
+    const args = await s.args({ journal: [live(7)] });
+    const first = await R.restoreRailgunWallet(args);
+    expect(first.unresolved).toContain(digestN(7));
+    const v = view({ report: first, inputs: args });
+    expect(v).toMatchObject({ kind: 'record-incomplete', allowed: false, consent: null });
+    expect(v.blockedReason).toMatch(/Save a new recovery record, then restore again/);
+    clean(v);
+    s.chain.head += 5;
+    expect(await R.restoreRailgunWallet({ ...args, journalLossAcknowledged: true })).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+  });
+
+  it('UI-V2-03: the review promises an acceptance only when the restore gives one (every open evidence, real restore)', async () => {
+    // [name, intents, chain setup]
+    const wrong = `0x${'5c'.repeat(20)}`;
+    const results: boolean[] = [];
+    const cases: readonly (readonly [string, Parameters<typeof baseInput>[0], (s: ReturnType<typeof setup>) => void])[] = [
+      ['nothing found', { intents: [spendIntent(5)] }, () => undefined],
+      ['foreign recorded receipt', { intents: [spendIntent(5)] }, (s) => s.chain.receipts.set(txN(5), shieldReceipt('success', 150, 5, txN(65), { to: wrong }))],
+      ['note found in another transaction', { intents: [depositIntent(5, { txHash: null })] }, (s) => { s.chain.receipts.set(txN(900), shieldReceipt('success', 150, 900, txN(65), { to: wrong })); s.chain.shields.set(txN(65), txN(900)); }],
+      ['success without binding data', { intents: [depositIntent(5, { txKeccak: [] })] }, (s) => s.chain.receipts.set(txN(5), shieldReceipt('success', 150, 5, txN(65)))],
+      ['funds spent, spender not known', { intents: [spendIntent(5)] }, (s) => s.chain.spent.set(txN(55), 150)],
+      ['some funds spent by another payment', { intents: [spendIntent(5, { nullifiers: [{ treeNumber: 0, nullifier: txN(55) }, { treeNumber: 0, nullifier: txN(56) }] })] }, (s) => s.chain.spent.set(txN(55), 150)],
+      ['included, too young', { intents: [depositIntent(5)] }, (s) => s.chain.receipts.set(txN(5), shieldReceipt('success', s.chain.head + 5, 5, txN(65)))],
+    ];
+    for (const [name, inv, chain] of cases) {
+      const s = setup({ journalRecordCount: 1, ...inv }, new FakeRestorePortWithShieldLookup());
+      chain(s);
+      const args = await s.args();
+      const first = await R.restoreRailgunWallet(args);
+      s.chain.head += 5;
+      const v = view({ report: first, inputs: args });
+      expect(v.kind, name).toBe('ready');
+      const done = await R.restoreRailgunWallet({ ...args, ...v.consent });
+      results.push(done.journalLossAccepted === true);
+      if (done.journalLossAccepted !== true) expect(v.warnings.join(' '), name).toMatch(/nothing is accepted/);
+    }
+    expect(results).toEqual([true, true, false, false, false, true, false]);
+  });
+
+  it('UI-V2-04 real restore: a loss that was accepted stays accepted while a later payment is being checked', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += 5;
+    const done = await R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: true }));
+    const n = done.nextInventory!;
+    const next = {
+      walletFingerprint: n.walletFingerprint, sequence: n.sequence + 1, journalCoverage: n.journalCoverage, chains: n.chains, journalRecordCount: 1, journalLossAcceptance: n.journalLossAcceptance ?? null,
+      intents: [...n.intents, spendIntent(6, { txHash: null })],
+    };
+    const args = await s.args({ inventory: await encoded(next), journal: [live(6)], deploymentBlocks: { 31337: 1 } });
+    const rep = await R.restoreRailgunWallet(args);
+    expect(rep).toMatchObject({ phase: 'reconciling', journalCoverage: 'lost', journalLossAccepted: false });
+    const v = restoreReportView(rep, args);
+    expect(v).toMatchObject({ journal: 'loss-accepted', phaseLabel: 'Checking earlier payments', tone: 'warning', canSpend: false });
+    expect(v.journalWarning).toMatch(/not known here/);
+    expect(v.journalNextAction).toMatch(/Check with the recipient/);
+    // There is no new recovery record before the restore has finished.
+    expect(v.journalNextAction).not.toMatch(/Save the new recovery record/);
+    const r = view({ report: rep, inputs: args });
+    expect(r).toMatchObject({ kind: 'accepted', allowed: false, consent: null });
+    expect(r.blockedReason).toMatch(/already accepted this loss/);
+    clean([v, r]);
+    // Once the payment is settled, the restore ends and says the same.
+    s.chain.spent.set(txN(66), s.chain.head);
+    s.chain.spentBy.set(txN(66), txN(6));
+    s.chain.receipts.set(txN(6), spendReceipt('success', s.chain.head, 6, [txN(66)]));
+    s.chain.head += 5;
+    const settled = await R.restoreRailgunWallet(args);
+    expect(settled).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    const end = restoreReportView(settled, args);
+    expect(end).toMatchObject({ journal: 'loss-accepted', phaseLabel: 'Restored, payment record lost' });
+    expect(end.journalNextAction).toMatch(/Save the new recovery record now/);
+  });
+
+  it('UI-V2-04 real restore: a loss after the acceptance is a new loss, is shown as lost, and can be accepted', async () => {
+    const s = setup({ intents: [spendIntent(5)], journalRecordCount: 1 });
+    await R.restoreRailgunWallet(await s.args());
+    s.chain.head += 5;
+    const done = await R.restoreRailgunWallet(await s.args({ journalLossAcknowledged: true }));
+    const n = done.nextInventory!;
+    const inventory = await encoded({
+      walletFingerprint: n.walletFingerprint, sequence: n.sequence + 1, journalCoverage: n.journalCoverage, chains: n.chains, journalRecordCount: 1, journalLossAcceptance: n.journalLossAcceptance ?? null,
+      intents: [...n.intents, spendIntent(6, { txHash: null })],
+    });
+    for (const journal of [undefined, []]) {
+      const args = await s.args({ inventory, deploymentBlocks: { 31337: 1 }, ...(journal === undefined ? {} : { journal }) });
+      const rep = await R.restoreRailgunWallet(args);
+      expect(restoreReportView(rep, args)).toMatchObject({ journal: 'lost' });
+      s.chain.head += 5;
+      const v = view({ report: rep, inputs: args });
+      expect(v.kind).toBe('ready');
+    }
+    const args = await s.args({ inventory, deploymentBlocks: { 31337: 1 } });
+    const again = await R.restoreRailgunWallet({ ...args, journalLossAcknowledged: true });
+    expect(again).toMatchObject({ phase: 'restored', journalLossAccepted: true });
+    expect(restoreReportView(again, args).journal).toBe('loss-accepted');
+  });
+
+  it('UI-V2-04: inputs of another restore, unverified inputs or malformed ones never turn a loss into an accepted one', async () => {
+    const acceptance = { acceptedAt: NOW, intents: [digestN(5)] };
+    const chains = [{ chainId: 31337, creationBlock: null, firstActivityBlock: null, lastFullScanBlock: 120, lastFullScanAt: 1_800_000_000, lastActivityBlock: 100 }];
+    const inv = { intents: [spendIntent(5, { state: 'abandoned' })], journalCoverage: 'lost', journalRecordCount: 0, journalLossAcceptance: acceptance, chains } as const;
+    const inventory = await encoded(inv);
+    const rep = report({ ...lost, phase: 'reconciling' });
+    expect(restoreReportView(rep, { inventory, journal: [] }).journal).toBe('loss-accepted');
+    const wrong: readonly unknown[] = [
+      null, undefined, 'x', {}, { inventory }, { inventory, journal: 'x' }, { inventory, journal: [null] }, { inventory: { ...inventory }, journal: [] }, { inventory: null, journal: [] },
+      { inventory: await encoded({ ...inv, sequence: 4 }), journal: [] }, { inventory: await encoded({ ...inv, walletFingerprint: digestN(9) }), journal: [] }, { inventory: await encoded({ ...inv, journalRecordCount: null, journalLossAcceptance: null }), journal: [] },
+      { inventory: await encoded({ ...inv, journalRecordCount: 1 }), journal: [] }, { inventory: await encoded({ ...inv, journalRecordCount: null, intents: [spendIntent(5, { state: 'abandoned' }), spendIntent(6)] }), journal: [] },
+    ];
+    for (const inputs of wrong) {
+      expect(reportViewOf(rep, inputs as never)).toMatchObject({ journal: 'lost' });
+      expect(view({ report: rep, inputs: inputs as never }).kind).toBe('ready');
+    }
+    // A finished report that says "not accepted" is believed, whatever the inputs say.
+    expect(restoreReportView(report(lost), { inventory, journal: [] }).journal).toBe('lost');
+  });
+
+  it('UI-V2-04 / UI-V2-07: the review names the wallet and the recovery record that it is about', () => {
+    const v = view();
+    expect(v.subject).toEqual({ walletFingerprint: fingerprintOf(ADDRESS_A), inventorySequence: 3, text: 'Recovery record number 3 of this wallet' });
+    expect(view({ report: null }).subject).toBeNull();
+    for (const bad of [{ walletFingerprint: 'x' }, { walletFingerprint: undefined as never }, { inventorySequence: 1.5 }, { inventorySequence: undefined as never }]) {
+      expect(view({ report: report({ ...lost, ...bad }) })).toMatchObject({ kind: 'unknown', allowed: false, consent: null, subject: null });
+    }
     clean(v);
   });
 });

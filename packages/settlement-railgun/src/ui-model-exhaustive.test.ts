@@ -129,15 +129,15 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
     return shown({ title: v.title, summary: v.summary }, v.tone);
   },
   'recovery/inventory.ts:JournalCoverage': (journalCoverage) => {
-    const v = restoreReportView(report({ journalCoverage }));
+    const v = restoreReportView(report({ journalCoverage }), null);
     return shown({ label: v.phaseLabel, summary: v.summary }, v.tone);
   },
   'recovery/inventory.ts:CompletenessFlag.flag': (flag) => {
-    const v = restoreReportView(report({ flags: [{ chainId: 31337, flag }] }));
+    const v = restoreReportView(report({ flags: [{ chainId: 31337, flag }] }), null);
     return shown({ flags: v.flags }, v.tone);
   },
   'recovery/inventory.ts:ScanPlanEntry.source': (source) => {
-    const v = restoreReportView(report({ chains: [{ chainId: 31337, startBlock: 1, source, checkpointBlock: 2, scannedToBlock: 2, scannedAt: 3 }] }));
+    const v = restoreReportView(report({ chains: [{ chainId: 31337, startBlock: 1, source, checkpointBlock: 2, scannedToBlock: 2, scannedAt: 3 }] }), null);
     return shown({ networks: v.networks }, v.tone);
   },
   'recovery/restore.ts:ReconciliationEvidence': (evidence) => {
@@ -157,7 +157,7 @@ const VIEWS: Readonly<Record<string, (value: string) => Shown>> = {
     return shown({ label: v.label, summary: v.explanation.summary }, v.tone);
   },
   'recovery/state.ts:RESTORE_PHASES': (phase) => {
-    const v = restoreReportView(report({ phase }));
+    const v = restoreReportView(report({ phase }), null);
     return shown({ label: v.phaseLabel, summary: v.summary }, v.tone);
   },
 };

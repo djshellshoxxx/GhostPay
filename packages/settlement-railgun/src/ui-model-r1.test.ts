@@ -526,23 +526,23 @@ describe('C recovery outcomes in the restore report', () => {
       reconciliations: [rec('abandoned-watched', 'not-found'), rec('unresolved', 'journal-missing', { intentDigest: `sha256:${'01'.repeat(32)}` }), rec('confirmed', 'receipt-success', { intentDigest: `sha256:${'02'.repeat(32)}` })],
       unresolved: [`sha256:${'01'.repeat(32)}`], nextInventory: null, journalCoverage: 'complete',
     };
-    const v = restoreReportView(base);
+    const v = restoreReportView(base, null);
     expect(v).toMatchObject({ phase: 'reconciling', phaseLabel: 'Checking earlier payments', canSpend: false, watchedCount: 1, unresolvedCount: 1, journalWarning: null });
     expect(v.summary).toMatch(/Spending is decided by the recovery checks/);
     expect(v.flags).toEqual(['Ethereum Sepolia test network: the first activity block is not recorded, so the scan starts at the contract deployment block.']);
     expect(v.items.map((x) => x.outcome)).toEqual(['abandoned-watched', 'unresolved', 'confirmed']);
     clean(v);
-    expect(restoreReportView({ ...base, journalLost: true }).journalWarning).toMatch(/lost/);
-    expect(restoreReportView({ ...base, journalCoverage: 'lost' }).journalWarning).toMatch(/lost/);
+    expect(restoreReportView({ ...base, journalLost: true }, null).journalWarning).toMatch(/lost/);
+    expect(restoreReportView({ ...base, journalCoverage: 'lost' }, null).journalWarning).toMatch(/lost/);
     const noCoverage = Object.fromEntries(Object.entries(base).filter(([k]) => k !== 'journalCoverage')) as unknown as RestoreReport;
     expect('journalCoverage' in noCoverage).toBe(false);
-    expect(restoreReportView(noCoverage).journalWarning).toMatch(/not known/);
-    for (const phase of ['restore-required', 'balances-unverified', 'restored'] as const) expect(restoreReportView({ ...base, phase }).canSpend).toBe(false);
-    expect(restoreReportView({ ...base, flags: [{ chainId: 11155111, flag: 'odd' } as never] }).flags).toEqual([
+    expect(restoreReportView(noCoverage, null).journalWarning).toMatch(/not known/);
+    for (const phase of ['restore-required', 'balances-unverified', 'restored'] as const) expect(restoreReportView({ ...base, phase }, null).canSpend).toBe(false);
+    expect(restoreReportView({ ...base, flags: [{ chainId: 11155111, flag: 'odd' } as never] }, null).flags).toEqual([
       'A completeness check returned an unknown result; treat this restore as incomplete.',
     ]);
-    expect(restoreReportView({ ...base, phase: 'odd' as never })).toMatchObject({ phaseLabel: 'Unknown restore state', tone: 'danger', canSpend: false });
-    expect(restoreReportView(null as never)).toMatchObject({ phaseLabel: 'Unknown restore state', items: [], canSpend: false });
+    expect(restoreReportView({ ...base, phase: 'odd' as never }, null)).toMatchObject({ phaseLabel: 'Unknown restore state', tone: 'danger', canSpend: false });
+    expect(restoreReportView(null as never, null)).toMatchObject({ phaseLabel: 'Unknown restore state', items: [], canSpend: false });
   });
 });
 
