@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T10:41:50Z",
+  "updated_at": "2026-12-30T11:11:27Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3505,6 +3505,23 @@
       ],
       "claimed_at": "2026-12-30T10:41:50Z",
       "heartbeat_at": "2026-12-30T10:41:50Z"
+    },
+    {
+      "id": "GP-1230-S2-EXPCLEAN",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "ready_for_review",
+      "base_sha": "783c825a4",
+      "branch": "fix/experience-checks-1230",
+      "scope": "On top of #1304: browser experience suite passes again in Chromium. Nine listed defects that main already fixed are now checked for real. Two small faults fixed: list bullets off the page in Arabic, two buttons with one name in Seller keys.",
+      "paths": [
+        "apps/web/e2e/experience/{a11y.exp,states.exp,known-defects}.ts",
+        "apps/web/src/components/{PortableSeller,BackupInventory}.tsx (group name)",
+        "apps/web/src/components/BackupInventory.layout.test.tsx",
+        "apps/web/src/styles/app.css (one rule)"
+      ],
+      "claimed_at": "2026-12-30T11:11:27Z",
+      "heartbeat_at": "2026-12-30T11:11:27Z"
     }
   ],
   "observed_external": [
