@@ -46,7 +46,7 @@ Source shorthand:
 | `SCOPE-1215:n` | owner scope note 2026-12-15, `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md` line n (merged with PR #1008 on 2026-12-21) |
 | `SCOPE-1229` | owner directive of 2026-12-29, `docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md` |
 | `MISSION §n` | owner mission 2026-12-16 (not committed; quoted where used) |
-| `W6 <id>` | first independent review finding and verifier verdict, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier severity is used. |
+| `W6 <id>` | first review finding (pass 1, separate agents of the same project) and verifier verdict, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier severity is used. |
 | `W1`, `W1a`, `W1b`, `W1c`, `W2`, `W3`, `W4`, `W5`, `CF` | worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: phase1-1 (W1 research), phase1-3 (W1a SDK), phase1-4 (W1b Sepolia/BN254), phase2b-1 (W1c port E2E), phase1-2 (W2), phase2a-2 (W3), phase2a-1 (W4), phase2a-3 (W5), coordinator-facts (CF) |
 | `R1` | remediation brief `docs/qualification/gp-railgun-01/sources/REMEDIATION.md` (the plan) |
 | `rep:<file>` | R1 worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: `r1-a.md`, `r1-b.md`, `r1-c.md`, `r1b-integ.md`, `r1b-f.md`, `r1b-d.md` (what was implemented) |
