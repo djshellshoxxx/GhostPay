@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_FILENAME, BACKUP_INVENTORY_LIMITS } from '@ghostpay/ux-vault/portable';
 import {
   compareBackupFiles, createFailureMessage, createSavedInventory, inspectFailureMessage, inspectSavedInventory,
@@ -20,6 +20,8 @@ const REASONS: Readonly<Record<BackupCheckBlocker, MessageKey>> = {
   'extra-file': 'backupInventory.reason.extra',
   'missing-payment-journal': 'backupInventory.reason.paymentJournal',
   'journal-unreadable': 'backupInventory.reason.journalUnreadable',
+  'missing-sweep-journal': 'backupInventory.reason.sweepJournal',
+  'sweep-journal-unreadable': 'backupInventory.reason.sweepJournalUnreadable',
 };
 type Message = ExportMessage & { readonly reasons?: readonly MessageKey[] };
 
@@ -37,6 +39,7 @@ function failedCheck(result: BackupCheckResult): Message {
 /** The inventory proves file matches only. Neither path changes the seller backup gate or any payment journal. */
 export function BackupInventory(): ReactNode {
   const t = useExportT();
+  const temporaryHintId = useId();
   const details = useRef<HTMLDetailsElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const pass = useRef<HTMLInputElement>(null);
@@ -151,16 +154,16 @@ export function BackupInventory(): ReactNode {
         {files.length > 0 && <Field label={t('backupInventory.addFiles')}>{(id) =>
           <input id={id} type="file" multiple disabled={busy} onChange={(e) => { chooseFiles(e.currentTarget, true); }} />
         }</Field>}
-        {!checking && <div className="check">
-          <label><input ref={temporary} type="checkbox" disabled={busy} /> {t('backupInventory.temporary')}</label>
-          <p className="hint">{t('backupInventory.temporaryHint')}</p>
+        {!checking && <div className="field">
+          <label className="check"><input ref={temporary} type="checkbox" disabled={busy} aria-describedby={temporaryHintId} /> {t('backupInventory.temporary')}</label>
+          <p id={temporaryHintId} className="hint">{t('backupInventory.temporaryHint')}</p>
         </div>}
         {(!checking || inventory) && <Field label={t('backupInventory.passphrase')}>{(id) =>
           <input id={id} type="password" required autoComplete={checking ? 'off' : 'new-password'} disabled={busy} ref={pass} />}</Field>}
         {!checking && <Field label={t('backupInventory.repeat')}>{(id) =>
           <input id={id} type="password" required autoComplete="new-password" disabled={busy} ref={repeat} />}</Field>}
         <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={busy || (checking && !inventory)}>{checking ? t('backupInventory.compare') : t('backupInventory.download')}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || (checking && !inventory)} aria-busy={busy || undefined}>{checking ? t('backupInventory.compare') : t('backupInventory.download')}</button>
           <button type="button" className="btn" onClick={clear}>{t('backupInventory.clear')}</button>
         </div>
         {busy && <p role="status">{t('walletAttempts.backup.busy')}</p>}

@@ -218,6 +218,7 @@ export function checkDelayRange(minSec: number, maxSec: number): void {
 }
 
 // A rejected secondary must survive another save without retaining unsafe text or naming an origin.
+// Browsers already store this exact text, so it also stands for rejected values that are not WebSocket URLs.
 const REJECTED_SECOND_RPC = 'rejected-websocket-second-rpc';
 
 function storedSocketSecondary(raw: string): string | undefined {
@@ -258,6 +259,22 @@ export function storedRpcBlocker(value: string, secondary: boolean): string | un
   return socket ?? (keepBlockedI2pRpc(value) ? value.trim() : undefined);
 }
 
+/**
+ * A second RPC that was refused for its host, credentials or fragment, or that cannot be read as a URL, is still a
+ * second provider the user asked for. Dropping it would leave one provider, or a session-only one, without a word.
+ * Only the marker is kept, because the text may hold a password or key. A plain URL of another scheme is dropped.
+ */
+function refusedSecondary(raw: string): string | undefined {
+  const value = raw.trim();
+  if (value === '') return undefined;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.username || u.password || u.hash ? REJECTED_SECOND_RPC : undefined;
+  } catch {
+    return REJECTED_SECOND_RPC;
+  }
+}
+
 function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidationOptions): Record<string, string> {
   const out: Record<string, string> = {};
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
@@ -266,7 +283,7 @@ function sanitizeRpcMap(raw: unknown, secondary: boolean, opts?: OnionUrlValidat
       try {
         out[k] = checkRpcUrl(v, opts);
       } catch {
-        const blocker = storedRpcBlocker(v, secondary);
+        const blocker = storedRpcBlocker(v, secondary) ?? (secondary ? refusedSecondary(v) : undefined);
         if (blocker !== undefined) out[k] = blocker;
       }
     }

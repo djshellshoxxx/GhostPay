@@ -476,15 +476,27 @@ export const fetchRelayPost: RelayPost = async (url, body, o) => {
   let total = 0;
   if (res.body !== null) {
     const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > o.maxBytes) {
-        await reader.cancel();
-        throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > o.maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // Preserve RESPONSE_TOO_LARGE even if cancelling the stream rejects.
+          }
+          throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore if the stream already detached the reader.
+      }
     }
   }
   const out = new Uint8Array(total);

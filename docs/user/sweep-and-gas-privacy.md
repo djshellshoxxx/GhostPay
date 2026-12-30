@@ -5,12 +5,13 @@ A *sweep* moves the funds of a one-time address to a wallet you choose (a direct
 > **Read this first.**
 >
 > 1. **The payer can follow the stealth address to your destination.** The payer knows the one-time address they paid, and anyone can watch it on a block explorer. When you sweep to wallet `W`, the chain publicly shows `payer -> one-time address -> W`. If `W` is a wallet you use for other things, the payer (and everyone else) learns it is yours, and can see its balance and other incoming payments.
-> 2. **Use a fresh destination for every sweep** (for example a new address from a hardware wallet or an HD account you do not use for anything else). The app recommends a fresh destination, but it does not look up an address's earlier activity on the chain. Do not reuse one destination for several customers.
+> 2. **Use a fresh destination for every sweep** (for example a new address from a hardware wallet or an HD account you do not use for anything else). The app warns when a destination matches a sweep destination saved in the current browser-tab session (including across seller profiles in that tab) or one of your own scanned stealth addresses, but it does **not** check on-chain history or addresses used outside this session. Do not reuse one destination for several customers.
 > 3. **The relayer sees what you are doing.** A relayer learns the one-time address, destination, token, amount, fee, your IP address (the reference relayer hashes it for rate limits, but the operator and any proxy in front of it can see it) and the timing, and can refuse or delay your request. It cannot change the destination or amount you signed.
 > 4. **Gasless is not unlinkable.** Using a relayer removes the need to put gas into the one-time address; it does not remove the on-chain link from one-time address to destination. Funding the one-time address with gas from your own wallet is worse: it links that wallet to the address directly.
 
-The Sweep page shows **The payer can follow this sweep**. It also warns if you already submitted a sweep to the
-destination in this tab, or if the destination is another one-time address paid to your keys in the current scan.
+The Sweep page shows **The payer can follow this sweep**. It also warns if a destination matches a sweep destination saved in
+this browser-tab session, or if it is another one-time address paid to your keys in the current scan. The check is local and
+advisory: it does **not** query on-chain history or detect addresses used outside this session (audit D1).
 
 ## Steps
 

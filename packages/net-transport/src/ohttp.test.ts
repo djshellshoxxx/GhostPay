@@ -375,4 +375,45 @@ describe('fetchRelayPost (default relay transport)', () => {
       g.fetch = saved;
     }
   });
+  it('releases the reader lock on read errors and preserves RESPONSE_TOO_LARGE if cancel() throws', async () => {
+    const g = globalThis as { fetch?: typeof fetch | undefined };
+    const saved = g.fetch;
+    try {
+      let released = 0;
+      let cancelled = 0;
+      const stubResponse = (
+        read: () => Promise<{ done: false; value: Uint8Array }>,
+        cancel: () => Promise<void>,
+      ): Response => ({
+        status: 200,
+        headers: new Headers(),
+        body: {
+          getReader: () => ({
+            read,
+            cancel,
+            releaseLock: () => { released += 1; },
+          }),
+        },
+      } as unknown as Response);
+
+      g.fetch = () => Promise.resolve(stubResponse(
+        () => Promise.resolve({ done: false, value: new Uint8Array(16) }),
+        () => { cancelled += 1; return Promise.reject(new Error('cancel failed')); },
+      ));
+      const over = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 4 }));
+      expect((over as ChainAdapterError).code).toBe('RESPONSE_TOO_LARGE');
+      expect(cancelled).toBe(1);
+      expect(released).toBe(1);
+
+      g.fetch = () => Promise.resolve(stubResponse(
+        () => Promise.reject(new Error('stream broke')),
+        () => Promise.resolve(),
+      ));
+      const broke = await errOf(fetchRelayPost('https://a.test/', new Uint8Array([1]), { signal: new AbortController().signal, maxBytes: 16 }));
+      expect(broke).toBeInstanceOf(Error);
+      expect(released).toBe(2);
+    } finally {
+      g.fetch = saved;
+    }
+  });
 });

@@ -153,6 +153,16 @@ export function abandonSweepAttempt(lock: SweepLock, previous?: SweepLock): Prom
   return sweepStore.abandon(lock, previous);
 }
 
+/** The saved pending and unresolved sweep locks of one chain, for the encrypted sweep record file. */
+export function readUnresolvedSweepAttempts(chainId: number): Promise<readonly SweepLock[]> {
+  return sweepStore.unresolved(chainId);
+}
+
+/** Merges locks from an opened sweep record file; local evidence wins (sweepAttemptStore `restore`). */
+export function restoreSweepAttempts(records: readonly SweepLock[]): Promise<void> {
+  return sweepStore.restore(records);
+}
+
 export function getSweepAttempt(chainId: number, owner: string): SweepAttemptView | undefined {
   return sweepStore.get(chainId, owner);
 }
