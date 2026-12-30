@@ -14,8 +14,9 @@
     "validate:deployments": "node scripts/validate-deployments.mjs",
     "test": "vitest run --coverage && vitest run --config vitest.nocov.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:privacy-pools": "playwright test --config playwright.privacypools.config.ts",
     "e2e:devnet": "bash ../../scripts/beta/browser-devnet.sh",
-    "lint": "eslint --config ../../eslint.config.js src e2e"
+    "lint": "eslint --config ../../eslint.config.js src e2e e2e-privacypools"
   },
   "dependencies": {
     "@ghostpay/address-safety": "0.1.0",

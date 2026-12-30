@@ -24,7 +24,7 @@ export function verifyCheckout(directory, revision) {
   if (run('git', ['status', '--porcelain', '--untracked-files=all', '--ignored=matching'], directory) !== '') throw new Error(`Upstream fixture checkout is not clean: ${directory}`);
 }
 
-function checkout(directory, source) {
+export function checkout(directory, source) {
   if (!existsSync(directory)) {
     run('git', ['clone', '--no-checkout', source.url, directory], root);
     run('git', ['checkout', '--detach', source.revision], directory);
@@ -32,7 +32,7 @@ function checkout(directory, source) {
   verifyCheckout(directory, source.revision);
 }
 
-function packageSource(directory, pin) {
+export function packageSource(directory, pin) {
   mkdirSync(directory, { recursive: true });
   // Download into an isolated directory, verify the bytes BEFORE extracting, and refresh extracted files each run.
   const temp = mkdtempSync(join(directory, 'fetch-'));
@@ -65,11 +65,12 @@ export function verifyCircuitArtifacts(directory, manifestSource) {
   }
 }
 
-function build(directory, source, remappings, fixtureName, fixtureSource) {
+export function build(directory, source, remappings, fixtureName, fixtureSource, { evmVersion } = {}) {
   mkdirSync(directory, { recursive: true });
   const solc = process.env.SOLC_BIN ?? '0.8.28';
   if (process.env.SOLC_BIN !== undefined && !/Version: 0\.8\.28\+/.test(run(solc, ['--version'], root))) throw new Error('The local fixture compiler must be Solc 0.8.28.');
-  const config = `[profile.default]\nsrc = ${JSON.stringify(source)}\ntest = "no-tests"\nscript = "no-scripts"\nout = "out"\nlibs = []\nsolc = ${JSON.stringify(solc)}\noptimizer = true\noptimizer_runs = 10000\nbytecode_hash = "none"\ncbor_metadata = false\nremappings = ${JSON.stringify(Object.entries(remappings).map(([key, value]) => `${key}=${value}/`))}\n`;
+  const evm = evmVersion === undefined ? '' : `evm_version = ${JSON.stringify(evmVersion)}\n`;
+  const config = `[profile.default]\nsrc = ${JSON.stringify(source)}\ntest = "no-tests"\nscript = "no-scripts"\nout = "out"\nlibs = []\nsolc = ${JSON.stringify(solc)}\noptimizer = true\noptimizer_runs = 10000\nbytecode_hash = "none"\ncbor_metadata = false\n${evm}remappings = ${JSON.stringify(Object.entries(remappings).map(([key, value]) => `${key}=${value}/`))}\n`;
   writeFileSync(join(directory, 'foundry.toml'), config);
   const fixture = join(directory, fixtureName);
   writeFileSync(fixture, fixtureSource);
