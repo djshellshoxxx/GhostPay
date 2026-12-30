@@ -144,15 +144,21 @@ function moveToken(env: PoolEnv, token: TokenLedger, from: Address, to: Address,
   token.balances.set(owner, token.balances.get(owner)! - value);
 }
 
-function scanMatch({ announcement, owner }: ReturnType<typeof receivedPayment>, n: number, token?: Address): ScanMatch {
+/** What a router payment carries that the local ledger matches an invoice on. */
+export interface LedgerEvidence {
+  readonly netAmount: bigint;
+  readonly blockTimestamp: string;
+}
+
+function scanMatch({ announcement, owner }: ReturnType<typeof receivedPayment>, n: number, token?: Address, ledger?: LedgerEvidence): ScanMatch {
   return {
-    chainId: SEPOLIA, stealthAddress: owner, viaRouter: false, tagMatches: false, receipt: 'claimed',
-    metadata: { viewTag: 0, kind: token === undefined ? 'native' : 'erc20', token, netAmount: 10n ** 17n },
-    announcement: { ...announcement, transactionHash: `0x${String(n).repeat(64)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: `m${String(n)}` },
+    chainId: SEPOLIA, stealthAddress: owner, viaRouter: ledger !== undefined, tagMatches: false, receipt: ledger === undefined ? 'claimed' : 'verified',
+    metadata: { viewTag: 0, kind: token === undefined ? 'native' : 'erc20', token, netAmount: ledger?.netAmount ?? 10n ** 17n },
+    announcement: { ...(ledger === undefined ? {} : { blockTimestamp: ledger.blockTimestamp }), ...announcement, transactionHash: `0x${String(n).repeat(64)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: `m${String(n)}` },
   } as unknown as ScanMatch;
 }
 
-export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts; second?: boolean; usdc?: boolean } = {}) {
+export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts; second?: boolean; usdc?: boolean; ledger?: LedgerEvidence } = {}) {
   const first = receivedPayment();
   const { owner } = first;
   const second = over.second === true ? anotherPayment() : undefined;
@@ -174,7 +180,7 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
     kdf: { N: 1 << 14, r: 8, p: 1 },
     sources: () => ({ asp: env, stateSource: env, history: env }),
   };
-  const found = [scanMatch(first, 1, over.usdc === true ? USDC_SEPOLIA : undefined), ...(second === undefined ? [] : [scanMatch(second, 2)])];
+  const found = [scanMatch(first, 1, over.usdc === true ? USDC_SEPOLIA : undefined, over.ledger), ...(second === undefined ? [] : [scanMatch(second, 2)])];
   const app = {
     view: 'privacypools', matches: over.matches === false ? [] : found, session: getSessionPublic(), settings: { rpcUrls: {}, rpcUrlsSecondary: {} },
     getRpc: () => Promise.resolve(over.rpc === false ? undefined : rpc), announce: () => undefined,

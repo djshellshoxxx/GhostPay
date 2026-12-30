@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { TxNotSentError } from '@ghostpay/external-pools-privacypools';
 import { keccak256, parseTransaction, recoverTransactionAddress, type Hex, type TransactionSerialized } from 'viem';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../lib/session';
 import * as appState from '../../state';
 import { mockRpc } from '../../test/mockRpc';
@@ -10,7 +10,7 @@ import { depositorSender, parseSignerRef, encodeSignerRef } from './sender';
 
 const ENTRY = '0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB' as const;
 
-interface NodeOptions { balance?: bigint; pending?: bigint; raws?: Hex[]; status?: Hex; receiptAfter?: number; callFails?: boolean; sendFails?: boolean }
+interface NodeOptions { balance?: bigint; pending?: bigint; raws?: Hex[]; status?: Hex; receiptAfter?: number; callFails?: boolean; sendFails?: boolean; heads?: Hex[] }
 
 function node(o: NodeOptions = {}) {
   let polls = 0;
@@ -28,7 +28,7 @@ function node(o: NodeOptions = {}) {
       case 'eth_getTransactionReceipt':
         polls += 1;
         return polls <= (o.receiptAfter ?? 0) ? null : { transactionHash: params[0], status: o.status ?? '0x1', blockNumber: '0x10', from: ENTRY, to: ENTRY, logs: [] };
-      case 'eth_blockNumber': return '0x11';
+      case 'eth_blockNumber': return o.heads?.shift() ?? '0x11';
       default: throw new Error(`unexpected ${method}`);
     }
   });
@@ -111,6 +111,38 @@ describe('depositing-address sender', () => {
       expect(error).not.toBeInstanceOf(TxNotSentError);
       expect(s.hashes).toHaveLength(1);
     }
+  });
+
+  it('sends nothing until the hash is journalled, and nothing if it cannot be', async () => {
+    const s = setup();
+    await failure(s.send(s.tx, () => Promise.reject(new Error('disk full'))));
+    expect(s.rpc.calls.map((c) => c.method)).not.toContain('eth_sendRawTransaction');
+
+    const t = setup();
+    let journalled: () => void = () => undefined;
+    let asked = false;
+    const sent = t.send(t.tx, () => { asked = true; return new Promise<void>((resolve) => { journalled = resolve; }); });
+    await vi.waitFor(() => { expect(asked).toBe(true); });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.rpc.calls.map((c) => c.method)).not.toContain('eth_sendRawTransaction');
+    journalled();
+    await sent;
+    expect(t.rpc.calls.map((c) => c.method)).toContain('eth_sendRawTransaction');
+  });
+
+  it('does not sign while a sweep from the same address has no known outcome', async () => {
+    const s = setup();
+    await appState.recordSweepAttempt({ chainId: 11155111, owner: s.owner, status: 'unknown-after-handoff', expectedHash: `0x${'ab'.repeat(32)}` });
+    const error = await failure(s.run());
+    expect(error).toBeInstanceOf(TxNotSentError);
+    expect((error as Error).message).toMatch(/sweep/i);
+    expect(s.hashes).toEqual([]);
+  });
+
+  it('keeps waiting while the receipt has only one confirmation', async () => {
+    const s = setup({ heads: ['0x10', '0x10', '0x11'] });
+    await expect(s.run()).resolves.toMatchObject({ confirmations: 2 });
+    expect(s.rpc.calls.filter((c) => c.method === 'eth_getTransactionReceipt')).toHaveLength(3);
   });
 
   it('returns a reverted receipt as reverted', async () => {
