@@ -8807,3 +8807,8 @@ Acceptance: focus stays on Start scan while a scan runs, a press during a scan d
 Session 2 on `fix/scan-replay-network-check-1230` from #1297 (`641ce7efa`). Owns `confirmNetwork` and its callers in `apps/web/src/lib/scanClient.ts` and new cases in `apps/web/src/lib/scanClient.savedTail.test.ts`.
 
 Acceptance: a failed `eth_chainId` read on the page of a saved block leaves that block unchecked and the scan goes on. A provider that reports another network still stops the scan, also when the other provider gives no answer.
+## GP-1230-S2-HTTPSONLY · RPC URLs are HTTPS only: last script and docs · 2026-12-30
+
+Session 2 on `fix/https-only-rpc-leftovers-1230` from `43937dc76`. Owns one URL in `packages/qr-exchange/qualification/stress-input-qa.mjs`, the RPC URL lines in `docs/operators/{hosting,local-scanner-and-rpc,mirror-hosting}.md` and `docs/qr/DEVELOPER_REFERENCE.md`, item 19 of `packages/chain-adapters/DEVIATIONS.md` and item 20 of `apps/web/DEVIATIONS.md`.
+
+Acceptance: the input QA script runs to the end, and no current guide tells a user to enter a `wss://` RPC URL.
