@@ -1,10 +1,36 @@
 /** Detached RAILGUN payment request: codec, signature and invoice match (design section 9, RT-Q01 to RT-Q06). */
+import { isSettlementError } from '@ghostpay/settlement-provider';
 import { keccak256, stringToBytes } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { RAILGUN_REQUEST_DOMAIN, decodeRailgunRequest, encodeRailgunRequest, railgunRequestDigest, signRailgunRequest } from './index.js';
-import { LOCAL, PAYEE_0ZK, SELLER_KEY, bodyFor, bytesOf, factsOf, forChain, realInvoice, reference, scalar, schema } from './request.testutil.js';
+import {
+  MAX_RAILGUN_REQUEST_BYTES, RAILGUN_REQUEST_DOMAIN, RailgunRequestError, decodeRailgunRequest, encodeRailgunRequest, railgunRequestDigest,
+  signRailgunRequest, type RailgunRequestReason, type SignedRailgunRequest,
+} from './index.js';
+import {
+  AMOUNT, ATTACKER_0ZK, ATTACKER_KEY, LOCAL, NOW, PAYEE_0ZK, SELLER_KEY, TOKEN, bodyFor, bytesOf, factsOf, forChain, realInvoice, reference,
+  scalar, schema,
+} from './request.testutil.js';
 
 const ORDER = ['v', 'invoiceDigest', 'chainId', 'token', 'amount', 'railgunAddress', 'issuedAt', 'expiresAt', 'signer', 'signature'];
+
+const facts = factsOf(realInvoice());
+const good = await signRailgunRequest(bodyFor(facts), SELLER_KEY);
+const goodText = encodeRailgunRequest(good);
+
+/** The reason of the refusal. Any other outcome fails the test. */
+async function refusal(run: () => unknown): Promise<RailgunRequestReason> {
+  try {
+    await run();
+  } catch (e) {
+    if (e instanceof RailgunRequestError) return e.reason;
+    throw e;
+  }
+  throw new Error('was accepted');
+}
+const decodeRefusal = (text: unknown): Promise<RailgunRequestReason> => refusal(() => decodeRailgunRequest(text as string));
+const signRefusal = (overrides: Record<string, unknown>): Promise<RailgunRequestReason> => refusal(() => signRailgunRequest(bodyFor(facts, overrides), SELLER_KEY));
+/** The good request with some raw fields changed, as text. The signature stays the old one. */
+const patched = (overrides: Record<string, unknown>): string => JSON.stringify({ ...good, ...overrides });
 
 describe('RT-Q01 sign and verify', () => {
   it('RT-Q01 a request signed for a real invoice round-trips and names the invoice signer', async () => {
@@ -47,5 +73,297 @@ describe('RT-Q01 sign and verify', () => {
     const signed = await pending;
     expect(signed.signer).toBe(schema.signerPublicKeyHex(SELLER_KEY));
     await expect(decodeRailgunRequest(encodeRailgunRequest(signed))).resolves.toEqual(signed);
+  });
+});
+
+describe('RT-Q02 only one text per request', () => {
+  it('RT-Q02 whitespace, key order, escapes, number spelling and duplicate keys are not canonical', async () => {
+    const { v, ...rest } = good;
+    const variants: Record<string, string> = {
+      'leading space': ` ${goodText}`,
+      'trailing newline': `${goodText}\n`,
+      'pretty printed': JSON.stringify(good, null, 1),
+      'key order': JSON.stringify({ ...rest, v }),
+      'escaped character': goodText.replace('"0zk1', '"\\u0030zk1'),
+      'escaped key': goodText.replace('"token"', '"\\u0074oken"'),
+      'exponent number': goodText.replace(`"issuedAt":${String(NOW)}`, `"issuedAt":${String(NOW / 1e8)}e8`),
+      'fraction number': goodText.replace('"v":1,', '"v":1.0,'),
+      'duplicate key, last one wins': goodText.replace('"v":1,', '"v":1,"v":1,'),
+      'duplicate address, last one wins': goodText.replace('"railgunAddress"', `"railgunAddress":"${ATTACKER_0ZK}","railgunAddress"`),
+    };
+    for (const [name, text] of Object.entries(variants)) {
+      expect(text, name).not.toBe(goodText);
+      expect(await decodeRefusal(text), name).toBe('not-canonical');
+    }
+  });
+
+  it('RT-Q02 extra, missing and wrongly typed fields are malformed', async () => {
+    const texts = [
+      '', 'null', '1', '"x"', '[]', '{}', '{', `[${goodText}]`, JSON.stringify(Object.values(good)), goodText.slice(0, -1), `${goodText}${goodText}`,
+      patched({ extra: 1 }), patched({ memo: 'pay here' }), patched({ signature: undefined }), patched({ expiresAt: undefined }),
+      patched({ v: 2 }), patched({ v: '1' }), patched({ v: undefined }),
+      patched({ invoiceDigest: good.invoiceDigest.slice(2) }), patched({ invoiceDigest: `${good.invoiceDigest}00` }), patched({ invoiceDigest: `0x${'AB'.repeat(32)}` }),
+      patched({ chainId: '31337' }), patched({ chainId: 31337.5 }), patched({ chainId: -1 }), patched({ chainId: 2 ** 53 }), patched({ chainId: null }),
+      patched({ token: `0x${'AB'.repeat(20)}` }), patched({ token: 'usdc' }), patched({ token: [TOKEN] }),
+      patched({ amount: 1250000 }), patched({ amount: '0' }), patched({ amount: '01' }), patched({ amount: '-1' }), patched({ amount: '1.5' }), patched({ amount: '1e6' }),
+      patched({ amount: ' 1' }), patched({ amount: '0x10' }), patched({ amount: '' }), patched({ amount: (2n ** 120n).toString() }), patched({ amount: '9'.repeat(400) }),
+      patched({ issuedAt: String(NOW) }), patched({ issuedAt: -1 }), patched({ issuedAt: NOW + 0.5 }), patched({ issuedAt: good.expiresAt }),
+      patched({ expiresAt: NOW }), patched({ expiresAt: 253_402_300_800 }), patched({ expiresAt: 1e300 }),
+      patched({ signer: `0x${good.signer}` }), patched({ signer: `04${good.signer.slice(2)}` }), patched({ signer: good.signer.toUpperCase().replace('02', '0A') }), patched({ signer: 7 }),
+      patched({ signature: good.signature.slice(2) }), patched({ signature: `${good.signature}1b` }), patched({ signature: `0x${good.signature}` }), patched({ signature: 'AB'.repeat(64) }), patched({ signature: null }),
+    ];
+    for (const text of texts) expect(await decodeRefusal(text), text.slice(0, 200)).toBe('malformed');
+    for (const v of [undefined, null, 1, {}, [goodText], new String(goodText)]) expect(await decodeRefusal(v)).toBe('malformed');
+  });
+
+  it('RT-Q02 the largest amount a RAILGUN note can hold is accepted, one more is not', async () => {
+    const max = (2n ** 120n - 1n).toString();
+    expect((await signRailgunRequest(bodyFor(facts, { amount: max }), SELLER_KEY)).amount).toBe(max);
+    expect(await signRefusal({ amount: (2n ** 120n).toString() })).toBe('malformed');
+  });
+
+  it('RT-Q02 look-alike characters are refused in every field', async () => {
+    // Cyrillic a and o, fullwidth digit one, Arabic-Indic digit one, zero width space, combining accent, Kelvin sign.
+    for (const bad of ['\u0430', '\u043e', '\uff11', '\u0661', '\u200b', '\u0301', '\u212a']) {
+      for (const [key, value] of Object.entries(good)) {
+        const text = patched({ [key]: String(value).slice(0, -1) + bad });
+        expect(['malformed', 'address-invalid'], `${key} ${bad}`).toContain(await decodeRefusal(text));
+        expect(await decodeRefusal(goodText.replace(`"${key}"`, `"${key}${bad}"`)), key).toBe('malformed');
+      }
+      expect(await decodeRefusal(goodText + bad)).toBe('malformed');
+    }
+    expect(await decodeRefusal(`\ufeff${goodText}`)).toBe('malformed');
+    expect(await decodeRefusal(goodText.replace('0zk1', '\ud800zk1'))).toBe('address-invalid');
+  });
+
+  it('RT-Q02 a text above 2048 bytes is refused before it is parsed', async () => {
+    expect(MAX_RAILGUN_REQUEST_BYTES).toBe(2048);
+    expect(await decodeRefusal(goodText.padEnd(2048))).toBe('not-canonical');
+    expect(await decodeRefusal(goodText.padEnd(2049))).toBe('too-large');
+    expect(await decodeRefusal('['.repeat(1 << 20))).toBe('too-large');
+    expect(await decodeRefusal('['.repeat(2048))).toBe('malformed');
+    // 2048 characters can be more bytes. Such a text holds a character that no canonical request has.
+    expect(await decodeRefusal(patched({ memo: '\u20ac'.repeat(700) }))).toBe('malformed');
+  });
+
+  it('RT-Q02 the longest possible request fits the limit', async () => {
+    const long = await signRailgunRequest(
+      bodyFor(facts, { chainId: 11155111, railgunAddress: forChain(PAYEE_0ZK, 11155111), amount: (2n ** 120n - 1n).toString(), issuedAt: 253_402_300_798, expiresAt: 253_402_300_799 }),
+      SELLER_KEY,
+    );
+    expect(new TextEncoder().encode(encodeRailgunRequest(long)).length).toBeLessThan(MAX_RAILGUN_REQUEST_BYTES / 2);
+  });
+
+  it('RT-Q02 the high-s twin of a valid signature is refused', async () => {
+    const r = good.signature.slice(0, 64);
+    const s = BigInt(`0x${good.signature.slice(64)}`);
+    const twin = r + (reference.N - s).toString(16).padStart(64, '0');
+    // The twin is a real signature of the same body: without the low-s rule there would be two texts for one request.
+    const digest = bytesOf(railgunRequestDigest(good));
+    const point = reference.decompress(bytesOf(good.signer));
+    expect(reference.refEcdsaVerify(bytesOf(twin), digest, point, false)).toBe(true);
+    expect(reference.refEcdsaVerify(bytesOf(twin), digest, point, true)).toBe(false);
+    expect(await decodeRefusal(patched({ signature: twin }))).toBe('signature');
+    expect(await refusal(() => encodeRailgunRequest({ ...good, signature: twin }))).toBe('signature');
+  });
+
+  it('RT-Q02 signature values outside the curve order are refused', async () => {
+    const r = good.signature.slice(0, 64);
+    const s = good.signature.slice(64);
+    const zero = '0'.repeat(64);
+    const n = reference.N.toString(16);
+    for (const signature of [zero + s, r + zero, zero + zero, n + s, r + n, 'f'.repeat(64) + s, r + 'f'.repeat(64), s + r]) {
+      expect(await decodeRefusal(patched({ signature })), signature).toBe('signature');
+    }
+  });
+
+  it('RT-Q02 the address must be a valid 0zk address for the same chain', async () => {
+    const last = PAYEE_0ZK.slice(-1) === 'q' ? 'p' : 'q';
+    for (const railgunAddress of ['', '0zk1', PAYEE_0ZK.slice(0, -1) + last, PAYEE_0ZK.toUpperCase(), ` ${PAYEE_0ZK}`, forChain(PAYEE_0ZK, 11155111), '0x' + '11'.repeat(20)]) {
+      expect(await signRefusal({ railgunAddress }), railgunAddress).toBe('address-invalid');
+      expect(await decodeRefusal(patched({ railgunAddress })), railgunAddress).toBe('address-invalid');
+    }
+    expect(await decodeRefusal(patched({ railgunAddress: 5 }))).toBe('address-invalid');
+  });
+
+  it('RT-Q02 only allowlisted test networks and ERC-20 tokens can be requested', async () => {
+    for (const chainId of [1, 8453, 42161, 5, 11155112]) {
+      expect(await signRefusal({ chainId }), String(chainId)).toBe('chain-mismatch');
+      expect(await decodeRefusal(patched({ chainId })), String(chainId)).toBe('chain-mismatch');
+    }
+    for (const token of ['native', `0x${'0'.repeat(40)}`]) {
+      expect(await signRefusal({ token })).toBe('native-token');
+      expect(await decodeRefusal(patched({ token }))).toBe('native-token');
+    }
+  });
+
+  it('RT-Q02 a bad signing key is refused and never named', async () => {
+    const order = bytesOf(reference.N.toString(16));
+    for (const key of [new Uint8Array(32), order, new Uint8Array(31).fill(1), new Uint8Array(33).fill(1), new Uint8Array(0), 'ab'.repeat(32), Array.from(SELLER_KEY), null, undefined]) {
+      expect(await refusal(() => signRailgunRequest(bodyFor(facts), key as Uint8Array))).toBe('malformed');
+    }
+    const secret = new Uint8Array(32).fill(0xff);
+    const error: unknown = await signRailgunRequest(bodyFor(facts), secret).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RailgunRequestError);
+    expect((error as Error).cause).toBeUndefined();
+    expect(`${(error as Error).message} ${String((error as Error).stack)}`).not.toContain('ffffffffffffffff');
+  });
+});
+
+describe('RT-Q02 hostile objects', () => {
+  /** `good` or a body with one field behind a getter that records its use. */
+  const withGetter = (source: object, key: string): { object: Record<string, unknown>; runs: () => number } => {
+    let n = 0;
+    const object: Record<string, unknown> = { ...source };
+    const value = object[key];
+    Object.defineProperty(object, key, { enumerable: true, configurable: true, get: () => (n++, value) });
+    return { object, runs: () => n };
+  };
+
+  it('RT-Q02 accessor fields are refused and never run', async () => {
+    for (const key of Object.keys(good)) {
+      const h = withGetter(good, key);
+      expect(await refusal(() => encodeRailgunRequest(h.object as unknown as SignedRailgunRequest)), key).toBe('malformed');
+      expect(await refusal(() => railgunRequestDigest(h.object as unknown as SignedRailgunRequest)), key).toBe('malformed');
+      expect(h.runs(), key).toBe(0);
+    }
+    for (const key of Object.keys(bodyFor(facts))) {
+      const h = withGetter(bodyFor(facts), key);
+      expect(await refusal(() => signRailgunRequest(h.object as never, SELLER_KEY)), key).toBe('malformed');
+      expect(h.runs(), key).toBe(0);
+    }
+  });
+
+  it('RT-Q02 class instances, inherited fields, hidden fields, symbols, arrays and throwing proxies are refused', async () => {
+    class Request {
+      public constructor() {
+        Object.assign(this, good);
+      }
+    }
+    const hidden = { ...good };
+    Object.defineProperty(hidden, 'token', { enumerable: false, value: TOKEN });
+    const trap = (): never => {
+      throw new Error('trap text');
+    };
+    const revoked = Proxy.revocable({ ...good }, {});
+    revoked.revoke();
+    const cases: Record<string, unknown> = {
+      'class instance': new Request(),
+      'inherited fields': Object.create(good) as unknown,
+      'foreign prototype': Object.setPrototypeOf({ ...good }, { signature: good.signature }) as unknown,
+      'hidden field': hidden,
+      'symbol key': { ...good, [Symbol('x')]: 1 },
+      array: Object.assign([], good),
+      'descriptor trap': new Proxy({ ...good }, { getOwnPropertyDescriptor: trap }),
+      'keys trap': new Proxy({ ...good }, { ownKeys: trap }),
+      'prototype trap': new Proxy({ ...good }, { getPrototypeOf: trap }),
+      'revoked proxy': revoked.proxy,
+      null: null,
+      undefined: undefined,
+      text: goodText,
+      function: Object.assign(() => 0, good),
+    };
+    for (const [name, value] of Object.entries(cases)) expect(await refusal(() => encodeRailgunRequest(value as SignedRailgunRequest)), name).toBe('malformed');
+  });
+
+  it('RT-Q02 a proxy cannot show one value to the check and another to the text', () => {
+    let reads = 0;
+    const flip = new Proxy({ ...good }, {
+      getOwnPropertyDescriptor: (t, k) => {
+        const d = Object.getOwnPropertyDescriptor(t, k);
+        return k === 'railgunAddress' && d !== undefined && ++reads > 1 ? { ...d, value: ATTACKER_0ZK } : d;
+      },
+      get: () => ATTACKER_0ZK,
+    });
+    expect(encodeRailgunRequest(flip)).toBe(goodText);
+    expect(reads).toBe(1);
+  });
+
+  it('RT-Q02 a __proto__, constructor or prototype key in the text is refused and pollutes nothing', async () => {
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+      expect(await decodeRefusal(goodText.replace('{', `{"${key}":{"polluted":1},`))).toBe('malformed');
+      expect(await decodeRefusal(goodText.replace('"v":1', `"${key}":1`))).toBe('malformed');
+    }
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+  });
+
+  /** Runs the synchronous part of `run` while `Object.prototype` carries `props`. */
+  function whilePolluted<T>(props: Record<string, unknown>, run: () => T): T {
+    const proto = Object.prototype as unknown as Record<string, unknown>;
+    try {
+      Object.assign(proto, props);
+      return run();
+    } finally {
+      for (const k of Object.keys(props)) delete proto[k];
+    }
+  }
+
+  it('RT-Q02 a polluted Object.prototype neither fills a missing field nor changes the text', async () => {
+    const { signature, ...unsigned } = good;
+    const unsignedText = JSON.stringify(unsigned);
+    const accessor = withGetter(good, 'token');
+    const noSignature = whilePolluted({ signature }, () => decodeRailgunRequest(unsignedText));
+    expect(await refusal(() => noSignature)).toBe('malformed');
+    const looksLikeData = whilePolluted({ value: TOKEN }, () => {
+      try {
+        return encodeRailgunRequest(accessor.object as unknown as SignedRailgunRequest);
+      } catch (e) {
+        return (e as RailgunRequestError).reason;
+      }
+    });
+    expect(looksLikeData).toBe('malformed');
+    expect(accessor.runs()).toBe(0);
+    const pollution = { toJSON: () => 'x', v: 2, railgunAddress: ATTACKER_0ZK };
+    expect(whilePolluted(pollution, () => encodeRailgunRequest(good))).toBe(goodText);
+    expect(whilePolluted(pollution, () => railgunRequestDigest(good))).toBe(railgunRequestDigest(good));
+    const decoded = whilePolluted(pollution, () => decodeRailgunRequest(goodText));
+    expect(await decoded).toEqual(good);
+    expect(({} as Record<string, unknown>)['toJSON']).toBeUndefined();
+  });
+
+  it('RT-Q02 results are frozen plain copies', async () => {
+    const decoded = await decodeRailgunRequest(goodText);
+    expect(Object.isFrozen(decoded)).toBe(true);
+    expect(Object.isFrozen(good)).toBe(true);
+    expect(Object.getPrototypeOf(decoded)).toBe(Object.prototype);
+    expect(() => {
+      (decoded as { railgunAddress: string }).railgunAddress = ATTACKER_0ZK;
+    }).toThrow(TypeError);
+  });
+
+  it('RT-Q02 a caller of sign cannot set the version, the signer or an extra field', async () => {
+    for (const extra of [{ v: 2 }, { v: 1 }, { signer: good.signer }, { signature: good.signature }, { memo: 'x' }]) expect(await signRefusal(extra)).toBe('malformed');
+  });
+
+  it('RT-Q02 every refusal is a SettlementError with fixed text that repeats no input', async () => {
+    const marker = '9876543210123456789';
+    for (const overrides of [{ amount: `${marker}x` }, { token: marker }, { invoiceDigest: marker }, { railgunAddress: `0zk1${marker}` }, { signer: marker }, { signature: marker }]) {
+      const e = await decodeRailgunRequest(patched(overrides)).catch((x: unknown) => x);
+      expect(isSettlementError(e)).toBe(true);
+      expect(`${String(e)} ${String((e as Error).cause)}`).not.toContain(marker);
+    }
+  });
+});
+
+describe('RT-Q03 a changed request does not verify', () => {
+  it('RT-Q03 a changed address, amount, token, chain, digest or time breaks the signature (T10)', async () => {
+    const changes: Record<string, unknown>[] = [
+      { railgunAddress: ATTACKER_0ZK }, { railgunAddress: forChain(PAYEE_0ZK, LOCAL) }, { amount: `${AMOUNT}0` }, { amount: '1' },
+      { token: `0x${'11'.repeat(20)}` }, { chainId: 11155111 }, { chainId: 84532 }, { invoiceDigest: `0x${'22'.repeat(32)}` },
+      { issuedAt: NOW - 1 }, { expiresAt: good.expiresAt - 1 }, { expiresAt: good.expiresAt + 1 },
+    ];
+    for (const change of changes) expect(await decodeRefusal(patched(change)), JSON.stringify(change)).toBe('signature');
+  });
+
+  it('RT-Q03 a signature over another request, another domain or by another key does not verify (T10)', async () => {
+    const other = await signRailgunRequest(bodyFor(facts, { railgunAddress: ATTACKER_0ZK }), ATTACKER_KEY);
+    expect(await decodeRefusal(patched({ signature: other.signature }))).toBe('signature');
+    expect(await decodeRefusal(patched({ railgunAddress: ATTACKER_0ZK, signature: other.signature }))).toBe('signature');
+    expect(await decodeRefusal(patched({ signer: other.signer }))).toBe('signature');
+    // Same key, but signed as an invoice.
+    expect(await decodeRefusal(patched({ signature: realInvoice().signature }))).toBe('signature');
+    // A signer that is no curve point (x = 5 has no y).
+    expect(reference.decompress(bytesOf(`02${'0'.repeat(63)}5`))).toBeUndefined();
+    expect(await decodeRefusal(patched({ signer: `02${'0'.repeat(63)}5` }))).toBe('signature');
   });
 });
