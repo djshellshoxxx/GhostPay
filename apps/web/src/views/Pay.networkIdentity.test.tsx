@@ -122,7 +122,10 @@ it.each(['before-send', 'simulation'] as const)('refuses a switch at %s before r
   expect(await screen.findByText(/chain differs from the invoice/i)).toBeTruthy();
   expect(sends()).toHaveLength(0);
   expect(readAttempts()).toHaveLength(0);
-  expect(calls).toEqual(change === 'before-send' ? ['eth_chainId'] : ['eth_chainId', 'eth_call', 'eth_chainId']);
+  // simulation: send guard pin, then the chain-pinned funds read (no balance answer here), then the dry run.
+  expect(calls).toEqual(change === 'before-send' ? ['eth_chainId'] : [
+    'eth_chainId', 'eth_chainId', 'eth_chainId', 'eth_getBalance', 'eth_chainId', 'eth_chainId', 'eth_call', 'eth_chainId',
+  ]);
 });
 
 it.each(['wallet', 'transaction', 'header'] as const)('preserves a returned hash but refuses a switch during %s', async (change) => {

@@ -106,10 +106,8 @@ test.describe('seller', () => {
     await goTo(page, 'Create invoice');
     await expect(page.getByLabel('Chain')).toBeVisible();
     // Only Base Sepolia has a deployment in this build. The warning is right for the others; the default must not need it.
-    await heldDefect('create-chain', async () => {
-      await expect(page.getByLabel('Chain').locator('option:checked')).toHaveText('Base Sepolia', { timeout: SETTLED });
-      await expect(page.getByText('Payments disabled on this chain')).toHaveCount(0);
-    });
+    await expect(page.getByLabel('Chain').locator('option:checked')).toHaveText('Base Sepolia', { timeout: SETTLED });
+    await expect(page.getByText('Payments disabled on this chain')).toHaveCount(0);
   });
 
   test('refused invoice values are named next to the button and stay in the form', async ({ page }) => {
@@ -214,7 +212,7 @@ test.describe('seller', () => {
       const described = (e.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
       return `${described} ${e.closest('.stack')?.textContent ?? ''}`;
     });
-    await heldDefect('sweep-reason', () => { expect(near, 'the disabled button says that the balance has to be read first').toMatch(/balance/i); });
+    expect(near, 'the disabled button says that the balance has to be read first').toMatch(/balance/i);
 
     await sweep.getByRole('button', { name: 'Read balance from the Settings RPC' }).click();
     await expect(review).toBeEnabled();
@@ -242,7 +240,7 @@ test.describe('payer', () => {
       await payer.goto('about:blank');
       await payer.goto(bad);
       await expect(problem(payer)).toContainText('Invoice rejected');
-      await heldDefect('first-screen-320', () => expect(problem(payer), 'the refusal is on the first screen').toBeInViewport({ timeout: SETTLED }), small(payer));
+      await expect(problem(payer), 'the refusal is on the first screen').toBeInViewport({ timeout: SETTLED });
     }
     // Well formed, but the text was changed after the seller signed it.
     const at = link.indexOf('#gpi=v1.') + '#gpi=v1.'.length;
@@ -251,7 +249,7 @@ test.describe('payer', () => {
     await payer.goto('about:blank');
     await payer.goto(`${link.slice(0, at)}${Buffer.from(body.replace('Consulting work', 'Consulting fork'), 'utf8').toString('base64url')}`);
     await expect(problem(payer).first()).toContainText(/signature/i);
-    await heldDefect('first-screen-320', () => expect(problem(payer).first(), 'the signature problem is on the first screen').toBeInViewport({ timeout: SETTLED }), small(payer));
+    await expect(problem(payer).first(), 'the signature problem is on the first screen').toBeInViewport({ timeout: SETTLED });
     await expect(button(payer, 'Continue')).toBeDisabled();
     await button(payer, 'Forget this invoice').click();
 
@@ -283,11 +281,11 @@ test.describe('payer', () => {
     const input = payer.locator('form', { has: button(payer, 'Open invoice') }).locator('input[type=password]');
     await expect(input).toBeVisible();
     // It waits for the person now; nothing is being read.
-    await heldDefect('pay-unlock-reading', () => expect(payer.getByText('Reading invoice…')).toHaveCount(0, { timeout: SETTLED }));
+    await expect(payer.getByText('Reading invoice…')).toHaveCount(0, { timeout: SETTLED });
     await input.fill('another lantern quiet meadow');
     await button(payer, 'Open invoice').click();
     await expect(problem(payer)).toContainText(/passphrase/i, { timeout: 60_000 });
-    await heldDefect('first-screen-320', () => expect(problem(payer)).toBeInViewport({ timeout: SETTLED }), small(payer));
+    await expect(problem(payer)).toBeInViewport({ timeout: SETTLED });
     await input.fill(PASSPHRASE);
     await button(payer, 'Open invoice').click();
     await expect(payer.getByRole('heading', { name: 'Review payment' })).toBeVisible({ timeout: 60_000 });
@@ -319,7 +317,7 @@ test.describe('payer', () => {
     await down.page.goto(link);
     await expect(button(down.page, 'Retry chain verification')).toBeVisible({ timeout: 30_000 });
     const told = await problem(down.page).innerText();
-    await heldDefect('pay-rpc-text', () => { expect(told, 'names the provider or the connection, not only a code').toMatch(/Settings|connection|reach/i); });
+    expect(told, 'names the provider or the connection, not only a code').toMatch(/Settings|connection|reach/i);
     site.net.rpcDown = false;
     await button(down.page, 'Retry chain verification').click();
     await expect(button(down.page, 'Continue')).toBeEnabled({ timeout: 30_000 });
@@ -359,7 +357,7 @@ test.describe('payer', () => {
     await payer.goto(link);
     await button(payer, 'Continue').click();
     await expect(notice).toBeVisible();
-    await heldDefect('pay-no-wallet', () => expect(notice).toContainText(/invoice link/i, { timeout: SETTLED }));
+    await expect(notice).toContainText(/invoice link/i, { timeout: SETTLED });
     await context.close();
   });
 
@@ -391,7 +389,7 @@ test.describe('payer', () => {
     const answer = payer.getByText('You rejected the request in your wallet.');
     await expect(answer).toBeVisible({ timeout: 30_000 });
     expect(wallet.hashes).toEqual([]);
-    await heldDefect('pay-result-view', () => expect(answer).toBeInViewport({ timeout: SETTLED }));
+    await expect(answer).toBeInViewport({ timeout: SETTLED });
     await context.close();
   });
 
@@ -429,7 +427,7 @@ test.describe('payer', () => {
     await button(payer, 'Send payment in my wallet').click();
     const submitted = payer.getByRole('heading', { name: 'Submitted' });
     await expect(submitted).toBeVisible({ timeout: 30_000 });
-    await heldDefect('pay-result-view', () => expect(submitted).toBeInViewport({ timeout: SETTLED }));
+    await expect(submitted).toBeInViewport({ timeout: SETTLED });
     await payer.goto('about:blank');
     await payer.goto(link);
     await reviewToFinalCheck(payer, site.devnet.router, wallet.name);

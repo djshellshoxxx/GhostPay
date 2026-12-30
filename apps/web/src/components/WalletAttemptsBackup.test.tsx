@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { notifyAppLock } from '../lib/appLock';
 import * as journal from '../lib/duplicateAttemptJournal';
@@ -32,14 +32,20 @@ const download = (): void => {
   fill('Repeat wallet attempts passphrase', pass);
   click('Download encrypted attempts');
 };
-const restore = (file: File): void => {
+const check = (file: File): void => {
   click('Restore wallet attempts');
   fireEvent.change(screen.getByLabelText('Encrypted wallet attempts file'), { target: { files: [file] } });
   fill('Wallet attempts passphrase', pass);
   // jsdom does not populate the native FileList's required constraint from a synthetic change.
-  const form = screen.getByRole('button', { name: 'Restore and merge attempts' }).closest('form')!;
+  const form = screen.getByRole('button', { name: 'Check this file' }).closest('form')!;
   fireEvent.submit(form);
 };
+const encryptedFile = (text: string): File => {
+  const file = new File([text], 'ghostpay-wallet-attempts.txt');
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) });
+  return file;
+};
+const stored = () => journal.withAttemptJournal(journal.readAttempts);
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); installTestLocks(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -47,6 +53,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('restores only the exporting account and chain in a fresh profile before a concurrent retry can reach a wallet', async () => {
   const getRpc = vi.fn(() => Promise.resolve(undefined));
   const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  const reopen = vi.spyOn(journal, 'openAttemptBackup');
   const active = await journal.withAttemptJournal((store) => journal.beginAttempt(input('a'), store));
   const dismissed = await journal.withAttemptJournal((store) => journal.beginAttempt(input('b'), store));
   await journal.withAttemptJournal((store) => journal.beginAttempt({ ...input('c'), account: another }, store));
@@ -55,9 +62,10 @@ it('restores only the exporting account and chain in a fresh profile before a co
   await act(async () => { await journal.clearAttemptLocked(dismissed.id, true); });
   download();
   expect(screen.getByLabelText<HTMLInputElement>('Wallet attempts passphrase').value).toBe('');
-  await screen.findByText(/Download started/, {}, { timeout: 60_000 });
+  await screen.findByText(/Download started. The new file was checked in memory/, {}, { timeout: 60_000 });
   expect(save).toHaveBeenCalledOnce();
   const [name, encrypted] = save.mock.calls[0]!;
+  expect(reopen.mock.calls[0]![0]).toBe(encrypted);
   expect(name).toBe('ghostpay-wallet-attempts.txt');
   for (const privateValue of [account, another, active.key, dismissed.key, pass]) expect(encrypted).not.toContain(privateValue);
   view.unmount();
@@ -69,10 +77,14 @@ it('restores only the exporting account and chain in a fresh profile before a co
   const file = new File([encrypted], name);
   const read = deferredText();
   Object.defineProperty(file, 'text', { value: () => read.promise });
-  restore(file);
+  check(file);
+  read.resolve(encrypted);
+  const merge = await screen.findByRole('button', { name: 'Restore and merge attempts' }, { timeout: 60_000 });
+  expect(screen.getByText(/holds 2 records. New here: 2. Already here: 0/)).toBeTruthy();
+  expect(journal.readAttempts()).toEqual([]);
+  fireEvent.click(merge);
   const dispatch = vi.fn();
   const retry = journal.withAttemptJournal((store) => journal.beginAttempt(input('b'), store), {}, dispatch).catch((e: unknown) => e);
-  read.resolve(encrypted);
   await screen.findByText(/Wallet attempts restored/, {}, { timeout: 60_000 });
   expect(await retry).toMatchObject({ translation: { key: journal.DUPLICATE_ATTEMPT_MESSAGE } });
   expect(dispatch).not.toHaveBeenCalled();
@@ -99,7 +111,7 @@ it('rejects an oversized backup before reading it or creating a guard', async ()
   const read = vi.fn(() => Promise.resolve('not needed'));
   Object.defineProperty(file, 'text', { value: read });
   render(<WalletAttempts allowBackup />);
-  restore(file);
+  check(file);
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(read).not.toHaveBeenCalled();
   expect(await journal.withAttemptJournal(journal.readAttempts)).toEqual([]);
@@ -119,10 +131,56 @@ it('names the combined limit when a good backup and the local attempts do not fi
   const before = await journal.withAttemptJournal(journal.readAttempts);
   expect(before).toHaveLength(29);
   render(<WalletAttempts allowBackup />);
-  const file = new File([encrypted], 'ghostpay-wallet-attempts.txt');
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve(encrypted) });
-  restore(file);
+  check(encryptedFile(encrypted));
   const outcome = await screen.findByText(/safety limit when combined|Could not confirm the restore|Wallet attempts restored/, {}, { timeout: 60_000 });
   expect(outcome.textContent).toMatch(/safety limit when combined/);
   expect(await journal.withAttemptJournal(journal.readAttempts)).toEqual(before);
 }, 140_000);
+
+it('does not download a new backup that cannot be reopened', async () => {
+  const save = vi.spyOn(common, 'downloadText').mockImplementation(() => undefined);
+  vi.spyOn(journal, 'exportAttemptJournal').mockResolvedValueOnce('damaged');
+  render(<WalletAttempts wallet={wallet} allowBackup />);
+  download();
+  expect((await screen.findByRole('alert')).textContent).toMatch(/could not be reopened in memory, so no file was downloaded/);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('checks a file against the records here without changing them, and offers a merge only when it adds something', async () => {
+  const paid = await journal.withAttemptJournal((store) => journal.beginAttempt(input('a'), store));
+  const waiting = await journal.withAttemptJournal((store) => journal.beginAttempt(input('b'), store));
+  await journal.withAttemptJournal((store) => { journal.finishAttempt(paid, `0x${'1'.repeat(64)}`, store); });
+  const before = await stored();
+  const added = { ...waiting, id: crypto.randomUUID(), key: input('c').key };
+  const conflicting = { ...paid, status: 'submitted' as const, hash: `0x${'2'.repeat(64)}` };
+  const open = vi.spyOn(journal, 'openAttemptBackup');
+  render(<WalletAttempts allowBackup />);
+  click('Restore wallet attempts');
+  const submit = (active: readonly journal.WalletAttempt[]): void => {
+    open.mockResolvedValueOnce({ active, dismissed: [] });
+    fireEvent.change(screen.getByLabelText('Encrypted wallet attempts file'), { target: { files: [encryptedFile('fixture')] } });
+    fill('Wallet attempts passphrase', pass);
+    fireEvent.submit(screen.getByRole('button', { name: 'Check this file' }).closest('form')!);
+  };
+  const mergeButton = () => screen.queryByRole('button', { name: 'Restore and merge attempts' });
+
+  submit(before);
+  expect(await screen.findByText(/The file covers every record this browser holds/)).toBeTruthy();
+  expect(mergeButton()).toBeNull();
+
+  submit([waiting]);
+  expect(await screen.findByText(/this file lacks or holds with less detail: 1/)).toBeTruthy();
+  expect(mergeButton()).toBeNull();
+
+  submit([conflicting, added]);
+  expect(await screen.findByText(/New here: 1. Already here: 0. More detail for records here: 0. Conflicting: 1/)).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toMatch(/cannot be merged. Nothing changed/);
+  expect(mergeButton()).toBeNull();
+
+  submit([waiting, added]);
+  await waitFor(() => { expect(mergeButton()).toBeTruthy(); });
+  expect(await stored()).toEqual(before);
+  fill('Wallet attempts passphrase', 'another file');
+  expect(mergeButton()).toBeNull();
+  expect(await stored()).toEqual(before);
+});

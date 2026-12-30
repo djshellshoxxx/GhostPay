@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { findChain, rpcFailure } from '@ghostpay/chain-adapters';
 import { MAX_DEVICE_SETTINGS_PINNED_SIGNERS } from '@ghostpay/qr-exchange';
+import { SettingsLeaveGuard } from './SettingsDraft';
 import { useSettingsValidation } from './useSettingsValidation';
 import { CameraImporter } from '../components/CameraImporter';
 import { QrFrame } from '../components/QrFrame';
@@ -58,6 +59,16 @@ function sessionOnlyMarks(slot: RpcSlot, map: Readonly<Record<string, string>>):
   const out: Record<string, boolean> = {};
   for (const [chainId, url] of Object.entries(map)) if (url !== '' && isRpcSessionOnly(slot, chainId, url)) out[chainId] = true;
   return out;
+}
+
+/** Whether two endpoint maps differ. An emptied field is the same as one never filled. */
+function urlsChanged(draft: Readonly<Record<string, string>>, filled: Readonly<Record<string, string>>): boolean {
+  return Object.keys({ ...filled, ...draft }).some((chain) => (draft[chain] ?? '') !== (filled[chain] ?? ''));
+}
+
+/** Whether any option other than an endpoint map differs. */
+function optionsChanged<T extends object>(draft: T, filled: T): boolean {
+  return (Object.keys({ ...filled, ...draft }) as (keyof T)[]).some((key) => typeof draft[key] !== 'object' && !Object.is(draft[key], filled[key]));
 }
 
 function rpcDraftChanged(
@@ -129,6 +140,8 @@ export function Settings(): ReactNode {
     relayer !== s.relayerUrl || minSec !== s.delayMinSec || maxSec !== s.delayMaxSec ||
     lock !== s.lockTimeoutMin || theme !== s.theme || autoClear !== s.autoClearFragment ||
     clipboardDelaySec !== s.invoiceLinkClipboardDelaySec || pins !== s.pinnedSigners.join('\n');
+  const [scanDirty, setScanDirty] = useState(false);
+  const saveScan = useRef<() => boolean>(null);
 
   // The saved values this form last followed. Another tab's save is shown wherever it changed one, so that saving this
   // form cannot put the old value back; fields it did not change keep what was typed.
@@ -188,8 +201,11 @@ export function Settings(): ReactNode {
     save(undefined);
   };
 
-  /** Validates and saves; a save that lowers a protection is saved only with `confirmed` matching exactly that list. */
-  const save = (confirmed: string | undefined): void => {
+  /**
+   * Validates and saves; a save that lowers a protection is saved only with `confirmed` matching exactly that list.
+   * True only when the settings are stored.
+   */
+  const save = (confirmed: string | undefined): boolean => {
     let field = '';
     validation.clear();
     setMessage(undefined);
@@ -240,7 +256,7 @@ export function Settings(): ReactNode {
       if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
         setMessage(undefined);
         setDowngrade({ list: weaker, revision });
-        return;
+        return false;
       }
       // Retention choices are committed only after the whole form validated AND updateSettings found no newer save from
       // another tab (it runs `commit` after that check): a rejected or refused form never changes a session-only
@@ -259,10 +275,22 @@ export function Settings(): ReactNode {
       setPins(pinnedSigners.join('\n'));
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.saved' } } : { kind: 'warn', text: { key: app.isSettingsSaveUnconfirmed?.() ? 'settings.saveUnconfirmed' : 'settings.storageUnavailable' } });
       if (saved) app.announce(t('settings.announce'));
+      return saved;
     } catch (err) {
       const text = captureUserMessage(err);
       if (!validation.reject(field, text)) setMessage({ kind: 'error', text });
+      return false;
     }
+  };
+
+  /** Save and leave: the same saves as the two buttons. A refusal or confirm step of either form keeps the user here. */
+  const saveBeforeLeaving = (): boolean => {
+    if (dirty) {
+      // The reason is shown next to this button. A rejected field or a confirm step then takes the focus itself.
+      saveButton.current?.focus();
+      if (!save(undefined)) return false;
+    }
+    return !scanDirty || saveScan.current?.() === true;
   };
 
   const confirmDowngrade = (): void => {
@@ -420,7 +448,8 @@ export function Settings(): ReactNode {
         {dirty && <p role="status">{t('settings.unsaved')}</p>}
         {message !== undefined && (message.kind !== 'ok' || !dirty) && <Notice kind={message.kind}>{displayMessage(message.text, t)}</Notice>}
       </form>
-      <ScanPrivacySection />
+      <ScanPrivacySection saveRef={saveScan} onDirty={setScanDirty} />
+      <SettingsLeaveGuard dirty={dirty || scanDirty} reviewed={revision} save={saveBeforeLeaving} />
       <SettingsExchangeSection onApplied={(next, applied) => {
         // Only the form fields of applied sections follow the import; other unsaved edits stay as typed.
         followed.current = next;
@@ -669,7 +698,11 @@ function directScanBlocked(s: ScanPrivacySettings): boolean {
 
 /** Spec 10 / 05 options. Own storage key and own save, so the main settings form and its exchange format are unchanged. */
 // i18n-use: settings.scanLanes.errFlood
-function ScanPrivacySection(): ReactNode {
+function ScanPrivacySection({ saveRef, onDirty }: {
+  /** Saves like the button does; true only when both option records are stored. */
+  readonly saveRef: Ref<() => boolean>;
+  readonly onDirty: (dirty: boolean) => void;
+}): ReactNode {
   const app = useApp();
   const services = useServices();
   const i18n = useI18nOptional();
@@ -683,13 +716,25 @@ function ScanPrivacySection(): ReactNode {
   });
   // The form previews edits. A refused or unsubmitted private-path choice cannot block an actual scan.
   const [savedDirectBlock, setSavedDirectBlock] = useState(directScanBlocked(cfg));
+  const [filledCfg, setFilledCfg] = useState(cfg);
   const followStoredPrivacy = (): void => {
     const stored = loadScanPrivacy(browserStorage());
     setCfg(stored);
+    setFilledCfg(stored);
     setSavedDirectBlock(directScanBlocked(stored));
   };
   // Spec 05 lane and privacy-set options: own key, saved by the same button.
   const [lanes, setLanes] = useState<ScanLaneSettings>(() => loadScanLanes(browserStorage()));
+  const [filledLanes, setFilledLanes] = useState(lanes);
+  const followStoredLanes = (): void => {
+    const stored = loadScanLanes(browserStorage());
+    setLanes(stored);
+    setFilledLanes(stored);
+  };
+  // Edits since the form last showed the stored options. A save that was not stored keeps them unsaved.
+  const dirty = urlsChanged(cfg.endpoints, filledCfg.endpoints) || urlsChanged(cfg.indexerUrls, filledCfg.indexerUrls) ||
+    optionsChanged(cfg, filledCfg) || optionsChanged(lanes, filledLanes);
+  useLayoutEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error' | 'warn'; text: DisplayMessage } | undefined>(undefined);
   // A save that lowers scan privacy or cover waits for an explicit confirmation, with the saved values Cancel restores.
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -706,14 +751,14 @@ function ScanPrivacySection(): ReactNode {
     save(undefined);
   };
 
-  const save = (confirmed: string | undefined): void => {
+  const save = (confirmed: string | undefined): boolean => {
     validation.clear();
     if (scanOptionsText() !== filledFrom.current) {
       filledFrom.current = scanOptionsText();
       followStoredPrivacy();
-      setLanes(loadScanLanes(browserStorage()));
+      followStoredLanes();
       setMessage({ kind: 'warn', text: { key: 'settings.changedElsewhere' } });
-      return;
+      return false;
     }
     setMessage(undefined);
     let field = '';
@@ -747,21 +792,27 @@ function ScanPrivacySection(): ReactNode {
       if (weaker.length > 0 && confirmed !== downgradeIdentity(weaker)) {
         setMessage(undefined);
         setDowngrade({ list: weaker, before, revision });
-        return;
+        return false;
       }
       const savedPrivacy = saveScanPrivacy(browserStorage(), next);
       // A successful save replaces settings that could not be read: show what is saved now, without the lock.
       if (savedPrivacy) followStoredPrivacy();
       else setCfg(next);
       const saved = savedPrivacy && saveScanLanes(browserStorage(), lanes);
-      if (saved) setLanes(loadScanLanes(browserStorage()));
+      if (saved) followStoredLanes();
       filledFrom.current = scanOptionsText();
       setMessage(saved ? { kind: 'ok', text: { key: 'settings.scanPrivacy.saved' } } : { kind: 'warn', text: { key: 'settings.scanPrivacy.refused' } });
+      return saved;
     } catch (err) {
       const text = captureUserMessage(err);
       if (!validation.reject(field, text)) setMessage({ kind: 'error', text });
+      return false;
     }
   };
+  useImperativeHandle(saveRef, () => () => {
+    saveButton.current?.focus();
+    return save(undefined);
+  });
 
   const confirmDowngrade = (): void => {
     const shown = downgrade;
