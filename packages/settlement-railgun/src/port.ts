@@ -58,7 +58,10 @@ export interface ShieldRequest {
   readonly amount: bigint;
   /** 0zk recipient. */
   readonly recipient: string;
-  /** Public address that will sign and pay; the port obtains the shield-key signature from it itself. */
+  /**
+   * Public address that will sign and pay. The port makes the shield key itself and never returns it: the isolated
+   * runtime uses 32 fresh random bytes for each deposit, the qualification harness a signature of this address.
+   */
   readonly from: Hex;
 }
 export interface PopulatedShield {
