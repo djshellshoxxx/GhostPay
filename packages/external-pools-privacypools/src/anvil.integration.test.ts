@@ -27,9 +27,15 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { PrivacyPoolsAdapter, decodeNoteData, formatProof } from './adapter.js';
-import { NATIVE_ASSET, entrypointAbi, relayDataParams } from './abi.js';
+import { NATIVE_ASSET, entrypointAbi, poolAbi, relayDataParams } from './abi.js';
 import { createViemPpChainReader } from './chain.js';
+import { SCAN_CHUNK } from './recovery.js';
 import { createSdkCrypto } from './sdk-crypto.js';
+import { loadRootSeed } from './seed.js';
+import { PrivacyPoolsSession } from './session.js';
+import { readStateLeaves } from './state.js';
+import { recoverFromState } from './state-recovery.js';
+import type { PpChainReader, PpDepositHistory, PpStateSource } from './types.js';
 
 const OUT = process.env['PP_CONTRACTS_OUT'];
 const ART = process.env['PP_ARTIFACT_DIR'];
@@ -57,7 +63,7 @@ interface Artifact { abi: Abi; bytecode: { object: Hex; linkReferences: Record<s
 const art = (name: string): Artifact => JSON.parse(readFileSync(join(OUT ?? '', `${name}.json`), 'utf8')) as Artifact;
 
 describe.skipIf(!ready && !required)('real contracts + real circuits on anvil (A2)', () => {
-  it('deposit from S1, relayed withdraw to D, ragequit of an unapproved deposit, self-relay and recovery', async () => {
+  it('deposit from S1, relayed withdraw to D, ragequit, self-relay, both recoveries and an interrupted deposit', async () => {
     if (!ready) throw new Error('REQUIRE_ANVIL=1 but contracts, circuits or anvil are missing');
     const port = await freePort();
     proc = spawn(ANVIL, ['--port', String(port), '--host', '127.0.0.1', '--chain-id', '31337', '--silent', '--code-size-limit', '100000'], { stdio: 'ignore' });
@@ -228,6 +234,44 @@ describe.skipIf(!ready && !required)('real contracts + real circuits on anvil (A
     expect(states.get(n3.noteId)).toBe('exited');
     expect(decodeNoteData((await vault.getNote(n1.noteId))!.adapterData)).toEqual(decodeNoteData(n1.adapterData));
     expect(getAddress(s1Acct.address)).toBe(n1.depositor);
+
+    // 5. recovery without a single log or receipt: the deposit list and the leaves stand in for the ASP's endpoints
+    const history: PpDepositHistory = {
+      getDeposits: async () =>
+        (await pub.getContractEvents({ address: pool, abi: poolAbi, eventName: 'Deposited', fromBlock: 0n })).map((e) => ({
+          precommitment: e.args._precommitmentHash!, value: e.args._value!, txHash: e.transactionHash, reviewStatus: 'approved' as const,
+        })),
+    };
+    const stateSource: PpStateSource = { getStateLeaves: async () => (await readStateLeaves(reader, 31337, pool, 0n, SCAN_CHUNK)).leaves };
+    const noLogs: PpChainReader = {
+      ...reader,
+      getLogs: () => Promise.reject(new Error('log read')),
+      getTransactionLogs: () => Promise.reject(new Error('receipt read')),
+    };
+    const deps = { manifest, chain: reader, transport, crypto, asp: { getAssociationSet: () => Promise.resolve({ leaves: aspLabels }) }, history, stateSource, clock: () => clock.now };
+    const fromState = await recoverFromState({ ...deps, chain: noLogs }, req.rootSeed, 31337);
+    expect({ unverified: fromState.unverified, failures: fromState.failures }).toEqual({ unverified: [], failures: [] });
+    expect(fromState.notes.map((n) => n.state).sort()).toEqual(['exited', 'exited', 'ragequit']);
+    expect(fromState.notes.map((n) => decodeNoteData(n.adapterData))).toEqual([n1, n2, n3].map((n) => decodeNoteData(n.adapterData)));
+
+    // 6. the facade: a deposit whose page dies after broadcasting is found again, then ragequit through it
+    const sessionVault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', { N: 1 << 14, r: 8, p: 1 });
+    const session = new PrivacyPoolsSession({ ...deps, vault: sessionVault });
+    await session.verifyBackup(await session.exportBackup('correct horse battery'), 'correct horse battery');
+    const ask = { chainId: 31337, asset: 'native' as const, amount: parseEther('1'), depositor: s1Acct.address };
+    const options = { signerRef: 'test', acknowledged: true };
+    await expect(session.deposit(await session.prepareDeposit(ask), async (tx) => {
+      await send(s1Acct, tx);
+      throw new Error('the page is gone');
+    }, options)).rejects.toThrow('gone');
+    await expect(session.prepareDeposit(ask)).rejects.toMatchObject({ code: 'NOTE_STATE' });
+    const report = await session.reconcile();
+    expect({ states: report.updated.map((u) => u.state), unresolved: report.unresolved, errors: report.errors }).toEqual({ states: ['confirmed'], unresolved: [], errors: [] });
+    const noteId = report.updated[0]!.noteId;
+    const quit = await session.ragequit(noteId, await session.prepareRagequit(noteId), (tx) => send(s1Acct, tx));
+    expect(quit.state).toBe('ragequit');
+    const sessionSeed = (await loadRootSeed(sessionVault))!;
+    expect((await recoverFromState({ ...deps, chain: noLogs }, sessionSeed, 31337)).notes.map((n) => n.state)).toEqual(['ragequit']);
   }, 600_000);
 });
 
