@@ -76,7 +76,7 @@
 | `ux-schedule` | GhostPay usability: schedule (pure logic, no UI, no network). | - | - | - |
 | `ux-vault` | GhostPay usability: vault (pure logic, no UI, no network). | chain-adapters, core-crypto, invoice-schema | apps/web, cli | - |
 | `apps/relayer` | GhostPay gas-sponsorship relay service (node:http, viem). | chain-adapters, relayer-guard | - | start, ops, smoke:container |
-| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, external-pools, external-pools-privacypools, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, build:privacy-pools, preview, validate:deployments, test:e2e, e2e:devnet |
+| `apps/web` | (no description) | address-safety, btc-silent-payments, chain-adapters, core-crypto, external-pools, external-pools-privacypools, invoice-schema, net-transport, payment-uri, policy-scheme, qr-exchange, relayer-guard, scan-source, secret-box, solana-stealth, tron-adapter, tx-review, ux-receipts, ux-vault | - | dev, postbuild, build:privacy-pools, preview, validate:deployments, test:e2e, test:e2e:privacy-pools, e2e:devnet |
 
 ## Foundry projects (no package.json; run `forge` inside the directory)
 
