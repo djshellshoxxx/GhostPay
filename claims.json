@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T17:10:27Z",
+  "updated_at": "2026-12-30T17:29:12Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3706,6 +3706,22 @@
       ],
       "claimed_at": "2026-12-30T17:10:27Z",
       "heartbeat_at": "2026-12-30T17:10:27Z"
+    },
+    {
+      "id": "GP-1230-S2-HELD1135",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "8b0e0c462",
+      "branch": "feat/antigravity-payment-ux-and-reorg-integrity",
+      "scope": "Owner-held #1135, fix allowed by the owner, no merge. Bring it to current main and add the missing checkout half of HD-6 from #1155: a finished payment follows a later status check.",
+      "paths": [
+        "apps/web/src/views/Pay.tsx (finished payment status only)",
+        "apps/web/src/views/Pay.attemptReorg.test.tsx",
+        "apps/web/src/components/WalletAttempts.tsx"
+      ],
+      "claimed_at": "2026-12-30T17:29:12Z",
+      "heartbeat_at": "2026-12-30T17:29:12Z"
     }
   ],
   "observed_external": [
