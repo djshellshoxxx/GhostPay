@@ -152,6 +152,8 @@ export class Core {
   public backTo: Phase | null = null;
   public disposed = false;
   private run: ActiveRun | null = null;
+  /** See {@link beside}. */
+  private side: ActiveRun | null = null;
   private snapshot: ViewSnapshot | null = null;
   private told = true;
   private trailing: Promise<unknown> = Promise.resolve();
@@ -191,9 +193,11 @@ export class Core {
     if (next.k !== from.k) this.entered();
   }
   /** Shows an error that no action returns. */
-  public show(e: unknown): void {
-    this.error = errorView(e);
+  public show(e: unknown): ReturnType<typeof errorView> {
+    const view = errorView(e);
+    this.error = view;
     this.changed();
+    return view;
   }
   /** Runs `job` later, unless the session or the view ends first. @returns cancel. */
   public after(ms: number, job: () => void): () => void {
@@ -229,8 +233,16 @@ export class Core {
   public async act<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
     return this.guard(name) ?? this.start(name, job);
   }
+  /**
+   * For work that touches neither the vault nor a payment. It starts only while no action runs, and then nobody waits for it: other
+   * actions start and end next to it, and a lock ends it without waiting (V3-FLOW-9). One at a time.
+   */
+  public async beside<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
+    return this.guard(name) ?? (this.side === null ? this.launch('side', name, job) : { ok: false, why: 'busy' });
+  }
   /** Runs `job` as the one running action, without the check of {@link guard}. */
-  public async start<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
+  public start<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> { return this.launch('run', name, job); }
+  private async launch<T>(as: 'run' | 'side', name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
     let dead: Refusal | null = null;
     let settle: (why: Refusal) => void = () => undefined;
     const gone = new Promise<Refusal>((resolve) => { settle = resolve; });
@@ -243,23 +255,23 @@ export class Core {
         dead ??= why;
         abort.abort();
         settle(dead);
-        if (this.run === run) this.run = null;
+        if (this[as] === run) this[as] = null;
         this.changed();
       },
     };
-    this.run = run;
+    this[as] = run;
     this.error = null;
     this.changed();
-    const inner = job(run).then((value): ActionResult<T> => ({ ok: true, value }), (e: unknown): Refusal => dead ?? this.refusal(e));
+    const inner = job(run).then((value): ActionResult<T> => ({ ok: true, value }), (e: unknown): Refusal => dead ?? this.refusal(e, as));
     run.inner = inner;
     const result = await Promise.race([inner, gone]);
-    if (this.run === run) {
-      this.run = null;
+    if (this[as] === run) {
+      this[as] = null;
       this.changed();
     }
     return dead ?? result;
   }
-  private refusal(e: unknown): Refusal {
+  private refusal(e: unknown, as: 'run' | 'side' = 'run'): Refusal {
     if (e instanceof Refused) {
       if (e.refusal.why === 'error') {
         this.error = e.refusal.view;
@@ -271,8 +283,8 @@ export class Core {
       this.changed(); // the state of the store may be another one now
       return { ok: false, why: 'vault', code: e.code };
     }
-    this.show(e);
-    return { ok: false, why: 'error', view: this.error as SettlementErrorView };
+    // The error of an action that ran next to it matters more.
+    return { ok: false, why: 'error', view: as === 'side' && this.error !== null ? errorView(e) : this.show(e) };
   }
   /** Ends the running action with `why`. @returns when it is really over. */
   public cut(why: Refusal): Promise<unknown> {
@@ -302,6 +314,7 @@ export class Core {
   public close(why: Refusal): void {
     const slow = this.run?.name === 'connectWallet'; // waits for a wallet window, not for the vault
     const run = this.cut(why);
+    this.side?.end(why);
     const o = this.drop();
     this.error = null;
     this.backTo = null;

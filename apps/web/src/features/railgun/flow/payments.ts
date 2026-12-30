@@ -655,7 +655,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (core.phase.k === 'not-sent' && o.authorized !== null) core.after(Math.max(0, o.authorized.signed.fees.expiresAt - clock.now()) * 1000, () => { core.changed(); });
   }
 
-  const checkSepolia: RailgunController['checkSepolia'] = () => core.act('checkSepolia', async (r) => {
+  const checkSepolia: RailgunController['checkSepolia'] = () => core.beside('checkSepolia', async (r) => {
     const show = (over: Partial<ViewSnapshot['sepolia']>): void => {
       core.sepolia = { ...IDLE_SEPOLIA, ...over };
       core.changed();
@@ -667,7 +667,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         show({});
         return badInput('no-sepolia-rpc');
       }
-      const x = await r.of(verifyDeployment(createChainReader(rpc), SEPOLIA_CANDIDATE));
+      const x = await r.of(verifyDeployment(createChainReader({ request: (method, params) => rpc.request(method, params, r.signal) }), SEPOLIA_CANDIDATE));
       show({ status: 'matches', block: x.blockNumber.toString(), shieldFeeBps: x.shieldFeeBps, unshieldFeeBps: x.unshieldFeeBps });
       return null;
     } catch (e) {

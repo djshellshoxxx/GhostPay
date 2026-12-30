@@ -328,7 +328,7 @@ export interface SepoliaSnapshot {
  */
 export interface ViewSnapshot {
   readonly phase: Phase;
-  /** The action that is running. Every action except the ones in {@link ALWAYS_ALLOWED_WHILE_BUSY} is refused with `busy` meanwhile. */
+  /** The action that is running. Every action except the ones in {@link ALWAYS_ALLOWED_WHILE_BUSY} is refused with `busy` meanwhile. Never `checkSepolia`: it runs next to the others. */
   readonly busy: ActionName | null;
   /** Problem of the last action or background check. Cleared when the next action starts. Show it with `SettlementErrorNotice`. */
   readonly error: SettlementErrorView | RailgunRequestErrorView | null;
@@ -496,7 +496,7 @@ export interface RailgunController {
    * `review` to `compose`; `abandon-review` and `possibly-paid-review` to where they were opened; `failed` to `locked`.
    */
   readonly back: () => ActionResult;
-  /** Asks the configured Sepolia RPC. Say on the button that this RPC provider sees the request. No phase change. */
+  /** Asks the configured Sepolia RPC. Say on the button that this RPC provider sees the request. No phase change. Starts only while no other action runs, and then holds up none. */
   readonly checkSepolia: () => Promise<ActionResult>;
 }
 

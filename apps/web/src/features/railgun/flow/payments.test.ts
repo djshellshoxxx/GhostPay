@@ -1415,4 +1415,61 @@ describe('T13: the public test network', () => {
     expect(await c.checkSepolia()).toEqual(OK);
     expect(phase(c).k).toBe('locked');
   });
+
+  /** A public RPC that never answers. It keeps the signals that it was given. */
+  function deaf(r: Rig): AbortSignal[] {
+    const signals: AbortSignal[] = [];
+    r.sepolia.rpc = { request: (_m, _p, signal) => { if (signal !== undefined) signals.push(signal); return new Promise(() => undefined); } };
+    return signals;
+  }
+
+  it('V3-FLOW-9: a public RPC that does not answer holds up neither the wallet, nor a lock, nor the next unlock', async () => {
+    const { r, c } = await funded();
+    const signals = deaf(r);
+    const going = c.checkSepolia();
+    await until(() => signals.length > 0);
+    expect(c.getSnapshot()).toMatchObject({ busy: null, sepolia: { status: 'checking' } });
+    expect(await c.checkSepolia()).toEqual({ ok: false, why: 'busy' });
+    await review(c, 'private-transfer');
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'submitted');
+    c.lock();
+    expect(await going).toEqual({ ok: false, why: 'locked' });
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(c.getSnapshot().sepolia.status).toBe('idle');
+    expect(await c.unlock(PASS)).toEqual(OK);
+    expect(phase(c).k).toBe('ready');
+  });
+
+  it('V3-FLOW-9: the same while the wallet is locked, and dispose does not wait for it', async () => {
+    const { r, c } = await ready();
+    c.lock();
+    const signals = deaf(r);
+    const going = c.checkSepolia();
+    await until(() => signals.length > 0);
+    expect(await c.unlock(PASS)).toEqual(OK);
+    await idle(c);
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, sepolia: { status: 'checking' } });
+    await c.dispose();
+    expect(await going).toEqual({ ok: false, why: 'disposed' });
+    expect(signals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it('V3-FLOW-9: a check that fails late does not hide the error of the payment, and does not start next to an action', async () => {
+    const { r, c } = await ready();
+    let fail: (e: Error) => void = () => undefined;
+    r.sepolia.rpc = { request: () => new Promise((_done, no) => { fail = no; }) };
+    const going = c.checkSepolia();
+    expect(c.startCompose('deposit')).toEqual(OK);
+    r.chain.down.add('getChainId').add('getBlockNumber');
+    const quoted = c.quote(INPUT.deposit);
+    expect(await c.checkSepolia()).toEqual({ ok: false, why: 'busy' });
+    expect(await quoted).toMatchObject({ ok: false, why: 'error' });
+    const { error } = c.getSnapshot();
+    expect(error).not.toBeNull();
+    fail(new Error('gone'));
+    expect(await going).toMatchObject({ ok: false, why: 'error' });
+    expect(c.getSnapshot().error).toBe(error);
+    expect(c.getSnapshot().sepolia).toMatchObject({ status: 'failed' });
+  });
 });
