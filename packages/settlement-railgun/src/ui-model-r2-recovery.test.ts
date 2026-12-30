@@ -673,6 +673,8 @@ describe('UI-V2-10: giving up one payment of a lost record that may already be m
     for (const over of [
       { evidence: 'not-found' }, { evidence: 'nullifiers-partially-spent', outcome: 'conflict' }, { evidence: 'receipt-reverted' }, { evidence: 'journal-missing' }, { evidence: 'receipt-success', outcome: 'included' },
       { evidence: 'nullifiers-spent', outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' }, { evidence: 'nullifiers-spent', outcome: 'new' }, { evidence: 'nullifiers-spent', detail: 'new' },
+      // Nobody looked for the deposit, so nothing says that it was made: the restore refuses this answer.
+      { evidence: 'receipt-unbound', detail: 'shield-search-missing' },
     ]) expect(exits(over as never), JSON.stringify(over)).toBeNull();
   });
 

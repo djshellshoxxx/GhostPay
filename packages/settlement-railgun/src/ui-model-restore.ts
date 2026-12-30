@@ -130,7 +130,7 @@ function itemText(rec: unknown): readonly [OutcomeText, string] | null {
 
 /** The restore can end such an entry as possibly paid (AB2-R3-02). */
 const maybePaid = (x: Reconciliation): boolean =>
-  (x.evidence === 'nullifiers-spent' && (x.outcome === 'unresolved' || x.outcome === 'conflict')) || (x.evidence === 'receipt-unbound' && x.outcome === 'unresolved');
+  (x.evidence === 'nullifiers-spent' && (x.outcome === 'unresolved' || x.outcome === 'conflict')) || (x.evidence === 'receipt-unbound' && x.outcome === 'unresolved' && (x.detail as KnownDetail | undefined) !== 'shield-search-missing');
 
 /** One restore reconciliation. Malformed or unknown entries are "needs review", never final (fail closed). */
 export function reconciliationItemView(rec: Reconciliation): ReconciliationItemView {
