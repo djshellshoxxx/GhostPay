@@ -8586,6 +8586,12 @@ S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
 
+
+## GP-1229-S2-SCANID · Confirm the scan network before showing or saving payments · 2026-12-29
+
+Branch `fix/scan-identity-tail-1229` from `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `transfer/s2-scan-identity-1228` `3f2d5dc27` and `transfer/s2-scan-tail-1228` `429e9a6bc`, without the change of #1134.
+Paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/views/Scan.tsx`, the late-check refusal part of `apps/web/src/components/ReconciliationLedger.tsx`, their focused tests, and network replies in the scan test fixtures.
+Acceptance: a scan shows and saves nothing from a provider that changed networks, a saved payment that was not seen again stays listed as unverified, and a disputed payment offers no accept or receipt action.
 ## GP-1229-S2-CITIME · Run key-derivation-heavy tests in the pass without coverage · 2026-12-29
 
 Session 2 on `fix/test-time-key-derivation-1229` from main `6deec10b0d` (contains #1254). Own only `apps/web/vite.config.ts` (test settings), `apps/web/vitest.nocov.config.ts`, `apps/web/DEVIATIONS.md` (coverage section), `packages/cli/{package.json,tsconfig.json,vitest.config.ts,vitest.nocov.config.ts}`, `scripts/tests/test-passes.test.mjs` and this claim.
