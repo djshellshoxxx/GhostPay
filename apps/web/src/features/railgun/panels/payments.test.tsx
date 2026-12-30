@@ -197,6 +197,17 @@ describe('RequestPanel', () => {
 describe('PayRequestPanel', () => {
   const panel = (): HTMLElement => region('h.pay');
 
+  it('ASM-2 says at the button why a request cannot be opened now, and keeps the button closed', async () => {
+    const m = await mount('ready-storage-full');
+    const open = button(tx('pay.open'));
+    expect(open.disabled).toBe(true);
+    expect(panel().textContent).toContain(tx('block.storageReadOnly'));
+    expect(document.getElementById(open.getAttribute('aria-describedby') ?? '')?.textContent).toBe(tx('block.storageReadOnly'));
+    m.show('ready');
+    expect(button(tx('pay.open')).disabled).toBe(false);
+    expect(panel().textContent).not.toContain(tx('block.storageReadOnly'));
+  });
+
   it('opens a request with the invoice, and says before the review what it does not change', async () => {
     const m = await mount('ready');
     expect(panel().textContent).toContain(tx('pay.limits'));

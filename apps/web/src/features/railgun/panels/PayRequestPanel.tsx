@@ -1,11 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Mono } from '../../../components/Common';
 import { Ltr, MainPanel, Panel, Refused, TextField, onSubmit, t, timeText, useAction, useInvoice, type PanelProps } from './shared';
+import { BLOCK_TEXT } from './texts';
 
 /** Payer side, first step: the request and its invoice. */
 export function OpenRequest({ controller, view }: PanelProps): ReactNode {
   const act = useAction();
+  const id = useId();
   const invoice = useInvoice(act);
+  // The flow pays a request as a shielded transfer, so the same reason stops both.
+  const blocked = view.wallet?.blocks['private-transfer'] ?? null;
   const [requestText, setRequestText] = useState('');
   return (
     <Panel title={t('railgun.h.pay')}>
@@ -15,7 +19,8 @@ export function OpenRequest({ controller, view }: PanelProps): ReactNode {
         <TextField kind="long" label={t('railgun.request.label')} value={requestText} onChange={setRequestText} />
         {invoice.fields}
         <Refused of={invoice} />
-        <button type="submit" className="btn btn-primary" disabled={view.busy !== null}>{t('railgun.pay.open')}</button>
+        {blocked !== null && <p id={id} className="notice notice-warn">{t(BLOCK_TEXT[blocked])}</p>}
+        <button type="submit" className="btn btn-primary" disabled={blocked !== null || view.busy !== null} aria-describedby={blocked === null ? undefined : id}>{t('railgun.pay.open')}</button>
       </form>
     </Panel>
   );
