@@ -3544,9 +3544,9 @@
       "worker": "Antigravity autonomous",
       "branch": "fix/transport-deadline-budget-hardening-1230",
       "base_sha": "43937dc76735df3cb885709c0c7af08d5081ff92",
-      "status": "in_progress",
+      "status": "ready_for_review",
       "claimed_at": "2026-12-30T12:08:26.548Z",
-      "heartbeat_at": "2026-12-30T12:08:26.549Z",
+      "heartbeat_at": "2026-12-30T12:12:36.738Z",
       "scope": "Transport deadline/abort/redirect/cancel safety, UTF-8 & nesting caps, compareProviders request budget (Audit 24 AR2), SDK merchant HTTP hardening, Esplora non-cooperative stream/fetch bounding, net-transport handshake/probe abort propagation, CLI wrapTransport precheck/budget hygiene. Zero overlap with active Dec 28-30 claims (#1120/#1220 merged; #1133 partly superseded in session8 ledger).",
       "paths": [
         "packages/chain-adapters/src/rpc.ts",
@@ -3565,7 +3565,9 @@
         "packages/cli/src/payment-context.ts",
         "packages/cli/src/payment-context.budget.test.ts",
         "docs/ai/ACTIVE_WORK.md (GP-1230-AG-TRANSPORT-HARDEN additive entry)"
-      ]
+      ],
+      "pr": 1314,
+      "head_sha": "c5f22c8d"
     }
   ],
   "observed_external": [
