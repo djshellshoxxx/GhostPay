@@ -37,7 +37,7 @@ export { ${names.join(', ')} };
 export default () => init(${argument});
 `;
 const WASM = Object.freeze({
-  '@railgun-community/poseidon-hash-wasm': ['index.mjs', 'pkg-esm/poseidon_hash_wasm_bg.wasm', ['poseidon', 'poseidonHex', 'initSync'], 'bytes'],
+  '@railgun-community/poseidon-hash-wasm': ['index.mjs', 'pkg-esm/poseidon_hash_wasm_bg.wasm', ['poseidon', 'poseidonHex', 'initSync'], '{ module_or_path: bytes }'],
   '@railgun-community/curve25519-scalarmult-wasm': ['pkg-esm/curve25519_scalarmult_wasm.js', 'pkg-esm/curve25519_scalarmult_wasm_bg.wasm', ['scalarMultiply', 'initSync'], 'bytes'],
 });
 

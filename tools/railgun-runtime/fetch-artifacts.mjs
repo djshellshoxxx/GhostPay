@@ -9,7 +9,7 @@ import { brotliDecompressSync } from 'node:zlib';
 import { ARTIFACTS } from './src/pins.mjs';
 
 export const CACHE = join(import.meta.dirname, '.cache', 'artifacts');
-const HARNESS = resolve(process.env.RG_HARNESS ?? join(import.meta.dirname, '..', 'railgun-qualification'));
+export const HARNESS = resolve(process.env.RG_HARNESS ?? join(import.meta.dirname, '..', 'railgun-qualification'));
 const GATEWAY = 'https://ipfs-lb.com/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU';
 const FILES = Object.freeze({
   wasm: { name: 'wasm', url: (s) => `${GATEWAY}/prover/snarkjs/${s}.wasm.br`, brotli: true },
