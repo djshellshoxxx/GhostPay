@@ -5,19 +5,21 @@ import { createDispatcher } from './dispatcher.mjs';
 import { RuntimeError } from './protocol.mjs';
 import { createArtifactSource } from './artifacts.mjs';
 import { deleteStore, openStore } from './store.mjs';
-import { checkChain, createRpc, deriveAddress, startEngine } from './engine.mjs';
+import { createRpc } from './rpc.mjs';
+import { checkChain, deriveAddress, startEngine } from './engine.mjs';
 import { createEngineOps } from './engine-port.mjs';
 
 const LOCK = 'ghostpay.railgun.v1.engine';
+/** A worker that is stopped in a proof holds the lock for about 2 s more, for example after a reload of the page. */
+const LOCK_WAIT_MS = 6000;
 
 /** Holds the engine lock until the worker ends. The browser frees it when the worker is gone, also after a kill. */
 const takeLock = () => new Promise((resolve, reject) => {
   if (navigator.locks === undefined) { reject(new RuntimeError('store-locked', 'no Web Locks')); return; }
-  navigator.locks.request(LOCK, { ifAvailable: true, mode: 'exclusive' }, (lock) => {
-    if (lock === null) { reject(new RuntimeError('store-locked')); return undefined; }
+  navigator.locks.request(LOCK, { mode: 'exclusive', signal: AbortSignal.timeout(LOCK_WAIT_MS) }, () => {
     resolve();
     return new Promise(() => {});
-  }).catch(reject);
+  }).catch(() => reject(new RuntimeError('store-locked')));
 });
 
 function start({ epoch, base, runtime, sdk, artifacts, port }) {

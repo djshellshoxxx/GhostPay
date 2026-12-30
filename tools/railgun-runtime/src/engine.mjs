@@ -3,38 +3,20 @@ import * as W from '@railgun-community/wallet';
 import * as E from '@railgun-community/engine';
 import * as SM from '@railgun-community/shared-models';
 import MemDown from 'memdown';
-import { Mnemonic } from 'ethers';
+import { Interface, Mnemonic, toBeHex, toQuantity } from 'ethers';
 import { CHAIN_ID, RuntimeError } from './protocol.mjs';
 import { installProver } from './prover.mjs';
+import { createScan } from './scan.mjs';
 
 export const NETWORK = SM.NetworkName.Hardhat;
 export const TXID_VERSION = SM.TXIDVersion.V2_PoseidonMerkle;
 export const CHAIN = Object.freeze({ type: 0, id: CHAIN_ID });
 /** The runtime scans on request only. The SDK wants an interval, so it gets a long one. */
 const POLL_MS = 3_600_000;
-const SCAN_ATTEMPTS = 3;
-/** Longer than the 250 ms for which ethers shares the result of an identical request, also a failed one. */
-const SCAN_RETRY_MS = 300;
-const CHECKPOINT_MS = 25;
 /** Database keys of wallet records: `wallet` and the wallet id, each as 64 hex. */
 const WALLET_KEY = /^0{52}77616c6c6574:([0-9a-f]{64})$/;
+const RAILGUN = new Interface(E.ABIRailgunSmartWallet);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** JSON-RPC over the guarded fetch. Any failure is `rpc`. */
-export function createRpc(url) {
-  let id = 0;
-  return async (method, params = []) => {
-    try {
-      id += 1;
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), cache: 'no-store' });
-      const body = r.ok ? await r.json() : null;
-      if (body !== null && body.jsonrpc === '2.0' && body.id === id && body.error === undefined && body.result !== undefined) return body.result;
-    } catch {
-      // reported below
-    }
-    throw new RuntimeError('rpc', method);
-  };
-}
 
 /** The proxy that the SDK will use for this chain. The SDK takes it from its own table, not from the app. */
 export const sdkProxy = () => SM.NETWORK_CONFIG[NETWORK].proxyContract.toLowerCase();
@@ -72,7 +54,7 @@ export const deriveAddress = (buffer) => addressOf(decodeSeed(buffer));
 
 /**
  * Starts the SDK over an authenticated store.
- * @param {{rpcUrl: string, rpc: ReturnType<typeof createRpc>, deploymentBlock: number, store: object, source: object}} o
+ * @param {{rpcUrl: string, rpc: ReturnType<typeof import('./rpc.mjs').createRpc>, deploymentBlock: number, store: object, source: object}} o
  */
 export async function startEngine({ rpcUrl, rpc, deploymentBlock, store, source }) {
   const cfg = SM.NETWORK_CONFIG[NETWORK];
@@ -86,12 +68,11 @@ export async function startEngine({ rpcUrl, rpc, deploymentBlock, store, source 
   engine.quickSyncRailgunTransactionsV2 = async () => [];
   await installProver(W.getProver(), source);
 
-  /** State of the running scan: progress sink, and whether the SDK reported an incomplete one. */
-  let onScan = null;
-  let incomplete = false;
+  /** Hears the events of the running scan. */
+  let handlers = null;
   W.setOnUTXOMerkletreeScanCallback(({ scanStatus, progress }) => {
-    if (scanStatus === SM.MerkletreeScanStatus.Incomplete) incomplete = true;
-    onScan?.(progress);
+    if (scanStatus === SM.MerkletreeScanStatus.Incomplete) handlers?.onIncomplete();
+    handlers?.onProgress(progress);
   });
   try {
     await W.loadProvider({ chainId: CHAIN_ID, providers: [{ provider: rpcUrl, priority: 1, weight: 2, stallTimeout: 2500 }] }, NETWORK, POLL_MS);
@@ -138,72 +119,49 @@ export async function startEngine({ rpcUrl, rpc, deploymentBlock, store, source 
     return load(address);
   };
 
-  const lastSyncedBlock = async () => {
-    const v = await engine.getLastSyncedBlock(TXID_VERSION, CHAIN);
-    return v === undefined || v === null ? null : Number(v);
-  };
   const tree = () => engine.getUTXOMerkletree(TXID_VERSION, CHAIN);
-  /** Whether the wallet decrypted every leaf that the engine holds. */
-  const caughtUp = async () => {
-    const details = await current().getWalletDetails(TXID_VERSION, CHAIN);
-    const latest = await tree().getLatestTreeAndIndex();
-    for (let t = 0; t <= latest.tree; t++) if ((details.treeScannedHeights[t] ?? 0) < await tree().getTreeLength(t)) return false;
-    return true;
+  const sdk = {
+    refresh: () => W.refreshBalances(CHAIN, [wallet]),
+    rescan: () => W.rescanFullUTXOMerkletreesAndWallets(CHAIN, [wallet]),
+    idle: async () => { while (tree().isScanning === true) await pause(50); },
+    listen: (h) => { handlers = h; },
+    lastSyncedBlock: async () => {
+      const v = await engine.getLastSyncedBlock(TXID_VERSION, CHAIN);
+      return v === undefined || v === null ? null : Number(v);
+    },
+    forgetCursor: () => engine.setLastSyncedBlock(TXID_VERSION, CHAIN, 0),
+    caughtUp: async () => {
+      const details = await current().getWalletDetails(TXID_VERSION, CHAIN);
+      const latest = await tree().getLatestTreeAndIndex();
+      for (let t = 0; t <= latest.tree; t++) if ((details.treeScannedHeights[t] ?? 0) < await tree().getTreeLength(t)) return false;
+      return true;
+    },
+    /**
+     * The contract knows how many notes exist and which are spent. `leaves`: a deposit or transfer is missing here.
+     * `spent`: a note counts as unspent here and is spent on chain. A tree that is full (65,536 notes) is not checked again.
+     */
+    compare: async (block) => {
+      const read = async (name, args = []) => {
+        const data = await rpc('eth_call', [{ to: sdkProxy(), data: RAILGUN.encodeFunctionData(name, args) }, toQuantity(block)]);
+        return RAILGUN.decodeFunctionResult(name, data)[0];
+      };
+      const latest = await tree().getLatestTreeAndIndex();
+      const root = await tree().getRoot(latest.tree);
+      const [number, leaves, onChain] = await Promise.all([read('treeNumber'), read('nextLeafIndex'), read('merkleRoot')]);
+      if (Number(number) !== latest.tree || Number(leaves) !== latest.index + 1 || BigInt(onChain) !== E.ByteUtils.hexToBigInt(root)) return 'leaves';
+      const unspent = (await current().TXOs(TXID_VERSION, CHAIN)).filter((x) => x.spendtxid === false);
+      const spent = await Promise.all(unspent.map((x) => read('nullifiers', [x.tree, toBeHex(E.ByteUtils.hexToBigInt(x.nullifier), 32)])));
+      return spent.includes(true) ? 'spent' : 'equal';
+    },
   };
-  const idle = async () => { while (tree().isScanning === true) await pause(50); };
-
-  /**
-   * Scans to the head that was read before the scan. The SDK reports a failed scan only as an event, so success needs
-   * all of: no such event, the engine at or above that head, the wallet caught up, and a store without a failure.
-   * @param {{onProgress?: (fraction: number) => void, onBlock?: (block: number) => void}} o
-   */
-  async function scan({ onProgress, onBlock } = {}) {
+  const scanToHead = createScan({ headBlock: async () => Number(await rpc('eth_blockNumber')), sdk, store });
+  const scan = async (o) => {
     current();
-    const head = Number(await rpc('eth_blockNumber'));
-    for (let attempt = 0; attempt < SCAN_ATTEMPTS; attempt++) {
-      if (attempt > 0) await pause(SCAN_RETRY_MS);
-      await idle();
-      incomplete = false;
-      onScan = onProgress ?? null;
-      let seen = -1;
-      let watching = onBlock !== undefined;
-      const watch = (async () => {
-        while (watching) {
-          const b = await lastSyncedBlock();
-          if (b !== null && b > seen) {
-            await store.flush(); // report only what is on disk
-            if (store.failed() !== null) return;
-            seen = b;
-            onBlock(b);
-          }
-          await pause(CHECKPOINT_MS);
-        }
-      })();
-      let failed = false;
-      try {
-        await W.refreshBalances(CHAIN, [wallet]);
-        await idle();
-      } catch {
-        failed = true;
-      } finally {
-        watching = false;
-        onScan = null;
-        await watch.catch(() => { failed = true; });
-      }
-      await store.flush();
-      const last = failed || incomplete ? null : await lastSyncedBlock();
-      if (last !== null && last >= head && store.failed() === null && await caughtUp()) {
-        await store.setMeta({ scannedAt: Math.floor(Date.now() / 1000) });
-        onProgress?.(1);
-        onBlock?.(last);
-        return last;
-      }
-    }
-    throw new RuntimeError('sync-incomplete');
-  }
+    return scanToHead(o);
+  };
 
   return {
-    rpc, store, source, current, scan, lastSyncedBlock, caughtUp,
+    rpc, store, source, current, scan,
     walletId: () => { current(); return wallet; },
     walletKey: store.walletKey,
     hasWallet: () => storedId() !== null,

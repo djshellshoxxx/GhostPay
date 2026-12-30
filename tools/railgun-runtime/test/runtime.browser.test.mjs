@@ -1,6 +1,7 @@
 // The runtime in real Chromium against anvil 31337: isolation, start order, failures and restarts.
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { id } from 'ethers';
 import { HEADER_MODES, feeOf, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
 
 const C = { chainId: 31337 };
@@ -105,11 +106,19 @@ test('RT-W09: a nested worker cannot start, and the try ends the runtime', async
   assert.equal(p.workers(), 1);
 });
 
-test('RT-W02: a page with a weakened policy stops at csp-not-enforced', async (t) => {
+test('RT-W02 WP2-V02: a page with a weakened policy stops at csp-not-enforced', LATER, async (t) => {
+  const { url: foreign } = env.trap;
+  const more = (directive, source) => (h) => h.replace(`${directive} 'self'`, `${directive} 'self' ${source}`);
   const weaker = [
     ['no policy', (h) => h.replace(/<meta http-equiv[^>]*>/, '')],
-    ['foreign hosts allowed', (h) => h.replace("connect-src 'self'", "connect-src 'self' https:")],
+    ['foreign hosts allowed', more('connect-src', 'https:')],
     ['eval allowed', (h) => h.replace("'wasm-unsafe-eval'", "'wasm-unsafe-eval' 'unsafe-eval'")],
+    ['one more script host', more('script-src', foreign)],
+    ['http scripts allowed', more('script-src', 'http:')],
+    ['data scripts allowed', more('script-src', 'data:')],
+    ['another directive for scripts', (h) => h.replace("; base-uri 'none'", `; script-src-elem 'self' ${foreign}; base-uri 'none'`)],
+    ['one more connect host', more('connect-src', foreign)],
+    ['reports go to a foreign host', (h) => h.replace("; base-uri 'none'", `; report-to x; base-uri 'none'`)],
   ];
   for (const [name, change] of weaker) {
     const p = await open(t, 'none', {
@@ -128,6 +137,7 @@ test('RT-W02: a page with a weakened policy stops at csp-not-enforced', async (t
     assert.equal((await p.call('r', 'boot', p.bootArgs(newKey()))).code, 'csp-not-enforced', name);
     assert.deepEqual(env.tap.methods, [], `${name}: no chain request`);
     assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], `${name}: no database`);
+    await p.close();
   }
 });
 
@@ -259,6 +269,176 @@ test('RT-W06: a failing RPC gives sync-incomplete, and a later sync gives the ex
   assert.equal(JSON.stringify(await p.rg('log', 'r')).includes('secret'), false);
 });
 
+test('RT-W06 WP2-V01: a store that was synced before does not take a failing scan for a complete one', LATER, async (t) => {
+  const p = await open(t);
+  await p.boot('r', newKey());
+  const creationBlock = await head();
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock });
+  const first = (await p.ok('r', 'engine.sync', C)).scannedToBlock;
+  const known = await p.ok('r', 'restore.localState', C);
+  assert.equal(known.scannedToBlock, first);
+  const fails = async (what) => {
+    assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete', what);
+    assert.deepEqual(await p.ok('r', 'restore.localState', C), known, `${what}: the last complete scan stays on record`);
+    await staysUsable(p, 'r');
+    env.tap.answer = null;
+  };
+  // Only the event of the SDK shows this one: nothing is new on the chain, so the block and the wallet are fine.
+  const rootHistory = id('rootHistory(uint256,bytes32)').slice(0, 10);
+  let hit = 0;
+  env.tap.answer = (c) => {
+    if (c.method !== 'eth_call' || !c.params[0].data.startsWith(rootHistory)) return undefined;
+    hit += 1;
+    return { error: { code: -32000, message: 'down' } };
+  };
+  await fails('the root check of the SDK fails');
+  assert.ok(hit > 0);
+  // Only the block shows this one: the SDK hears an older head than the runtime, and no event is missing below it.
+  await env.stack.anvil.rpc('anvil_mine', ['0x3']);
+  const real = await head();
+  let heads = 0;
+  env.tap.answer = (c) => {
+    if (c.method !== 'eth_blockNumber') return undefined;
+    heads += 1;
+    return { result: `0x${(heads === 1 ? real : first).toString(16)}` };
+  };
+  await fails('the SDK stops below the head');
+  assert.ok(heads > 1);
+
+  const sum = await deposit(p, 'r', address, [5000n]);
+  env.tap.answer = (c) => (c.method === 'eth_getLogs' ? { error: { code: -32000, message: 'down' } } : undefined);
+  await fails('no logs after a deposit');
+  assert.equal(await spendable(p, 'r'), 0n);
+  assert.equal((await p.ok('r', 'engine.sync', C)).scannedToBlock, await head());
+  assert.equal(await spendable(p, 'r'), sum);
+});
+
+/** Lets through the logs that `keep` accepts. The rest is missing without any error, as from a slow or broken index. */
+const filterLogs = (keep, state = { answers: 0 }) => {
+  env.tap.answer = async (c) => {
+    if (c.method !== 'eth_getLogs') return undefined;
+    state.answers += 1;
+    return { result: (await env.stack.provider.send(c.method, c.params)).filter((log) => keep(log, state.answers)) };
+  };
+  return state;
+};
+
+test('RT-W06 WP2-V03: a log answer that is too short is refused, and an honest answer repairs it at the same block', LATER, async (t) => {
+  const p = await open(t);
+  const key = newKey();
+  await p.boot('r', key);
+  const creationBlock = await head();
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock });
+  const one = await deposit(p, 'r', address, [5000n]);
+
+  // The first scan of a new store.
+  filterLogs(() => false);
+  assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
+  assert.equal((await p.call('r', 'restore.scan', { ...C, fromBlock: creationBlock })).code, 'sync-incomplete');
+  const local = await p.ok('r', 'restore.localState', C);
+  assert.deepEqual([local.scannedToBlock, local.scannedAt], [null, null], 'a restore must not take this for a complete scan');
+  await staysUsable(p, 'r');
+  env.tap.answer = null;
+  const now = await head();
+  assert.equal((await p.ok('r', 'engine.sync', C)).scannedToBlock, now, 'no new block is needed');
+  assert.equal(await spendable(p, 'r'), one);
+
+  // A later deposit is missing, blocks go by, the worker is killed, and the next one has to find the gap.
+  const two = one + await deposit(p, 'r', address, [2000n]);
+  await env.stack.anvil.rpc('anvil_mine', ['0x5']);
+  filterLogs((log) => Number(log.blockNumber) <= now);
+  assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
+  assert.equal((await p.ok('r', 'restore.localState', C)).scannedToBlock, now);
+  assert.equal(await spendable(p, 'r'), one);
+  await p.rg('terminate', 'r');
+  await p.boot('q', key);
+  await p.ok('q', 'wallet.load', { expectedAddress: address });
+  assert.equal((await p.ok('q', 'restore.localState', C)).scannedToBlock, now);
+  assert.equal((await p.call('q', 'engine.sync', C)).code, 'sync-incomplete');
+  // The answer gets complete while the scan still tries.
+  const state = filterLogs((_log, n) => n > 1);
+  assert.equal((await p.ok('q', 'engine.sync', C)).scannedToBlock, await head());
+  assert.ok(state.answers > 1);
+  assert.equal(await spendable(p, 'q'), two);
+});
+
+test('RT-W06 WP2-V03: a worker that ends between a short log answer and the comparison leaves no gap for ever', LATER, async (t) => {
+  const p = await open(t);
+  const key = newKey();
+  await p.boot('r', key);
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+  const one = await deposit(p, 'r', address, [5000n]);
+  await env.stack.anvil.rpc('anvil_mine', ['0x5']);
+  const merkleRoot = id('merkleRoot()').slice(0, 10); // only the comparison asks for it
+  let compares = false;
+  env.tap.answer = (c) => {
+    if (c.method === 'eth_getLogs') return { result: [] };
+    if (c.method !== 'eth_call' || !c.params[0].data.startsWith(merkleRoot)) return undefined;
+    compares = true;
+    return pause(5000);
+  };
+  await p.rg('post', 'r', 'engine.sync', C);
+  await until('the comparison runs', async () => compares);
+  await p.rg('terminate', 'r');
+  env.tap.answer = null;
+  await p.boot('q', key);
+  await p.ok('q', 'wallet.load', { expectedAddress: address });
+  assert.equal((await p.ok('q', 'restore.localState', C)).scannedToBlock, null);
+  const two = one + await deposit(p, 'q', address, [2000n]); // starts at leaf 1, and leaf 0 is not in the store
+  assert.equal((await p.ok('q', 'engine.sync', C)).scannedToBlock, await head());
+  assert.equal(await spendable(p, 'q'), two);
+});
+
+test('RT-W06 WP2-V03: a spend whose log is missing does not leave a spent note in the balance', LATER, async (t) => {
+  const p = await open(t);
+  await p.boot('r', newKey());
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+  const sum = await deposit(p, 'r', address, [4000n]);
+  await p.ok('r', 'engine.sync', C);
+  const args = { ...C, token: token(), amount: '1500', recipient: `0x${'33'.repeat(20)}`, ...SELF };
+  await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
+  const { transaction } = await p.ok('r', 'engine.proveUnshield', { ...args, gas: FEE });
+  await sendTx(await newPayer(env), transaction);
+  const nullified = id('Nullified(uint16,bytes32[])');
+  let dropped = 0;
+  filterLogs((log) => { if (log.topics[0] !== nullified) return true; dropped += 1; return false; });
+  assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
+  assert.ok(dropped > 0);
+  assert.equal((await p.ok('r', 'restore.localState', C)).scannedToBlock, null);
+  env.tap.answer = null;
+  await p.ok('r', 'engine.sync', C);
+  assert.equal(await spendable(p, 'r'), sum - 1500n);
+});
+
+test('RT-W08 WP2-V04: a reload in the middle of a proof does not lock the next start out', LATER, async (t) => {
+  const p = await open(t);
+  const key = newKey();
+  await p.boot('r', key);
+  const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+  const sum = await deposit(p, 'r', address, [4000n]);
+  await p.ok('r', 'engine.sync', C);
+  const args = { ...C, token: token(), amount: '1500', recipient: `0x${'33'.repeat(20)}`, ...SELF };
+  await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
+  for (const how of ['boot', 'wallet.wipe']) {
+    const events = await p.rg('events', 'r');
+    await p.rg('post', 'r', 'engine.proveUnshield', { ...args, gas: FEE });
+    await until('proof runs', async () => await p.rg('events', 'r') > events);
+    await pause(1500); // inside the proof, where the old worker needs about 2 s to end
+    assert.equal((await p.rg('log', 'r')).at(-1).t, 'evt', 'the proof was not finished yet');
+    await p.page.reload();
+    await p.page.waitForSelector('html[data-ready]', { state: 'attached' });
+    if (how === 'boot') {
+      assert.deepEqual(await p.boot('r', key).then((b) => [b.store, b.wallet]), ['opened', true]);
+      await p.ok('r', 'wallet.load', { expectedAddress: address });
+      await p.ok('r', 'engine.sync', C);
+      assert.equal(await spendable(p, 'r'), sum);
+    } else {
+      assert.equal(await p.rg('start', 'r'), 'started');
+      assert.deepEqual(await p.ok('r', 'wallet.wipe'), {});
+    }
+  }
+});
+
 test('RT-W07/RT-W08: a kill in a scan and in a proof frees the lock, and a rescan gives the exact balance', LATER, async (t) => {
   const p = await open(t);
   const key = newKey();
@@ -269,7 +449,10 @@ test('RT-W07/RT-W08: a kill in a scan and in a proof frees the lock, and a resca
 
   // A second runtime on the same profile cannot open the store while the first one lives.
   assert.equal(await p.rg('start', 'second'), 'started');
-  assert.equal((await p.call('second', 'boot', p.bootArgs(key))).code, 'store-locked');
+  const second = await p.call('second', 'boot', p.bootArgs(key));
+  assert.equal(second.code, 'store-locked');
+  assert.ok(second.ms > 2500 && second.ms < 20_000, `it waits for a worker that is about to end, but not for ever: ${second.ms} ms`);
+  await staysUsable(p, 'r');
   await p.rg('terminate', 'second', { waitForLock: false });
 
   let asked = 0;

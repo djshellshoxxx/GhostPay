@@ -196,10 +196,11 @@ export function createEngineOps(engine) {
     },
     'restore.localState': async () => {
       if (!engine.loaded()) return { walletLoaded: false, scannedToBlock: null, scannedAt: null, address: null, scannedFromBlock: null };
-      const last = await engine.lastSyncedBlock();
       const from = engine.scannedFrom();
-      const usable = last !== null && last >= from && await engine.caughtUp();
-      return { walletLoaded: true, scannedToBlock: usable ? last : null, scannedAt: usable ? engine.store.getMeta()?.scannedAt ?? null : null, address: ownAddress(), scannedFromBlock: from };
+      // Only a scan that passed all checks counts. How far the SDK got in a scan that failed or was stopped is not told.
+      const { scannedTo, scannedAt } = engine.store.getMeta();
+      const known = scannedTo !== undefined && scannedTo >= from;
+      return { walletLoaded: true, scannedToBlock: known ? scannedTo : null, scannedAt: known ? scannedAt : null, address: ownAddress(), scannedFromBlock: from };
     },
     'restore.scan': async ({ fromBlock }, emit) => {
       // The creation block of a stored wallet cannot be lowered. The app has to wipe and import again.
