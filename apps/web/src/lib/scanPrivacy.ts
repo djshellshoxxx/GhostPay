@@ -316,13 +316,22 @@ function blockedPlan(reasonMessage: MessageDescriptor): Extract<ScanPlan, { kind
 
 /**
  * True when the user requires the private path and the app itself would still connect directly (Direct, or a local
- * proxy that only carries scans): then nothing may contact the Settings RPCs directly on its own (the scan skips the second RPC, and Sweep reads a balance only when asked), because a direct
- * request would link the user's IP address to what it asks about.
+ * proxy that only carries scans): then nothing may contact the Settings RPCs on its own, because a direct request would
+ * link the user's IP address to what it asks about. Sweep reads a balance, and invoice checkout connects, only when
+ * asked. Which providers are contacted then is {@link privatePathSkipsSecondRpc}'s rule, not this one.
  */
 export function privatePathForbidsDirect(s: ScanPrivacySettings): boolean {
   // Unreadable saved settings may have required the private path: treat them as if they did.
   // Tor Browser carries every request the page makes, so it needs no hold.
   return s.unreadable === true || (s.requireProxy && s.transport !== 'tor-browser');
+}
+
+/**
+ * True when the second RPC is not contacted at all: it would go directly, beside a required local proxy (or the saved
+ * settings cannot be read). With Direct transport a required private path does not drop the two-provider cross-check.
+ */
+export function privatePathSkipsSecondRpc(s: ScanPrivacySettings): boolean {
+  return s.unreadable === true || (s.requireProxy && s.transport === 'local-proxy');
 }
 
 /** Decides how one chain is scanned. Never falls back silently: a missing private path is a blocked scan. */

@@ -14,7 +14,7 @@ import { useManifest } from '../components/Disclosure';
 import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
-import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { assertSameNetwork, checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { scanContacts } from '../lib/scanContacts';
 import { scanOutcome } from '../lib/scanOutcome';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
@@ -170,6 +170,7 @@ export function Scan(): ReactNode {
   const [lateReview, setLateReview] = useState<{
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
+    readonly withheld?: ReadonlySet<ScanMatch>;
   }>();
   const [autoCheck, setAutoRescan] = useState<boolean | 'stopped'>(false);
   const autoRescan = autoCheck === true;
@@ -225,7 +226,12 @@ export function Scan(): ReactNode {
   const liveMatches = useMemo(() => ownsCurrentScope
     ? app.matches.filter((m) => m.chainId === chainId && !scanOwner.history.has(m))
     : [], [app.matches, chainId, ownsCurrentScope, scanOwner]);
-  const autoArmed = autoRescan && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
+  const signingMatches = useMemo(() => {
+    const held = lateReview?.withheld;
+    return held === undefined ? liveMatches : liveMatches.filter((m) => !held.has(m));
+  }, [lateReview?.withheld, liveMatches]);
+  const withholding = lateReview?.withheld !== undefined;
+  const autoArmed = autoRescan && !withholding && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
 
   useEffect(() => {
     if (!privateMode) return undefined;
@@ -431,7 +437,7 @@ export function Scan(): ReactNode {
     if (sessionAtStart === undefined) return;
     // An automatic re-check only continues a clean scan of this exact scope from its checkpoint, and keeps its results.
     const append = opts?.append === true;
-    if (append && (!ownsCurrentScope || checkpoint === undefined)) return;
+    if (append && (withholding || !ownsCurrentScope || checkpoint === undefined)) return;
     // An announcement in the replayed range may have disappeared even if the preceding anchor is unchanged.
     // A manual resume carries older rows only as history. Only an automatic check continues the same live route.
     const continuing = !privateMode && (append || resume) && checkpoint !== undefined && (append || remembered !== undefined);
@@ -671,6 +677,13 @@ export function Scan(): ReactNode {
         const observations = (matches: readonly ScanMatch[]) => matches
           .filter((match) => match.viaRouter && match.metadata !== undefined && match.announcement.transactionHash !== undefined)
           .map((match) => recordFromObservedMatch(match, keyId));
+        // A block may contain both a rediscovered payment and a missing one. Count only
+        // the historical observations we carry forward without a fresh match.
+        const unrechecked = (blocks: readonly bigint[], matches: readonly ScanMatch[]) => {
+          const pending = new Set(blocks);
+          const seen = new Set(matches.map((m) => m.announcement.id));
+          return (savedState?.matches ?? []).filter((m) => pending.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+        };
         let caughtUp = false;
         let persistenceIssue = false;
         const res = await runScan({
@@ -700,9 +713,7 @@ export function Scan(): ReactNode {
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
               // Saved observations of blocks this run could not re-check stay in the journal unchanged (still unverified,
               // never treated as freshly checked), ahead of this run's observations.
-              const unreplayedSet = new Set(unreplayedBlocks);
-              const seen = new Set(matches.map((m) => m.announcement.id));
-              const carried = (savedState?.matches ?? []).filter((m) => unreplayedSet.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+              const carried = unrechecked(unreplayedBlocks, matches);
               // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
               const next: PrivateScanState = fitPrivateScanState({
                 cursor: nextCursor, matches: [...carried, ...matches], startBlock: historyStart,
@@ -823,19 +834,26 @@ export function Scan(): ReactNode {
                 assertScanRoute();
                 const { announcement, metadata } = match;
                 if (!matches.includes(match) || metadata === undefined || announcement.blockTimestamp === undefined) return false;
-                const clientsToCheck = secondary === undefined ? [clients.scan] : [clients.scan, secondary];
+                const primary = guardScanClient(clients.scan, assertScopeCurrent);
+                const other = secondary === undefined ? undefined : guardScanClient(secondary, assertScopeCurrent);
+                const clientsToCheck = other === undefined ? [primary] : [primary, other];
+                // A connected RPC can switch networks while still serving cached headers and receipts.
+                const checkNetworks = (): Promise<void[]> => Promise.all(clientsToCheck.map((client) => assertSameNetwork(client, chainId)));
+                await checkNetworks();
                 const blocks = await Promise.all(clientsToCheck.map((client) => client.getBlock(announcement.blockNumber)));
                 assertScanRoute();
                 if (!blocks.every((block) => block !== null && block.number === announcement.blockNumber &&
                   block.hash.toLowerCase() === announcement.blockHash.toLowerCase() &&
                   block.timestamp?.toString() === announcement.blockTimestamp)) return false;
                 const evidence = await verifyClaimedPayment({
-                  chain, client: clients.scan, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
+                  chain, client: primary, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
                   claim: { ...match, metadata },
-                  ...(secondary === undefined ? {} : { secondaryClient: secondary }),
+                  ...(other === undefined ? {} : { secondaryClient: other }),
                 });
+                if (evidence.status !== 'received' || !evidence.final) return false;
+                await checkNetworks();
                 assertScanRoute();
-                return evidence.status === 'received' && evidence.final;
+                return true;
               },
             });
           }
@@ -846,9 +864,8 @@ export function Scan(): ReactNode {
         setPrivacyNote(res.telemetry?.anonymity);
         publishRouterOnly(res.routerOnlyBlocks ?? []);
         if (res.secondaryLag !== undefined) setLagNote(msg('scan.lag', { secondary: res.secondaryLag.secondaryHead.toString(), behind: (res.secondaryLag.head - res.secondaryLag.secondaryHead).toString(), head: res.secondaryLag.head.toString() }));
-        if ((res.unreplayedBlocks?.length ?? 0) > 0) {
-          const blocks = new Set(res.unreplayedBlocks);
-          setNotRechecked((savedState?.matches ?? []).filter((m) => blocks.has(m.announcement.blockNumber)).length);
+        if (res.unreplayedBlocks?.length) {
+          setNotRechecked(unrechecked(res.unreplayedBlocks, res.matches).length);
         }
         if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
         if (privateMode) setPrivateStatus(outcome.status === 'cancelled' ? 'paused'
@@ -1063,7 +1080,7 @@ export function Scan(): ReactNode {
         {!sessionOnly && (
           <>
             <div className="check">
-              <input id="auto-rescan" type="checkbox" checked={autoRescan} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
+              <input id="auto-rescan" type="checkbox" checked={autoRescan} disabled={withholding} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
               <label htmlFor="auto-rescan">{t('scan.autoRescan')}</label>
             </div>
             <p id="auto-rescan-hint" className="hint">{t('scan.autoRescan.hint')}</p>
@@ -1097,7 +1114,7 @@ export function Scan(): ReactNode {
       <Matches
         chainId={chainId}
         matches={scopedMatches}
-        liveMatches={liveMatches}
+        liveMatches={signingMatches}
         exportRpc={ownsCurrentScope ? scanOwner.exportRpc : undefined}
         sellerSignerPublicKey={app.session.signerPublicKey}
         receiptSignerPublicKey={ownsCurrentScope ? scanOwner.signerPublicKey : undefined}
@@ -1109,6 +1126,19 @@ export function Scan(): ReactNode {
         scanMatchesCurrentScope={ownsCurrentScope}
         freshLateMatches={ownsCurrentScope && !running ? lateReview?.matches : undefined}
         verifyLateEvidence={ownsCurrentScope && !running ? lateReview?.verify : undefined}
+        onLateEvidenceRefused={(affected, state) => {
+          if (!ownsCurrentScope || lateReview === undefined) return;
+          if (state === 'pending') {
+            stopAutomaticChecks();
+            setLateReview({ ...lateReview, withheld: affected });
+            return;
+          }
+          // Keep unrelated live payments and the disputed observations. Only a fresh scan can restore the actions.
+          const history = new WeakSet(app.matches.filter((m) => scanOwner.history.has(m) || affected.has(m)));
+          setScanOwner({ ...scanOwner, history });
+          setLateReview({ verify: lateReview.verify, matches: lateReview.matches.filter((m) => !affected.has(m)) });
+          if (state === 'failed') setError(msg('ledger.late.recheckFailed'));
+        }}
         onAnnounce={app.announce}
       />
       <Tags key={chainId} chainId={chainId} sellerKeyId={keyId} />
