@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:56:48Z",
+  "updated_at": "2026-12-30T08:56:50Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3383,6 +3383,20 @@
         "docs/consolidation/session8-20261230/**"
       ],
       "acceptance": "Each batch: independent review, required CI green on the exact head, requalified against latest main, merged under automation/ghostpay-integration-lock."
+    },
+    {
+      "id": "GP-1230-S2-SWEEPSECOND",
+      "owner": "Session 2",
+      "status": "ready_for_review",
+      "branch": "fix/sweep-second-rpc-1230",
+      "paths": [
+        "apps/web/src/views/Sweep.tsx (verified(), savedRoute and the second RPC notice only)",
+        "apps/web/src/views/Sweep.revocation.test.tsx",
+        "apps/web/locales/{ar,en,es,ja}.json and apps/web/src/i18n/securityKeys.ts (sweep.secondRpc.warning only)"
+      ],
+      "integration": "Sweep part of #1090, on top of #1298 and #1299",
+      "claimed_at": "2026-12-30T08:56:50Z",
+      "heartbeat_at": "2026-12-30T08:56:50Z"
     }
   ],
   "observed_external": [
