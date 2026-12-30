@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests } from '../lib/keyVault';
 import { requestAppLock } from '../lib/appLock';
 import { clearSession, generateSession, getSessionPublic } from '../lib/session';
+import * as keySession from '../lib/session';
+import * as keyVault from '../lib/keyVault';
 import { makeServices, renderApp } from '../test/render';
 
 const PASS = 'violet comet maple lantern';
@@ -245,5 +247,99 @@ describe('focus stays in the task when the pressed control goes away', () => {
     generateSession();
     await screen.findByRole('heading', { name: 'Back up your keys: 2 required steps' });
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('a refusal is shown next to the field it concerns', () => {
+  const SPEND = 'Spending private key (64 hex characters)';
+  const VIEW = 'Viewing private key (64 hex characters)';
+
+  it('refuses an empty or blank spending key at its field, before any key operation', async () => {
+    const imported = vi.spyOn(keySession, 'importSession');
+    try {
+      const user = await openKeys();
+      await user.click(screen.getByText('Import existing keys (hex)'));
+      await user.click(screen.getByRole('button', { name: 'Load keys' }));
+      const field = screen.getByLabelText<HTMLInputElement>(SPEND);
+      const alert = screen.getByRole('alert');
+      expect(alert.textContent).toBe('Enter the spending private key.');
+      expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(field);
+      // Typing retires the refusal; a key of spaces is refused the same way.
+      await user.type(field, '   ');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await user.type(screen.getByLabelText(VIEW), '22'.repeat(32));
+      await user.click(screen.getByRole('button', { name: 'Load keys' }));
+      expect(screen.getByRole('alert').textContent).toBe('Enter the spending private key.');
+      expect(document.activeElement).toBe(field);
+      expect(imported).not.toHaveBeenCalled();
+      expect(getSessionPublic()).toBeUndefined();
+    } finally { imported.mockRestore(); }
+  });
+
+  it('asks for a missing viewing key at its field and keeps the spending key typed, since no key operation ran', async () => {
+    const imported = vi.spyOn(keySession, 'importSession');
+    try {
+      const user = await openKeys();
+      await user.click(screen.getByText('Import existing keys (hex)'));
+      await user.type(screen.getByLabelText(SPEND), '11'.repeat(32));
+      await user.click(screen.getByRole('button', { name: 'Load keys' }));
+      const field = screen.getByLabelText<HTMLInputElement>(VIEW);
+      expect(screen.getByRole('alert').textContent).toBe('Enter the viewing private key.');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(field);
+      expect(screen.getByLabelText(SPEND).getAttribute('aria-invalid')).toBeNull();
+      expect(screen.getByLabelText<HTMLInputElement>(SPEND).value).toBe('11'.repeat(32));
+      expect(imported).not.toHaveBeenCalled();
+      await user.type(field, '22'.repeat(32));
+      await user.click(screen.getByRole('button', { name: 'Load keys' }));
+      expect(imported).toHaveBeenCalledTimes(1);
+      expect(getSessionPublic()).toBeDefined();
+    } finally { imported.mockRestore(); }
+  });
+
+  it('explains a wrong vault passphrase inside the unlock form and returns focus to the emptied field', async () => {
+    generateSession();
+    await saveEncryptedVault(PASS, { N: 1 << 14 });
+    clearSession();
+    const actual = keyVault.unlockEncryptedVault;
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const unlock = vi.spyOn(keyVault, 'unlockEncryptedVault').mockImplementation(async (...args) => { await held; return actual(...args); });
+    try {
+      const user = await openKeys();
+      const field = await screen.findByLabelText('Vault passphrase');
+      await user.type(field, 'incorrect vault phrase');
+      await user.click(screen.getByRole('button', { name: 'Unlock saved vault' }));
+      // Browsers return focus to the document once the pressed Unlock button is disabled; jsdom leaves it on the button.
+      document.body.tabIndex = -1;
+      document.body.focus();
+      release();
+      const alert = await screen.findByRole('alert', {}, { timeout: 15_000 });
+      expect(alert.textContent).toMatch(/Wrong passphrase/);
+      expect(alert.closest('form')?.contains(field)).toBe(true);
+      await waitFor(() => { expect(document.activeElement).toBe(field); });
+      expect(scrolled.mock.contexts.some((element) => element.contains(alert))).toBe(true);
+    } finally {
+      unlock.mockRestore();
+      document.body.removeAttribute('tabindex');
+    }
+  });
+
+  it('explains a wrong delete passphrase inside the confirmation and drops it with the confirmation', async () => {
+    generateSession();
+    await saveEncryptedVault(PASS, { N: 1 << 14 });
+    const user = await openKeys();
+    await user.click(await screen.findByRole('button', { name: 'Delete encrypted vault' }));
+    await user.type(await screen.findByLabelText('Passphrase of this vault'), 'incorrect vault phrase');
+    await user.click(screen.getByRole('button', { name: 'Confirm delete encrypted vault' }));
+    const alert = await screen.findByRole('alert', {}, { timeout: 15_000 });
+    expect(alert.textContent).toMatch(/Wrong passphrase/);
+    const dialog = screen.getByRole('alertdialog', { name: 'Confirm delete encrypted vault' });
+    expect(dialog.contains(alert)).toBe(true);
+    expect(scrolled.mock.contexts.some((element) => element.contains(alert))).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

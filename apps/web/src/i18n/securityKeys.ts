@@ -1526,6 +1526,8 @@ export const SECURITY_KEY_GROUPS = {
     'sellerKeys.stepUp.hint',
     'sellerKeys.spendKey',
     'sellerKeys.viewKey',
+    'sellerKeys.spendKeyRequired',
+    'sellerKeys.viewKeyRequired',
     'sellerKeys.signKey.label',
     'sellerKeys.signKey.hint',
     'sellerKeys.metaShare',
