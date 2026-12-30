@@ -111,7 +111,7 @@ export function validateReceiptPayload(value: unknown): ReceiptPayload {
   if (typeof o.asset !== 'string' || (o.asset !== 'native' && !ADDRESS.test(o.asset))) throw new SignedReceiptError('ASSET');
   if (typeof o.amountMinorUnits !== 'string' || !AMOUNT.test(o.amountMinorUnits)) throw new SignedReceiptError('AMOUNT');
   if (BigInt(o.amountMinorUnits) > MAX_AMOUNT) throw new SignedReceiptError('AMOUNT_RANGE');
-  if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0) throw new SignedReceiptError('ISSUE_TIME');
+  if (!Number.isSafeInteger(o.issuedAt) || (o.issuedAt as number) <= 0 || (o.issuedAt as number) > 253_402_300_799) throw new SignedReceiptError('ISSUE_TIME');
   if (typeof o.signerPublicKey !== 'string' || !PUBKEY.test(o.signerPublicKey)) throw new SignedReceiptError('SIGNER_KEY');
   try { secp256k1.Point.fromHex(o.signerPublicKey); }
   catch { throw new SignedReceiptError('SIGNER_KEY'); }

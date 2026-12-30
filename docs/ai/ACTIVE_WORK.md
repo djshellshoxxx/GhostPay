@@ -1,3 +1,9 @@
+## Calldata caps, receipt/URI Unicode hygiene, and canonicalization DAG bounds (2026-12-30)
+
+Worker: Antigravity (`GP-1230-AG-VALIDATION-CAPS`, branch `fix/validation-hygiene-calldata-caps-1230`, base `43937dc76735df3cb885709c0c7af08d5081ff92`). Claim pushed to `automation/ghostpay-work-claims` (`7851577a`).
+Owned paths: `packages/chain-adapters/src/router.ts`, `packages/tx-review/src/decode.ts`, `packages/tx-review/src/calldata-cap.test.ts`, `packages/ux-receipts/src/{disclose,validate,canonical}.ts`, `packages/ux-receipts/src/hardening-20261230.test.ts`, `packages/payment-uri/src/text.ts`, `packages/payment-uri/src/mixed-script.test.ts`, `packages/invoice-schema/src/{receipts,json}.ts`, `packages/invoice-schema/src/hardening-20261230.test.ts`, and this additive entry. Zero overlap with PR `#1314` or active Dec 28–30 claims.
+Acceptance: reject calldata longer than `131_074` hex chars (64 KiB) before regex/ABI decode in `router.ts` and `tx-review/decode.ts`; enforce `head`/`tail` `1..16` in `ux-receipts` `validatePolicy`; expand `BIDI_AND_INVISIBLE` with `\u2028\u2029\u2800\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u{E0000}-\u{E007F}` using `/u`/`'gu'`; add cycle and node budgets (`10_000`/`20_000`) to `ux-receipts` `canonicalJson` and `invoice-schema` `canonicalize`; align `payment-uri` `hasMixedScript` lookalike scripts and ASCII whitespace split with `address-safety`; enforce `MAX_INVOICE_TIME` (`253_402_300_799`) on `issuedAt` in `invoice-schema/receipts.ts` (preserving intentional `trustedSignerPublicKey` `.trim()` behavior tested in `receipts.test.ts:82`).
+
 ## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
 
 Worker: Antigravity (`fix/ux-vault-encode-validation-1228`, stacked on PR `#1253` `e4e330197053dd0d5cf31a5776c6a0c9fc5785f2`).
