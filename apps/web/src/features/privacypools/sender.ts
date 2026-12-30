@@ -41,6 +41,16 @@ export interface SenderOptions {
   readonly maxPolls?: number;
 }
 
+let poolVault: Pick<Vault, 'unlocked'> | undefined;
+
+/**
+ * The pool vault the workspace runs on. A sender keeps the one bound when it was made and broadcasts nothing once that
+ * is locked, also for a transaction no session journals.
+ */
+export function bindPoolVault(vault: Pick<Vault, 'unlocked'>): void {
+  poolVault = vault;
+}
+
 const POLL_MS = 4000;
 const POLLS = 75;
 const CONFIRMATIONS = 2;
@@ -67,7 +77,12 @@ export async function feeCeiling(rpc: Pick<RpcClient, 'request' | 'chainId'>): P
 
 export function depositorSender(o: SenderOptions): TxSender {
   const assertSession = captureSessionGuard();
-  const assertCurrent = (): void => { assertSession(); o.assertAuthorized?.(); };
+  const vault = poolVault;
+  const assertCurrent = (): void => {
+    if (vault?.unlocked === false) throw new NotSentError({ key: 'privacyPools.error.notSent' });
+    assertSession();
+    o.assertAuthorized?.();
+  };
   let next = 0;
   const quantity = async (method: string, params: unknown[]): Promise<bigint> => BigInt(await o.rpc.request(method, params) as Hex);
 

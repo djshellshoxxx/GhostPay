@@ -49,14 +49,14 @@ const tx = await session.prepareRagequit(note.noteId);
 await session.ragequit(note.noteId, tx, send);
 ```
 
-`send: TxSender = (tx, onBroadcast) => Promise<receipt>` signs and sends `tx` unchanged. It calls `onBroadcast(hash)` as soon as the hash is known. It throws `TxNotSentError` only when nothing was broadcast; any other error is treated as an unknown outcome.
+`send: TxSender = (tx, onBroadcast) => Promise<receipt>` signs and sends `tx` unchanged. It calls `onBroadcast(hash)` as soon as the hash is known; a sender that calls it before broadcasting must not broadcast when it rejects, as it does once the vault is locked. It throws `TxNotSentError` only when nothing was broadcast; any other error is treated as an unknown outcome.
 
 | Method | Result |
 |---|---|
 | `backupVerified`, `exportBackup`, `verifyBackup` | Backup gate. `restoreBackup(storage, file, passphrase)` fills an **empty** store or nothing |
 | `notes`, `pendingDeposits`, `depositReview` | Notes with their unresolved attempts; deposits that have no note yet |
 | `prepareDeposit`, `deposit` | Plans are frozen, single use and tied to the session |
-| `quoteExit`, `exit` | Relayed exit. Self-relay is on the adapter only |
+| `quoteExit`, `exit` | Relayed exit. `exit(noteId, quote, assertCurrent?)` calls `assertCurrent` right before the request leaves; if it throws, nothing is posted. Self-relay is on the adapter only |
 | `prepareRagequit`, `ragequit` | Only the transaction this session prepared is sent |
 | `reconcile` | `{ updated, unresolved, errors }` from chain evidence |
 | `abandon(id)` | Gives up on an unresolved attempt. It does not cancel a broadcast transaction |
@@ -66,6 +66,7 @@ Rules it keeps:
 
 - The root seed is 32 bytes from `crypto.getRandomValues`, stored only encrypted in the vault.
 - Every deposit, exit and ragequit is written to the encrypted vault **before** anything is sent. An unresolved attempt blocks a second one (ragequit stays possible while a relayed exit is unanswered). Nothing is resent automatically.
+- Once the vault is locked, the session asks for no further signature, lets nothing be broadcast by a sender that waits for `onBroadcast`, and posts no withdrawal, also when the lock came while the proof was being made. A relayed exit is marked as not yet sent until its request leaves, and `reconcile` closes one that never left.
 - A deposit value that one address may already have published (abandoned or reverted after it was handed to the sender) is never signed by another address. The same address can use it again. If recovery could no longer reach the next free index, the deposit is refused (`PRECOMMITMENT_EXHAUSTED`).
 - A note moves forward only, and only on chain evidence: `confirmed` when its commitment is in the pool's tree; `exited` or `ragequit` when the chain shows which. `exiting` is not written to the vault: it is a note with an open attempt.
 - The backup file is one encrypted bundle of the vault's encrypted records (several pieces for a very large vault): without the password it shows its size and scrypt cost, not the record names, which are hashes of depositing addresses and note ids. It counts after it was restored into memory and compared.

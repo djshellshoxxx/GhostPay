@@ -3117,7 +3117,7 @@
     "privacyPools.exit.aboveCap": "このリレイヤーの手数料は {percent}% で、上限の {cap}% を超えています。",
     "privacyPools.exit.raiseCap": "{percent}% まで受け入れる",
     "privacyPools.exit.confirm": "引き出す",
-    "privacyPools.exit.proving": "このブラウザーで証明を作成してリレイヤーに送っています。数分かかることがあります。",
+    "privacyPools.exit.proving": "このブラウザーで証明を作成してリレイヤーに送っています。数分かかることがあります。この画面を開いたままにしてください。リクエストの送信前に画面を離れるかアプリがロックされると、出金は取り消されます。",
     "privacyPools.exit.sent": "リレイヤーが引き出しを受け付けました。チェーンに反映されると引き出し済みになります。",
     "privacyPools.quit.title": "預け入れ元へ返却",
     "privacyPools.quit.intro": "預け入れ元のアドレスへ資金を戻します。公開され、再び結び付きますが、リレイヤーも承認も不要です。",

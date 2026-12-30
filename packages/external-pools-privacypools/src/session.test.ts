@@ -31,6 +31,31 @@ async function deposited(x: World, ask: Parameters<PrivacyPoolsSession['prepareD
 const posts = (r: VaultRig): number => r.calls.filter((c) => c.url.endsWith('/relayer/request')).length;
 const quoteFor = (x: World, n: PoolNote): ReturnType<PrivacyPoolsSession['quoteExit']> => x.s.quoteExit(n.noteId, { destination: D1 });
 const openKinds = async (x: World, id: string): Promise<string[]> => (await openAttempts(x.r.vault, id)).map((a) => a.kind);
+const history = async (vault: Vault, id: string): Promise<string[][]> => (await readAttempts(vault, id)).attempts.map((a) => [a.kind, a.status]);
+/** Runs `event` while the withdrawal proof is being made. */
+function whileProving(x: World, event: () => void): void {
+  const prove = x.r.env.crypto.proveWithdrawal.bind(x.r.env.crypto);
+  x.r.env.crypto.proveWithdrawal = (i) => {
+    event();
+    return prove(i);
+  };
+}
+/** Runs `event` as the relayer receives a call to `path`. */
+function onRelayerCall(x: World, path: string, event: () => void): void {
+  const transport = x.r.transport as { fetch: typeof fetch };
+  const post = transport.fetch;
+  transport.fetch = (input, init) => {
+    // The relayer client passes a string.
+    if ((input as string).endsWith(path)) event();
+    return post(input, init);
+  };
+}
+/** The same storage, unlocked again, with what reconcile says about it. */
+async function unlockAndReconcile(x: World): Promise<{ vault: Vault; s: PrivacyPoolsSession; out: Awaited<ReturnType<PrivacyPoolsSession['reconcile']>> }> {
+  const vault = await Vault.open(x.r.storage, PASS);
+  const s = await sessionOn(x.r, vault, false);
+  return { vault, s, out: await s.reconcile() };
+}
 
 describe('deposit', () => {
   it('is disabled until a backup has been exported and verified', async () => {
@@ -217,6 +242,137 @@ describe('relayed exit', () => {
   it('rejects an unknown note', async () => {
     const x = await world();
     await expect(x.s.quoteExit(`0x${'00'.repeat(32)}`, { destination: D1 })).rejects.toMatchObject({ code: 'NOTE_NOT_FOUND' });
+  });
+});
+
+describe('a vault locked while something is on its way', () => {
+  it('posts no withdrawal when locked while the proof is made, and reconcile later closes the attempt', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    whileProving(x, () => { x.r.vault.lock(); });
+    await expect(x.s.exit(note.noteId, quote)).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(posts(x.r)).toBe(0);
+
+    const { vault, s, out } = await unlockAndReconcile(x);
+    expect(out).toEqual({ updated: [], unresolved: [], errors: [] });
+    expect(await history(vault, note.noteId)).toEqual([['exit', 'failed']]);
+    expect((await vault.getNote(note.noteId))!.state).toBe('confirmed');
+    expect(posts(x.r)).toBe(0);
+    await expect(s.exit(note.noteId, await s.quoteExit(note.noteId, { destination: D1 }))).resolves.toMatchObject({ newState: 'exited' });
+    expect(posts(x.r)).toBe(1);
+  });
+
+  it('posts no withdrawal when locked while an expired quote is replaced', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    let replaced = false;
+    whileProving(x, () => { x.r.clock.now += 58_000; });
+    onRelayerCall(x, '/relayer/quote', () => {
+      replaced = true;
+      x.r.vault.lock();
+    });
+    await expect(x.s.exit(note.noteId, quote)).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(replaced).toBe(true);
+    expect(posts(x.r)).toBe(0);
+  });
+
+  it('posts no withdrawal when locked just after the attempt is marked as leaving', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    let writes = 0;
+    const put = x.r.vault.putCache.bind(x.r.vault);
+    x.r.vault.putCache = async (id, data) => {
+      await put(id, data);
+      // The first write opens the attempt, the second removes its unsent mark.
+      if (id === `ppv1-attempt:${note.noteId}` && ++writes === 2) x.r.vault.lock();
+    };
+    await expect(x.s.exit(note.noteId, quote)).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(writes).toBe(2);
+    expect(posts(x.r)).toBe(0);
+  });
+
+  it('posts no withdrawal once the caller may no longer send it', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    let changed = false;
+    whileProving(x, () => { changed = true; });
+    const assertCurrent = (): void => {
+      if (changed) throw new Error('the keys changed');
+    };
+    await expect(x.s.exit(note.noteId, quote, assertCurrent)).rejects.toThrow('the keys changed');
+    expect(posts(x.r)).toBe(0);
+    expect(await history(x.r.vault, note.noteId)).toEqual([['exit', 'failed']]);
+  });
+
+  it('keeps a request that did leave open, though its answer could not be journalled', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    x.r.setRelayer({ status: 502 });
+    onRelayerCall(x, '/relayer/request', () => { x.r.vault.lock(); });
+    await expect(x.s.exit(note.noteId, quote)).rejects.toBeInstanceOf(RelayOutcomeUnknownError);
+    expect(posts(x.r)).toBe(1);
+
+    const { vault, out } = await unlockAndReconcile(x);
+    expect(out.unresolved).toEqual([{ id: note.noteId, kind: 'exit' }]);
+    expect(await history(vault, note.noteId)).toEqual([['exit', 'open']]);
+    expect(posts(x.r)).toBe(1);
+  });
+
+  it('leaves alone the attempt of a withdrawal that is still being proved', async () => {
+    const x = await world();
+    const note = await deposited(x);
+    const quote = await quoteFor(x, note);
+    let started: () => void = () => undefined;
+    let release: () => void = () => undefined;
+    const proving = new Promise<void>((resolve) => { started = resolve; });
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const prove = x.r.env.crypto.proveWithdrawal.bind(x.r.env.crypto);
+    x.r.env.crypto.proveWithdrawal = (i) => {
+      started();
+      return held.then(() => prove(i));
+    };
+    const running = x.s.exit(note.noteId, quote);
+    await proving;
+    expect((await x.s.reconcile()).unresolved).toEqual([{ id: note.noteId, kind: 'exit' }]);
+    release();
+    await expect(running).resolves.toMatchObject({ newState: 'exited' });
+    expect(posts(x.r)).toBe(1);
+  });
+
+  it('broadcasts no approval for a token deposit', async () => {
+    const x = await world();
+    const plan = await x.s.prepareDeposit({ ...ASK, asset: TOKEN_ASSET });
+    const broadcast: PreparedTx[] = [];
+    // Locked while the wallet prepares; like the app, it broadcasts only once the hash was taken.
+    const send: TxSender = async (tx, onBroadcast) => {
+      x.r.vault.lock();
+      await onBroadcast(`0x${'aa'.repeat(32)}`);
+      broadcast.push(tx);
+      return x.r.env.execute(tx);
+    };
+    await expect(x.s.deposit(plan, send, SIGN)).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(broadcast).toEqual([]);
+    const { s, out } = await unlockAndReconcile(x);
+    expect(out.updated).toEqual([]);
+    expect(out.unresolved.map((u) => u.kind)).toEqual(['deposit']);
+    expect(await s.notes()).toEqual([]);
+  });
+
+  it('asks for no signature once locked between the approval and the deposit', async () => {
+    const x = await world();
+    const plan = await x.s.prepareDeposit({ ...ASK, asset: TOKEN_ASSET });
+    x.w.fail = (_tx, mine) => {
+      const receipt = mine();
+      x.r.vault.lock();
+      return Promise.resolve(receipt);
+    };
+    await expect(x.s.deposit(plan, x.w.send, SIGN)).rejects.toMatchObject({ code: 'VAULT_LOCKED' });
+    expect(x.w.sent.map((t) => t.kind)).toEqual(['approve']);
   });
 });
 

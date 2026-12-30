@@ -9,7 +9,7 @@ import { ExitForm } from './ExitForm';
 import { QuitPanel } from './QuitPanel';
 import { TaskError } from './common';
 import { usePoolText, useTask } from './hooks';
-import { invoiceStatuses } from './invoices';
+import { invoiceStatuses, linkedInvoice } from './invoices';
 import { assetInfo } from './terms';
 import { useWorkspace } from './workspace';
 
@@ -55,6 +55,7 @@ function NoteItem({ note, open }: { readonly note: PoolNote; readonly open: read
   const [sent, setSent] = useState(false);
   const { symbol, decimals } = assetInfo(note.asset);
   const link = ws.data.links.get(note.depositor);
+  const invoice = link === undefined ? undefined : linkedInvoice(link, note.depositor, ws.data.payments);
   const finished = note.state === 'exited' || note.state === 'ragequit';
   const check = (): void => {
     void task.run(async () => { setReview(REVIEW[await ws.session.depositReview(note.noteId)]); });
@@ -69,9 +70,9 @@ function NoteItem({ note, open }: { readonly note: PoolNote; readonly open: read
       </p>
       <p>{t('privacyPools.notes.depositor')} <Mono>{note.depositor}</Mono></p>
       {link !== undefined && (
-        <p>{link.invoice === undefined
+        <p>{invoice === undefined
           ? t('privacyPools.deposit.noInvoice', { id: shortHex(link.paymentTx) })
-          : t('privacyPools.deposit.invoice', { id: shortHex(link.invoice) })}</p>
+          : t('privacyPools.deposit.invoice', { id: shortHex(invoice) })}</p>
       )}
       {!finished && (
         <>

@@ -6,7 +6,7 @@ import { clearSession } from '../../lib/session';
 import * as appState from '../../state';
 import { mockRpc } from '../../test/mockRpc';
 import { receivedPayment } from './depositor.testutil';
-import { depositorSender, parseSignerRef, encodeSignerRef } from './sender';
+import { bindPoolVault, depositorSender, parseSignerRef, encodeSignerRef } from './sender';
 
 const ENTRY = '0x34A2068192b1297f2a7f85D7D8CdE66F8F0921cB' as const;
 
@@ -95,6 +95,27 @@ describe('depositing-address sender', () => {
     const t = setup();
     clearSession();
     await expect(failure(t.run())).resolves.toBeInstanceOf(TxNotSentError);
+  });
+
+  it('broadcasts nothing once the pool vault it was made under is locked, even with another one open', async () => {
+    const vault = { unlocked: true };
+    bindPoolVault(vault);
+    const before = setup();
+    vault.unlocked = false;
+    bindPoolVault({ unlocked: true });
+    await expect(failure(before.run())).resolves.toBeInstanceOf(TxNotSentError);
+    expect(before.hashes).toEqual([]);
+
+    // Locked after signing, while the hash is being journalled.
+    const open = { unlocked: true };
+    bindPoolVault(open);
+    const during = setup();
+    await expect(failure(during.send(during.tx, () => {
+      open.unlocked = false;
+      return Promise.resolve();
+    }))).resolves.toBeInstanceOf(TxNotSentError);
+    for (const s of [before, during]) expect(s.rpc.calls.map((c) => c.method)).not.toContain('eth_sendRawTransaction');
+    bindPoolVault({ unlocked: true });
   });
 
   it('refuses when the announcement does not derive the depositing address', async () => {

@@ -28,6 +28,8 @@ export interface Attempt {
   readonly startedAt: number;
   /** As reported by the wallet or relayer: a hint for finding the transaction, never evidence. */
   readonly txHash?: Hex;
+  /** A relayed exit whose request has not left: {@link markSending} removes it, and nothing is posted before that. */
+  readonly unsent?: true;
 }
 
 /** What a deposit that has no note yet was going to create. The note secrets follow from the seed, `scope` and `index`. */
@@ -59,9 +61,12 @@ function parseAttempt(raw: unknown): Attempt {
   const kind = KINDS.find((k) => k === o['kind']) ?? corrupt();
   const status = STATUSES.find((s) => s === o['status']) ?? corrupt();
   const startedAt = count(o['startedAt']);
+  const unsent = o['unsent'];
+  if (unsent !== undefined && unsent !== true) return corrupt();
+  const attempt: Attempt = { kind, status, startedAt, ...(unsent === true ? { unsent } : {}) };
   const txHash = o['txHash'];
-  if (txHash === undefined) return { kind, status, startedAt };
-  return typeof txHash === 'string' && HEX_32.test(txHash) ? { kind, status, startedAt, txHash: txHash as Hex } : corrupt();
+  if (txHash === undefined) return attempt;
+  return typeof txHash === 'string' && HEX_32.test(txHash) ? { ...attempt, txHash: txHash as Hex } : corrupt();
 }
 
 function parseIntent(raw: unknown): DepositIntent {
@@ -131,11 +136,12 @@ function trim(attempts: readonly Attempt[]): Attempt[] {
  *
  * @param startedAt Unix seconds.
  * @param deposit Required for a deposit, which has no note to hang the record on.
+ * @param unsent For a caller that will {@link markSending} before anything leaves.
  */
-export function beginAttempt(vault: Vault, id: string, kind: AttemptKind, startedAt: number, deposit?: DepositIntent): Promise<void> {
+export function beginAttempt(vault: Vault, id: string, kind: AttemptKind, startedAt: number, deposit?: DepositIntent, unsent?: true): Promise<void> {
   return withVault(vault, async () => {
     const entry = await readAttempts(vault, id);
-    const attempts = trim([...entry.attempts, { kind, status: 'open', startedAt: roundToHour(Math.floor(startedAt)) }]);
+    const attempts = trim([...entry.attempts, { kind, status: 'open', startedAt: roundToHour(Math.floor(startedAt)), ...(unsent === undefined ? {} : { unsent }) }]);
     const intent = deposit ?? entry.deposit;
     // The record first, the list second: a crash in between leaves an unlisted record and nothing sent.
     await writeJson(vault, attemptId(id), intent === undefined ? { attempts } : { attempts, deposit: intent });
@@ -166,4 +172,22 @@ export async function recordTxHash(vault: Vault, id: string, txHash: Hex | undef
 export async function settleAttempts(vault: Vault, id: string, status: Exclude<AttemptStatus, 'open'>, kind?: AttemptKind): Promise<void> {
   const hit = (a: Attempt): boolean => a.status === 'open' && (kind === undefined || a.kind === kind);
   await rewrite(vault, id, (attempts) => (attempts.some(hit) ? attempts.map((a) => (hit(a) ? { ...a, status } : a)) : undefined));
+}
+
+const neverSent = (a: Attempt): boolean => a.status === 'open' && a.unsent === true;
+
+/**
+ * Records that the request of an unsent attempt is about to leave. Send only if this resolves: it rejects for a locked
+ * vault, and when the attempt was closed in the meantime.
+ */
+export async function markSending(vault: Vault, id: string): Promise<void> {
+  await rewrite(vault, id, (attempts) => {
+    if (!attempts.some(neverSent)) return fail('NOTE_STATE', 'the attempt was closed before its request left');
+    return attempts.map((a) => (neverSent(a) ? { kind: a.kind, status: a.status, startedAt: a.startedAt } : a));
+  });
+}
+
+/** Closes the attempts whose request never left as failed: nothing of theirs can reach the chain. */
+export async function settleUnsent(vault: Vault, id: string): Promise<void> {
+  await rewrite(vault, id, (attempts) => (attempts.some(neverSent) ? attempts.map((a) => (neverSent(a) ? { ...a, status: 'failed' } : a)) : undefined));
 }

@@ -8,6 +8,7 @@ import { isOwnOneTimeAddress } from '../../lib/destinationReuse';
 import { UserFacingError } from '../../lib/errors';
 import { formatUnits } from '../../lib/format';
 import { useServices } from '../../lib/services';
+import { captureSessionGuard, getSessionPublic } from '../../lib/session';
 import { useApp } from '../../state';
 import { usePoolText, type Task } from './hooks';
 import { assetInfo, percent } from './terms';
@@ -74,8 +75,10 @@ export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; read
         clear();
         throw new UserFacingError({ key: 'privacyPools.error.quoteExpired' });
       }
+      // Keys cleared or replaced while the proof is made end the withdrawal. It needs none, so none loaded is fine.
+      const assertCurrent = getSessionPublic() === undefined ? undefined : captureSessionGuard();
       try {
-        await ws.session.exit(note.noteId, quote!);
+        await ws.session.exit(note.noteId, quote!, assertCurrent);
         onSent(true);
       } finally {
         // No second send from the same quote; an unknown outcome stays visible as an open attempt.

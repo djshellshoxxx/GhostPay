@@ -4,7 +4,7 @@ import { decodeEventLog, type Hex } from 'viem';
 import { poolAbi } from './abi.js';
 import { requireNoOpen, requireNote, type Context } from './context.js';
 import { RelayOutcomeUnknownError } from './errors.js';
-import { beginAttempt, recordTxHash, settleAttempts } from './journal.js';
+import { beginAttempt, markSending, recordTxHash, settleAttempts } from './journal.js';
 import { exclusive } from './locks.js';
 import { decodeNoteData } from './note-data.js';
 import { advanceNote, isFinished } from './note-store.js';
@@ -17,13 +17,22 @@ export async function quoteExit(ctx: Context, noteId: string, options: ExitOptio
   return ctx.adapter().quoteExit(await requireNote(ctx, noteId), options);
 }
 
-export function exit(ctx: Context, noteId: string, quote: ExitQuote): Promise<ExitResult> {
+export function exit(ctx: Context, noteId: string, quote: ExitQuote, assertCurrent?: () => void): Promise<ExitResult> {
   return exclusive(ctx.vault, `note:${noteId}`, async () => {
     const note = await requireNote(ctx, noteId);
     if (note.state !== 'confirmed') return fail('NOTE_STATE', 'note is not confirmed');
     await requireNoOpen(ctx, noteId, ['exit', 'ragequit']);
-    const adapter = ctx.adapter();
-    await beginAttempt(ctx.vault, noteId, 'exit', ctx.now());
+    const adapter = ctx.adapter({
+      beforeRelay: async () => {
+        // Stored first: an attempt still marked unsent is then known never to have left.
+        await markSending(ctx.vault, noteId);
+        return () => {
+          if (!ctx.vault.unlocked) fail('VAULT_LOCKED', 'vault is locked');
+          assertCurrent?.();
+        };
+      },
+    });
+    await beginAttempt(ctx.vault, noteId, 'exit', ctx.now(), undefined, true);
     let result: ExitResult;
     try {
       result = await adapter.executeExit(note, quote, ctx.deps.transport);

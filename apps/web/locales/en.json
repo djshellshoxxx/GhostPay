@@ -3114,7 +3114,7 @@
     "privacyPools.exit.aboveCap": "This relayer asks {percent}%, above your limit of {cap}%.",
     "privacyPools.exit.raiseCap": "Accept up to {percent}%",
     "privacyPools.exit.confirm": "Withdraw",
-    "privacyPools.exit.proving": "Making the proof in this browser and sending it to the relayer. This can take a few minutes.",
+    "privacyPools.exit.proving": "Making the proof in this browser and sending it to the relayer. This can take a few minutes. Stay on this screen: if you leave it or the app locks before the request is sent, the withdrawal is cancelled.",
     "privacyPools.exit.sent": "The relayer accepted the withdrawal. The note shows as withdrawn once the chain does.",
     "privacyPools.quit.title": "Return to the depositing address",
     "privacyPools.quit.intro": "Sends the funds back to the address that deposited them. It is public and links them again, but needs no relayer and no approval.",

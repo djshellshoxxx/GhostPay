@@ -4,7 +4,7 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import type { Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
-  beginAttempt, depositId, depositIds, openAttempts, readAttempts, recordTxHash, settleAttempts, type DepositIntent,
+  beginAttempt, depositId, depositIds, markSending, openAttempts, readAttempts, recordTxHash, settleAttempts, settleUnsent, type DepositIntent,
 } from './journal.js';
 
 const KDF = { N: 1 << 14, r: 8, p: 1 };
@@ -72,6 +72,25 @@ describe('attempt journal', () => {
     ]);
   });
 
+  it('marks an unsent attempt as leaving once, after which it is not settled as never sent', async () => {
+    const { vault } = await fresh();
+    await beginAttempt(vault, NOTE, 'exit', 0, undefined, true);
+    expect(await openAttempts(vault, NOTE)).toEqual([{ kind: 'exit', status: 'open', startedAt: 0, unsent: true }]);
+    await markSending(vault, NOTE);
+    await settleUnsent(vault, NOTE);
+    expect(await openAttempts(vault, NOTE)).toStrictEqual([{ kind: 'exit', status: 'open', startedAt: 0 }]);
+    await expect(markSending(vault, NOTE)).rejects.toMatchObject({ code: 'NOTE_STATE' });
+  });
+
+  it('closes only the attempts that never left, and then refuses to send them', async () => {
+    const { vault } = await fresh();
+    await beginAttempt(vault, NOTE, 'exit', 0, undefined, true);
+    await beginAttempt(vault, NOTE, 'ragequit', 0);
+    await settleUnsent(vault, NOTE);
+    expect((await readAttempts(vault, NOTE)).attempts.map((a) => [a.kind, a.status])).toEqual([['exit', 'failed'], ['ragequit', 'open']]);
+    await expect(markSending(vault, NOTE)).rejects.toMatchObject({ code: 'NOTE_STATE' });
+  });
+
   it('drops the record of an attempt that sent nothing before one that may have been broadcast', async () => {
     const { vault } = await fresh();
     const id = depositId(31337, intent.precommitment);
@@ -131,6 +150,7 @@ describe('attempt journal', () => {
     ['a bad kind', '{"v":1,"attempts":[{"kind":"other","status":"open","startedAt":0}]}'],
     ['a bad status', '{"v":1,"attempts":[{"kind":"exit","status":"sent","startedAt":0}]}'],
     ['a bad time', '{"v":1,"attempts":[{"kind":"exit","status":"open","startedAt":-1}]}'],
+    ['a bad unsent mark', '{"v":1,"attempts":[{"kind":"exit","status":"open","startedAt":0,"unsent":false}]}'],
     ['a bad hash', '{"v":1,"attempts":[{"kind":"exit","status":"open","startedAt":0,"txHash":"0x1"}]}'],
     ['a bad deposit', '{"v":1,"attempts":[],"deposit":{"chainId":1}}'],
     ['a bad asset', '{"v":1,"attempts":[],"deposit":{"chainId":31337,"asset":"x","depositor":"0x1111111111111111111111111111111111111111","scope":"1","index":0,"precommitment":"1","amount":"1"}}'],

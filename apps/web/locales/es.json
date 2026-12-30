@@ -3117,7 +3117,7 @@
     "privacyPools.exit.aboveCap": "Este repetidor pide un {percent} %, por encima de tu límite del {cap} %.",
     "privacyPools.exit.raiseCap": "Aceptar hasta un {percent} %",
     "privacyPools.exit.confirm": "Retirar",
-    "privacyPools.exit.proving": "Generando la prueba en este navegador y enviándola al repetidor. Puede tardar unos minutos.",
+    "privacyPools.exit.proving": "Generando la prueba en este navegador y enviándola al repetidor. Puede tardar unos minutos. No salgas de esta pantalla: si la abandonas o la aplicación se bloquea antes de que se envíe la solicitud, la retirada se cancela.",
     "privacyPools.exit.sent": "El repetidor aceptó la retirada. La nota aparecerá como retirada cuando lo confirme la cadena.",
     "privacyPools.quit.title": "Devolver a la dirección depositante",
     "privacyPools.quit.intro": "Devuelve los fondos a la dirección que los depositó. Es público y vuelve a vincularlos, pero no necesita repetidor ni aprobación.",

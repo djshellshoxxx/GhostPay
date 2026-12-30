@@ -53,6 +53,13 @@ describe('received payments that can be deposited', () => {
     ]);
   });
 
+  it('reports the invoice a payment resolved to after its link was stored without one', () => {
+    const links = new Map([[S1, { paymentTx: TX }]]);
+    const payments: PoolPayment[] = [{ ...poolPayments([match(S1)], 'native')[0]!, invoice: DIGEST }];
+    const notes = [{ depositor: S1, state: 'confirmed' }] as PoolNote[];
+    expect(invoiceStatuses(links, payments, notes)).toEqual([{ invoice: DIGEST, depositor: S1, state: 'confirmed' }]);
+  });
+
   it('reports the note still in the pool when one payment made several', () => {
     const links = new Map([[S1, { invoice: DIGEST, paymentTx: TX }]]);
     const notes = [{ depositor: S1, state: 'ragequit' }, { depositor: S1, state: 'confirmed' }] as PoolNote[];

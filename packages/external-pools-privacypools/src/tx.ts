@@ -5,8 +5,9 @@ import { recordTxHash, settleAttempts, type AttemptKind } from './journal.js';
 
 /**
  * Signs and sends one prepared transaction, unchanged, and resolves with its receipt. Call `onBroadcast` as soon as the
- * hash is known: it is what finds the transaction again if the page dies before the receipt. Throw {@link TxNotSentError}
- * only when nothing was broadcast; any other rejection is treated as an unknown outcome.
+ * hash is known: it is what finds the transaction again if the page dies before the receipt. A sender that calls it
+ * before broadcasting must not broadcast when it rejects, as it does once the vault is locked. Throw
+ * {@link TxNotSentError} only when nothing was broadcast; any other rejection is treated as an unknown outcome.
  */
 export type TxSender = (tx: PreparedTx, onBroadcast: (txHash: Hex) => Promise<void>) => Promise<TxReceiptLike>;
 
@@ -25,9 +26,17 @@ export class TxNotSentError extends Error {
 export async function sendJournalled(vault: Vault, id: string, kind: AttemptKind, send: TxSender, tx: PreparedTx): Promise<TxReceiptLike> {
   // An approval's hash cannot lead back to the deposit, and it publishes nothing of the note, so it is not kept.
   const record = (hash: Hex): Promise<void> => (tx.kind === 'approve' ? Promise.resolve() : recordTxHash(vault, id, hash));
+  // Journalled or not, nothing is signed or broadcast for a locked vault.
+  const assertUnlocked = (): void => {
+    if (!vault.unlocked) fail('VAULT_LOCKED', 'vault is locked');
+  };
+  assertUnlocked();
   let receipt: TxReceiptLike;
   try {
-    receipt = await send(tx, record);
+    receipt = await send(tx, async (hash) => {
+      await record(hash);
+      assertUnlocked();
+    });
   } catch (e) {
     if (e instanceof TxNotSentError) await settleAttempts(vault, id, 'failed', kind);
     throw e;

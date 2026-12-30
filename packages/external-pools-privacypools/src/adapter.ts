@@ -78,6 +78,11 @@ export interface PrivacyPoolsDeps {
   readonly cache?: (noteId: string) => Promise<Uint8Array | undefined>;
   /** Unix-ms clock. Default `Date.now`. */
   readonly clock?: () => number;
+  /**
+   * Awaited before a relayed withdrawal is posted, after any requote. The check it resolves to then runs in the same
+   * synchronous step as the post. If either throws, nothing is sent.
+   */
+  readonly beforeRelay?: () => Promise<() => void>;
 }
 
 interface Ctx {
@@ -597,6 +602,9 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (!(t.now() + QUOTE_MARGIN_MS < commitment.expiration)) {
       commitment = await this.requote(client, n.chainId, t, fc.withdrawalData, { value: d.value, asset: c.asset, dest, feeReceiver, bps: BigInt(q.feeBps) });
     }
+    // Proving takes long enough for the right to send to be gone. No await may come between this check and the post.
+    const assertCurrent = await this.d.beforeRelay?.();
+    assertCurrent?.();
     const res = await client.request({ chainId: n.chainId, scope: d.scope, withdrawal, proof: bundle.proof, publicSignals: bundle.publicSignals, feeCommitment: commitment });
     if (!res.success) return fail('RELAYER_REJECTED', `relayer refused the request${res.error === undefined ? '' : `: ${res.error.replace(/[^\x20-\x7e]/g, '?')}`}`);
     // D8: the relayer's word is not evidence. From here nothing may throw: the request was accepted.

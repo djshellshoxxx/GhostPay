@@ -10,7 +10,8 @@ import { PrivacyPoolsAdapter, type PrivacyPoolsDeps } from './adapter.js';
 import { readContract } from './chain.js';
 import { withEntropy } from './derive.js';
 import { printable } from './errors.js';
-import { depositIds, readAttempts, settleAttempts, type AttemptKind, type DepositIntent } from './journal.js';
+import { depositIds, readAttempts, settleAttempts, settleUnsent, type AttemptKind, type DepositIntent } from './journal.js';
+import { isBusy } from './locks.js';
 import { buildNote, commitmentOf } from './note-build.js';
 import { decodeNoteData } from './note-data.js';
 import { advanceNote, isFinished, storeNote } from './note-store.js';
@@ -110,6 +111,8 @@ async function withSeed(run: Run, id: string, seed: SecretBox, intent: DepositIn
 
 async function resolveNote(run: Run, note: PoolNote): Promise<void> {
   const { vault, adapter } = run;
+  // An exit that never left needs no evidence from the chain. One still running on this vault may yet leave.
+  if (!isBusy(vault, `note:${note.noteId}`)) await settleUnsent(vault, note.noteId);
   let state = note.state;
   if (!isFinished(state) && state !== 'lost-sync') {
     state = await adapter.noteState(note);

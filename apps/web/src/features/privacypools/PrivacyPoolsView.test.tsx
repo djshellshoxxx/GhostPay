@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { createClient, fetchTransport } from '@ghostpay/chain-adapters';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { parseTransaction, type TransactionSerialized } from 'viem';
+import { parseTransaction, toFunctionSelector, type TransactionSerialized } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession } from '../../lib/session';
 import { notifyAppLock } from '../../lib/appLock';
 import { SCAN_PRIVACY_KEY } from '../../lib/scanPrivacy';
 import * as appState from '../../state';
-import { decodeNoteData } from '@ghostpay/external-pools-privacypools';
+import { AppShell } from '../../AppShell';
+import { ServicesContext, type Services } from '../../lib/services';
+import { DEFAULT_SETTINGS, SETTINGS_KEY } from '../../lib/settings';
+import { PrivacyPoolsSession, decodeNoteData } from '@ghostpay/external-pools-privacypools';
 import { Vault, parseManifest } from '@ghostpay/external-pools';
 import { ENTRYPOINT } from '../../../../../packages/external-pools-privacypools/src/fakes.testutil';
 import { installTestLocks, removeTestLocks } from '../../test/locks';
@@ -15,6 +19,9 @@ import { memoryIndexedDb } from '../../test/memoryIndexedDb';
 import * as invoicesModule from './invoices';
 import * as keyVault from '../../lib/keyVault';
 import { UserFacingError } from '../../lib/errors';
+import PrivacyPoolsView from './PrivacyPoolsView';
+import { SEPOLIA } from './review';
+import { PoolRuntimeContext } from './runtime';
 import { setup } from './view.testutil';
 
 const PASS = 'violet comet maple lantern';
@@ -311,4 +318,171 @@ describe('vault and tab guards', () => {
     await find(/no verified record of the Privacy Pools contracts/);
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });
+});
+
+const FIRST = 'https://first.example/';
+const SECOND = 'https://second.example/';
+const NO_RPC = 'Add an Ethereum Sepolia RPC in Settings first.';
+const settingsText = (url: string | undefined, theme = DEFAULT_SETTINGS.theme) =>
+  JSON.stringify({ ...DEFAULT_SETTINGS, theme, rpcUrls: url === undefined ? {} : { [SEPOLIA]: url } });
+
+function anotherTabSaves(key: string, value: string): void {
+  window.localStorage.setItem(key, value);
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key })); });
+}
+
+/**
+ * The view inside the real shell, so RPC clients are built, cached and revoked as in the app. The fake node answers
+ * both URLs; `answerSends` holds back a broadcast transaction and its reply.
+ */
+async function inShell(user: ReturnType<typeof userEvent.setup>, answerSends: Promise<void> = Promise.resolve()) {
+  const s = setup();
+  const sent: { url: string; method: string }[] = [];
+  vi.spyOn(fetchTransport, 'send').mockImplementation(async (url, body) => {
+    const { id, method, params } = JSON.parse(body) as { id: number; method: string; params: unknown[] };
+    sent.push({ url, method });
+    // Until then the node has not mined it either.
+    if (method === 'eth_sendRawTransaction') await answerSends;
+    const result: unknown = method === 'eth_chainId' ? `0x${SEPOLIA.toString(16)}` : await s.rpc.request(method, params);
+    return JSON.stringify({ jsonrpc: '2.0', id, result });
+  });
+  /** What each client the app built was asked for. */
+  const clients: { method: string; params: readonly unknown[] }[][] = [];
+  const createRpc: Services['createRpc'] = async (chain, url, options) => {
+    const client = await createClient(chain, url, options);
+    const asked: { method: string; params: readonly unknown[] }[] = [];
+    clients.push(asked);
+    return { ...client, request: (method, params, signal) => { asked.push({ method, params }); return client.request(method, params, signal); } };
+  };
+  /** The workspace reads the pool's terms again once it has taken up a client. */
+  const terms = toFunctionSelector('assetConfig(address)');
+  const adopted = (n: number) => waitFor(() => {
+    expect(clients[n]?.some((c) => c.method === 'eth_call' && (c.params[0] as { data: string }).data.startsWith(terms))).toBe(true);
+  }, { timeout: 10_000 });
+
+  window.localStorage.setItem(SETTINGS_KEY, settingsText(FIRST));
+  let app!: appState.AppState;
+  function Observe(): null { app = appState.useApp(); return null; }
+  render(
+    <ServicesContext.Provider value={{ ...s.services, createRpc }}>
+      <PoolRuntimeContext.Provider value={s.runtime}>
+        <AppShell order={['home', 'privacypools']} extraViews={{ privacypools: <PrivacyPoolsView /> }} mainPrelude={<Observe />} />
+      </PoolRuntimeContext.Provider>
+    </ServicesContext.Provider>,
+  );
+  act(() => { app.setMatches(s.app.matches); });
+  await user.click(screen.getByRole('button', { name: 'Privacy Pools' }));
+  return { owner: s.owner, sent, clients, adopted };
+}
+
+/** Long enough for anything a save set off to have reached the screen. */
+const settle = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 300); }));
+
+describe('another tab saves while the view is open', () => {
+  it('recovers with a new client after a scan privacy save revokes the old one', async () => {
+    const user = userEvent.setup();
+    const s = await inShell(user);
+    await createVault(user);
+    await passBackup(user);
+    await s.adopted(0);
+    anotherTabSaves(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'tor-browser', endpoints: {} }));
+    await s.adopted(1);
+    await user.click(await button('Read balances'));
+    await screen.findByRole('radio', { name: new RegExp(s.owner) });
+  }, 60_000);
+
+  it('builds nothing new for a save that leaves the client as it is', async () => {
+    const user = userEvent.setup();
+    const s = await inShell(user);
+    await createVault(user);
+    await s.adopted(0);
+    const before = s.sent.length;
+    anotherTabSaves(SETTINGS_KEY, settingsText(FIRST, 'light'));
+    await settle();
+    expect(s.clients).toHaveLength(1);
+    expect(s.sent).toHaveLength(before);
+  }, 60_000);
+
+  it('keeps the workspace while an operation runs, shows its outcome, then takes up the new RPC URL', async () => {
+    const user = userEvent.setup();
+    let answer!: () => void;
+    const s = await inShell(user, new Promise<void>((resolve) => { answer = resolve; }));
+    await createVault(user);
+    await passBackup(user);
+    await user.click(await button('Read balances'));
+    await user.click(await screen.findByRole('radio', { name: new RegExp(s.owner) }));
+    await user.type(screen.getByLabelText(/Amount \(ETH\)/), '0.5');
+    await user.click(screen.getByRole('button', { name: 'Review deposit' }));
+    const review = await screen.findByRole('region', { name: 'These exact transactions will be signed' });
+    await user.click(within(review).getByRole('checkbox'));
+    await user.click(within(review).getByRole('button', { name: 'Sign and send' }));
+    await waitFor(() => { expect(s.sent.some((r) => r.method === 'eth_sendRawTransaction')).toBe(true); }, { timeout: 10_000 });
+
+    const changed = s.sent.length;
+    anotherTabSaves(SETTINGS_KEY, settingsText(SECOND));
+    await waitFor(() => { expect(s.sent.slice(changed).some((r) => r.method === 'eth_getStorageAt')).toBe(true); }, { timeout: 10_000 });
+    await settle();
+    // The running deposit is not offered for abandoning, and nothing else can be started beside it.
+    expect(screen.queryByRole('button', { name: 'Stop tracking it' })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check the chain again' }).disabled).toBe(true);
+
+    answer();
+    // The old client may not be asked again, so the deposit's receipt cannot be read: that outcome is shown.
+    await find('It is not known whether the transaction was sent. Do not send it again. Check the chain first.');
+    // Then the new client takes over and finds the deposit on the chain.
+    await find('In the pool');
+    expect(s.sent.slice(changed).every((r) => r.url === SECOND)).toBe(true);
+    expect(screen.getByText('It is not known whether the transaction was sent. Do not send it again. Check the chain first.')).toBeTruthy();
+  }, 60_000);
+
+  it('keeps an open workspace and says why when the RPC URL is removed, then recovers', async () => {
+    const user = userEvent.setup();
+    const s = await inShell(user);
+    await createVault(user);
+    await s.adopted(0);
+    anotherTabSaves(SETTINGS_KEY, settingsText(undefined));
+    await find(NO_RPC);
+    expect(screen.getByText('Pool notes')).toBeTruthy();
+    anotherTabSaves(SETTINGS_KEY, settingsText(SECOND));
+    await s.adopted(1);
+    expect(screen.queryByText(NO_RPC)).toBeNull();
+  }, 60_000);
+
+  it('drops what a check with the old client finds once the new one has taken over', async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    // Only the first check, with the first client, is held back; later ones run for real.
+    const checks = vi.spyOn(PrivacyPoolsSession.prototype, 'reconcile').mockImplementationOnce(async () => {
+      await held;
+      return { updated: [], unresolved: [], errors: [{ id: 'note', message: 'could not be checked' }] };
+    });
+    const s = await inShell(user);
+    await createVault(user);
+    await s.adopted(0);
+    anotherTabSaves(SETTINGS_KEY, settingsText(SECOND));
+    await s.adopted(1);
+    await waitFor(() => { expect(checks).toHaveBeenCalledTimes(2); });
+    await settle();
+    release();
+    await settle();
+    expect(screen.queryByText('Some notes could not be checked through your RPC.')).toBeNull();
+  }, 60_000);
+
+  it('does not connect directly without consent once another tab requires the private path', async () => {
+    const user = userEvent.setup();
+    const s = await inShell(user);
+    await createVault(user);
+    await s.adopted(0);
+    const changed = s.sent.length;
+    anotherTabSaves(SCAN_PRIVACY_KEY, JSON.stringify({ transport: 'local-proxy', endpoints: {}, requireProxy: true }));
+    await find(/require the private path/);
+    await settle();
+    expect(s.clients).toHaveLength(1);
+    expect(s.sent).toHaveLength(changed);
+    expect(screen.getByText('Pool notes')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Connect directly for this visit' }));
+    await s.adopted(1);
+    expect(screen.queryByText(/require the private path/)).toBeNull();
+  }, 60_000);
 });

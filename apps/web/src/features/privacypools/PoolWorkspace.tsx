@@ -27,10 +27,14 @@ export function PoolWorkspace(props: {
   readonly relayedExit: boolean;
   readonly onLock: () => void;
 }): ReactNode {
-  const { engine, entry, vault, rpc, deposits, relayedExit } = props;
+  const { entry, vault } = props;
   const t = usePoolText();
   const app = useApp();
   const gate = useBusyGate();
+  // A newer client is taken up between operations only: a running one keeps the client and session it started with.
+  const taken = useRef(props);
+  if (!gate.busy) taken.current = props;
+  const { engine, rpc, deposits, relayedExit } = taken.current;
   const session = useMemo(() => engine.session(vault), [engine, vault]);
   const [data, setData] = useState<PoolData>(EMPTY_DATA);
   const [reconciliation, setReconciliation] = useState<Reconciliation>();
@@ -47,14 +51,24 @@ export function PoolWorkspace(props: {
 
   const latest = useRef(refresh);
   latest.current = refresh;
+  const newest = useRef(session);
+  newest.current = session;
   const check = useCallback(async (): Promise<void> => {
-    setReconciliation(await session.reconcile());
+    const found = await session.reconcile();
+    // A run with an older client that ends late must not replace what the newer one found.
+    if (newest.current === session) setReconciliation(found);
     await latest.current();
   }, [session]);
 
   useEffect(() => { refresh().catch((e: unknown) => { setError(poolMessage(e)); }); }, [refresh]);
-  // Reconcile on open (D8). It sends nothing.
-  useEffect(() => { check().catch((e: unknown) => { setError(poolMessage(e)); }); }, [check]);
+  // Reconcile on open (D8), and again with a newer client. It sends nothing.
+  useEffect(() => {
+    let live = true;
+    // What an earlier client failed at is not shown for this one.
+    setError(undefined);
+    check().catch((e: unknown) => { if (live) setError(poolMessage(e)); });
+    return () => { live = false; };
+  }, [check]);
 
   const workspace = useMemo<Workspace>(
     () => ({ engine, entry, vault, session, rpc, deposits, relayedExit, data, reconciliation, refresh, check }),

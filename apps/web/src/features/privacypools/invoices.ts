@@ -58,12 +58,18 @@ export async function readBalances(rpc: Pick<RpcClient, 'request'>, asset: Asset
   })));
 }
 
-/** A linked ledger record wins; otherwise only an unambiguous proposal counts. */
-export function invoiceFor(payment: PoolPayment, records: readonly VaultRecord[], invoices: readonly RegisteredInvoice[]): Hex | undefined {
+/**
+ * A linked ledger record wins; otherwise only an unambiguous proposal counts.
+ *
+ * @param released Ids of confirmed invalidations (the ledger's tombstones): those links no longer hold their invoice.
+ */
+export function invoiceFor(
+  payment: PoolPayment, records: readonly VaultRecord[], invoices: readonly RegisteredInvoice[], released?: ReadonlySet<string>,
+): Hex | undefined {
   const record = records.find((r) => same(r.stealthAddress, payment.stealthAddress) && same(r.transactionHash, payment.paymentTx));
   if (record === undefined) return undefined;
   if (record.invoiceDigest !== undefined) return record.invoiceDigest as Hex;
-  const proposal = proposeInvoiceMatch(record, invoices, records);
+  const proposal = proposeInvoiceMatch(record, invoices, records, released);
   return proposal.kind === 'exact' ? proposal.invoice.invoiceDigest as Hex : undefined;
 }
 
@@ -74,7 +80,8 @@ export async function withLedgerInvoices(payments: readonly PoolPayment[]): Prom
   const sellerKeyId = checkpointKeyId(session.spendingPublicKey, session.viewingPublicKey);
   const vault = await createCurrentReconciliationVault(SEPOLIA, sellerKeyId);
   try {
-    const { records, invoices } = await vault.readState();
+    const { records, invoices, tombstones } = await vault.readState();
+    const released = new Set(tombstones ?? []);
     const context = [...records];
     for (const p of payments) {
       if (records.some((r) => same(r.transactionHash, p.paymentTx) && same(r.stealthAddress, p.stealthAddress))) continue;
@@ -85,7 +92,7 @@ export async function withLedgerInvoices(payments: readonly PoolPayment[]): Prom
       }
     }
     return payments.map((p) => {
-      const invoice = invoiceFor(p, context, invoices);
+      const invoice = invoiceFor(p, context, invoices, released);
       return invoice === undefined ? p : { ...p, invoice };
     });
   } finally {
@@ -116,6 +123,11 @@ export interface InvoiceStatus {
   readonly state: NoteState | undefined;
 }
 
+/** A link stored before the seller matched the payment has no invoice yet: the one the payment has now counts. */
+export function linkedInvoice(link: InvoiceLink, depositor: Address, payments: readonly PoolPayment[]): Hex | undefined {
+  return link.invoice ?? payments.find((p) => same(p.paymentTx, link.paymentTx) && same(p.stealthAddress, depositor))?.invoice;
+}
+
 export function invoiceStatuses(links: ReadonlyMap<Address, InvoiceLink>, payments: readonly PoolPayment[], notes: readonly PoolNote[]): InvoiceStatus[] {
   /** One address can have several notes; the one still in the pool is what the invoice's money is doing. */
   const stateOf = (depositor: string): NoteState | undefined => {
@@ -123,7 +135,8 @@ export function invoiceStatuses(links: ReadonlyMap<Address, InvoiceLink>, paymen
     return (own.find((n) => n.state !== 'exited' && n.state !== 'ragequit') ?? own[0])?.state;
   };
   const linked = [...links].flatMap(([depositor, l]) => (l.invoice === undefined ? [] : [{ invoice: l.invoice, depositor, state: stateOf(depositor) }]));
-  const open = payments.flatMap((p) => (p.invoice === undefined || [...links.keys()].some((d) => same(d, p.stealthAddress))
+  // A link stored before the invoice was resolved does not hide the one the payment has now.
+  const open = payments.flatMap((p) => (p.invoice === undefined || linked.some((l) => same(l.depositor, p.stealthAddress))
     ? [] : [{ invoice: p.invoice, depositor: p.stealthAddress, state: stateOf(p.stealthAddress) }]));
   return [...linked, ...open];
 }

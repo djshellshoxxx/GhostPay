@@ -14,6 +14,9 @@ export function withVault<T>(vault: Vault, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** Whether {@link exclusive} is running something under `key` on this vault. */
+export const isBusy = (vault: Vault, key: string): boolean => busy.get(vault)?.has(key) === true;
+
 /**
  * Refuses, rather than queues, a second flow on the same note or pool: a queued one would send again right after the
  * first one did.

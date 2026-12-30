@@ -75,8 +75,13 @@ export class PrivacyPoolsSession {
     return quoteExit(this.ctx, noteId, options);
   }
 
-  public exit(noteId: string, quote: ExitQuote): Promise<ExitResult> {
-    return exit(this.ctx, noteId, quote);
+  /**
+   * Nothing is posted once the vault is locked, also while the proof is being made.
+   *
+   * @param assertCurrent Throws when whoever asked may no longer send; called right before the request leaves.
+   */
+  public exit(noteId: string, quote: ExitQuote, assertCurrent?: () => void): Promise<ExitResult> {
+    return exit(this.ctx, noteId, quote, assertCurrent);
   }
 
   /** D9: needs no list provider or relayer. The returned transaction is frozen and is the only one `ragequit` sends. */

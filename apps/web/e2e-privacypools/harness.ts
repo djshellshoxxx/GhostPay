@@ -10,6 +10,8 @@ import { startSite, type Site } from './site';
 export interface PageLog {
   readonly errors: string[];
   readonly workers: string[];
+  /** How many of the workers have ended. */
+  readonly closed: () => number;
 }
 
 /**
@@ -29,6 +31,7 @@ export function watch(page: Page, engine: keyof typeof PAGE_WASM_REFUSAL): PageL
   const workers: string[] = [];
   // Where each CSP violation came from, printed with a failure: engines often omit it from their console text.
   const violations: string[] = [];
+  let ended = 0;
   void page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => {
       console.warn(`csp-violation ${e.effectiveDirective} at ${e.sourceFile}:${String(e.lineNumber)}:${String(e.columnNumber)} blocked ${e.blockedURI}`);
@@ -45,6 +48,7 @@ export function watch(page: Page, engine: keyof typeof PAGE_WASM_REFUSAL): PageL
   page.on('worker', (worker) => {
     workers.push(worker.url());
     worker.on('console', onConsole('worker'));
+    worker.on('close', () => { ended += 1; });
   });
   const problems = (): string[] => {
     const refusals = errors.filter((e) => known.pattern.test(e));
@@ -52,7 +56,7 @@ export function watch(page: Page, engine: keyof typeof PAGE_WASM_REFUSAL): PageL
     const bad = refusals.length > Math.max(loads, 1) * known.perLoad ? [...other, ...refusals] : other;
     return bad.length === 0 ? bad : [...bad, ...violations];
   };
-  return { errors, workers, problems };
+  return { errors, workers, closed: () => ended, problems };
 }
 
 interface Fixtures {
@@ -77,9 +81,15 @@ export const test = base.extend<Fixtures, { site: Site }>({
     await use(await routeProviders(context, site.origin, chain));
   },
   // Automatic: no test can run without these two assertions.
-  log: [async ({ page, providers, browserName }, use) => {
+  log: [async ({ page, providers, browserName }, use, testInfo) => {
     const log = watch(page, browserName);
     await use(log);
+    // A stalled proof or request leaves no error behind, so a failed test says how far the page got. Paths and counts only.
+    if (testInfo.status !== testInfo.expectedStatus) {
+      console.log(`stall report: workers started ${String(log.workers.length)}, closed ${String(log.closed())}; `
+        + `relayer and approval requests ${providers.serviceRequests.join(' ') || 'none'}; relays answered ${String(providers.relayed.length)}; `
+        + `last RPC methods ${providers.rpcMethods.slice(-6).join(' ') || 'none'}`);
+    }
     expect(log.problems(), 'console and page errors').toEqual([]);
     expect(providers.refused, 'requests to other origins').toEqual([]);
   }, { auto: true }],
