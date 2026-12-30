@@ -233,7 +233,7 @@ export async function runPortE2E({ out, label = 'run' } = {}) {
     const bTx = iface.decodeFunctionData('transact', bAuth.transactions[0].data)[0][0];
     const bNull = bTx.nullifiers.map((n) => n.toLowerCase());
     const bShape = `${String(bTx.nullifiers.length).padStart(2, '0')}x${String(bTx.commitments.length).padStart(2, '0')}`;
-    const bDigests = { since: loadsBefore, load: PE.artifactLoads.latest(bShape), reported: payerCounted.answers.artifacts, pinned: env.deployment.artifacts[bShape], onDisk: env.artifacts[bShape] };
+    const bDigests = { since: loadsBefore, load: PE.artifactLoads.latest(bShape), reported: payerCounted.answers.artifacts, pinned: env.deployment.artifacts[bShape], onDisk: await K.cachedArtifactDigests(bShape) };
     rec.check('b.artifactDigests.loadedForThisProof=reported=pinned=onDisk(W6S-06, REG-INFO-1)', K.artifactDigestsHold(bDigests),
       { shape: bShape, since: loadsBefore, ...Object.fromEntries(Object.entries(bDigests).slice(1).map(([k, v]) => [k, v && { seq: v.seq, zkeySha256: v.zkeySha256, wasmSha256: v.wasmSha256 }])) });
     rec.check('b.nullifiersUnspentBeforeSend', (await Promise.all(bNull.map((n) => env.railgun.nullifiers(bTx.boundParams.treeNumber, n)))).every((x) => x === false));

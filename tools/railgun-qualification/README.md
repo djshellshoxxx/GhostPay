@@ -168,15 +168,17 @@ the next inventory from `nextInventoryFrom`; see DEVIATIONS.md P1-P11.
 
 `base` in an evidence file says what the run used: `commit` is the checked-out commit, `changedFiles` lists source files
 that differed from it (an empty list is the normal case, evidence files are left out), and `adapterDistSha256` is one
-digest over the built adapter files, because git does not track `dist/`. Commit first, build, then run. The evidence is
-committed after the run, so its own commit is always a later one.
+digest over the built adapter files, because git does not track `dist/`. Both cover the two adapter packages and every
+workspace that they need, also `packages/secret-box`. The two Sepolia files are older: their digest leaves out that
+package, which these reads do not use. Commit first, build, then run. The evidence is committed after the run, so its own
+commit is always a later one.
 
 What the checks of `port-e2e` that the review questioned compare now:
 
 | Check | Compares |
 |---|---|
 | `b.spendGate.*Refused`, `e.spendGate.*Refused` | Five spends with a recovery state that must not pass: a replaced journal, a state older than the allowed scan lag, a scan that starts above the deployment block for a wallet without a first activity (REG-5), an inventory without an open intent, and an open intent. Each is refused with its own reason, before a proof and before a journal record. |
-| `b.artifactDigests.*` (W6S-06, REG-INFO-1) | A load of the used circuit was recorded after the authorization began, and its zkey and wasm digests equal what the port told the adapter, the deployment pins and the files on disk. `f.vi.*` changes a cached file and expects the refusal with the digest of the changed bytes. |
+| `b.artifactDigests.*` (W6S-06, REG-INFO-1) | A load of the used circuit was recorded after the authorization began, and its zkey and wasm digests equal what the port told the adapter, the deployment pins and the cached files, which are read again when the check runs. `f.vi.*` changes a cached file and expects the refusal with the digest of the changed bytes. |
 | `b.reconcileNoHash.*` | Without a transaction hash: no logs from the node leaves `needs-scan`, a full log search finds the transaction and gives `confirmed`. |
 
 Harness-only choices (none weakens a check in the adapter):

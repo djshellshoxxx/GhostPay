@@ -12,6 +12,7 @@
 //   approval, and a live recovery state (branded backup confirmation, inventory carried on with nextInventoryFrom() from
 //   recoveryBindings() on every read, received notes from the engine, local engine state from the real restore port).
 import { createHash, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
@@ -63,11 +64,17 @@ export const phase = async (timings, name, fn) => {
   }
 };
 
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+/** Digests of the cached circuit files as they are now. The deployment pins are made from an earlier read, at the setup. */
+export async function cachedArtifactDigests(shape, dir = ARTIFACT_DIR) {
+  const [zkeySha256, wasmSha256] = await Promise.all(['zkey', 'wasm'].map(async (f) => sha256(await readFile(join(dir, 'artifacts-v2.1', shape, f)))));
+  return { zkeySha256, wasmSha256 };
+}
 const DIGEST = /^[0-9a-f]{64}$/;
 /**
  * REG-INFO-1 / W6S-06: the prover loaded this shape after `since`, and the digests of the loaded bytes are the ones that the
- * port gave to the adapter, the deployment pins, and a separate read of the cached files gives. The other half, that the
- * port answers with the loaded bytes and not with the pins, is the tampered cache of port-e2e `f.vi`.
+ * port gave to the adapter, the deployment pins, and the cached files at the time of the check (cachedArtifactDigests). The
+ * other half, that the port answers with the loaded bytes and not with the pins, is the tampered cache of port-e2e `f.vi`.
  */
 export function artifactDigestsHold({ since, load, reported, pinned, onDisk }) {
   if (!load || !(load.seq > since)) return false;
@@ -131,8 +138,6 @@ export function testSealer() {
     count: () => sealed,
   };
 }
-
-const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
 /**
  * Anvil + upstream deployment + token + verification keys + adapter configuration.

@@ -6,8 +6,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './paths.mjs';
 
-/** The adapter and the workspaces that its build imports. */
-const ADAPTER = ['packages/settlement-provider', 'packages/settlement-railgun', 'packages/external-pools', 'packages/external-pools-railgun'];
+/** The two packages that the harness loads and, from their manifests, every workspace that these need at run time. */
+const needs = (dir) => Object.keys(JSON.parse(readFileSync(join(REPO_ROOT, dir, 'package.json'), 'utf8')).dependencies ?? {})
+  .filter((name) => name.startsWith('@ghostpay/')).map((name) => name.replace('@ghostpay', 'packages'));
+const found = new Set(['packages/settlement-provider', 'packages/settlement-railgun']);
+for (const dir of found) for (const d of needs(dir)) found.add(d); // a Set also visits what is added on the way
+export const ADAPTER = Object.freeze([...found].sort());
 const SOURCES = ['tools/railgun-qualification', 'tools/railgun-runtime', ...ADAPTER];
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const git = (...args) => execFileSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8' }).trim();

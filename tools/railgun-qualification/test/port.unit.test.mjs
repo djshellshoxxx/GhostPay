@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Interface, Mnemonic, randomBytes } from 'ethers';
 import { createWalletHandle } from '../src/port-engine.mjs';
 import { RELAYED_SUBMISSION, createJsonRpcChainReader, createSnarkjsProofVerifier, faultyChainReader } from '../src/port.mjs';
-import { RG, artifactDigestsHold, testSealer } from '../src/port-testkit.mjs';
+import { RG, artifactDigestsHold, cachedArtifactDigests, testSealer } from '../src/port-testkit.mjs';
 import { compareRuntime } from '../src/provenance.mjs';
 
 const synthetic = () => Mnemonic.fromEntropy(randomBytes(16)).phrase; // SYNTHETIC, in-memory only
@@ -422,14 +422,53 @@ test('REG-INFO-1 / W6S-06: the digest check of port-e2e fails when no load was r
   for (const [name, change] of Object.entries(bad)) assert.equal(artifactDigestsHold({ ...good, ...change }), false, name);
 });
 
+test('V3T-2: the digests of the files on disk are read when the check runs, so a file that changed after the setup is seen', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rgq-art-'));
+  try {
+    const shape = join(dir, 'artifacts-v2.1', '01x02');
+    mkdirSync(shape, { recursive: true });
+    for (const f of ['zkey', 'wasm']) writeFileSync(join(shape, f), `synthetic ${f}`);
+    const sha = (f) => createHash('sha256').update(readFileSync(join(shape, f))).digest('hex');
+    const setup = await cachedArtifactDigests('01x02', dir);
+    assert.deepEqual(setup, { zkeySha256: sha('zkey'), wasmSha256: sha('wasm') });
+    const holds = async () => artifactDigestsHold({ since: 0, load: { ...setup, seq: 1 }, reported: setup, pinned: setup, onDisk: await cachedArtifactDigests('01x02', dir) });
+    assert.equal(await holds(), true);
+    for (const f of ['zkey', 'wasm']) {
+      const kept = readFileSync(join(shape, f));
+      appendFileSync(join(shape, f), 'x');
+      assert.equal(await holds(), false, f);
+      writeFileSync(join(shape, f), kept);
+      assert.equal(await holds(), true, f);
+    }
+    rmSync(join(shape, 'wasm'));
+    await assert.rejects(holds(), /ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.match(readFileSync(join(HARNESS, 'src/port-e2e.mjs'), 'utf8'), /\bonDisk: await K\.cachedArtifactDigests\(bShape\)/);
+});
+
+test('V3T-5: the evidence base covers every workspace that the built adapter loads', async () => {
+  const { ADAPTER } = await import('../src/repo-state.mjs');
+  const { REPO_ROOT } = await import('../src/paths.mjs');
+  const loaded = new Set(ADAPTER);
+  for (const p of ADAPTER) {
+    for (const f of readdirSync(join(REPO_ROOT, p, 'dist'), { recursive: true }).filter((x) => x.endsWith('.js'))) {
+      for (const [, name] of readFileSync(join(REPO_ROOT, p, 'dist', f), 'utf8').matchAll(/['"]@ghostpay\/([a-z0-9-]+)['"/]/g)) loaded.add(`packages/${name}`);
+    }
+  }
+  assert.deepEqual([...loaded].sort(), [...ADAPTER].sort());
+  assert.ok(ADAPTER.includes('packages/settlement-railgun') && ADAPTER.includes('packages/secret-box'), ADAPTER.join());
+});
+
 test('evidence names its base: the commit, changed source files and the digest of the built adapter', async () => {
-  const { repoState } = await import('../src/repo-state.mjs');
+  const { ADAPTER, repoState } = await import('../src/repo-state.mjs');
   const { REPO_ROOT } = await import('../src/paths.mjs');
   const git = (...a) => execFileSync('git', ['-C', REPO_ROOT, ...a], { encoding: 'utf8' }).trim();
   const s = repoState();
   assert.deepEqual(Object.keys(s).sort(), ['adapterDistSha256', 'changedFiles', 'commit']);
   assert.equal(s.commit, git('rev-parse', 'HEAD'));
-  assert.ok(Array.isArray(s.changedFiles) && s.changedFiles.every((f) => /^(tools\/railgun-(qualification|runtime)|packages\/(settlement-(provider|railgun)|external-pools(-railgun)?))\//.test(f) && !/\/evidence\//.test(f)), JSON.stringify(s.changedFiles));
+  assert.ok(Array.isArray(s.changedFiles) && s.changedFiles.every((f) => ['tools/railgun-qualification', 'tools/railgun-runtime', ...ADAPTER].some((d) => f.startsWith(`${d}/`)) && !/\/evidence\//.test(f)), JSON.stringify(s.changedFiles));
   assert.match(s.adapterDistSha256, /^[0-9a-f]{64}$/);
   // A changed source file shows up, evidence files do not.
   const probe = join(HARNESS, 'src', `zz-probe-${process.pid}.mjs`);
