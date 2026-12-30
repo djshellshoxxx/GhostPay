@@ -1,7 +1,6 @@
 // R2 remediation regression tests for work package C2 (src/recovery). Each test is named with the finding id it covers
 // (W6 pass 2: FV-01, REG-1, REG-2, REG-3, REG-4, REG-5, REG-INFO-3, RG-REC-03 PARTIAL). New R2 API is reached through
 // the module namespace so that, run against the R1 sources, each test fails on its own. SYNTHETIC data only.
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { SettlementState } from '@ghostpay/settlement-provider';
 import * as R from './index.js';
@@ -9,7 +8,7 @@ import type { InventoryInput, InventoryIntent, JournalView, VerifiedRailgunInven
 import type { ReceiptEvidence, RestoreArgs, RestoreReport } from './restore.js';
 import type { SpendSafeguardInput } from './safeguards.js';
 import {
-  ADDRESS_A, ADDRESS_B, FakeRestorePort, PROXIES, TOKEN_ADDR, baseInput, depositIntent, digestN, errReason, fingerprintOf, keccakN, nodeSha256, spendIntent, spendReceipt, txN,
+  ADDRESS_A, ADDRESS_B, FakeRestorePort, PROXIES, TOKEN_ADDR, baseInput, depositIntent, digestN, errReason, fingerprintOf, nodeSha256, spendIntent, spendReceipt, txN,
 } from './recovery.testutil.js';
 
 const NOW = 1_800_000_500;
@@ -29,10 +28,8 @@ const random = (b: Uint8Array): Uint8Array => {
   b[14] = (counter >> 8) & 0xff;
   return b;
 };
-const seal = async (i: InventoryInput | R.RailgunRecoveryInventory): Promise<VerifiedRailgunInventory> => {
-  const { backupVersion: _v, ...rest } = i as R.RailgunRecoveryInventory;
-  return R.decodeInventory(await R.encodeInventory(R.buildInventory(rest)));
-};
+const seal = async (i: InventoryInput | R.RailgunRecoveryInventory): Promise<VerifiedRailgunInventory> =>
+  R.decodeInventory(await R.encodeInventory({ ...i, backupVersion: R.INVENTORY_VERSION }));
 const verified = async (over: Partial<InventoryInput> = {}): Promise<VerifiedRailgunInventory> => seal(baseInput(over));
 /** `reason/detail` of a thrown recovery error (R2: `detail` says which condition of a shared reason failed). */
 const detailOf = async (f: () => unknown): Promise<string> => {
@@ -261,5 +258,99 @@ describe('REG-2: INVENTORY_INCOMPLETE says which condition failed', () => {
     expect(await why({ chains: [{ ...baseInput().chains[0]!, chainId: 11155111 }], intents: [] })).toBe('INVENTORY_INCOMPLETE/chain-not-covered');
     expect(await why({ chains: [...baseInput().chains, { ...baseInput().chains[0]!, chainId: 84532, creationBlock: null }] })).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
     expect(await why({ chains: [{ ...baseInput().chains[0]!, creationBlock: null }] }, { deploymentBlocks: {} })).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+  });
+});
+
+// ----------------------------------------------------------------------------------------------------------- REG-4
+
+describe('REG-4: the next inventory is built from the previous one, so a lost journal cannot be exported away', () => {
+  interface Bindings { journal: readonly JournalView[]; journalRecordCount: number; intents: readonly InventoryIntent[]; ownActivity: { firstBlock: number; lastBlock: number } | null }
+  const bind = (journal: readonly JournalView[], intents: readonly InventoryIntent[], ownActivity: Bindings['ownActivity'] = null): Bindings =>
+    ({ journal, journalRecordCount: journal.length, intents, ownActivity });
+  const next = (previous: unknown, b: Bindings, over: object = {}): R.RailgunRecoveryInventory => call('nextInventoryFrom', previous, { chainId: 31337, ...b, ...over });
+  const gateWhy = async (inv: VerifiedRailgunInventory, b: Bindings): Promise<string> => {
+    const s = setup();
+    s.port.engineAt(31337, 0, 200);
+    return detailOf(async () => R.assertRailgunSpendSafeguards(await gate(inv, s, { openJournal: b.journal, journalRecordCount: b.journalRecordCount })));
+  };
+  const S = spendIntent(5);
+  const D = depositIntent(8);
+
+  it('REG-4: journal wiped, deposit made and confirmed, inventory re-exported: the in-flight spend is still listed and spending stays blocked', async () => {
+    const vault = await verified({ sequence: 7, intents: [S], journalRecordCount: 3 });
+    const pending = bind([live(8, 'submitted', true)], [D]);
+    const afterDeposit = await seal(next(vault, pending));
+    expect(await gateWhy(afterDeposit, pending)).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    const settled = bind([live(8, 'confirmed', true)], [], { firstBlock: 150, lastBlock: 150 });
+    const afterFinal = await seal(next(afterDeposit, settled));
+    expect(afterFinal).toMatchObject({ sequence: 9, journalCoverage: 'lost', journalRecordCount: 3 });
+    expect(afterFinal.intents).toEqual([expect.objectContaining({ intentDigest: digestN(5), state: 'submitted', nullifiers: S.nullifiers, txKeccak: S.txKeccak })]);
+    expect(await gateWhy(afterFinal, settled)).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    // more records than the old journal ever held do not clear it either
+    const many = bind([live(8, 'confirmed', true), live(9, 'confirmed', true), live(10, 'confirmed', true), live(11, 'confirmed', true)], []);
+    expect(next(afterFinal, many)).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 4 });
+  });
+
+  it('REG-4: with the journal intact, finished intents leave the inventory and spending is allowed', async () => {
+    const vault = await verified({ sequence: 7, intents: [S, D], journalRecordCount: 2 });
+    const b = bind([live(5, 'confirmed', true), live(8, 'confirmed', true)], [], { firstBlock: 90, lastBlock: 160 });
+    const n = await seal(next(vault, b));
+    expect(n).toMatchObject({ sequence: 8, journalCoverage: 'complete', journalRecordCount: 2, intents: [] });
+    expect(n.chains).toEqual([{ chainId: 31337, creationBlock: 10, firstActivityBlock: 90, lastFullScanBlock: 120, lastFullScanAt: 1_800_000_000, lastActivityBlock: 160 }]);
+    expect(await gateWhy(n, b)).toBe('NO_ERROR');
+    // new and still pending intents come from the bindings
+    const c = bind([...b.journal, live(6, 'included', true)], [spendIntent(6, { state: 'included', includedBlock: 170 })]);
+    expect(next(n, c)).toMatchObject({ journalCoverage: 'complete', journalRecordCount: 3, intents: [{ intentDigest: digestN(6), state: 'included', includedBlock: 170 }] });
+  });
+
+  it('REG-4: each sign of a replaced journal marks the loss: fewer records, a missing intent, a submitted intent that went back', async () => {
+    const empty = bind([], []);
+    expect(next(await verified({ intents: [], journalRecordCount: 1 }), empty).journalCoverage).toBe('lost');
+    expect(next(await verified({ intents: [S] }), empty).journalCoverage).toBe('lost');
+    expect(next(await verified({ intents: [spendIntent(5, { state: 'abandoned' })] }), empty).journalCoverage).toBe('lost');
+    expect(next(await verified({ intents: [spendIntent(5, { state: 'proving', everSubmitted: false })] }), empty).journalCoverage).toBe('lost');
+    expect(next(await verified({ intents: [], journalCoverage: 'lost' }), empty).journalCoverage).toBe('lost');
+    // records are never deleted, so a missing final record is a sign too (the gate cannot see this one)
+    expect(next(await verified({ intents: [CONFIRMED_1] }), empty)).toMatchObject({ journalCoverage: 'lost', intents: [] });
+    for (const [state, intents] of [['proving', [spendIntent(5, { state: 'proving', everSubmitted: false })]], ['abandoned', []]] as const) {
+      const back = next(await verified({ intents: [S] }), bind([live(5, state, false)], intents));
+      expect(back, state).toMatchObject({ journalCoverage: 'lost', intents: [{ intentDigest: digestN(5), state: 'submitted', everSubmitted: true }] });
+    }
+  });
+
+  it('REG-4: unverified, partial or inconsistent input is refused instead of being recorded', async () => {
+    const prev = await verified({ intents: [S], journalRecordCount: 1 });
+    const ok = bind([live(5, 'submitted', true)], [S]);
+    expect(await errReason(() => next({ ...prev }, ok))).toBe('RECOVERY_SAFEGUARD_UNMET/INVENTORY_UNVERIFIED');
+    const bad = 'INVALID_INPUT/INVENTORY_MALFORMED';
+    expect(await errReason(() => next(prev, { ...ok, journalRecordCount: 2 }))).toBe(bad); // only the open records were passed
+    expect(await errReason(() => next(prev, bind([live(5, 'submitted', true)], [])))).toBe(bad); // a pending record without its intent
+    expect(await errReason(() => next(prev, bind([live(5, 'submitted', true)], [S, spendIntent(6)])))).toBe(bad); // an intent without a record
+    expect(await errReason(() => next(prev, bind([live(5, 'submitted', true)], [spendIntent(5, { state: 'included', includedBlock: 3 })])))).toBe(bad); // another state
+    expect(await errReason(() => next(prev, bind([live(5, 'submitted', true), live(5, 'submitted', true)], [S])))).toBe(bad);
+    expect(await errReason(() => next(prev, { ...ok, ownActivity: { firstBlock: 9, lastBlock: 8 } }))).toBe(bad);
+    expect(await errReason(() => next(prev, ok, { receivedActivity: { firstBlock: 9, lastBlock: 10, scannedFromBlock: 10 } }))).toBe(bad);
+    expect(await errReason(() => next(prev, ok, { fullScan: { block: 200, at: 0 } }))).toBe(bad);
+    expect(await errReason(() => next(prev, null as never))).toBe(bad);
+    expect(await detailOf(() => next(prev, ok, { chainId: 11155111 }))).toBe('INVENTORY_INCOMPLETE/chain-not-covered');
+  });
+
+  it('REG-4 / REG-5: activity widens; received notes set the first activity only when found by a scan from the deployment block', async () => {
+    const receiveOnly = await verified({ chains: [{ chainId: 31337, creationBlock: 60, firstActivityBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [] });
+    const none = bind([], []);
+    const blocks = { 31337: 5 };
+    const chain = (n: R.RailgunRecoveryInventory) => n.chains[0]!;
+    const late = next(receiveOnly, none, { deploymentBlocks: blocks, receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 60 } });
+    expect(chain(late)).toMatchObject({ firstActivityBlock: null, lastActivityBlock: 90 });
+    const full = next(receiveOnly, none, { deploymentBlocks: blocks, receivedActivity: { firstBlock: 70, lastBlock: 90, scannedFromBlock: 5 }, fullScan: { block: 200, at: NOW } });
+    expect(chain(full)).toEqual({ chainId: 31337, creationBlock: 60, firstActivityBlock: 70, lastFullScanBlock: 200, lastFullScanAt: NOW, lastActivityBlock: 90 });
+    expect(R.checkInventoryCompleteness(full, { journal: [] }).scanPlan[0]).toMatchObject({ startBlock: 60, source: 'creation-block' });
+    // a first block above activity already known does not become the first activity
+    const legacy = await verified({ chains: [{ ...baseInput().chains[0]!, firstActivityBlock: null }], intents: [] });
+    expect(chain(next(legacy, bind([], [], { firstBlock: 150, lastBlock: 150 })))).toMatchObject({ firstActivityBlock: null, lastActivityBlock: 150 });
+    expect(chain(next(legacy, bind([], [], { firstBlock: 90, lastBlock: 95 })))).toMatchObject({ firstActivityBlock: 90, lastActivityBlock: 100 });
+    // an older scan never replaces a newer one
+    expect(chain(next(await seal(full), none, { fullScan: { block: 150, at: NOW } }))).toMatchObject({ lastFullScanBlock: 200 });
+    expect(await errReason(() => next(receiveOnly, none, { receivedActivity: { firstBlock: 1, lastBlock: 2, scannedFromBlock: 0 }, deploymentBlocks: 'x' }))).toBe('INVALID_INPUT/INVENTORY_MALFORMED');
   });
 });

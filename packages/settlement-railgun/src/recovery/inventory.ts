@@ -347,7 +347,8 @@ export function effectiveFirstActivity(inv: RailgunRecoveryInventory, chainId: n
   return min;
 }
 
-function deploymentTable(v: unknown): Readonly<Record<number, number>> {
+/** Validated deployment block table (shared with next-inventory.ts; not part of the public entry). */
+export function deploymentTable(v: unknown): Readonly<Record<number, number>> {
   if (typeof v !== 'object' || v === null) return recoveryFail('INVENTORY_MALFORMED', 'deployment block table must be an object');
   for (const [k, b] of Object.entries(v)) if (!/^[1-9][0-9]{0,15}$/.test(k) || !isBlock(b)) recoveryFail('INVENTORY_MALFORMED', 'deployment block table is invalid');
   return v as Readonly<Record<number, number>>;

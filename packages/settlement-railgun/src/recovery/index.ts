@@ -33,6 +33,7 @@ export {
   type ScanPlanEntry,
   type VerifiedRailgunInventory,
 } from './inventory.js';
+export { nextInventoryFrom, type ActivityRange, type NextInventoryInput } from './next-inventory.js';
 export {
   DEFAULT_MAX_BACKUP_AGE_SECONDS,
   DEFAULT_SPEND_SAFEGUARD_POLICY,
