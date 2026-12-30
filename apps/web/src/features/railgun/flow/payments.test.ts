@@ -562,6 +562,38 @@ describe('checks of a submitted payment', () => {
     expect(asked()).toBe(n);
   });
 
+  it('V3-FLOW-3: a check by hand moves the next automatic one and adds none', async () => {
+    const { r, c } = await sent();
+    const one = r.waiting(15_000);
+    for (let i = 0; i < 10; i += 1) {
+      await r.advance(1_000);
+      await idle(c);
+      expect(await c.reconcile()).toEqual(OK);
+    }
+    expect(r.waiting(15_000)).toBe(one);
+    const heads = vi.spyOn(r.chain, 'getBlockNumber');
+    for (let i = 0; i < 15; i += 1) {
+      await r.advance(1_000);
+      await new Promise((done) => { setTimeout(done, 5); });
+    }
+    await until(() => heads.mock.calls.length > 0);
+    expect(heads).toHaveBeenCalledTimes(1);
+    expect(r.waiting(15_000)).toBe(one);
+  });
+
+  it('V3-FLOW-4: the automatic check goes on after a look at the review of "stop waiting", also after a long one', async () => {
+    const { r, c } = await sent();
+    const one = r.waiting(15_000);
+    expect(c.openAbandon()).toEqual(OK);
+    await r.advance(16_000);
+    expect(c.back()).toEqual(OK);
+    expect(r.waiting(15_000)).toBe(one);
+    r.mine(TRANSFER_HASH);
+    await r.advance(15_000);
+    await at(c, 'result');
+    expect(phase(c)).toEqual({ k: 'result', status: 'confirmed' });
+  });
+
   it('a check that fails keeps the payment open and shows the error', async () => {
     const { r, c } = await sent();
     r.chain.down.add('getBlockNumber');
@@ -1069,6 +1101,18 @@ describe('a payment that may already be made, after the record was lost', () => 
     expect(c.getSnapshot().recovery?.report?.items).toMatchObject([{ intentDigest: id, outcome: 'abandoned-watched' }]);
     await idle(c);
     expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+  });
+
+  it('V3-FLOW-3: a second restore from the loss review does not double the wait for blocks', async () => {
+    const { r, c } = await maybePaid();
+    const one = r.waiting(15_000);
+    for (let i = 0; i < 3; i += 1) {
+      expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(OK);
+      expect(phase(c)).toEqual({ k: 'loss-review' });
+    }
+    expect(r.waiting(15_000)).toBe(one);
+    await laterBlocks(r, c);
+    await until(() => r.waiting(15_000) === 1, 'one timer for the next block');
   });
 
   it('cannot be given up without the owner switch', async () => {

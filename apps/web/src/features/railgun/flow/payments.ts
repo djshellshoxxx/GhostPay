@@ -35,7 +35,7 @@ function statusOf(r: JournalRecord): ReconcileStatus {
 
 export interface Payments {
   /** Called when the phase changed. */
-  readonly entered: (from: Phase) => void;
+  readonly entered: () => void;
   /** Where `back` leads, and what it drops. */
   readonly back: () => void;
   readonly dispose: () => void;
@@ -496,12 +496,12 @@ export function createPayments(core: Core, setup: Setup): Payments {
       checking = false;
     }
   }
-  function watchPayment(o: Open): void {
-    core.after(CHECK_MS, () => {
-      if (!core.alive(o) || core.phase.k !== 'submitted') return;
-      void look(o).then(() => { if (core.alive(o) && core.phase.k === 'submitted') watchPayment(o); });
-    });
-  }
+  /** One look every 15 s after the last one, also after one by hand. */
+  const nextLook = core.single(CHECK_MS, () => {
+    const o = core.open;
+    if (o === null || core.phase.k !== 'submitted') return;
+    void look(o).then(() => { if (core.alive(o) && core.phase.k === 'submitted') nextLook.start(); });
+  });
   const unwatch = clock.onVisibility(() => {
     const o = core.open;
     if (o !== null && core.phase.k === 'submitted' && clock.visible()) void look(o);
@@ -604,11 +604,11 @@ export function createPayments(core: Core, setup: Setup): Payments {
     core.changed();
   }
 
-  function entered(from: Phase): void {
+  function entered(): void {
     const o = core.open;
     if (o === null) return;
     if (core.phase.k === 'review') watchQuote(o);
-    if (core.phase.k === 'submitted' && from.k !== 'abandon-review') watchPayment(o);
+    if (core.phase.k === 'submitted') nextLook.start();
     // The offer to send again ends with the quote.
     if (core.phase.k === 'not-sent' && o.authorized !== null) core.after(Math.max(0, o.authorized.signed.fees.expiresAt - clock.now()) * 1000, () => { core.changed(); });
   }

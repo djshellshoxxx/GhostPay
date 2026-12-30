@@ -1,4 +1,4 @@
-import type { CreateRailgunController, Phase, RailgunController } from '../contract';
+import type { CreateRailgunController, RailgunController } from '../contract';
 import { Core } from './core';
 import { createPayments } from './payments';
 import { createSetup } from './setup';
@@ -9,18 +9,18 @@ import { IDLE_SEPOLIA, derive } from './view';
  * only: nothing here can be used on a public network.
  */
 export const createRailgunController: CreateRailgunController = (deps) => {
-  const core = new Core(deps, IDLE_SEPOLIA, derive, (from) => { entered(from); });
+  const core = new Core(deps, IDLE_SEPOLIA, derive, () => { entered(); });
   const setup = createSetup(core);
   const payments = createPayments(core, setup);
 
   /** Work that belongs to a phase and not to an action. */
-  function entered(from: Phase): void {
+  function entered(): void {
     const o = core.open;
     if (o === null) return;
     const { k } = core.phase;
     if (k === 'ready' && o.stale) void setup.refresh(o);
-    if (k === 'loss-review' && from.k !== 'possibly-paid-review') setup.watchHead(o);
-    payments.entered(from);
+    if (k === 'loss-review') setup.watchHead();
+    payments.entered();
   }
 
   const back: RailgunController['back'] = () => core.now('back', payments.back);

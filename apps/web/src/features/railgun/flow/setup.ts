@@ -49,7 +49,8 @@ export interface Setup {
   readonly restart: (r: Run, o: Open) => Promise<void>;
   /** What a restore that was stopped leaves behind. */
   readonly readPhase: (o: Open) => Promise<void>;
-  readonly watchHead: (o: Open) => void;
+  /** Asks for the newest block every 15 s, as long as a loss waits for more blocks. */
+  readonly watchHead: () => void;
   readonly actions: Pick<RailgunController,
     | 'recheck' | 'createWallet' | 'unlock' | 'revealSeed' | 'seedWritten' | 'showSeedAgain' | 'confirmSeed' | 'recheckBackup' | 'restore' | 'acceptLoss' | 'openPossiblyPaid' | 'confirmPossiblyPaid' | 'continueViewOnly'
     | 'repairRecord' | 'cancelRecord' | 'exportBackup' | 'wipeAll' | 'refreshBalances'>;
@@ -666,14 +667,13 @@ export function createSetup(core: Core): Setup {
   });
 
   /** The wait for more blocks goes on while the user looks at the review. */
-  function watchHead(o: Open): void {
-    core.after(HEAD_MS, () => {
-      if (!core.alive(o) || (core.phase.k !== 'loss-review' && core.phase.k !== 'possibly-paid-review')) return;
-      const { restored } = o;
-      const seen = clock.visible() && restored !== null ? o.reader.getBlockNumber().then((n) => { if (Number(n) > restored.head) { restored.head = Number(n); core.changed(); } }) : Promise.resolve();
-      void seen.catch(() => undefined).then(() => { if (core.alive(o)) watchHead(o); });
-    });
-  }
+  const nextHead = core.single(HEAD_MS, () => {
+    const o = core.open;
+    if (o === null || (core.phase.k !== 'loss-review' && core.phase.k !== 'possibly-paid-review')) return;
+    const { restored } = o;
+    const seen = clock.visible() && restored !== null ? o.reader.getBlockNumber().then((n) => { if (Number(n) > restored.head) { restored.head = Number(n); core.changed(); } }) : Promise.resolve();
+    void seen.catch(() => undefined).then(() => { if (core.alive(o)) nextHead.start(); });
+  });
 
   // -------------------------------------------------------------- records, backup file, wipe
 
@@ -730,7 +730,7 @@ export function createSetup(core: Core): Setup {
   });
 
   return {
-    check, release, stillApproved, follow, refresh, quietly, restart, readPhase, watchHead,
+    check, release, stillApproved, follow, refresh, quietly, restart, readPhase, watchHead: nextHead.start,
     actions: {
       createWallet, unlock, confirmSeed, restore, acceptLoss, openPossiblyPaid, confirmPossiblyPaid, exportBackup, wipeAll,
       recheck: () => core.act('recheck', async () => {

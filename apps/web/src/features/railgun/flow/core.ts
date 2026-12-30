@@ -158,7 +158,7 @@ export class Core {
   private readonly timers = new Set<() => void>();
 
   public constructor(
-    public readonly deps: RailgunControllerDeps, private readonly idle: SepoliaSnapshot, private readonly derive: (c: Core) => ViewSnapshot, private readonly entered: (from: Phase) => void,
+    public readonly deps: RailgunControllerDeps, private readonly idle: SepoliaSnapshot, private readonly derive: (c: Core) => ViewSnapshot, private readonly entered: () => void,
   ) {
     this.sepolia = idle;
   }
@@ -185,7 +185,7 @@ export class Core {
     if (next === from) return;
     this.phase = next;
     this.changed();
-    if (next.k !== from.k) this.entered(from);
+    if (next.k !== from.k) this.entered();
   }
   /** Shows an error that no action returns. */
   public show(e: unknown): void {
@@ -197,6 +197,11 @@ export class Core {
     const stop = this.deps.clock.after(ms, () => { this.timers.delete(stop); job(); });
     this.timers.add(stop);
     return () => { this.timers.delete(stop); stop(); };
+  }
+  /** Like {@link after}, for a job of which only one may wait: a new start cancels the one before. */
+  public single(ms: number, job: () => void): { readonly start: () => void } {
+    let cancel = (): void => undefined;
+    return { start: () => { cancel(); cancel = this.after(ms, job); } };
   }
 
   /** Why the action may not start now, or null. */
