@@ -3055,7 +3055,7 @@
     "railgun.input.invoiceInvalid": "La factura no se puede leer o su firma no es válida.",
     "railgun.input.invoicePassphraseNeeded": "Esta factura necesita su contraseña.",
     "railgun.input.invoicePassphraseWrong": "Esta contraseña no abre la factura.",
-    "railgun.input.invoiceAlreadyUsed": "Ya se hizo o sigue abierto aquí un pago de esta factura. Mira la lista de pagos.",
+    "railgun.input.invoiceAlreadyUsed": "Ya se hizo aquí un pago de esta factura, o todavía puede completarse. Una nueva solicitud puede indicar otra dirección, así que un segundo pago pagaría dos veces. Mira la lista de pagos.",
     "railgun.input.sessionMissing": "Carga primero tus claves de vendedor. Usa las que firmaron la factura.",
     "railgun.input.signerMismatch": "Las claves de vendedor cargadas no firmaron esta factura.",
     "railgun.input.walletNotConnected": "Conecta primero una cartera pública. Es la que paga el gas.",

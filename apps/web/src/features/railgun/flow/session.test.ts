@@ -48,6 +48,20 @@ describe('start checks', () => {
     expect(phase(c).k).toBe('no-vault');
   });
 
+  it('ASM-1 says that the provider is switched off while no approval was read, and names the approval only after it was', async () => {
+    const r = await rig();
+    const reason = (c: RailgunController): string | undefined => c.getSnapshot().providers[0]?.why.summary;
+    const early = await start(r, { host: { ...r.deps.host, runtimePin: undefined } });
+    expect(phase(early)).toEqual({ k: 'unavailable', why: 'no-runtime' });
+    expect(early.getSnapshot().providers).toMatchObject([{ id: 'railgun-v2', selectable: false }]);
+    expect(reason(early)).toMatch(/switched off by default/);
+    r.config = await rawLocalConfig();
+    r.config.approval['expiresAt'] = NOW - 1;
+    const late = await start(r);
+    expect(phase(late)).toEqual({ k: 'unavailable', why: 'not-approved' });
+    expect(reason(late)).toMatch(/approval record/);
+  });
+
   it('says what the browser lacks: a feature, storage, or the lock that another tab holds', async () => {
     const r = await rig();
     const view = runtimeSupportView(['webassembly'], { bigint: true, 'crypto-random': true, 'crypto-subtle': true, webassembly: false, 'web-worker': true, 'shared-array-buffer': false, 'cross-origin-isolated': false, indexeddb: true }, { probe: 'active' });

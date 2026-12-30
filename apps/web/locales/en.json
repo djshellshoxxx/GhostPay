@@ -3055,7 +3055,7 @@
     "railgun.input.invoiceInvalid": "The invoice cannot be read, or its signature is not valid.",
     "railgun.input.invoicePassphraseNeeded": "This invoice needs its passphrase.",
     "railgun.input.invoicePassphraseWrong": "This passphrase does not open the invoice.",
-    "railgun.input.invoiceAlreadyUsed": "A payment for this invoice was already made or is still open here. See the list of payments.",
+    "railgun.input.invoiceAlreadyUsed": "A payment for this invoice was already made here, or can still go through. A new request may name another address, so a second payment would pay twice. See the list of payments.",
     "railgun.input.sessionMissing": "Load your seller keys first. Use the keys that signed the invoice.",
     "railgun.input.signerMismatch": "Your loaded seller keys did not sign this invoice.",
     "railgun.input.walletNotConnected": "Connect a public wallet first. It pays the gas.",

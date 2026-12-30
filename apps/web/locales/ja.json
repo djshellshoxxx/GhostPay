@@ -3055,7 +3055,7 @@
     "railgun.input.invoiceInvalid": "請求書を読み取れないか、署名が正しくありません。",
     "railgun.input.invoicePassphraseNeeded": "この請求書にはパスフレーズが必要です。",
     "railgun.input.invoicePassphraseWrong": "このパスフレーズでは請求書を開けません。",
-    "railgun.input.invoiceAlreadyUsed": "この請求書への支払いは、ここですでに行われたか、まだ処理中です。支払いの一覧を見てください。",
+    "railgun.input.invoiceAlreadyUsed": "この請求書への支払いは、ここですでに行われたか、これから完了する可能性があります。新しいリクエストには別のアドレスが書かれていることがあり、もう一度支払うと二重払いになります。支払いの一覧を見てください。",
     "railgun.input.sessionMissing": "先に販売者の鍵を読み込んでください。請求書に署名した鍵を使います。",
     "railgun.input.signerMismatch": "読み込んだ販売者の鍵は、この請求書に署名したものではありません。",
     "railgun.input.walletNotConnected": "先に公開ウォレットを接続してください。ガス代はそこから支払われます。",

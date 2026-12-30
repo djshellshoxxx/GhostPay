@@ -1,4 +1,4 @@
-import { SettlementError, SettlementGuard, type ActivationDecision } from '@ghostpay/settlement-provider';
+import { DEFAULT_ACTIVATION, SettlementError, SettlementGuard, type ActivationDecision } from '@ghostpay/settlement-provider';
 import {
   RailgunRuntimeError, SEPOLIA_CANDIDATE, applyReconciliation, confirmRailgunBackup, createChainReader, createRailgunSettlementProvider, createRuntimeRestorePort, decodeBackupConfirmation, encodeBackupConfirmation, encodeInventory,
   isRecoveryError, providerSelectionEntries, readRestorePhase, restoreRailgunWallet, type RailgunRestorePort, type RestoreReport, type VerifiedBackupConfirmation,
@@ -117,7 +117,7 @@ export function createSetup(core: Core): Setup {
     const { host } = deps;
     const { signal } = life;
     const shut = (why: 'no-runtime' | 'runtime-mismatch' | 'no-config' | 'config-invalid' | 'not-approved' | 'no-storage'): void => { core.send({ t: 'gate', why }); };
-    entry(null, { enabled: false, reason: 'not checked' });
+    entry(null, DEFAULT_ACTIVATION); // no approval record was read yet, so none is called refused
     const view = await host.probe();
     core.send({ t: 'probed', view });
     if (!view.supported) return;

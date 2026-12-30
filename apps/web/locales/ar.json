@@ -3055,7 +3055,7 @@
     "railgun.input.invoiceInvalid": "تعذرت قراءة الفاتورة، أو أن توقيعها غير صالح.",
     "railgun.input.invoicePassphraseNeeded": "تحتاج هذه الفاتورة إلى عبارة المرور الخاصة بها.",
     "railgun.input.invoicePassphraseWrong": "لا تفتح عبارة المرور هذه الفاتورة.",
-    "railgun.input.invoiceAlreadyUsed": "تمت دفعة لهذه الفاتورة هنا أو ما زالت مفتوحة. راجع قائمة الدفعات.",
+    "railgun.input.invoiceAlreadyUsed": "تمت دفعة لهذه الفاتورة هنا أو ما زال من الممكن أن تكتمل. قد يذكر الطلب الجديد عنوانًا آخر، لذلك فإن دفعة ثانية تعني الدفع مرتين. راجع قائمة الدفعات.",
     "railgun.input.sessionMissing": "حمّل مفاتيح البائع أولًا. استخدم المفاتيح التي وقّعت الفاتورة.",
     "railgun.input.signerMismatch": "مفاتيح البائع المحمّلة لم توقّع هذه الفاتورة.",
     "railgun.input.walletNotConnected": "وصّل محفظة عامة أولًا. فهي تدفع رسوم الغاز.",
