@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T15:05:07Z",
+  "updated_at": "2026-12-30T15:46:57Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3653,6 +3653,20 @@
       "claimed_at": "2026-12-30T15:04:47Z",
       "heartbeat_at": "2026-12-30T15:05:07Z",
       "integration": "#1320"
+    },
+    {
+      "id": "GP-1230-S2-CLIKEYTEST",
+      "coordinator": "Session 2",
+      "worker": "Session 2 lead",
+      "status": "in_progress",
+      "base_sha": "6a70ba65e",
+      "branch": "fix/cli-key-test-time-1230",
+      "scope": "Follow-up to #1300: run the slow CLI key generation tests in the pass without coverage. No test or limit changes.",
+      "paths": [
+        "packages/cli/vitest.config.ts (one list entry)"
+      ],
+      "claimed_at": "2026-12-30T15:46:57Z",
+      "heartbeat_at": "2026-12-30T15:46:57Z"
     }
   ],
   "observed_external": [
