@@ -5,6 +5,12 @@
 - Not touched: mid-handshake cancellation and deadlines (#1314).
 - Acceptance: the new tests fail on the base and pass here; typecheck, lint and affected suites pass.
 
+## GP-1230-SCANCACHE: new pages must not be read from logs cached by replay pages (2026-12-30)
+
+Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `7f6b73e02` (PR 1325 merged), assigned by the consolidation coordinator.
+Owned paths: the page loop in `apps/web/src/lib/scanClient.ts` and its new regression test `apps/web/src/lib/scanClient.replayCache.test.ts`.
+Acceptance: regression tests that fail on the base and pass with the change; new pages never reuse logs read by replay pages; which requests are made does not depend on what a replay page decided, so it cannot tell a provider which payments are the seller's.
+
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
