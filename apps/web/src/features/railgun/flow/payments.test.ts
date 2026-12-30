@@ -837,6 +837,37 @@ describe('T10: a request to pay an invoice', () => {
     expect(r.provider.asked).toHaveLength(0);
   });
 
+  it('V3-FLOW-5: a payment that was opened again from the list still belongs to its request', async () => {
+    const { r, c } = await funded();
+    r.invoice = await opened();
+    await c.openRequest({ requestText: await requestText({ issuedAt: NOW + 290 }), invoice: NONE }); // the clock of the seller is ahead
+    await c.quote(null);
+    const { answer } = r.provider;
+    r.provider.answer = rejects;
+    await go(c);
+    await at(c, 'not-sent');
+    const shown = c.getSnapshot().payRequest;
+    expect(shown).toMatchObject({ invoiceDigest: INVOICE });
+    const id = c.getSnapshot().payment?.intentDigest ?? '';
+    c.back();
+    await idle(c);
+    expect(c.openPayment(id)).toEqual(OK);
+    expect(c.getSnapshot()).toMatchObject({ payment: { canRetrySend: true }, payRequest: shown });
+    r.provider.answer = answer;
+    // The clock goes back a little. The quote still holds, and the request is not valid yet.
+    vi.setSystemTime((NOW - 20) * 1000);
+    expect(await c.retrySend({ understood: true })).toMatchObject({ ok: true });
+    await until(() => phase(c).k !== 'wallet');
+    expect(c.getSnapshot()).toMatchObject({ phase: { k: 'not-sent' }, error: { reason: 'not-yet-valid' } });
+    expect(r.provider.asked).toHaveLength(1);
+    vi.setSystemTime(NOW * 1000);
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+    expect(r.provider.asked).toHaveLength(2);
+    c.back();
+    expect(c.getSnapshot().payRequest).toBeNull();
+  });
+
   it('an invoice whose first attempt never left the app can be paid', async () => {
     let low = false;
     const { r, c } = await funded({ on: { 'engine.balances': (a) => ({ Spendable: a.token === TOKEN && low ? '1' : '2000000', ShieldPending: '0', ProofSubmitted: '0', MissingInternalPOI: '0', MissingExternalPOI: '0', ShieldBlocked: '0', Spent: '0' }) } });

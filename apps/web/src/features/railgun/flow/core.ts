@@ -127,8 +127,8 @@ export interface Open {
   current: string | null;
   /** Why the runtime made no proof in the last `authorize`. */
   proofError: unknown;
-  /** What `authorize` returned, for this account. Only in memory. */
-  authorized: { readonly signed: AuthorizedSubmission; readonly from: string } | null;
+  /** What `authorize` returned, for this account, and the request that it pays. Only in memory. */
+  authorized: { readonly signed: AuthorizedSubmission; readonly from: string; readonly request: OpenedRequest | null } | null;
   sendable: Sendable | null;
   /** The step that the wallet did not send. */
   unsent: { readonly index: number; readonly refused: boolean } | null;

@@ -194,6 +194,12 @@ function progressOf(p: Phase, o: Open | null): ProgressView | null {
   return syncProgressView({ status: 'updated', source: 'chain-events', progress: p.phase === 'reconciling' ? 1 : p.block === null ? 0 : Math.max(0, p.block - start) / span });
 }
 
+/** The request that the draft or the payment on the screen pays. The draft is gone when the user opened the payment from the list. */
+function payRequestOf(o: Open): ViewSnapshot['payRequest'] {
+  const { authorized: a, draft, current } = o;
+  return (draft ?? (a?.signed.intentDigest === current ? a : null))?.request?.view ?? null;
+}
+
 const COMPOSING: readonly PhaseKey[] = ['compose', 'quoting', 'review', 'authorizing'];
 const PAYING: readonly PhaseKey[] = ['wallet', 'not-sent', 'submitted', 'reconciling', 'result', 'abandon-review'];
 const RECOVERING: readonly PhaseKey[] = ['needs-recovery', 'restoring', 'loss-review', 'possibly-paid-review'];
@@ -213,7 +219,7 @@ export function derive(c: Core): ViewSnapshot {
     phase, busy: c.busy, error: c.error, runtime: o?.client.state() ?? (phase.k === 'failed' ? 'failed' : 'stopped'), providers: c.providers, assets: c.config?.policy.assets.map(assetView) ?? [],
     publicWallet: publicWalletOf(seen, c), wallet: seen === null ? null : walletOf(seen, c), recovery: seen === null ? null : recoveryOf(seen, c),
     compose: draft === null ? null : { op: draft.op, from: draft.from, input: draft.input, check: draft.check },
-    payRequest: draft !== null || PAYING.includes(phase.k) ? seen?.draft?.request?.view ?? null : null,
+    payRequest: seen !== null && (draft !== null || PAYING.includes(phase.k)) ? payRequestOf(seen) : null,
     review: (phase.k === 'review' || phase.k === 'authorizing') && seen !== null && draft !== null ? reviewOf(seen, draft, c) : null, progress: progressOf(phase, seen),
     payment: seen === null || current === undefined ? null : paymentOf(seen, current, now), abandon: phase.k === 'abandon-review' && seen?.current != null ? abandonOf(seen, seen.current) : null,
     activity: seen === null ? [] : seen.records.filter((r) => !r.released).sort(byAge(seen)).map((r) => paymentOf(seen, r, now)), sepolia: c.sepolia,

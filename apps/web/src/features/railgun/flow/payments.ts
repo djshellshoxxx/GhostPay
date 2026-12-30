@@ -300,7 +300,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
           from, acknowledged: review.authorization.contacts, reviewed: prepared, signal: r.signal, ...(consent.repeatPayment === true ? { repeatPayment: true } : {}),
           onProgress: (e) => { if (core.alive(o) && !r.signal.aborted) core.send({ t: 'progress', step: e.phase, fraction: e.fraction }); },
         });
-        Object.assign(o, { authorized: { signed, from }, current: intentDigest, sendable: null, unsent: null });
+        Object.assign(o, { authorized: { signed, from, request }, current: intentDigest, sendable: null, unsent: null });
       }));
     } catch (e) {
       r.check(); // whoever ended this run looks after the record
@@ -372,7 +372,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const { authorized } = o;
     if (!core.alive(o) || session === null || o.payer?.session !== session || authorized === null) return fault('CONSENT_REQUIRED', 'the wallet changed');
     if (!o.approved) fault('ACTIVATION_REFUSED', 'the approval ended');
-    if (o.draft?.request != null) matchNow(o.draft.request);
+    if (authorized.request !== null) matchNow(authorized.request);
     if (clock.now() >= authorized.signed.fees.expiresAt) fault('QUOTE_EXPIRED', 'the quote has expired');
   }
 
