@@ -1,0 +1,485 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NOW, PAYER_0ZK } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
+import { NEVER, Refusal } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
+import { runtimeSupportView } from '@ghostpay/settlement-railgun';
+import { rawLocalConfig } from '../config/config.testutil';
+import type { RailgunController } from '../contract';
+import { RailgunVaultError } from '../storage';
+import { FILE_PASS, OK, OTHER_WORDS, PASS, WORDS, at, idle, ready, reload, rig, setUp, tearDown, until, type Rig } from './flow.testutil';
+
+const APP_DB = 'ghostpay-railgun';
+const ANCHOR = 'ghostpay.railgun.anchor';
+beforeEach(setUp);
+afterEach(tearDown);
+const start = (r: Rig, over?: Parameters<Rig['open']>[0]): Promise<RailgunController> => r.open(over);
+const phase = (c: RailgunController) => c.getSnapshot().phase;
+const ok = OK;
+
+describe('start checks', () => {
+  it('leads to no-vault and names the provider and the assets', async () => {
+    const r = await rig();
+    const c = await start(r);
+    expect(phase(c)).toEqual({ k: 'no-vault', error: null });
+    expect(c.getSnapshot()).toMatchObject({ busy: null, error: null, runtime: 'stopped', wallet: null, recovery: null, activity: [], assets: [{ symbol: 'TST' }], sepolia: { status: 'idle' } });
+    expect(c.getSnapshot().providers).toMatchObject([{ id: 'railgun-v2', selectable: true }]);
+    expect(r.runtime.workers).toHaveLength(0);
+  });
+
+  it('stops at the first gate that is closed, and recheck asks again', async () => {
+    const r = await rig();
+    const why = async (over: Parameters<Rig['open']>[0]): Promise<unknown> => phase(await start(r, over));
+    const host = r.deps.host;
+    expect(await why({ host: { ...host, runtimePin: undefined } })).toEqual({ k: 'unavailable', why: 'no-runtime' });
+    expect(await why({ host: { ...host, runtimePin: 'ab'.repeat(32) } })).toEqual({ k: 'unavailable', why: 'runtime-mismatch' });
+    const asked: string[] = [];
+    expect(await why({ host: { ...host, hostname: 'ghostpay.example', fetch: (path, init) => { asked.push(path); return host.fetch(path, init); } } })).toEqual({ k: 'unavailable', why: 'no-config' });
+    expect(asked.filter((p) => p.includes('railgun-local'))).toEqual([]);
+    r.config = await rawLocalConfig({ chainId: 11155111 });
+    expect(await why({})).toEqual({ k: 'unavailable', why: 'config-invalid' });
+    r.config = await rawLocalConfig();
+    r.config.approval['expiresAt'] = NOW - 1;
+    const c = await start(r);
+    expect(phase(c)).toEqual({ k: 'unavailable', why: 'not-approved' });
+    expect(c.getSnapshot().providers).toMatchObject([{ id: 'railgun-v2', selectable: false }]);
+    expect(await c.createWallet(PASS)).toEqual({ ok: false, why: 'not-allowed' });
+    r.config = await rawLocalConfig();
+    expect(await c.recheck()).toEqual(ok);
+    expect(phase(c).k).toBe('no-vault');
+  });
+
+  it('says what the browser lacks: a feature, storage, or the lock that another tab holds', async () => {
+    const r = await rig();
+    const view = runtimeSupportView(['webassembly'], { bigint: true, 'crypto-random': true, 'crypto-subtle': true, webassembly: false, 'web-worker': true, 'shared-array-buffer': false, 'cross-origin-isolated': false, indexeddb: true }, { probe: 'active' });
+    expect(phase(await start(r, { host: { ...r.deps.host, probe: () => Promise.resolve(view) } }))).toEqual({ k: 'unsupported', view });
+    const gone = (): never => { throw new RailgunVaultError('unavailable'); };
+    expect(phase(await start(r, { storage: { ...r.deps.storage, vaultExists: () => Promise.resolve().then(gone) } }))).toEqual({ k: 'unavailable', why: 'no-storage' });
+    expect(phase(await start(r, { storage: { ...r.deps.storage, withTabLock: () => Promise.resolve().then(gone) } }))).toEqual({ k: 'unavailable', why: 'no-storage' });
+    const first = await start(r);
+    const second = await start(r);
+    expect(phase(second)).toEqual({ k: 'elsewhere' });
+    await first.dispose();
+    expect(await second.recheck()).toEqual(ok);
+    expect(phase(second).k).toBe('no-vault');
+  });
+});
+
+describe('a new wallet', () => {
+  it('shows the words, asks for them again and only then shows the address', async () => {
+    const r = await rig();
+    const c = await start(r);
+    const seen: string[] = [];
+    let calls = 0;
+    c.subscribe(() => { calls += 1; seen.push(phase(c).k); });
+    const making = c.createWallet(PASS);
+    expect(phase(c)).toEqual({ k: 'unlocking', doing: 'create' });
+    expect(calls).toBe(0); // never inside an action call
+    expect(c.getSnapshot().busy).toBe('createWallet');
+    expect(await c.createWallet(PASS)).toEqual({ ok: false, why: 'not-allowed' });
+    expect(await making).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'seed-show' });
+    expect(c.getSnapshot()).toMatchObject({ busy: null, wallet: null, recovery: null, runtime: 'ready' });
+    const words = c.revealSeed();
+    expect(words?.join(' ')).toBe(WORDS);
+    expect(c.revealSeed()).not.toBe(words);
+    expect(c.seedWritten()).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'seed-confirm', purpose: 'first', attemptsLeft: 5, canShowAgain: true });
+    expect(c.revealSeed()).toBeNull();
+    expect(c.showSeedAgain()).toEqual(ok);
+    expect(c.revealSeed()).toHaveLength(12);
+    c.seedWritten();
+    expect(await c.confirmSeed(`  ${WORDS.toUpperCase().replaceAll(' ', '\n ')} `)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    await idle(c);
+    const s = c.getSnapshot();
+    expect(s.wallet).toMatchObject({ address: PAYER_0ZK, asOfBlock: 1000, refreshing: false, storage: 'ok', blocks: { deposit: null, 'private-transfer': null, withdrawal: null }, canRequest: true });
+    expect(s.wallet?.balances).toMatchObject([{ asset: { symbol: 'TST' } }]);
+    expect(s.wallet?.balances[0]?.lines.map((l) => l.bucket)).toEqual(['Spendable', 'ShieldPending', 'ProofSubmitted', 'MissingInternalPOI', 'MissingExternalPOI', 'ShieldBlocked', 'Spent']);
+    expect(s.recovery).toMatchObject({ backup: { status: 'current' }, file: { exportedSequence: null, behind: true }, local: { status: 'consistent' }, report: null, loss: null, checklist: { canSpend: true } });
+    expect(JSON.stringify(s)).not.toContain('abandon ab');
+    expect(Object.isFrozen(s) && Object.isFrozen(s.wallet?.balances[0]?.lines)).toBe(true);
+    expect(c.getSnapshot()).toBe(s);
+    expect(new Set(seen)).toEqual(new Set(['unlocking', 'seed-show', 'seed-confirm', 'ready']));
+  });
+
+  it('takes 5 wrong tries in one unlock and then locks; text that cannot be 12 words costs nothing', async () => {
+    const r = await rig();
+    const c = await start(r);
+    await c.createWallet(PASS);
+    c.seedWritten();
+    for (const text of ['', 'abandon', `${WORDS} about`, WORDS.replace('about', 'ab0ut')]) expect(await c.confirmSeed(text)).toEqual({ ok: false, why: 'input', code: 'words-malformed' });
+    const wrong = { ok: false, why: 'input', code: 'words-wrong' };
+    expect(await c.confirmSeed(OTHER_WORDS)).toEqual(wrong);
+    expect(phase(c)).toMatchObject({ k: 'seed-confirm', attemptsLeft: 4 });
+    expect(await c.confirmSeed('about '.repeat(12))).toEqual(wrong); // no valid phrase at all
+    c.showSeedAgain();
+    c.seedWritten();
+    expect(phase(c)).toMatchObject({ attemptsLeft: 3 }); // looking at them again gives no new tries
+    await c.confirmSeed(OTHER_WORDS);
+    await c.confirmSeed(OTHER_WORDS);
+    expect(await c.confirmSeed(OTHER_WORDS)).toEqual(wrong);
+    expect(phase(c)).toEqual({ k: 'locked', error: 'too-many-word-attempts' });
+    expect(r.runtime.worker.terminated).toBe(true);
+    // The words are gone for good, but the user may still have them on paper.
+    expect(await c.unlock(PASS)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'seed-confirm', purpose: 'first', attemptsLeft: 5, canShowAgain: false });
+    expect(c.showSeedAgain()).toEqual({ ok: false, why: 'not-allowed' });
+    expect(c.getSnapshot().wallet).toBeNull();
+    expect(await c.confirmSeed(WORDS)).toEqual(ok);
+    expect(phase(c).k).toBe('ready');
+  });
+
+  it('a failed start costs no try, and the error is shown', async () => {
+    let broken = false;
+    const r = await rig({ on: { 'wallet.derive': () => { if (broken) throw new Refusal('store-write'); return { address: PAYER_0ZK }; } } });
+    const c = await start(r);
+    await c.createWallet(PASS);
+    c.seedWritten();
+    broken = true;
+    expect(await c.confirmSeed(WORDS)).toMatchObject({ ok: false, why: 'error', view: { reason: 'WALLET_UNAVAILABLE' } });
+    expect(phase(c)).toMatchObject({ k: 'seed-confirm', attemptsLeft: 5 });
+    expect(c.getSnapshot().error).toMatchObject({ reason: 'WALLET_UNAVAILABLE' });
+    broken = false;
+    expect(await c.confirmSeed(WORDS)).toEqual(ok);
+    expect(c.getSnapshot().error).toBeNull();
+  });
+
+  it('leaves nothing behind when it cannot be made', async () => {
+    const r = await rig({ on: { 'wallet.create': () => { throw new Refusal('store-full'); } } });
+    const c = await start(r);
+    expect(await c.createWallet('short')).toEqual({ ok: false, why: 'vault', code: 'weak-passphrase' });
+    expect(phase(c)).toEqual({ k: 'no-vault', error: 'weak-passphrase' });
+    expect(await c.createWallet(PASS)).toMatchObject({ ok: false, why: 'error', view: { reason: 'WALLET_UNAVAILABLE' } });
+    expect(phase(c)).toEqual({ k: 'no-vault', error: null });
+    expect(await r.deps.storage.vaultExists()).toBe(false);
+    expect(r.runtime.worker.terminated).toBe(true);
+  });
+
+  it('a lost reply to create leads to wallet-unseen, where only the wipe goes on', async () => {
+    const r: Rig = await rig({ on: { 'wallet.create': () => { r.engine.address = PAYER_0ZK; return NEVER; } } });
+    const c = await start(r);
+    const making = c.createWallet(PASS);
+    await until(() => r.engine.address !== null);
+    c.lock();
+    expect(await making).toEqual({ ok: false, why: 'locked' });
+    expect(phase(c)).toEqual({ k: 'locked', error: null });
+    expect(await c.unlock(PASS)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'wallet-unseen' });
+    expect(c.getSnapshot().wallet).toBeNull();
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual({ ok: false, why: 'not-allowed' });
+    expect(await c.wipeAll({ understood: true })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'no-vault', error: null });
+    expect(r.engine.address).toBeNull();
+  });
+});
+
+describe('unlock', () => {
+  it('opens the same wallet after a reload, with the inventory it left', async () => {
+    const { r, c } = await ready();
+    const sequence = c.getSnapshot().recovery?.file.currentSequence;
+    const d = await reload(r, c);
+    expect(phase(d)).toEqual({ k: 'locked', error: null });
+    expect(await d.unlock('another passphrase')).toEqual({ ok: false, why: 'vault', code: 'wrong-passphrase' });
+    expect(phase(d)).toEqual({ k: 'locked', error: 'wrong-passphrase' });
+    expect(await d.unlock(PASS)).toEqual(ok);
+    expect(phase(d)).toEqual({ k: 'ready' });
+    await idle(d);
+    expect(d.getSnapshot().wallet?.address).toBe(PAYER_0ZK);
+    expect(d.getSnapshot().recovery?.file.currentSequence).toBe(sequence);
+    expect(r.runtime.worker.ops()).toContain('wallet.load');
+  });
+
+  it('names what is wrong with the stores, and no operation is possible then', async () => {
+    const { r, c } = await ready();
+    const old = r.idb.snapshot(APP_DB);
+    await c.exportBackup(FILE_PASS); // one more generation of the vault
+    let d = await reload(r, c);
+    const why = async (): Promise<unknown> => { await d.unlock(PASS); const p = phase(d); d = await reload(r, d); return p; };
+    const address = r.engine.address;
+    r.engine.address = null;
+    expect(await why()).toEqual({ k: 'needs-recovery', why: 'engine-empty' });
+    r.engine.address = address;
+    r.engine.corrupt = true;
+    expect(await why()).toEqual({ k: 'needs-recovery', why: 'engine-corrupt' });
+    r.engine.corrupt = false;
+    const anchor = localStorage.getItem(ANCHOR);
+    localStorage.removeItem(ANCHOR);
+    expect(await why()).toEqual({ k: 'needs-recovery', why: 'anchor-missing' });
+    localStorage.setItem(ANCHOR, anchor ?? '');
+    r.idb.restore(APP_DB, old);
+    await d.unlock(PASS);
+    expect(phase(d)).toEqual({ k: 'needs-recovery', why: 'rolled-back' });
+    expect(d.getSnapshot().wallet).toMatchObject({ address: PAYER_0ZK, blocks: { deposit: 'journal-lost', 'private-transfer': 'journal-lost', withdrawal: 'journal-lost' }, canRequest: false });
+    expect(d.continueViewOnly()).toEqual({ ok: false, why: 'not-allowed' });
+  });
+
+  it('a runtime that does not start locks again and says so', async () => {
+    const { r, c } = await ready();
+    const d = await reload(r, c);
+    const start = r.runtime.start;
+    Object.assign(r.deps.runtime, { start: () => Promise.reject(new Error('no frame')) });
+    const e = await reload(r, d);
+    expect(await e.unlock(PASS)).toMatchObject({ ok: false, why: 'error', view: { reason: 'WALLET_UNAVAILABLE' } });
+    expect(phase(e)).toEqual({ k: 'locked', error: 'runtime-stopped' });
+    Object.assign(r.deps.runtime, { start });
+    const f = await reload(r, e);
+    expect(await f.unlock(PASS)).toEqual(ok);
+  });
+
+  it('waits until the runtime of the last session is gone', async () => {
+    let gone: (() => void) | null = null;
+    const { r, c } = await ready();
+    const real = r.runtime.start;
+    Object.assign(r.deps.runtime, { start: async () => { const i = await real(); return { ...i, terminate: async () => { await i.terminate(); await new Promise<void>((done) => { gone = done; }); } }; } });
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await idle(d);
+    const workers = r.runtime.workers.length;
+    d.lock();
+    const again = d.unlock(PASS);
+    await until(() => gone !== null);
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(r.runtime.workers).toHaveLength(workers);
+    (gone as (() => void) | null)?.();
+    gone = null;
+    expect(await again).toEqual(ok);
+    expect(r.runtime.workers).toHaveLength(workers + 1);
+    await idle(d);
+    const bye = d.dispose();
+    await until(() => gone !== null);
+    (gone as (() => void) | null)?.();
+    await bye;
+  });
+});
+
+describe('RT-F02: lock', () => {
+  it('settles the running action, drops everything from the vault and ends the worker, also when the scan runs', async () => {
+    const { r, c } = await ready({ on: {} });
+    const refreshing = c.refreshBalances();
+    c.lock();
+    const s = c.getSnapshot();
+    expect(s.phase).toEqual({ k: 'locked', error: null });
+    expect(s).toMatchObject({ busy: null, wallet: null, recovery: null, activity: [], compose: null, payment: null, error: null, publicWallet: { status: 'none' } });
+    expect(await refreshing).toEqual({ ok: false, why: 'locked' });
+    await until(() => r.runtime.worker.terminated);
+    expect(c.getSnapshot()).toBe(s);
+    c.lock();
+    expect(c.getSnapshot()).toBe(s);
+  });
+
+  it('changes nothing in a phase without an open vault', async () => {
+    const r = await rig();
+    const c = await start(r);
+    const s = c.getSnapshot();
+    c.lock();
+    expect(c.getSnapshot()).toBe(s);
+  });
+
+  it('the loss of the tab lock locks, and the next unlock asks for the lock again', async () => {
+    const { r, c } = await ready();
+    r.locks.steal('ghostpay.railgun.v1.app');
+    await at(c, 'locked');
+    expect(phase(c)).toEqual({ k: 'locked', error: 'tab-lock-lost' });
+    r.locks.held.add('ghostpay.railgun.v1.app');
+    expect(await c.unlock(PASS)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'elsewhere' });
+    r.locks.held.delete('ghostpay.railgun.v1.app');
+    await c.recheck();
+    expect(phase(c)).toEqual({ k: 'locked', error: null });
+    expect(await c.unlock(PASS)).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+  });
+
+  it('a runtime that fails by itself ends the session', async () => {
+    const { r, c } = await ready();
+    r.runtime.worker.send({ nonsense: true });
+    await at(c, 'failed');
+    expect(c.getSnapshot()).toMatchObject({ runtime: 'failed', wallet: null, recovery: null, error: { reason: 'WALLET_UNAVAILABLE' } });
+    expect(c.back()).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'locked', error: 'runtime-stopped' });
+    expect(await c.unlock(PASS)).toEqual(ok);
+  });
+
+  it('dispose ends everything; later calls say so', async () => {
+    const { r, c } = await ready();
+    await c.dispose();
+    expect(r.runtime.worker.terminated).toBe(true);
+    expect(r.locks.held.size).toBe(0);
+    expect(await c.unlock(PASS)).toEqual({ ok: false, why: 'disposed' });
+    expect(c.back()).toEqual({ ok: false, why: 'disposed' });
+    expect(c.revealSeed()).toBeNull();
+    c.lock();
+    await c.dispose();
+  });
+});
+
+describe('restore', () => {
+  it('again: puts the words into an empty store of the runtime and scans from the deployment block', async () => {
+    const { r, c } = await ready();
+    const d = await reload(r, c);
+    Object.assign(r.engine, { address: null, scanned: null });
+    await d.unlock(PASS);
+    expect(d.getSnapshot().recovery).toMatchObject({ local: null, report: null });
+    expect(await d.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual({ ok: false, why: 'not-allowed' });
+    expect(await d.restore({ kind: 'again', words: 'two words' })).toEqual({ ok: false, why: 'input', code: 'words-malformed' });
+    expect(await d.restore({ kind: 'again', words: OTHER_WORDS })).toEqual({ ok: false, why: 'input', code: 'words-wrong' });
+    expect(phase(d)).toEqual({ k: 'needs-recovery', why: 'engine-empty' });
+    const blocks: (number | null)[] = [];
+    d.subscribe(() => { const p = phase(d); if (p.k === 'restoring') blocks.push(p.block); });
+    expect(await d.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+    expect(phase(d)).toEqual({ k: 'ready' });
+    expect(blocks).toContain(1000);
+    await idle(d);
+    expect(d.getSnapshot().wallet?.blocks).toEqual({ deposit: null, 'private-transfer': null, withdrawal: null });
+    expect(d.getSnapshot().recovery?.report).toMatchObject({ phase: 'restored', journal: 'complete' });
+    const e = await reload(r, d);
+    await e.unlock(PASS);
+    expect(phase(e)).toEqual({ k: 'ready' });
+  });
+
+  it('again: a damaged store of the runtime is deleted first', async () => {
+    const { r, c } = await ready();
+    const d = await reload(r, c);
+    r.engine.corrupt = true;
+    await d.unlock(PASS);
+    expect(phase(d)).toEqual({ k: 'needs-recovery', why: 'engine-corrupt' });
+    expect(await d.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+    expect(phase(d)).toEqual({ k: 'ready' });
+    expect(r.engine).toMatchObject({ address: PAYER_0ZK, corrupt: false });
+  });
+
+  it('from the words alone: the record is lost, the user accepts it after enough blocks, and only the owner switch opens spends', async () => {
+    const r = await rig({ policy: { allowAcceptedJournalLoss: true } });
+    const c = await start(r);
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual({ ok: false, why: 'not-allowed' });
+    expect(await c.restore({ kind: 'words', words: 'about '.repeat(12), passphrase: PASS })).toEqual({ ok: false, why: 'input', code: 'words-wrong' });
+    expect(phase(c)).toEqual({ k: 'no-vault', error: null });
+    expect(await r.deps.storage.vaultExists()).toBe(false);
+    expect(await c.restore({ kind: 'words', words: WORDS, passphrase: PASS })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    expect(c.getSnapshot()).toMatchObject({ wallet: { address: PAYER_0ZK, blocks: { deposit: 'journal-lost' }, canRequest: false }, recovery: { loss: { review: { kind: 'waiting', allowed: false }, blocksSinceFound: 0, blocksNeeded: 1 } } });
+    const consent = { journalLossAcknowledged: true } as const;
+    expect(await c.acceptLoss({ words: WORDS, consent })).toEqual({ ok: false, why: 'stale' });
+    r.chain.block = 1012n;
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.review.allowed === true);
+    expect(await c.acceptLoss({ words: 'x', consent })).toEqual({ ok: false, why: 'input', code: 'words-malformed' });
+    expect(await c.acceptLoss({ words: OTHER_WORDS, consent })).toEqual({ ok: false, why: 'input', code: 'words-wrong' });
+    expect(await c.acceptLoss({ words: WORDS, consent })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks).toEqual({ deposit: null, 'private-transfer': null, withdrawal: null });
+    expect(c.getSnapshot().recovery?.report?.journal).toBe('loss-accepted');
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    expect(d.getSnapshot().wallet?.blocks.withdrawal).toBeNull();
+  });
+
+  it('without the owner switch the loss cannot be accepted: the wallet is for looking only', async () => {
+    const r = await rig();
+    const c = await start(r);
+    await c.restore({ kind: 'words', words: WORDS, passphrase: PASS });
+    r.chain.block = 1012n;
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.blocksSinceFound === 12);
+    expect(c.getSnapshot().recovery?.loss?.review).toMatchObject({ kind: 'switched-off', allowed: false });
+    expect(await c.acceptLoss({ words: WORDS, consent: { journalLossAcknowledged: true } })).toEqual({ ok: false, why: 'stale' });
+    expect(c.continueViewOnly()).toEqual(ok);
+    await idle(c);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    expect(c.getSnapshot().wallet).toMatchObject({ asOfBlock: 1012, blocks: { deposit: 'journal-lost' }, canRequest: false });
+    expect(c.startCompose('deposit')).toEqual({ ok: false, why: 'input', code: 'operation-blocked' });
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    expect(phase(d)).toEqual({ k: 'ready' });
+    expect(d.getSnapshot().wallet?.blocks.deposit).toBe('journal-lost');
+  });
+
+  it('from a backup file: wrong file, wrong words and wrong wallet leave nothing; a good one still needs the loss accepted', async () => {
+    const { r, c } = await ready({ policy: { allowAcceptedJournalLoss: true } });
+    const made = await c.exportBackup(FILE_PASS);
+    if (!made.ok) throw new Error('no file');
+    expect(made.value).toMatchObject({ fileName: 'ghostpay-railgun-backup.json', sequence: c.getSnapshot().recovery?.file.currentSequence });
+    expect(c.getSnapshot().recovery?.file).toMatchObject({ behind: false, exportedSequence: made.value.sequence });
+    expect(await c.wipeAll({ understood: true })).toEqual(ok);
+    const file = { text: made.value.text, passphrase: FILE_PASS };
+    const go = (over: object) => c.restore({ kind: 'file', words: WORDS, passphrase: PASS, file, ...over });
+    expect(await go({ file: { ...file, passphrase: 'not the passphrase' } })).toEqual({ ok: false, why: 'vault', code: 'wrong-passphrase' });
+    expect(phase(c)).toEqual({ k: 'no-vault', error: 'wrong-passphrase' });
+    expect(await go({ file: { ...file, text: '{}' } })).toEqual({ ok: false, why: 'vault', code: 'corrupt' });
+    expect(await go({ words: OTHER_WORDS })).toEqual({ ok: false, why: 'input', code: 'words-wrong' });
+    expect(await r.deps.storage.vaultExists()).toBe(false);
+    expect(await go({})).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    r.chain.block = 1012n;
+    vi.setSystemTime(Date.now() + 60_000);
+    await r.advance(15_000);
+    await until(() => c.getSnapshot().recovery?.loss?.review.allowed === true);
+    expect(await c.acceptLoss({ words: WORDS, consent: { journalLossAcknowledged: true } })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    expect(phase(d)).toEqual({ k: 'ready' }); // the vault is fresh again
+  });
+
+  it('cancelWork ends a restore at needs-recovery, with the runtime ready again', async () => {
+    let hang = false;
+    const { r, c } = await ready({ on: { 'restore.scan': (_a, x) => { x.event('checkpoint', 500); if (hang) return NEVER; r.engine.scanned = 1000; return { scannedToBlock: 1000 }; } } });
+    hang = true;
+    const going = c.restore({ kind: 'again', words: WORDS });
+    await until(() => { const p = phase(c); return p.k === 'restoring' && p.block === 500; });
+    expect(c.getSnapshot().progress).not.toBeNull();
+    const stop = c.cancelWork();
+    expect(await going).toEqual({ ok: false, why: 'cancelled' });
+    expect(await stop).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'restore-required' });
+    expect(c.getSnapshot()).toMatchObject({ busy: null, runtime: 'ready', progress: null, wallet: { blocks: { deposit: 'restore-unfinished' } } });
+    hang = false;
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+    expect(phase(c)).toEqual({ k: 'ready' });
+  });
+
+  it('a chain that does not answer ends the restore with an error, and it can be tried again', async () => {
+    const { r, c } = await ready();
+    r.chain.down.add('getBlockNumber');
+    expect(await c.restore({ kind: 'again', words: WORDS })).toMatchObject({ ok: false, why: 'error', view: { reason: 'CHAIN_READ_FAILED' } });
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'restore-required' });
+    r.chain.down.clear();
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(ok);
+  });
+});
+
+describe('T17: wipe', () => {
+  it('stops the runtime first, then deletes everything', async () => {
+    const { r, c } = await ready();
+    const real = r.deps.storage.deleteAll;
+    let alive: boolean | null = null;
+    Object.assign(r.deps.storage, { deleteAll: () => { alive = !r.runtime.worker.terminated; return real(); } });
+    expect(await c.wipeAll({ understood: false } as never)).toEqual({ ok: false, why: 'stale' });
+    expect(await c.wipeAll({ understood: true })).toEqual(ok);
+    expect(alive).toBe(false);
+    expect(phase(c)).toEqual({ k: 'no-vault', error: null });
+    expect(await r.deps.storage.vaultExists()).toBe(false);
+    expect(localStorage.getItem(ANCHOR)).toBeNull();
+    expect(await c.createWallet(PASS)).toEqual(ok);
+  });
+
+  it('a wipe that did not finish is never shown as done', async () => {
+    const { r, c } = await ready();
+    const real = r.deps.storage.deleteAll;
+    const d = await (async () => {
+      Object.assign(r.deps.storage, { deleteAll: () => Promise.reject(new RailgunVaultError('unavailable')) });
+      return reload(r, c);
+    })();
+    const left = { ok: false, why: 'vault', code: 'unavailable' };
+    expect(await d.wipeAll({ understood: true })).toEqual(left);
+    expect(phase(d)).toEqual({ k: 'wipe-failed' });
+    d.lock();
+    expect(phase(d)).toEqual({ k: 'wipe-failed' });
+    expect(await d.wipeAll({ understood: true })).toEqual(left);
+    Object.assign(r.deps.storage, { deleteAll: real });
+    expect(await d.wipeAll({ understood: true })).toEqual(ok);
+    expect(phase(d)).toEqual({ k: 'no-vault', error: null });
+  });
+});
+

@@ -1,0 +1,315 @@
+import type { JournalRecord, PreparedOperation, SettlementGuard, SettlementIntent } from '@ghostpay/settlement-provider';
+import {
+  RailgunRuntimeError, RailgunSettlementError, railgunRequestErrorView, settlementErrorView,
+  type AuthorizedSubmission, type BucketBalances, type ChainReader, type InvoiceFacts, type LocalEngineState, type RailgunErrorReason, type RailgunRecoveryBindings, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult,
+  type RestoreInputs, type RestorePhase, type RestoreReport, type RuntimeClient, type RuntimeClientErrorCode, type SettlementErrorView, type SignedRailgunRequest, type VerifiedBackupConfirmation,
+  type VerifiedRailgunInventory,
+} from '@ghostpay/settlement-railgun';
+import type { WalletInfo, WalletSession } from '../../../lib/wallet';
+import type { LocalConfig } from '../config/local-config';
+import {
+  ACTION_PHASES, type ActionName, type ActionResult, type ComposeCheck, type ComposeInput, type ComposeOperation, type FlowEvent, type InputProblem, type LockReason, type PayRequestSnapshot, type Phase,
+  type RailgunControllerDeps, type Refusal, type ReviewSnapshot, type SepoliaSnapshot, type ViewSnapshot,
+} from '../contract';
+import { RailgunVaultError, type AppVault, type VaultError } from '../storage';
+import { reduce } from './machine';
+import type { SubmissionRecord } from './records';
+import type { Sendable } from './submit';
+
+/** Ends an action with a result that is not an error of the app. */
+export class Refused extends Error {
+  public override readonly name = 'Refused';
+  public constructor(public readonly refusal: Refusal) {
+    super(refusal.why);
+  }
+}
+export const refuse = (refusal: Refusal): never => { throw new Refused(refusal); };
+export const badInput = (code: InputProblem): never => refuse({ ok: false, why: 'input', code });
+/** The run was ended (lock, cancel, dispose). Whatever comes back later changes nothing. */
+class Stopped extends Error {}
+
+const RUNTIME_REASON: Partial<Record<RuntimeClientErrorCode, RailgunErrorReason>> = {
+  rpc: 'RPC_UNAVAILABLE', 'sync-incomplete': 'SYNC_FAILED', timeout: 'PORT_TIMEOUT', aborted: 'ABORTED', stopped: 'ABORTED', 'insufficient-balance': 'INSUFFICIENT_BALANCE', 'prove-failed': 'PROOF_GENERATION_FAILED',
+};
+export const runtimeFailed = (): RailgunSettlementError => new RailgunSettlementError('WALLET_UNAVAILABLE', 'runtime');
+export const hasCode = (e: unknown, ...codes: readonly RuntimeClientErrorCode[]): boolean => e instanceof RailgunRuntimeError && codes.includes(e.code);
+/** Fixed text only: the message of an error is never shown. */
+export function errorView(e: unknown): SettlementErrorView | RailgunRequestErrorView {
+  if (e instanceof RailgunRuntimeError) return settlementErrorView(new RailgunSettlementError(RUNTIME_REASON[e.code] ?? 'WALLET_UNAVAILABLE', 'runtime'));
+  return railgunRequestErrorView(e) ?? settlementErrorView(e);
+}
+
+/** What one action does. It starts inside the call of the action. */
+export interface Run {
+  readonly signal: AbortSignal;
+  /** Waits for `p`. Throws when the action was ended meanwhile. */
+  readonly of: <T>(p: Promise<T>) => Promise<T>;
+  readonly check: () => void;
+}
+interface ActiveRun extends Run {
+  readonly name: ActionName;
+  readonly end: (why: Refusal) => void;
+  /** Settles when the action itself is over, also after it was ended. */
+  inner: Promise<unknown>;
+}
+
+/** A payment request that was opened together with its invoice. */
+export interface OpenedRequest { readonly signed: SignedRailgunRequest; readonly facts: InvoiceFacts; readonly view: PayRequestSnapshot }
+/** What the user composes. It lives from `compose` until the payment is over. */
+export interface Draft {
+  readonly op: ComposeOperation;
+  readonly from: 'form' | 'request';
+  readonly request: OpenedRequest | null;
+  input: ComposeInput | null;
+  check: ComposeCheck | null;
+  /** The provider found the same payment in the record. */
+  repeat: boolean;
+  quoted: { readonly intent: SettlementIntent; readonly prepared: PreparedOperation; readonly review: ReviewSnapshot } | null;
+}
+/** The last restore of this session. */
+export interface Restored {
+  readonly report: RestoreReport;
+  readonly inputs: RestoreInputs;
+  /** Head when the loss was found, and the newest one. */
+  readonly foundAt: number;
+  head: number;
+  lastError: unknown;
+}
+
+/** An unlocked vault and everything that is known from it. Dropped as a whole by a lock. */
+export interface Open {
+  readonly vault: AppVault;
+  readonly client: RuntimeClient;
+  readonly reader: ChainReader;
+  readonly guard: SettlementGuard;
+  readonly config: LocalConfig;
+  /** Ends with the session. */
+  readonly life: AbortSignal;
+  readonly close: () => void;
+  /** Runs one job after the other: everything that writes the payment record. */
+  readonly serial: <T>(job: () => Promise<T>) => Promise<T>;
+  address: string | null;
+  exportedSequence: number | null;
+  inventory: VerifiedRailgunInventory | null;
+  confirmation: VerifiedBackupConfirmation | null;
+  provider: RailgunSettlementProvider | null;
+  restorePhase: RestorePhase | null;
+  /** False after the approval ended or the local config changed. */
+  approved: boolean;
+  /** Words of a new wallet, until the user has typed them once. */
+  seed: Uint8Array | null;
+  wordsLeft: number;
+  /** The store of the runtime holds the wallet of this vault. */
+  loaded: boolean;
+  /** What the store of the runtime held when it was started, also when it is not the wallet of this vault. */
+  holds: 'wallet' | 'empty' | null;
+  /** More than 0 while the flow stops or starts the runtime itself. */
+  quiet: number;
+  /** The runtime failed and the flow has dealt with it. */
+  ended: boolean;
+  local: LocalEngineState | null;
+  /** Head of the chain when the running restore started. */
+  scanHead: number;
+  balances: ReadonlyMap<string, BucketBalances>;
+  refreshing: boolean;
+  /** Something changed since the last scan. */
+  stale: boolean;
+  bindings: RailgunRecoveryBindings | null;
+  records: readonly JournalRecord[];
+  submissions: Map<string, SubmissionRecord | null>;
+  checks: Map<string, ReconcileResult>;
+  restored: Restored | null;
+  /** Payments that the user gave up in this unlock although they may be paid. */
+  givenUp: readonly string[];
+  payer: { readonly session: WalletSession; readonly stop: () => void } | null;
+  draft: Draft | null;
+  /** Digest of the payment on the screen. */
+  current: string | null;
+  /** What `authorize` returned, for this account. Only in memory. */
+  authorized: { readonly signed: AuthorizedSubmission; readonly from: string } | null;
+  sendable: Sendable | null;
+  /** The step that the wallet did not send. */
+  unsent: { readonly index: number; readonly refused: boolean } | null;
+}
+
+/** Phases without an open vault: a lock changes nothing there. */
+const CLOSED: readonly Phase['k'][] = ['checking', 'unsupported', 'unavailable', 'elsewhere', 'no-vault', 'locked', 'wiping', 'wipe-failed'];
+
+/** The state that the snapshot is made of, the one running action, and the end of a session. */
+export class Core {
+  public phase: Phase = { k: 'checking' };
+  public error: ViewSnapshot['error'] = null;
+  public providers: ViewSnapshot['providers'] = [];
+  public config: LocalConfig | null = null;
+  public sepolia: SepoliaSnapshot;
+  public found: readonly WalletInfo[] = [];
+  public connecting = false;
+  public open: Open | null = null;
+  /** Where `back` leads from a review that was opened from more than one phase. */
+  public backTo: Phase | null = null;
+  public disposed = false;
+  private run: ActiveRun | null = null;
+  private snapshot: ViewSnapshot | null = null;
+  private told = true;
+  private trailing: Promise<unknown> = Promise.resolve();
+  private readonly listeners = new Set<() => void>();
+  private readonly timers = new Set<() => void>();
+
+  public constructor(
+    public readonly deps: RailgunControllerDeps, private readonly idle: SepoliaSnapshot, private readonly derive: (c: Core) => ViewSnapshot, private readonly entered: (from: Phase) => void,
+  ) {
+    this.sepolia = idle;
+  }
+
+  public get busy(): ActionName | null { return this.run?.name ?? null; }
+  public getSnapshot(): ViewSnapshot { return this.snapshot ??= this.derive(this); }
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+  /** The next snapshot is a new one. Listeners hear of it a moment later, once for all changes of one step. */
+  public changed(): void {
+    this.snapshot = null;
+    if (!this.told) return;
+    this.told = false;
+    queueMicrotask(() => {
+      this.told = true;
+      if (!this.disposed) for (const listener of [...this.listeners]) listener();
+    });
+  }
+  public send(e: FlowEvent): void {
+    const from = this.phase;
+    const next = reduce(from, e);
+    if (next === from) return;
+    this.phase = next;
+    this.changed();
+    if (next.k !== from.k) this.entered(from);
+  }
+  /** Shows an error that no action returns. */
+  public show(e: unknown): void {
+    this.error = errorView(e);
+    this.changed();
+  }
+  /** Runs `job` later, unless the session or the view ends first. @returns cancel. */
+  public after(ms: number, job: () => void): () => void {
+    const stop = this.deps.clock.after(ms, () => { this.timers.delete(stop); job(); });
+    this.timers.add(stop);
+    return () => { this.timers.delete(stop); stop(); };
+  }
+
+  /** Why the action may not start now, or null. */
+  public guard(name: ActionName): Refusal | null {
+    if (this.disposed) return { ok: false, why: 'disposed' };
+    if (!ACTION_PHASES[name].includes(this.phase.k)) return { ok: false, why: 'not-allowed' };
+    return this.run === null || (name === 'cancelWork' && this.run.name !== name) ? null : { ok: false, why: 'busy' };
+  }
+  /** An action without I/O. */
+  public now(name: ActionName, job: () => void): ActionResult {
+    const no = this.guard(name);
+    if (no !== null) return no;
+    this.error = null;
+    this.changed();
+    try {
+      job();
+      return { ok: true, value: null };
+    } catch (e) {
+      return this.refusal(e);
+    }
+  }
+  public async act<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
+    return this.guard(name) ?? this.start(name, job);
+  }
+  /** Runs `job` as the one running action, without the check of {@link guard}. */
+  public async start<T>(name: ActionName, job: (r: Run) => Promise<T>): Promise<ActionResult<T>> {
+    let dead: Refusal | null = null;
+    let settle: (why: Refusal) => void = () => undefined;
+    const gone = new Promise<Refusal>((resolve) => { settle = resolve; });
+    const abort = new AbortController();
+    const check = (): void => { if (dead !== null) throw new Stopped(); };
+    const run: ActiveRun = {
+      name, signal: abort.signal, check, inner: gone,
+      of: async (p) => { try { return await p; } finally { check(); } },
+      end: (why) => {
+        dead ??= why;
+        abort.abort();
+        settle(dead);
+        if (this.run === run) this.run = null;
+        this.changed();
+      },
+    };
+    this.run = run;
+    this.error = null;
+    this.changed();
+    const inner = job(run).then((value): ActionResult<T> => ({ ok: true, value }), (e: unknown): Refusal => dead ?? this.refusal(e));
+    run.inner = inner;
+    const result = await Promise.race([inner, gone]);
+    if (this.run === run) {
+      this.run = null;
+      this.changed();
+    }
+    return dead ?? result;
+  }
+  private refusal(e: unknown): Refusal {
+    if (e instanceof Refused) {
+      if (e.refusal.why === 'error') {
+        this.error = e.refusal.view;
+        this.changed();
+      }
+      return e.refusal;
+    }
+    if (e instanceof RailgunVaultError) {
+      this.changed(); // the state of the store may be another one now
+      return { ok: false, why: 'vault', code: e.code };
+    }
+    this.show(e);
+    return { ok: false, why: 'error', view: this.error as SettlementErrorView };
+  }
+  /** Ends the running action with `why`. @returns when it is really over. */
+  public cut(why: Refusal): Promise<unknown> {
+    const { run } = this;
+    run?.end(why);
+    return run?.inner ?? Promise.resolve();
+  }
+
+  /** The open vault. It is there in every phase in which an action asks for it. */
+  public get session(): Open { return this.open ?? refuse({ ok: false, why: 'locked' }); }
+  /** Whether `o` is still the open vault. */
+  public alive(o: Open): boolean { return this.open === o; }
+
+  /** Drops the open vault and every secret, now. The worker ends a little later: see {@link settled}. */
+  public close(why: Refusal): void {
+    const slow = this.run?.name === 'connectWallet'; // waits for a wallet window, not for the vault
+    const run = this.cut(why);
+    const o = this.open;
+    this.open = null;
+    this.error = null;
+    this.backTo = null;
+    this.connecting = false;
+    this.sepolia = this.idle;
+    for (const stop of [...this.timers]) stop();
+    this.timers.clear();
+    if (o !== null) {
+      o.close();
+      o.seed?.fill(0);
+      o.payer?.stop();
+      o.vault.lock();
+    }
+    this.trailing = Promise.allSettled([this.trailing, o?.client.stop(), slow ? null : run]);
+    this.changed();
+  }
+  /** Resolves when the worker and the last action of the session before are gone. */
+  public settled(): Promise<unknown> { return this.trailing; }
+  public lock(error: VaultError | LockReason | null): void {
+    if (this.disposed || CLOSED.includes(this.phase.k)) return;
+    const failed = this.phase.k === 'failed';
+    this.close({ ok: false, why: 'locked' });
+    this.send({ t: 'lock', error: failed ? 'runtime-stopped' : error });
+  }
+  /** The runtime failed: nothing goes on in this session. */
+  public fail(): void {
+    const view = settlementErrorView(runtimeFailed());
+    this.close({ ok: false, why: 'error', view });
+    this.error = view;
+    this.send({ t: 'fatal', view });
+  }
+}
