@@ -8842,3 +8842,9 @@ Acceptance: the sweep record file tests and the other listed key derivation test
 Session 2 on `test/sweep-second-rpc-change-1230` from `6a70ba65e`. Tests only, follow-up to #1302. Owns one test in `apps/web/src/views/Sweep.privacy.test.tsx` and one in `apps/web/src/views/Sweep.c01.test.tsx`.
 
 Acceptance: both tests fail when `savedRoute` in `Sweep.tsx` no longer compares the second RPC.
+
+## GP-1230-S2-CLIKEYTEST · CLI key generation tests run without coverage · 2026-12-30
+
+Session 2 on `fix/cli-key-test-time-1230` from `6a70ba65e`. Follow-up to #1300. Owns one entry in the `keyDerivationTests` list of `packages/cli/vitest.config.ts`.
+
+Acceptance: `backup-generate.test.ts` runs once, in the pass without coverage. Coverage limits and test time limits do not change.
