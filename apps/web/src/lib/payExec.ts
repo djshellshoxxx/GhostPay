@@ -608,8 +608,29 @@ async function checkFunds(
   if (rpc === undefined) return 'unavailable';
   // A chain pin with no usable answer (transport failure, malformed eth_chainId) leaves the check incomplete, like any
   // other unread value: the step's own guards still fail closed. A proven chain change, an abort or a refusal propagates.
-  const checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, check)));
+  const guard = currencyGuard(check);
+  const checked = await answer(() => assertFundsSufficient(rpc, fundsPlanFor(session, ctx, txs, withToken), (read) => readOnBuyerChain(rpc, ctx.chain.chainId, read, guard.check)));
+  guard.rethrow();
   return checked ?? 'unavailable';
+}
+
+/**
+ * The caller's currency guard may throw a plain Error (the Pay view's stale-session refusals), which `answer` would
+ * read as an RPC non-answer. Its first refusal is kept and rethrown, so a stale checkout never reports 'unavailable'.
+ */
+function currencyGuard(check?: () => void): { readonly check: () => void; readonly rethrow: () => void } {
+  let refusal: { readonly error: unknown } | undefined;
+  return {
+    check: () => {
+      try {
+        check?.();
+      } catch (error) {
+        refusal ??= { error };
+        throw error;
+      }
+    },
+    rethrow: () => { if (refusal !== undefined) throw refusal.error; },
+  };
 }
 
 /**
@@ -623,7 +644,10 @@ async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built
   if (rpc !== undefined && token !== undefined && token.address !== 'native' && built.preview.method !== 'payERC20WithPermit') {
     const address = token.address;
     const spender = ctx.manifest.router;
-    const have = await readOnBuyerChain(rpc, ctx.chain.chainId, () => answer(() => readAllowance(rpc, address, session.account, spender)), check);
+    // As planApproval reads it, but a chain pin or transport with no answer only leaves the step out (lower bound).
+    const guard = currencyGuard(check);
+    const have = await answer(() => readOnBuyerChain(rpc, ctx.chain.chainId, () => readAllowance(rpc, address, session.account, spender), guard.check));
+    guard.rethrow();
     if (have !== undefined && have < ctx.request.grossAmount) {
       txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
       if (have > 0n) txs.unshift(buildApproveTx(address, spender, 0n));

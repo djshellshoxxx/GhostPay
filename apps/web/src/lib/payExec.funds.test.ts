@@ -214,6 +214,51 @@ describe('ERC-20 approval and payment affordability', () => {
     await noJournal();
   });
 
+  // One transaction's lower bound on this mock chain: estimated gas times price plus the oracle's L1 fee.
+  const ONE_TX_FEE = GAS * GAS_PRICE + 10n ** 12n;
+
+  it('refuses an approval the account could pay for when the prepared payment after it could not be paid', async () => {
+    const { ctx, session, wallet } = await checkout({});
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    chain.native = ONE_TX_FEE; // the approval alone fits; the approval and the payment do not
+    const disclosure = vi.fn<WalletDisclosureGate>(() => Promise.resolve({ assertCurrent: () => undefined }));
+    await expect(grantApproval({ ...session, disclosure }, ctx, plan, rt, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    expect(disclosure).not.toHaveBeenCalled();
+    expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('rechecks the approval with its payment after disclosure, before the approval is requested', async () => {
+    const { ctx, session, wallet } = await checkout({});
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const disclosure: WalletDisclosureGate = ({ method }) => {
+      if (method === 'eth_sendTransaction') chain.native = ONE_TX_FEE;
+      return Promise.resolve({ assertCurrent: () => undefined });
+    };
+    await expect(grantApproval({ ...session, disclosure }, ctx, plan, rt, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    expect(walletRequests(wallet)).toEqual([]);
+    await noJournal();
+  });
+
+  it('rethrows a stale-view refusal raised during the funds read instead of reporting the balance as unread', async () => {
+    const { ctx, session, wallet } = await checkout({});
+    let stale = false;
+    const base = chainRpc(wallet, plenty());
+    const rpc: MockRpc = { ...base, request: (m, p) => { if (m === 'eth_getBalance') stale = true; return base.request(m, p); } };
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    // The Pay view's currency guards throw a plain Error, which an RPC non-answer must not absorb.
+    const assertCurrent = (): void => { if (stale) throw new Error('The wallet or session changed.'); };
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus, assertCurrent)).rejects.toThrow('The wallet or session changed.');
+    expect(walletRequests(wallet)).toEqual([]);
+  });
+
   it('refuses the approval before disclosure when the token balance moved away', async () => {
     const { ctx, session, wallet } = await checkout({});
     const chain = plenty();
@@ -265,6 +310,50 @@ describe('ERC-20 approval and payment affordability', () => {
     const plan = await planApproval(ctx, session, USDC_84532, rt);
     await expect(revokeApproval(session, ctx, plan, rt, noStatus)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
     expect(walletRequests(wallet)).toEqual([]);
+  });
+
+  it('lets an account with no tokens revoke a partial allowance: a revocation needs gas only', async () => {
+    const chain = { ...plenty(), token: 0n, allowance: 5n };
+    // The sent revocation lands, so the post-broadcast allowance read sees zero.
+    const { ctx, session, wallet } = await checkout({}, new MockWallet({ mutateTx(tx) { chain.allowance = 0n; return tx; } }));
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await revokeApproval(session, ctx, plan, rt, noStatus);
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+
+  it('rechecks a revocation after disclosure, before it is requested', async () => {
+    const { ctx, session, wallet } = await checkout({});
+    const chain = { ...plenty(), allowance: 5n };
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    const disclosure: WalletDisclosureGate = ({ method }) => {
+      if (method === 'eth_sendTransaction') chain.native = 0n;
+      return Promise.resolve({ assertCurrent: () => undefined });
+    };
+    await expect(revokeApproval({ ...session, disclosure }, ctx, plan, rt, noStatus)).rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+    expect(walletRequests(wallet)).toEqual([]);
+    await noJournal();
+  });
+
+  it('notes an unreadable OP Stack L1 fee and checks the network fee without it', async () => {
+    const { ctx, session, wallet } = await checkout({ token: 'native', tokenAmount: '0.5' });
+    const base = chainRpc(wallet, { ...plenty(), native: ETH / 2n + GAS * GAS_PRICE });
+    const rpc: MockRpc = { ...base, request: (m, p) => (m === 'eth_call' && (p[0] as { to: string }).to.toLowerCase() === ORACLE
+      ? Promise.reject(new Error('oracle down')) : base.request(m, p)) };
+    const rt: Runtime = { rpc, nowSeconds: () => NOW, sleep };
+    const built = await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const seen: string[] = [];
+    await sendPayment(session, ctx, built, rt, (_m, o) => { if (o !== undefined) seen.push(o.message.key); });
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    expect(seen).toContain('transaction.status.feesUnverified');
+    // The read network fee still counts: one wei less than amount plus gas times price is refused.
+    const again = await checkout({ token: 'native', tokenAmount: '0.5' });
+    const short = chainRpc(again.wallet, { ...plenty(), native: ETH / 2n + GAS * GAS_PRICE - 1n });
+    const shortRpc: MockRpc = { ...short, request: (m, p) => (m === 'eth_call' && (p[0] as { to: string }).to.toLowerCase() === ORACLE
+      ? Promise.reject(new Error('oracle down')) : short.request(m, p)) };
+    await expect(preparePayment(again.session, again.ctx, { usePermit: false }, { ...rt, rpc: shortRpc }, noStatus))
+      .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.estimated, values: { short: '0.000000000000000001' } } });
   });
 
   it('notes an unreadable fee price and checks the amounts only', async () => {

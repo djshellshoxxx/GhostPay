@@ -23,6 +23,7 @@
 import { ChainAdapterError, erc20Abi, findChain, parseQuantity, type Address, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { encodeFunctionData } from 'viem/utils';
 import { UserFacingError } from './errors';
+import { FUNDS_ERROR_KEYS, FUNDS_REFUSAL_KEYS } from './fundsKeys';
 import { formatUnits } from './format';
 import { OP_STACK_FEE_RESERVE_MULTIPLIER, sweepFeeFields, sweepFeeReserve } from './opStackFee';
 import type { MessageKey } from '../i18n/catalog';
@@ -76,16 +77,7 @@ export type FundsShortfall =
 /** `checked`: balance and fees read. `fees-unverified`: balance read, a fee part counted as zero. `unavailable`: balance not read. */
 export type FundsVerification = 'checked' | 'fees-unverified' | 'unavailable';
 
-export const FUNDS_ERROR_KEYS = {
-  token: 'error.pay.fundsTokenShort',
-  native: 'error.pay.fundsNativeShort',
-  estimated: 'error.pay.fundsEstimatedShortfall',
-  gas: 'error.pay.fundsGasShort',
-  gasWithBuffer: 'error.pay.fundsGasAndBufferShort',
-} as const satisfies Record<string, MessageKey>;
-
-/** Every refusal key, for callers that restate a refusal after an earlier wallet request. */
-export const FUNDS_REFUSAL_KEYS: readonly MessageKey[] = Object.values(FUNDS_ERROR_KEYS);
+export { FUNDS_ERROR_KEYS, FUNDS_REFUSAL_KEYS };
 
 const TX_GAS = 21_000n;
 const HEX_DATA = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -155,8 +147,8 @@ export function fundsShortfallError(short: FundsShortfall, plan: FundsPlan): Use
 
 /**
  * A read that failed for want of a usable answer (transport failure, node error, malformed reply) leaves the check
- * incomplete. An abort, a chain change or an application refusal (a stale view or session) is not an answer and
- * propagates, so a funds read can never hide that the checkout is no longer current.
+ * incomplete. An abort, a chain change or a localized refusal is not an answer and propagates. A caller's currency
+ * guard may throw a plain Error, so callers that pass one must rethrow its refusal themselves (payExec `checkFunds`).
  */
 function unanswered(error: unknown): boolean {
   if (error instanceof UserFacingError) return false;
@@ -203,7 +195,9 @@ async function opStackFee(rpc: Rpc, chainId: number, gas: bigint, gasPrice: bigi
   if (findChain(chainId)?.opStack !== true) return 0n;
   if (gasPrice > MAX_UINT256 / 2n) return undefined;
   try {
-    // Nonce 0 serializes shortest, so the priced bytes are never longer than the payer's real transaction.
+    // Priced as the sweep prices it (EIP-1559, nonce 0). The wallet's own fee fields or envelope can encode a few
+    // bytes shorter, so this part is an estimate, not a strict floor; the shortfall it can add is a few bytes of L1
+    // data fee, far below the slack of the payment estimate this sum already leaves out (see the module header).
     const reserve = await sweepFeeReserve(rpc, { chainId, nonce: 0, gas, ...sweepFeeFields(gasPrice), to: tx.to, value: tx.value, data: tx.data });
     return reserve / OP_STACK_FEE_RESERVE_MULTIPLIER;
   } catch (e) {
