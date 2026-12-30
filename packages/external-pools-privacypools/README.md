@@ -66,8 +66,9 @@ Rules it keeps:
 
 - The root seed is 32 bytes from `crypto.getRandomValues`, stored only encrypted in the vault.
 - Every deposit, exit and ragequit is written to the encrypted vault **before** anything is sent. An unresolved attempt blocks a second one (ragequit stays possible while a relayed exit is unanswered). Nothing is resent automatically.
+- A deposit value that one address may already have published (abandoned or reverted after it was handed to the sender) is never signed by another address. The same address can use it again. If recovery could no longer reach the next free index, the deposit is refused (`PRECOMMITMENT_EXHAUSTED`).
 - A note moves forward only, and only on chain evidence: `confirmed` when its commitment is in the pool's tree; `exited` or `ragequit` when the chain shows which. `exiting` is not written to the vault: it is a note with an open attempt.
-- The backup file is the vault's encrypted records plus a sealed digest of them. It counts after it was restored into memory and compared.
+- The backup file is one encrypted bundle of the vault's encrypted records (several pieces for a very large vault): without the password it shows its size and scrypt cost, not the record names, which are hashes of depositing addresses and note ids. It counts after it was restored into memory and compared.
 - An incomplete `recover` marks the chain's scope `incomplete`, which blocks new deposits until a later one succeeds.
 
 ## Fail-closed rules
@@ -88,9 +89,9 @@ Rules it keeps:
 
 ## Recovery
 
-`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing.
+`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing. A deposit index the chain says is used, but whose deposit neither path can turn into a note (for example one paid by an address that was not passed in), is counted as `unverified` and the result is not `complete`.
 
-The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block.
+The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block. Pass a third argument to be told of each used precommitment it could not rebuild; without it the generator only yields what it found.
 
 The adapter's `recover` needs an RPC that serves old transaction receipts. `ethereum-sepolia-rpc.publicnode.com` pruned them when checked on 2026-12-30; `sepolia.drpc.org` returned one, but rate limits.
 

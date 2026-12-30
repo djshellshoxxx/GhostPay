@@ -28,6 +28,8 @@ export interface RecoveryDeps {
   /** Verified state leaves; `current` demands the pool's latest root rather than any it still accepts. */
   stateLeaves(entry: ManifestEntry, pool: Address, scope: bigint, commitment: bigint, current?: boolean): Promise<readonly bigint[]>;
   isSpent(pool: Address, nullifierHash: bigint): Promise<boolean>;
+  /** Told of each precommitment the chain says was used but whose note could not be rebuilt. */
+  readonly unverified?: ((precommitment: bigint) => void) | undefined;
 }
 
 interface Deposit {
@@ -109,7 +111,12 @@ async function logLocator(p: PoolScan): Promise<Locator> {
     if (prev === undefined || block < prevBlock || (block === prevBlock && log.logIndex < prev.log.logIndex)) byPre.set(hit.ev._precommitmentHash, hit);
   }
   return {
-    find: (precommitment) => Promise.resolve(byPre.get(precommitment) ?? 'miss'),
+    async find(precommitment) {
+      const hit = byPre.get(precommitment);
+      if (hit !== undefined) return hit;
+      // No log of the requested addresses: unused, or deposited by an address that was not asked for.
+      return (await p.d.read(p.entrypoint, entrypointAbi, 'usedPrecommitments', [precommitment])) === true ? undefined : 'miss';
+    },
     stateOf: (c) => Promise.resolve(quit.has(c.label) ? 'ragequit' : spent.has(c.nullifierHash) ? 'exited' : 'confirmed'),
   };
 }
@@ -221,11 +228,17 @@ export async function* recoverPoolNotes(d: RecoveryDeps, seed: SecretBox, scan: 
         continue;
       }
       misses = 0;
-      if (hit === undefined) continue;
+      if (hit === undefined) {
+        d.unverified?.(dep.precommitment);
+        continue;
+      }
       const { ev, log } = hit;
-      if (!inField(ev._value) || !inField(ev._label) || !inField(ev._commitment) || !isAddress(ev._depositor, { strict: false })) continue;
-      const c = commitmentOf(d.crypto, ev._value, ev._label, dep.nullifier, dep.secret);
-      if (c.hash !== ev._commitment) continue;
+      const sane = inField(ev._value) && inField(ev._label) && inField(ev._commitment) && isAddress(ev._depositor, { strict: false });
+      const c = sane ? commitmentOf(d.crypto, ev._value, ev._label, dep.nullifier, dep.secret) : undefined;
+      if (c === undefined || c.hash !== ev._commitment) {
+        d.unverified?.(dep.precommitment);
+        continue;
+      }
       const txHash = log.transactionHash;
       if (txHash === undefined) return fail('RECEIPT_INVALID', 'log without transaction hash');
       if (!Number.isSafeInteger(log.logIndex) || log.logIndex < 0) return fail('RECEIPT_INVALID', 'log with invalid index');

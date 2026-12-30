@@ -23,15 +23,18 @@ export class TxNotSentError extends Error {
  * transaction certainly did nothing; otherwise it stays open until chain evidence settles it.
  */
 export async function sendJournalled(vault: Vault, id: string, kind: AttemptKind, send: TxSender, tx: PreparedTx): Promise<TxReceiptLike> {
+  // An approval's hash cannot lead back to the deposit, and it publishes nothing of the note, so it is not kept.
+  const record = (hash: Hex): Promise<void> => (tx.kind === 'approve' ? Promise.resolve() : recordTxHash(vault, id, hash));
   let receipt: TxReceiptLike;
   try {
-    // An approval's hash cannot lead back to the deposit, so it is not kept.
-    receipt = await send(tx, (hash) => (tx.kind === 'approve' ? Promise.resolve() : recordTxHash(vault, id, hash)));
+    receipt = await send(tx, record);
   } catch (e) {
     if (e instanceof TxNotSentError) await settleAttempts(vault, id, 'failed', kind);
     throw e;
   }
   if (receipt.status !== 'success') {
+    // A reverted transaction is on chain for anyone to read, whether or not the sender reported its hash.
+    await record(receipt.transactionHash);
     await settleAttempts(vault, id, 'failed', kind);
     return fail('RECEIPT_INVALID', 'the transaction reverted');
   }

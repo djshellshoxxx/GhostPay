@@ -21,11 +21,14 @@ export interface RecoverySummary {
   readonly complete: boolean;
 }
 
-async function fromLogs(ctx: Context, seed: SecretBox, chainId: number, stealthAddresses: readonly Address[]): Promise<PoolNote[]> {
+/** The log scan: the notes it rebuilt, and the used precommitments it could not attribute to these addresses. */
+async function fromLogs(ctx: Context, seed: SecretBox, chainId: number, stealthAddresses: readonly Address[]) {
   const fromBlock = BigInt(findEntry(ctx.deps.manifest, 'privacy-pools', chainId)?.deploymentBlock ?? 0);
-  const found: PoolNote[] = [];
-  for await (const note of ctx.adapter().recover(seed, { chainId, chain: ctx.deps.chain, stealthAddresses, fromBlock })) found.push(note);
-  return found;
+  const notes: PoolNote[] = [];
+  const unexplained: bigint[] = [];
+  const scan = ctx.adapter().recover(seed, { chainId, chain: ctx.deps.chain, stealthAddresses, fromBlock }, (p) => unexplained.push(p));
+  for await (const note of scan) notes.push(note);
+  return { notes, unexplained };
 }
 
 export async function recover(ctx: Context, chainId: number, opts: { readonly stealthAddresses?: readonly Address[] } = {}): Promise<RecoverySummary> {
@@ -39,14 +42,14 @@ export async function recover(ctx: Context, chainId: number, opts: { readonly st
     if ((failures.length > 0 || unverified.length > 0) && addresses.length > 0) {
       try {
         const logged = await fromLogs(ctx, seed, chainId, addresses);
+        found.push(...logged.notes);
         const rebuilt = new Set(
-          logged.map((n) => {
+          found.map((n) => {
             const d = decodeNoteData(n.adapterData);
             return withEntropy(seed, (e) => ctx.deps.crypto.depositSecrets(e, d.scope, BigInt(d.index))).precommitment;
           }),
         );
-        found.push(...logged);
-        unverified = unverified.filter((p) => !rebuilt.has(p));
+        unverified = [...new Set([...unverified, ...logged.unexplained])].filter((p) => !rebuilt.has(p));
         failures = [];
       } catch (e) {
         failures.push({ message: printable(e, 'the log scan failed') });

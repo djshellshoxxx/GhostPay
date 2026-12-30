@@ -72,6 +72,21 @@ describe('attempt journal', () => {
     ]);
   });
 
+  it('drops the record of an attempt that sent nothing before one that may have been broadcast', async () => {
+    const { vault } = await fresh();
+    const id = depositId(31337, intent.precommitment);
+    await beginAttempt(vault, id, 'deposit', 0, intent);
+    await recordTxHash(vault, id, HASH);
+    await settleAttempts(vault, id, 'abandoned');
+    for (let i = 0; i < 12; i++) {
+      await beginAttempt(vault, id, 'deposit', 0, intent);
+      await settleAttempts(vault, id, 'failed');
+    }
+    const { attempts } = await readAttempts(vault, id);
+    expect(attempts).toHaveLength(8);
+    expect(attempts[0]).toMatchObject({ status: 'abandoned', txHash: HASH });
+  });
+
   it('keeps a short history but never drops an open attempt', async () => {
     const { vault } = await fresh();
     await beginAttempt(vault, NOTE, 'exit', 0);

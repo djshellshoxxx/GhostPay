@@ -8,7 +8,7 @@ import { depositIds, openAttempts, readAttempts } from './journal.js';
 import { decodeNoteData } from './note-data.js';
 import type { PrivacyPoolsSession } from './session.js';
 import { KDF, PASS, dyingStorage, sessionOn, vaultRig, wallet, type VaultRig, type Wallet } from './session.testutil.js';
-import { TxNotSentError } from './tx.js';
+import { TxNotSentError, type TxSender } from './tx.js';
 
 const ASK = { chainId: 31337, asset: 'native' as const, amount: 1_000_000n, depositor: S1 };
 const SIGN = { signerRef: 'stealth:7', acknowledged: true };
@@ -325,6 +325,27 @@ describe('recovery and review', () => {
     expect(await x.s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
   });
 
+  const down = (): Promise<never> => Promise.reject(new Error('asp down'));
+  it.each([
+    ['the list provider is down', { history: { getDeposits: down }, stateSource: { getStateLeaves: down } }],
+    ['only its state leaves are down', { stateSource: { getStateLeaves: down } }],
+  ])('stays incomplete when %s and the scanned addresses do not explain a used deposit', async (_name, deps) => {
+    const x = await world({ deps });
+    await deposited(x);
+    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: false, unverified: 1, failures: [] });
+    await expect(x.s.prepareDeposit(ASK)).rejects.toMatchObject({ code: 'SCOPE_INCOMPLETE' });
+    expect(await x.s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
+  });
+
+  it('does not count a deposit that one path rebuilt while the other pool needed the logs', async () => {
+    const holder: { env?: VaultRig['env'] } = {};
+    const x = await world({ deps: { stateSource: { getStateLeaves: (c, scope) => (scope === 222n ? down() : holder.env!.getStateLeaves(c, scope)) } } });
+    holder.env = x.r.env;
+    await deposited(x);
+    expect(await x.s.recover(31337)).toMatchObject({ complete: false });
+    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: true, unverified: 0, failures: [] });
+  });
+
   it('needs the seed of a backup', async () => {
     const x = await world();
     const bare = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
@@ -409,5 +430,99 @@ describe('a page that dies at any vault write', { timeout: 240_000 }, () => {
         expect((await readAttempts(x.r.vault, only!.note.noteId)).attempts.map((a) => a.kind)).toContain('ragequit');
       },
     );
+  });
+});
+
+describe('deposit index after a broadcast that did not stick', () => {
+  const HASH = `0x${'ab'.repeat(32)}` as const;
+  const OTHERS = [D2, D1, `0x${'41'.repeat(20)}`, `0x${'42'.repeat(20)}`, `0x${'43'.repeat(20)}`] as const;
+  const pre = (p: Awaited<ReturnType<PrivacyPoolsSession['prepareDeposit']>>): string => p.quote.adapterData['precommitment']!;
+  const index = (p: Awaited<ReturnType<PrivacyPoolsSession['prepareDeposit']>>): string => p.quote.adapterData['index']!;
+
+  /** Broadcast (the hash is reported unless the sender dies first), then no receipt. */
+  const lost = (report = true): TxSender => async (_tx, onBroadcast) => {
+    if (report) await onBroadcast(HASH);
+    throw new Error('receipt timeout');
+  };
+  const reverted = (report = true): TxSender => async (tx, onBroadcast) => {
+    if (report && tx.kind !== 'approve') await onBroadcast(HASH);
+    return { transactionHash: HASH, blockNumber: 1n, from: tx.from, to: tx.to, status: 'reverted', logs: [], confirmations: 5 };
+  };
+  const refused: TxSender = () => Promise.reject(new TxNotSentError('rejected in the wallet'));
+
+  async function fails(x: World, send: TxSender, ask: Parameters<PrivacyPoolsSession['prepareDeposit']>[0] = ASK) {
+    const plan = await x.s.prepareDeposit(ask);
+    await expect(x.s.deposit(plan, send, SIGN)).rejects.toThrow();
+    for (const p of await x.s.pendingDeposits()) await x.s.abandon(p.id);
+    return plan;
+  }
+
+  it.each([
+    ['abandoned after its hash was recorded', lost()],
+    ['abandoned after an unknown outcome without a hash', lost(false)],
+    ['reverted', reverted()],
+    ['reverted, with a sender that never reported the hash', reverted(false)],
+  ])('is not handed to another address: %s', async (_name, send) => {
+    const x = await world();
+    const first = await fails(x, send);
+    const second = await x.s.prepareDeposit({ ...ASK, depositor: D2 });
+    expect(pre(second)).not.toBe(pre(first));
+    expect(second.txs[0]!.data).not.toBe(first.txs[0]!.data);
+    expect([index(first), index(second)]).toEqual(['0', '1']);
+    // The pool of another asset has its own scope, so its indexes are not affected.
+    expect(index(await x.s.prepareDeposit({ ...ASK, asset: TOKEN_ASSET, depositor: D2 }))).toBe('0');
+  });
+
+  it('stays with the same address, which gains nothing to link', async () => {
+    const x = await world();
+    const first = await fails(x, lost());
+    expect(pre(await x.s.prepareDeposit(ASK))).toBe(pre(first));
+  });
+
+  it('is kept when nothing was broadcast, so that recovery does not meet a gap', async () => {
+    const x = await world();
+    const first = await fails(x, refused);
+    expect(pre(await x.s.prepareDeposit({ ...ASK, depositor: D2 }))).toBe(pre(first));
+  });
+
+  it('is kept when only the token approval was broadcast', async () => {
+    const x = await world();
+    const ask = { ...ASK, asset: TOKEN_ASSET };
+    const first = await fails(x, reverted(), ask);
+    expect(pre(await x.s.prepareDeposit({ ...ask, depositor: D2 }))).toBe(pre(first));
+  });
+
+  it('is not sent from a plan prepared before the other address broadcast it', async () => {
+    const x = await world();
+    const stale = await x.s.prepareDeposit({ ...ASK, depositor: D2 });
+    await fails(x, lost());
+    await expect(x.s.deposit(stale, x.w.send, SIGN)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(x.w.sent).toEqual([]);
+    expect(await x.s.pendingDeposits()).toEqual([]);
+  });
+
+  it('leaves an abandoned deposit that is mined later for recovery to find', async () => {
+    const x = await world();
+    let late: PreparedTx | undefined;
+    await fails(x, async (tx, onBroadcast) => {
+      late = tx;
+      await onBroadcast(HASH);
+      throw new Error('receipt timeout');
+    });
+    const second = await deposited(x, { ...ASK, depositor: D2 });
+    x.r.env.execute(late!);
+    const found = await x.s.recover(31337);
+    expect(found.complete).toBe(true);
+    expect((await x.s.notes()).map((n) => n.note.depositor).sort()).toEqual([S1, second.depositor].sort());
+  });
+
+  it('refuses a deposit that recovery from the seed could no longer reach', async () => {
+    const x = await world();
+    for (const [i, depositor] of OTHERS.entries()) {
+      expect(index(await fails(x, lost(), { ...ASK, depositor }))).toBe(String(i));
+    }
+    await expect(x.s.prepareDeposit(ASK)).rejects.toMatchObject({ code: 'PRECOMMITMENT_EXHAUSTED' });
+    // An address that already used one of them can still deposit there.
+    expect(index(await x.s.prepareDeposit({ ...ASK, depositor: OTHERS[0] }))).toBe('0');
   });
 });

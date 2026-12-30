@@ -160,3 +160,19 @@ describe('recovery from the ASP deposit list', () => {
     expect(byId(await recovered(r))).toEqual(expected(notes));
   });
 });
+
+describe('a used deposit that cannot be attributed', () => {
+  it.each([
+    ['with the deposit list', (): Rig => setup().r],
+    ['from logs alone', (): Rig => rig()],
+  ])('is reported rather than passed over %s', async (_name, make) => {
+    const r = make();
+    await r.enter();
+    const reported: bigint[] = [];
+    const found: PoolNote[] = [];
+    for await (const n of r.adapter.recover(r.req.rootSeed, scan(r, { stealthAddresses: [D2] }), (p) => reported.push(p))) found.push(n);
+    expect(found).toEqual([]);
+    expect(reported).toHaveLength(1);
+    expect(r.env.used.has(reported[0]!)).toBe(true);
+  });
+});

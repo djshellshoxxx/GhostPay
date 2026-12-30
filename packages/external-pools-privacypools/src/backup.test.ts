@@ -1,8 +1,9 @@
 /** D5 and acceptance 5: an encrypted backup restores into an empty store, or restores nothing. */
 import { MemoryVaultStorage, S1, Vault, type PoolNote } from '@ghostpay/external-pools';
-import { bytesToHex } from '@noble/hashes/utils.js';
-import { describe, expect, it } from 'vitest';
-import { exportBackup, isBackupVerified, restoreBackup, verifyBackup } from './backup.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bundleRecordId, exportBackup, isBackupVerified, restoreBackup, verifyBackup } from './backup.js';
 import { beginAttempt, depositIds, openAttempts } from './journal.js';
 import { loadRootSeed } from './seed.js';
 import { KDF, PASS, journalledDeposit, storedNote, vaultRig, type VaultRig } from './session.testutil.js';
@@ -26,7 +27,7 @@ const restoreFails = async (file: string, passphrase = PASS, code: string = 'VAU
   await expect(restoreBackup(target, file, passphrase)).rejects.toMatchObject({ code });
   expect(await target.keys()).toEqual([]);
 };
-type File = { format: string; v: number; bundle: string; seal: string };
+type File = { format: string; v: number; bundle: string };
 const edit = (file: string, f: (x: File) => void): string => {
   const x = JSON.parse(file) as File;
   f(x);
@@ -37,6 +38,10 @@ const editEntries = (bundle: string, f: (e: Record<string, string>) => void): st
   f(x.entries);
   return JSON.stringify(x);
 };
+const entriesOf = (file: string): Record<string, string> => (JSON.parse((JSON.parse(file) as File).bundle) as { entries: Record<string, string> }).entries;
+const recordOf = (file: string): string => Object.keys(entriesOf(file)).find((k) => k !== 'hdr')!;
+/** The name the vault gives the record of a logical id. */
+const slotHash = (id: string): string => bytesToHex(sha256(utf8ToBytes(id.toLowerCase()))).slice(0, 40);
 
 describe('backup', () => {
   it('counts only once it has been restored and compared', async () => {
@@ -53,6 +58,22 @@ describe('backup', () => {
     const { r, note } = await filled();
     const file = await exportBackup(r.vault, PASS);
     for (const secret of [await seedHex(r.vault), note.noteId.slice(2), 'stealth:7', 'exit', PASS]) expect(file).not.toContain(secret);
+  });
+
+  it('shows nothing about depositing addresses or note ids without the password', async () => {
+    const { r, note, depositId } = await filled();
+    const invoice = `ppv1-invoice:${S1.toLowerCase()}`;
+    await r.vault.putCache(invoice, new Uint8Array([1]));
+    const file = await exportBackup(r.vault, PASS);
+    const names = await r.storage.keys();
+    // The vault names its records after these, so finding none of them in the file means something.
+    const ids = [S1, note.noteId, `ppv1-attempt:${note.noteId}`, `ppv1-attempt:${depositId}`, invoice];
+    for (const id of ids) expect(names.filter((k) => k.endsWith(slotHash(id))), id).not.toEqual([]);
+    for (const id of [...ids, depositId]) expect(file, id).not.toContain(slotHash(id));
+    for (const name of names.filter((k) => k !== 'hdr')) expect(file).not.toContain(name);
+    expect(file).not.toContain((JSON.parse((await r.storage.get('hdr'))!) as { salt: string }).salt);
+    expect(Object.keys(JSON.parse(file) as object)).toEqual(['format', 'v', 'bundle']);
+    expect(Object.keys(entriesOf(file))).toHaveLength(2);
   });
 
   it('creates the root seed when there is none yet', async () => {
@@ -89,20 +110,52 @@ describe('backup', () => {
     const { r } = await filled();
     const file = await exportBackup(r.vault, PASS);
     const other = await exportBackup((await filled()).r.vault, PASS);
-    const flip = (s: string): string => s.replace(/("ct\\?":\\?")(.)/, (_m, head: string, c: string) => `${head}${c === '0' ? '1' : '0'}`);
+    const flip = (x: string): string => x.replace(/("ct\\?":\\?")(.)/, (_m, head: string, c: string) => `${head}${c === '0' ? '1' : '0'}`);
+    const seal = (f: (e: Record<string, string>) => void): string => edit(file, (x) => { x.bundle = editEntries(x.bundle, f); });
+    const record = recordOf(file);
 
     await restoreFails(file.slice(0, -10));
     await restoreFails('[]');
     await restoreFails(edit(file, (x) => { x.format = 'something-else'; }));
-    await restoreFails(edit(file, (x) => { x.v = 2; }));
+    await restoreFails(edit(file, (x) => { x.v = 1; }));
+    await restoreFails(edit(file, (x) => { x.v = 3; }));
     await restoreFails(edit(file, (x) => { Object.assign(x, { extra: 1 }); }));
-    await restoreFails(edit(file, (x) => { x.bundle = editEntries(x.bundle, (e) => { delete e[Object.keys(e).find((k) => k.startsWith('note:'))!]; }); }));
-    await restoreFails(edit(file, (x) => { x.bundle = editEntries(x.bundle, (e) => { e['note:' + '0'.repeat(40)] = 'x'; }); }));
-    await restoreFails(edit(file, (x) => { x.bundle = (JSON.parse(other) as File).bundle; }));
-    await restoreFails(edit(file, (x) => { x.seal = (JSON.parse(other) as File).seal; }));
-    const flipped = edit(file, (x) => { x.bundle = flip(x.bundle); });
+    await restoreFails(edit(file, (x) => { Object.assign(x, { seal: x.bundle }); }));
+    await restoreFails(seal((e) => { delete e[record]; }));
+    await restoreFails(seal((e) => { e['note:' + '0'.repeat(40)] = 'x'; }));
+    await restoreFails(seal((e) => { e[record] = entriesOf(other)[recordOf(other)]!; }));
+    await restoreFails(seal((e) => { e['hdr'] = entriesOf(other)['hdr']!; }));
+    const flipped = seal((e) => { e[record] = flip(e[record]!); });
     expect(flipped).not.toBe(file);
     await restoreFails(flipped);
+  });
+
+  it('restores nothing from a sealed record that is not a vault', async () => {
+    for (const text of ['', 'not json', '{"v":1,"entries":{}}', '{"v":1,"entries":{"other":"x"}}']) {
+      const storage = new MemoryVaultStorage();
+      const seal = await Vault.create(storage, PASS, KDF);
+      await seal.putCache(bundleRecordId(0, 1), utf8ToBytes(text));
+      const file = JSON.stringify({ format: 'ghostpay-ppv1-backup', v: 2, bundle: await seal.exportBundle() });
+      await restoreFails(file);
+    }
+  });
+
+  it('splits a large bundle, and refuses to write a file it could not read back', async () => {
+    const vault = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
+    const big = new Uint8Array(700_000).fill(7);
+    await vault.putCache('big', big);
+    const file = await exportBackup(vault, PASS);
+    const records = Object.keys(entriesOf(file)).filter((k) => k !== 'hdr');
+    expect(records.length).toBeGreaterThan(1);
+    const back = await restoreBackup(new MemoryVaultStorage(), file, PASS);
+    expect(bytesToHex((await back.getCache('big'))!)).toBe(bytesToHex(big));
+    const seal = (f: (e: Record<string, string>) => void): string => edit(file, (x) => { x.bundle = editEntries(x.bundle, f); });
+    await restoreFails(seal((e) => { delete e[records[0]!]; }));
+    await restoreFails(seal((e) => { delete e[records.at(-1)!]; }));
+    await restoreFails(seal((e) => { [e[records[0]!], e[records[1]!]] = [e[records[1]!]!, e[records[0]!]!]; }));
+
+    await vault.putCache('big', new Uint8Array(2_500_000));
+    await expect(exportBackup(vault, PASS)).rejects.toMatchObject({ code: 'NOT_SUPPORTED' });
   });
 
   it('never writes over an existing store', async () => {
@@ -152,5 +205,69 @@ describe('backup', () => {
     await verifyBackup(vault, await exportBackup(vault, PASS), PASS);
     await vault.putCache('ppv1-seed', new Uint8Array(32).fill(1));
     expect(await isBackupVerified(vault)).toBe(false);
+  });
+});
+
+describe('the vaults a backup opens in memory', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  /** Every vault created or imported from now on: each holds a copy of the key until it is locked. */
+  const watch = (): Vault[] => {
+    const made: Vault[] = [];
+    const create = Vault.create.bind(Vault);
+    const importBundle = Vault.importBundle.bind(Vault);
+    const keep = (v: Vault): Vault => (made.push(v), v);
+    vi.spyOn(Vault, 'create').mockImplementation(async (...args) => keep(await create(...args)));
+    vi.spyOn(Vault, 'importBundle').mockImplementation(async (...args) => keep(await importBundle(...args)));
+    return made;
+  };
+  const unlocked = (made: readonly Vault[]): Vault[] => made.filter((v) => v.unlocked);
+
+  it('are locked after export, check and restore, which leaves only the restored one open', async () => {
+    const { r } = await filled();
+    const made = watch();
+    const file = await exportBackup(r.vault, PASS);
+    expect(made.length).toBeGreaterThan(0);
+    expect(unlocked(made)).toEqual([]);
+    await verifyBackup(r.vault, file, PASS);
+    expect(unlocked(made)).toEqual([]);
+    const back = await restoreBackup(new MemoryVaultStorage(), file, PASS);
+    expect(unlocked(made)).toEqual([back]);
+    expect(r.vault.unlocked).toBe(true);
+  });
+
+  it('are locked when the check or the restore fails', async () => {
+    const { r } = await filled();
+    const file = await exportBackup(r.vault, PASS);
+    await storedNote(r);
+    const counted = new MemoryVaultStorage();
+    const set = vi.spyOn(counted, 'set');
+    await restoreBackup(counted, file, PASS);
+    const writes = set.mock.calls.length;
+    // seals around a vault whose seed record does not decrypt, and around no vault at all
+    const inner = JSON.parse(await r.vault.exportBundle()) as { entries: Record<string, string> };
+    const seed = `cache:${slotHash('ppv1-seed')}`;
+    inner.entries[seed] = inner.entries[seed]!.replace(/("ct":")(.)/, (_m, head: string, c: string) => `${head}${c === '0' ? '1' : '0'}`);
+    const sealed = async (text: string): Promise<string> => {
+      const seal = await Vault.create(new MemoryVaultStorage(), PASS, KDF);
+      await seal.putCache(bundleRecordId(0, 1), utf8ToBytes(text));
+      return JSON.stringify({ format: 'ghostpay-ppv1-backup', v: 2, bundle: await seal.exportBundle() });
+    };
+    const damaged = await sealed(JSON.stringify(inner));
+    const hollow = await sealed('not a vault');
+
+    const made = watch();
+    await expect(verifyBackup(r.vault, file, PASS)).rejects.toMatchObject({ code: 'VAULT_CORRUPT' });
+    await restoreFails(damaged);
+    await restoreFails(hollow);
+    // the last write is the backup mark, made after the restored vault was opened
+    const target = new MemoryVaultStorage();
+    const write = target.set.bind(target);
+    let n = 0;
+    target.set = (k, v) => (++n === writes ? Promise.reject(new Error('quota exceeded')) : write(k, v));
+    await expect(restoreBackup(target, file, PASS)).rejects.toThrow('quota exceeded');
+    expect(made.length).toBeGreaterThan(0);
+    expect(unlocked(made)).toEqual([]);
   });
 });

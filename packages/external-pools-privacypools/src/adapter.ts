@@ -14,7 +14,7 @@ import { NATIVE_ASSET, decodeRelayData, encodeRelayData, entrypointAbi, erc20Abi
 import { assertImplementation, isKnownStateRoot, readContract } from './chain.js';
 import { withEntropy } from './derive.js';
 import { RelayFeeAboveCapError } from './errors.js';
-import { DEPOSITED_TOPIC, SCAN_CHUNK, recoverPoolNotes } from './recovery.js';
+import { DEPOSITED_TOPIC, GAP_LIMIT, SCAN_CHUNK, recoverPoolNotes } from './recovery.js';
 import { decodeNoteData, encodeNoteData } from './note-data.js';
 import { RelayerClient, type FeeCommitment } from './relayer.js';
 import { readStateLeaves, decodeProofCache } from './state.js';
@@ -64,6 +64,11 @@ export interface PrivacyPoolsDeps {
   readonly minConfirmations?: number;
   /** First deposit index to probe; callers pass the number of notes they already hold. Default 0. */
   readonly startIndex?: number;
+  /**
+   * Indexes `quoteEntry` passes over even while unused. It fails rather than leave {@link GAP_LIMIT} unused ones in a
+   * row behind a deposit, which recovery from the seed would not get past.
+   */
+  readonly skipIndexes?: ReadonlySet<number>;
   /** Deposit indexes probed before giving up (EP-PP-2). Default 3. */
   readonly maxProbes?: number;
   /**
@@ -224,11 +229,15 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
     if (r.amount < c.minimumDeposit) return fail('NOT_SUPPORTED', 'amount is below the pool minimum deposit');
     const feeAmount = feeFloor(r.amount, c.vettingFeeBps);
     let found: { index: number; precommitment: bigint } | undefined;
+    let gap = 0;
     for (let i = start; i < start + probes && found === undefined; i++) {
       const p = withEntropy(r.rootSeed, (e) => this.d.crypto.depositSecrets(e, c.scope, BigInt(i))).precommitment;
       assertFieldElement(p, 'precommitment', 'SDK_OUTPUT_REJECTED', true);
       const used = (await this.read(r.chainId, c.entrypoint, entrypointAbi, 'usedPrecommitments', [p])) as boolean;
-      if (!used) found = { index: i, precommitment: p };
+      if (used) gap = 0;
+      else if (this.d.skipIndexes?.has(i) === true) gap += 1;
+      else if (gap < GAP_LIMIT) found = { index: i, precommitment: p };
+      else return fail('PRECOMMITMENT_EXHAUSTED', 'recovery could not reach a further deposit index; deposit from an address that has tried before');
     }
     if (found === undefined) return fail('PRECOMMITMENT_EXHAUSTED', 'every probed deposit index is already used');
     return {
@@ -733,8 +742,10 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   /* ---------- recovery ---------- */
 
-  public recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
+  /** @param onUnverified Told of each used deposit index of this seed that yields no note: the search is then not complete. */
+  public recover(seed: SecretBox, scan: ScanContext, onUnverified?: (precommitment: bigint) => void): AsyncIterable<PoolNote> {
     return recoverPoolNotes({
+      unverified: onUnverified,
       crypto: this.d.crypto,
       chain: this.d.chain,
       history: this.d.history,

@@ -138,6 +138,35 @@ describe('relay fee cap (D7)', () => {
     expect(await code(r.adapter.executeExit(note, { ...q, adapterData: without(q.adapterData, 'capBps') }, r.transport))).toBe('FEE_TOO_HIGH');
     expect((await r.adapter.executeExit(note, q, r.transport)).newState).toBe('exited');
   });
+
+  it('never lets a raised cap pass the pool maximum, whatever the relayer details say', async () => {
+    const r = rig({ relayer: { detailsBps: '50', quoteBps: '150' } });
+    const note = await r.enter();
+    expect(r.env.config.maxRelay).toBe(100n);
+    const e = await r.adapter.quoteExit(note, { destination: D1, maxFeeBps: 10_000 }).catch((x: unknown) => x);
+    expect(e).toMatchObject({ code: 'FEE_TOO_HIGH', message: expect.stringContaining('pool maximum') as string });
+  });
+
+  it('refuses at execution a quote above a pool maximum lowered since it was made', async () => {
+    const r = expensive();
+    const note = await r.enter();
+    const q = await r.adapter.quoteExit(note, { destination: D1, maxFeeBps: 200 });
+    r.env.config = { ...r.env.config, maxRelay: 100n };
+    expect(await code(r.adapter.executeExit(note, q, r.transport))).toBe('FEE_TOO_HIGH');
+    expect(posted(r)).toEqual(['/relayer/quote']);
+  });
+});
+
+describe('the deployment is checked again just before signing', () => {
+  it.each([
+    ['the Entrypoint', ENTRYPOINT],
+    ['the pool', POOL],
+  ])('refuses a deposit when the code of %s changed after the quote', async (_name, changed) => {
+    const r = rig();
+    const q = await r.adapter.quoteEntry(r.req);
+    r.env.codes[changed.toLowerCase()] = '0x00';
+    expect(await code(r.adapter.prepareEntry(r.req, q))).toBe('CODE_HASH_MISMATCH');
+  });
 });
 
 describe('deposit bounds and pool health', () => {

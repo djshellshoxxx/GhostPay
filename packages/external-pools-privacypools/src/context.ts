@@ -4,7 +4,7 @@ import { PrivacyPoolsAdapter, type PrivacyPoolsDeps } from './adapter.js';
 import { openAttempts, type AttemptKind } from './journal.js';
 
 /** {@link PrivacyPoolsDeps} without what the facade manages itself, plus the vault. */
-export type SessionDeps = Omit<PrivacyPoolsDeps, 'cache' | 'startIndex' | 'maxProbes'> & { readonly vault: Vault };
+export type SessionDeps = Omit<PrivacyPoolsDeps, 'cache' | 'startIndex' | 'skipIndexes' | 'maxProbes'> & { readonly vault: Vault };
 
 export interface Context {
   readonly vault: Vault;
