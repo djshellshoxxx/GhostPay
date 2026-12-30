@@ -214,3 +214,52 @@ describe('REG-INFO-3: a restore session written before R2 is re-run, never repla
     expect(await run(oldBody(), 3)).toBe('INVALID_INPUT/SESSION_CORRUPT');
   });
 });
+
+// ----------------------------------------------------------------------------------------------------------- REG-5
+
+describe('REG-5: a scan that starts too late names its own cause and has a way out', () => {
+  const receiveOnly = { chains: [{ chainId: 31337, creationBlock: 60, firstActivityBlock: null, lastFullScanBlock: null, lastFullScanAt: null, lastActivityBlock: null }], intents: [] };
+
+  it('REG-5: a receive-only wallet scanned from its creation block is refused with scan-starts-too-late; a restore clears it', async () => {
+    const s = setup(receiveOnly);
+    const inventory = await verified(receiveOnly);
+    s.port.engineAt(31337, 60, 200);
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(inventory, s)))).toBe('SCAN_INCOMPLETE/scan-starts-too-late');
+    // repeating the scan the engine already did changes nothing
+    s.port.engineAt(31337, 60, 200);
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(inventory, s)))).toBe('SCAN_INCOMPLETE/scan-starts-too-late');
+    // the restore asks the adapter for the wider scan, from the deployment block, and the gate then passes
+    expect((await R.restoreRailgunWallet(await s.args({ journal: [] }))).phase).toBe('restored');
+    expect(s.port.scanCalls).toEqual([{ chainId: 31337, fromBlock: 0 }]);
+    expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(inventory, s)))).toBe('NO_ERROR');
+  });
+
+  it('REG-5: the other scan failures, which a repeated scan does clear, carry no detail', async () => {
+    const s = setup();
+    s.port.engineAt(31337, 10, 200);
+    const ok = await gate(await verified(), s);
+    const local = (over: object) => ({ ...ok, local: { ...ok.local, ...over } });
+    expect(await detailOf(() => R.assertRailgunSpendSafeguards(local({ scannedToBlock: null })))).toBe('SCAN_INCOMPLETE/null');
+    expect(await detailOf(() => R.assertRailgunSpendSafeguards(local({ scannedToBlock: 99 })))).toBe('SCAN_INCOMPLETE/null');
+    expect(await detailOf(() => R.assertRailgunSpendSafeguards(local({ scannedFromBlock: null })))).toBe('SCAN_INCOMPLETE/scan-starts-too-late');
+  });
+});
+
+describe('REG-2: INVENTORY_INCOMPLETE says which condition failed', () => {
+  it('REG-2: a lost journal, a short journal and a stale inventory have distinct details', async () => {
+    const s = setup();
+    s.port.engineAt(31337, 10, 200);
+    const why = async (inv: Partial<InventoryInput>, over: Partial<SpendSafeguardInput> = {}): Promise<string> => {
+      const i = await verified(inv);
+      return detailOf(async () => R.assertRailgunSpendSafeguards(await gate(i, s, over)));
+    };
+    expect(await why({ journalCoverage: 'lost' })).toBe('INVENTORY_INCOMPLETE/journal-lost');
+    expect(await why({ journalRecordCount: 3 }, { journalRecordCount: 2 })).toBe('INVENTORY_INCOMPLETE/journal-behind');
+    expect(await why({ intents: [CONFIRMED_1, spendIntent(5)] })).toBe('INVENTORY_INCOMPLETE/intents-missing-from-journal');
+    expect(await why({}, { openJournal: [live(6, 'submitted', true)] })).toBe('INVENTORY_INCOMPLETE/intents-missing-from-inventory');
+    expect(await why({ intents: [spendIntent(5, { txHash: null, nullifiers: [] })] }, { openJournal: [live(5, 'submitted', true)] })).toBe('INVENTORY_INCOMPLETE/intent-unreconcilable');
+    expect(await why({ chains: [{ ...baseInput().chains[0]!, chainId: 11155111 }], intents: [] })).toBe('INVENTORY_INCOMPLETE/chain-not-covered');
+    expect(await why({ chains: [...baseInput().chains, { ...baseInput().chains[0]!, chainId: 84532, creationBlock: null }] })).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+    expect(await why({ chains: [{ ...baseInput().chains[0]!, creationBlock: null }] }, { deploymentBlocks: {} })).toBe('INVENTORY_INCOMPLETE/scan-start-unknown');
+  });
+});

@@ -1,10 +1,10 @@
 import { assertChainAllowed, assertRecoverySafeguards, fail, type RecoveryCheck, type RecoveryInventory } from '@ghostpay/settlement-provider';
 import { isVerifiedBackupConfirmation, type MnemonicBackupConfirmation } from './backup.js';
 import { isBlock, isTime } from './codec.js';
-import { recoveryFail } from './errors.js';
+import { recoveryFail, type RecoveryDetail } from './errors.js';
 import {
-  checkInventoryCompleteness, checkJournalView, effectiveLastActivity, intentClass, isVerifiedInventory, type CompletenessFlag, type JournalView,
-  type ScanPlanEntry, type VerifiedRailgunInventory,
+  checkInventoryCompleteness, checkJournalView, effectiveLastActivity, intentClass, isVerifiedInventory, type CompletenessFlag, type CompletenessReport,
+  type JournalView, type ScanPlanEntry, type VerifiedRailgunInventory,
 } from './inventory.js';
 import { RAILGUN_RECOVERY_REQUIREMENTS } from './requirements.js';
 import { RESTORE_PHASES, checkLocalState, type LocalEngineState, type RestorePhase } from './state.js';
@@ -96,6 +96,15 @@ function policyOf(v: unknown): Required<SpendSafeguardPolicy> {
   return { maxScanLagBlocks, maxScanAgeSeconds, maxBackupAgeSeconds };
 }
 
+/** First failed completeness condition, most basic first (R2, REG-2). */
+function incompleteDetail(c: CompletenessReport): RecoveryDetail {
+  if (c.journalLost) return 'journal-lost';
+  if (c.journalBehind) return 'journal-behind';
+  if (c.unknownToJournal.length > 0) return 'intents-missing-from-journal';
+  if (c.missingIntents.length > 0) return 'intents-missing-from-inventory';
+  return c.unreconcilable.length > 0 ? 'intent-unreconcilable' : 'scan-start-unknown';
+}
+
 /**
  * RAILGUN spend gate. Blocks unless ALL hold, checked in this order:
  * 1. inventory came from `decodeInventory` (INVENTORY_UNVERIFIED);
@@ -110,7 +119,7 @@ function policyOf(v: unknown): Required<SpendSafeguardPolicy> {
  * 7. the engine decrypted continuously from at or below the scan plan start (R1, RG-REC-04) up to the last known
  *    activity (SCAN_INCOMPLETE), is not ahead of the head, and is within the lag and age bounds (SCAN_STALE).
  * Then the provider-neutral `assertRecoverySafeguards` runs over `RAILGUN_RECOVERY_REQUIREMENTS`. Error messages are
- * fixed text (R1, RG-PRIV-04).
+ * fixed text (R1, RG-PRIV-04); `detail` names the failed condition where a reason covers several (R2, REG-2, REG-5).
  *
  * Eligibility (PPOI) is NOT checked here: run settlement-provider `assertEligible` as well.
  * @throws SettlementError INVALID_INPUT / MAINNET_REFUSED / CHAIN_NOT_ALLOWED for malformed input; RailgunRecoveryError otherwise.
@@ -139,8 +148,10 @@ export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendS
     journal: openJournal, ...(input.deploymentBlocks === undefined ? {} : { deploymentBlocks: input.deploymentBlocks }), ...(count === undefined ? {} : { journalRecordCount: count }),
   });
   const plan = completeness.scanPlan.find((p) => p.chainId === chainId);
-  if (plan === undefined) return recoveryFail('INVENTORY_INCOMPLETE', 'inventory does not cover this chain');
-  if (!completeness.complete) recoveryFail('INVENTORY_INCOMPLETE', 'inventory is incomplete');
+  if (plan === undefined) {
+    return recoveryFail('INVENTORY_INCOMPLETE', 'inventory does not cover this chain', inv.chains.some((c) => c.chainId === chainId) ? 'scan-start-unknown' : 'chain-not-covered');
+  }
+  if (!completeness.complete) recoveryFail('INVENTORY_INCOMPLETE', 'inventory is incomplete', incompleteDetail(completeness));
   if (input.restorePhase !== null && input.restorePhase !== 'restored') recoveryFail('RESTORE_REQUIRED', 'restore has not finished');
   if (!local.walletLoaded) recoveryFail('RESTORE_REQUIRED', 'wallet is not in local engine storage');
   if (local.walletFingerprint !== inv.walletFingerprint) recoveryFail('ENGINE_WALLET_MISMATCH', 'local engine does not hold this wallet');
@@ -150,7 +161,9 @@ export function assertRailgunSpendSafeguards(input: SpendSafeguardInput): SpendS
 
   const activity = effectiveLastActivity(inv, chainId);
   if (local.scannedToBlock === null) return recoveryFail('SCAN_INCOMPLETE', 'no full scan recorded');
-  if (typeof local.scannedFromBlock !== 'number' || local.scannedFromBlock > plan.startBlock) recoveryFail('SCAN_INCOMPLETE', 'full scan does not start at or below the scan plan start');
+  if (typeof local.scannedFromBlock !== 'number' || local.scannedFromBlock > plan.startBlock) {
+    recoveryFail('SCAN_INCOMPLETE', 'full scan does not start at or below the scan plan start', 'scan-starts-too-late');
+  }
   if (activity !== null && local.scannedToBlock < activity) recoveryFail('SCAN_INCOMPLETE', 'last full scan is before known activity');
   if (local.scannedAt === null || local.scannedAt > input.now || input.now - local.scannedAt > policy.maxScanAgeSeconds) recoveryFail('SCAN_STALE', 'last full scan is too old');
   if (local.scannedToBlock > input.headBlock || input.headBlock - local.scannedToBlock > policy.maxScanLagBlocks) recoveryFail('SCAN_STALE', 'last full scan is behind the head or inconsistent with it');
