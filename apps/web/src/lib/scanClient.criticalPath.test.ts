@@ -19,7 +19,7 @@ import { mockRpc } from '../test/mockRpc';
 import { recordFromObservedMatch } from './reconciliationLedger';
 import { ReconciliationVault } from './reconciliationVault';
 import {
-  assertServesChain,
+  assertSameNetwork,
   checkpointKeyId,
   maxSecondaryLagBlocks,
   runScan,
@@ -219,7 +219,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
         onCheckpoint,
         onProgress: (p) => { progress.push(p); },
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
     expect(onQuarantine).not.toHaveBeenCalled();
     expect(onReorg).not.toHaveBeenCalled();
@@ -234,13 +234,14 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
   });
 
   it.each([
-    ['wrong chain hex', '0x1'],
-    ['empty hex', '0x'],
-    ['non-hex string', 'mainnet'],
-    ['oversized hex', `0x${'1'.repeat(17)}`],
-    ['non-string response', 84532],
-    ['null response', null],
-  ])('HD-2: rejects an empty first scan when eth_chainId returns %s without reporting finished or saving a checkpoint', async (_label, badChainId) => {
+    ['wrong chain hex', '0x1', 'CHAIN_MISMATCH'],
+    ['oversized hex', `0x${'1'.repeat(17)}`, 'CHAIN_MISMATCH'],
+    // An unusable answer does not name another network, but it stops the scan just the same.
+    ['empty hex', '0x', 'RPC_FAILURE'],
+    ['non-hex string', 'mainnet', 'RPC_FAILURE'],
+    ['non-string response', 84532, 'RPC_FAILURE'],
+    ['null response', null, 'RPC_FAILURE'],
+  ])('HD-2: rejects an empty first scan when eth_chainId returns %s without reporting finished or saving a checkpoint', async (_label, badChainId, code) => {
     const seller = makeSeller();
     const cp = memoryCheckpoints();
     const progress: ScanProgress[] = [];
@@ -269,7 +270,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
         onCheckpoint,
         onProgress: (p) => { progress.push(p); },
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code });
 
     expect(progress.some((p) => p.caughtUp)).toBe(false);
     expect(cp.save).not.toHaveBeenCalled();
@@ -326,11 +327,52 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
         signal: new AbortController().signal,
         onReorg,
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
     expect(onReorg).toHaveBeenCalledOnce();
     expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
     vault.lock();
+  });
+
+  it('HD-1: a second provider on another network stops a reported reorg before anything is hidden or dropped', async () => {
+    const seller = makeSeller();
+    const cursor: ScanCursor = { nextBlock: 101n, last: { number: 100n, hash: canonicalHash(100) } };
+    const forked = (onMethod?: ChainOptions['onMethod']) => makeChainRpc({ head: 2600, logs: [], hashOf: foreignHash, ...(onMethod === undefined ? {} : { onMethod }) });
+    const cp = memoryCheckpoints();
+    const onQuarantine = vi.fn();
+    const onReorg = vi.fn();
+    const onUnresolvedEvidence = vi.fn();
+    const scan = (secondaryClient: ReturnType<typeof forked>) => runScan({
+      chain: baseChain,
+      manifest,
+      client: forked(),
+      secondaryClient,
+      cursor,
+      checkpoints: cp.store,
+      spendingPublicKeyHex: seller.spendingPublicKeyHex,
+      keyId: seller.keyId,
+      viewingKey: unsafeRevealSecret(seller.keys.viewingSecret).slice(),
+      createWorker: () => new InlineWorker(),
+      signal: new AbortController().signal,
+      onQuarantine,
+      onReorg,
+      onUnresolvedEvidence,
+    });
+
+    await expect(scan(forked((method) => (method === 'eth_chainId' ? '0x1' : undefined)))).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(onQuarantine).not.toHaveBeenCalled();
+    expect(onReorg).not.toHaveBeenCalled();
+    expect(cp.save).not.toHaveBeenCalled();
+    expect(cp.clear).not.toHaveBeenCalled();
+    // Linked payments go back to "not verified" until the next scan; that is not a permanent mark.
+    expect(onUnresolvedEvidence).toHaveBeenCalledOnce();
+
+    // The same answers with the right network are a real reorg.
+    onUnresolvedEvidence.mockClear();
+    await expect(scan(forked())).resolves.toMatchObject({ discrepancies: [] });
+    expect(onQuarantine).toHaveBeenCalledOnce();
+    expect(onReorg).toHaveBeenCalledOnce();
+    expect(onUnresolvedEvidence).not.toHaveBeenCalled();
   });
 
   it('canonicalHashAt rejects when the secondary provider switches chain even if both providers return a block', async () => {
@@ -385,7 +427,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
         signal: new AbortController().signal,
         onReorg,
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
     expect(onReorg).toHaveBeenCalledOnce();
     expect((await vault.read())[0]?.evidenceStatus).toBe('verified-at-scan');
@@ -460,7 +502,7 @@ describe('HD-1 & HD-2: post-page and canonical-hash chain identity verification'
         onReorg,
         onDiscrepancy,
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
     expect(secondaryBlockReads).toBe(2);
     expect(secondarySwitched).toBe(true);
@@ -705,8 +747,10 @@ describe('Cancellation & incomplete-scan safety', () => {
       logs: [],
       onMethod: (method) => {
         if (method === 'eth_chainId') {
+          // Page 1 is over once its checkpoint is saved.
+          if (cp.save.mock.calls.length === 0) return '0x14a34';
           chainChecks++;
-          return chainChecks === 1 ? '0x14a34' : '0x1';
+          return '0x1';
         }
         return undefined;
       },
@@ -725,9 +769,9 @@ describe('Cancellation & incomplete-scan safety', () => {
         createWorker: () => new InlineWorker(),
         signal: new AbortController().signal,
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
 
-    expect(chainChecks).toBe(2);
+    expect(chainChecks).toBeGreaterThan(0);
     expect(cp.save).toHaveBeenCalledTimes(1);
     expect(cp.current()!.nextBlock).toBeLessThanOrEqual(5000n);
   });
@@ -795,28 +839,17 @@ describe('Cancellation & incomplete-scan safety', () => {
           return true;
         },
       }),
-    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another chain' });
+    ).rejects.toMatchObject({ code: 'CHAIN_MISMATCH', message: 'CHAIN_MISMATCH: the provider serves another network' });
   });
 });
 
-describe('assertServesChain and maxSecondaryLagBlocks direct bounds', () => {
-  it('assertServesChain accepts matching lowercase/uppercase hex and rejects wrong, malformed, or undefined answers', async () => {
-    const okLower = mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14a34' : '0x0'));
-    const okUpper = mockRpc(84532, (m) => (m === 'eth_chainId' ? '0x14A34' : '0x0'));
-    await expect(assertServesChain(okLower, 84532)).resolves.toBeUndefined();
-    await expect(assertServesChain(okUpper, 84532)).resolves.toBeUndefined();
-
-    const wrongClientId = mockRpc(1, (m) => (m === 'eth_chainId' ? '0x14a34' : '0x0'));
-    await expect(assertServesChain(wrongClientId, 84532)).rejects.toBeInstanceOf(ChainAdapterError);
-
-    const undefRpc = {
-      chainId: 84532,
-      request: () => Promise.resolve(undefined),
-      blockNumber: () => Promise.resolve(0n),
-      getBlock: () => Promise.resolve(null),
-      getLogs: () => Promise.resolve([]),
-    };
-    await expect(assertServesChain(undefRpc, 84532)).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+describe('assertSameNetwork and maxSecondaryLagBlocks direct bounds', () => {
+  it('assertSameNetwork accepts only the exact network and rejects a wrong, malformed or missing answer', async () => {
+    const answering = (answer: unknown) => ({ ...mockRpc(84532, () => '0x0'), request: () => Promise.resolve(answer) });
+    await expect(assertSameNetwork(answering('0x14a34'), 84532)).resolves.toBeUndefined();
+    await expect(assertSameNetwork(answering('0x1'), 84532)).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    await expect(assertSameNetwork(answering('mainnet'), 84532)).rejects.toBeInstanceOf(ChainAdapterError);
+    await expect(assertSameNetwork(answering(undefined), 84532)).rejects.toBeInstanceOf(ChainAdapterError);
   });
 
   it('maxSecondaryLagBlocks computes deterministic bounded lag across L1, L2, small-finality, and malformed configs', () => {

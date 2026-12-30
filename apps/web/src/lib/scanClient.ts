@@ -99,20 +99,6 @@ export function maxSecondaryLagBlocks(chain: Pick<ChainConfig, 'finalityDepth' |
   return Math.min(finality, timeBound);
 }
 
-/**
- * Verifies via `eth_chainId` that `client` is currently serving `chainId`.
- * Rejects any missing, malformed, or mismatched chain id with `CHAIN_MISMATCH`.
- */
-export async function assertServesChain(client: RpcClient, chainId: number): Promise<void> {
-  if (!Number.isSafeInteger(chainId) || chainId <= 0 || client.chainId !== chainId) {
-    throw new ChainAdapterError('CHAIN_MISMATCH', 'the provider serves another chain');
-  }
-  const raw = await client.request('eth_chainId', []);
-  if (typeof raw !== 'string' || !/^0x[0-9a-f]{1,16}$/i.test(raw) || BigInt(raw) !== BigInt(chainId)) {
-    throw new ChainAdapterError('CHAIN_MISMATCH', 'the provider serves another chain');
-  }
-}
-
 /** The second RPC reported a head more than {@link maxSecondaryLagBlocks} blocks below the scan RPC's: scans stop at its head. */
 export interface SecondaryLag {
   readonly secondaryHead: bigint;
@@ -487,14 +473,8 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
-      await assertServesChain(fetchClient, p.chain.chainId).catch((cause: unknown) => {
-        if ((p.signal.aborted && !(cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH')) || isAbortedError(cause)) throw ABORTED;
-        throw cause;
-      });
-      if (p.signal.aborted) break;
       // A page that reached the second RPC's head while the scan RPC is far ahead: say so, the scan stops there.
-      const maxLag = BigInt(maxSecondaryLagBlocks(p.chain));
-      secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + maxLag ? { secondaryHead, head: res.head } : undefined;
+      secondaryLag = secondaryHead !== undefined && !res.truncated && res.head > secondaryHead + BigInt(maxSecondaryLagBlocks(p.chain)) ? { secondaryHead, head: res.head } : undefined;
       const pageRouterOnly = res.routerOnlyBlocks ?? [];
       const pageHead = secondaryHead !== undefined && secondaryHead < res.head ? secondaryHead : res.head;
       // An absent/unreachable historical block is not proof its saved observations vanished. Keep the old journal.
@@ -520,7 +500,30 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // A reorg can be reported at a block ABOVE this page's start (a later window's end changed hash after the logs
       // below it were read). The page still starts at the cursor; only a rollback below it moves the start back.
       const pageFrom = res.reorg !== undefined && res.reorg.rolledBackTo < fetchCursor.nextBlock ? res.reorg.rolledBackTo : fetchCursor.nextBlock;
+      // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
+      // and go on answering the same requests. Pages ask, matched payment or not, so the reads reveal no match.
+      // False: a saved block's page got no usable answer. Like any other failed re-read of saved history, that block stays
+      // unchecked and the scan goes on; the next page asks again. Another network always stops the scan.
+      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<boolean> => {
+        // Wait for every answer, so one provider's failure cannot hide that another one serves a different network.
+        const answers = await Promise.allSettled(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
+        const failures = answers.flatMap((answer) => answer.status === 'rejected' ? [answer.reason as unknown] : []);
+        if (failures.length === 0) return true;
+        if (p.signal.aborted || failures.some(isAbortedError)) throw ABORTED;
+        const mismatch = failures.find((cause) => cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH');
+        if (replaying && mismatch === undefined) {
+          unreplayed.add(replayBlock);
+          return false;
+        }
+        // Use the heads already read: a provider that failed this check is not asked again.
+        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
+        throw mismatch ?? failures[0];
+      };
       if (res.reorg !== undefined) {
+        // Another network has other block hashes, which look like a reorg. Ask before anything is hidden or dropped.
+        // A second RPC opened for another chain is reported as a discrepancy below.
+        await confirmNetwork(secondaryClient?.chainId === p.chain.chainId ? [fetchClient, secondaryClient] : [fetchClient]);
+        if (p.signal.aborted) break;
         clearScanWindowCache(p.client);
         if (p.secondaryClient !== undefined) clearScanWindowCache(p.secondaryClient);
         // The floor only ever moves back. Raising it to a rollback point above the page start would save the
@@ -566,12 +569,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
             p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length });
             break;
           }
+          // The comparison above read more blocks. Ask again before saved payments can be dropped.
+          await confirmNetwork();
+          if (p.signal.aborted) break;
         }
         // Rollback is confirmed (by both providers when configured): prune orphaned replay blocks so they are
         // not passed back to onCheckpoint / unreplayedBlocks ahead of a rolled-back cursor.
         for (const block of unreplayed) if (block >= res.reorg.rolledBackTo) unreplayed.delete(block);
         try {
-          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.signal));
+          await p.onReorg?.(res.reorg.rolledBackTo, (height) => canonicalHashAt(p.chain.chainId, fetchClient, secondaryClient, height));
         } catch (cause) {
           if (isAbortedError(cause)) throw ABORTED;
           if (!p.signal.aborted) await p.onUnresolvedEvidence?.(res.reorg.rolledBackTo);
@@ -664,25 +670,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
-      // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
-      // and go on answering the same requests. Pages ask, matched payment or not, so the reads reveal no match.
-      // False: a saved block's page got no usable answer. Like any other failed re-read of saved history, that block stays
-      // unchecked and the scan goes on; the next page asks again. Another network always stops the scan.
-      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<boolean> => {
-        // Wait for every answer, so one provider's failure cannot hide that another one serves a different network.
-        const answers = await Promise.allSettled(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
-        const failures = answers.flatMap((answer) => answer.status === 'rejected' ? [answer.reason as unknown] : []);
-        if (failures.length === 0) return true;
-        if (p.signal.aborted || failures.some(isAbortedError)) throw ABORTED;
-        const mismatch = failures.find((cause) => cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH');
-        if (replaying && mismatch === undefined) {
-          unreplayed.add(replayBlock);
-          return false;
-        }
-        // Use the heads already read: a provider that failed this check is not asked again.
-        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
-        throw mismatch ?? failures[0];
-      };
       // The second RPC has not been asked for its network on this page yet. Ask before it sees any payment lookup.
       // One opened for another chain is refused by the lookups themselves and reported as a discrepancy.
       if (secondaryClient?.chainId === p.chain.chainId && res.announcements.length > 0) {
@@ -728,7 +715,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
             consumedTransfers: coverEvidence,
             signal: p.signal,
           }).catch(() => undefined));
-          if (p.signal.aborted) break;
           if (checked === 'pending') coverPending.push(step.item.announcement.blockNumber);
           if (checked === 'claimed') coverClaimed.push(step.item.announcement.blockNumber);
           continue;
@@ -747,7 +733,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
               consumedTransfers: pageEvidence,
               signal: p.signal,
             });
-        if (p.signal.aborted) break;
         const receipt = receiptStatus(verification);
         const workerMatch = workerMatches.get(claim.announcement.id);
         const match: ScanMatch = { chainId: p.chain.chainId, announcement: claim.announcement, stealthAddress: claim.stealthAddress, metadata: claim.metadata, viaRouter: claim.viaRouter, tagMatches: workerMatch?.tagMatches ?? true, receipt };
@@ -831,7 +816,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       }
       if (disagree) {
         await p.onUnresolvedEvidence?.(uncertainFrom(pageFrom, pageHead));
-        if (p.signal.aborted) break;
         if (res.reorg !== undefined) {
           cursor = { nextBlock: pageFrom };
           clearOwnedCheckpoint();
@@ -847,7 +831,7 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
         canonicalHash: async (height) => {
-          const hash = await canonicalHashAt(fetchClient, secondaryClient, height, p.signal);
+          const hash = await canonicalHashAt(p.chain.chainId, fetchClient, secondaryClient, height);
           recordHashes.set(height, hash);
           return hash;
         },
@@ -925,7 +909,6 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       if (saved !== undefined) {
         if (Array.isArray(saved)) {
           await p.onUnresolvedEvidence?.(pageFrom);
-          if (p.signal.aborted) break;
           // An uncorroborated anchor is withheld, never saved from the primary alone: stop and re-scan later.
           const conflicts = saved as readonly ProviderDiscrepancy[];
           discrepancies.push(...conflicts);
@@ -990,18 +973,12 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
 /**
  * The block hash at `height` reported by the primary and, when configured, also by the second provider. After a
  * confirmed rollback it tells orphaned saved observations from unchanged ones; a missing block or any disagreement
- * throws, so nothing is invalidated and the next scan retries.
+ * throws, so nothing is invalidated and the next scan retries. Each provider must still serve this network after the
+ * read: equal hashes from two providers that both switched would otherwise retire a valid payment.
  */
-async function canonicalHashAt(client: RpcClient, secondary: RpcClient | undefined, height: bigint, signal?: AbortSignal): Promise<Hex> {
-  const aborted = (): boolean => signal?.aborted === true;
+async function canonicalHashAt(chainId: number, client: RpcClient, secondary: RpcClient | undefined, height: bigint): Promise<Hex> {
   const [primary, independent] = await Promise.all([client.getBlock(height), secondary?.getBlock(height)]);
-  if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
-  await assertServesChain(client, client.chainId);
-  if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
-  if (secondary !== undefined) {
-    await assertServesChain(secondary, client.chainId);
-    if (aborted()) throw new ChainAdapterError('ABORTED', 'request aborted');
-  }
+  await Promise.all([client, ...(secondary === undefined ? [] : [secondary])].map((c) => assertSameNetwork(c, chainId)));
   const hash = primary?.hash.toLowerCase();
   if (hash === undefined || (secondary !== undefined && (independent == null || independent.hash.toLowerCase() !== hash))) {
     throw new ChainAdapterError('RPC_FAILURE', 'canonical block hash unavailable');
@@ -1037,11 +1014,8 @@ async function confirmRollback(p: ScanParams, client: RpcClient, secondary: RpcC
         observed.set(number, hash);
       }
     }
-    await assertServesChain(secondary, p.chain.chainId);
-    if (p.signal.aborted) return [];
     return [];
-  } catch (cause) {
-    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') throw cause;
+  } catch {
     // A provider can abort independently. Only cancellation of this scan stops corroboration.
     if (p.signal.aborted) return [];
     return [{ kind: 'secondary_error', ref: rolledBackTo.toString() }];
