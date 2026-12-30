@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import { MockPoolAdapter, MockPoolLedger } from './adapters/mock/index.js';
 import { ExternalPoolError } from './errors.js';
 import { TESTNET_MANIFEST } from './manifest-data.js';
@@ -200,14 +200,101 @@ describe('recovery (EP-VAULT-2)', () => {
     // A waiting note whose coin was taken stands for the coin that is left.
     expect(await run([['pending', 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
     expect(await run([['pending', 'exited'], ['exiting', 'pending']])).toEqual(['pending', 'exited']);
-    // Another amount is another coin, and a note new to the vault keeps what the chain shows.
+    // Another amount is another coin.
     expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { amounts: [500n, 501n] })).toEqual(['exited', 'exiting']);
-    expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['exited', 'exiting']);
+    // EP-W02: a note new to the vault does not use up the coin that the exit spent.
+    expect(await run([[null, 'exited'], ['exiting', 'confirmed']])).toEqual(['confirmed', 'exited']);
+    expect(await run([[null, 'exited'], ['confirmed', 'confirmed']])).toEqual(['exited', 'confirmed']);
+    expect(await run([[null, 'exited'], [null, 'confirmed']])).toEqual(['exited', 'confirmed']);
     // An equal note is being exited but is missing from this scan: undecided.
     expect(await run([['confirmed', 'exited']], { unseen: 'exiting' })).toEqual(['confirmed']);
+    expect(await run([[null, 'exited']], { unseen: 'exiting' })).toEqual(['pending']);
+    // EP-W01: the same for a finished one, because its coin may be the one that is spent here.
+    expect(await run([['confirmed', 'exited']], { unseen: 'exited' })).toEqual(['confirmed']);
     expect(await run([['confirmed', 'exited']], { unseen: 'confirmed' })).toEqual(['exited']);
     // Routes with one secret per note are not paired.
     expect(await run([['confirmed', 'exited'], ['exiting', 'confirmed']], { byAmount: false })).toEqual(['exited', 'exiting']);
+  });
+
+  /** Two equal notes of two addresses. The coin of `a` is spent, the coin of `b` is not. */
+  const S2 = '0x4444444444444444444444444444444444444444';
+  const [a, b] = [NOTE, { ...NOTE, noteId: 'n2', depositor: S2 } as PoolNote];
+  const swapped = async (o: { a?: NoteState; b: NoteState; dropAfter?: number }) => {
+    const live = { ...o };
+    const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
+    adapter.recover = async function* (_seed, scan) {
+      const rows: PoolNote[] = [{ ...a, state: 'exited' }, { ...b, state: 'confirmed' }];
+      for (const [i, row] of rows.filter((n) => scan.stealthAddresses.includes(n.depositor)).entries()) {
+        if (i === live.dropAfter) throw await Promise.resolve(new Error('fetch failed'));
+        yield row;
+      }
+    };
+    const vault = await Vault.create(new MemoryVaultStorage(), 'correct horse battery', KDF);
+    if (o.a !== undefined) await vault.putNote({ ...a, state: o.a });
+    await vault.putNote({ ...b, state: o.b });
+    const rescan = async (over: { stealthAddresses?: Address[]; toBlock?: bigint } = {}): Promise<{ states: (NoteState | undefined)[]; errors: string[] }> => {
+      const rep = await recoverNotes([adapter], makeRequest().rootSeed, { chainId: 31337, chain: fakeChainReader(), stealthAddresses: [S1, S2], fromBlock: 0n, ...over }, vault);
+      return { states: [(await vault.getNote('n1'))?.state, (await vault.getNote('n2'))?.state], errors: rep.errors.map((e) => e.message) };
+    };
+    return { live, vault, rescan };
+  };
+
+  it('EP-W01: an interrupted scan after a swap of equal notes does not finish the note that still has a coin', async () => {
+    const t = await swapped({ a: 'confirmed', b: 'exiting' });
+    const right = { states: ['confirmed', 'exited'], errors: [] };
+    expect(await t.rescan()).toEqual(right);
+    t.live.dropAfter = 1; // the connection drops after the first row
+    expect(await t.rescan()).toEqual({ ...right, errors: ['scan failed (PROVIDER_NETWORK_ERROR)'] });
+    delete t.live.dropAfter;
+    expect(await t.rescan()).toEqual(right);
+    expect(await codeOfAsync(t.vault.purgeSigner(S1))).toBe('KEY_REQUIRED_FOR_NOTE');
+  });
+
+  it('EP-W01: a scan of only one of the addresses after a swap does not finish the note that still has a coin', async () => {
+    const t = await swapped({ a: 'confirmed', b: 'exiting' });
+    const right = { states: ['confirmed', 'exited'], errors: [] };
+    expect(await t.rescan()).toEqual(right);
+    expect(await t.rescan({ stealthAddresses: [S1] })).toEqual(right);
+    expect(await t.rescan({ stealthAddresses: [S2] })).toEqual(right);
+    expect(await t.rescan()).toEqual(right);
+  });
+
+  it('EP-W01: a full scan that shows more unspent coins of an amount than open notes is reported and blocks deposits', async () => {
+    const t = await swapped({ a: 'exited', b: 'exited' }); // a vault that an earlier version left behind
+    const both = ['exited', 'exited'];
+    // Nothing can be said while the scan is partial or ends before the newest settled block.
+    expect(await t.rescan({ stealthAddresses: [S2] })).toEqual({ states: both, errors: [] });
+    expect(await t.rescan({ toBlock: 50n })).toEqual({ states: both, errors: [] });
+    t.vault.assertDepositAllowed('mock-pool:31337');
+    for (const over of [{}, { toBlock: 100n }]) {
+      const { states, errors } = await t.rescan(over);
+      expect(states).toEqual(both);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatch(/more unspent coins .* emergency exit/);
+      expect(codeOf(() => { t.vault.assertDepositAllowed('mock-pool:31337'); })).toBe('SCOPE_INCOMPLETE');
+    }
+    t.live.dropAfter = 1;
+    expect((await t.rescan()).errors).toEqual(['scan failed (PROVIDER_NETWORK_ERROR)']);
+  });
+
+  it('EP-W02: an unknown note whose coin was spent does not keep the exiting note open', async () => {
+    const t = await swapped({ b: 'exiting' });
+    // Address of the unknown note only: stored, but undecided until the exiting note is seen too.
+    expect(await t.rescan({ stealthAddresses: [S1] })).toEqual({ states: ['pending', 'exiting'], errors: [] });
+    expect(await t.rescan()).toEqual({ states: ['confirmed', 'exited'], errors: [] });
+    expect(await t.rescan()).toEqual({ states: ['confirmed', 'exited'], errors: [] });
+  });
+
+  it('EP-W02: a spend without enough confirmations does not finish a note through an unknown one, also on the local chain', async () => {
+    const adapter = Object.assign(adapterYielding(), { spendsByAmount: true });
+    adapter.recover = async function* (_seed, scan) {
+      yield await Promise.resolve<PoolNote>({ ...a, state: (scan.toBlock ?? 100n) >= 100n ? 'exited' : 'confirmed' }); // spent in the head block
+      yield { ...NOTE, noteId: 'n2', state: 'confirmed' };
+    };
+    const { rep, vault } = await recoverWith(adapter, { stored: { ...NOTE, noteId: 'n2', state: 'exiting' } });
+    expect(rep.errors).toEqual([]);
+    expect((await vault.getNote('n1'))?.state).toBe('pending');
+    expect((await vault.getNote('n2'))?.state).toBe('exiting');
   });
 
   it('EP-V08: notes found before a scan error are kept, and the scope stays incomplete', async () => {
