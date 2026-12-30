@@ -8802,3 +8802,8 @@ Acceptance: focus stays on Start scan while a scan runs, a press during a scan d
 - Branch `fix/settings-leave-guard-1230`, base main `43937dc76`. Idea and wording from #780 (`66813814a`).
 - Paths: `apps/web/src/views/{SettingsDraft,Settings}.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/lib/useViewHistory.ts`, their tests, `apps/web/src/i18n/securityKeys.ts`, `apps/web/src/styles/app.css`, `apps/web/locales/*.json`, one case in `apps/web/e2e/settings-downgrade-confirm.spec.ts`.
 - Acceptance: with unsaved edits, another view, Back/Forward, an invoice link or closing the tab asks first; a refused save or a confirm step stays; a lock, wipe or expiry closes the question and saves nothing; without edits nothing is registered.
+## GP-1230-S2-REPLAYCHECK · A saved block whose network check gets no answer does not stop the scan · 2026-12-30
+
+Session 2 on `fix/scan-replay-network-check-1230` from #1297 (`641ce7efa`). Owns `confirmNetwork` and its callers in `apps/web/src/lib/scanClient.ts` and new cases in `apps/web/src/lib/scanClient.savedTail.test.ts`.
+
+Acceptance: a failed `eth_chainId` read on the page of a saved block leaves that block unchecked and the scan goes on. A provider that reports another network still stops the scan, also when the other provider gives no answer.
