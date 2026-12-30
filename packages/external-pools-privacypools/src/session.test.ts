@@ -325,6 +325,27 @@ describe('recovery and review', () => {
     expect(await x.s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
   });
 
+  const down = (): Promise<never> => Promise.reject(new Error('asp down'));
+  it.each([
+    ['the list provider is down', { history: { getDeposits: down }, stateSource: { getStateLeaves: down } }],
+    ['only its state leaves are down', { stateSource: { getStateLeaves: down } }],
+  ])('stays incomplete when %s and the scanned addresses do not explain a used deposit', async (_name, deps) => {
+    const x = await world({ deps });
+    await deposited(x);
+    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: false, unverified: 1, failures: [] });
+    await expect(x.s.prepareDeposit(ASK)).rejects.toMatchObject({ code: 'SCOPE_INCOMPLETE' });
+    expect(await x.s.recover(31337, { stealthAddresses: [S1] })).toMatchObject({ complete: true, unverified: 0 });
+  });
+
+  it('does not count a deposit that one path rebuilt while the other pool needed the logs', async () => {
+    const holder: { env?: VaultRig['env'] } = {};
+    const x = await world({ deps: { stateSource: { getStateLeaves: (c, scope) => (scope === 222n ? down() : holder.env!.getStateLeaves(c, scope)) } } });
+    holder.env = x.r.env;
+    await deposited(x);
+    expect(await x.s.recover(31337)).toMatchObject({ complete: false });
+    expect(await x.s.recover(31337, { stealthAddresses: [D2] })).toMatchObject({ complete: true, unverified: 0, failures: [] });
+  });
+
   it('needs the seed of a backup', async () => {
     const x = await world();
     const bare = await Vault.create(new MemoryVaultStorage(), PASS, KDF);

@@ -742,8 +742,10 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   /* ---------- recovery ---------- */
 
-  public recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
+  /** @param onUnverified Told of each used deposit index of this seed that yields no note: the search is then not complete. */
+  public recover(seed: SecretBox, scan: ScanContext, onUnverified?: (precommitment: bigint) => void): AsyncIterable<PoolNote> {
     return recoverPoolNotes({
+      unverified: onUnverified,
       crypto: this.d.crypto,
       chain: this.d.chain,
       history: this.d.history,

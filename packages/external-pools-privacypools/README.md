@@ -89,9 +89,9 @@ Rules it keeps:
 
 ## Recovery
 
-`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing.
+`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing. A deposit index the chain says is used, but whose deposit neither path can turn into a note (for example one paid by an address that was not passed in), is counted as `unverified` and the result is not `complete`.
 
-The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block.
+The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block. Pass a third argument to be told of each used precommitment it could not rebuild; without it the generator only yields what it found.
 
 The adapter's `recover` needs an RPC that serves old transaction receipts. `ethereum-sepolia-rpc.publicnode.com` pruned them when checked on 2026-12-30; `sepolia.drpc.org` returned one, but rate limits.
 
