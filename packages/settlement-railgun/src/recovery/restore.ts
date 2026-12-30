@@ -149,8 +149,10 @@ export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-s
  * (`recoveryBindings`) or fix the adapter, then restore again.
  * R2 (REG-2). `journal-loss-accepted`: nothing shows that the intent landed, its journal record is gone and the user
  * accepted that: it is abandoned and stays watched.
+ * R2 (REG-03). `notes-spent-elsewhere`: the intent was abandoned and another transaction spent one of its notes for
+ * good (for example its confirmed retry), so it can never land.
  */
-export type ReconciliationDetail = 'spender-unbindable' | 'journal-loss-accepted';
+export type ReconciliationDetail = 'spender-unbindable' | 'journal-loss-accepted' | 'notes-spent-elsewhere';
 
 export interface Reconciliation {
   readonly intentDigest: string;
@@ -275,7 +277,7 @@ const EVIDENCE: readonly ReconciliationEvidence[] = [
   'receipt-success', 'receipt-reverted', 'nullifiers-spent', 'nullifiers-partially-spent', 'not-found', 'write-ahead-not-submitted',
   'receipt-unbound', 'shield-event', 'journal-missing', 'journal-conflict',
 ];
-const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'journal-loss-accepted'];
+const DETAILS: readonly ReconciliationDetail[] = ['spender-unbindable', 'journal-loss-accepted', 'notes-spent-elsewhere'];
 const OUTCOMES: readonly ReconciliationOutcome[] = ['confirmed', 'included', 'failed', 'not-sent', 'unresolved', 'conflict', 'abandoned-watched'];
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -610,6 +612,8 @@ interface IntentContext {
   readonly proxy: string | undefined;
   readonly live: JournalView | undefined;
   readonly scanStart: number;
+  /** Other inventory intents on this chain that share a nullifier with this one. */
+  readonly sharing: readonly InventoryIntent[];
   /** The user accepted that this intent's journal record is gone (R2, REG-2). */
   readonly lossAccepted: boolean;
 }
@@ -623,7 +627,8 @@ interface IntentContext {
  * 3. Contradictions (bound tx with another effect, partially spent nullifiers, nullifiers spent by an unbound or by
  *    several transactions): `conflict`. Nullifiers spent by an unknown transaction: `unresolved`. Nullifiers spent by
  *    one transaction that cannot be bound for lack of inputs (R2, REG-1): `unresolved` with `spender-unbindable`,
- *    unless the inventory recorded another hash (`conflict`).
+ *    unless the inventory recorded another hash (`conflict`). For an abandoned intent, a note that another transaction
+ *    provably spent for good ends it (R2, REG-03): `abandoned-watched` with `notes-spent-elsewhere`.
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
  *    `failed` at the finality depth.
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
@@ -659,16 +664,33 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
     const h = found?.toLowerCase() ?? null;
     if (h !== null) byShield = h === i.txHash ? recorded : await readBound(port, i, h, ctx.proxy);
   }
+  const spentAt = spent.flatMap((x) => (x.spent ? [x.blockNumber] : []));
+  /**
+   * R2 (REG-03): whether another transaction spent one of this intent's notes for good, so this intent can never land. A
+   * spend takes all its notes in one transaction, so a note left over, or two spenders, prove it. One transaction that
+   * took them all may still be this payment, unless it is bound to another intent of the inventory.
+   */
+  const spentElsewhere = async (): Promise<boolean> => {
+    if (!final(Math.min(...spentAt)) || recorded.kind === 'unbindable' || (i.txHash !== null && spenders.has(i.txHash))) return false;
+    if (!allSpent || spenders.size > 1) return true;
+    for (const o of spender === null ? [] : ctx.sharing) if ((await readBound(port, o, spender!, ctx.proxy)).kind === 'success') return true;
+    return false;
+  };
   const sources: readonly [Read, ReconciliationEvidence][] = [[recorded, 'receipt-success'], [byNullifier, 'nullifiers-spent'], [byShield, 'shield-event']];
 
+  const watched = intentClass(i) === 'watched';
+  const abandoned = (r: Reconciliation, detail?: ReconciliationDetail): Reconciliation =>
+    Object.freeze({ ...r, outcome: 'abandoned-watched' as const, recommendedState: watched ? null : 'abandoned' as const, ...(detail === undefined ? {} : { detail }) });
   let out: Reconciliation;
   const mismatch = sources.find(([r]) => r.kind === 'mismatch');
   const success = sources.find(([r]) => r.kind === 'success');
   if (mismatch !== undefined) out = make(mismatch[1], 'conflict', mismatch[0].block, null);
   else if (success !== undefined) out = spent.length > 0 && !allSpent ? make(success[1], 'conflict', success[0].block, null) : included(success[1], success[0].block!);
-  else if (!noneSpent && !allSpent) out = make('nullifiers-partially-spent', 'conflict', null, null);
+  else if (!noneSpent && (watched || ctx.lossAccepted) && (await spentElsewhere())) {
+    return abandoned(make(allSpent ? 'nullifiers-spent' : 'nullifiers-partially-spent', 'abandoned-watched', Math.max(...spentAt), null), 'notes-spent-elsewhere');
+  } else if (!noneSpent && !allSpent) out = make('nullifiers-partially-spent', 'conflict', null, null);
   else if (allSpent) {
-    const block = Math.max(...spent.map((x) => (x.spent ? x.blockNumber : 0)));
+    const block = Math.max(...spentAt);
     if (byNullifier.kind === 'unbindable' && (i.txHash === null || i.txHash === spender)) {
       return Object.freeze({ ...make('nullifiers-spent', 'unresolved', block, null), detail: 'spender-unbindable' as const });
     }
@@ -681,8 +703,8 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
 
   // W6-04: abandoned after submission and nothing points to an inclusion: final for restore, still watched.
   if (out.outcome !== 'unresolved' || out.evidence === 'nullifiers-spent') return out;
-  if (intentClass(i) === 'watched') return make(out.evidence, 'abandoned-watched', out.block, null);
-  return ctx.lossAccepted ? Object.freeze({ ...make(out.evidence, 'abandoned-watched', out.block, 'abandoned'), detail: 'journal-loss-accepted' as const }) : out;
+  if (watched) return abandoned(out);
+  return ctx.lossAccepted ? abandoned(out, 'journal-loss-accepted') : out;
 }
 
 interface ReportContext {
@@ -897,6 +919,7 @@ export async function restoreRailgunWallet(args: RestoreArgs): Promise<RestoreRe
       recs.push(await reconcileIntent(port, i, {
         head: await headOf(i.chainId), minConf: depths.get(i.chainId)!, proxy: o.proxies.get(i.chainId), live: o.journal === null ? undefined : live.get(i.intentDigest),
         scanStart: s.chains.find((c) => c.chainId === i.chainId)!.startBlock, lossAccepted: accepting && !live.has(i.intentDigest),
+        sharing: inv.intents.filter((x) => x !== i && x.chainId === i.chainId && x.nullifiers.some((n) => i.nullifiers.some((m) => m.treeNumber === n.treeNumber && m.nullifier === n.nullifier))),
       }));
     }
     const done = recs.every((r) => FINAL.includes(r.outcome)) && completeness.missingIntents.length === 0;

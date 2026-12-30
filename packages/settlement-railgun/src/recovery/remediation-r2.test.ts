@@ -503,3 +503,76 @@ describe('REG-2: a lost journal has an explicit way out that the user takes and 
     expect(await detailOf(async () => R.assertRailgunSpendSafeguards(await gate(await verified({ journalCoverage: 'lost' }), s, { policy: ALLOW })))).toBe('INVENTORY_INCOMPLETE/journal-lost');
   });
 });
+
+// ------------------------------------------------------------------------------------------ REG-03 (recovery side)
+
+describe('REG-03 (recovery side): an abandoned spend whose notes a retry spent does not block the restore for good', () => {
+  const [A, B, C] = [txN(551), txN(552), txN(553)];
+  const notes = (...n: string[]) => n.map((nullifier) => ({ treeNumber: 0, nullifier }));
+  const S = spendIntent(5, { state: 'abandoned', nullifiers: notes(A, B) });
+  const spentBy = (s: ReturnType<typeof setup>, tx: string, block: number, ...n: string[]): void => {
+    for (const x of n) { s.chain.spent.set(x, block); s.chain.spentBy.set(x, tx); }
+  };
+  const ELSEWHERE = { outcome: 'abandoned-watched', recommendedState: null, detail: 'notes-spent-elsewhere' };
+
+  it('REG-03: one note spent and another free, or notes spent by two transactions: the abandoned spend can never land', async () => {
+    const s = setup({ intents: [S] });
+    spentBy(s, txN(9), 150, A);
+    const r = await R.restoreRailgunWallet(await s.args());
+    expect(recOf(r, 5)).toMatchObject({ ...ELSEWHERE, evidence: 'nullifiers-partially-spent' });
+    expect(r.phase).toBe('restored');
+    expect(r.nextInventory!.intents[0]).toMatchObject({ state: 'abandoned', everSubmitted: true });
+    const two = setup({ intents: [S] });
+    spentBy(two, txN(9), 150, A);
+    spentBy(two, txN(10), 160, B);
+    expect(recOf(await R.restoreRailgunWallet(await two.args()), 5)).toMatchObject({ ...ELSEWHERE, evidence: 'nullifiers-spent', block: 160 });
+  });
+
+  it('REG-03: all notes spent by one transaction: only one bound to another intent of this inventory counts', async () => {
+    const retry = spendIntent(6, { state: 'confirmed', includedBlock: 150, nullifiers: notes(A, B, C) });
+    const run = async (intents: readonly InventoryIntent[], over: Partial<RestoreArgs> = {}) => {
+      const s = setup({ intents });
+      spentBy(s, txN(6), 150, A, B, C);
+      s.chain.receipts.set(txN(6), spendReceipt('success', 150, 6, [A, B, C]));
+      return recOf(await R.restoreRailgunWallet(await s.args(over)), 5);
+    };
+    expect(await run([S, retry])).toMatchObject({ ...ELSEWHERE, evidence: 'nullifiers-spent', block: 150 });
+    // an unknown transaction may be this payment in another wrapping: no inference
+    for (const intents of [[S], [S, { ...retry, nullifiers: notes(C) }], [S, { ...retry, txKeccak: [] }]]) {
+      expect(await run(intents)).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
+    }
+    // not final yet
+    expect(await run([S, retry], { minConfirmations: 60 })).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict' });
+  });
+
+  it('REG-03: a spend that was not abandoned keeps the conflict, and so does contradictory evidence about its own transaction', async () => {
+    const s = setup({ intents: [{ ...S, state: 'submitted' }] });
+    spentBy(s, txN(9), 150, A);
+    expect(recOf(await R.restoreRailgunWallet(await s.args()), 5)).toMatchObject({ evidence: 'nullifiers-partially-spent', outcome: 'conflict' });
+    const own = setup({ intents: [S] });
+    spentBy(own, txN(5), 150, A);
+    own.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [A, B]));
+    expect(recOf(await R.restoreRailgunWallet(await own.args()), 5)).toMatchObject({ evidence: 'receipt-success', outcome: 'conflict' });
+    const success = setup({ intents: [{ ...S, txKeccak: [] }] }); // its recorded transaction succeeded but cannot be bound
+    spentBy(success, txN(9), 150, A);
+    success.chain.receipts.set(txN(5), spendReceipt('success', 150, 5, [A, B]));
+    expect(recOf(await R.restoreRailgunWallet(await success.args()), 5)).toMatchObject({ evidence: 'nullifiers-partially-spent', outcome: 'conflict' });
+    const early = setup({ intents: [S] });
+    spentBy(early, txN(9), 199, A);
+    expect(recOf(await R.restoreRailgunWallet(await early.args()), 5)).toMatchObject({ outcome: 'conflict' });
+    // spent notes without a transaction hash never prove two spenders
+    const blind = setup({ intents: [S] });
+    blind.chain.spent.set(A, 150).set(B, 160);
+    expect(recOf(await R.restoreRailgunWallet(await blind.args()), 5)).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'unresolved' });
+  });
+
+  it('REG-03 / REG-4: the next inventory keeps the confirmed retry while the abandoned spend is watched', async () => {
+    const retry = spendIntent(6, { nullifiers: notes(A, B) });
+    const prev = await verified({ intents: [S, retry, spendIntent(7)], journalRecordCount: 3 });
+    const n = R.nextInventoryFrom(prev, {
+      chainId: 31337, journal: [live(5, 'abandoned', true), live(6, 'confirmed', true), live(7, 'confirmed', true)], journalRecordCount: 3, intents: [S], ownActivity: null,
+    });
+    expect(n.journalCoverage).toBe('complete');
+    expect(n.intents.map((i) => [i.intentDigest, i.state])).toEqual([[digestN(5), 'abandoned'], [digestN(6), 'confirmed']]);
+  });
+});
