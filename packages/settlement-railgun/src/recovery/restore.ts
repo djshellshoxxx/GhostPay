@@ -718,14 +718,16 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   const spender = allSpent && spenders.size === 1 ? [...spenders][0]! : null;
   const byNullifier = spender === null ? NOT_READ : spender === i.txHash ? recorded : await readBound(port, i, spender, ctx.proxy);
   let byShield = NOT_READ;
+  let named = false;
   const npk = i.npk ?? null;
   if (npk !== null && recorded.kind !== 'success' && port.findShieldTransaction !== undefined) {
     const found = await chainRead(() => port.findShieldTransaction!(i.chainId, npk, ctx.scanStart), isHashOrNull);
     const h = found?.toLowerCase() ?? null;
+    named = h !== null;
     if (h !== null) byShield = h === i.txHash ? recorded : await readBound(port, i, h, ctx.proxy);
   }
-  /** This deposit's note is on chain, in a transaction that cannot be matched with the intent (C2V2-05: also the recorded one). */
-  const noteFound = byShield.kind === 'unbindable' || byShield.kind === 'unbound' || recorded.ownNote === true;
+  /** This deposit's note is on chain, in a transaction that cannot be matched with the intent (C2V2-05: also the recorded one) or read now. */
+  const noteFound = byShield.kind === 'unbindable' || byShield.kind === 'unbound' || (named && byShield.kind === 'not-found') || recorded.ownNote === true;
   const spentAt = spent.flatMap((x) => (x.spent ? [x.blockNumber] : []));
   /**
    * R2 (REG-03): whether another transaction spent one of this intent's notes for good, so this intent can never land. A

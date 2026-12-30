@@ -404,6 +404,19 @@ describe('C2V2-05: accepting a loss never gives up a deposit whose note nobody l
     s.chain.receipts.set(txN(5), shieldReceipt('success', 150, 777, txN(66)));
     expect(recOf(await s.accept(), 5)).toMatchObject({ outcome: 'abandoned-watched', detail: 'journal-loss-accepted' });
   });
+
+  it('C2V2-05: a deposit whose note the lookup found is not given up and not failed while its transaction cannot be read', async () => {
+    for (const reverted of [false, true]) {
+      const s = setup({ intents: [reverted ? depositIntent(5) : noHash], journalRecordCount: 1 }, new FakeRestorePortWithShieldLookup());
+      s.chain.shields.set(txN(65), txN(50)); // the log is there, the receipt is not (another node answered)
+      if (reverted) s.chain.receipts.set(txN(5), shieldReceipt('reverted', 150, 5, txN(65)));
+      const r = await s.accept();
+      expect(recOf(r, 5)).toMatchObject({ outcome: 'unresolved', recommendedState: null });
+      expect(r).toMatchObject({ phase: 'reconciling', journalLossAccepted: false });
+      s.chain.receipts.set(txN(50), shieldReceipt('success', 150, 5, txN(65)));
+      expect(recOf(await s.accept(), 5)).toMatchObject({ evidence: 'shield-event', outcome: 'confirmed' });
+    }
+  });
 });
 
 describe('C2V2-07: conditions that had no test', () => {
