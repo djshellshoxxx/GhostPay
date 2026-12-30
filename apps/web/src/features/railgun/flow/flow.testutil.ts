@@ -104,8 +104,12 @@ export interface Rig {
   readonly page: { visible: boolean };
   readonly sepolia: { rpc: JsonRpc | undefined };
   readonly deps: RailgunControllerDeps;
-  /** Moves the clock and runs what is due. */
+  /** Moves the clock and runs the timers that are due. Nothing else: the page does not change. */
   readonly advance: (ms: number) => Promise<void>;
+  /** The user leaves the page or comes back. */
+  readonly turn: (visible: boolean) => Promise<void>;
+  /** How many timers are due within `ms`. */
+  readonly waiting: (ms: number) => number;
   /** A controller on the same browser data, like a reload. Waits until the start checks are over. */
   readonly open: (over?: Partial<RailgunControllerDeps>) => Promise<RailgunController>;
   /** The vault that was opened last, and a hook in front of every write of a document and every opened journal payload. */
@@ -276,9 +280,14 @@ export async function rig(o: RigOptions = {}): Promise<Rig> {
     advance: async (ms) => {
       vi.setSystemTime(Date.now() + ms);
       for (const t of [...timers]) if (t.due <= Date.now()) { timers.delete(t); t.run(); }
+      await new Promise((done) => { setTimeout(done, 0); });
+    },
+    turn: async (visible) => {
+      r.page.visible = visible;
       for (const f of [...VISIBILITY]) f();
       await new Promise((done) => { setTimeout(done, 0); });
     },
+    waiting: (ms) => [...timers].filter((t) => t.due - Date.now() <= ms).length,
     open: async (over = {}) => {
       const c = createRailgunController({ ...r.deps, ...o.over, ...over });
       LIVE.push(c);

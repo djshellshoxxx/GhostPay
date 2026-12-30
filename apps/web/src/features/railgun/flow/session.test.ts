@@ -251,7 +251,7 @@ describe('unlock', () => {
   });
 });
 
-describe('RT-F02: lock', () => {
+describe('RT-F02, T17: lock', () => {
   it('settles the running action, drops everything from the vault and ends the worker, also when the scan runs', async () => {
     const { r, c } = await ready({ on: {} });
     const refreshing = c.refreshBalances();
@@ -264,6 +264,22 @@ describe('RT-F02: lock', () => {
     expect(c.getSnapshot()).toBe(s);
     c.lock();
     expect(c.getSnapshot()).toBe(s);
+  });
+
+  it('V3-FLOW-12: a lock overwrites the words of a new wallet', async () => {
+    const r = await rig();
+    let kept: Uint8Array | null = null;
+    const { createClient } = r.deps.runtime;
+    const c = await r.open({ runtime: { ...r.deps.runtime, createClient: (o) => {
+      const x = createClient(o);
+      return { ...x, wallet: { ...x.wallet, create: async (...a: Parameters<typeof x.wallet.create>) => { const made = await x.wallet.create(...a); kept = made.mnemonic; return made; } } };
+    } } });
+    expect(await c.createWallet(PASS)).toEqual(OK);
+    expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe(WORDS);
+    expect(c.revealSeed()).toHaveLength(12);
+    c.lock();
+    expect(kept).toEqual(new Uint8Array(WORDS.length));
+    expect(c.revealSeed()).toBeNull();
   });
 
   it('changes nothing in a phase without an open vault', async () => {
@@ -312,7 +328,7 @@ describe('RT-F02: lock', () => {
   });
 });
 
-describe('restore', () => {
+describe('T18: restore', () => {
   it('again: puts the words into an empty store of the runtime and scans from the deployment block', async () => {
     const { r, c } = await ready();
     const d = await reload(r, c);
@@ -449,7 +465,7 @@ describe('restore', () => {
   });
 });
 
-describe('T17: wipe', () => {
+describe('wipe', () => {
   it('stops the runtime first, then deletes everything', async () => {
     const { r, c } = await ready();
     const real = r.deps.storage.deleteAll;
@@ -482,4 +498,3 @@ describe('T17: wipe', () => {
     expect(phase(d)).toEqual({ k: 'no-vault', error: null });
   });
 });
-

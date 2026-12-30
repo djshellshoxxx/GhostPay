@@ -114,7 +114,7 @@ describe('T10: what the RAILGUN flow learns about an invoice', () => {
   });
 });
 
-describe('T1, T18: what the RAILGUN flow may reach', () => {
+describe('T1: what the RAILGUN flow may reach', () => {
   it('reads the two local files without cache, and has no runtime without a pin', async () => {
     const asked: unknown[] = [];
     const d = depsOf(side({}, { fetchFn: (url, init) => { asked.push([url, init]); return Promise.resolve(new Response('{}')); } }));

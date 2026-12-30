@@ -478,20 +478,80 @@ describe('T9: what the wallet did', () => {
     expect(await c.retrySend({ understood: true })).toEqual(OK);
     await at(c, 'submitted');
   });
+
+  it('V3-FLOW-12: a retry without a receipt for the approval is refused, and the wallet is not asked for the deposit', async () => {
+    const { r, c } = await funded({}, DEPOSITOR);
+    await review(c, 'deposit');
+    await go(c);
+    await until(() => r.provider.asked.length === 1);
+    for (let i = 0; i < 25 && phase(c).k === 'wallet'; i += 1) await r.advance(2_000);
+    expect(phase(c)).toMatchObject({ k: 'not-sent', index: 1 });
+    const retry = c.retrySend({ understood: true });
+    const over = vi.fn();
+    void retry.then(over);
+    for (let i = 0; i < 25 && over.mock.calls.length === 0; i += 1) await r.advance(2_000);
+    expect(await retry).toMatchObject({ ok: false, why: 'error', view: { code: 'RECONCILIATION_REQUIRED' } });
+    expect(phase(c)).toMatchObject({ k: 'not-sent', index: 1 });
+    expect(r.provider.asked).toHaveLength(1);
+  });
+
+  it('V3-FLOW-12: a quote that ends while the proof is made stops the payment before the wallet is asked', async () => {
+    const { r, c } = await funded();
+    await review(c, 'private-transfer');
+    const end = c.getSnapshot().review?.expiresAt ?? 0;
+    r.tap.put = (key) => { if (key === 'inventory') vi.setSystemTime(end * 1000); };
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ error: { code: 'QUOTE_EXPIRED' }, payment: { canRetrySend: false } });
+    expect(r.provider.asked).toHaveLength(0);
+  });
+
+  it('V3-FLOW-12: a wallet that changed just before the hand-off gets nothing, also when it has the same account again', async () => {
+    const { r, c } = await funded();
+    await review(c, 'private-transfer');
+    const { host } = r.deps;
+    const fetch = host.fetch;
+    Object.assign(host, { fetch: (...a: Parameters<typeof fetch>) => { if (phase(c).k === 'wallet') r.provider.emit('accountsChanged'); return fetch(...a); } });
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ publicWallet: { status: 'none' }, error: { code: 'CONSENT_REQUIRED' } });
+    expect(r.provider.asked).toHaveLength(0);
+  });
+
+  it('V3-FLOW-12: only a refusal in the wallet clears the attempt record before the retry', async () => {
+    const { r, c } = await funded();
+    const cleared: string[] = [];
+    const { clearAttempt } = r.deps.wallet;
+    Object.assign(r.deps.wallet, { clearAttempt: (key: string, ok: true) => { cleared.push(key); return clearAttempt(key, ok); } });
+    await review(c, 'private-transfer');
+    r.tap.disclose = () => Promise.reject(new Error('closed by the user'));
+    await go(c);
+    await at(c, 'not-sent');
+    r.tap.disclose = () => Promise.resolve();
+    const { answer } = r.provider;
+    r.provider.answer = rejects;
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(cleared).toEqual([]); // the wallet had not seen the first one
+    r.provider.answer = answer;
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+    expect(cleared).toHaveLength(1);
+    expect(r.provider.asked).toHaveLength(2);
+  });
 });
 
 describe('checks of a submitted payment', () => {
   it('asks every 15 s, only while the page is visible and nothing else runs, and keeps the phase', async () => {
     const { r, c } = await sent();
     const asked = (): number => r.chain.logQueries.length + r.chain.calls.length;
-    r.page.visible = false;
+    await r.turn(false);
     let n = asked();
     await r.advance(15_000);
     await r.advance(15_000);
     await new Promise((done) => { setTimeout(done, 20); });
     expect(asked()).toBe(n);
-    r.page.visible = true;
-    await r.advance(0);
+    await r.turn(true); // at once, not with the next timer
     await until(() => asked() > n);
     await until(() => c.getSnapshot().payment?.reconcile !== null);
     expect(phase(c)).toEqual({ k: 'submitted' });
@@ -523,6 +583,9 @@ describe('checks of a submitted payment', () => {
     const view = c.getSnapshot().abandon;
     expect(view).toMatchObject({ allowed: true, kind: 'no-receipt', payment: { intentDigest: id } });
     expect(await c.confirmAbandon({ intentDigest: 'sha256:00', consent: { userAcknowledged: true } })).toEqual(STALE);
+    // V3-FLOW-12: an answer to another question is no consent.
+    expect(await c.confirmAbandon({ intentDigest: id, consent: { userAcknowledged: true, acknowledgePossiblyPaid: true } })).toEqual(STALE);
+    expect(await c.confirmAbandon({ intentDigest: id, consent: {} as never })).toEqual(STALE);
     expect(await c.confirmAbandon({ intentDigest: id, consent: { userAcknowledged: true } })).toEqual(OK);
     expect(phase(c)).toEqual({ k: 'result', status: 'abandoned' });
     c.back();
