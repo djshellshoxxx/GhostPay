@@ -20,7 +20,7 @@ import { depositId } from './journal.js';
 import { buildNote, commitmentOf } from './note-build.js';
 import { GAP_LIMIT } from './recovery.js';
 import type { AspDeposit, PpDepositHistory, PpStateSource } from './types.js';
-import { MAX_TREE_LEAVES, SNARK_SCALAR_FIELD, assertDenseArray, assertFieldElement } from './validate.js';
+import { SNARK_SCALAR_FIELD, assertDenseArray, assertFieldElement } from './validate.js';
 
 /** A pool with more deposits than this is refused rather than searched. */
 const MAX_NONCE = 1n << 20n;
@@ -81,7 +81,7 @@ export async function openPoolView(d: PrivacyPoolsDeps, chainId: number, asset: 
   }
 
   const nonce = (await read(pool, poolAbi, 'nonce')) as bigint;
-  if (nonce > MAX_NONCE || nonce > BigInt(MAX_TREE_LEAVES)) return fail('STATE_UNAVAILABLE', 'the pool has too many deposits to search');
+  if (nonce > MAX_NONCE) return fail('STATE_UNAVAILABLE', 'the pool has too many deposits to search');
   // Newest first: a seed's deposits are usually recent ones.
   const labels = Array.from({ length: Number(nonce) }, (_, i) => BigInt(keccak256(encodePacked(['uint256', 'uint256'], [scope, nonce - BigInt(i)]))) % SNARK_SCALAR_FIELD);
 

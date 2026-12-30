@@ -102,6 +102,14 @@ describe('log-free recovery', () => {
     expect(out.failures).toEqual([{ asset: 'native', message: 'state leaves do not match a recent on-chain root; retry' }]);
   });
 
+  it('refuses to search a pool with an absurd number of deposits', async () => {
+    const r = rig();
+    await r.enter();
+    r.env.nonces[POOL.toLowerCase()] = 1n << 21n;
+    const out = await recover(r);
+    expect(out.failures).toEqual([{ asset: 'native', message: 'the pool has too many deposits to search' }]);
+  });
+
   it('reports a list outage for every pool, as printable text', async () => {
     const r = rig();
     const out = await recover(r, { history: { getDeposits: () => Promise.reject(new Error('asp\u0007 down')) } });

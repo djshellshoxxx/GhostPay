@@ -17,7 +17,7 @@ The Sepolia contracts, the ASP and the relayers are **third parties**. The manif
 
 | Import | Contents |
 |---|---|
-| `@ghostpay/external-pools-privacypools` | `PrivacyPoolsAdapter`, `OxbowAsp`, `createViemPpChainReader`, `RelayerClient`, errors, ABI, Merkle and state helpers, types |
+| `@ghostpay/external-pools-privacypools` | `PrivacyPoolsSession` (what a UI calls), `restoreBackup`, `TxNotSentError`, `PrivacyPoolsAdapter`, `OxbowAsp`, `createViemPpChainReader`, `RelayerClient`, errors, ABI, Merkle and state helpers, types |
 | `@ghostpay/external-pools-privacypools/sdk-crypto` | `createSdkCrypto(artifacts)`: the SDK-backed `PrivacyPoolsCrypto`. The SDK is loaded by dynamic `import()` and its bundle contains GPL-3.0 code |
 
 Everything external is injected: `PpChainReader`, `ExitTransport` (the only `fetch`), `PrivacyPoolsCrypto`, `AspSource` and optionally `PpStateSource` and `PpDepositHistory` (`OxbowAsp` implements the last three).
@@ -28,6 +28,48 @@ const asp = new OxbowAsp({ manifest: TESTNET_MANIFEST, chain, transport });
 const adapter = new PrivacyPoolsAdapter({ manifest: TESTNET_MANIFEST, chain, transport, crypto, asp, stateSource: asp, history: asp });
 ```
 
+## Session facade (what a UI calls)
+
+`PrivacyPoolsSession` puts an unlocked `Vault` from `@ghostpay/external-pools` around the adapter. It never holds a signing key.
+
+```ts
+const session = new PrivacyPoolsSession({ manifest: TESTNET_MANIFEST, chain, transport, crypto, asp, stateSource: asp, history: asp, vault });
+await session.reconcile();                                   // on every load; sends nothing
+
+const file = await session.exportBackup(passphrase);         // save it, read it back, then:
+await session.verifyBackup(savedFile, passphrase);           // deposits stay disabled until this passes
+
+const plan = await session.prepareDeposit({ chainId, asset: 'native', amount, depositor: s1 });
+// show plan.txs (exactly what will be signed) and plan.warnings
+const note = await session.deposit(plan, send, { signerRef, acknowledged: true });
+
+const quote = await session.quoteExit(note.noteId, { destination });
+await session.exit(note.noteId, quote);                      // or, without ASP or relayer:
+const tx = await session.prepareRagequit(note.noteId);
+await session.ragequit(note.noteId, tx, send);
+```
+
+`send: TxSender = (tx, onBroadcast) => Promise<receipt>` signs and sends `tx` unchanged. It calls `onBroadcast(hash)` as soon as the hash is known. It throws `TxNotSentError` only when nothing was broadcast; any other error is treated as an unknown outcome.
+
+| Method | Result |
+|---|---|
+| `backupVerified`, `exportBackup`, `verifyBackup` | Backup gate. `restoreBackup(storage, file, passphrase)` fills an **empty** store or nothing |
+| `notes`, `pendingDeposits`, `depositReview` | Notes with their unresolved attempts; deposits that have no note yet |
+| `prepareDeposit`, `deposit` | Plans are frozen, single use and tied to the session |
+| `quoteExit`, `exit` | Relayed exit. Self-relay is on the adapter only |
+| `prepareRagequit`, `ragequit` | Only the transaction this session prepared is sent |
+| `reconcile` | `{ updated, unresolved, errors }` from chain evidence |
+| `abandon(id)` | Gives up on an unresolved attempt. It does not cancel a broadcast transaction |
+| `recover(chainId, { stealthAddresses? })` | `{ notes, unverified, failures, complete }` |
+
+Rules it keeps:
+
+- The root seed is 32 bytes from `crypto.getRandomValues`, stored only encrypted in the vault.
+- Every deposit, exit and ragequit is written to the encrypted vault **before** anything is sent. An unresolved attempt blocks a second one (ragequit stays possible while a relayed exit is unanswered). Nothing is resent automatically.
+- A note moves forward only, and only on chain evidence: `confirmed` when its commitment is in the pool's tree; `exited` or `ragequit` when the chain shows which. `exiting` is not written to the vault: it is a note with an open attempt.
+- The backup file is the vault's encrypted records plus a sealed digest of them. It counts after it was restored into memory and compared.
+- An incomplete `recover` marks the chain's scope `incomplete`, which blocks new deposits until a later one succeeds.
+
 ## Fail-closed rules
 
 | Situation | Behaviour |
@@ -37,23 +79,25 @@ const adapter = new PrivacyPoolsAdapter({ manifest: TESTNET_MANIFEST, chain, tra
 | State leaves whose root is not one of the pool's last 64 | Indexer list ignored, logs scanned; still unknown is `STATE_UNAVAILABLE` |
 | Relay fee above 100 bps | `RelayFeeAboveCapError`, unless the caller passes a higher `maxFeeBps` |
 | Quote expired while proving | A new quote; the proof is reused only if the withdrawal data is byte-identical |
-| `/relayer/request` sent and no clear refusal | `RelayOutcomeUnknownError`. **Never retried**; reconcile with `noteEvidence` |
+| `/relayer/request` sent and no clear refusal | `RelayOutcomeUnknownError`. **Never retried**; `reconcile` reads the chain |
 | Relayer HTTP refusal | `RelayerHttpError` with `relayerCode` and `suggestedMinAmount` |
 | Relayer claims success | `exited` only if the nullifier is spent on chain, else `exiting` |
 | Artifact digest differs | No proof (`ARTIFACT_HASH_MISMATCH`) |
 
-`noteEvidence(note)` returns `{ spent, inStateTree }`. `depositReview(note)` returns `approved`, `pending`, `declined`, `poi_required` or `not-listed`, filtered locally from the whole deposit list. It is the ASP's word, for display only.
+`noteState(note)` returns `pending`, `confirmed`, `exited` or `ragequit` from the chain; `noteEvidence(note)` returns `{ spent, inStateTree }`. `depositReview(note)` returns `approved`, `pending`, `declined`, `poi_required` or `not-listed`, filtered locally from the whole deposit list. It is the ASP's word, for display only.
 
 ## Recovery
 
-`recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block.
+`PrivacyPoolsSession.recover` first reads **no log or receipt**: it derives each deposit index from the seed, looks its precommitment up in the ASP's whole deposit list, finds the note's label as `keccak256(scope, nonce)` against the verified state leaves and reads depositor and spent state from the contracts. Anything it cannot verify is counted, never guessed. With `stealthAddresses` it then falls back to the adapter's `recover` for what is missing.
 
-Recovery needs an RPC that serves old transaction receipts. `ethereum-sepolia-rpc.publicnode.com` pruned them when checked on 2026-12-30; `sepolia.drpc.org` returned one, but rate limits.
+The adapter's `recover` rebuilds notes from the root seed. With `history`, the ASP's deposit list only locates transactions: each deposit is taken from the pinned pool's receipt log, and its state from the chain. A deposit the list lacks is searched for in the logs, newest first. Without `history`, or if it fails, logs are scanned from the start block.
+
+The adapter's `recover` needs an RPC that serves old transaction receipts. `ethereum-sepolia-rpc.publicnode.com` pruned them when checked on 2026-12-30; `sepolia.drpc.org` returned one, but rate limits.
 
 ## Who learns what
 
 - The ASP and relayer see the caller's network address. The ASP is asked only for whole lists and the pool scope, never for one deposit.
-- The RPC provider sees every read. `noteEvidence`, recovery and the exit confirmation ask about a note's nullifier hash, so the provider **can link that deposit to its exit**. Use your own node to avoid this.
+- The RPC provider sees every read. `noteEvidence`, `reconcile`, recovery and the exit confirmation ask about a note's nullifier hash, so the provider **can link that deposit to its exit**. Use your own node to avoid this.
 - The ragequit and every deposit are public and tied to `S1`.
 
 ## Tests
@@ -69,7 +113,7 @@ node ../../scripts/integration/prepare-external-fixtures.mjs   # prints PP_CONTR
 PP_CONTRACTS_OUT=... PP_ARTIFACT_DIR=... ANVIL_BIN=... REQUIRE_ANVIL=1 npm test
 ```
 
-The anvil test deploys the upstream contracts, deposits, relays a real proof through an in-test relayer stand-in, ragequits an unapproved deposit, self-relays and recovers the states.
+The anvil test deploys the upstream contracts, deposits, relays a real proof through an in-test relayer stand-in, ragequits an unapproved deposit, self-relays, recovers the states from logs and again without any log, and drives a session through an interrupted deposit, `reconcile` and ragequit.
 
 On 2026-12-30 the adapter and `OxbowAsp` were also run **read-only** against Sepolia (code hashes, implementation pin, ASP and state roots, deposit lists, relayer details). No public transaction was sent and nothing was posted to `/relayer/request`.
 

@@ -6,9 +6,9 @@ Spec: `external-pools.md` section 6.3. Design: [privacy-pools-v1](../../docs/qua
 
 1. **Third-party deployment.** The Sepolia Entrypoint is an upgradeable proxy and one key holds both the owner and the ASP postman roles (design research, 2026-12-30). It can upgrade the logic, change fees, wind a pool down and set the association root. An upgrade blocks deposits and relayed exits here until the pin is reviewed; ragequit stays available.
 2. **ASP.** `OxbowAsp` reads a third-party service whose API has no stability promise: unknown fields fail closed. Its association set is checked against the on-chain root, its state leaves against the pool's roots. Review statuses cannot be checked.
-3. **RPC linkage.** Spent state is read per nullifier hash (`noteEvidence`, exit confirmation, recovery, ragequit preflight), which lets the RPC provider link a note to its exit. Not mitigated.
-4. **Recovery needs history.** Old deposit receipts or logs must be available from the RPC. There is no reconstruction from state alone for pruned nodes.
-5. `recoverNotes` stores nothing from an adapter that throws, so a recovery that cannot read one deposit is marked incomplete and has to be run again.
+3. **RPC linkage.** Spent state is read per nullifier hash (`noteEvidence`, `reconcile`, exit confirmation, recovery, ragequit preflight), which lets the RPC provider link a note to its exit. Not mitigated.
+4. **Recovery without logs depends on the ASP.** It needs the whole deposit list (with amounts) and state leaves (from the ASP, or a full log scan). Without the list, old receipts or logs must be available from the RPC. It searches all labels of a pool per deposit and refuses a pool with more than 2^20 deposits. It stops after five unused indexes.
+5. `recoverNotes` of `@ghostpay/external-pools` stores nothing from an adapter that throws and dedupes by note id only. The session facade does not use it: it merges by commitment.
 6. **Live relayer.** `/relayer/details` answered for both listed relayers on 2026-12-30. No withdrawal was ever sent to one; `/relayer/request` behaviour is taken from the upstream source and the in-test stand-in.
 7. **Audit scope.** Reports exist upstream; findings were not reviewed against the deployed revision. GhostPay has not audited the contracts, circuits or SDK.
 8. **Licence.** `@0xbow/privacy-pools-core-sdk` 1.5.0 declares Apache-2.0 but its bundle contains GPL-3.0 `snarkjs` and `ffjavascript`. The repository is `UNLICENSED`. OWNER DECISION, not resolved here. The SDK is imported only dynamically, from the `./sdk-crypto` entry. `maci-crypto@2.5.0` has no `license` field.
@@ -46,3 +46,12 @@ Spec: `external-pools.md` section 6.3. Design: [privacy-pools-v1](../../docs/qua
 28. `@scure/bip39` 1.6.0 and `@zk-kit/poseidon-cipher` 0.3.2 are direct dependencies because the glue imports them.
 29. No file is excluded from coverage and thresholds are unchanged. Tests that need circuit artifacts or the upstream contract build skip unless the environment variables in the README are set; `sdk-crypto.mock.test.ts` covers the glue without them.
 30. `scripts/integration/external-fixtures.pins.json` still builds upstream `d494b63`; the Sepolia bytecode matches `6f82c0b`. The anvil test passed with both on 2026-12-30.
+
+## Session facade
+
+31. A note recovered or reconciled without its receipt has `noteId = computeNoteId(route, chain, precommitment, 0)`, `depositBlock = 0` and the ASP list's transaction hash (a hint). The same deposit can therefore carry different ids in different vaults.
+32. Locks are per vault instance. **Two tabs or processes on one vault storage are not excluded** and could both send; the application must prevent that.
+33. `abandon` forgets an attempt, it cancels nothing. A later deposit can reuse an abandoned index; if the old transaction is then mined from another address, `reconcile` reports it and `recover` finds it.
+34. A verified backup is required once per root seed. A later backup is not forced; signer references added after it are not in it.
+35. A restore cut short by the process dying leaves records without a header. Clear that store before restoring again.
+36. The `ragequit` receipt is taken from the caller's sender; only the pool's own event with the note's label moves the note. Otherwise `reconcile` decides.
