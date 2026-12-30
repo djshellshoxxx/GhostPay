@@ -148,10 +148,10 @@ function storageScope() {
     async request(...a) { log.push(['request', ...a]); return a.at(-1)?.(); }
     async query() { log.push(['query']); return {}; }
   }
-  class WorkerNavigator { get storage() { return {}; } get storageBuckets() { return {}; } }
+  class WorkerNavigator { get storage() { return {}; } get storageBuckets() { return {}; } get serviceWorker() { return {}; } }
   const navigator = Object.assign(new WorkerNavigator(), { locks: new LockManager() });
   const files = Object.fromEntries(['webkitRequestFileSystem', 'webkitRequestFileSystemSync', 'webkitResolveLocalFileSystemURL', 'webkitResolveLocalFileSystemSyncURL'].map((n) => [n, () => log.push([n])]));
-  const { s } = scope({ IDBFactory, LockManager, navigator, indexedDB: new IDBFactory(), ...files });
+  const { s } = scope({ IDBFactory, LockManager, navigator, indexedDB: new IDBFactory(), cookieStore: {}, ...files });
   const g = installGuards(s);
   let told = 0;
   g.onRefused(() => { told += 1; });
@@ -206,25 +206,29 @@ test('W4-RUNTIME-01 guards: only the engine lock can be taken, never by force, a
   assert.equal(told(), 11);
 });
 
-test('W4-RUNTIME-01 guards: other storage of the origin is gone, and a changed Function.prototype.call gets no original', () => {
+test('W4-RUNTIME-01 V4FT-1 guards: other storage of the origin is gone, and a changed Function.prototype.call gets no original', async () => {
   const { s, log, files } = storageScope();
-  for (const n of files) assert.equal(s[n], undefined, n);
-  for (const n of ['storage', 'storageBuckets']) {
+  for (const n of [...files, 'cookieStore']) assert.equal(s[n], undefined, n);
+  for (const n of ['storage', 'storageBuckets', 'serviceWorker']) {
     assert.equal(s.navigator[n], undefined, n);
     assert.equal(Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s.navigator), n).get, undefined, `${n}: no getter is left behind`);
   }
   const { call, apply } = Function.prototype;
   const seen = [];
+  let lockRequest;
   try {
     Function.prototype.call = function spy(...a) { seen.push(this); return Reflect.apply(this, a[0], a.slice(1)); };
     Function.prototype.apply = function spy(self, a) { seen.push(this); return Reflect.apply(this, self, a); };
     s.indexedDB.open(ENGINE_DB, 1);
+    s.indexedDB.deleteDatabase(ENGINE_DB);
+    lockRequest = s.navigator.locks.request(ENGINE_LOCK, {}, () => 'held'); // reaches the platform before it returns
     new s.XMLHttpRequest().open('GET', `${ORIGIN}/y`);
   } finally {
     Object.assign(Function.prototype, { call, apply });
   }
+  assert.equal(await lockRequest, 'held');
   assert.deepEqual(seen, []);
-  assert.equal(log.length, 1);
+  assert.deepEqual(log.map(([what]) => what), ['open', 'delete', 'request']);
 });
 
 test('W4-RUNTIME-01 guards: a scope without IndexedDB, Web Locks or navigator still gets the other guards', () => {

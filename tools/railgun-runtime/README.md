@@ -78,6 +78,8 @@ npm run test:e2e             # deposit, transfer, withdrawal with real proofs, i
      wallet to switch to this network, but it does not add it.
    - Connect the account that got the test tokens in step 3 and open the RAILGUN entry.
    - Make the RAILGUN wallet, write down its recovery words, and make a deposit.
+   - A payment request needs an invoice for chain 31337, which the app cannot make. The section "RAILGUN view" of
+     [the web app notes](../../apps/web/DEVIATIONS.md) says how to make one with the CLI.
 
 `--headers none` sends no policy header, like GitHub Pages. `--headers hosting` sends the `_headers` file of the web
 build. The runtime page carries its own policy in both cases. The server refuses other hosts, an RPC address that is not
