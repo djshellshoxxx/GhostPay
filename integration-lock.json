@@ -1,14 +1,14 @@
 {
   "format": "ghostpay-integration-lock/1",
-  "status": "released",
+  "status": "held",
   "owner": "GP-1230-S8-CONSOLIDATION",
-  "token": "d4826b01-1fb1-43bb-9de7-1c5486fb2ad8",
-  "generation": 108,
-  "base_sha": "6a70ba65e80fc1f983c938c258b34faf0658bd8d",
-  "head_sha": "b61dbb34c5650d1bc9b3285fa31fa93bed82b10d",
-  "merge_tree_sha": "3fef25ae4e73043f5f01426575ac52f96c8b754c",
-  "acquired_at": "2026-12-30T16:56:32.242Z",
-  "heartbeat_at": "2026-12-30T16:56:32.242Z",
-  "expires_at": "2026-12-30T17:26:32.242Z",
-  "released_at": "2026-12-30T16:56:37.125Z"
+  "token": "abee2765-83dc-461c-bee2-47fbd4695592",
+  "generation": 109,
+  "base_sha": "8b0e0c462a45bf439c41a6ef45c6ed11230b8bf7",
+  "head_sha": "05e6f0a5839472f24f72cd5328eaf5fc5a7fb315",
+  "merge_tree_sha": "10b164747999df70c99f4b69f070ac91eba82ae8",
+  "acquired_at": "2026-12-30T18:38:33.510Z",
+  "heartbeat_at": "2026-12-30T18:38:33.510Z",
+  "expires_at": "2026-12-30T19:08:33.510Z",
+  "released_at": null
 }
