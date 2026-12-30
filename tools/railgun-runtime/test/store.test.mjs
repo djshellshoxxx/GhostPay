@@ -328,3 +328,111 @@ test('store: its own delete after a close is not a failure', async () => {
   assert.deepEqual(s.failures, []);
   assert.equal(s.failed(), null);
 });
+
+// ---- A proof keeps the thread busy for seconds, so no event of the database is heard then.
+const connections = (idb) => idb.dbs.get(DB_NAME)?.connections.size ?? 0;
+const tick = () => new Promise((r) => { setImmediate(r); });
+
+test('V3T-1 store: unattended work holds no connection, and the store works on as before', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  const before = call(s.db, 'put', 'early', 'on disk first');
+  const r = await s.unattended(async () => {
+    await before;
+    assert.equal(connections(idb), 0, 'the write from before was done first, so nothing connects again');
+    assert.equal(await get(s.db, 'alpha'), 'one', 'reads come from memory');
+    return 'result';
+  });
+  assert.equal(r, 'result');
+  assert.equal(connections(idb), 1);
+  await call(s.db, 'put', 'late', 'value');
+  await s.close();
+  assert.deepEqual(s.failures, []);
+  const again = await opened(idb);
+  assert.deepEqual([await get(again.db, 'early'), await get(again.db, 'late')], ['on disk first', 'value']);
+});
+
+test('V3T-1 store: a delete in unattended work is done at once, and nothing made there is used', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  let used = false;
+  await assert.rejects(s.unattended(async () => {
+    assert.deepEqual(await pageDeletes(idb), { blocked: false });
+    assert.equal(idb.dbs.has(DB_NAME), false);
+    return 'a transaction';
+  }).then(() => { used = true; }), { code: 'store-write' });
+  assert.equal(used, false);
+  await refusesAll(s);
+  await s.close();
+  assert.equal(idb.dbs.has(DB_NAME), false, 'nothing makes the database again');
+});
+
+test('V3T-1 store: another state in the same place is refused after unattended work', async () => {
+  for (const [name, change] of Object.entries({
+    'an older copy': async (idb, old) => { idb.restore(DB_NAME, old); },
+    'an empty database': async (idb, old) => { idb.restore(DB_NAME, new Map([...old.keys()].map((n) => [n, new Map()]))); },
+    'a store without a manifest': async (idb) => { idb.raw(DB_NAME, 'meta').delete('s:manifest'); },
+    'another writer': async (idb) => { const other = await opened(idb); await call(other.db, 'put', 'x', 'y'); await other.close(); },
+    'a newer version': async (idb) => { idb.dbs.get(DB_NAME).version = 2; },
+    'no object stores': async (idb) => { idb.dbs.get(DB_NAME).data.clear(); },
+  })) {
+    const idb = await seeded();
+    const old = idb.snapshot(DB_NAME);
+    const s = await opened(idb);
+    await call(s.db, 'put', 'alpha', 'changed');
+    await assert.rejects(s.unattended(() => change(idb, old)), { code: 'store-corrupt' }, name);
+    assert.deepEqual(s.failures, ['store-corrupt'], name);
+    await assert.rejects(call(s.db, 'get', 'alpha'), { code: 'store-corrupt' }, name);
+    assert.equal(connections(idb), 0, name);
+  }
+  const idb = new FakeIndexedDB();
+  const s = await opened(idb); // no manifest yet
+  assert.equal(await s.unattended(async () => 1), 1);
+  await assert.rejects(s.unattended(() => idb.raw(DB_NAME, 'meta').set('s:manifest', { key: 'manifest', value: { iv: new Uint8Array(12) } })), { code: 'store-corrupt' });
+});
+
+test('V3T-1 store: a write in unattended work is stored, and a write after a delete there is refused', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  await s.unattended(() => call(s.db, 'put', 'inside', 'value'));
+  assert.equal(connections(idb), 1);
+  await s.close();
+  const t = await opened(idb);
+  assert.equal(await get(t.db, 'inside'), 'value');
+  await assert.rejects(t.unattended(async () => {
+    await pageDeletes(idb);
+    await assert.rejects(call(t.db, 'put', 'more', 'value'), { code: 'store-write' });
+  }), { code: 'store-write' });
+  await refusesAll(t);
+  assert.equal(idb.dbs.has(DB_NAME), false);
+});
+
+test('V3T-1 store: failed work gives its own error, and the delete wins over it', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  await assert.rejects(s.unattended(async () => { throw new TypeError('no proof'); }), TypeError);
+  assert.deepEqual([s.failed(), connections(idb)], [null, 1]);
+  await call(s.db, 'put', 'x', 'y');
+  await assert.rejects(s.unattended(async () => { await pageDeletes(idb); throw new TypeError('no proof'); }), { code: 'store-write' });
+  assert.deepEqual(s.failures, ['store-write']);
+  let started = false;
+  await assert.rejects(s.unattended(async () => { started = true; }), { code: 'store-write' });
+  assert.equal(started, false);
+});
+
+test('V3T-1 store: a store that is closed before, in or right after unattended work keeps no connection', async () => {
+  const idb = await seeded();
+  const s = await opened(idb);
+  await assert.rejects(s.unattended(() => s.close()), { code: 'store-write' });
+  assert.equal(connections(idb), 0);
+  let started = false;
+  await assert.rejects(s.unattended(async () => { started = true; }), { code: 'store-write' });
+  assert.deepEqual([started, connections(idb)], [false, 0]);
+  const t = await opened(idb);
+  const work = t.unattended(async () => {}).then(() => 'result', (e) => e.code);
+  while (connections(idb) !== 0) await tick();
+  while (connections(idb) === 0) await tick();
+  await t.close(); // it connects again just now
+  assert.equal(await work, 'store-write');
+  assert.equal(connections(idb), 0);
+});

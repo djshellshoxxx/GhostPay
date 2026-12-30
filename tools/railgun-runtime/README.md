@@ -108,9 +108,16 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
   of the page, because that person can also remove the check.
 - After each scan the stored notes are compared with the contract through the same RPC path. This finds missing logs. It
   does not find a node that gives wrong logs and wrong contract values that fit them.
-- Only the first note tree of the contract is supported (65,536 notes). After that a scan ends in `sync-incomplete`.
-- When the page deletes the engine database, the worker lets go of it at once and the runtime ends with `store-write`. A
-  start after that makes a new database. The notes have to be scanned again.
+- The engine database holds at most 50,000 records. Every note of the contract since the creation block of the wallet
+  takes about four records when it is an own note and three when it is not, and a spend takes more. So the limit is
+  reached at about 12,000 to 16,000 notes. The runtime then ends with `store-full`, and so does every later scan of that
+  chain. A full first tree (65,536 notes) does not fit. A contract with a second tree gives `sync-incomplete`.
+- When a page deletes the engine database, the delete does not wait for the worker, also not in the middle of a proof. The
+  runtime ends with `store-write`, and an open call gives no result. In a proof that end comes only when the proof is
+  done, about 5 seconds later for three notes on a 4-core machine.
+- The engine database also holds the wallet with its encrypted recovery words. After a delete the wallet is gone from
+  this browser. A start makes an empty database without a wallet, and a scan alone brings nothing back: the recovery
+  words have to be imported first. Without them the private balance is lost.
 - The proof check in the worker uses the same code as the prover. The independent checks are in the settlement provider.
 
 ## Latest full run

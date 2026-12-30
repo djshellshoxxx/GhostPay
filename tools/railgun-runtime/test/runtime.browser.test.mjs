@@ -2,6 +2,7 @@
 import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { id } from 'ethers';
+import { STORE_LIMITS } from '../src/store.mjs';
 import { HEADER_MODES, feeOf, newKey, newPayer, openPage, sendTx, startAll } from './browser.testutil.mjs';
 
 const C = { chainId: 31337 };
@@ -527,6 +528,36 @@ test('WP3-ASK versionchange: a wipe by the page finishes within a second while t
   }
 });
 
+test('V3T-1: a wipe by the page in a proof of three notes finishes within a second, and the open call never answers with a transaction', { timeout: 300_000 }, async (t) => {
+  const p = await open(t);
+  // Before the first progress, at its start, and deep in the part that keeps the thread busy.
+  for (const [moment, wait] of [['called', 0], ['progress', 0], ['progress', 400], ['progress', 2000]]) {
+    const key = newKey();
+    await p.boot('r', key);
+    const { address } = await p.ok('r', 'wallet.create', { creationBlock: await head() });
+    await deposit(p, 'r', address, [4000n, 4000n, 4000n]);
+    await p.ok('r', 'engine.sync', C);
+    const args = { ...C, token: token(), amount: '11000', recipient: `0x${'33'.repeat(20)}`, ...SELF };
+    await p.ok('r', 'engine.estimateGas', { operation: 'unshield', ...args });
+    const events = await p.rg('events', 'r');
+    await p.rg('post', 'r', 'engine.proveUnshield', { ...args, gas: FEE });
+    if (moment === 'progress') await until('proof runs', async () => await p.rg('events', 'r') > events);
+    await pause(wait);
+    const answers = (await p.rg('log', 'r')).filter((m) => m.t === 'res').length;
+    const wipe = await pageWipes(p);
+    const name = `${moment} + ${wait} ms`;
+    t.diagnostic(`${name}: ${wipe.ms} ms`);
+    assert.deepEqual([wipe.blocked, wipe.names], [false, []], `${name}: ${JSON.stringify(wipe)}`);
+    assert.ok(wipe.ms < 1000, `${name}: ${JSON.stringify(wipe)}`);
+    await until('fatal', async () => await p.rg('fatal', 'r') !== null);
+    const after_ = (await p.rg('log', 'r')).filter((m) => m.t === 'res').slice(answers);
+    assert.deepEqual(after_.map((m) => [m.ok, m.code]), [[false, 'store-write']], name);
+    assert.equal(await p.rg('fatal', 'r'), 'store-write', name);
+    await p.rg('terminate', 'r');
+    assert.deepEqual(await p.page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), [], `${name}: the worker does not make it again`);
+  }
+});
+
 test('RT-W06 full tree: notes missing in a closed tree are not taken for a complete scan', LATER, async (t) => {
   const { anvil, railgun } = env.stack;
   const snapshot = await anvil.rpc('evm_snapshot', []);
@@ -552,6 +583,34 @@ test('RT-W06 full tree: notes missing in a closed tree are not taken for a compl
   assert.equal((await p.call('r', 'engine.sync', C)).code, 'sync-incomplete');
   assert.deepEqual(await p.ok('r', 'restore.localState', C), known);
   await staysUsable(p, 'r');
+});
+
+test('V3T-3: each note of the contract takes three to five records, so the store is full long before the first tree is', LATER, async (t) => {
+  const [own, foreign] = [await open(t), await open(t)];
+  const records = (p) => p.page.evaluate(() => new Promise((resolve) => {
+    const r = indexedDB.open('ghostpay-railgun-engine');
+    r.onsuccess = () => { r.result.transaction('r').objectStore('r').count().onsuccess = (e) => { r.result.close(); resolve(e.target.result); }; };
+  }));
+  const creationBlock = await head();
+  let address;
+  for (const p of [foreign, own]) {
+    await p.boot('r', newKey());
+    ({ address } = await p.ok('r', 'wallet.create', { creationBlock }));
+  }
+  const notes = 16;
+  const each = [];
+  for (const amounts of [[4000n], Array(notes).fill(4000n)]) { // the first note also brings the path to the root
+    await deposit(own, 'r', address, amounts);
+    for (const [i, p] of [own, foreign].entries()) {
+      await p.ok('r', 'engine.sync', C);
+      const now = await records(p);
+      each[i] = { now, perNote: (now - (each[i]?.now ?? 0)) / notes };
+    }
+  }
+  const [mine, theirs] = each.map((x) => x.perNote);
+  t.diagnostic(`records for each note: own ${mine}, foreign ${theirs}. Notes at the limit: ${Math.floor(STORE_LIMITS.records / mine)} to ${Math.floor(STORE_LIMITS.records / theirs)}`);
+  assert.ok(theirs >= 3 && theirs <= mine && mine <= 5, JSON.stringify(each));
+  assert.ok(STORE_LIMITS.records / theirs < 65_536, 'README and DEVIATIONS S12 say that a full first tree does not fit');
 });
 
 test('wallet: create, import, load and derive refuse what does not fit, and a refusal writes nothing', LATER, async (t) => {

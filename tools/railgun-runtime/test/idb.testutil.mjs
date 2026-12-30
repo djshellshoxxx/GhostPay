@@ -97,7 +97,15 @@ export class FakeIndexedDB {
       c.db = db;
       state.connections.add(c);
       r.result = db;
-      if (have === undefined) { this.dbs.set(name, state); r.onupgradeneeded?.({ target: r }); }
+      if (have === undefined) {
+        this.dbs.set(name, state);
+        let aborted = false;
+        r.transaction = { abort: () => { aborted = true; } };
+        r.onupgradeneeded?.({ target: r });
+        r.transaction = null;
+        // As in a browser: without its first upgrade there is no database.
+        if (aborted) { this.dbs.delete(name); r.result = undefined; r.error = new DOMException('aborted', 'AbortError'); fire(r, 'error'); return; }
+      }
       fire(r, 'success');
     });
     return r;
