@@ -6,15 +6,16 @@ import {
   type ScanContext, type SupportResult, type TxReceiptLike,
 } from '@ghostpay/external-pools';
 import type { SecretBox } from '@ghostpay/secret-box';
-import { utf8ToBytes } from '@noble/hashes/utils.js';
 import {
-  decodeEventLog, encodeFunctionData, getAddress, isAddress, pad, toEventSelector,
+  decodeEventLog, encodeFunctionData, pad,
   type Abi, type Address, type Hex,
 } from 'viem';
 import { NATIVE_ASSET, decodeRelayData, encodeRelayData, entrypointAbi, erc20Abi, poolAbi } from './abi.js';
 import { assertImplementation, isKnownStateRoot, readContract } from './chain.js';
 import { withEntropy } from './derive.js';
 import { RelayFeeAboveCapError } from './errors.js';
+import { DEPOSITED_TOPIC, SCAN_CHUNK, recoverPoolNotes } from './recovery.js';
+import { decodeNoteData, encodeNoteData } from './note-data.js';
 import { RelayerClient, type FeeCommitment } from './relayer.js';
 import { readStateLeaves, decodeProofCache } from './state.js';
 import type {
@@ -29,19 +30,12 @@ import {
   assertDenseArray,
   assertFieldElement,
   assertNonZeroAddress,
-  assertSafePlainObject,
-  cloneRegularUint8Array,
   parseCanonicalUint,
-  parseSafeJson,
 } from './validate.js';
 
-const DEPOSITED_TOPIC = toEventSelector('Deposited(address indexed _depositor, uint256 _commitment, uint256 _label, uint256 _value, uint256 _precommitmentHash)');
-const WITHDRAWN_TOPIC = toEventSelector('Withdrawn(address indexed _processooor, uint256 _value, uint256 _spentNullifier, uint256 _newCommitment)');
-const RAGEQUIT_TOPIC = toEventSelector('Ragequit(address indexed _ragequitter, uint256 _commitment, uint256 _label, uint256 _value)');
-const SCAN_CHUNK = 10_000n;
-const GAP_LIMIT = 5;
 const MAX_PROBES_LIMIT = 1024;
-const MAX_NOTE_BYTES = 16 * 1024;
+export { decodeNoteData, encodeNoteData } from './note-data.js';
+
 /** D7: relay fee the client accepts unless the user raises it. */
 export const DEFAULT_RELAY_FEE_CAP_BPS = 100;
 /** A quote expiring within this time is replaced before the request is sent. */
@@ -51,15 +45,6 @@ const MAX_DEPOSIT = (1n << 128n) - 1n;
 const COMMITMENT_ARTIFACTS = ['commitment.wasm', 'commitment.zkey', 'commitment.vkey'] as const;
 const HEX_32 = /^0x[0-9a-fA-F]{64}$/;
 const HEX_BYTES = /^0x(?:[0-9a-fA-F]{2})+$/;
-const NOTE_FIELDS = [
-  'v', 'entrypoint', 'pool', 'scope', 'label', 'value', 'nullifier', 'secret',
-  'commitment', 'nullifierHash', 'index', 'newNullifier', 'newSecret',
-] as const;
-const NOTE_BIGINT_FIELDS = [
-  'scope', 'label', 'value', 'nullifier', 'secret',
-  'commitment', 'nullifierHash', 'newNullifier', 'newSecret',
-] as const;
-
 /** Dependencies of {@link PrivacyPoolsAdapter}. Everything that touches the outside world is injected (EP-GEN-2). */
 export interface PrivacyPoolsDeps {
   readonly manifest: PoolManifest;
@@ -104,87 +89,6 @@ const big = (s: string | undefined, what: string, max: bigint = MAX_UINT256): bi
   if (s === undefined) return fail('INVALID_INPUT', `${what} is missing or malformed`);
   return parseCanonicalUint(s, what, 'INVALID_INPUT', max);
 };
-
-function validateNoteObject(raw: Record<string, unknown>): PpNoteData {
-  for (const k of Object.keys(raw)) {
-    if (!(NOTE_FIELDS as readonly string[]).includes(k)) return fail('INVALID_INPUT', `unexpected note field ${k}`);
-  }
-  if (raw['v'] !== 1) return fail('INVALID_INPUT', 'unsupported note version');
-  const entrypoint = assertNonZeroAddress(raw['entrypoint'], 'entrypoint');
-  const pool = assertNonZeroAddress(raw['pool'], 'pool');
-  const idx = raw['index'];
-  if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0) {
-    return fail('INVALID_INPUT', 'note index is invalid');
-  }
-  for (const k of NOTE_BIGINT_FIELDS) {
-    assertFieldElement(raw[k], k);
-  }
-  return {
-    v: 1,
-    entrypoint,
-    pool,
-    scope: raw['scope'] as bigint,
-    label: raw['label'] as bigint,
-    value: raw['value'] as bigint,
-    nullifier: raw['nullifier'] as bigint,
-    secret: raw['secret'] as bigint,
-    commitment: raw['commitment'] as bigint,
-    nullifierHash: raw['nullifierHash'] as bigint,
-    index: idx,
-    newNullifier: raw['newNullifier'] as bigint,
-    newSecret: raw['newSecret'] as bigint,
-  };
-}
-
-/**
- * Serialises note data. Secrets inside: the result is only ever stored in the encrypted vault.
- *
- * @param d Note data.
- */
-export function encodeNoteData(d: PpNoteData): Uint8Array {
-  const clean = validateNoteObject(assertSafePlainObject(d, 'note data'));
-  return utf8ToBytes(JSON.stringify(clean, (_k, v: unknown) => (typeof v === 'bigint' ? { $b: v.toString() } : v)));
-}
-
-/**
- * @param bytes `PoolNote.adapterData`.
- * @throws ExternalPoolError INVALID_INPUT on a malformed payload.
- */
-export function decodeNoteData(bytes: Uint8Array): PpNoteData {
-  try {
-    const clean = cloneRegularUint8Array(bytes, 'note data', 'INVALID_INPUT', { maxLength: MAX_NOTE_BYTES });
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(clean);
-    const parsed = parseSafeJson(text, 'INVALID_INPUT', 'bad Privacy Pools note data', 6);
-    const raw = assertSafePlainObject(parsed, 'note data');
-    const converted: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-    for (const key of Object.keys(raw)) {
-      const val = raw[key];
-      if ((NOTE_BIGINT_FIELDS as readonly string[]).includes(key)) {
-        const box = assertSafePlainObject(val, key);
-        const boxKeys = Object.keys(box);
-        if (boxKeys.length !== 1 || boxKeys[0] !== '$b' || typeof box['$b'] !== 'string') {
-          throw new Error('shape');
-        }
-        Object.defineProperty(converted, key, {
-          value: parseCanonicalUint(box['$b'], key, 'INVALID_INPUT', SNARK_SCALAR_FIELD - 1n),
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      } else {
-        Object.defineProperty(converted, key, {
-          value: val,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      }
-    }
-    return validateNoteObject(converted);
-  } catch {
-    return fail('INVALID_INPUT', 'bad Privacy Pools note data');
-  }
-}
 
 /**
  * `EP-1`: Privacy Pools (0xbow) adapter.
@@ -572,21 +476,23 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   /**
    * State-tree leaves that include `commitment` where possible: from the indexer when their root is one the pool still
-   * accepts, otherwise from a chunked log scan checked the same way.
+   * accepts (`current`: exactly its latest), otherwise from a chunked log scan checked the same way.
    */
-  private async stateLeaves(chainId: number, entry: ManifestEntry, pool: Address, scope: bigint, commitment: bigint): Promise<readonly bigint[]> {
+  private async stateLeaves(chainId: number, entry: ManifestEntry, pool: Address, scope: bigint, commitment: bigint, current = false): Promise<readonly bigint[]> {
+    const accepted = async (root: bigint): Promise<boolean> =>
+      current ? (await this.read(chainId, pool, poolAbi, 'currentRoot')) === root : this.knownRoot(chainId, pool, root);
     if (this.d.stateSource !== undefined) {
       try {
         const listed = assertDenseArray<bigint>(await this.d.stateSource.getStateLeaves(chainId, scope), 'state leaves', 'STATE_UNAVAILABLE');
         for (const leaf of listed) assertFieldElement(leaf, 'state leaf', 'STATE_UNAVAILABLE');
-        if (listed.includes(commitment) && (await this.knownRoot(chainId, pool, this.d.crypto.merkleRoot(listed)))) return listed;
+        if (listed.includes(commitment) && (await accepted(this.d.crypto.merkleRoot(listed)))) return listed;
       } catch {
         // The indexer is only an accelerator: fall through to the chain.
       }
     }
     const { leaves, lastRoot } = await readStateLeaves(this.d.chain, chainId, pool, BigInt(entry.deploymentBlock ?? 0), SCAN_CHUNK);
     const emptyPool = leaves.length === 0 && (await this.read(chainId, pool, poolAbi, 'currentRoot')) === 0n;
-    if (!emptyPool && !(await this.knownRoot(chainId, pool, lastRoot))) return fail('STATE_UNAVAILABLE', 'state leaves do not match a recent on-chain root; retry');
+    if (!emptyPool && !(await accepted(lastRoot))) return fail('STATE_UNAVAILABLE', 'state leaves do not match a recent on-chain root; retry');
     return leaves;
   }
 
@@ -804,111 +710,16 @@ export class PrivacyPoolsAdapter implements ExternalPoolAdapter {
 
   /* ---------- recovery ---------- */
 
-  public async *recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
-    assertChainAllowed(scan.chainId);
-    if (typeof scan.fromBlock !== 'bigint' || scan.fromBlock < 0n) return fail('INVALID_INPUT', 'fromBlock must be non-negative');
-    if (scan.toBlock !== undefined && (typeof scan.toBlock !== 'bigint' || scan.toBlock < scan.fromBlock)) {
-      return fail('INVALID_INPUT', 'toBlock must be >= fromBlock');
-    }
-    const mine = new Set(scan.stealthAddresses.map((a) => assertNonZeroAddress(a, 'stealthAddress').toLowerCase()));
-    const entry = this.entryFor(scan.chainId);
-    const head = scan.toBlock ?? (await scan.chain.getBlockNumber(scan.chainId));
-    for (const [name, pool] of Object.entries(entry.contracts)) {
-      if (!name.startsWith('pool:')) continue;
-      const asset: AssetId = name === 'pool:native' ? 'native' : getAddress(name.slice(5));
-      const entrypoint = entry.contracts['entrypoint'];
-      if (entrypoint === undefined) return fail('MANIFEST_MISMATCH', 'manifest has no entrypoint');
-      const scope = (await this.read(scan.chainId, pool, poolAbi, 'SCOPE')) as bigint;
-      assertFieldElement(scope, 'pool scope', 'STATE_UNAVAILABLE', true);
-      const logs = [];
-      for (const depositor of mine) {
-        for (let from = scan.fromBlock; from <= head; from += SCAN_CHUNK) {
-          const to = from + SCAN_CHUNK - 1n > head ? head : from + SCAN_CHUNK - 1n;
-          logs.push(...(await scan.chain.getLogs(scan.chainId, { address: pool, topics: [DEPOSITED_TOPIC, pad(depositor as Hex, { size: 32 })], fromBlock: from, toBlock: to })));
-        }
-      }
-      const spent = new Set<bigint>();
-      const quit = new Set<bigint>();
-      for (let from = scan.fromBlock; from <= head; from += SCAN_CHUNK) {
-        const to = from + SCAN_CHUNK - 1n > head ? head : from + SCAN_CHUNK - 1n;
-        for (const l of await scan.chain.getLogs(scan.chainId, { address: pool, topics: [WITHDRAWN_TOPIC], fromBlock: from, toBlock: to })) {
-          try {
-            spent.add(decodeEventLog({ abi: poolAbi, eventName: 'Withdrawn', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._spentNullifier);
-          } catch {
-            return fail('STATE_UNAVAILABLE', 'undecodable Withdrawn log');
-          }
-        }
-        for (const l of await scan.chain.getLogs(scan.chainId, { address: pool, topics: [RAGEQUIT_TOPIC], fromBlock: from, toBlock: to })) {
-          try {
-            quit.add(decodeEventLog({ abi: poolAbi, eventName: 'Ragequit', data: l.data, topics: [...l.topics] as [Hex, Hex] }).args._label);
-          } catch {
-            return fail('STATE_UNAVAILABLE', 'undecodable Ragequit log');
-          }
-        }
-      }
-      const byPre = new Map<bigint, { log: (typeof logs)[number]; ev: { _commitment: bigint; _label: bigint; _value: bigint; _depositor: Address } }>();
-      for (const log of logs) {
-        let ev;
-        try {
-          ev = decodeEventLog({ abi: poolAbi, eventName: 'Deposited', data: log.data, topics: [...log.topics] as [Hex, Hex] });
-        } catch {
-          return fail('STATE_UNAVAILABLE', 'undecodable Deposited log');
-        }
-        const prev = byPre.get(ev.args._precommitmentHash);
-        const curBlock = log.blockNumber ?? 0n;
-        const prevBlock = prev?.log.blockNumber ?? 0n;
-        if (
-          prev === undefined ||
-          curBlock < prevBlock ||
-          (curBlock === prevBlock && log.logIndex < prev.log.logIndex)
-        ) {
-          byPre.set(ev.args._precommitmentHash, { log, ev: ev.args });
-        }
-      }
-      let misses = 0;
-      for (let i = 0; misses < GAP_LIMIT; i++) {
-        const dep = withEntropy(seed, (e) => this.d.crypto.depositSecrets(e, scope, BigInt(i)));
-        const hit = byPre.get(dep.precommitment);
-        if (hit === undefined) {
-          misses += 1;
-          continue;
-        }
-        misses = 0;
-        if (
-          hit.ev._value <= 0n || hit.ev._value >= SNARK_SCALAR_FIELD ||
-          hit.ev._label <= 0n || hit.ev._label >= SNARK_SCALAR_FIELD ||
-          hit.ev._commitment <= 0n || hit.ev._commitment >= SNARK_SCALAR_FIELD ||
-          !isAddress(hit.ev._depositor, { strict: false })
-        ) {
-          continue;
-        }
-        const c = this.d.crypto.commitment(hit.ev._value, hit.ev._label, dep.nullifier, dep.secret);
-        assertFieldElement(c.hash, 'commitment', 'SDK_OUTPUT_REJECTED', true);
-        assertFieldElement(c.nullifierHash, 'nullifierHash', 'SDK_OUTPUT_REJECTED', true);
-        if (c.hash !== hit.ev._commitment) continue;
-        const w = withEntropy(seed, (e) => this.d.crypto.withdrawalSecrets(e, hit.ev._label, 0n));
-        const data: PpNoteData = {
-          v: 1, entrypoint, pool, scope, label: hit.ev._label, value: hit.ev._value, nullifier: dep.nullifier, secret: dep.secret, commitment: c.hash,
-          nullifierHash: c.nullifierHash, index: i, newNullifier: w.nullifier, newSecret: w.secret,
-        };
-        const txHash = hit.log.transactionHash;
-        if (txHash === undefined || !HEX_32.test(txHash)) return fail('RECEIPT_INVALID', 'log without transaction hash');
-        if (!Number.isSafeInteger(hit.log.logIndex) || hit.log.logIndex < 0) return fail('RECEIPT_INVALID', 'log with invalid index');
-        yield {
-          noteId: computeNoteId('privacy-pools', scan.chainId, txHash, hit.log.logIndex),
-          routeId: 'privacy-pools',
-          chainId: scan.chainId,
-          asset,
-          depositedAmount: hit.ev._value,
-          depositor: getAddress(hit.ev._depositor),
-          depositTx: txHash,
-          depositBlock: hit.log.blockNumber ?? 0n,
-          state: quit.has(hit.ev._label) ? 'ragequit' : spent.has(c.nullifierHash) ? 'exited' : 'confirmed',
-          adapterData: encodeNoteData(data),
-          createdAt: 0,
-        };
-      }
-    }
+  public recover(seed: SecretBox, scan: ScanContext): AsyncIterable<PoolNote> {
+    return recoverPoolNotes({
+      crypto: this.d.crypto,
+      chain: this.d.chain,
+      history: this.d.history,
+      entry: () => this.entryFor(scan.chainId),
+      read: (to, abi, fn, args) => this.read(scan.chainId, to, abi, fn, args),
+      stateLeaves: (entry, pool, scope, commitment, current) => this.stateLeaves(scan.chainId, entry, pool, scope, commitment, current),
+      isSpent: (pool, nullifierHash) => this.isSpent(scan.chainId, pool, nullifierHash),
+    }, seed, scan);
   }
 }
 

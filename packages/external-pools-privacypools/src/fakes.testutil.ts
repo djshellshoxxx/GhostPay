@@ -68,7 +68,7 @@ export class FakeCrypto implements PrivacyPoolsCrypto {
     const c = this.commitment(i.value, i.label, i.nullifier, i.secret);
     return Promise.resolve(
       this.seal([
-        h('new', i.newNullifier, i.newSecret).toString(), c.nullifierHash.toString(), i.withdrawalAmount.toString(), rootOf(i.stateLeaves).toString(), '1',
+        this.commitment(i.value - i.withdrawalAmount, i.label, i.newNullifier, i.newSecret).hash.toString(), c.nullifierHash.toString(), i.withdrawalAmount.toString(), rootOf(i.stateLeaves).toString(), '1',
         rootOf(i.aspLeaves).toString(), '1', i.context.toString(),
       ]),
     );
@@ -279,9 +279,16 @@ export class PoolEnv implements AspSource {
         const fee = (amount * bps) / 10_000n;
         this.fund(recipient, amount - fee);
         this.fund(feeRecipient, fee);
-        const log = this.mkLog(pool, poolAbi, 'Withdrawn', { _processooor: ENTRYPOINT }, [{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [amount, nh, 0n], txHash, 0);
-        this.logs.push(log);
-        return { ...base, logs: [log] };
+        // As PrivacyPool.withdraw does, insert the change commitment (value 0 for a full withdrawal).
+        const change = proof.pubSignals[0] ?? 0n;
+        const ls = (this.leaves[pool.toLowerCase()] ??= []);
+        ls.push(change);
+        const logs = [
+          this.mkLog(pool, poolAbi, 'LeafInserted', {}, [{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [BigInt(ls.length), change, this.rootFn(ls)], txHash, 0),
+          this.mkLog(pool, poolAbi, 'Withdrawn', { _processooor: ENTRYPOINT }, [{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [amount, nh, change], txHash, 1),
+        ];
+        this.logs.push(...logs);
+        return { ...base, logs };
       }
     }
     if (to === POOL.toLowerCase() || to === TOKEN_POOL.toLowerCase()) {
