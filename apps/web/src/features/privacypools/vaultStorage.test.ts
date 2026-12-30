@@ -27,7 +27,7 @@ describe('encrypted pool vault storage in IndexedDB', () => {
 });
 
 const PASSWORD = 'correct horse battery';
-const dump = async (s: VaultStorage) => Object.fromEntries(await Promise.all((await s.keys()).sort().map(async (k) => [k, await s.get(k)])));
+const dump = async (s: VaultStorage) => Object.fromEntries(await Promise.all((await s.keys()).sort().map(async (k) => [k, await s.get(k)] as const)));
 
 /** A vault already in place, and the backup of another one. */
 async function twoVaults() {
