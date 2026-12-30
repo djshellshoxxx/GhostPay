@@ -261,7 +261,10 @@ export interface AbandonEvidence {
   readonly checkedAtBlock: number;
   /** The deployment's pinned finality depth, 1..10000; at least {@link MIN_PUBLIC_TESTNET_CONFIRMATIONS} off the local chain. */
   readonly minConfirmations: number;
-  /** Literal false: no receipt was found for any transaction recorded for this intent. */
+  /**
+   * Literal false: no receipt was found for any transaction recorded for this intent. Deposits: a final reverted one, which
+   * moved nothing, does not count when `searchIncomplete` is set (a second copy could not be ruled out).
+   */
   readonly receiptFound: false;
   /** Spends: literal true, every recorded nullifier was unspent at `checkedAtBlock`. Deposits: null. */
   readonly nullifiersUnspent: true | null;
@@ -273,6 +276,12 @@ export interface AbandonEvidence {
    * covers that the deposit may already be on chain and that paying again can pay twice.
    */
   readonly searchIncomplete?: true;
+  /**
+   * AB2-NEW-07: deposits only. Present (literal true) when the adapter found a deposit with the same note, token and amount
+   * on chain, in a transaction it cannot bind to this intent (a wallet that wraps calls, or a transaction the chain reader
+   * does not return). This deposit has then most likely landed; `userAcknowledged` also covers that.
+   */
+  readonly matchingDeposit?: true;
 }
 
 /**
@@ -319,7 +328,7 @@ const isBlockNo = (v: unknown): v is number => typeof v === 'number' && Number.i
 export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence {
   if (typeof raw !== 'object' || raw === null) return fail('RECONCILIATION_REQUIRED', 'abandoning a submitted intent needs chain evidence');
   const e = raw as Record<string, unknown>;
-  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock, searchIncomplete } = e;
+  const { chainId: rawChain, operation, submittedAtBlock, checkedAtBlock, minConfirmations, receiptFound, nullifiersUnspent, userAcknowledged, revertedAtBlock, searchIncomplete, matchingDeposit } = e;
   const chainId = assertChainAllowed(rawChain);
   if (!OPERATIONS.includes(operation as Operation)) fail('INVALID_INPUT', 'abandon evidence operation');
   if (!isBlockNo(submittedAtBlock) || !isBlockNo(checkedAtBlock) || typeof minConfirmations !== 'number' || !Number.isSafeInteger(minConfirmations) ||
@@ -328,7 +337,7 @@ export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence 
   }
   const reverted = receiptFound === 'reverted-bound';
   if (receiptFound !== false && !reverted) fail('RECONCILIATION_REQUIRED', 'a receipt was found: reconcile it instead of abandoning');
-  if (searchIncomplete !== undefined && (searchIncomplete !== true || operation !== 'deposit' || reverted)) fail('INVALID_INPUT', 'abandon evidence search status');
+  for (const f of [searchIncomplete, matchingDeposit]) if (f !== undefined && (f !== true || operation !== 'deposit' || reverted)) fail('INVALID_INPUT', 'abandon evidence search status');
   if (reverted ? !isBlockNo(revertedAtBlock) : revertedAtBlock !== undefined) fail('INVALID_INPUT', 'abandon evidence reverted block');
   if (chainId !== LOCAL_CHAIN_ID && minConfirmations < MIN_PUBLIC_TESTNET_CONFIRMATIONS) fail('RECONCILIATION_REQUIRED', 'abandon evidence finality depth is below the public-testnet floor');
   if (checkedAtBlock - submittedAtBlock < minConfirmations) fail('RECONCILIATION_REQUIRED', 'abandon evidence is not final yet: wait for more blocks');
@@ -340,7 +349,7 @@ export function validateAbandonEvidence(raw: unknown): SubmittedAbandonEvidence 
   if (userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
   const common = { chainId, operation: operation as Operation, submittedAtBlock, checkedAtBlock, minConfirmations };
   if (reverted) return Object.freeze({ ...common, receiptFound: 'reverted-bound', revertedAtBlock: revertedAtBlock as number, nullifiersUnspent: true, userAcknowledged: true });
-  return Object.freeze({ ...common, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null, userAcknowledged: true, ...(searchIncomplete === true ? { searchIncomplete: true as const } : {}) });
+  return Object.freeze({ ...common, receiptFound: false, nullifiersUnspent: nullifiersUnspent as true | null, userAcknowledged: true, ...(searchIncomplete === true ? { searchIncomplete: true as const } : {}), ...(matchingDeposit === true ? { matchingDeposit: true as const } : {}) });
 }
 
 export interface TransitionOptions {

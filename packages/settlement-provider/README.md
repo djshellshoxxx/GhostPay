@@ -149,6 +149,8 @@ nullifier, so "unspent" proves nothing; a user who retries after abandoning a de
 transaction is mined later. The adapter must show this before asking for the acknowledgement.
 `searchIncomplete: true` (R2, REG-08; deposits only) records that the adapter could not search the whole range for the
 deposit: its absence is then not shown, and the acknowledgement also covers that it may already be on chain.
+`matchingDeposit: true` (AB2-NEW-07; deposits only) records that a deposit with the same note, token and amount is on chain in a
+transaction the adapter cannot bind to the intent. It is most likely this one, and the acknowledgement also covers that.
 
 **Abandon after a bound revert (R1 integration, W6-04 follow-up).** `RevertedReplayableAbandonEvidence`
 (`receiptFound: 'reverted-bound'`, `revertedAtBlock`) covers a spend whose own transaction reverted at depth while its
@@ -213,6 +215,10 @@ expects it sealed for the version and state being written. `advanceTo`, `release
 stored bytes again keep the payload; the record then carries `sealedFor: { version, state }`, the context it was sealed
 for. Always open with `payloadContext(record)`. A journal port must store `sealedFor` with the record; a record whose
 `sealedFor` is malformed or not older than the record is refused (`INVALID_INPUT`).
+`replacePayload(digest, expectedVersion, payload)` (AB2-NEW-03) writes a new payload without a state change. It is for a record
+that may still be on chain (`submitted`, `included`, or abandoned after submission) when its payload does not open any more, or
+when newer evidence of the same transaction replaces it. The payload must be sealed for the next version and the same state.
+The old bytes are lost, so the adapter must first check that the sealer works and that the new payload belongs to this intent.
 
 **Recovery.** Requirements have a kind (`secret-material`, `local-record`, `chain-state`, `external-service`),
 `mandatory` and `offlineCapable` (always false for chain and service state). `checkRecoveryInventory` separates

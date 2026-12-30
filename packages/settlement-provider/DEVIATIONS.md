@@ -63,6 +63,9 @@ Tests: `src/remediation-r2.test.ts`.
 | R2-REG-09 | `AcquireOptions.repeatAcknowledged` lets an identical payment follow a confirmed one | OWNER DECISION: confirmed payments keep blocking by default; the alternative (block only pending ones) would let a stale tab repeat a payment without any question |
 | R2-REG-08 | `AbandonEvidence.searchIncomplete` (deposits only) | ACCEPTED-RESIDUAL: absence is not shown; a retry can shield twice |
 | R2-FV2-02 | `validateIntent` reads each field once | — |
+| R2-NEW-03 | `SettlementGuard.replacePayload`: a new payload without a state change, only for records that may still be on chain | The journal cannot check that the new payload is evidence of the same intent; the adapter must |
+| R2-NEW-06 | Not changed: a record tagged with content encoding v1 is not recognized as the same payment under v2. After an abandon, a retry over other notes could pay twice | ACCEPTED-RESIDUAL: no such journal exists |
+| R2-NEW-07 | `AbandonEvidence.matchingDeposit` (deposits only) | ACCEPTED-RESIDUAL: the deposit has most likely landed; only the user can decide to pay again |
 
 ## Unverified
 

@@ -259,6 +259,24 @@ export class SettlementGuard {
   }
 
   /**
+   * AB2-NEW-03: writes a new payload without a state change, for a record that may still be on chain (`submitted`,
+   * `included`, or abandoned after submission): its payload does not open any more, or newer evidence of the same
+   * transaction replaces it. `payload` must be sealed for version `expectedVersion + 1` and the record's own state. The old
+   * bytes are lost: the caller must have shown that they do not open, and that the new ones are evidence of this intent.
+   * @throws SettlementError ILLEGAL_TRANSITION (any other record), JOURNAL_CONFLICT, INVALID_INPUT, JOURNAL_UNAVAILABLE.
+   */
+  public async replacePayload(intentDigest: string, expectedVersion: number, payload: Uint8Array): Promise<JournalRecord> {
+    if (!(payload instanceof Uint8Array)) fail('INVALID_INPUT', 'payload must be bytes');
+    const cur = await this.current(intentDigest);
+    if (cur.version !== expectedVersion) conflict();
+    if (!ON_CHAIN_PENDING_STATES.includes(cur.state) && !(cur.state === 'abandoned' && cur.everSubmitted)) fail('ILLEGAL_TRANSITION', `no payload can be replaced in state ${cur.state}`);
+    return this.write(cur, {
+      intentDigest: cur.intentDigest, version: cur.version + 1, state: cur.state, everSubmitted: cur.everSubmitted, released: cur.released, payload,
+      ...(cur.contentKey === undefined ? {} : { contentKey: cur.contentKey }),
+    });
+  }
+
+  /**
    * Marks a terminal record released. The digest stays recorded, so it can never be authorized again. An intent
    * abandoned after submission is never released: it stays watched until chain evidence moves it to `included` or
    * `failed` (R1, W6-04).

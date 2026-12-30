@@ -146,4 +146,46 @@ describe('REG-08: abandoning a deposit whose search could not be completed', () 
     expect(await code(() => validateAbandonEvidence({ ...evidence, operation: 'withdrawal', nullifiersUnspent: true, searchIncomplete: true }))).toBe('INVALID_INPUT');
     expect(await code(() => validateAbandonEvidence({ ...evidence, searchIncomplete: true, userAcknowledged: false }))).toBe('CONSENT_REQUIRED');
   });
+  it('AB2-NEW-07: matchingDeposit is recorded for deposits and refused for spends, reverted evidence and other values', async () => {
+    expect(validateAbandonEvidence(evidence)).not.toHaveProperty('matchingDeposit');
+    expect(validateAbandonEvidence({ ...evidence, matchingDeposit: true, searchIncomplete: true })).toMatchObject({ matchingDeposit: true, searchIncomplete: true });
+    expect(await code(() => validateAbandonEvidence({ ...evidence, matchingDeposit: 'yes' }))).toBe('INVALID_INPUT');
+    expect(await code(() => validateAbandonEvidence({ ...evidence, operation: 'withdrawal', nullifiersUnspent: true, matchingDeposit: true }))).toBe('INVALID_INPUT');
+    expect(await code(() => validateAbandonEvidence({ ...evidence, matchingDeposit: true, receiptFound: 'reverted-bound', revertedAtBlock: 11 }))).toBe('INVALID_INPUT');
+  });
+});
+
+describe('AB2-NEW-03: a payload that does not open any more can be replaced without changing the state', () => {
+  it('AB2-NEW-03: replacePayload keeps state, flags and tag, drops the old context and writes the next version', async () => {
+    const g = new SettlementGuard(new InMemoryIntentJournal());
+    const sub = await submitted(g);
+    const kept = await g.advanceTo(D1, sub.version, 'included', sub.payload, { reconciled: true });
+    expect(kept.sealedFor).toEqual({ version: 2, state: 'submitted' });
+    const next = await g.replacePayload(D1, kept.version, seal('rebuilt', { intentDigest: D1, version: 4, state: 'included' }));
+    expect(next).toMatchObject({ state: 'included', version: 4, everSubmitted: true, released: false, contentKey: KEY });
+    expect('sealedFor' in next).toBe(false);
+    expect(openRecord(next)).toBe('rebuilt');
+    expect((await g.records())[0]).toEqual(next);
+  });
+  it('AB2-NEW-03: only a record that may still be on chain accepts it: submitted, included or watched', async () => {
+    const g = new SettlementGuard(new InMemoryIntentJournal());
+    const bytes = new Uint8Array([1]);
+    expect(await code(() => g.replacePayload(D1, 1, bytes))).toBe('INVALID_INPUT');
+    const first = await g.acquire(D1, new Uint8Array(), { contentKey: KEY });
+    expect(await code(() => g.replacePayload(D1, first.version, bytes))).toBe('ILLEGAL_TRANSITION');
+    const sub = await g.advance(D1, 1, 'submitted', new Uint8Array([2]));
+    expect(await code(() => g.replacePayload(D1, 1, bytes))).toBe('JOURNAL_CONFLICT');
+    expect(await code(() => g.replacePayload(D1, sub.version, 'x' as never))).toBe('INVALID_INPUT');
+    const watched = await g.advance(D1, sub.version, 'abandoned', new Uint8Array([3]), {
+      reconciled: true, abandonEvidence: { chainId: 31337, operation: 'withdrawal', submittedAtBlock: 1, checkedAtBlock: 9, minConfirmations: 1, receiptFound: false, nullifiersUnspent: true, userAcknowledged: true },
+    });
+    const again = await g.replacePayload(D1, watched.version, bytes);
+    expect(again).toMatchObject({ state: 'abandoned', everSubmitted: true });
+    const done = await g.advanceTo(D1, again.version, 'confirmed', bytes, { reconciled: true });
+    expect(await code(() => g.replacePayload(D1, done.version, new Uint8Array([4])))).toBe('ILLEGAL_TRANSITION');
+    expect((await g.release(D1, done.version)).released).toBe(true);
+    await g.acquire(D2, new Uint8Array());
+    const dropped = await g.advance(D2, 1, 'abandoned', new Uint8Array([5]));
+    expect(await code(() => g.replacePayload(D2, dropped.version, bytes))).toBe('ILLEGAL_TRANSITION');
+  });
 });
