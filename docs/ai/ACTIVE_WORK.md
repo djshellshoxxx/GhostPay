@@ -8743,3 +8743,9 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
+
+Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified,feesShortUnlessSponsored}` and `transaction.detail.insufficientFunds`.
+
+Acceptance requires a read-only lower-bound check through the selected RPC before each permit, approval, revocation and payment request, and again after disclosure. A refusal makes no wallet sign, approve or send request. Unreadable balances or fees are reported as unverified, never guessed upward. Preserve journal locks, transaction identity, consent, duplicate-payment refusal and the wallet's final fee authority. No contracts, backend, dependency, mainnet or release-gate changes.
