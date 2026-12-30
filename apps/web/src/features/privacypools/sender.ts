@@ -70,7 +70,7 @@ export function depositorSender(o: SenderOptions): TxSender {
     if (pending !== await quantity('eth_getTransactionCount', [o.owner, 'latest'])) throw new NotSentError({ key: 'privacyPools.error.pendingTx' });
     const call = { from: o.owner, to: tx.to, data: tx.data, value: `0x${tx.value.toString(16)}` };
     const gas = (await quantity('eth_estimateGas', [call]) * 12n) / 10n;
-    const { maxFeePerGas, maxPriorityFeePerGas } = sweepFeeFields(await quantity('eth_gasPrice', []));
+    const { maxFeePerGas, maxPriorityFeePerGas } = sweepFeeFields(await quantity('eth_gasPrice', []), chainId);
     const unsigned = {
       type: 'eip1559' as const, chainId, nonce: Number(pending), maxFeePerGas, maxPriorityFeePerGas, gas, to: tx.to, value: tx.value, data: tx.data,
     };
