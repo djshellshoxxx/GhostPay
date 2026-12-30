@@ -189,7 +189,8 @@ function privateCheckout(parsed: ParsedInvoice): boolean {
 }
 
 function isRpcFailureMessage(message: DisplayMessage): boolean {
-  return typeof message === 'object' && message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE';
+  return typeof message === 'object' && (message.key.startsWith('error.rpc.') ||
+    (message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE'));
 }
 
 /** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */

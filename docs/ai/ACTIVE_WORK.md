@@ -8854,3 +8854,9 @@ Acceptance: `backup-generate.test.ts` runs once, in the pass without coverage. C
 Session 2 on `test/typed-start-block-1230` from `8b0e0c462`. Test only, ported from #1084 (`a5d5163a0`). Owns one new test in `apps/web/src/views/Scan.privateCheckpoint.test.tsx` and step 2 of `docs/user/receive-and-scan.md`.
 
 Acceptance: a start block that the user typed stays through Deep scan, an RPC change and a visit to Settings, is not used for another chain, and is the block the scan starts from.
+
+## GP-1230-S8-RPCWORDING · Say what a failed RPC request was · 2026-12-30
+
+Session 8 on `nodata/youthful-planck-j4uxic` (batch 6). Ports the unported part of `tor/w4-network-ux`. Owns the RPC failure mapping in `apps/web/src/lib/errors.ts`, the `error.rpc.*` strings in four locales and `securityKeys.ts`, and the manifest sentence predicate in `apps/web/src/views/Pay.tsx`.
+
+Acceptance: a timeout, unreachable, rate limited, HTTP error or unusable answer reads as such with no retry advice; every other error reads as before.

@@ -1,4 +1,4 @@
-import { ChainAdapterError } from '@ghostpay/chain-adapters';
+import { ChainAdapterError, rpcFailure, type RpcFailure } from '@ghostpay/chain-adapters';
 import { GhostPayCryptoError } from '@ghostpay/core-crypto';
 import { InvoiceError } from '@ghostpay/invoice-schema';
 import { SOURCE_TRANSLATOR } from '../i18n/source';
@@ -76,6 +76,17 @@ const INVOICE_TEXT: Readonly<Record<string, MessageKey>> = {
 /** A safe render-time value: no arbitrary exception or sensitive cause is retained. */
 export type DisplayMessage = string | MessageDescriptor;
 
+/** No retry advice: this also renders while a wallet request is open or a submission's outcome is unknown. */
+function transportMessage(failure: RpcFailure): MessageDescriptor {
+  switch (failure.kind) {
+    case 'timeout': return { key: 'error.rpc.timeout' };
+    case 'network': return { key: 'error.rpc.unreachable' };
+    case 'unusable': return { key: 'error.rpc.unusable' };
+    case 'rate-limited': return { key: 'error.rpc.rateLimited' };
+    case 'http': return { key: 'error.rpc.http', values: { status: String(failure.status) } };
+  }
+}
+
 /** Capture only public diagnostics and formatting arguments for later rendering. */
 export function captureUserMessage(error: unknown): DisplayMessage {
   if (error instanceof LocalizedTypeError) return error.translation;
@@ -84,7 +95,11 @@ export function captureUserMessage(error: unknown): DisplayMessage {
     const key = INVOICE_TEXT[error.code] ?? 'error.invoice.rejected';
     return { key };
   }
-  if (error instanceof ChainAdapterError) return { key: 'error.chain', values: { code: error.code } };
+  if (error instanceof ChainAdapterError) {
+    // RESPONSE_TOO_LARGE is a GhostPay size cap: it stays a safety block that names its code.
+    const failure = error.code === 'RPC_FAILURE' ? rpcFailure(error) : undefined;
+    return failure === undefined ? { key: 'error.chain', values: { code: error.code } } : transportMessage(failure);
+  }
   if (error instanceof GhostPayCryptoError) return { key: 'error.crypto', values: { code: error.code } };
   return { key: 'error.unknown' };
 }
@@ -100,4 +115,4 @@ export function userMessage(error: unknown, t: Translator['t'] = SOURCE_TRANSLAT
   return displayMessage(captureUserMessage(error), t);
 }
 
-// i18n-use: error.chain error.crypto error.invoice.base64url error.invoice.decrypt error.invoice.field error.invoice.fragmentFormat error.invoice.fragmentTooLarge error.invoice.json error.invoice.nonCanonical error.invoice.passphrase error.invoice.passphrasePolicy error.invoice.passphraseRequired error.invoice.passphraseUnexpected error.invoice.randomness error.invoice.rejected error.invoice.schema error.invoice.signing error.invoice.unsupported error.invoice.utf8 error.unknown
+// i18n-use: error.chain error.crypto error.invoice.base64url error.invoice.decrypt error.invoice.field error.invoice.fragmentFormat error.invoice.fragmentTooLarge error.invoice.json error.invoice.nonCanonical error.invoice.passphrase error.invoice.passphrasePolicy error.invoice.passphraseRequired error.invoice.passphraseUnexpected error.invoice.randomness error.invoice.rejected error.invoice.schema error.invoice.signing error.invoice.unsupported error.invoice.utf8 error.rpc.http error.rpc.rateLimited error.rpc.timeout error.rpc.unreachable error.rpc.unusable error.unknown
