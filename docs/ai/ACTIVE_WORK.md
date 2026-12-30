@@ -8648,3 +8648,9 @@ Acceptance: env values and RPC answers never reach the terminal raw; verdicts do
 - Branch `fix/rpc-retry-after-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `tor/w4-network-ux` at `bcbed9b4d`.
 - Paths: `packages/chain-adapters/src/rpc.ts` and tests, the RPC test status in `apps/web/src/views/Settings.tsx`, `torNetwork.failure.*` in the four locales and `securityKeys.ts`.
 - Acceptance: reads wait as asked by HTTP 429/503 within their existing time, with no extra attempt; a cancel ends the wait; submissions are never repeated; the status shows no URL, key or response text.
+## GP-1229-S2-PAYPORT · Checkout step focus and readable refusals from #1155 · 2026-12-29
+
+Session 2 on `fix/checkout-approval-evidence-1229`, base main `6deec10b0` (contains #1254). Source `e1f7942aa` (#1155, also in held #1252) and the masking test `e6242ffc4`.
+Own only `apps/web/src/views/Pay.tsx` (step focus, scrolling, passphrase and RPC wording) and the new `Pay.stepFocus.test.tsx` and `Pay.masking.test.tsx`.
+Left out: the held #1135 status callback and dialog focus, #1137, #1139, and the second-RPC consent of #1090.
+Accept when the six step cases fail before and pass after, with every existing Pay view test unchanged and passing.
