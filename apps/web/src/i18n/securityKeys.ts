@@ -2727,6 +2727,7 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.activity.maybeOpen',
     'railgun.activity.retry',
     'railgun.activity.noRetry',
+    'railgun.activity.stopped',
     'railgun.activity.toWallet',
     'railgun.activity.reconciling',
     'railgun.recovery.engineEmpty',

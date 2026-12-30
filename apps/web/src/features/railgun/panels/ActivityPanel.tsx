@@ -77,19 +77,23 @@ export function ActivityPanel({ controller, view }: PanelProps): ReactNode {
   if (phase.k !== 'not-sent' && phase.k !== 'submitted' && phase.k !== 'reconciling' && phase.k !== 'result') return null;
   const stop = (): void => { void act.run(controller.openAbandon()); };
   const checking = phase.k === 'reconciling';
+  // The state of the record says "generating proof" or "sent" for a payment that stopped there. Nothing works on it now, and nothing was
+  // sent, so these two cases have their own text in its place.
+  const stopped = phase.k === 'result' && phase.status === 'not-submitted';
   // The chain result has its own button to stop, but only when the provider can say that the wait is over. A payment that was not sent,
   // or that is still too young, has none there. Its review says what is possible (V3-PANELS-1).
   const stopsAbove = payment !== null && payment.reconcile !== null && (payment.reconcile.canAbandon || payment.reconcile.acknowledgedExit !== null);
   return (
     <MainPanel view={view} flat title={t(TITLE[phase.k])}>
       {phase.k === 'not-sent' && <p className="notice notice-warn">{t('railgun.activity.notSent', { n: phase.index + 1, total: phase.total })}</p>}
+      {stopped && <p className="notice notice-warn">{t('railgun.activity.stopped')}</p>}
       {phase.k === 'submitted' && <p>{t('railgun.activity.auto')}</p>}
       {checking && <p>{t('railgun.activity.reconciling')}</p>}
       {payment !== null && (
         <>
           <Payment payment={payment} />
           <English>
-            <TransactionStatus status={payment.status} />
+            {!stopped && phase.k !== 'not-sent' && <TransactionStatus status={payment.status} />}
             {payment.reconcile !== null && <ReconcileStatus status={payment.reconcile} {...(checking || busy ? {} : { onStopWaiting: stop })} />}
           </English>
         </>

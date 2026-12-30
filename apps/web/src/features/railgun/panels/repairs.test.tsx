@@ -549,3 +549,27 @@ describe('V3-PANELS-9 what the deletion leaves', () => {
     expect(tx('danger.text')).toMatch(/public address.*transaction hash/);
   });
 });
+
+describe('ASM-3: a payment that did not leave this device is not shown as running or sent', () => {
+  it('after a lock during the proof the page does not say that a proof is made, and says how to go on', async () => {
+    const m = await mount('result');
+    const s = m.controller.getSnapshot();
+    const { payment } = s;
+    if (payment === null) throw new Error('fixture');
+    const running = { ...payment, reconcile: null, status: { ...payment.status, terminal: false, label: 'Generating proof', explanation: { summary: 'The proof is being generated on this device.', details: [] }, nextAction: 'Keep this page open.' } };
+    m.show({ ...s, phase: { k: 'result', status: 'not-submitted' }, payment: running });
+    expect(m.container.textContent).toContain(tx('activity.stopped'));
+    expect(m.container.textContent).not.toMatch(/being generated|Keep this page open/);
+    expect(button(tx('activity.stop')).disabled).toBe(false);
+    m.show({ ...s, phase: { k: 'submitted' }, payment: running });
+    expect(m.container.textContent).toMatch(/Keep this page open/); // every other phase shows the state of the provider
+    expect(m.container.textContent).not.toContain(tx('activity.stopped'));
+  });
+
+  it('a step that was not sent does not stand next to "was sent" and "do not send it again"', async () => {
+    const m = await mount('not-sent');
+    expect(m.container.textContent).toContain(tx('activity.notSent', { n: 1, total: 1 }));
+    expect(m.container.textContent).not.toMatch(/transaction was sent|Do not send it again/);
+    expect(button(tx('activity.retry'))).toBeTruthy();
+  });
+});
