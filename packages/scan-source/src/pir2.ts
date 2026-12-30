@@ -2,7 +2,7 @@ import { PirClient, PirError, createHttpLink, pagesForRange, type RandomBytes } 
 import { ScanSourceError, requireArg } from './errors.js';
 import { assertTestnetChainId } from './guard.js';
 import type { FetchRequest, FetchResult, HttpTransport, PublicLogSource } from './types.js';
-import { normalizeSet, parseAnnouncement } from './validate.js';
+import { assertOneChain, createRecordReader, normalizeSet } from './validate.js';
 import { padWindow } from './window.js';
 
 /** Epoch policy: pages fetched per scan epoch, real plus dummy (NP-P-4). */
@@ -32,7 +32,8 @@ export interface Pir2SourceOptions {
 /**
  * Two-server PIR source (`scanMode = pir2`). Maps the padded window to the shard pages that intersect it,
  * fetches those pages privately (padded with dummy pages to a fixed per-epoch count), verifies each against the
- * manifest leaf hashes, and revalidates every record.
+ * manifest leaf hashes, and revalidates every record. The hashes bind pages to the manifest, not records to each other:
+ * two hashes for one block fail the fetch, and records that contradict each other are counted in `rejected`.
  *
  * @security Hides which pages you read from each single server IF the two servers do not collude. Does NOT hide:
  * your IP (use a network profile), that you use PIR, timing, or anything if the servers collude / are one operator;
@@ -71,32 +72,23 @@ export function createPir2Source(o: Pir2SourceOptions): PublicLogSource {
         const to = padded.to < BigInt(m.toBlock) ? padded.to : BigInt(m.toBlock);
         if (from > to) throw new ScanSourceError('OUT_OF_RANGE', 'window outside the PIR shard');
         const pages = await client.fetchRecords(pagesForRange(m, from, to));
-        const parsed = [];
-        let skipped = 0;
-        for (const recs of pages.values()) {
-          for (const r of recs) {
-            const a = parseAnnouncement(r, scheme);
-            if (a === undefined) skipped++;
-            else parsed.push(a);
-          }
+        // A page may span blocks around the window: those records are placed too, and only dropped below.
+        const records = createRecordReader(scheme, (n) => n === undefined || (n >= req.fromBlock && n <= req.toBlock && n <= to));
+        // In shard order: the client reads pages in a random order, and which copy of a log stands must not depend on it.
+        for (const [, recs] of [...pages].sort(([a], [b]) => a - b)) {
+          for (const r of recs) records.add(r, () => true);
         }
-        const headNumber = BigInt(m.toBlock);
-        const headHash = typeof m.headHash === 'string' ? m.headHash.toLowerCase() : undefined;
-        const hashes = new Map<bigint, string>();
-        for (const a of parsed) {
-          const seen = hashes.get(a.blockNumber);
-          if ((seen !== undefined && seen !== a.blockHash) || (a.blockNumber === headNumber && headHash !== a.blockHash)) {
-            throw new ScanSourceError('PIR_INTEGRITY', 'inconsistent block hashes in PIR result');
-          }
-          hashes.set(a.blockNumber, a.blockHash);
-        }
-        const norm = normalizeSet(parsed, from, to);
         // headHash is non-null here: the third-source check in open() requires it
+        const head = { number: BigInt(m.toBlock), hash: m.headHash as `0x${string}` };
+        assertOneChain(records.parsed, head, 'PIR_INTEGRITY');
+        const norm = normalizeSet(records.parsed, from, to);
+        const rejected = records.rejected();
         return {
           announcements: norm.announcements,
-          head: { number: BigInt(m.toBlock), hash: m.headHash as `0x${string}` },
+          head,
           coverage: { fromBlock: from, toBlock: to },
-          skipped: skipped + norm.dropped,
+          skipped: records.skipped + norm.dropped,
+          ...(rejected === 0 ? {} : { rejected }),
         };
       } catch (e) {
         if (e instanceof ScanSourceError) throw e;
