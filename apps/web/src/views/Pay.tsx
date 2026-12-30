@@ -1737,6 +1737,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const resumePhase: Phase = built !== undefined ? 'prepared' : phase === 'review' ? 'review' : 'ready';
     continuingRevision.current += 1;
     setContinuing(false);
+    // A chain check still running from Continue must not land under this wallet request: a failure there showed retry
+    // advice beside it and dropped the context, so the wallet's answer was never shown.
+    reviewRequest.current += 1;
     revoking.current = true;
     setError(undefined);
     setPhase('busy');
