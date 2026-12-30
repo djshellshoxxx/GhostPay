@@ -8793,7 +8793,7 @@ Acceptance requires a read-only lower-bound check through the selected RPC befor
 
 Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns the `keyDerivationTests` list in `apps/web/vite.config.ts`, its description in `apps/web/DEVIATIONS.md` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
 
-Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
 ## GP-1229-S2-SCANSTART · Start a first scan at the router deployment block · 2026-12-29
 
 Branch `fix/first-scan-start-1229` from `aed7640a7` (scan identity branch on main `43937dc76`). Source: `334dcd2fb`, the port of #1084 inside #1252.
@@ -8835,7 +8835,6 @@ Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper
 Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
-Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
 
 ## GP-1230-S2-SWEEPROUTETEST · Sweep stops when only the second RPC changed · 2026-12-30
 
@@ -8848,3 +8847,15 @@ Acceptance: both tests fail when `savedRoute` in `Sweep.tsx` no longer compares 
 Session 2 on `fix/cli-key-test-time-1230` from `6a70ba65e`. Follow-up to #1300. Owns one entry in the `keyDerivationTests` list of `packages/cli/vitest.config.ts`.
 
 Acceptance: `backup-generate.test.ts` runs once, in the pass without coverage. Coverage limits and test time limits do not change.
+
+## GP-1230-S2-TYPEDSTARTTEST · Typed scan start block test · 2026-12-30
+
+Session 2 on `test/typed-start-block-1230` from `8b0e0c462`. Test only, ported from #1084 (`a5d5163a0`). Owns one new test in `apps/web/src/views/Scan.privateCheckpoint.test.tsx` and step 2 of `docs/user/receive-and-scan.md`.
+
+Acceptance: a start block that the user typed stays through Deep scan, an RPC change and a visit to Settings, is not used for another chain, and is the block the scan starts from.
+
+## GP-1230-S8-RPCWORDING · Say what a failed RPC request was · 2026-12-30
+
+Session 8 on `nodata/youthful-planck-j4uxic` (batch 6). Ports the unported part of `tor/w4-network-ux`. Owns the RPC failure mapping in `apps/web/src/lib/errors.ts`, the `error.rpc.*` strings in four locales and `securityKeys.ts`, and, in `apps/web/src/views/Pay.tsx`, the manifest sentence predicate and the line in `onRevoke` that drops a running check.
+
+Acceptance: a timeout, unreachable, rate limited, HTTP error or unusable answer reads as such with no retry advice; every other error reads as before.

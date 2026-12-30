@@ -189,7 +189,8 @@ function privateCheckout(parsed: ParsedInvoice): boolean {
 }
 
 function isRpcFailureMessage(message: DisplayMessage): boolean {
-  return typeof message === 'object' && message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE';
+  return typeof message === 'object' && (message.key.startsWith('error.rpc.') ||
+    (message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE'));
 }
 
 /** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */
@@ -1736,6 +1737,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     const resumePhase: Phase = built !== undefined ? 'prepared' : phase === 'review' ? 'review' : 'ready';
     continuingRevision.current += 1;
     setContinuing(false);
+    // A chain check still running from Continue must not land under this wallet request: a failure there showed retry
+    // advice beside it and dropped the context, so the wallet's answer was never shown.
+    reviewRequest.current += 1;
     revoking.current = true;
     setError(undefined);
     setPhase('busy');
