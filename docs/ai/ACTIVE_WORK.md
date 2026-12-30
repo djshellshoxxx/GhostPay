@@ -1,3 +1,10 @@
+## GP-1230-S9-RESIDUALS: relayer SSRF, Tor egress guards, scan-source conflicts, limiter overflow (2026-12-30)
+
+- Branch `claude/bold-darwin-eddkb4`, base `6a70ba65e`. Residual fixes from the 2026-12-23 consolidation lanes, each reproduced on that base first.
+- Paths: `apps/relayer/src/{ops,runtime}.ts` (viem client options only), `packages/chain-adapters/src/rpc.ts` (onion guard before the global `fetch` only), `packages/net-transport/src/{fetchTransport,request,torConfig,profiles}.ts` (`fetchRelayPost` first line only), `packages/ops-monitor/src/{cli,fetcher}.ts`, `packages/scan-source/src/{indexer,pir2,range,validate,types}.ts`, `packages/relayer-guard/src/limiter.ts`, `scripts/agent/affected.mjs`, matching tests and docs.
+- Not touched: mid-handshake cancellation and deadlines (#1314).
+- Acceptance: the new tests fail on the base and pass here; typecheck, lint and affected suites pass.
+
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.

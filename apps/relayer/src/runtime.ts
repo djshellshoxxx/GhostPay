@@ -108,7 +108,8 @@ export async function buildChainClients(config: RelayerConfig, hotKey: Uint8Arra
     if (c.manifest !== undefined) await verifyManifestOnChain(c.manifest, rpc);
     const chain = defineChain({ id: c.chainId, name: c.name, nativeCurrency: { name: 'Native', symbol: known.nativeSymbol, decimals: 18 }, rpcUrls: { default: { http: [c.rpcUrl] } } });
     const transport = http(c.rpcUrl, { timeout: 10_000, retryCount: 1, ...(metrics === undefined ? {} : { fetchFn: timedRpcFetch(metrics, c.chainId, now) }) });
-    const publicClient = createPublicClient({ chain, transport });
+    // ERC-3668 stays off: viem would follow an `OffchainLookup` revert with its own `fetch` to URLs the node or token chose.
+    const publicClient = createPublicClient({ chain, transport, ccipRead: false });
     const walletClient = createWalletClient({ chain, transport, account });
     out.set(c.chainId, createViemChainClient({ publicClient, walletClient, account, chain }));
   }

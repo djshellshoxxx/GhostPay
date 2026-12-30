@@ -430,11 +430,12 @@ describe('relayer-guard deterministic fuzzing (13,500 runs)', () => {
               if (create) refKeys.set(key, fresh);
               return { slot: fresh, overflow: false, undo: () => refKeys.delete(key) };
             }
-            const oldestEntry = refKeys.entries().next().value;
-            if (oldestEntry !== undefined && oldestEntry[1].window !== w) {
+            // MAX_KEYS is below the implementation's 8-entry scan, so the oldest stale entry anywhere is evictable (L-8).
+            const staleEntry = [...refKeys.entries()].find(([, spend]) => spend.window !== w);
+            if (staleEntry !== undefined) {
               const fresh: RefSpend = { window: w, spent: 0n, lost: 0n };
               if (create) {
-                refKeys.delete(oldestEntry[0]);
+                refKeys.delete(staleEntry[0]);
                 refKeys.set(key, fresh);
               }
               return { slot: fresh, overflow: false, undo: () => refKeys.delete(key) };

@@ -141,6 +141,35 @@ function parseEnvInt(raw: string | undefined, name: string): number | undefined 
   return Number(trimmed);
 }
 
+const ENV_NAMES: ReadonlySet<string> = new Set([
+  'GHOSTPAY_TOR_ENABLED',
+  'GHOSTPAY_TOR_PROXY',
+  'GHOSTPAY_TOR_STRICT',
+  'GHOSTPAY_TOR_ISOLATE',
+  'GHOSTPAY_TOR_CONNECT_TIMEOUT_MS',
+  'GHOSTPAY_TOR_REQUEST_TIMEOUT_MS',
+  'GHOSTPAY_TOR_RETRIES',
+  'GHOSTPAY_TOR_BASE_DELAY_MS',
+  'GHOSTPAY_TOR_ALLOW_ONION',
+  'GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY',
+  // Container image names in deploy/docker-compose.yml; not transport settings.
+  'GHOSTPAY_TOR_IMAGE',
+  'GHOSTPAY_TOR_BASE_IMAGE',
+]);
+
+/**
+ * Refuses a non-empty `GHOSTPAY_TOR` or `GHOSTPAY_TOR_*` variable this version does not know. Someone who sets
+ * `GHOSTPAY_TOR=1` or `GHOSTPAY_TOR_PROXY_URL=...` expects Tor; ignoring the name would send the traffic in clearnet.
+ */
+function assertKnownEnvNames(env: Readonly<Record<string, string | undefined>>): void {
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined || value.trim() === '') continue;
+    if ((name === 'GHOSTPAY_TOR' || name.startsWith('GHOSTPAY_TOR_')) && !ENV_NAMES.has(name)) {
+      throw new NetTransportError('INVALID_CONFIG', 'unknown GHOSTPAY_TOR variable; check its name');
+    }
+  }
+}
+
 /**
  * Parses Tor settings from `GHOSTPAY_TOR_*` environment variables.
  *
@@ -155,8 +184,11 @@ function parseEnvInt(raw: string | undefined, name: string): number | undefined 
  * - `GHOSTPAY_TOR_BASE_DELAY_MS` (integer ms, 1..10000)
  * - `GHOSTPAY_TOR_ALLOW_ONION` (`0|1|true|false`, default `true`)
  * - `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY` (`0|1|true|false`, default `false`)
+ *
+ * Any other non-empty `GHOSTPAY_TOR` or `GHOSTPAY_TOR_*` name is refused (`INVALID_CONFIG`).
  */
 export function parseTorEnv(env: Readonly<Record<string, string | undefined>>): TorConfig {
+  assertKnownEnvNames(env);
   const explicitEnabled = parseEnvBool(env['GHOSTPAY_TOR_ENABLED'], 'GHOSTPAY_TOR_ENABLED');
   const rawProxy = env['GHOSTPAY_TOR_PROXY'];
   if (rawProxy !== undefined && rawProxy !== '' && rawProxy.trim() === '') {
