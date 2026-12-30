@@ -1,5 +1,5 @@
 // Recovery module entry (owned by W4). See ./README.md for the offline/online split and the storage rules.
-export { RECOVERY_REASON_CODES, RailgunRecoveryError, isRecoveryError, recoveryFail, type RecoveryReason } from './errors.js';
+export { RECOVERY_REASON_CODES, RailgunRecoveryError, isRecoveryError, recoveryFail, type RecoveryDetail, type RecoveryReason } from './errors.js';
 export { RAILGUN_DEPLOYMENT_BLOCKS, RAILGUN_RECOVERY_REQUIREMENTS, RAILGUN_REQUIREMENT_IDS } from './requirements.js';
 export {
   INVENTORY_FORMAT_TAG,
@@ -27,13 +27,16 @@ export {
   type InventoryInput,
   type InventoryIntent,
   type JournalCoverage,
+  type JournalLossAcceptance,
   type JournalView,
   type NullifierRef,
   type RailgunRecoveryInventory,
   type ScanPlanEntry,
   type VerifiedRailgunInventory,
 } from './inventory.js';
+export { nextInventoryFrom, type ActivityRange, type NextInventoryInput } from './next-inventory.js';
 export {
+  DEFAULT_MAX_BACKUP_AGE_SECONDS,
   DEFAULT_SPEND_SAFEGUARD_POLICY,
   assertRailgunSpendSafeguards,
   type MnemonicBackupConfirmation,
@@ -63,6 +66,7 @@ export {
   type ReceiptEvidence,
   type ReceiptLog,
   type Reconciliation,
+  type ReconciliationDetail,
   type ReconciliationEvidence,
   type ReconciliationOutcome,
   type RestoreArgs,

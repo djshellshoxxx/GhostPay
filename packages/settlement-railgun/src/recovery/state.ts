@@ -34,20 +34,14 @@ export interface LocalEngineState {
 
 /** @throws SettlementError INVALID_INPUT. */
 export function checkLocalState(v: unknown): LocalEngineState {
-  const s = v as Partial<LocalEngineState> | null;
-  if (typeof s !== 'object' || s === null || typeof s.walletLoaded !== 'boolean' || !(s.scannedToBlock === null || isBlock(s.scannedToBlock)) ||
-    !(s.scannedAt === null || isTime(s.scannedAt))) {
-    return fail('INVALID_INPUT', 'local engine state is malformed');
-  }
-  const fp = s.walletFingerprint;
-  const from = s.scannedFromBlock;
-  if ((fp !== undefined && (typeof fp !== 'string' || !DIGEST_RE.test(fp))) || !(from === undefined || from === null || isBlock(from)) ||
-    (isBlock(from) && s.scannedToBlock !== null && from > s.scannedToBlock)) {
+  if (typeof v !== 'object' || v === null) return fail('INVALID_INPUT', 'local engine state is malformed');
+  const { walletLoaded, scannedToBlock: to, scannedAt: at, walletFingerprint: fp, scannedFromBlock: from } = v as Partial<LocalEngineState>;
+  if (typeof walletLoaded !== 'boolean' || !(to === null || isBlock(to)) || !(at === null || isTime(at)) || (fp !== undefined && (typeof fp !== 'string' || !DIGEST_RE.test(fp))) ||
+    !(from === undefined || from === null || isBlock(from)) || (isBlock(from) && to !== null && from > to)) {
     return fail('INVALID_INPUT', 'local engine state is malformed');
   }
   return Object.freeze({
-    walletLoaded: s.walletLoaded, scannedToBlock: s.scannedToBlock, scannedAt: s.scannedAt,
-    ...(fp === undefined ? {} : { walletFingerprint: fp }), ...(from === undefined ? {} : { scannedFromBlock: from }),
+    walletLoaded, scannedToBlock: to, scannedAt: at, ...(fp === undefined ? {} : { walletFingerprint: fp }), ...(from === undefined ? {} : { scannedFromBlock: from }),
   });
 }
 
