@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BACKUP_INVENTORY_LIMITS, keystoreTextFromRecoveryFile, type VerifiedRecoveryBundle } from '@ghostpay/ux-vault/portable';
-import { createFailureMessage } from '../lib/backupInventory';
+import { createFailureMessage, readSweepJournalState } from '../lib/backupInventory';
 import { displayMessage, type DisplayMessage } from '../lib/errors';
 import { packageSellerFiles, previewSellerBundle, readSellerBundle, recoveryDeployments } from '../lib/portableSeller';
 import { downloadText, Field, Mono, Notice } from './Common';
@@ -31,6 +31,7 @@ export function PortableSeller(props: Props): ReactNode {
   const [preview, setPreview] = useState<VerifiedRecoveryBundle>();
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [sweepsLeftOut, setSweepsLeftOut] = useState(false);
   const [error, setError] = useState<DisplayMessage>();
   const clearPasswords = (): void => {
     if (pass.current) pass.current.value = '';
@@ -40,7 +41,7 @@ export function PortableSeller(props: Props): ReactNode {
     pendingPreviewFocus.current = false;
     form.current?.reset();
     setFiles([]); setBundle(undefined); setPreview(undefined);
-    setBusy(false); setDownloaded(false); setError(undefined);
+    setBusy(false); setDownloaded(false); setSweepsLeftOut(false); setError(undefined);
   };
   const operation = useExportOperation(reset);
   const clear = (): void => { props.cancel(); operation.stop(); reset(); };
@@ -114,7 +115,12 @@ export function PortableSeller(props: Props): ReactNode {
       if (problem) { setError(problem); return; }
       run(async signal => {
         const json = await packageSellerFiles(files, secret, ephemeral, signal);
-        return () => save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
+        // The bundle has no place for sweep records. Say so unless there is positively nothing pending.
+        const sweeps = await readSweepJournalState();
+        return () => {
+          setSweepsLeftOut(!sweeps.readable || sweeps.unresolved);
+          save(() => { downloadText('ghostpay-recovery-bundle.json', json, 'application/json'); });
+        };
       }, createFailureMessage);
     } else if (preview?.bundle.artifacts.keystore) {
       props.load?.(keystoreTextFromRecoveryFile(preview.bundle.artifacts.keystore.payload), secret);
@@ -197,6 +203,7 @@ export function PortableSeller(props: Props): ReactNode {
         <button type="button" className="btn" onClick={clear}>{props.importing ? t('sellerKeys.cancelKeystore') : t('backupInventory.clear')}</button>
         {active && <p role="status">{t('walletAttempts.backup.busy')}</p>}
         {downloaded && <p role="status">{t('portableSeller.saved')}</p>}
+        {downloaded && sweepsLeftOut && <Notice kind="warn">{t('portableSeller.sweepsNotIncluded')}</Notice>}
         {error && <Notice kind="error">{displayMessage(error, t)}</Notice>}
       </form>
     </>}

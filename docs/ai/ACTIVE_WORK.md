@@ -8726,3 +8726,14 @@ Acceptance requires the shell status region to clear when another view is select
 Worker: Claude (`consol/solana-harden`). Base: `34a0f6aaf`.
 Owned paths: `packages/solana-stealth/src/{scan,announcement}.ts`, `packages/solana-stealth/src/scan.test.ts`, new `packages/solana-stealth/src/scan.zeroize.test.ts`, and this additive claim. #1125/#1121/#1124 scan-window code stays held.
 Acceptance: the tweak of a match that is not handed to the caller is wiped (ported from #1214); memo data length and memo count per transaction are capped before base58 decode (ported from #1125/#1212); GhostPay payments are still detected. New tests fail on the base and pass after.
+## GP-1229-S6-SWEEPBACKUP · Encrypted sweep record export and import · 2026-12-29
+
+Claude S6 on `claude/s6-sweep-record-backup-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-sweepbackup`. Own new `apps/web/src/lib/sweepJournalBackup.ts`, `apps/web/src/components/SweepAttemptsBackup.tsx` and their tests, the `unresolved` and `restore` methods in `apps/web/src/lib/sweepAttemptStore.ts` with their `src/state.tsx` exports, the optional domain parameter in `apps/web/src/lib/attemptJournalPortable.ts` (the `DOMAIN` line is unchanged), the `sweep-journal-v1` binding in `apps/web/src/lib/backupInventory.ts`, one mount in `apps/web/src/views/Sweep.tsx`, the `sweep.backup.*` keys in `apps/web/locales/{en,es,ja,ar}.json` and `src/i18n/securityKeys.ts`, and this additive claim.
+
+Acceptance: the pending sweep locks of one network export to an encrypted file bound to the seller key ID and chain. A restore into an empty profile blocks the address again. A restore never downgrades or reopens a local record, and it refuses a different pending attempt without latching the journal. A file for another seller or network, or one that is tampered, oversized, opened with the wrong passphrase or a payment journal, is refused with a user-facing message. Payment journal, keystore and inventory bytes and their round trips are unchanged. No workflow, contract, lockfile, tool or dependency changes.
+
+## GP-1229-S6-SWEEPBACKUP-PORTABLE · Portable bundle stays buildable with pending sweeps · 2026-12-30
+
+Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
+
+Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.

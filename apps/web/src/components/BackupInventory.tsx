@@ -20,6 +20,8 @@ const REASONS: Readonly<Record<BackupCheckBlocker, MessageKey>> = {
   'extra-file': 'backupInventory.reason.extra',
   'missing-payment-journal': 'backupInventory.reason.paymentJournal',
   'journal-unreadable': 'backupInventory.reason.journalUnreadable',
+  'missing-sweep-journal': 'backupInventory.reason.sweepJournal',
+  'sweep-journal-unreadable': 'backupInventory.reason.sweepJournalUnreadable',
 };
 type Message = ExportMessage & { readonly reasons?: readonly MessageKey[] };
 
