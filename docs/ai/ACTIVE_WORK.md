@@ -8824,3 +8824,9 @@ Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/t
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
 Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
+
+## GP-1230-S2-TYPEDSTARTTEST · Typed scan start block test · 2026-12-30
+
+Session 2 on `test/typed-start-block-1230` from `8b0e0c462`. Test only, ported from #1084 (`a5d5163a0`). Owns one new test in `apps/web/src/views/Scan.privateCheckpoint.test.tsx`.
+
+Acceptance: a start block that the user typed stays through Deep scan, an RPC change and a visit to Settings, is not used for another chain, and is the block the scan starts from.
