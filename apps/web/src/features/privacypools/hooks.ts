@@ -52,6 +52,8 @@ export function useTask() {
   return { busy: gate.busy, running, error, run };
 }
 
+export type Task = ReturnType<typeof useTask>;
+
 export interface StepUp {
   readonly needed: boolean;
   readonly password: string;

@@ -263,6 +263,7 @@ describe('relayed withdrawal', () => {
     await user.click(screen.getByRole('button', { name: 'Get quote' }));
     await user.click(await button('Withdraw'));
     await find('An earlier action on this note has no known result yet.');
+    await find(/The relayer did not confirm.*Do not retry/);
     expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
     expect(screen.queryByLabelText('Destination address')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Stop tracking it' }));

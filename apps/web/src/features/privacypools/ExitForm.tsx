@@ -7,16 +7,15 @@ import { Field } from '../../components/Common';
 import { isOwnOneTimeAddress } from '../../lib/destinationReuse';
 import { formatUnits } from '../../lib/format';
 import { useApp } from '../../state';
-import { TaskError } from './common';
-import { usePoolText, useTask } from './hooks';
+import { usePoolText, type Task } from './hooks';
 import { assetInfo, percent } from './terms';
 import { useWorkspace } from './workspace';
 
-export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
+/** The outcome is the parent's to show: this form is gone as soon as an attempt is open, which is when it matters. */
+export function ExitForm({ note, task, onSent }: { readonly note: PoolNote; readonly task: Task; readonly onSent: (sent: boolean) => void }): ReactNode {
   const t = usePoolText();
   const app = useApp();
   const ws = useWorkspace();
-  const task = useTask();
   const title = useId();
   const relayers = ws.entry.relayers ?? [];
   const [relayer, setRelayer] = useState(relayers[0] ?? '');
@@ -24,7 +23,6 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
   const [cap, setCap] = useState(DEFAULT_RELAY_FEE_CAP_BPS);
   const [quote, setQuote] = useState<ExitQuote>();
   const [aboveCap, setAboveCap] = useState<number>();
-  const [sent, setSent] = useState(false);
   const { symbol, decimals } = assetInfo(note.asset);
 
   const to = destination.trim();
@@ -40,7 +38,7 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
   const getQuote = (limit: number): void => {
     void task.run(async () => {
       clear();
-      setSent(false);
+      onSent(false);
       try {
         setQuote(await ws.engine.session(ws.vault, relayer).quoteExit(note.noteId, { destination: getAddress(to), maxFeeBps: limit }));
         setCap(limit);
@@ -54,7 +52,7 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
     void task.run(async () => {
       try {
         await ws.session.exit(note.noteId, quote!);
-        setSent(true);
+        onSent(true);
       } finally {
         // No second send from the same quote; an unknown outcome stays visible as an open attempt.
         clear();
@@ -96,8 +94,6 @@ export function ExitForm({ note }: { readonly note: PoolNote }): ReactNode {
         </>
       )}
       {task.running && <p role="status">{t(quote === undefined ? 'privacyPools.working' : 'privacyPools.exit.proving')}</p>}
-      {sent && <p role="status">{t('privacyPools.exit.sent')}</p>}
-      <TaskError error={task.error} />
     </section>
   );
 }

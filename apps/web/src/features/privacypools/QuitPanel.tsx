@@ -6,18 +6,17 @@ import { UserFacingError } from '../../lib/errors';
 import { useServices } from '../../lib/services';
 import { useApp } from '../../state';
 import { ReviewPanel } from './ReviewPanel';
-import { TaskError } from './common';
-import { usePoolText, useStepUp, useTask } from './hooks';
+import { usePoolText, useStepUp, type Task } from './hooks';
 import { assertRagequitTx } from './review';
 import { depositorSender, signerAnnouncement } from './sender';
 import { useWorkspace } from './workspace';
 
-export function QuitPanel({ note }: { readonly note: PoolNote }): ReactNode {
+/** Its error is shown by the parent: the panel is gone once the return is an open attempt. */
+export function QuitPanel({ note, task }: { readonly note: PoolNote; readonly task: Task }): ReactNode {
   const t = usePoolText();
   const app = useApp();
   const services = useServices();
   const ws = useWorkspace();
-  const task = useTask();
   const stepUp = useStepUp();
   const title = useId();
   const [tx, setTx] = useState<PreparedTx>();
@@ -60,7 +59,6 @@ export function QuitPanel({ note }: { readonly note: PoolNote }): ReactNode {
         ? <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={prepare}>{t('privacyPools.quit.prepare')}</button>
         : <ReviewPanel txs={[tx]} needsAck={false} busy={task.busy} stepUp={stepUp} onSign={sign} onCancel={() => { setTx(undefined); }} />}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
-      <TaskError error={task.error} />
     </section>
   );
 }

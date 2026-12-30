@@ -50,6 +50,9 @@ function NoteItem({ note, open }: { readonly note: PoolNote; readonly open: read
   const ws = useWorkspace();
   const task = useTask();
   const [review, setReview] = useState<MessageKey>();
+  const exitTask = useTask();
+  const quitTask = useTask();
+  const [sent, setSent] = useState(false);
   const { symbol, decimals } = assetInfo(note.asset);
   const link = ws.data.links.get(note.depositor);
   const finished = note.state === 'exited' || note.state === 'ragequit';
@@ -81,10 +84,13 @@ function NoteItem({ note, open }: { readonly note: PoolNote; readonly open: read
           <button type="button" className="btn btn-secondary" disabled={task.busy} onClick={check}>{t('privacyPools.notes.check')}</button>
           {review !== undefined && <p role="status">{t(review)}</p>}
           <TaskError error={task.error} />
-          {ws.relayedExit && note.state === 'confirmed' && open.length === 0 && <ExitForm note={note} />}
-          {!open.some((a) => a.kind === 'ragequit') && <QuitPanel note={note} />}
+          {ws.relayedExit && note.state === 'confirmed' && open.length === 0 && <ExitForm note={note} task={exitTask} onSent={setSent} />}
+          {!open.some((a) => a.kind === 'ragequit') && <QuitPanel note={note} task={quitTask} />}
         </>
       )}
+      {sent && !finished && <p role="status">{t('privacyPools.exit.sent')}</p>}
+      <TaskError error={exitTask.error} />
+      <TaskError error={quitTask.error} />
     </li>
   );
 }

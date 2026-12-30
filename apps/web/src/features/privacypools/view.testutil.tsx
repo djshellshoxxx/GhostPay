@@ -29,7 +29,14 @@ export function testManifest(over: Record<string, unknown> = {}): PoolManifest {
   });
 }
 
-export function envRpc(env: PoolEnv) {
+/** Faults a test can switch on while the view is open. */
+export interface RpcFaults {
+  gasPrice: Hex;
+  /** Throws for these calls, as a broken or refusing node would. */
+  fail?: (method: string, params: readonly unknown[]) => boolean;
+}
+
+export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
   const receipts = new Map<string, unknown>();
   const counts = new Map<string, number>();
   const raws: Hex[] = [];
@@ -45,6 +52,7 @@ export function envRpc(env: PoolEnv) {
   };
   const rpc = mockRpc(SEPOLIA, (method, params) => {
     const [a, b] = params as [never, never];
+    if (faults.fail?.(method, params) === true) throw new Error('rpc fault');
     switch (method) {
       case 'eth_getCode': return reader.getCode(SEPOLIA, a);
       case 'eth_getStorageAt': return reader.getStorageAt(SEPOLIA, a, b);
@@ -61,7 +69,7 @@ export function envRpc(env: PoolEnv) {
       case 'eth_getBalance': return hex(env.balance(a));
       case 'eth_getTransactionCount': return hex(counts.get((a as string).toLowerCase()) ?? 0);
       case 'eth_estimateGas': return '0x30000';
-      case 'eth_gasPrice': return '0x1';
+      case 'eth_gasPrice': return faults.gasPrice;
       case 'eth_sendRawTransaction': {
         const raw = a as TransactionSerialized;
         raws.push(raw);
@@ -91,7 +99,8 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
   env.crypto.digests = { ...DIGESTS };
   env.implementation = over.implementation ?? ENTRYPOINT_IMPL;
   env.fund(owner, 10n ** 18n);
-  const { rpc, raws } = envRpc(env);
+  const faults: RpcFaults = { gasPrice: '0x1' };
+  const { rpc, raws } = envRpc(env, faults);
   const storage = new MemoryVaultStorage();
   const runtime: PoolRuntime = {
     manifest: over.manifest ?? testManifest(),
@@ -124,5 +133,5 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
       </PoolRuntimeContext.Provider>
     </ServicesContext.Provider>,
   );
-  return { env, rpc, raws, storage, owner, app, runtime, services, relayerCalls, view };
+  return { env, rpc, raws, faults, storage, owner, app, runtime, services, relayerCalls, view };
 }
