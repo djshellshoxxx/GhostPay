@@ -91,7 +91,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
       const key = e instanceof UserFacingError ? e.translation?.key : undefined;
       return badInput(key === 'error.wallet.invoiceChainMismatch' || key === 'error.wallet.invoiceChainUnknownToWallet' ? 'wallet-wrong-chain' : 'wallet-refused');
     } finally {
-      if (core.alive(o)) {
+      if (!r.signal.aborted) { // else another connection may be open by now
         core.connecting = false;
         core.changed();
       }
@@ -704,6 +704,12 @@ export function createPayments(core: Core, setup: Setup): Payments {
         return null;
       }),
       disconnectWallet: () => {
+        // A wallet may never answer. This ends the wait, and a late answer is dropped (ASMV-F5).
+        if (core.connecting) {
+          core.connecting = false;
+          void core.cut({ ok: false, why: 'cancelled' });
+          return { ok: true, value: null };
+        }
         const result: ActionResult = core.now('disconnectWallet', () => { dropPayer(core.session); });
         if (result.ok && core.open !== null) quoteAgain(core.open);
         return result;

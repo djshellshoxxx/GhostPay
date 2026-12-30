@@ -2670,6 +2670,7 @@ export const SECURITY_KEY_GROUPS = {
     'railgun.public.none',
     'railgun.public.connect',
     'railgun.public.connecting',
+    'railgun.public.stop',
     'railgun.public.connected',
     'railgun.public.disconnect',
     'railgun.op.deposit',

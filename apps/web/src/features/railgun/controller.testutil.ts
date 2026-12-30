@@ -331,7 +331,7 @@ export async function createFakeController(start: Parameters<FakeController['sho
   const refusal = (name: ActionName): ActionResult | null => {
     if (disposed) return { ok: false, why: 'disposed' };
     if (!ACTION_PHASES[name].includes(current.phase.k)) return { ok: false, why: 'not-allowed' };
-    return current.busy !== null && !ALWAYS_ALLOWED_WHILE_BUSY.includes(name) ? { ok: false, why: 'busy' } : null;
+    return current.busy !== null && !ALWAYS_ALLOWED_WHILE_BUSY.includes(name) && !(name === 'disconnectWallet' && current.busy === 'connectWallet') ? { ok: false, why: 'busy' } : null;
   };
   const run = (name: ActionName, args: readonly unknown[]): unknown => {
     const refused = refusal(name);

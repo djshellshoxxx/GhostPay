@@ -129,6 +129,42 @@ describe('public wallet', () => {
   });
 });
 
+describe('ASMV-F5: a wallet that never answers', () => {
+  it('the user can stop waiting for it, and a late answer changes nothing', async () => {
+    const { r, c } = await ready();
+    await c.findWallets();
+    await review(c, 'private-transfer');
+    const real = r.provider.request.bind(r.provider);
+    const answers: (() => void)[] = [];
+    r.provider.request = (q) => (q.method === 'eth_requestAccounts' ? new Promise((done) => { answers.push(() => { void real(q).then(done); }); }) : real(q));
+    const first = c.connectWallet('fake-wallet');
+    await until(() => answers.length === 1);
+    expect(c.back()).toEqual({ ok: false, why: 'busy' });
+    expect(c.disconnectWallet()).toEqual(OK);
+    expect(await first).toEqual({ ok: false, why: 'cancelled' });
+    expect(c.getSnapshot()).toMatchObject({ busy: null, phase: { k: 'review' }, publicWallet: { status: 'none' }, review: { blocked: 'wallet-not-connected' } });
+    // The answer to the first question comes while the second one is open.
+    const second = c.connectWallet('fake-wallet');
+    await until(() => answers.length === 2);
+    answers[0]?.();
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(c.getSnapshot()).toMatchObject({ busy: 'connectWallet', publicWallet: { status: 'connecting', address: null } });
+    answers[1]?.();
+    expect(await second).toEqual(OK);
+    expect(c.getSnapshot()).toMatchObject({ publicWallet: { status: 'connected' }, review: { canContinue: true } });
+    expect(c.disconnectWallet()).toEqual(OK);
+    c.back();
+  });
+
+  it('other work is still not interrupted by it', async () => {
+    const { c } = await funded();
+    c.startCompose('deposit');
+    const going = c.quote(INPUT.deposit);
+    expect(c.disconnectWallet().ok).toBe(false);
+    expect(await going).toEqual(OK);
+  });
+});
+
 describe('compose', () => {
   it('checks every field and keeps what the user typed', async () => {
     const { c } = await ready();

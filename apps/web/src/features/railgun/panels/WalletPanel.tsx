@@ -103,7 +103,12 @@ export function PublicWallet({ controller, view }: PanelProps): ReactNode {
           </div>
         </>
       )}
-      {w.status === 'connecting' && <p role="status">{t('railgun.public.connecting')}</p>}
+      {w.status === 'connecting' && (
+        <>
+          <p role="status">{t('railgun.public.connecting')}</p>
+          <div className="actions"><button type="button" className="btn" onClick={() => { void act.run(controller.disconnectWallet()); }}>{t('railgun.public.stop')}</button></div>
+        </>
+      )}
       {w.status !== 'connected' && (
         <>
           <div className="actions">

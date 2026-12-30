@@ -3132,6 +3132,7 @@
     "railgun.public.none": "No se encontró ninguna cartera en este navegador.",
     "railgun.public.connect": "Conectar {name}",
     "railgun.public.connecting": "Esperando a la cartera.",
+    "railgun.public.stop": "Dejar de esperar a la cartera",
     "railgun.public.connected": "Conectada: {name}",
     "railgun.public.disconnect": "Desconectar",
     "railgun.op.deposit": "De tu dirección 0x pública a tu propia dirección 0zk. El importe y la dirección 0x son públicos.",

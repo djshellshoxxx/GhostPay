@@ -3132,6 +3132,7 @@
     "railgun.public.none": "このブラウザにウォレットが見つかりません。",
     "railgun.public.connect": "{name} に接続",
     "railgun.public.connecting": "ウォレットを待っています。",
+    "railgun.public.stop": "ウォレットを待つのをやめる",
     "railgun.public.connected": "接続中: {name}",
     "railgun.public.disconnect": "切断",
     "railgun.op.deposit": "公開 0x アドレスから自分の 0zk アドレスへ。金額と 0x アドレスは公開されます。",

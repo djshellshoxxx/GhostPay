@@ -3132,6 +3132,7 @@
     "railgun.public.none": "لم يُعثر على محفظة في هذا المتصفح.",
     "railgun.public.connect": "وصّل {name}",
     "railgun.public.connecting": "بانتظار المحفظة.",
+    "railgun.public.stop": "التوقف عن انتظار المحفظة",
     "railgun.public.connected": "متصلة: {name}",
     "railgun.public.disconnect": "قطع الاتصال",
     "railgun.op.deposit": "من عنوان 0x العام إلى عنوان 0zk الخاص بك. المبلغ وعنوان 0x عامان.",

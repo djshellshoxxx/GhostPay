@@ -86,6 +86,10 @@ describe('WalletPanel', () => {
     expect((await within(region('h.publicWallet')).findByRole('alert')).textContent).toBe(tx('input.walletWrongChain'));
     m.patch({ publicWallet: { ...none, status: 'connecting' } });
     expect(text(m)).toContain(tx('public.connecting'));
+    m.patch({ busy: 'connectWallet' });
+    await m.user.click(button(tx('public.stop')));
+    expect(last(m)).toMatchObject({ name: 'disconnectWallet', allowed: true }); // ASMV-F5
+    m.patch({ busy: null });
   });
 });
 

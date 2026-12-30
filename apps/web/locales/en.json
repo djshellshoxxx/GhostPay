@@ -3132,6 +3132,7 @@
     "railgun.public.none": "No wallet was found in this browser.",
     "railgun.public.connect": "Connect {name}",
     "railgun.public.connecting": "Waiting for the wallet.",
+    "railgun.public.stop": "Stop waiting for the wallet",
     "railgun.public.connected": "Connected: {name}",
     "railgun.public.disconnect": "Disconnect",
     "railgun.op.deposit": "From your public 0x address to your own 0zk address. The amount and the 0x address are public.",

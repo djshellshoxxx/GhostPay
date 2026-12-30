@@ -466,6 +466,7 @@ export interface RailgunController {
   readonly findWallets: () => Promise<ActionResult>;
   /** In `review` a new or lost account runs the quote again: the review gets another digest, so every tick is cleared. */
   readonly connectWallet: (walletId: string) => Promise<ActionResult>;
+  /** Also while `connectWallet` runs: then it ends the wait for the wallet, and `connectWallet` answers `cancelled`. */
   readonly disconnectWallet: () => ActionResult;
   readonly refreshBalances: () => Promise<ActionResult>;
 
@@ -554,7 +555,7 @@ export const ACTION_PHASES: Readonly<Record<ActionName, readonly PhaseKey[]>> = 
   checkSepolia: EVERY_PHASE,
 });
 
-/** The one action that runs next to another one. `lock`, `dispose`, `revealSeed` and `checkInput` are never refused as busy. */
+/** The one action that runs next to any other one. `disconnectWallet` does so next to `connectWallet` only. `lock`, `dispose`, `revealSeed` and `checkInput` are never refused as busy. */
 export const ALWAYS_ALLOWED_WHILE_BUSY: readonly ActionName[] = Object.freeze(['cancelWork'] as const);
 
 // ---------------------------------------------------------------- what the flow needs from outside
