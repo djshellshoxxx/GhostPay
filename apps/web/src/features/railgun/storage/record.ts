@@ -22,6 +22,9 @@ export const toHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(
 export const randomBytes = (n: number): Bytes => crypto.getRandomValues(new Uint8Array(n));
 export const isBytes = (v: unknown, length?: number): v is Bytes => v instanceof Uint8Array && (length === undefined || v.length === length);
 
+/** Runs `f` now; a throw becomes a rejection. */
+export const asPromise = <T>(f: () => T): Promise<T> => new Promise((resolve) => { resolve(f()); });
+
 const aad = (...fields: readonly (string | number)[]): Bytes => utf8(JSON.stringify(fields));
 export const headerAad = (iter: number, saltHex: string, vaultIdHex: string): Bytes => aad('ghostpay.railgun.vault', 1, 'PBKDF2-SHA256', iter, saltHex, vaultIdHex);
 export const recordAad = (db: string, store: string, idHex: string, vaultIdHex: string): Bytes => aad('ghostpay.railgun.record', 1, db, store, idHex, vaultIdHex);
@@ -69,6 +72,11 @@ export async function openRecord(key: CryptoKey, v: unknown, additionalData: Byt
   const iv = recordIv(v);
   const plain = iv === null ? null : await decrypt(key, iv, (v as SealedRecord).ct, additionalData);
   return plain ?? vaultFail('corrupt');
+}
+
+/** JSON of opened bytes. The error does not quote them. @throws RailgunVaultError `corrupt`. */
+export function parseJson(plain: Bytes): unknown {
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain)) as unknown; } catch { return vaultFail('corrupt'); }
 }
 
 /** Database key of a record. It says nothing about the plain key to a reader without the vault. */

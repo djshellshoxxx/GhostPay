@@ -119,7 +119,7 @@ export class FakeIndexedDb {
         req.onsuccess?.();
         return;
       }
-      const draft: RawDb = { version, stores: copyStores(existing?.stores ?? new Map()) };
+      const draft: RawDb = { version, stores: copyStores(existing?.stores ?? new Map<string, RawStore>()) };
       let upgrading = true;
       let aborted = false;
       req.result = this.connect(name, draft, () => upgrading);
@@ -191,7 +191,7 @@ export class FakeIndexedDb {
     let before = new Map<string, RawStore>();
     let puts = 0;
     let release = (): void => undefined;
-    const tx = { oncomplete: null as Handler, onabort: null as Handler, onerror: null as Handler, error: null as DOMException | null, objectStore: (_: string): unknown => undefined, abort: (): void => undefined };
+    const tx = { oncomplete: null as Handler, onabort: null as Handler, onerror: null as Handler, error: null as DOMException | null, objectStore: undefined as unknown as (store: string) => unknown, abort: (): void => undefined };
     c.running += 1;
     const end = (): void => {
       state = 'done';

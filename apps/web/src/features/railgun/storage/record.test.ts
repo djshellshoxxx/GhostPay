@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { APP_DB, ENGINE_DB } from './idb';
 import { RailgunVaultError } from './errors';
-import { type SealedRecord, headerAad, manifestAad, openRecord, payloadAad, recordAad, recordId, sealRecord } from './record';
+import { type SealedRecord, headerAad, manifestAad, openRecord, parseJson, payloadAad, recordAad, recordId, sealRecord } from './record';
 
 const VAULT = 'ab'.repeat(16);
 const ID = 'cd'.repeat(32);
@@ -52,6 +52,16 @@ describe('record sealing', () => {
       { f: 1, iv: rec.iv }, null, 'x', undefined, [],
     ]) expect(await code(() => openRecord(key, bad, aad))).toBe('corrupt');
     expect(await code(() => openRecord(key, { ...rec, f: 2 }, aad))).toBe('newer-version');
+  });
+
+  it('opened bytes that are not JSON are corrupt, and the error does not quote them', () => {
+    expect(parseJson(plain)).toEqual({ k: 'profile', v: 'AA==' });
+    for (const bad of [new TextEncoder().encode('{"k":"plain-secret'), new Uint8Array([0xff, 0xfe])]) {
+      let e: unknown;
+      try { parseJson(new Uint8Array(bad)); } catch (x) { e = x; }
+      expect(e).toBeInstanceOf(RailgunVaultError);
+      expect(`${String(e)} ${String((e as Error).cause)}`).not.toContain('plain-secret');
+    }
   });
 
   it('record ids are 32-byte HMACs over the store and the plain key', async () => {
