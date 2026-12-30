@@ -20,6 +20,7 @@ const QUOTE_SECONDS = 600;
 /** The provider refuses an older eligibility result too. */
 const ELIGIBILITY_SECONDS = 300;
 const CHECK_MS = 15_000;
+const WATCHED_MS = 60_000;
 /** GhostPay does not know a RAILGUN payment, so the payer has to know that. */
 const INVOICE_NOTE = Object.freeze({ id: 'invoice-not-updated', text: 'I understand that the invoice status in GhostPay does not change by this payment, and that the Pay screen does not know it.' });
 
@@ -36,6 +37,8 @@ function statusOf(r: JournalRecord): ReconcileStatus {
 export interface Payments {
   /** Called when the phase changed. */
   readonly entered: () => void;
+  /** Looks up the payments that can still land although the user stopped waiting for them. To call after every scan. Never rejects. */
+  readonly lookAtWatched: () => Promise<void>;
   /** Where `back` leads, and what it drops. */
   readonly back: () => void;
   readonly dispose: () => void;
@@ -516,6 +519,28 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (o === null || core.phase.k !== 'submitted') return;
     void look(o).then(() => { if (core.alive(o) && core.phase.k === 'submitted') nextLook.start(); });
   });
+
+  /** Can still change on the chain, and no screen waits for it. */
+  const isWatched = (r: JournalRecord): boolean => (r.state === 'abandoned' && r.everSubmitted) || r.state === 'included';
+  let round: Open | null = null;
+  /** One round over the watched payments, one after the other. Only in `ready`, while the page is visible and nothing else runs. */
+  async function lookAtWatched(): Promise<void> {
+    const o = core.open;
+    if (o === null || round === o) return;
+    round = o;
+    const resting = (): boolean => core.alive(o) && core.phase.k === 'ready';
+    let moved = false;
+    for (const { intentDigest: id, state } of o.records.filter(isWatched)) {
+      if (!resting() || core.busy !== null || !clock.visible()) break;
+      const seen = await lookUp(o, id).catch(() => null); // the next round asks again
+      if (seen !== null && seen.state !== state) moved = true;
+    }
+    if (moved && resting()) await setup.refresh(o); // the money came or went
+    if (round === o) round = null;
+    if (resting()) nextRound.start();
+  }
+  const nextRound = core.single(WATCHED_MS, () => { void lookAtWatched(); });
+
   const unwatch = clock.onVisibility(() => {
     const o = core.open;
     if (o !== null && core.phase.k === 'submitted' && clock.visible()) void look(o);
@@ -623,6 +648,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     if (o === null) return;
     if (core.phase.k === 'review') watchQuote(o);
     if (core.phase.k === 'submitted') nextLook.start();
+    if (core.phase.k === 'ready') nextRound.start();
     // The offer to send again ends with the quote.
     if (core.phase.k === 'not-sent' && o.authorized !== null) core.after(Math.max(0, o.authorized.signed.fees.expiresAt - clock.now()) * 1000, () => { core.changed(); });
   }
@@ -651,7 +677,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
   });
 
   return {
-    entered, back, dispose: unwatch,
+    entered, lookAtWatched, back, dispose: unwatch,
     actions: {
       connectWallet, quote, openRequest, makeRequest, authorize, retrySend, reconcile, openPayment, openAbandon, confirmAbandon, cancelWork, checkSepolia,
       findWallets: () => core.act('findWallets', async (r) => {

@@ -963,6 +963,72 @@ describe('V3-FLOW-1: an invoice is paid once, also when the user stopped waiting
   });
 });
 
+describe('V3-FLOW-2: a payment that the user stopped waiting for is still watched', () => {
+  const state = (c: RailgunController): string | undefined => c.getSnapshot().activity[0]?.status.state;
+  async function stopped(): Promise<{ readonly r: Rig; readonly c: RailgunController }> {
+    const { r, c, id } = await sent();
+    r.chain.block += 50n;
+    await c.reconcile();
+    c.openAbandon();
+    expect(await c.confirmAbandon({ intentDigest: id, consent: { userAcknowledged: true } })).toEqual(OK);
+    c.back();
+    await idle(c);
+    expect(state(c)).toBe('abandoned');
+    return { r, c };
+  }
+  const syncs = (r: Rig): number => r.runtime.worker.ops().filter((x) => x === 'engine.sync').length;
+
+  it('is looked up after an unlock, and the balances are read again when it landed', async () => {
+    const { r, c } = await stopped();
+    c.lock();
+    r.mine(TRANSFER_HASH);
+    const d = await reload(r, c);
+    await d.unlock(PASS);
+    await until(() => state(d) === 'confirmed', 'the late payment');
+    await until(() => syncs(r) === 2, 'a scan after it');
+    await idle(d);
+    expect(d.getSnapshot()).toMatchObject({ phase: { k: 'ready' }, error: null, activity: [{ reconcile: { status: 'confirmed' } }] });
+  });
+
+  it('is looked up after the balances were read, and once a minute while the wallet is open', async () => {
+    const { r, c } = await stopped();
+    r.chain.block += 1n;
+    const heads = vi.spyOn(r.chain, 'getBlockNumber');
+    expect(await c.refreshBalances()).toEqual(OK);
+    await until(() => heads.mock.calls.length > 0);
+    await idle(c);
+    expect(state(c)).toBe('abandoned');
+    const scans = syncs(r);
+    heads.mockClear();
+    for (let i = 0; i < 3; i += 1) {
+      await r.advance(60_000);
+      await until(() => heads.mock.calls.length === i + 1, `look ${String(i + 1)}`);
+      await until(() => r.waiting(60_000) > 0);
+    }
+    expect(syncs(r)).toBe(scans); // nothing changed, so nothing is scanned
+    r.mine(TRANSFER_HASH);
+    await r.advance(60_000);
+    await until(() => state(c) === 'confirmed');
+  });
+
+  it('is left alone while the page is hidden, while something else runs, and after a lock', async () => {
+    const { r, c } = await stopped();
+    const heads = vi.spyOn(r.chain, 'getBlockNumber');
+    const quiet = async (): Promise<void> => {
+      await r.advance(60_000);
+      await new Promise((done) => { setTimeout(done, 20); });
+      expect(heads).not.toHaveBeenCalled();
+    };
+    await r.turn(false);
+    await quiet();
+    await r.turn(true);
+    c.startCompose('deposit');
+    await quiet();
+    c.back();
+    c.lock();
+    await quiet();
+  });
+});
 describe('records and backup', () => {
   it('repairs a record that cannot be read, from the inventory', async () => {
     const { r, c, id } = await sent();

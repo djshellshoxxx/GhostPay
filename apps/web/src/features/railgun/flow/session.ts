@@ -18,11 +18,16 @@ export const createRailgunController: CreateRailgunController = (deps) => {
     const o = core.open;
     if (o === null) return;
     const { k } = core.phase;
-    if (k === 'ready' && o.stale) void setup.refresh(o);
+    if (k === 'ready' && o.stale) void setup.refresh(o).then(payments.lookAtWatched);
     if (k === 'loss-review') setup.watchHead();
     payments.entered();
   }
 
+  const refreshBalances: RailgunController['refreshBalances'] = async () => {
+    const result = await setup.actions.refreshBalances();
+    void payments.lookAtWatched();
+    return result;
+  };
   const back: RailgunController['back'] = () => core.now('back', payments.back);
 
   let gone: Promise<void> | null = null;
@@ -36,6 +41,6 @@ export const createRailgunController: CreateRailgunController = (deps) => {
 
   void setup.check().catch(() => { core.send({ t: 'gate', why: 'no-storage' }); });
   return Object.freeze<RailgunController>({
-    getSnapshot: () => core.getSnapshot(), subscribe: (listener) => core.subscribe(listener), lock: () => { core.lock(null); }, dispose, back, ...setup.actions, ...payments.actions,
+    getSnapshot: () => core.getSnapshot(), subscribe: (listener) => core.subscribe(listener), lock: () => { core.lock(null); }, dispose, back, ...setup.actions, ...payments.actions, refreshBalances,
   });
 };
