@@ -1,6 +1,8 @@
 /** Detached RAILGUN payment request: codec, signature and invoice match (design section 9, RT-Q01 to RT-Q06). */
+import { existsSync, readFileSync } from 'node:fs';
 import { isSettlementError } from '@ghostpay/settlement-provider';
-import { keccak256, stringToBytes } from 'viem';
+import { keccak256, stringToBytes, toHex } from 'viem';
+import { sign } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_RAILGUN_REQUEST_BYTES, RAILGUN_REQUEST_DOMAIN, RailgunRequestError, decodeRailgunRequest, encodeRailgunRequest, railgunRequestDigest,
@@ -29,6 +31,7 @@ async function refusal(run: () => unknown): Promise<RailgunRequestReason> {
 }
 const decodeRefusal = (text: unknown): Promise<RailgunRequestReason> => refusal(() => decodeRailgunRequest(text as string));
 const signRefusal = (overrides: Record<string, unknown>): Promise<RailgunRequestReason> => refusal(() => signRailgunRequest(bodyFor(facts, overrides), SELLER_KEY));
+const matchRefusal = (r: SignedRailgunRequest, i: unknown, now = NOW): Promise<RailgunRequestReason> => refusal(() => matchRequestToInvoice(r, i as InvoiceFacts, now));
 /** The good request with some raw fields changed, as text. The signature stays the old one. */
 const patched = (overrides: Record<string, unknown>): string => JSON.stringify({ ...good, ...overrides });
 
@@ -73,6 +76,99 @@ describe('RT-Q01 sign and verify', () => {
     const signed = await pending;
     expect(signed.signer).toBe(schema.signerPublicKeyHex(SELLER_KEY));
     await expect(decodeRailgunRequest(encodeRailgunRequest(signed))).resolves.toEqual(signed);
+  });
+});
+
+/** `request.vectors.json`: input for this test and for other readers of the format. */
+interface Vectors {
+  readonly note: string;
+  readonly domain: string;
+  readonly valid: readonly { readonly name: string; readonly now: number; readonly invoice: RealSignedInvoice; readonly facts: InvoiceFacts; readonly request: SignedRailgunRequest; readonly digest: string; readonly text: string }[];
+  readonly invalidText: readonly { readonly name: string; readonly reason: RailgunRequestReason; readonly text: string }[];
+  readonly invalidMatch: readonly { readonly name: string; readonly reason: RailgunRequestReason; readonly now: number; readonly facts: InvoiceFacts; readonly text: string }[];
+}
+const VECTORS = './request.vectors.json';
+
+/**
+ * Builds the vectors from real invoice-schema invoices. Everything in it is deterministic (RFC 6979 nonces, seeded
+ * invoice nonce). To write the file again, run in packages/settlement-railgun:
+ *   npx vitest run src/request/request.test.ts --coverage=false -u
+ * and then once more without `-u`. Without `-u` a difference between the committed file and this function fails the test.
+ */
+async function buildVectors(): Promise<Vectors> {
+  const valid: Vectors['valid'][number][] = [];
+  for (const [name, chainId, address, seed] of [
+    ['local chain, address for all chains', LOCAL, PAYEE_0ZK, 'vector-1'],
+    ['Sepolia, address for that chain', 11155111, forChain(PAYEE_0ZK, 11155111), 'vector-2'],
+  ] as const) {
+    const invoice = realInvoice({ chainId }, seed);
+    const i = factsOf(invoice);
+    const request = await signRailgunRequest(bodyFor(i, { railgunAddress: address }), SELLER_KEY);
+    valid.push({ name, now: NOW, invoice, facts: i, request, digest: railgunRequestDigest(request), text: encodeRailgunRequest(request) });
+  }
+  const { facts: i, request, text } = valid[0] as Vectors['valid'][number];
+  const change = (overrides: Record<string, unknown>): string => JSON.stringify({ ...request, ...overrides });
+  const highS = request.signature.slice(0, 64) + (reference.N - BigInt(`0x${request.signature.slice(64)}`)).toString(16).padStart(64, '0');
+  const attacker = await signRailgunRequest(bodyFor(i, { railgunAddress: ATTACKER_0ZK }), ATTACKER_KEY);
+  const longer = await signRailgunRequest(bodyFor(i, { expiresAt: i.expiresAt + 1 }), SELLER_KEY);
+  const fiat = factsOf(realInvoice({ amountPolicy: { mode: 'fiat_quote' } }, 'vector-3'));
+  const native = factsOf(realInvoice({ token: 'native' }, 'vector-4'));
+  const forInvoice = async (f: InvoiceFacts): Promise<string> => encodeRailgunRequest(await signRailgunRequest(bodyFor(f, { token: TOKEN, amount: AMOUNT }), SELLER_KEY));
+  return {
+    note: 'SYNTHETIC. The signing keys are the scalars 7 (seller) and 8 (attacker). Built by request.test.ts, which says how to write this file again.',
+    domain: RAILGUN_REQUEST_DOMAIN,
+    valid,
+    invalidText: [
+      { name: 'address swapped, old signature', reason: 'signature', text: change({ railgunAddress: ATTACKER_0ZK }) },
+      { name: 'high s', reason: 'signature', text: change({ signature: highS }) },
+      { name: 'invoice signature reused', reason: 'signature', text: change({ signature: (valid[0] as Vectors['valid'][number]).invoice.signature }) },
+      { name: 'trailing newline', reason: 'not-canonical', text: `${text}\n` },
+      { name: 'escaped character', reason: 'not-canonical', text: text.replace('"0zk1', '"\\u0030zk1') },
+      { name: 'extra key', reason: 'malformed', text: change({ memo: 'x' }) },
+      { name: 'version 2', reason: 'malformed', text: change({ v: 2 }) },
+      { name: 'upper-case token', reason: 'malformed', text: change({ token: `0x${TOKEN.slice(2).toUpperCase()}` }) },
+      { name: 'mainnet', reason: 'chain-mismatch', text: change({ chainId: 1 }) },
+      { name: 'address for another chain', reason: 'address-invalid', text: change({ railgunAddress: forChain(PAYEE_0ZK, 11155111) }) },
+    ],
+    invalidMatch: [
+      { name: 'another signer', reason: 'signer-mismatch', now: NOW, facts: i, text: encodeRailgunRequest(attacker) },
+      { name: 'unsigned invoice', reason: 'invoice-unsigned', now: NOW, facts: { ...i, signatureValid: false }, text },
+      { name: 'another invoice', reason: 'invoice-mismatch', now: NOW, facts: (valid[1] as Vectors['valid'][number]).facts, text },
+      { name: 'request outlives the invoice', reason: 'invoice-mismatch', now: NOW, facts: i, text: encodeRailgunRequest(longer) },
+      { name: 'fiat_quote invoice', reason: 'amount-not-fixed', now: NOW, facts: fiat, text: await forInvoice(fiat) },
+      { name: 'native invoice', reason: 'native-token', now: NOW, facts: native, text: await forInvoice(native) },
+      { name: 'expired', reason: 'expired', now: i.expiresAt, facts: i, text },
+      { name: 'clock 301 s behind', reason: 'not-yet-valid', now: NOW - 301, facts: i, text },
+    ],
+  };
+}
+
+describe('RT-Q01 committed vectors', () => {
+  it('RT-Q01 the committed file is what the current code and invoice-schema build', async () => {
+    await expect(`${JSON.stringify(await buildVectors(), null, 2)}\n`).toMatchFileSnapshot(VECTORS);
+  });
+
+  it('RT-Q01 every committed vector decodes, verifies and matches, or fails with its reason', async () => {
+    const file = new URL(VECTORS, import.meta.url);
+    expect(existsSync(file)).toBe(true);
+    const vectors = JSON.parse(readFileSync(file, 'utf8')) as Vectors;
+    expect([vectors.valid.length, vectors.invalidText.length, vectors.invalidMatch.length]).toEqual([2, 10, 8]);
+    for (const v of vectors.valid) {
+      expect(schema.verifyInvoiceSignature(v.invoice), v.name).toBe(true);
+      expect(factsOf(v.invoice), v.name).toEqual(v.facts);
+      const decoded = await decodeRailgunRequest(v.text);
+      expect(decoded, v.name).toEqual(v.request);
+      const { signature, ...body } = v.request;
+      const digest = keccak256(stringToBytes(vectors.domain + JSON.stringify(body)));
+      expect([v.digest, railgunRequestDigest(decoded)], v.name).toEqual([digest, digest]);
+      expect(reference.refEcdsaVerify(bytesOf(signature), bytesOf(digest), reference.decompress(bytesOf(v.request.signer)), true), v.name).toBe(true);
+      expect(matchRequestToInvoice(decoded, v.facts, v.now), v.name).toEqual({ recipient: v.request.railgunAddress, token: TOKEN, amount: BigInt(AMOUNT), expiresAt: v.facts.expiresAt });
+    }
+    for (const v of vectors.invalidText) expect(await decodeRefusal(v.text), v.name).toBe(v.reason);
+    for (const v of vectors.invalidMatch) {
+      const decoded = await decodeRailgunRequest(v.text);
+      expect(await matchRefusal(decoded, v.facts, v.now), v.name).toBe(v.reason);
+    }
   });
 });
 
@@ -366,9 +462,17 @@ describe('RT-Q03 a changed request does not verify', () => {
     expect(reference.decompress(bytesOf(`02${'0'.repeat(63)}5`))).toBeUndefined();
     expect(await decodeRefusal(patched({ signer: `02${'0'.repeat(63)}5` }))).toBe('signature');
   });
+
+  it('RT-Q03 a key cannot sign in the name of the point with the other parity', async () => {
+    const negated = { ...good, signer: (good.signer.startsWith('02') ? '03' : '02') + good.signer.slice(2) };
+    const hash = railgunRequestDigest(negated);
+    const { r, s } = await sign({ hash, privateKey: toHex(SELLER_KEY) });
+    const signature = r.slice(2) + s.slice(2);
+    expect(reference.refEcdsaVerify(bytesOf(signature), bytesOf(hash), reference.decompress(bytesOf(good.signer)), true)).toBe(true);
+    expect(await decodeRefusal(JSON.stringify({ ...negated, signature }))).toBe('signature');
+  });
 });
 
-const matchRefusal = (r: SignedRailgunRequest, i: unknown, now = NOW): Promise<RailgunRequestReason> => refusal(() => matchRequestToInvoice(r, i as InvoiceFacts, now));
 /** A request by the invoice signer for `facts`, with changes. */
 const bySeller = (overrides: Record<string, unknown> = {}, i: InvoiceFacts = facts): Promise<SignedRailgunRequest> => signRailgunRequest(bodyFor(i, overrides), SELLER_KEY);
 

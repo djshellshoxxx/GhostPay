@@ -1,0 +1,353 @@
+{
+  "note": "SYNTHETIC. The signing keys are the scalars 7 (seller) and 8 (attacker). Built by request.test.ts, which says how to write this file again.",
+  "domain": "GhostPay.RailgunRequest.v1\u0000",
+  "valid": [
+    {
+      "name": "local chain, address for all chains",
+      "now": 1800000000,
+      "invoice": {
+        "invoice": {
+          "v": 1,
+          "chainId": 31337,
+          "schemeId": 1,
+          "metaAddress": "st:eth:0x02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f902e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+          "nonce": "46b11cd7e6292e9048c2b0290e47f060",
+          "fiat": {
+            "currency": "USD",
+            "minorUnits": "12345"
+          },
+          "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+          "amountPolicy": {
+            "mode": "fixed_token",
+            "tokenAmount": "1250000"
+          },
+          "quote": {
+            "source": "chainlink:usdc-usd",
+            "timestamp": 1800000000,
+            "expiresAt": 1800000600,
+            "maxSlippageBps": 50
+          },
+          "expiresAt": 1800003600,
+          "lineItems": [
+            {
+              "description": "Consulting, 2 hours",
+              "quantity": "2",
+              "unitMinorUnits": "5000"
+            },
+            {
+              "description": "Café — état des lieux",
+              "quantity": "1",
+              "unitMinorUnits": "2000"
+            }
+          ],
+          "tax": {
+            "rateBps": 500,
+            "minorUnits": "345"
+          },
+          "feePolicy": "seller_pays",
+          "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+          "memo": "Thanks! Ref #42"
+        },
+        "signature": "faccd185dd6a58466f8de1975db53740961ba3e97309db979f272bd3d0dbc1513db996903d2188bf4e65573d5a5539ae9ebbe4af604bec32ce570dcb9bd0b2f7"
+      },
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "request": {
+        "v": 1,
+        "invoiceDigest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amount": "1250000",
+        "railgunAddress": "0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk",
+        "issuedAt": 1800000000,
+        "expiresAt": 1800003600,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "signature": "063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc"
+      },
+      "digest": "0x10a0901455ea8f523da6946cfe8840395fc76f746e87b976b5d4ff832fffef0b",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "Sepolia, address for that chain",
+      "now": 1800000000,
+      "invoice": {
+        "invoice": {
+          "v": 1,
+          "chainId": 11155111,
+          "schemeId": 1,
+          "metaAddress": "st:eth:0x02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f902e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+          "nonce": "c12c9b349630c0e4bc8038f4a551e8f9",
+          "fiat": {
+            "currency": "USD",
+            "minorUnits": "12345"
+          },
+          "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+          "amountPolicy": {
+            "mode": "fixed_token",
+            "tokenAmount": "1250000"
+          },
+          "quote": {
+            "source": "chainlink:usdc-usd",
+            "timestamp": 1800000000,
+            "expiresAt": 1800000600,
+            "maxSlippageBps": 50
+          },
+          "expiresAt": 1800003600,
+          "lineItems": [
+            {
+              "description": "Consulting, 2 hours",
+              "quantity": "2",
+              "unitMinorUnits": "5000"
+            },
+            {
+              "description": "Café — état des lieux",
+              "quantity": "1",
+              "unitMinorUnits": "2000"
+            }
+          ],
+          "tax": {
+            "rateBps": 500,
+            "minorUnits": "345"
+          },
+          "feePolicy": "seller_pays",
+          "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+          "memo": "Thanks! Ref #42"
+        },
+        "signature": "6a157551a6ef8128838a87620bb1409f9b5f894030f7e7e9e75eb9c1cdbc749c48b11fab9f9197a2d8b93b6208a487c277253d86935c1e873e60b88fb55496ce"
+      },
+      "facts": {
+        "digest": "0x1acc105758604ca332f4756cf4ea1513feaefa1f195e63d159f4c252317ad64d",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 11155111,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "request": {
+        "v": 1,
+        "invoiceDigest": "0x1acc105758604ca332f4756cf4ea1513feaefa1f195e63d159f4c252317ad64d",
+        "chainId": 11155111,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amount": "1250000",
+        "railgunAddress": "0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj296unpd9kx0h6c5uczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3px33fd60",
+        "issuedAt": 1800000000,
+        "expiresAt": 1800003600,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "signature": "70f6d6572d884b0cb3d57a4868ef80164fb9663fe3ac2b85de8f04532a75c6d503f027ae8033e5d9b21ee299925fa112f43edeb2468efe1d93d0cfd67043e849"
+      },
+      "digest": "0xc46e55e058f2bbfa02d8b1f7e9c2246ba1417b6055bdc281b2e8a36dc38a587f",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x1acc105758604ca332f4756cf4ea1513feaefa1f195e63d159f4c252317ad64d\",\"chainId\":11155111,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj296unpd9kx0h6c5uczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3px33fd60\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"70f6d6572d884b0cb3d57a4868ef80164fb9663fe3ac2b85de8f04532a75c6d503f027ae8033e5d9b21ee299925fa112f43edeb2468efe1d93d0cfd67043e849\"}"
+    }
+  ],
+  "invalidText": [
+    {
+      "name": "address swapped, old signature",
+      "reason": "signature",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "high s",
+      "reason": "signature",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9aa3c509a2484e2583afb0d9572b1ff32b9c80ee57aa3180d72dba4dfbd72cae45\"}"
+    },
+    {
+      "name": "invoice signature reused",
+      "reason": "signature",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"faccd185dd6a58466f8de1975db53740961ba3e97309db979f272bd3d0dbc1513db996903d2188bf4e65573d5a5539ae9ebbe4af604bec32ce570dcb9bd0b2f7\"}"
+    },
+    {
+      "name": "trailing newline",
+      "reason": "not-canonical",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}\n"
+    },
+    {
+      "name": "escaped character",
+      "reason": "not-canonical",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"\\u0030zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "extra key",
+      "reason": "malformed",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\",\"memo\":\"x\"}"
+    },
+    {
+      "name": "version 2",
+      "reason": "malformed",
+      "text": "{\"v\":2,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "upper-case token",
+      "reason": "malformed",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9A9F2CCFDE556A7E9FF0848998AA4A0CFD8863AE\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "mainnet",
+      "reason": "chain-mismatch",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":1,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "address for another chain",
+      "reason": "address-invalid",
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj296unpd9kx0h6c5uczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3px33fd60\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    }
+  ],
+  "invalidMatch": [
+    {
+      "name": "another signer",
+      "reason": "signer-mismatch",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy573zndrxpnp8tc98ftlq5qnz4kwfwh868trz2z8vctmmzdapammrv7j6fe3z53luh60v5j24pjtp5yh558tk4te5dllpjs7k7a5vk8j9kvuw8duvg3sqnyeu9\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"022f01e5e15cca351daff3843fb70f3c2f0a1bdd05e5af888a67784ef3e10a2a01\",\"signature\":\"f6975589333e9b035b3b8bab549f79fdbf055c56a7b02f37345889f3b11f07ba7265b5463d4bf4634a75a2dc3bb173fafe64e952414d7c48f754fabd13d6e0ee\"}"
+    },
+    {
+      "name": "unsigned invoice",
+      "reason": "invoice-unsigned",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": false,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "another invoice",
+      "reason": "invoice-mismatch",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0x1acc105758604ca332f4756cf4ea1513feaefa1f195e63d159f4c252317ad64d",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 11155111,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "request outlives the invoice",
+      "reason": "invoice-mismatch",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003601,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"49ed4250822fbc5b8ec00bfa6050c2912c66f627ad8238a92366918d1223063151048360e72c4810cc04fd74b3c7104f77cd0bfae72f1499bdfe86f8b03dfa6f\"}"
+    },
+    {
+      "name": "fiat_quote invoice",
+      "reason": "amount-not-fixed",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0xea12485d2003fa791ec7651373fd607e28c846e089a756d958f52ccb13033878",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fiat_quote"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0xea12485d2003fa791ec7651373fd607e28c846e089a756d958f52ccb13033878\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"c2261e4559de8f50bced80eb97fa956a26a4139d09cc2290e884c1fde5b86f332b89dc9298ca19d3eae98bb9496b455101bd7fd623e5bc16e59da35d66349c14\"}"
+    },
+    {
+      "name": "native invoice",
+      "reason": "native-token",
+      "now": 1800000000,
+      "facts": {
+        "digest": "0x7f47eaa693b67d43f689af087068a0d3359939f7b8f8d60478347ef2f4352c20",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "native",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x7f47eaa693b67d43f689af087068a0d3359939f7b8f8d60478347ef2f4352c20\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"3be0cbf452f77adf2232cfe2aaeb66f6942c06b08500d2207a8245e1ea89c4e35d54e9dcfd038fd16ccd734dc50cc79bde4059cf33a320658abbed8a4dc9c9ae\"}"
+    },
+    {
+      "name": "expired",
+      "reason": "expired",
+      "now": 1800003600,
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    },
+    {
+      "name": "clock 301 s behind",
+      "reason": "not-yet-valid",
+      "now": 1799999699,
+      "facts": {
+        "digest": "0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7",
+        "signatureValid": true,
+        "signer": "025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+        "chainId": 31337,
+        "token": "0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae",
+        "amountPolicy": {
+          "mode": "fixed_token",
+          "tokenAmount": "1250000"
+        },
+        "expiresAt": 1800003600
+      },
+      "text": "{\"v\":1,\"invoiceDigest\":\"0x64400594cdd7fd9df51233f132fe661ff590f59cb3e7cc0b176e3bb3e6a3baf7\",\"chainId\":31337,\"token\":\"0x9a9f2ccfde556a7e9ff0848998aa4a0cfd8863ae\",\"amount\":\"1250000\",\"railgunAddress\":\"0zk1qy9x3mc5mxqppacvt6pkns4w3yeew4f4497987834lua0w2nhj29mrv7j6fe3z53luczkw74t5elquhgxgyl5q95th9qxf9fhsnkkjg0kdyhf5dvlh3pxhhpsjk\",\"issuedAt\":1800000000,\"expiresAt\":1800003600,\"signer\":\"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc\",\"signature\":\"063439c579b235bf85360eba2b805516aea5ab48b252c45598588e1497e96a9a5c3af65db7b1da7c504f26a8d4e00cd31e2dee8f05171f6492181090f90992fc\"}"
+    }
+  ]
+}
