@@ -102,8 +102,8 @@ noble and scure cryptography libraries with no security reason on record. Left o
 - Session 8 corrected the recovery qualification record on HD-1 and put one misplaced work log line back.
 - Separate agents reviewed #1324, the wording port and the revoke fix.
 - Merged 20:08 UTC as `7f6b73e02` (#1327, head `9ef8e3037`): 36 checks passed, 3 deploy or release jobs skipped, 1
-  neutral; the Codex review reported no findings. One macOS job was re-run after it never got a runner. GitHub did not
-  start the CI workflow for the push to `main`; Session 8 started it by hand (run 52835640714).
+  neutral; the Codex review reported no findings. One macOS job was re-run after it never got a runner. The CI run for
+  the push to `main` is 52830353100; it was still waiting for runners when batch 6 was composed.
 
 ## Final check of today's work (`8b0e0c462`)
 
