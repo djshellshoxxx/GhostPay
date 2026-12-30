@@ -392,6 +392,19 @@ details[open] > summary::before { transform: rotate(45deg); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } .btn:active:not(:disabled) { transform: none; } }
 
+/* The question before unsaved Settings edits are lost (SettingsDraft.tsx). */
+.settings-leave-dialog {
+  max-inline-size: min(32rem, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--text);
+}
+.settings-leave-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.settings-leave-dialog h3 { margin-top: 0; }
+@media print { .settings-leave-dialog { display: none; } }
+
 /* A core view still downloading (viewLoader.tsx). The reserved height keeps the footer below the fold, so the view's
    arrival does not shift visible content (CLS). */
 .view-loading {

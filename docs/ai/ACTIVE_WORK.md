@@ -8791,3 +8791,8 @@ Acceptance: focus stays on Start scan while a scan runs, a press during a scan d
 - Branch `fix/vault-import-cost-bidi-1230`, base main `43937dc76`. Leftovers from the Session 8 backlog.
 - Paths: `packages/ux-vault/src/envelope{,.iterations.test}.ts`, `packages/ux-vault/src/fixtures/backup-ca30bf82-pr24.txt`, `packages/i18n/src/format.ts`, `apps/web/src/i18n/message.ts`, `scripts/tests/bidi-hygiene.test.mjs`.
 - Acceptance: a header above 1,000,000 PBKDF2 iterations is refused before key derivation; the oldest real backup still opens; no shipped source file holds a raw bidirectional control character.
+## GP-1230-S2-LEAVEGUARD · Ask before unsaved Settings edits are lost · 2026-12-29
+
+- Branch `fix/settings-leave-guard-1230`, base main `43937dc76`. Idea and wording from #780 (`66813814a`).
+- Paths: `apps/web/src/views/{SettingsDraft,Settings}.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/lib/useViewHistory.ts`, their tests, `apps/web/src/i18n/securityKeys.ts`, `apps/web/src/styles/app.css`, `apps/web/locales/*.json`, one case in `apps/web/e2e/settings-downgrade-confirm.spec.ts`.
+- Acceptance: with unsaved edits, another view, Back/Forward, an invoice link or closing the tab asks first; a refused save or a confirm step stays; a lock, wipe or expiry closes the question and saves nothing; without edits nothing is registered.
