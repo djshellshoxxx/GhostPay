@@ -23,7 +23,7 @@ Checked 2026-12-30. These are engineering readings of licence files, package met
 
 1. **GPL code in the SDK.** Any published build that imports the SDK entry (Pages, a release tarball, a CI artifact) conveys GPL-3.0 `snarkjs` and `ffjavascript`. The SDK's Apache-2.0 label does not cover the inlined code. The bundle itself still carries the GPL headers, so you can check this in `node_modules/@0xbow/privacy-pools-core-sdk/dist/esm/`.
 2. **Tree-shaking does not help.** A scratch Vite build that imported only the hashing and derivation exports still contained `ffjavascript` fragments.
-3. **Minification strips the licence headers.** Even with a licence decision, a notices file and a source offer have to be added by hand or by script. The staged circuit folder gets a `NOTICES.txt`; the JavaScript bundle does not get one yet.
+3. **Minification strips the licence headers.** Even with a licence decision, a notices file and a source offer have to be added by hand or by script. The staged circuit folder gets a `NOTICES.txt`, and the local build writes `THIRD_PARTY_LICENSES.txt` with the licence text of every package the SDK can pull in. Neither is a source offer.
 4. **Proving needs `snarkjs`.** Withdrawal and ragequit proofs and their local verification all call it. The approved upstream stack has no prover without GPL.
 5. **The release gates reject a V1 bundle**, and they stay that way. `scan-bundle.mjs`, `verify-pages-site.mjs` and `verify-paused-exclusions.mjs` refuse `@0xbow`, `groth16` and related markers. CI uploads `apps/web/dist` as an artifact, so V1 must not be wired into the `full` or `lean` profiles.
 
