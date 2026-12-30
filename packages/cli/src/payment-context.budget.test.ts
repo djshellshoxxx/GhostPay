@@ -77,7 +77,7 @@ describe('rpcSession wrapTransport budget and error hygiene', () => {
     expect(session.stats.bytes).toBe(bytesAfterInit);
 
     returnHuge = false;
-    for (let i = session.stats.calls; i < 256; i++) {
+    while (session.stats.calls < 256) {
       await session.client.request('eth_blockNumber', []);
     }
     expect(session.stats.calls).toBe(256);

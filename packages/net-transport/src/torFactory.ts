@@ -292,8 +292,12 @@ export function createTorTransportFactory(rawConfig: TorConfig, opts: TorFactory
             : e instanceof NetTransportError ? `failed: ${e.code}` : 'proxy unreachable',
         });
       }
-      if (selfOpts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
+      if (selfOpts.probe !== undefined) {
+        if (checks.every((c) => c.ok)) {
+          checks.push(await probeChainId(rawRpc('health'), selfOpts, config.requestTimeoutMs));
+        } else if (selfOpts.signal?.aborted === true) {
+          checks.push({ id: 'probe-chain-id', ok: false, detail: 'aborted' });
+        }
       }
       const ok = checks.every((c) => c.ok);
       blocked = !ok;

@@ -206,6 +206,8 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
           };
         }
         logCalls++;
+        const f = params[0] as { topics?: readonly (string | null)[] };
+        if (f.topics?.[3] != null) return [];
         throw new FakeRpcError(-32005);
       }),
     });
@@ -224,15 +226,17 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
     expect(logCalls).toBe(12);
   });
 
-  it('caps default maxRequests at 50 when a hostile secondary returns -32005 across a wide range', async () => {
+  it('caps default maxRequests at 50 when a hostile secondary returns -32005 across a 5001-block range', async () => {
     let logCalls = 0;
     const sec = await createClient(SEPOLIA, RPC_URL, {
       retries: 0,
       sleep: noSleep,
-      transport: fakeTransport((method) => {
+      transport: fakeTransport((method, params) => {
         if (method === 'eth_chainId') return '0xaa36a7';
         if (method === 'eth_blockNumber') return '0x2710';
         logCalls++;
+        const f = params[0] as { topics?: readonly (string | null)[] };
+        if (f.topics?.[3] != null) return [];
         throw new FakeRpcError(-32005);
       }),
     });
@@ -248,5 +252,39 @@ describe('compareProviders request budget (Audit 24 AR2)', () => {
     });
     expect(res.discrepancies.map((d) => d.kind)).toEqual(['secondary_error']);
     expect(logCalls).toBe(50);
+  });
+
+  it.each([
+    { label: '500/500 (50k blocks, cap 500)', cap: 500, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 100 },
+    { label: '500/500 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 500n, maxExpectedCalls: 101 },
+    { label: '1000/999 (50k blocks, cap 1000)', cap: 1000, totalBlocks: 50_000n, limit: 999n, maxExpectedCalls: 101 },
+    { label: '2000/800 (100k blocks, cap 2000)', cap: 2000, totalBlocks: 100_000n, limit: 800n, maxExpectedCalls: 202 },
+  ])('completes a full page against a secondary with fixed range limit $label', async ({ cap, totalBlocks, limit, maxExpectedCalls }) => {
+    let logCalls = 0;
+    const sec = await createClient({ ...SEPOLIA, getLogsMaxRange: cap }, RPC_URL, {
+      retries: 0,
+      sleep: noSleep,
+      transport: fakeTransport((method, params) => {
+        if (method === 'eth_chainId') return '0xaa36a7';
+        if (method === 'eth_blockNumber') return `0x${(totalBlocks + 10n).toString(16)}`;
+        logCalls++;
+        const f = params[0] as { fromBlock: string; toBlock: string };
+        const span = BigInt(f.toBlock) - BigInt(f.fromBlock) + 1n;
+        if (span > limit) throw new FakeRpcError(-32602);
+        return [];
+      }),
+    });
+    const res = await compareProviders({
+      chain: { ...SEPOLIA, getLogsMaxRange: cap },
+      secondary: sec,
+      announcer: FAKE.announcer,
+      fromBlock: 0n,
+      toBlock: totalBlocks - 1n,
+      primaryAnnouncements: [],
+      primarySkipped: 0,
+      router: FAKE.router,
+    });
+    expect(res.discrepancies).toEqual([]);
+    expect(logCalls).toBeLessThanOrEqual(maxExpectedCalls);
   });
 });

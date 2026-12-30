@@ -37,7 +37,8 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
   if (o.host === '' || /[\u0000- \u007f]/.test(o.host) || !Number.isInteger(o.port) || o.port < 1 || o.port > 65535) {
     throw new NetTransportError('URL_REJECTED', 'destination host cannot be sent to the proxy');
   }
-  if (o.signal?.aborted === true) throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
+  const isAborted = (): boolean => o.signal?.aborted === true;
+  if (isAborted()) throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
   const authority = `${o.host}:${String(o.port)}`;
   const sock = net.connect({
     host: o.proxy.host,
@@ -52,7 +53,7 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
   };
   o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    if (o.signal?.aborted === true) onAbort();
+    if (isAborted()) onAbort();
     sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
     const head = await reader.takeUntil('\r\n\r\n', MAX_CONNECT_HEAD, new NetTransportError('HTTP_PROXY', 'proxy response head too large'));
     const line = head.toString('latin1').split('\r\n', 1)[0] as string;

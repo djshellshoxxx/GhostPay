@@ -1,8 +1,14 @@
 ## Transport deadline, abort, redirect, budget, and SDK merchant HTTP hardening (2026-12-30)
 
 Worker: Antigravity (`GP-1230-AG-TRANSPORT-HARDEN`, branch `fix/transport-deadline-budget-hardening-1230`, base `43937dc76735df3cb885709c0c7af08d5081ff92`). Claim pushed to `automation/ghostpay-work-claims` (`2666bd9d`).
-Owned paths: `packages/chain-adapters/src/{rpc,scanVerify}.ts`, `packages/chain-adapters/src/transportBudget.test.ts`, `packages/sdk/src/merchant.ts`, `packages/sdk/src/merchant.hardening.test.ts`, `apps/web/src/features/btc/esplora.{ts,test.ts}`, `packages/net-transport/src/{socks5,httpConnect,request,torFactory,profiles}.ts`, `packages/net-transport/src/abort-deadline.test.ts`, `packages/cli/src/payment-context.ts`, `packages/cli/src/payment-context.budget.test.ts`, and this additive entry. Zero overlap with active Dec 28–30 claims (`#1120`/`#1220` merged; `#1133` partly superseded in session 8 ledger).
-Acceptance: (1) `fetchTransport` validates `timeoutMs`/`maxBytes`, rejects non-cooperative `fetch`/`read()`/`cancel()` on deadline, refuses `res.redirected`, cancels non-2xx bodies, releases reader lock; `rawRequest` checks UTF-8 byte length; `stableStringify` caps recursion depth at 64; `compareProviders` enforces `maxRequests` (default 50, Audit 24 AR2); (2) SDK `createMerchantApi` enforces default 30 s deadline, `redirect: 'error'`, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `cache: 'no-store'`, `redirected` refusal, non-blocking cancel/read races, and `MAX_INVOICE_TIME`; (3) Esplora `request`/`readCapped` race non-cooperative `fetchFn`/`read()` against abort/deadline, never await hanging `cancel()`, refuse `redirected`, cancel non-2xx bodies, release reader lock; (4) `net-transport` propagates `AbortSignal` into `socks5Connect`/`httpConnect`/`socks5Probe`/`probeChainId`/`runProbe` and enforces OHTTP timeout deadline + non-blocking cancel; CLI `wrapTransport` prechecks UTF-16 length before `TextEncoder`, increments `stats.calls` after budget checks, preserves `RPC_URL_REJECTED`, and removes nonexistent `PROXY_URL`.
+Owned paths: `packages/chain-adapters/src/{rpc,scanVerify}.ts`, `packages/chain-adapters/src/transportBudget.test.ts`, `packages/sdk/src/merchant.ts`, `packages/sdk/src/merchant.{test,hardening.test}.ts`, `apps/web/src/features/btc/esplora.{ts,test.ts}`, `packages/net-transport/src/{socks5,httpConnect,request,torFactory,profiles}.ts`, `packages/net-transport/src/abort-deadline.test.ts`, `packages/cli/src/payment-context.ts`, `packages/cli/src/payment-context.budget.test.ts`, and this additive entry. Zero overlap with active Dec 28–30 claims (`#1120`/`#1220` merged; `#1133` partly superseded in session 8 ledger).
+Acceptance: (1) `fetchTransport` validates `timeoutMs`/`maxBytes`, rejects non-cooperative `fetch`/`read()`/`cancel()` on deadline, refuses `res.redirected`, cancels non-2xx bodies, releases reader lock; `rawRequest` checks UTF-8 byte length; `stableStringify` caps recursion depth at 64; `compareProviders` enforces `maxRequests` (derived default `[50, 1000]` from page windows + router-only blocks, explicit override `[1, 10000]`, non-regrowing fixed range limits matching `logs.ts`, Audit 24 AR2); (2) SDK `createMerchantApi` enforces default 30 s deadline, `redirect: 'error'`, `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, `cache: 'no-store'`, `redirected` refusal, non-blocking cancel/read races, and `MAX_INVOICE_TIME`; (3) Esplora `request`/`readCapped` race non-cooperative `fetchFn`/`read()` against abort/deadline, never await hanging `cancel()`, refuse `redirected`, cancel non-2xx bodies, release reader lock; (4) `net-transport` propagates `AbortSignal` into `socks5Connect`/`httpConnect`/`socks5Probe`/`probeChainId`/`runProbe` (single caller listener via inner `AbortController`) and enforces OHTTP timeout deadline + non-blocking cancel; CLI `wrapTransport` prechecks UTF-16 length before `TextEncoder`, increments `stats.calls` after budget checks, preserves `RPC_URL_REJECTED`, and removes nonexistent `PROXY_URL`.
+
+## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
+
+Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
+Owned paths: `packages/ux-vault/src/reconciliation-portable.ts` and `packages/ux-vault/src/*reconciliation*.test.ts`; restored-link messages and proposal handling in `apps/web/src/components/ReconciliationLedger.tsx` (ambiguity table, late-decision view, confirmed-invalidation state; not the recheck refusal block, registration form or receipt export), `apps/web/locales/{ar,en,es,ja}.json` and `apps/web/src/i18n/securityKeys.ts`; `docs/user/reconciliation-and-receipts.md`; `apps/web/src/lib/reconciliationVault.ts` and its `.idb.test.ts` (vault-store hunk of PR #1292); new web, CLI and browser tests; `docs/adr/ADR-0026-local-reconciliation-and-receipt-archive.md`; this entry. Not owned: `scanClient.ts`, `Scan.tsx` (GP-1229-S2-SCANID), registration and receipt export UI (LEDGERREG claims).
+Acceptance: a restored invoice link provisionally reserves its invoice without ever counting as payment evidence; only a fresh verified scan or verified save promotes it; a replaced canonical block releases it; partial payments, late decisions, legacy backups, encrypted formats and seller isolation are preserved; regression tests for the defect fail on the base and pass with the change.
 
 ## Validate GPA1 tag archive and seller keystore inputs before encryption (2026-12-28)
 
@@ -8592,6 +8598,24 @@ S1 Ramanujan on `integration/s1-buyer-rtl-1228` from `69934b5a9475623a3ce36638af
 
 Acceptance requires one synthetic checkout in an Arabic RTL document. A refused duplicate must retain the unknown-outcome and check warning, show the replacement-invoice instruction with explicit English language and left-to-right direction, and leave the wallet at one payment request. Verify the focused file on Node 22 with one worker, scoped ESLint and `git diff --check`. No runtime, shared fixture, other test or remote changes.
 
+
+## GP-1229-S2-SCANID · Confirm the scan network before showing or saving payments · 2026-12-29
+
+Branch `fix/scan-identity-tail-1229` from `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `transfer/s2-scan-identity-1228` `3f2d5dc27` and `transfer/s2-scan-tail-1228` `429e9a6bc`, without the change of #1134.
+Paths: `apps/web/src/lib/scanClient.ts`, `apps/web/src/views/Scan.tsx`, the late-check refusal part of `apps/web/src/components/ReconciliationLedger.tsx`, their focused tests, and network replies in the scan test fixtures.
+Acceptance: a scan shows and saves nothing from a provider that changed networks, a saved payment that was not seen again stays listed as unverified, and a disputed payment offers no accept or receipt action.
+## GP-1229-S2-SWEEPFEE · Direct sweep review: fee cap and one-use, time-limited review · 2026-12-29
+
+- Branch: `fix/sweep-fee-review-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`.
+- Paths: `apps/web/src/lib/sweep.ts` (review lifetime only), `apps/web/src/views/Sweep.tsx`, their tests, new `apps/web/src/lib/sweep.opStackFee.anvil.test.ts`, `apps/web/locales/*.json`, `apps/web/src/i18n/securityKeys.ts`, `docs/user/sweep-and-gas-privacy.md`.
+- Acceptance: the direct sweep review shows the gas limit, the price cap, the most to pay and where unused fees stay; a review expires after 120 s on the device clock and on a clock that cannot be set back, counted from its first read, and works for one confirmation only.
+- No change to fee math, quote margins, relayer path, sweep journal or the gas shortfall errors.
+## GP-1229-S2-JOURNALCHECK · Check a wallet-attempt backup before relying on it or merging it · 2026-12-29
+
+- Branch `fix/journal-backup-check-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee` (#1254 stack). Donor `tor/w2-journal-backup` at `e9552d3d0`.
+- Paths: `apps/web/src/components/WalletAttemptsBackup{,.test}.tsx`, `apps/web/src/lib/duplicateAttemptJournal.ts` (read-only open and compare, split of the import only), its new `backupCheck` test, `apps/web/src/i18n/securityKeys.ts` and `apps/web/locales/*.json` (`walletAttempts.backup.*` only), `apps/web/e2e/flows.spec.ts`, `apps/web/e2e/recovery-matrix/{restore,storage,tabs}.matrix.ts`, `docs/guides/getting-started-payers.md`.
+- Acceptance: a new backup is reopened in memory before download; a chosen file is compared without writing; a merge needs a second, explicit click after counts are shown and uses the records as they are at that moment. Merge, admission, clear and capacity rules do not change.
+- Left out: the donor's payment gate and its stored marker. Both need an owner decision.
 ## GP-1229-S2-CITIME · Run key-derivation-heavy tests in the pass without coverage · 2026-12-29
 
 Session 2 on `fix/test-time-key-derivation-1229` from main `6deec10b0d` (contains #1254). Own only `apps/web/vite.config.ts` (test settings), `apps/web/vitest.nocov.config.ts`, `apps/web/DEVIATIONS.md` (coverage section), `packages/cli/{package.json,tsconfig.json,vitest.config.ts,vitest.nocov.config.ts}`, `scripts/tests/test-passes.test.mjs` and this claim.
@@ -8743,3 +8767,90 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-APPROVALCHECK · The payer can check a slow token approval again · 2026-12-30
+
+Session 2 on `fix/approval-recheck-1230` from `43937dc76`. Takes over GP-1229-S6-APPROVALRESUME (`claude/s6-pay-resume-1229` `23b0b61c0`) after 24 hours without a push or post. Owns `followBroadcast` and `recheckApproval` in `apps/web/src/lib/payExec.ts`, the submitted-approval panel in `apps/web/src/views/Pay.tsx`, their two test files, three `pay.approval.recheck*` strings and one paragraph in `docs/user/review-and-pay-an-invoice.md`.
+
+Acceptance: after an approval whose receipt took too long, the payer can read its result again without any wallet request. Only a compared transaction, a success receipt and the allowance read back lead to the payment step, and the payer still has to press Send. Focus stays on the button while it checks and moves to the payment step when it is confirmed.
+Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
+
+## GP-1230-S2-TORREASON · Tor check says why a control was blocked · 2026-12-30
+
+Session 2 on `fix/tor-control-reason-1230`, on top of #1313 (`d1b8236c6`). Owns a new `controls.mjs` section at the end of `scripts/qa/tor-driver-probe.patch`.
+
+Acceptance: a blocked control prints its error in the job log. What passes, blocks or fails does not change.
+## GP-1230-S7-FUNDS · Payer affordability checks before wallet requests · 2026-12-30
+
+Worker S7 on `nodata/magical-davinci-lcdekq` from `6deec10b0d89909f70e57fc72a2728a711217a92`. Own this append and only `apps/web/src/lib/payFunds*.ts`, the funds call sites in `apps/web/src/lib/payExec.ts`, the retry map in `apps/web/src/views/Pay.tsx`, `apps/web/src/views/Pay.funds.test.tsx`, `apps/web/e2e/pay-funds.spec.ts`, `erc20Funds.anvil.test.ts`, the locale keys `error.pay.funds*`, `transaction.status.{fundsUnverified,feesUnverified,feesShortUnlessSponsored}` and `transaction.detail.insufficientFunds`.
+
+Acceptance requires a read-only lower-bound check through the selected RPC before each permit, approval, revocation and payment request, and again after disclosure. A refusal makes no wallet sign, approve or send request. Unreadable balances or fees are reported as unverified, never guessed upward. Preserve journal locks, transaction identity, consent, duplicate-payment refusal and the wallet's final fee authority. No contracts, backend, dependency, mainnet or release-gate changes.
+## GP-1229-S2-CONSENT · Direct checkout consent keeps the second RPC cross-check · 2026-12-30
+- Branch `fix/direct-consent-cross-check-1229`, base main `43937dc76`. Checkout part of #1090.
+- Paths: `apps/web/src/views/Pay{,.privacy.test}.tsx`, `apps/web/src/lib/scanPrivacy.ts`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json`.
+- Acceptance: after the click, both named providers must agree; a route the warning did not describe is never contacted; a required local proxy still never contacts the second RPC.
+- Not here: the same rule in Sweep (after the sweep fee review PR); refusal of one RPC in both fields (needs held #1139).
+
+## GP-1230-S2-SWEEPSECOND · Sweep keeps the second RPC cross-check behind a required private path · 2026-12-30
+- Branch `fix/sweep-second-rpc-1230`, on top of #1298 and #1299 (main `43937dc76`). Sweep part of #1090.
+- Paths: `apps/web/src/views/Sweep{,.revocation.test}.tsx`, `apps/web/src/i18n/securityKeys.ts`, `apps/web/locales/*.json` (`sweep.secondRpc.warning` only).
+- Acceptance: with Direct transport the second RPC is named on the page, then must agree before a quote, review or signature; beside a required local proxy it is never contacted.
+## GP-1230-S2-FLAKYWEB · Two web tests that fail at random in CI · 2026-12-30
+
+Session 2 on `fix/slow-and-random-web-tests-1230` from `43937dc76`. Owns the `keyDerivationTests` list in `apps/web/vite.config.ts`, its description in `apps/web/DEVIATIONS.md` and one test in `apps/web/src/lib/walletJournal.durable.test.ts`.
+
+Acceptance: the sweep record file tests run in the pass without coverage, with the same cases, limits and key derivation cost. The journal test looks for calldata that random ids and digests cannot contain by chance.
+## GP-1229-S2-SCANSTART · Start a first scan at the router deployment block · 2026-12-29
+
+Branch `fix/first-scan-start-1229` from `aed7640a7` (scan identity branch on main `43937dc76`). Source: `334dcd2fb`, the port of #1084 inside #1252.
+Paths: `apps/web/src/lib/scanStart.ts`, `apps/web/src/views/Scan.tsx` (default start block), the Scan RPC row in `apps/web/src/lib/scanPrivacy.ts`, `scan.start*` texts in four locales and `securityKeys.ts`, the scan view tests, and two end-to-end expectations of the empty field.
+Acceptance: a typed start and a saved position always win, an unusable or disputed deployment receipt starts at block 0, the page says where the scan starts, and the extra RPC read goes only to the providers the user already chose.
+
+## GP-1229-S2-SCANFOCUS · Start scan keeps keyboard focus · 2026-12-30
+
+Branch `fix/scan-start-focus-1230` from `f6d30f983` (first scan start branch). Source: the scan button part of #1155 at `e1fe465ba` and the matching test waits of #1207 at `df02da69c`.
+Paths: the Start scan button in `apps/web/src/views/Scan.tsx`, `.btn[aria-disabled]` in `apps/web/src/styles/app.css`, `sweep.vaultPass.hint` and the manual link hint in four locales, `Scan.{c01Race,flood.nocov,privateCheckpoint,test}` tests.
+Acceptance: focus stays on Start scan while a scan runs, a press during a scan does nothing, and both hints match what the app does.
+## GP-1230-S2-VAULTCAP · Vault import cost cap and hidden character check · 2026-12-30
+- Branch `fix/vault-import-cost-bidi-1230`, base main `43937dc76`. Leftovers from the Session 8 backlog.
+- Paths: `packages/ux-vault/src/envelope{,.iterations.test}.ts`, `packages/ux-vault/src/fixtures/backup-ca30bf82-pr24.txt`, `packages/i18n/src/format.ts`, `apps/web/src/i18n/message.ts`, `scripts/tests/bidi-hygiene.test.mjs`.
+- Acceptance: a header above 1,000,000 PBKDF2 iterations is refused before key derivation; the oldest real backup still opens; no shipped source file holds a raw bidirectional control character.
+## GP-1230-S2-LEAVEGUARD · Ask before unsaved Settings edits are lost · 2026-12-29
+
+- Branch `fix/settings-leave-guard-1230`, base main `43937dc76`. Idea and wording from #780 (`66813814a`).
+- Paths: `apps/web/src/views/{SettingsDraft,Settings}.tsx`, `apps/web/src/AppShell.tsx`, `apps/web/src/lib/useViewHistory.ts`, their tests, `apps/web/src/i18n/securityKeys.ts`, `apps/web/src/styles/app.css`, `apps/web/locales/*.json`, one case in `apps/web/e2e/settings-downgrade-confirm.spec.ts`.
+- Acceptance: with unsaved edits, another view, Back/Forward, an invoice link or closing the tab asks first; a refused save or a confirm step stays; a lock, wipe or expiry closes the question and saves nothing; without edits nothing is registered.
+## GP-1230-S2-REPLAYCHECK · A saved block whose network check gets no answer does not stop the scan · 2026-12-30
+
+Session 2 on `fix/scan-replay-network-check-1230` from #1297 (`641ce7efa`). Owns `confirmNetwork` and its callers in `apps/web/src/lib/scanClient.ts` and new cases in `apps/web/src/lib/scanClient.savedTail.test.ts`.
+
+Acceptance: a failed `eth_chainId` read on the page of a saved block leaves that block unchecked and the scan goes on. A provider that reports another network still stops the scan, also when the other provider gives no answer.
+## GP-1230-S2-HTTPSONLY · RPC URLs are HTTPS only: last script and docs · 2026-12-30
+
+Session 2 on `fix/https-only-rpc-leftovers-1230` from `43937dc76`. Owns one URL in `packages/qr-exchange/qualification/stress-input-qa.mjs`, the RPC URL lines in `docs/operators/{hosting,local-scanner-and-rpc,mirror-hosting}.md` and `docs/qr/DEVELOPER_REFERENCE.md`, item 19 of `packages/chain-adapters/DEVIATIONS.md` and item 20 of `apps/web/DEVIATIONS.md`.
+
+Acceptance: the input QA script runs to the end, and no current guide tells a user to enter a `wss://` RPC URL.
+
+## GP-1230-S2-EXPCLEAN · Browser experience suite passes again in Chromium · 2026-12-30
+
+Session 2 on `fix/experience-checks-1230` from #1304 (`783c825a4`). Owns `apps/web/e2e/experience/{a11y.exp,states.exp,known-defects}.ts`, the group name in `apps/web/src/components/{PortableSeller,BackupInventory}.tsx` with one test in `BackupInventory.layout.test.tsx`, and one list rule in `apps/web/src/styles/app.css`.
+
+Acceptance: a defect that is fixed is checked without the `heldDefect()` wrapper. In Arabic the About page does not scroll sideways at 320 and 390 px. The two "Clear selection" buttons in Seller keys belong to groups with different names.
+## GP-1230-S2-TORLOCK · Tor Browser check leaves the idle lock at 1 minute · 2026-12-30
+
+Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
+
+Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
+Acceptance: the sweep record file tests and the other listed key derivation tests run in the pass without coverage, with the same cases, limits and key derivation cost, so that the web job fits its 30 minute limit on a slow runner. Coverage limits stay the same, and every source file stays covered by other tests. The journal test looks for calldata that random ids and digests cannot contain by chance.
+
+## GP-1230-S2-SWEEPROUTETEST · Sweep stops when only the second RPC changed · 2026-12-30
+
+Session 2 on `test/sweep-second-rpc-change-1230` from `6a70ba65e`. Tests only, follow-up to #1302. Owns one test in `apps/web/src/views/Sweep.privacy.test.tsx` and one in `apps/web/src/views/Sweep.c01.test.tsx`.
+
+Acceptance: both tests fail when `savedRoute` in `Sweep.tsx` no longer compares the second RPC.
+
+## GP-1230-S2-CLIKEYTEST · CLI key generation tests run without coverage · 2026-12-30
+
+Session 2 on `fix/cli-key-test-time-1230` from `6a70ba65e`. Follow-up to #1300. Owns one entry in the `keyDerivationTests` list of `packages/cli/vitest.config.ts`.
+
+Acceptance: `backup-generate.test.ts` runs once, in the pass without coverage. Coverage limits and test time limits do not change.

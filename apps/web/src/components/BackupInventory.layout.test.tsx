@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { File as BrowserFile } from 'node:buffer';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as inventory from '../lib/backupInventory';
 import * as common from './Common';
 import { BackupInventory } from './BackupInventory';
+import { PortableSeller } from './PortableSeller';
 
 const pass = 'helium yellow grove ocean lavender';
 
@@ -70,4 +71,12 @@ it('sets aria-busy on the submit button only while busy', async () => {
   });
 
   expect(submitButton.getAttribute('aria-busy')).toBeNull();
+});
+
+it('names its group, so its "Clear selection" button differs from the one of the recovery bundle', () => {
+  const { container } = render(<><BackupInventory /><PortableSeller importing={false} cancel={() => undefined} /></>);
+  for (const details of container.querySelectorAll('details')) { details.open = true; fireEvent(details, new Event('toggle')); }
+  const clear = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('button', { name: 'Clear selection' });
+  expect(clear('Encrypted backup inventory')).toHaveLength(1);
+  expect(clear('Portable seller recovery')).toHaveLength(1);
 });

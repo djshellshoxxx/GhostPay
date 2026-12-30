@@ -91,7 +91,7 @@ test('private checkpoints preserve discovery through reload and independently re
   await expect(page.getByText(/Finished\./)).toBeVisible();
   await expect(paymentRows(page, mine.stealthAddress)).toHaveCount(1);
 
-  // Recovery in a genuinely independent profile has the seller keys but no progress. It must rediscover from zero.
+  // Recovery in a genuinely independent profile has the seller keys but no progress. An empty start block rediscovers.
   const recovered = await browser.newContext({ baseURL: 'http://localhost:4173', serviceWorkers: 'block' });
   try {
     await mockNetwork(recovered, state);
@@ -100,7 +100,7 @@ test('private checkpoints preserve discovery through reload and independently re
     await other.goto('/');
     expect(await importSeller(other)).toBe(meta);
     await openScan(other);
-    await expect(other.getByLabel('Start block', { exact: true })).toHaveValue('0');
+    await expect(other.getByLabel('Start block', { exact: true })).toHaveValue('');
     await expect(other.getByText(/1 saved payment observation/)).toHaveCount(0);
     await other.getByRole('button', { name: 'Start scan', exact: true }).click();
     await expect(other.getByText(/Finished\./)).toBeVisible();

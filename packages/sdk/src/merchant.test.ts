@@ -233,11 +233,37 @@ describe('merchant API', () => {
     expect(Object.keys(JSON.parse(c?.init.body ?? '{}') as object).sort()).toEqual(['chainId', 'currency', 'expiresAt', 'minorUnits', 'nonce']);
   });
   it('no authorization header without apiKey; abort signal is forwarded', async () => {
-    const { api, calls } = setup(() => reply({ status: 'ok', version: '1' }));
+    const first = { abortedAtFetch: undefined as boolean | undefined };
+    const { api, calls } = setup((_url, init) => {
+      first.abortedAtFetch = init.signal?.aborted;
+      return reply({ status: 'ok', version: '1' });
+    });
     const ac = new AbortController();
     await api.health({ signal: ac.signal });
     expect(calls[0]?.init.headers['authorization']).toBeUndefined();
-    expect(calls[0]?.init.signal).toBe(ac.signal);
+    expect(calls[0]?.init.redirect).toBe('error');
+    expect(calls[0]?.init.credentials).toBe('omit');
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+    expect(first.abortedAtFetch).toBe(false);
+
+    // An abort on the caller's signal immediately aborts the signal forwarded to fetch.
+    let markStarted: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const pendingSetup = setup(() => {
+      markStarted?.();
+      return new Promise<never>(() => undefined);
+    });
+    const ac2 = new AbortController();
+    const pending = pendingSetup.api.health({ signal: ac2.signal });
+    await started;
+    const forwarded = pendingSetup.calls[0]?.init.signal;
+    expect(forwarded).toBeInstanceOf(AbortSignal);
+    expect(forwarded?.aborted).toBe(false);
+    ac2.abort();
+    expect(forwarded?.aborted).toBe(true);
+    await expect(pending).rejects.toBeInstanceOf(SdkAbortedError);
   });
   it('local input validation happens before any fetch', async () => {
     const { api, calls } = setup(() => reply(STATUS));

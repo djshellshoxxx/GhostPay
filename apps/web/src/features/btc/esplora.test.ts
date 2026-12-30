@@ -771,8 +771,7 @@ describe('local spend data and broadcast rejections', () => {
         ),
     });
     const pending = stalled.tipHeight(ac.signal);
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
     ac.abort();
     expect(await codeOf(pending)).toBe('ABORTED');
     expect(readCancelled).toBe(true);

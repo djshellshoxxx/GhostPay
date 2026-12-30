@@ -364,7 +364,7 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
       try {
         const pending = Promise.resolve().then(() => doFetch(baseUrl + path, init)).then((reply) => {
           if (ctl.signal.aborted && typeof reply === 'object' && reply !== null) {
-            try { discard((reply as FetchReply).body); } catch { /* ignore */ }
+            try { discard(reply.body); } catch { /* ignore */ }
           }
           return reply;
         });

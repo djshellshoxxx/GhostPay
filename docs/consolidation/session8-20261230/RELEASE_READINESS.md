@@ -1,0 +1,91 @@
+# Release readiness, main `8b0e0c462`
+
+Checked 2026-12-30 (UTC) on `43937dc76` (batch 1), then updated for `6a70ba65e` (batch 2) and `8b0e0c462` (batch 3). The blocker evidence below was not re-run after those two. This is a read of the gates and records, checked against code and GitHub. It's not an audit and it authorizes nothing. The excluded products and the paused or frozen work weren't assessed.
+
+## Verdict
+
+| Target | Call | Short version |
+|---|---|---|
+| Public testnet beta | **NO-GO** | No signing key, testnet contracts, current host, branch protection or independent review |
+| Mainnet | **NO-GO** | All of the above, plus no independent audit and mainnets are switched off in code |
+
+## Testnet beta blockers
+
+RR-01 (batch 1 not merged) and RR-02 (red `main`) were cleared on 2026-12-30.
+
+| ID | Blocker | Evidence | Severity | Who clears it |
+|---|---|---|---|---|
+| RR-03 | `main` has no branch protection and the repo has no rulesets, so no required checks, reviews or `v*` tag rule. The Mythril approval packet assumed protection | REST `branches/main` (`protected:false`), `rulesets` (`[]`); `docs/operators/release-candidate-qualification.md:23`; `docs/audits/MYTHRIL_OWNER_DECISION_PACKET.md:6` | Blocker | Owner |
+| RR-04 | No release signing key is pinned, so `release.yml` rejects every tag | `.github/release-signers/allowed_signers` (comments only) | Blocker | Owner |
+| RR-05 | No testnet deployment of record, signed manifest or release public key. Payments stay disabled | `deployments/README.md:4`, `apps/web/src/lib/releaseKeys.ts` | Blocker | Owner and external |
+| RR-06 | 66 release matrix cells are unverified across the enabled testnets | `node scripts/check-chain-matrix.mjs --release` exits 1 | Blocker | External evidence, or owner disables chains |
+| RR-07 | No current host. A build with no manifests was deployed to `github.io` on 2026-11-28; the URL now returns 404. The shared origin question (GP-PAGES-01) is undecided | [Pages run](https://github.com/djshellshoxxx/GhostPay/actions/runs/46140248213), `docs/engineering/SECURITY_FINDINGS.md:16`, `README.md:277` | Blocker | Owner |
+| RR-08 | Legal review, terms and privacy notice not done | `README.md:284` | High | Owner and external |
+| RR-09 | Real device, third-party or hardware wallet, funded testnet, and Firefox and Tor Browser private window results are still required. The mobile and Tor workflows pass, but on emulated engines and local fixtures | `docs/beta/CORE_BETA_COMPLETION_TRACKER.md:33`, `docs/operators/release-candidate-qualification.md:30`, `docs/audits/08-completion-gates.md:60` | High | External and owner |
+| RR-10 | Security contact and response targets are still placeholders | `SECURITY.md:8` | Medium | Owner |
+| RR-11 | A release needs an independent security review. None exists; AI and self review don't count | `README.md:86`, `SECURITY.md:3` | Blocker | External |
+| RR-12 | ADR-0029 (static Pages beta) is still Proposed, and a release needs the owner's separate publication authorization | `docs/adr/ADR-0029-github-pages-static-beta.md:3`, `docs/pages/README.md:166`, `README.md:84` | Blocker | Owner |
+| RR-13 | README records SonarCloud rating D as unresolved, with no accepted Security Rating A. Not re-checked here | `README.md:83` | High | Owner |
+| RR-14 | Fee recipient not chosen. No deployer or fee-recipient custody, independent RPC arrangement or operator rehearsal on record | `docs/audits/08-completion-gates.md:58`, `README.md:282` | Blocker | Owner |
+
+## Extra mainnet blockers
+
+| ID | Blocker | Evidence | Severity | Who clears it |
+|---|---|---|---|---|
+| RR-M1 | No independent audit | `SECURITY.md:3`, `docs/audits/08-completion-gates.md:62` | Blocker | External |
+| RR-M2 | Every mainnet is `enabled: false` | `packages/chain-adapters/src/config/chains.ts:48` | Blocker | Owner, then code |
+| RR-M3 | No custody, verified deployment or operator rehearsal for real funds | `docs/audits/08-completion-gates.md:56` | Blocker | Owner and external |
+| RR-M4 | No licence chosen | `README.md:287`, repo API `license:null` | High | Owner |
+| RR-M5 | README says the audit round still has open findings. S3-19 is one still recorded open | `README.md:101`, `docs/engineering/SECURITY_FINDINGS.md:68` | Medium | Code and owner |
+| RR-M6 | Other completion gates are open: trusted setup for any verifier that holds value, provider privacy disclosures fixed or accepted, current release tool runs, dated chain and feed verification, and human review of accessibility, languages, devices and legal scope | `docs/audits/08-completion-gates.md:65` | High | Owner and external |
+
+The completion gate files the professional audit under "mainnet or public launch", but `README.md:86` requires an independent security review for release. Until the owner says otherwise, RR-11 blocks the beta.
+
+## Not blocking, worth tracking
+
+- C5-NET-1 is still open in code: saving the same URL as first and second RPC isn't refused (`apps/web/src/views/Settings.tsx:197`, `apps/web/src/AppShell.tsx:520`). Low. The fix waits on the owner's call on #1139.
+- `npm audit` reports a low `elliptic` advisory with no patched version. It's dev only, through `hardhat` in `confidential-contracts`. The owner can accept it.
+- Full `npm audit` showed a high `parse5` advisory, dev only through `jsdom`. Batch 2 bumped it. A moderate `minimatch` advisory, also dev only, remains. `npm audit --omit=dev` finds 0.
+- Batch 2 merged fixes for the scan network check (#1297), the direct sweep review (#1298) and the second RPC after
+  direct consent (#1299, #1302).
+- `ts-test (web)` was close to its 30 minute limit and slow runners cut it off. #1311 (batch 3) moved more key
+  derivation tests out of the coverage pass.
+- Open, being fixed (HD-1): if the RPC starts serving another chain during a saved block's re-check, the saved payment
+  can be marked invalidated and its invoice link stays gone after a clean rescan. The window is narrow. It was rated
+  high when first reported on #1126 and medium by the session that reproduced it on `6a70ba65e`. Treat it as needed
+  before a beta.
+
+## Records that are out of date
+
+- `SECURITY_FINDINGS.md:8` still says the Mythril gate awaits approval. The registry shows 13 entries approved 2026-12-13, [#819](https://github.com/djshellshoxxx/GhostPay/pull/819) merged 2026-12-21, and nightly [52506828377](https://github.com/djshellshoxxx/GhostPay/actions/runs/52506828377) passed Mythril. `RELEASE_READINESS_20261126.md:88` is stale the same way.
+- C5-RX-1, C5R2-TOR-1 and C5R2-BK-2 are listed open but look fixed here, and the C5-RX-2 page limit is now 10,000. That's from reading code, I didn't run their tests. C5R2-BK-1, C5R2-PAY-1 and C5-NET-3 weren't re-verified.
+- `README.md:223` says a prototype is published from `gh-pages`. The branch exists (last commit 2026-10-21), but `has_pages` is false.
+- `SECURITY.md:12` asks the owner to enable private vulnerability reporting. The API says it's already enabled.
+
+## What did pass
+
+- On the batch 3 head `b61dbb34c` (same tree as `8b0e0c462`): 41 checks passed, 3 deploy or release jobs skipped, 1
+  neutral, none failing. One Tor Browser job needed its one re-run. The `main` run after this merge had not finished when
+  this was written.
+- On the batch 2 head `9c80c59a5` (same tree as `6a70ba65e`): 40 checks passed, 3 deploy or release jobs skipped, 1
+  neutral, none failed. The macOS P13 Chrome job did not run (no runner). The `main` run after this merge had not
+  finished when this was written.
+- On `main` `43937dc76`: all 29 checks passed, the first green `main` run since the web test timeouts.
+- On pull request head `a2aab777d` (same tree as `43937dc76`): 43 checks passed, 3 deploy or release jobs skipped, 1
+  neutral. That includes CI with all web tests, both e2e profiles, contracts, Mythril, Pages, beta acceptance, hosting
+  kit, integration, CLI operator, mobile engines and Tor compatibility.
+- Run locally during batch 1, before the last test-only commit: build, typecheck, lint, the affected unit suites, node
+  script tests, secret scan, action pin check, package map check, offline recovery and privacy retention checks. One
+  node test needed Foundry on `PATH`. See #1296 for the exact counts.
+
+## Not verified
+
+- `release` environment reviewers and the Pages API: access was refused.
+- Other repository security settings aren't covered here.
+- Forge tests weren't run locally. No live chain writes were made.
+
+## Shortest path to a beta GO
+
+Accept ADR-0029, arrange the independent review, turn on branch protection and a tag rule, pin the signing key, choose
+the fee recipient and a dedicated origin, finish legal terms and the security contact, deploy and sign one testnet
+(disable the rest), then do the manual passes on that exact commit and authorize publication.

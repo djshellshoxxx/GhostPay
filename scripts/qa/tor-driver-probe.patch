@@ -24,3 +24,18 @@
 @@ -324 +324 @@ export async function caseRpcConsent(ctx) {
 -  await P.click('Test Base Sepolia');
 +  await P.click('Test primary RPC for Base Sepolia');
+--- a/scripts/qa/tor-privacy/lib/cases.mjs
++++ b/scripts/qa/tor-privacy/lib/cases.mjs
+@@ -461 +461,2 @@ export async function caseIdle(ctx) {
+-  try { await P.nav('Settings'); await P.fill(label, '15', { exact: false }); await P.click('Save settings'); ev.lockRestoredTo15 = true; } catch { ev.lockRestoredTo15 = false; }
++  // The app asks before a longer idle lock is saved. At 1 minute, a slow keystore import in a later case would be wiped.
++  try { await P.nav('Settings'); await P.fill(label, '15', { exact: false }); await P.click('Save settings'); await P.click('Save the weaker settings'); await waitStatus(ctx, ['Settings saved.'], 10000); ev.lockRestoredTo15 = true; } catch { ev.lockRestoredTo15 = false; }
+@@ -464,0 +466 @@ export async function caseIdle(ctx) {
++  if (!ev.lockRestoredTo15) return blocked('the idle lock could not be set back to 15 minutes, so later cases would run with 1 minute', ev);
+--- a/scripts/qa/tor-privacy/lib/controls.mjs
++++ b/scripts/qa/tor-privacy/lib/controls.mjs
+@@ -55 +55,3 @@ export async function runControls({ install, kind = 'tor-browser', level = 'Standard', plan = null, baseline = [], runDir, log }) {
+-  const controls = [];
++  const controls = []; const print = log;
++  // A blocked control fails the job. Say why in the job log as well, not only in the uploaded report.
++  log = (line) => { const last = controls.at(-1); print(last?.result === 'BLOCKED' ? `${line} - ${last.error.replace(/\s+/g, ' ')}` : line); };

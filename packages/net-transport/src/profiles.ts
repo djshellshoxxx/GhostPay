@@ -233,10 +233,11 @@ async function runProbe(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTes
   if (isAborted(sig)) return { id: 'probe-chain-id', ok: false, detail: 'aborted' };
   let abortedBySignal = false;
   try {
+    const innerCtl = sig === undefined ? undefined : new AbortController();
     const sendPromise = t.send(probe.url, '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}', {
       timeoutMs: 15_000,
       maxBytes: 4096,
-      ...(sig === undefined ? {} : { signal: sig }),
+      ...(innerCtl === undefined ? {} : { signal: innerCtl.signal }),
     });
     let onAbort: (() => void) | undefined;
     const text =
@@ -245,6 +246,7 @@ async function runProbe(t: RpcTransport, opts: SelfTestOptions): Promise<SelfTes
         : await new Promise<string>((resolve, reject) => {
             onAbort = (): void => {
               abortedBySignal = true;
+              innerCtl?.abort();
               void sendPromise.catch(() => undefined);
               reject(new Error('aborted'));
             };

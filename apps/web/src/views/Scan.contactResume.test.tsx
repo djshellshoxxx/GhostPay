@@ -83,14 +83,15 @@ async function lateCheckpoint(value: string) {
 }
 
 describe('Scan contact disclosure when a private checkpoint appears after render', () => {
-  it.each(['not-a-block', '', '1234567890123456'])('requires a new Start when %j showed no destinations', async (value) => {
+  it.each(['not-a-block', '1234567890123456'])('requires a new Start when %j showed no destinations', async (value) => {
     const { start, input, auto, expectNoDispatch, resume } = await lateCheckpoint(value);
     fireEvent.click(auto);
     expect(auto.checked).toBe(true);
     expect(screen.queryByRole('list', { name: 'RPC privacy' })).toBeNull();
     expect(start.hasAttribute('aria-describedby')).toBe(false);
     fireEvent.click(start);
-    await waitFor(() => expect(start.disabled).toBe(false));
+    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBeNull());
+    expect(start.disabled).toBe(false);
     expectNoDispatch();
     expect(auto.checked).toBe(false);
     expect(input.value).toBe(value);
@@ -101,8 +102,9 @@ describe('Scan contact disclosure when a private checkpoint appears after render
     await resume();
   });
 
-  it('resumes on the first Start when a valid block already disclosed both providers', async () => {
-    const { resume } = await lateCheckpoint('17');
+  // An empty field is a valid start (the router deployment block), so the page must name the providers for it too.
+  it.each(['17', ''])('resumes on the first Start when %j already disclosed both providers', async (value) => {
+    const { resume } = await lateCheckpoint(value);
     await resume();
   });
 

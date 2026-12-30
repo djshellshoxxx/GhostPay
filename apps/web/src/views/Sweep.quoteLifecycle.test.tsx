@@ -420,7 +420,7 @@ function directResult(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepRes
 
 async function reviewedDirect(m: ReturnType<typeof mount>, resign: boolean): Promise<void> {
   vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) => Promise.resolve<sweepLib.DirectSweepReview>({
-    owner: target.owner, destination, sent: amount, feeBudget: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
+    owner: target.owner, destination, sent: amount, feeBudget: 1n, gas: 1n, maxFeePerGas: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
   }));
   await ready(m);
   fireEvent.click(screen.getByLabelText(/^Directly/));
