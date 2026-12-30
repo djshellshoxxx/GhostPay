@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T14:31:15Z",
+  "updated_at": "2026-12-30T14:31:17Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -2940,7 +2940,7 @@
       "id": "GP-1229-S2-CONSENT",
       "coordinator": "Session 2",
       "worker": "Session 2 lead with one worker",
-      "status": "ready_for_review",
+      "status": "integrated",
       "base_sha": "199d1c8a539caf6702352a3a2b68d753913d9e7c",
       "branch": "fix/direct-consent-cross-check-1229",
       "scope": "Port of #1090 (ff60c40e1), agreed with S1 on #380: with Direct plus a required private path, checkout and Sweep lose the second-RPC cross-check after the user allows the direct connection; consent and an already built client survive a route change; checkout stays stuck when another tab ends the hold.",
@@ -2955,8 +2955,8 @@
       ],
       "acceptance": "The four #1090 tests fail on the base and pass after. After consent the second RPC is asked and its answer compared; before consent nothing is contacted.",
       "claimed_at": "2026-12-29T12:03:18Z",
-      "heartbeat_at": "2026-12-30T08:50:26Z",
-      "integration": "PR #1299 94238e857, Sweep part follows after #1298"
+      "heartbeat_at": "2026-12-30T14:31:17Z",
+      "integration": "PR #1299 merged by #1306 (6a70ba65e)"
     },
     {
       "coordinator": "Session 6",
