@@ -122,13 +122,15 @@ export class FakeIndexedDb {
       const draft: RawDb = { version, stores: copyStores(existing?.stores ?? new Map<string, RawStore>()) };
       let upgrading = true;
       let aborted = false;
-      req.result = this.connect(name, draft, () => upgrading);
+      const db = this.connect(name, draft, () => upgrading) as { close(): void };
+      req.result = db;
       req.transaction = { abort: () => { aborted = true; } };
       req.onupgradeneeded?.({ oldVersion: existing?.version ?? 0, newVersion: version });
       tick(() => {
         upgrading = false;
         req.transaction = null;
         if (aborted) {
+          db.close(); // as a browser does with a connection whose upgrade was aborted
           req.result = undefined;
           req.error = new DOMException('The upgrade was aborted.', 'AbortError');
           req.onerror?.();

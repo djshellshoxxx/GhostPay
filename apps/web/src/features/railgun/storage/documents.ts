@@ -1,7 +1,7 @@
 import { base64 } from '@scure/base';
 import { vaultFail } from './errors';
 import { decodeBytes } from './journal';
-import { asPromise, isBytes } from './record';
+import { isBytes } from './record';
 import type { VaultCore } from './vault';
 
 /** `submissions:<intentDigest>` and `invoice:<invoiceDigest>` hold one document per payment. */
@@ -17,7 +17,7 @@ export const isDocKey = (v: unknown): v is DocKey => typeof v === 'string' && DO
 
 export function createDocs(core: VaultCore): VaultDocs {
   return Object.freeze({
-    get: (key: DocKey) => asPromise(() => {
+    get: (key: DocKey) => core.after(() => {
       const v = core.read('docs', key);
       return v === undefined ? null : decodeBytes(v);
     }),

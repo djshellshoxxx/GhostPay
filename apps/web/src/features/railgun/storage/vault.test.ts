@@ -155,7 +155,7 @@ describe('data at rest', () => {
     const sealed = await v.seal(utf8(secret), { intentDigest: D1, version: 1, state: 'authorized' });
     await collect(() => v.open(sealed, { intentDigest: D2, version: 1, state: 'authorized' }));
     await collect(() => v.docs.put(secret as never, utf8(secret)));
-    await collect(() => v.journal.putIfAbsent({ ...record(), extra: secret } as never));
+    await collect(() => v.journal.putIfAbsent({ ...record(), extra: [secret, () => 1] } as never));
     idb.onPut = () => { throw new DOMException(secret, 'UnknownError'); };
     await collect(() => v.docs.put('profile', utf8(secret)));
     v.lock();
@@ -486,20 +486,42 @@ describe('ports', () => {
     expect(await code(async () => (await createVault(PASS)).open(sealed, ctx))).toBe('corrupt');
   });
 
-  it('a journal record with a missing, malformed or unknown field is refused instead of being stored without it', async () => {
+  it('a journal record that cannot be stored as it is, is refused', async () => {
     const v = await createVault(PASS);
+    const cycle: unknown[] = [];
+    cycle.push(cycle);
     for (const bad of [
-      null, 'x', {}, record({ payload: 'x' as never }), record({ version: 1.5 }), record({ version: 0 }), record({ state: 7 as never }), record({ released: 'no' as never }), record({ everSubmitted: undefined as never }),
-      record({ intentDigest: 'x' }), record({ contentKey: 5 as never }), record({ sealedFor: { version: 1 } as never }), record({ sealedFor: { version: 1, state: 'submitted', by: 'x' } as never }), record({ sealedFor: null as never }),
-      { ...record(), futureField: 1 },
-    ]) expect(await code(() => v.journal.putIfAbsent(bad as never)), JSON.stringify(bad)).toBe('write-failed');
+      null, 'x', {}, record({ payload: 'x' as never }), record({ payload: undefined as never }), record({ version: 1.5 }), record({ version: 0 }), record({ version: '1' as never }), record({ intentDigest: 5 as never }),
+      record({ contentKey: 5n as never }), record({ sealedFor: new Uint8Array(2) as never }), record({ sealedFor: { version: Number.NaN, state: 'submitted' } }), record({ sealedFor: cycle as never }),
+      { ...record(), extra: () => 1 },
+    ]) expect(await code(() => v.journal.putIfAbsent(bad as never))).toBe('write-failed');
     await v.journal.putIfAbsent(record());
     expect(await code(() => v.journal.compareAndSet(D1, 1, record({ intentDigest: D2, version: 2 })))).toBe('write-failed');
     expect(v.failed()).toBeNull();
     expect(await v.journal.list()).toEqual([record()]);
-    // An explicitly undefined optional field is the same as none.
-    expect(await v.journal.putIfAbsent({ ...record({ intentDigest: D2 }), contentKey: undefined, sealedFor: undefined } as never)).toBe(true);
-    expect(Object.keys((await v.journal.get(D2)) ?? {})).not.toContain('sealedFor');
+  });
+
+  it('RT-S10: every field is kept, also one this code does not know, so a later journal field is never dropped in silence', async () => {
+    let v = await createVault(PASS);
+    const later = { ...record(), futureField: { a: [1, 'b', null, true] } };
+    await v.journal.putIfAbsent(later);
+    // An undefined optional field is the same as none.
+    await v.journal.putIfAbsent({ ...record({ intentDigest: D2 }), contentKey: undefined, sealedFor: undefined } as never);
+    v.lock();
+    v = await openVault(PASS);
+    expect(await v.journal.get(D1)).toStrictEqual(later);
+    expect(await v.journal.get(D2)).toStrictEqual(record({ intentDigest: D2 }));
+  });
+
+  it('a read sees every write that was asked for before it', async () => {
+    const v = await createVault(PASS);
+    const put = v.journal.putIfAbsent(record());
+    expect((await v.journal.list()).length).toBe(1);
+    void v.docs.put('profile', utf8('x'));
+    expect(text(await v.docs.get('profile'))).toBe('x');
+    void v.sessions.putIfAbsent({ key: 'k', version: 1, payload: utf8('s') });
+    expect((await v.sessions.get('k'))?.version).toBe(1);
+    expect(await put).toBe(true);
   });
 
   it('restore sessions live in their own store and are not journal records', async () => {

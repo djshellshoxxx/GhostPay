@@ -102,6 +102,11 @@ export class VaultCore {
       .map((r) => ({ store, key: r.key, value: JSON.parse(r.json) as unknown }));
   }
 
+  /** Runs a read after every write that was asked for before it. */
+  public after<T>(read: () => T): Promise<T> {
+    return this.queue(() => new Promise((resolve) => { resolve(read()); }));
+  }
+
   /** Runs `decide` and commits its rows, after every earlier write. `decide` gives null for "do not write": then false. */
   public write(decide: () => readonly Put[] | null): Promise<boolean> {
     return this.queue(async () => {

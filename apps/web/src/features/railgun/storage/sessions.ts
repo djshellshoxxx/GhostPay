@@ -2,7 +2,7 @@ import type { RestoreSessionPort, RestoreSessionRecord } from '@ghostpay/settlem
 import { base64 } from '@scure/base';
 import { vaultFail } from './errors';
 import { decodeBytes, isVersion } from './journal';
-import { asPromise, isBytes, shape } from './record';
+import { isBytes, shape } from './record';
 import type { VaultCore } from './vault';
 
 function encode(r: RestoreSessionRecord): { readonly key: string; readonly version: number; readonly payload: string } {
@@ -24,7 +24,7 @@ export function createSessions(core: VaultCore): RestoreSessionPort {
     return v === undefined ? undefined : decode(v);
   };
   return Object.freeze({
-    get: (key: string) => asPromise(() => find(key)),
+    get: (key: string) => core.after(() => find(key)),
     putIfAbsent: async (record: RestoreSessionRecord) => {
       const value = encode(record);
       return core.write(() => (find(value.key) === undefined ? [{ store: 'sessions', key: value.key, value }] : null));

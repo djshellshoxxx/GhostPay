@@ -1,46 +1,35 @@
-import type { IntentJournalPort, JournalRecord, SealedFor, SettlementState } from '@ghostpay/settlement-provider';
+import type { IntentJournalPort, JournalRecord } from '@ghostpay/settlement-provider';
 import { base64 } from '@scure/base';
 import { vaultFail } from './errors';
-import { asPromise, isBytes, shape } from './record';
+import { isBytes } from './record';
 import type { VaultCore } from './vault';
-
-const DIGEST = /^sha256:[0-9a-f]{64}$/;
-/** Every field of the merged record type. A new field there fails to compile here, and an unknown one is refused at run time. */
-const FIELDS = { intentDigest: true, version: true, state: true, everSubmitted: true, released: true, payload: true, contentKey: false, sealedFor: false } satisfies Record<keyof JournalRecord, boolean>;
-const REQUIRED = (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).filter((k) => FIELDS[k]);
-const OPTIONAL = (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).filter((k) => !FIELDS[k]);
 
 export const isVersion = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
 
-function sealedForOf(v: unknown): SealedFor | null {
-  const s = shape(v, ['version', 'state']);
-  return s !== null && isVersion(s.version) && typeof s.state === 'string' ? { version: s.version, state: s.state as SettlementState } : null;
+/** Whether JSON gives `v` back unchanged. */
+function isJson(v: unknown, depth = 0): boolean {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v !== 'object' || depth > 8) return false;
+  return (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype) && Object.values(v).every((x) => isJson(x, depth + 1));
 }
 
-/** Fixed field order, payload apart, or null for anything that is not a journal record. The guard checks the lifecycle rules. */
-function fields(v: unknown): Omit<JournalRecord, 'payload'> | null {
-  const r = shape(v, REQUIRED, OPTIONAL);
-  if (r === null) return null;
-  const { intentDigest, version, state, everSubmitted, released, contentKey } = r;
-  const sealedFor = r['sealedFor'] === undefined ? undefined : sealedForOf(r['sealedFor']);
-  if (typeof intentDigest !== 'string' || !DIGEST.test(intentDigest) || !isVersion(version) || typeof state !== 'string' || typeof everSubmitted !== 'boolean' ||
-    typeof released !== 'boolean' || (contentKey !== undefined && typeof contentKey !== 'string') || sealedFor === null) return null;
-  return {
-    intentDigest, version, state: state as SettlementState, everSubmitted, released, ...(contentKey === undefined ? {} : { contentKey }), ...(sealedFor === undefined ? {} : { sealedFor }),
-  };
-}
-
-/** Stored form: the record with its payload as base64. @throws RailgunVaultError `write-failed` for a malformed record. */
+/**
+ * Stored form: the record with its payload as base64. Every other field is stored as it is, `sealedFor` included, also one
+ * this code does not know: dropping a field in silence would break the payload context. `SettlementGuard` checks the
+ * content each time it reads.
+ * @throws RailgunVaultError `write-failed` for a record that cannot be stored as it is.
+ */
 export function encodeJournalRecord(r: JournalRecord): Readonly<Record<string, unknown>> {
-  const f = fields(r);
-  if (f === null || !isBytes(r.payload)) return vaultFail('write-failed');
-  return { ...f, payload: base64.encode(r.payload) };
+  const { payload, ...rest } = (typeof r === 'object' && r !== null ? r : {}) as Partial<JournalRecord>;
+  const fields = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+  if (!isBytes(payload) || typeof rest.intentDigest !== 'string' || !isVersion(rest.version) || !isJson(fields)) return vaultFail('write-failed');
+  return { ...fields, payload: base64.encode(payload) };
 }
 
-/** @throws RailgunVaultError `corrupt`. */
 export function decodeJournalRecord(v: unknown): JournalRecord {
-  const f = fields(v);
-  return f === null ? vaultFail('corrupt') : Object.freeze({ ...f, payload: decodeBytes((v as { readonly payload: unknown }).payload) });
+  const r = v as Omit<JournalRecord, 'payload'> & { readonly payload: unknown };
+  return Object.freeze({ ...r, payload: decodeBytes(r.payload) });
 }
 
 /** @throws RailgunVaultError `corrupt`. */
@@ -55,7 +44,7 @@ export function createJournal(core: VaultCore): IntentJournalPort {
     return v === undefined ? undefined : decodeJournalRecord(v);
   };
   return Object.freeze({
-    get: (intentDigest: string) => asPromise(() => find(intentDigest)),
+    get: (intentDigest: string) => core.after(() => find(intentDigest)),
     putIfAbsent: async (record: JournalRecord) => {
       const value = encodeJournalRecord(record);
       const key = record.intentDigest;
@@ -66,6 +55,6 @@ export function createJournal(core: VaultCore): IntentJournalPort {
       if (value['intentDigest'] !== intentDigest) vaultFail('write-failed');
       return core.write(() => (find(intentDigest)?.version === expectedVersion ? [{ store: 'journal', key: intentDigest, value }] : null));
     },
-    list: () => asPromise(() => Object.freeze(core.list('journal').map((r) => decodeJournalRecord(r.value)))),
+    list: () => core.after(() => Object.freeze(core.list('journal').map((r) => decodeJournalRecord(r.value)))),
   });
 }
