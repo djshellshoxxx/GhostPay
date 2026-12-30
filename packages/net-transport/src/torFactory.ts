@@ -207,6 +207,10 @@ async function probeChainId(t: RpcTransport, opts: SelfTestOptions, timeoutMs: n
               reject(new Error('aborted'));
             };
             sig.addEventListener('abort', onAbort, { once: true });
+            if (isAborted()) {
+              onAbort();
+              return;
+            }
             req.then(resolve, reject);
           }).finally(() => {
             if (onAbort !== undefined) sig.removeEventListener('abort', onAbort);

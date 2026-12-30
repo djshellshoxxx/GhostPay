@@ -198,7 +198,7 @@ function buildProfile(
     claims: readonly Claim[];
     warnings?: readonly string[];
     transport: (purpose: Purpose) => RpcTransport;
-    localChecks: () => Promise<SelfTestCheck[]> | SelfTestCheck[];
+    localChecks: (signal?: AbortSignal) => Promise<SelfTestCheck[]> | SelfTestCheck[];
     probeTransport: () => RpcTransport;
   },
 ): TransportProfile {
@@ -211,12 +211,22 @@ function buildProfile(
     async selfTest(opts: SelfTestOptions = {}): Promise<SelfTestResult> {
       const checks: SelfTestCheck[] = [];
       try {
-        checks.push(...(await p.localChecks()));
+        checks.push(...(await p.localChecks(opts.signal)));
       } catch (e) {
-        checks.push({ id: 'local', ok: false, detail: e instanceof NetTransportError ? `failed: ${e.code}` : 'failed' });
+        checks.push({
+          id: 'local',
+          ok: false,
+          detail: opts.signal?.aborted === true
+            ? 'aborted'
+            : e instanceof NetTransportError ? `failed: ${e.code}` : 'failed',
+        });
       }
-      if (opts.probe !== undefined && checks.every((c) => c.ok)) {
-        checks.push(await runProbe(p.probeTransport(), opts));
+      if (opts.probe !== undefined) {
+        if (checks.every((c) => c.ok)) {
+          checks.push(await runProbe(p.probeTransport(), opts));
+        } else if (opts.signal?.aborted === true) {
+          checks.push({ id: 'probe-chain-id', ok: false, detail: 'aborted' });
+        }
       }
       const ok = checks.every((c) => c.ok);
       gate.blocked = !ok;
@@ -310,10 +320,10 @@ export function createTorBrowserProfile(cfg: TorBrowserConfig): TransportProfile
   });
 }
 
-function socksCheck(proxy: ProxyEndpoint, isolate: Isolation, rand: RandomBytes | undefined, timeoutMs: number): () => Promise<SelfTestCheck[]> {
-  return async () => {
+function socksCheck(proxy: ProxyEndpoint, isolate: Isolation, rand: RandomBytes | undefined, timeoutMs: number): (signal?: AbortSignal) => Promise<SelfTestCheck[]> {
+  return async (signal?: AbortSignal) => {
     const creds = new CredentialSource(isolate, rand).next('health');
-    await socks5Probe(proxy, creds, timeoutMs);
+    await socks5Probe(proxy, creds, timeoutMs, signal);
     return [
       { id: 'proxy-handshake', ok: true, detail: 'SOCKS5 handshake well-formed' },
       { id: 'remote-dns', ok: true, detail: 'host names are sent to the proxy, never resolved locally' },

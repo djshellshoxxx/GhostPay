@@ -362,7 +362,10 @@ export function createMerchantApi(config: MerchantConfig): MerchantApi {
     try {
       if (callerAborted()) return fail(new SdkAbortedError());
       try {
-        const pending = Promise.resolve().then(() => doFetch(baseUrl + path, init)).then((reply) => {
+        const pending = Promise.resolve().then(() => {
+          if (ctl.signal.aborted) return Promise.reject(callerAborted() ? new SdkAbortedError() : new SdkNetworkError());
+          return doFetch(baseUrl + path, init);
+        }).then((reply) => {
           if (ctl.signal.aborted && typeof reply === 'object' && reply !== null) {
             try { discard(reply.body); } catch { /* ignore */ }
           }

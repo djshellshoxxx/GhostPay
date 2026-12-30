@@ -53,7 +53,10 @@ export async function httpConnect(o: HttpConnectOptions): Promise<net.Socket> {
   };
   o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    if (isAborted()) onAbort();
+    if (isAborted()) {
+      onAbort();
+      throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
+    }
     sock.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`);
     const head = await reader.takeUntil('\r\n\r\n', MAX_CONNECT_HEAD, new NetTransportError('HTTP_PROXY', 'proxy response head too large'));
     const line = head.toString('latin1').split('\r\n', 1)[0] as string;

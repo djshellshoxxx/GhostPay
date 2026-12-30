@@ -166,7 +166,10 @@ export async function socks5Connect(o: Socks5ConnectOptions): Promise<net.Socket
   };
   o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    if (isAborted()) onAbort();
+    if (isAborted()) {
+      onAbort();
+      throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
+    }
     await socksNegotiate(reader, sock, o.credentials);
     sock.write(Buffer.concat([Buffer.from([5, 1, 0]), dest]));
     const head = await reader.take(4);
@@ -215,7 +218,10 @@ export async function socks5Probe(
   };
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    if (isAborted()) onAbort();
+    if (isAborted()) {
+      onAbort();
+      throw new NetTransportError('PROXY_CONNECT', 'proxy probe aborted');
+    }
     await socksNegotiate(reader, sock, creds);
   } finally {
     signal?.removeEventListener('abort', onAbort);
