@@ -12,6 +12,7 @@ import {
   PAUSED_CONFIDENTIAL_MODULES,
   checkPausedReportExclusions,
   checkPausedSiteExclusions,
+  checkReleaseWorkflows,
   pausedModuleForPath,
   verifyPausedExclusions,
 } from '../release/verify-paused-exclusions.mjs';
@@ -677,5 +678,63 @@ process.exit(1);
     assert.match(mismatch.stderr, /two clean builds differ: payment-journal-reader.html/);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// GP-1230-S8-RAILGUN, threat T15: the runtime is built locally and is never part of a published output.
+test('RT-G01 a release or Pages output holds no RAILGUN runtime file and no local config', () => {
+  for (const [rel, needle] of [
+    ['railgun-runtime/index.html', /RAILGUN runtime file.*railgun-runtime\/index\.html/],
+    ['railgun-runtime/manifest.json', /RAILGUN runtime file/],
+    ['nested/Railgun-Runtime/artifacts/a.bin', /RAILGUN runtime file/],
+    ['railgun-local.json', /RAILGUN runtime file.*railgun-local\.json/],
+    ['nested/RAILGUN-LOCAL.JSON', /RAILGUN runtime file/],
+  ]) {
+    const { dir, r } = siteWithReport();
+    try {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), '{}');
+      assert.match(checkPausedSiteExclusions(dir, r).problems.join('\n'), needle, rel);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('RT-G01 the release and Pages workflows exist and do not mention tools/railgun-runtime', () => {
+  for (const name of ['release.yml', 'pages.yml']) {
+    assert.ok(readFileSync(join(REPO_ROOT, '.github', 'workflows', name), 'utf8').length > 0, name);
+  }
+  assert.deepEqual(checkReleaseWorkflows(REPO_ROOT), []);
+  for (const name of ['release.yml', 'pages.yml']) {
+    const root = mkdtempSync(join(tmpdir(), 'gp-workflows-'));
+    try {
+      mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
+      writeFileSync(join(root, '.github', 'workflows', name), 'steps:\n  - run: node tools/railgun-runtime/build.mjs\n');
+      assert.deepEqual(checkReleaseWorkflows(root), [`.github/workflows/${name} mentions tools/railgun-runtime (the runtime is never built or published by it)`]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test('RT-G01 the gate command itself fails when its repository has a workflow that mentions the runtime', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gp-gate-cli-'));
+  const { dir, r } = siteWithReport();
+  try {
+    for (const sub of ['scripts/release', '.github/workflows']) mkdirSync(join(root, sub), { recursive: true });
+    const cli = join(root, 'scripts', 'release', 'verify-paused-exclusions.mjs');
+    copyFileSync(CLI, cli);
+    const reportPath = join(root, 'report.json');
+    writeFileSync(reportPath, JSON.stringify(r));
+    const run = () => spawnSync(process.execPath, [cli, reportPath, dir], { encoding: 'utf8' });
+    assert.equal(run().status, 0, run().stderr);
+    writeFileSync(join(root, '.github', 'workflows', 'pages.yml'), '# tools/railgun-runtime\n');
+    const bad = run();
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /pages\.yml mentions tools\/railgun-runtime/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
