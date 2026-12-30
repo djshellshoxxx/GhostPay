@@ -19,7 +19,12 @@ function Password(props: { readonly label: string; readonly value: string; reado
   );
 }
 
-export function VaultGate(props: { readonly storage: VaultStorage; readonly kdf: VaultKdf | undefined; readonly onOpen: (vault: Vault) => void }): ReactNode {
+export function VaultGate(props: {
+  readonly storage: VaultStorage;
+  readonly kdf: VaultKdf | undefined;
+  /** Called when an unlock starts; the answer takes the vault once it is open. */
+  readonly opening: () => (vault: Vault) => void;
+}): ReactNode {
   const t = usePoolText();
   const task = useTask();
   const [exists, setExists] = useState<boolean | 'error'>();
@@ -40,7 +45,8 @@ export function VaultGate(props: { readonly storage: VaultStorage; readonly kdf:
 
   const open = (e: FormEvent, job: () => Promise<Vault>): void => {
     e.preventDefault();
-    void task.run(async () => { props.onOpen(await job()); });
+    const accept = props.opening();
+    void task.run(async () => { accept(await job()); });
   };
 
   const create = (e: FormEvent): void => {

@@ -40,14 +40,29 @@ export default function PrivacyPoolsView(): ReactNode {
   const [failed, setFailed] = useState<DisplayMessage>();
   const [vault, setVault] = useState<Vault>();
   const open = useRef<Vault | undefined>(undefined);
-  open.current = vault;
+  /** Moves on with every lock and when the view closes. */
+  const locks = useRef(0);
 
   const lock = useCallback(() => {
+    locks.current += 1;
     open.current?.lock();
+    open.current = undefined;
     setVault(undefined);
   }, []);
   useEffect(() => subscribeAppLock(lock), [lock]);
-  useEffect(() => () => { open.current?.lock(); }, []);
+  useEffect(() => () => { locks.current += 1; open.current?.lock(); }, []);
+  /** Taken before an unlock starts: a vault that arrives after a lock, or after the view closed, is locked and dropped. */
+  const opening = useCallback(() => {
+    const started = locks.current;
+    return (next: Vault): void => {
+      if (locks.current !== started) {
+        next.lock();
+        return;
+      }
+      open.current = next;
+      setVault(next);
+    };
+  }, []);
 
   const rpcUrl = app.settings.rpcUrls[String(SEPOLIA)];
   const { getRpc } = app;
@@ -104,7 +119,7 @@ export default function PrivacyPoolsView(): ReactNode {
       <>
         {availability.notice !== undefined && <Notice kind="warn" title={t('privacyPools.unavailable.title')}>{t(availability.notice)}</Notice>}
         {vault === undefined
-          ? <VaultGate storage={storage} kdf={runtime.kdf} onOpen={setVault} />
+          ? <VaultGate storage={storage} kdf={runtime.kdf} opening={opening} />
           : <PoolWorkspace engine={engine} entry={entry} vault={vault} rpc={rpc} deposits={availability.deposits} relayedExit={availability.relayedExit} onLock={lock} />}
       </>
     );
