@@ -14,7 +14,7 @@ import { getSessionPublic } from '../../lib/session';
 import PrivacyPoolsView from './PrivacyPoolsView';
 import { PoolRuntimeContext, type PoolRuntime } from './runtime';
 import { SEPOLIA } from './review';
-import { receivedPayment } from './depositor.testutil';
+import { anotherPayment, receivedPayment } from './depositor.testutil';
 
 export const DIGESTS = Object.fromEntries(['commitment', 'withdraw'].flatMap((c) => ['wasm', 'zkey', 'vkey'].map((k) => [`${c}.${k}`, 'a'.repeat(64)])));
 
@@ -93,12 +93,23 @@ export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
   return { rpc, raws };
 }
 
-export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts } = {}) {
-  const { announcement, owner } = receivedPayment();
+function scanMatch({ announcement, owner }: ReturnType<typeof receivedPayment>, n: number): ScanMatch {
+  return {
+    chainId: SEPOLIA, stealthAddress: owner, viaRouter: false, tagMatches: false, receipt: 'claimed',
+    metadata: { viewTag: 0, kind: 'native', token: undefined, netAmount: 10n ** 17n },
+    announcement: { ...announcement, transactionHash: `0x${String(n).repeat(64)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: `m${String(n)}` },
+  } as unknown as ScanMatch;
+}
+
+export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts; second?: boolean } = {}) {
+  const first = receivedPayment();
+  const { owner } = first;
+  const second = over.second === true ? anotherPayment() : undefined;
   const env = new PoolEnv();
   env.crypto.digests = { ...DIGESTS };
   env.implementation = over.implementation ?? ENTRYPOINT_IMPL;
   env.fund(owner, 10n ** 18n);
+  if (second !== undefined) env.fund(second.owner, 10n ** 18n);
   const faults: RpcFaults = { gasPrice: '0x1' };
   const { rpc, raws } = envRpc(env, faults);
   const storage = new MemoryVaultStorage();
@@ -109,13 +120,9 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
     kdf: { N: 1 << 14, r: 8, p: 1 },
     sources: () => ({ asp: env, stateSource: env, history: env }),
   };
-  const match = {
-    chainId: SEPOLIA, stealthAddress: owner, viaRouter: false, tagMatches: false, receipt: 'claimed',
-    metadata: { viewTag: 0, kind: 'native', token: undefined, netAmount: 10n ** 17n },
-    announcement: { ...announcement, transactionHash: `0x${'ab'.repeat(32)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: 'm1' },
-  } as unknown as ScanMatch;
+  const found = [scanMatch(first, 1), ...(second === undefined ? [] : [scanMatch(second, 2)])];
   const app = {
-    view: 'privacypools', matches: over.matches === false ? [] : [match], session: getSessionPublic(), settings: { rpcUrls: {}, rpcUrlsSecondary: {} },
+    view: 'privacypools', matches: over.matches === false ? [] : found, session: getSessionPublic(), settings: { rpcUrls: {}, rpcUrlsSecondary: {} },
     getRpc: () => Promise.resolve(over.rpc === false ? undefined : rpc), announce: () => undefined,
   } as unknown as AppState;
   const relayerCalls: string[] = [];
@@ -133,5 +140,5 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
       </PoolRuntimeContext.Provider>
     </ServicesContext.Provider>,
   );
-  return { env, rpc, raws, faults, storage, owner, app, runtime, services, relayerCalls, view };
+  return { env, rpc, raws, faults, storage, owner, other: second?.owner, app, runtime, services, relayerCalls, view };
 }

@@ -142,7 +142,7 @@ export function DepositSection(): ReactNode {
       {chosen !== undefined && (
         <>
           <Field label={t('privacyPools.deposit.amount', { symbol: info.symbol })} error={amountText !== '' && !amountOk ? t('privacyPools.deposit.badAmount') : undefined}>
-            {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" autoComplete="off" value={amountText} onChange={(e) => { setAmountText(e.target.value); setPlan(undefined); }} />}
+            {(id, d) => <input id={id} aria-describedby={d} inputMode="decimal" autoComplete="off" disabled={task.busy} value={amountText} onChange={(e) => { setAmountText(e.target.value); setPlan(undefined); }} />}
           </Field>
           <button type="button" className="btn btn-primary" disabled={task.busy || !amountOk} onClick={review}>{t('privacyPools.deposit.review')}</button>
         </>

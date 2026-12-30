@@ -3116,6 +3116,8 @@
     "privacyPools.error.signerRef": "保管庫にはこの預け入れ元アドレスで使える参照情報がありません。",
     "privacyPools.error.generic": "処理できませんでした。再試行する前にチェーンを確認してください。",
     "privacyPools.unavailable.locks": "このブラウザーはタブ間で保管庫をロックできないため、Privacy Pools は無効です。",
-    "privacyPools.error.needScan": "このノートを返却するには、支払いを受け取った販売者の鍵を読み込み、Ethereum Sepolia でスキャンしてから、もう一度お試しください。"
+    "privacyPools.error.needScan": "このノートを返却するには、支払いを受け取った販売者の鍵を読み込み、Ethereum Sepolia でスキャンしてから、もう一度お試しください。",
+    "privacyPools.exit.to": "資金の送り先",
+    "privacyPools.error.quoteExpired": "見積もりの有効期限が切れたため、何も送信していません。新しい見積もりを取得してください。"
   }
 }

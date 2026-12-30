@@ -3116,6 +3116,8 @@
     "privacyPools.notes.notDeposited": "Not deposited",
     "privacyPools.exit.ownAddress": "That is one of your one-time addresses, which is linked to your payments. Use a fresh address.",
     "privacyPools.unavailable.locks": "This browser cannot lock the pool vault across tabs, so Privacy Pools is off.",
-    "privacyPools.error.needScan": "To return this note, load the seller keys that received the payment and scan on Ethereum Sepolia, then try again."
+    "privacyPools.error.needScan": "To return this note, load the seller keys that received the payment and scan on Ethereum Sepolia, then try again.",
+    "privacyPools.exit.to": "The funds go to",
+    "privacyPools.error.quoteExpired": "The quote has expired, so nothing was sent. Get a new quote."
   }
 }

@@ -3116,6 +3116,8 @@
     "privacyPools.error.signerRef": "لا تحتوي الخزنة على مرجع صالح لعنوان الإيداع هذا.",
     "privacyPools.error.generic": "لم تنجح العملية. تحقق من السلسلة قبل المحاولة مرة أخرى.",
     "privacyPools.unavailable.locks": "لا يستطيع هذا المتصفح قفل الخزنة عبر التبويبات، لذا فإن Privacy Pools متوقف.",
-    "privacyPools.error.needScan": "لإعادة هذا السند، حمّل مفاتيح البائع التي استلمت الدفعة وافحص على Ethereum Sepolia، ثم حاول مرة أخرى."
+    "privacyPools.error.needScan": "لإعادة هذا السند، حمّل مفاتيح البائع التي استلمت الدفعة وافحص على Ethereum Sepolia، ثم حاول مرة أخرى.",
+    "privacyPools.exit.to": "تُرسل الأموال إلى",
+    "privacyPools.error.quoteExpired": "انتهت صلاحية عرض السعر، لذا لم يُرسل شيء. احصل على عرض جديد."
   }
 }

@@ -7,6 +7,11 @@ import { getSessionPublic } from '../../lib/session';
 
 export function receivedPayment(amount = 10n ** 17n) {
   generateWaivedSession();
+  return anotherPayment(amount);
+}
+
+/** A further payment to the keys that are loaded. */
+export function anotherPayment(amount = 10n ** 17n) {
   const meta = getSessionPublic()!.metaAddress;
   const p = deriveStealthPayment(meta);
   const announcement = {
