@@ -1,5 +1,8 @@
 # Open pull requests, session 8 census of 2026-12-30
 
+Update: batch 1 (#1296) merged the same day. The 27 pull requests marked `batch 1` are now closed as merged. The four
+marked `batch 1 (ported)` (#1098, #1138, #1212, #1214) are still open.
+
 | PR | head | branch | disposition | note |
 |---|---|---|---|---|
 | #209 | `b5e2ea3e5` | claude/ghostpay-completion-audit-ot5jjm | partly superseded | leftover: deploy docs and smoke origin check |
