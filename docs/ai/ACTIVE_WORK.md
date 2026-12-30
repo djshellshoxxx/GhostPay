@@ -8634,3 +8634,8 @@ S1 triage worker on `integration/s1-agbatch-1229` from `b7fe4e72a6b713d67516eaa0
 Branch fix/preflight-terminal-output-1229, base b7fe4e72a.
 Paths: packages/contracts/scripts/pre-deploy-check.sh, scripts/testnet/deploy.sh, scripts/tests/pre-deploy-terminal-escape.test.mjs.
 Acceptance: env values and RPC answers never reach the terminal raw; verdicts do not depend on locale; deployment commands unchanged.
+## GP-1229-S2-RETRYAFTER · Honor Retry-After on RPC reads and say why an RPC test failed · 2026-12-29
+
+- Branch `fix/rpc-retry-after-1229`, base `e5a162f4c034a0f4c6120ac8356d307fec9fc8ee`. Source: `tor/w4-network-ux` at `bcbed9b4d`.
+- Paths: `packages/chain-adapters/src/rpc.ts` and tests, the RPC test status in `apps/web/src/views/Settings.tsx`, `torNetwork.failure.*` in the four locales and `securityKeys.ts`.
+- Acceptance: reads wait as asked by HTTP 429/503 within their existing time, with no extra attempt; a cancel ends the wait; submissions are never repeated; the status shows no URL, key or response text.
