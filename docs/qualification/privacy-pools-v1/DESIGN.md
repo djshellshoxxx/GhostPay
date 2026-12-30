@@ -43,3 +43,23 @@ Scope: [owner instruction of 2026-12-30](../../ai/OWNER_SCOPE_20261230_PPV1.md).
 ## Out of scope
 
 Privacy Pools V2, partial withdrawals, USDT, mainnet, any new contract, custom cryptography, backend, GhostPay relayer or database, and publishing the V1 bundle.
+
+## Follow-ups found during implementation (2026-12-30)
+
+These are requirements for the web feature, the browser build and the review. They come from the adapter and
+deployment-tooling work.
+
+1. The default RPC matters. `ethereum-sepolia-rpc.publicnode.com` prunes old receipts and logs, so recovery of old
+   deposits and the log fallback fail there. Use an RPC that serves history or let the user set one, and show a clear
+   error when history is missing.
+2. The D12 disclosure must also say that the RPC provider can link a deposit to its exit, because status checks query
+   nullifier hashes.
+3. `.gitignore` needs `dist-privacypools/`. `build:privacy-pools` runs
+   `scripts/privacy-pools/stage-artifacts.mjs dist-privacypools` after the Vite build, and the app loads from
+   `pp-artifacts/`.
+4. The local V1 JavaScript bundle needs a notices file (GPL-3.0, Apache-2.0 and MIT texts), not only the circuit
+   folder.
+5. `scripts/release/verify-paused-exclusions.mjs` still treats `external-pools-privacypools` and the 0xbow SDK as
+   paused. The opt-in build must handle that without weakening the lean or default-build exclusion.
+6. The adapter picks a relayer by advertised base fee, not quoted fee. Let the user choose the relayer and show the
+   quoted fee before review.
