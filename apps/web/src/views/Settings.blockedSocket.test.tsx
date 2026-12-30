@@ -74,6 +74,21 @@ describe('Settings saves with stored RPC blockers', () => {
     },
   );
 
+  it('explains a refused second RPC at its field, without its text, and lets the user clear it', () => {
+    open({ rpcUrlsSecondary: { 84532: 'https://e2eUser:e2ePass@second.example/' } });
+    const input = screen.getByLabelText<HTMLInputElement>(second);
+    expect(input.value).toBe(marker);
+    save();
+    const described = (input.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(described).toContain('RPC URL rejected: use https://, with no username, password or fragment.');
+    expect(document.body.innerHTML).not.toMatch(/e2eUser|e2ePass|second\.example/);
+    fireEvent.change(input, { target: { value: '' } });
+    save();
+    expect(screen.getByText('Settings saved.')).toBeTruthy();
+    expect(loadSettings()).toMatchObject({ theme: 'light', rpcUrlsSecondary: {} });
+    expect(loadSettings().rpcUrlsSecondary).toEqual({});
+  });
+
   it('still rejects an enabled chain when its row is missing', () => {
     open({ rpcUrlsSecondary: { 84532: marker } }, makeServices({ chains: [] }));
     expect(screen.queryByLabelText(second)).toBeNull();

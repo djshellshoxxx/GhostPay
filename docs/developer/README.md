@@ -89,7 +89,7 @@ Known documentation bugs found while writing (not fixed here, outside `docs/deve
 - Echidna harnesses in `packages/contracts/test/echidna/` and Mythril are wired into `.github/workflows/nightly.yml`; their
   install steps are unverified until a green nightly run. `packages/contracts/README.md` still says Echidna was not run.
 - `.env.example` omits `POLICY_FACTORY` and `EXPECTED_POLICY_FACTORY_CODEHASH` (read by `DeployPolicyRouter.s.sol`);
-  `scripts/pre-deploy-check.sh` has no mode for the policy router; `scripts/check-natspec.sh` does not list
+  `packages/contracts/scripts/pre-deploy-check.sh` has no mode for the policy router; `packages/contracts/scripts/check-natspec.sh` does not list
   `GhostPayPolicyRouter`.
 - `REQUIRE_ANVIL=1` is honoured only by `packages/policy-scheme/src/anvil.test.ts`; CI and the release workflow set it for the
   whole test run, but `apps/relayer/src/e2e.anvil.test.ts` ignores it and silently skips without anvil.

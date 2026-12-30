@@ -446,6 +446,10 @@ export function createResilientTorTransport(
   const inner = factory.rpcTransport(purpose);
   return {
     async send(url, body, init) {
+      requireConfig(
+        Number.isInteger(init.timeoutMs) && init.timeoutMs <= 2_147_483_647 && Number.isSafeInteger(init.maxBytes) && init.maxBytes >= 1,
+        'invalid transport limits',
+      );
       const idempotent = isIdempotentJsonRpcBody(body);
       const maxAttempts = idempotent ? 1 + policy.maxRetries : 1;
       const started = policy.now();

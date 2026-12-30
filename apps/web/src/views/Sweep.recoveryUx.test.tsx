@@ -447,8 +447,10 @@ describe('Sweep recovery & UX fixes (HD-3, HD-7, HD-8, S1, S2, S3)', () => {
     const reviewRegion = await screen.findByRole('region', { name: 'Review direct sweep' });
     const signBtn = screen.getByRole('button', { name: 'Sign and broadcast directly' });
     expect(reviewRegion.getAttribute('tabindex')).toBe('-1');
-    expect(document.activeElement).toBe(reviewRegion);
-    expect(document.activeElement).not.toBe(signBtn);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(reviewRegion);
+      expect(document.activeElement).not.toBe(signBtn);
+    });
     expect(m.announced.some((msg) => /review/i.test(msg))).toBe(true);
 
     fireEvent.click(signBtn);

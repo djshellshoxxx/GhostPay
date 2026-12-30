@@ -78,7 +78,7 @@ export async function readPassphrase(ctx: Ctx, a: Parsed, prefix = 'passphrase',
   const given = Number(file !== undefined) + Number(name !== undefined) + Number(stdin);
   if (given === 0) {
     if (!required) return undefined;
-    throw usageError('SECRET_SOURCE_MISSING', 'a passphrase source is required.', `Use --${prefix}-file PATH or --${prefix}-stdin.`);
+    throw usageError('SECRET_SOURCE_MISSING', 'a passphrase source is required.', `Use --${prefix}-file PATH, --${prefix}-env NAME or --${prefix}-stdin.`);
   }
   if (given !== 1) throw usageError('SECRET_SOURCE_AMBIGUOUS', 'give the passphrase from only one source.');
   let text: string;

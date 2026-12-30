@@ -79,6 +79,7 @@ function makeSellerMaterial(seedByte: number) {
     spendingPubHex,
     viewingPubHex,
     signerPubHex,
+    signingSecret: signerKeys.spendingSecret,
     sellerKeyId,
   };
 }
@@ -99,9 +100,9 @@ function makeMemoryReconciliationStore(): ReconciliationVaultStore {
 async function makeEncryptedKeystore(seller: ReturnType<typeof makeSellerMaterial>, passphrase = PASS): Promise<string> {
   return keystoreApi.encryptKeystore(
     {
-      spendingKey: new Uint8Array(32).fill(0x11),
-      viewingKey: new Uint8Array(32).fill(0x22),
-      signingKey: new Uint8Array(32).fill(0x33),
+      spendingKey: seller.keys.spendingSecret,
+      viewingKey: seller.keys.viewingSecret,
+      signingKey: seller.signingSecret,
     },
     { metaAddress: seller.metaAddress, signer: seller.signerPubHex },
     passphrase,

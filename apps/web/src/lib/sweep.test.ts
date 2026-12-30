@@ -837,6 +837,33 @@ describe('L2-F2: a native direct sweep keeps back every fee the chain charges', 
     expect(empty.calls.some((c) => c.method === 'eth_call')).toBe(false);
   });
 
+  it('clamps ERC-20 direct sweep gas limit to the 21,000 intrinsic minimum', async () => {
+    const seen: Seen = {};
+    const rpc = chainRpc(11155111, { estimate: '0x2710' /* 10 000 */ }, seen);
+    const sepoliaUsdc = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as Address;
+    await directSweep({ target: { ...target, chainId: 11155111, token: sepoliaUsdc }, manifest: fakeManifest(11155111), destination: DEST, amount: 777n, rpc });
+    const tx = parseTransaction(seen.raw!);
+    expect(tx.gas).toBe(21_000n);
+  });
+
+  it('refuses an empty relayerUrl in relayedSweep before signing or reading chain state', async () => {
+    const rpc = chainRpc(84532, {}, {});
+    const quote = { fee: 0n, feeTo: manifest.feeRecipient, expiresAt: Math.floor(Date.now() / 1000) + 600, quoteToken: 'tok' };
+    await expect(relayedSweep({
+      target, manifest, destination: DEST, amount: 777n, quote, relayerUrl: '', rpc, nowSeconds: () => Math.floor(Date.now() / 1000),
+    })).rejects.toThrow(/relayer URL/i);
+    expect(rpc.calls).toEqual([]);
+  });
+
+  it.each([NaN, 1_800_000_000.5, Number.MAX_SAFE_INTEGER + 1])('refuses non-safe-integer quote expiresAt %s in relayedSweep before signing', async (expiresAt) => {
+    const rpc = chainRpc(84532, {}, {});
+    const quote = { fee: 0n, feeTo: manifest.feeRecipient, expiresAt, quoteToken: 'tok' };
+    await expect(relayedSweep({
+      target, manifest, destination: DEST, amount: 777n, quote, relayerUrl: 'https://relay.test', rpc, nowSeconds: () => 1_800_000_000,
+    })).rejects.toMatchObject({ translation: { key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' } });
+    expect(rpc.calls).toEqual([]);
+  });
+
   it('B-R3: an ERC-20 sweep on OP Stack is signed once the native coin covers gas at the fee cap plus the reserve', async () => {
     const seen: Seen = {};
     const rpc = chainRpc(84532, { estimate: '0xc350', balance: 60_000n * MAX_FEE + 2n * (5_000_000_000_000n + 7n), l1Fee: 5_000_000_000_000n, operatorFee: 7n }, seen);

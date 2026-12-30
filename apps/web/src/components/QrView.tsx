@@ -32,15 +32,17 @@ export function QrView(props: { readonly text: string; readonly caption: string;
       </svg>
       {props.bare === true ? null : <figcaption>{props.caption}</figcaption>}
       {props.bare === true ? null : (
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          downloadText('ghostpay-invoice-qr.svg', qrSvgText(result.m), 'image/svg+xml');
-        }}
-      >
-        {t('qrView.download')}
-      </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              downloadText('ghostpay-invoice-qr.svg', qrSvgText(result.m), 'image/svg+xml');
+            }}
+          >
+            {t('qrView.download')}
+          </button>
+        </div>
       )}
     </figure>
   );

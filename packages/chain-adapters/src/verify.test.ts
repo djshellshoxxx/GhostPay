@@ -18,6 +18,7 @@ import type { Hex } from './types.js';
 
 const ROUTER_CODE = '0x600160005260206000f3aa' as Hex;
 const RELAYER_CODE = '0x600260005260206000f3bb' as Hex;
+const IMPL_CODE = '0x600560005260206000f3ee' as Hex;
 const FACTORY_CODE = '0x600360005260206000f3cc' as Hex;
 const ANNOUNCER_CODE = '0x600460005260206000f3dd' as Hex;
 const word = (a: string): Hex => `0x${'0'.repeat(24)}${a.slice(2).toLowerCase()}`;
@@ -36,7 +37,7 @@ function wire(withPolicy = false): Record<string, unknown> {
     m['policyFeeRecipient'] = getAddress('0x0000000000000000000000000000000000000b88');
     (m['deployTx'] as Record<string, string>)['policyImplementation'] = `0x${'5'.repeat(64)}`;
     (m['deployTx'] as Record<string, string>)['policyFactory'] = `0x${'6'.repeat(64)}`;
-    (m['bytecodeHashes'] as Record<string, string>)['policyImplementation'] = `0x${'7'.repeat(64)}`;
+    (m['bytecodeHashes'] as Record<string, string>)['policyImplementation'] = keccak256(IMPL_CODE);
     (m['bytecodeHashes'] as Record<string, string>)['policyFactory'] = keccak256(FACTORY_CODE);
   }
   return m;
@@ -83,7 +84,12 @@ const good = (policy = false): World => ({
     [FAKE.router.toLowerCase()]: ROUTER_CODE,
     [FAKE.relayer.toLowerCase()]: RELAYER_CODE,
     [CANONICAL_ANNOUNCER.toLowerCase()]: ANNOUNCER_CODE,
-    ...(policy ? { [getAddress('0x0000000000000000000000000000000000000f66').toLowerCase()]: FACTORY_CODE } : {}),
+    ...(policy
+      ? {
+          [getAddress('0x0000000000000000000000000000000000000e55').toLowerCase()]: IMPL_CODE,
+          [getAddress('0x0000000000000000000000000000000000000f66').toLowerCase()]: FACTORY_CODE,
+        }
+      : {}),
   },
 });
 const mf = (policy = false): DeploymentManifest => validateManifest(wire(policy), 11155111);
@@ -107,10 +113,13 @@ describe('verifyDeployment', () => {
     expect(v).toMatchObject({ chainId: 11155111, router: FAKE.router, feeRecipient: FEE_RECIPIENT, announcer: CANONICAL_ANNOUNCER, feeBps: 25n, providers: 1 });
     expect(v.policyFactory).toBeUndefined();
   });
-  it('checks the policy factory when the manifest has a policy section', async () => {
+  it('checks the policy implementation and factory when the manifest has a policy section', async () => {
     const v = await verifyDeployment(mf(true), await client(good(true)));
     expect(v.policyFactory).toBe(getAddress('0x0000000000000000000000000000000000000f66'));
     await bad(verifyDeployment(mf(true), await client(good(false))), /no contract code/);
+    const badImpl = good(true);
+    badImpl.code[getAddress('0x0000000000000000000000000000000000000e55').toLowerCase()] = '0x6000';
+    await bad(verifyDeployment(mf(true), await client(badImpl)), /policy implementation code hash/);
     const w = good(true);
     w.code[getAddress('0x0000000000000000000000000000000000000f66').toLowerCase()] = '0x6000';
     await bad(verifyDeployment(mf(true), await client(w)), /policy factory code hash/);

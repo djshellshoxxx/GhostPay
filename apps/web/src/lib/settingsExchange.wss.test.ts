@@ -4,6 +4,7 @@ import {
   buildSettingsExport,
   exportSectionAvailable,
   exportSettingsExchange,
+  parseSettingsExchange,
   withheldFromExport,
 } from './settingsExchange';
 
@@ -44,5 +45,14 @@ describe('settings exchange: legacy wss:// RPC withholding', () => {
       v: 2,
       settings: { rpcUrlsSecondary: { '11155111': 'https://sep-secondary.example/' } },
     });
+  });
+
+  it.each(['rpcUrls', 'rpcUrlsSecondary'])('refuses an older exported file that holds a wss:// entry in %s with a clear message', (section) => {
+    const file = JSON.stringify({
+      format: 'ghostpay-settings',
+      v: 2,
+      settings: { preferences: PREFS, [section]: { '84532': 'wss://legacy.example/ws', '11155111': 'https://sep.example/' } },
+    });
+    expect(() => parseSettingsExchange(file, CHAINS)).toThrow(/not a supported nonsecret settings transfer/);
   });
 });

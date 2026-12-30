@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserFacingError } from './errors';
+import { sealKeystore } from '../test/keystoreSeal';
 import * as keystore from './keystore';
 import { sessionHasStoredVault, suspendSession, subscribeSessionExpiryCheck, armSessionVault, sessionHasExternalCopy, sessionHasUnverifiedCopy, verifyDownloadedBackup, captureSessionGuard, clearSession, exportKeystore, forgetSessionVaultCopy, getSessionBackup, markKeystoreDownloaded, revealViewingKey, sessionVaultRecord, subscribeSessionBackup, waiveSessionBackup, withSessionSecrets, withSessionSecretsAsync, generateSession, getSessionPublic, hasSession, importKeystore, importSession, subscribeSession } from './session';
 
@@ -80,21 +81,19 @@ describe('session', () => {
   });
 
   it('rejects a keystore holding invalid keys', async () => {
-    const { encryptKeystore } = await import('./keystore');
-    const text = await encryptKeystore(
-      { spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(1), signingKey: new Uint8Array(32).fill(3) },
-      { metaAddress: 'x', signer: 'y' },
-      'a long passphrase',
-      { N: 1 << 14 },
-    );
+    const [one, two, three] = [1, 2, 3].map((n) => new Uint8Array(32).fill(n)) as [Uint8Array, Uint8Array, Uint8Array];
+    const text = sealKeystore({ spendingKey: one, viewingKey: one, signingKey: three }, { metaAddress: 'x', signer: 'y' }, 'a long passphrase');
     await expect(importKeystore(text, 'a long passphrase')).rejects.toThrow(/not a valid/);
-    const zero = await encryptKeystore(
-      { spendingKey: new Uint8Array(32), viewingKey: new Uint8Array(32).fill(1), signingKey: new Uint8Array(32).fill(3) },
-      { metaAddress: 'x', signer: 'y' },
-      'a long passphrase',
-      { N: 1 << 14 },
-    );
+    const zero = sealKeystore({ spendingKey: new Uint8Array(32), viewingKey: one, signingKey: three }, { metaAddress: 'x', signer: 'y' }, 'a long passphrase');
     await expect(importKeystore(zero, 'a long passphrase')).rejects.toThrow(/not a valid/);
+    // Under well-formed metadata the envelope passes, so the decrypted keys themselves are refused.
+    const pub = importSession({ spendingKeyHex: '01'.repeat(32), viewingKeyHex: '02'.repeat(32), signingKeyHex: '03'.repeat(32) });
+    const meta = { metaAddress: pub.metaAddress, signer: pub.signerPublicKey };
+    clearSession();
+    const reused = sealKeystore({ spendingKey: one, viewingKey: one, signingKey: three }, meta, 'a long passphrase');
+    await expect(importKeystore(reused, 'a long passphrase')).rejects.toThrow(/not a valid/);
+    expect(hasSession()).toBe(false);
+    await expect(importKeystore(sealKeystore({ spendingKey: one, viewingKey: two, signingKey: three }, meta, 'a long passphrase'), 'a long passphrase')).resolves.toEqual(pub);
   });
 
   it('does not let a pending unlock replace a session changed while decrypting', async () => {
@@ -433,12 +432,12 @@ describe('GP-PAGES-02: a downloaded keystore is unverified until "Verify backup"
       viewingKey: new Uint8Array(32).fill(2),
       signingKey: new Uint8Array(32).fill(3),
     };
-    const invalid = await keystore.encryptKeystore(secrets, meta, PASS, { N: 1 << 14 });
+    const invalid = sealKeystore(secrets, meta, PASS);
     await expect(verifyDownloadedBackup(invalid, PASS)).rejects.toMatchObject({
       translation: { key: 'error.keystore.invalidKeys' },
     });
     secrets.spendingKey.fill(1);
-    const mismatched = await keystore.encryptKeystore(secrets, meta, PASS, { N: 1 << 14 });
+    const mismatched = sealKeystore(secrets, meta, PASS);
     await expect(verifyDownloadedBackup(mismatched, PASS)).rejects.toMatchObject({
       translation: { key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' },
     });
