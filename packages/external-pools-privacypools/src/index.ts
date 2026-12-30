@@ -1,4 +1,8 @@
-export { PrivacyPoolsAdapter, encodeNoteData, decodeNoteData, formatProof } from './adapter.js';
+export { PrivacyPoolsAdapter, encodeNoteData, decodeNoteData, formatProof, DEFAULT_RELAY_FEE_CAP_BPS } from './adapter.js';
+export { RelayerHttpError, RelayOutcomeUnknownError, RelayFeeAboveCapError } from './errors.js';
+export { createViemPpChainReader, assertImplementation, isKnownStateRoot, EIP1967_IMPLEMENTATION_SLOT, ROOT_HISTORY_SIZE } from './chain.js';
+export type { PpViemLike } from './chain.js';
+export { leanImtRoot, poseidon2 } from './merkle.js';
 export type { PrivacyPoolsDeps } from './adapter.js';
 export { entrypointAbi, poolAbi, erc20Abi, NATIVE_ASSET, relayDataParams, encodeRelayData, decodeRelayData, decodeCalldataWithSelector } from './abi.js';
 export { RelayerClient, parseDetails, parseQuote, parseResult } from './relayer.js';

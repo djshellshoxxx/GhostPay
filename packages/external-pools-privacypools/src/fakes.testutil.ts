@@ -1,9 +1,9 @@
-import { json, type ChainReader, type LogLike, type PreparedTx, type TxReceiptLike, type RecordedCall } from '@ghostpay/external-pools';
+import { json, type LogLike, type PreparedTx, type TxReceiptLike, type RecordedCall } from '@ghostpay/external-pools';
 import {
   concatHex, decodeAbiParameters, getAddress, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, pad, toHex, type Address, type Hex,
 } from 'viem';
 import { NATIVE_ASSET, entrypointAbi, erc20Abi, poolAbi, relayDataParams } from './abi.js';
-import type { AspSource, PrivacyPoolsCrypto, ProofBundle } from './types.js';
+import type { AspSource, PpChainReader, PrivacyPoolsCrypto, ProofBundle } from './types.js';
 
 export const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 export const ENTRYPOINT: Address = getAddress('0x00000000000000000000000000000000000e0001');
@@ -14,6 +14,10 @@ export const FEE_RECEIVER: Address = getAddress('0x00000000000000000000000000000
 export const ENTRY_CODE: Hex = '0x60aa60005260206000f3';
 export const POOL_CODE: Hex = '0x60bb60005260206000f3';
 export const TOKEN_POOL_CODE: Hex = '0x60cc60005260206000f3';
+export const ENTRYPOINT_IMPL: Address = getAddress('0x00000000000000000000000000000000000e0005');
+export const IMPL_CODE: Hex = '0x60dd60005260206000f3';
+/** `bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1)`. */
+export const IMPL_SLOT: Hex = toHex(BigInt(keccak256(toHex('eip1967.proxy.implementation'))) - 1n, { size: 32 });
 
 /** Deterministic stand-in hash (keccak mod field). Not Poseidon. */
 export function h(...xs: (bigint | string)[]): bigint {
@@ -31,6 +35,8 @@ export const rootOf = (leaves: readonly bigint[]): bigint => (leaves.length === 
 /** Cheap fake of the SDK (no zero-knowledge). The proof field `pi_a[0]` authenticates the public signals. */
 export class FakeCrypto implements PrivacyPoolsCrypto {
   public digests: Record<string, string> = {};
+  public digestRequests: (readonly string[] | undefined)[] = [];
+  public ragequitInvalid = false;
   public proveCalls = 0;
   public ragequitCalls = 0;
   public corrupt = false;
@@ -75,8 +81,19 @@ export class FakeCrypto implements PrivacyPoolsCrypto {
     const c = this.commitment(i.value, i.label, i.nullifier, i.secret);
     return Promise.resolve(this.seal([c.hash.toString(), c.nullifierHash.toString(), i.value.toString(), i.label.toString()]));
   }
-  public artifactDigests(): Promise<Record<string, string>> {
-    return Promise.resolve(this.digests);
+  public verifyRagequit(p: ProofBundle): Promise<boolean> {
+    return this.ragequitInvalid ? Promise.resolve(false) : this.verifyWithdrawal(p);
+  }
+  public precommitment(nullifier: bigint, secret: bigint): bigint {
+    return h('pre', nullifier, secret);
+  }
+  public merkleRoot(leaves: readonly bigint[]): bigint {
+    return rootOf(leaves);
+  }
+  public artifactDigests(circuits?: readonly ('commitment' | 'withdraw')[]): Promise<Record<string, string>> {
+    this.digestRequests.push(circuits);
+    const wanted = Object.entries(this.digests).filter(([k]) => circuits === undefined || circuits.some((c) => k.startsWith(`${c}.`)));
+    return Promise.resolve(Object.fromEntries(wanted));
   }
 }
 
@@ -89,7 +106,13 @@ export class PoolEnv implements AspSource {
     [ENTRYPOINT.toLowerCase()]: ENTRY_CODE,
     [POOL.toLowerCase()]: POOL_CODE,
     [TOKEN_POOL.toLowerCase()]: TOKEN_POOL_CODE,
+    [ENTRYPOINT_IMPL.toLowerCase()]: IMPL_CODE,
   };
+  public implementation: Address = ENTRYPOINT_IMPL;
+  /** Raw override of the implementation slot, to model a broken RPC. */
+  public implementationWord: Hex | undefined;
+  public simulations: { from: Address; to: Address }[] = [];
+  public revertSimulation = false;
   public config = { min: 1000n, vetting: 100n, maxRelay: 100n };
   public used = new Set<bigint>();
   public leaves: Record<string, bigint[]> = { [POOL.toLowerCase()]: [], [TOKEN_POOL.toLowerCase()]: [] };
@@ -109,8 +132,18 @@ export class PoolEnv implements AspSource {
   public rootFn: (leaves: readonly bigint[]) => bigint = rootOf;
   public commitFn: (value: bigint, label: bigint, pre: bigint) => bigint = (v, l, p) => h('c', v, l, p);
 
-  public reader(): ChainReader {
+  public reader(): PpChainReader {
     return {
+      getStorageAt: (_c, a, slot) => Promise.resolve(
+        a.toLowerCase() === ENTRYPOINT.toLowerCase() && slot.toLowerCase() === IMPL_SLOT
+          ? (this.implementationWord ?? pad(this.implementation, { size: 32 }))
+          : pad('0x', { size: 32 }),
+      ),
+      callFrom: (_c, from, to) => {
+        this.simulations.push({ from, to });
+        return this.revertSimulation ? Promise.reject(new Error('execution reverted')) : Promise.resolve('0x');
+      },
+      getTransactionLogs: (_c, txHash) => Promise.resolve(this.logs.filter((l) => l.transactionHash?.toLowerCase() === txHash.toLowerCase())),
       getCode: (_c, a) => Promise.resolve(this.codes[a.toLowerCase()] ?? '0x'),
       getBlockNumber: () => Promise.resolve(this.block),
       call: (_c, to, data) => Promise.resolve(this.handleCall(to.toLowerCase(), data)),
@@ -156,6 +189,18 @@ export class PoolEnv implements AspSource {
       if (f?.functionName === 'currentRoot') {
         const ls = this.leaves[to] ?? [];
         return encodeFunctionResult({ abi: poolAbi, functionName: 'currentRoot', result: this.staleLeaves ? 1n : this.rootFn(ls) });
+      }
+      // Mirrors State.sol: a ring of the last 64 roots; the k-th insertion is stored at index k % 64.
+      const n = (this.leaves[to] ?? []).length;
+      if (f?.functionName === 'currentRootIndex') return encodeFunctionResult({ abi: poolAbi, functionName: 'currentRootIndex', result: n % 64 });
+      if (f?.functionName === 'roots') {
+        const i = Number((f.args as [bigint])[0]);
+        const k = n - (((n % 64) - i + 64) % 64);
+        return encodeFunctionResult({ abi: poolAbi, functionName: 'roots', result: k < 1 || this.staleLeaves ? 0n : this.rootFn((this.leaves[to] ?? []).slice(0, k)) });
+      }
+      if (f?.functionName === 'nullifierHashes') return encodeFunctionResult({ abi: poolAbi, functionName: 'nullifierHashes', result: this.spent.has((f.args as [bigint])[0]) });
+      if (f?.functionName === 'depositors') {
+        return encodeFunctionResult({ abi: poolAbi, functionName: 'depositors', result: this.depositors.get((f.args as [bigint])[0]) ?? '0x0000000000000000000000000000000000000000' });
       }
     } else if (to === TOKEN.toLowerCase()) {
       const f = tryDecode(erc20Abi);

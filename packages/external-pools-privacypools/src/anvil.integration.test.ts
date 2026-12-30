@@ -2,8 +2,9 @@
  * A2 (spec section 10): the adapter against the REAL upstream Privacy Pools contracts and REAL circuits on a local
  * anvil node. Needs, via environment variables, artifacts that are NOT in this repository:
  *
- * - `PP_CONTRACTS_OUT`: a `forge build` output directory of `0xbow-io/privacy-pools-core` at commit
- *   d494b63e79f33bb2b0c8ece6cdacdca465c3b884 (solc 0.8.28; GPL-3.0 verifiers stay outside this repository).
+ * - `PP_CONTRACTS_OUT`: a `forge build` output directory of `0xbow-io/privacy-pools-core` (solc 0.8.28; GPL-3.0
+ *   verifiers stay outside this repository). Run with commit 6f82c0b7ca0e8cfdbcb693cc15af35a457ab978a, whose build
+ *   matches the Sepolia V1 deployment.
  * - `PP_ARTIFACT_DIR`: the six official circuit artifacts (digests pinned in the manifest).
  * - an `anvil` binary (`ANVIL_BIN`, default /home/user/tools/anvil).
  *
@@ -17,7 +18,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import * as sdk from '@0xbow/privacy-pools-core-sdk';
 import {
-  MemoryVaultStorage, Vault, createViemChainReader, makeRequest, makeSeed, recoverNotes, stubTransport, json, findEntry, TESTNET_MANIFEST, parseManifest, type PoolNote, type TxReceiptLike, type PreparedTx,
+  MemoryVaultStorage, Vault, makeRequest, makeSeed, recoverNotes, stubTransport, json, findEntry, TESTNET_MANIFEST, parseManifest, type PoolNote, type TxReceiptLike, type PreparedTx,
 } from '@ghostpay/external-pools';
 import {
   createPublicClient, createTestClient, createWalletClient, encodeAbiParameters, encodeDeployData, encodeFunctionData, getAddress, http, keccak256, parseEther, type Abi, type Address, type Hex,
@@ -26,6 +27,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { PrivacyPoolsAdapter, decodeNoteData, formatProof } from './adapter.js';
 import { NATIVE_ASSET, entrypointAbi, relayDataParams } from './abi.js';
+import { createViemPpChainReader } from './chain.js';
 import { createSdkCrypto } from './sdk-crypto.js';
 
 const OUT = process.env['PP_CONTRACTS_OUT'];
@@ -123,12 +125,12 @@ describe.skipIf(!ready && !required)('real contracts + real circuits on anvil (A
       entries: [
         {
           route: 'privacy-pools', chainId: 31337, status: 'verified',
-          contracts: { entrypoint: proxy, 'pool:native': pool },
-          codeHashes: { entrypoint: keccak256(await codeOf(proxy)), 'pool:native': keccak256(await codeOf(pool)) },
+          contracts: { entrypoint: proxy, entrypointImpl: impl, 'pool:native': pool },
+          codeHashes: { entrypoint: keccak256(await codeOf(proxy)), entrypointImpl: keccak256(await codeOf(impl)), 'pool:native': keccak256(await codeOf(pool)) },
           artifactSha256: findEntry(TESTNET_MANIFEST, 'privacy-pools', 11155111)?.artifactSha256,
           relayers: ['http://127.0.0.1:3999'],
           deploymentBlock: 0,
-          sources: ['local anvil deployment of 0xbow-io/privacy-pools-core d494b63'],
+          sources: ['local anvil deployment of 0xbow-io/privacy-pools-core 6f82c0b'],
         },
       ],
     });
@@ -166,7 +168,7 @@ describe.skipIf(!ready && !required)('real contracts + real circuits on anvil (A
         return json({ success: true, timestamp: clock.now, requestId: 'local-1', txHash: hash });
       }) as typeof fetch,
     };
-    const reader = createViemChainReader(() => pub);
+    const reader = createViemPpChainReader(() => pub);
     const adapter = new PrivacyPoolsAdapter({
       manifest, chain: reader, transport, crypto, asp: { getAssociationSet: () => Promise.resolve({ leaves: aspLabels }) }, clock: () => clock.now,
     });

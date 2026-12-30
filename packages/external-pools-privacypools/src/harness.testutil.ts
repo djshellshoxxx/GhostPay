@@ -3,7 +3,7 @@ import {
 } from '@ghostpay/external-pools';
 import { keccak256 } from 'viem';
 import { PrivacyPoolsAdapter, decodeNoteData, type PrivacyPoolsDeps } from './adapter.js';
-import { ENTRYPOINT, ENTRY_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts } from './fakes.testutil.js';
+import { ENTRYPOINT, ENTRYPOINT_IMPL, ENTRY_CODE, IMPL_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts } from './fakes.testutil.js';
 
 export const RELAYER = 'http://127.0.0.1:3000';
 export const DIGESTS = {
@@ -24,8 +24,11 @@ export function manifestFor(over: Record<string, unknown> = {}): PoolManifest {
         route: 'privacy-pools',
         chainId: 31337,
         status: 'verified',
-        contracts: { entrypoint: ENTRYPOINT, 'pool:native': POOL, [`pool:${TOKEN.toLowerCase()}`]: TOKEN_POOL },
-        codeHashes: { entrypoint: keccak256(ENTRY_CODE), 'pool:native': keccak256(POOL_CODE), [`pool:${TOKEN.toLowerCase()}`]: keccak256(TOKEN_POOL_CODE) },
+        contracts: { entrypoint: ENTRYPOINT, entrypointImpl: ENTRYPOINT_IMPL, 'pool:native': POOL, [`pool:${TOKEN.toLowerCase()}`]: TOKEN_POOL },
+        codeHashes: {
+          entrypoint: keccak256(ENTRY_CODE), entrypointImpl: keccak256(IMPL_CODE),
+          'pool:native': keccak256(POOL_CODE), [`pool:${TOKEN.toLowerCase()}`]: keccak256(TOKEN_POOL_CODE),
+        },
         artifactSha256: DIGESTS,
         relayers: [RELAYER],
         deploymentBlock: 0,
