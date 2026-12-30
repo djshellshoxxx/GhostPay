@@ -8720,3 +8720,9 @@ Acceptance: the printed bill styles `.bill-totals`, `.bill-memo` and `.bill-note
 Claude S6 on `claude/s6-shell-mobile-layout-1229` from `6deec10b0d89909f70e57fc72a2728a711217a92` in `/workspace/wt/s6-shell`. Own this append, the live-region reset in `apps/web/src/AppShell.tsx` (render-time selected-view check and the hashchange handler only), the header/nav/privacy-status rules in `apps/web/src/styles/app.css`, new `apps/web/src/AppShell.routeStatus.test.tsx` and the stricter nav assertions in `apps/web/e2e/ux-home-layout.spec.ts`. Clipboard code (GP-1228-S3-PRIV) and rpcFor/consent timing (GP-1227-A-TIMING) are not touched.
 
 Acceptance requires the shell status region to clear when another view is selected, on Back/Forward and on a new invoice link, while a lock keeps its message. The phone keeps the 3-column grid with 44px rows, and the lean desktop nav stays on one row at 1024-1920px in en/es/ja/ar, DejaVu Sans included. Verify that the new tests fail on `6deec10b` and pass after, together with the AppShell/AppLean/lockNow suites, web typecheck, scoped ESLint and the home-layout spec in Chromium on a private port. Hint collapse in `PrivacyControls`/`LockNowButton` (189px at 375px) is deferred until #1284 merges. No locale, dependency, workflow, lockfile or remote changes.
+
+## Solana scan hardening without the scan-window feature (2026-12-30)
+
+Worker: Claude (`consol/solana-harden`). Base: `34a0f6aaf`.
+Owned paths: `packages/solana-stealth/src/{scan,announcement}.ts`, `packages/solana-stealth/src/scan.test.ts`, new `packages/solana-stealth/src/scan.zeroize.test.ts`, and this additive claim. #1125/#1121/#1124 scan-window code stays held.
+Acceptance: the tweak of a match that is not handed to the caller is wiped (ported from #1214); memo data length and memo count per transaction are capped before base58 decode (ported from #1103/#1212); GhostPay payments are still detected. New tests fail on the base and pass after.

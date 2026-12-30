@@ -1,5 +1,5 @@
 import { base58 } from '@scure/base';
-import { parseAnnouncementMemo, type Announcement } from './announcement.js';
+import { MAX_ANNOUNCEMENT_MEMO_LEN, parseAnnouncementMemo, type Announcement } from './announcement.js';
 import type { PublicPoint } from './ed25519.js';
 import { fail, SolanaStealthError } from './errors.js';
 import { MEMO_PROGRAM, SCANNED_MEMO_PROGRAMS } from './programs.js';
@@ -10,7 +10,7 @@ import {
   type RpcTransaction,
   type SolanaRpc,
 } from './rpc.js';
-import type { SecretScalar } from './secret.js';
+import { zeroize, type SecretScalar } from './secret.js';
 import { checkAnnouncement } from './stealth.js';
 
 /** An announcement found in a confirmed, successful transaction. */
@@ -37,13 +37,24 @@ function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted === true) fail('ABORTED');
 }
 
-/** Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored). */
+/** Base58 upper bound for `MAX_ANNOUNCEMENT_MEMO_LEN` bytes (`log(256) / log(58)` chars per byte). */
+const MAX_MEMO_DATA_CHARS = Math.ceil(MAX_ANNOUNCEMENT_MEMO_LEN * 1.3658);
+/** Solana runs at most 64 instructions per transaction. */
+const MAX_MEMOS_PER_TX = 64;
+
+/**
+ * Memo texts of the transaction's top-level memo instructions (inner CPI memos are ignored).
+ * Data too long for an announcement is skipped before decoding: base58 decode cost is quadratic in the length.
+ */
 export function memosOf(tx: RpcTransaction): string[] {
   const out: string[] = [];
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  let decoded = 0;
   for (const ix of tx.instructions) {
     const program = tx.accountKeys[ix.programIdIndex];
     if (program === undefined || !SCANNED_MEMO_PROGRAMS.includes(program as never)) continue;
+    if (ix.data.length > MAX_MEMO_DATA_CHARS) continue;
+    if (++decoded > MAX_MEMOS_PER_TX) break;
     try {
       out.push(decoder.decode(base58.decode(ix.data)));
     } catch {
@@ -179,21 +190,29 @@ export async function* scanAnnouncements(
     const { ephemeralPublicKey, viewTag } = rec.announcement;
     const m = checkAnnouncement(viewSecret, spendPublicKey, ephemeralPublicKey, viewTag);
     if (m === null) continue;
-    const key = `${rec.signature}:${m.stealthAddress}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const credits = creditsFor(rec.tx, m.stealthAddress);
-    if (credits.lamports === 0n && credits.tokens.length === 0) continue;
-    yield {
-      family: 'solana',
-      signature: rec.signature,
-      slot: rec.slot,
-      stealthAddress: m.stealthAddress,
-      ephemeralPublicKey,
-      viewTag,
-      lamportsReceived: credits.lamports,
-      tokenReceipts: credits.tokens,
-      tweak: m.tweak,
-    };
+    // Until a match is handed to the caller, its secret is wiped on every way out, a thrown error included.
+    let handedOff = false;
+    try {
+      const key = `${rec.signature}:${m.stealthAddress}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const credits = creditsFor(rec.tx, m.stealthAddress);
+      if (credits.lamports === 0n && credits.tokens.length === 0) continue;
+      const payment: DetectedSolanaPayment = {
+        family: 'solana',
+        signature: rec.signature,
+        slot: rec.slot,
+        stealthAddress: m.stealthAddress,
+        ephemeralPublicKey,
+        viewTag,
+        lamportsReceived: credits.lamports,
+        tokenReceipts: credits.tokens,
+        tweak: m.tweak,
+      };
+      handedOff = true;
+      yield payment;
+    } finally {
+      if (!handedOff) zeroize(m.tweak);
+    }
   }
 }
