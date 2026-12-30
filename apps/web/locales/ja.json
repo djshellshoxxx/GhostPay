@@ -3115,6 +3115,7 @@
     "privacyPools.error.earlier": "以前の操作が未解決です。先にチェーンをもう一度確認するか、追跡をやめてください。",
     "privacyPools.error.signerRef": "保管庫にはこの預け入れ元アドレスで使える参照情報がありません。",
     "privacyPools.error.generic": "処理できませんでした。再試行する前にチェーンを確認してください。",
-    "privacyPools.unavailable.locks": "このブラウザーはタブ間で保管庫をロックできないため、Privacy Pools は無効です。"
+    "privacyPools.unavailable.locks": "このブラウザーはタブ間で保管庫をロックできないため、Privacy Pools は無効です。",
+    "privacyPools.error.needScan": "このノートを返却するには、支払いを受け取った販売者の鍵を読み込み、Ethereum Sepolia でスキャンしてから、もう一度お試しください。"
   }
 }

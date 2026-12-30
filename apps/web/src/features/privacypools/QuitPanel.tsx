@@ -4,15 +4,17 @@ import { decodeNoteData } from '@ghostpay/external-pools-privacypools';
 import { useId, useState, type ReactNode } from 'react';
 import { UserFacingError } from '../../lib/errors';
 import { useServices } from '../../lib/services';
+import { useApp } from '../../state';
 import { ReviewPanel } from './ReviewPanel';
 import { TaskError } from './common';
 import { usePoolText, useStepUp, useTask } from './hooks';
 import { assertRagequitTx } from './review';
-import { depositorSender, parseSignerRef } from './sender';
+import { depositorSender, signerAnnouncement } from './sender';
 import { useWorkspace } from './workspace';
 
 export function QuitPanel({ note }: { readonly note: PoolNote }): ReactNode {
   const t = usePoolText();
+  const app = useApp();
   const services = useServices();
   const ws = useWorkspace();
   const task = useTask();
@@ -20,8 +22,15 @@ export function QuitPanel({ note }: { readonly note: PoolNote }): ReactNode {
   const title = useId();
   const [tx, setTx] = useState<PreparedTx>();
 
+  /** @throws UserFacingError with what to load when S1 cannot be derived now. */
+  const announcement = async () => {
+    if (app.session === undefined) throw new UserFacingError({ key: 'privacyPools.error.needScan' });
+    return signerAnnouncement(ws.vault, app.matches, note.depositor);
+  };
   const prepare = (): void => {
     void task.run(async () => {
+      // Said before a proof is made, not after the user has read the review.
+      await announcement();
       const prepared = await ws.session.prepareRagequit(note.noteId);
       const { pool, commitment, value, label } = decodeNoteData(note.adapterData);
       assertRagequitTx(ws.entry, { pool, commitment, value, label }, note.depositor, prepared);
@@ -31,10 +40,8 @@ export function QuitPanel({ note }: { readonly note: PoolNote }): ReactNode {
   const sign = (): void => {
     void task.run(async () => {
       const assertAuthorized = await stepUp.authorize();
-      const ref = await ws.vault.getSignerRef(note.depositor);
-      if (ref === undefined) throw new UserFacingError({ key: 'privacyPools.error.signerRef' });
       const send = depositorSender({
-        rpc: ws.rpc, owner: note.depositor, announcement: parseSignerRef(ref), reviewed: [tx!], assertAuthorized, sleep: services.sleep,
+        rpc: ws.rpc, owner: note.depositor, announcement: await announcement(), reviewed: [tx!], assertAuthorized, sleep: services.sleep,
       });
       try {
         await ws.session.ragequit(note.noteId, tx!, send);

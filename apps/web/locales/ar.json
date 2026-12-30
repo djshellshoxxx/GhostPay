@@ -3115,6 +3115,7 @@
     "privacyPools.error.earlier": "هناك إجراء سابق لم يُحسم. تحقق من السلسلة مرة أخرى أو أوقف تتبعه أولًا.",
     "privacyPools.error.signerRef": "لا تحتوي الخزنة على مرجع صالح لعنوان الإيداع هذا.",
     "privacyPools.error.generic": "لم تنجح العملية. تحقق من السلسلة قبل المحاولة مرة أخرى.",
-    "privacyPools.unavailable.locks": "لا يستطيع هذا المتصفح قفل الخزنة عبر التبويبات، لذا فإن Privacy Pools متوقف."
+    "privacyPools.unavailable.locks": "لا يستطيع هذا المتصفح قفل الخزنة عبر التبويبات، لذا فإن Privacy Pools متوقف.",
+    "privacyPools.error.needScan": "لإعادة هذا السند، حمّل مفاتيح البائع التي استلمت الدفعة وافحص على Ethereum Sepolia، ثم حاول مرة أخرى."
   }
 }

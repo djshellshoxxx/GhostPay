@@ -3115,6 +3115,7 @@
     "privacyPools.error.earlier": "Hay una acción anterior sin resolver. Comprueba la cadena de nuevo o deja de seguirla primero.",
     "privacyPools.error.signerRef": "La bóveda no tiene una referencia utilizable para esta dirección depositante.",
     "privacyPools.error.generic": "No funcionó. Comprueba la cadena antes de reintentarlo.",
-    "privacyPools.unavailable.locks": "Este navegador no puede bloquear la bóveda entre pestañas, así que Privacy Pools está desactivado."
+    "privacyPools.unavailable.locks": "Este navegador no puede bloquear la bóveda entre pestañas, así que Privacy Pools está desactivado.",
+    "privacyPools.error.needScan": "Para devolver esta nota, carga las claves de vendedor que recibieron el pago, escanea en Ethereum Sepolia y vuelve a intentarlo."
   }
 }

@@ -4,16 +4,17 @@
  */
 import { signDigest, type RpcClient } from '@ghostpay/chain-adapters';
 import { zeroize, type PublicAnnouncement } from '@ghostpay/core-crypto';
-import type { PreparedTx, TxReceiptLike } from '@ghostpay/external-pools';
+import type { PreparedTx, TxReceiptLike, Vault } from '@ghostpay/external-pools';
 import { TxNotSentError, type TxSender } from '@ghostpay/external-pools-privacypools';
 import { keccak256, parseTransaction, serializeTransaction, type Address, type Hex } from 'viem';
 import { UserFacingError, type MessageDescriptor } from '../../lib/errors';
+import type { ScanMatch } from '../../lib/scanClient';
 import { sweepFeeFields, sweepFeeReserve } from '../../lib/opStackFee';
 import { captureSessionGuard, trackEphemeralSecret, untrackEphemeralSecret } from '../../lib/session';
 import { deriveVerifiedSweepKey, isUnresolvedAttempt } from '../../lib/sweep';
 import { simulateCall } from '../../lib/txGuard';
 import { getSweepAttempt, isSweepJournalBroken } from '../../state';
-import { assertSameTx, type TxFields } from './review';
+import { SEPOLIA, assertSameTx, type TxFields } from './review';
 
 /** Nothing was broadcast, so the deposit or ragequit can simply be tried again. */
 export class NotSentError extends TxNotSentError {
@@ -154,4 +155,20 @@ export function parseSignerRef(ref: string): PublicAnnouncement {
   const hex = (x: unknown): x is Hex => typeof x === 'string' && /^0x[0-9a-fA-F]*$/.test(x);
   if (typeof schemeId !== 'string' || !/^\d+$/.test(schemeId) || !hex(stealthAddress) || !hex(ephemeralPublicKey) || !hex(metadata)) return bad();
   return { schemeId: BigInt(schemeId), stealthAddress, ephemeralPublicKey, metadata };
+}
+
+/**
+ * What S1 is derived from: the vault's reference, or the loaded scan match. A vault restored from a backup made before the
+ * deposit has no reference and seed recovery cannot write one, so the scan is then the way to return the note (D9).
+ */
+export async function signerAnnouncement(
+  vault: Pick<Vault, 'getSignerRef'>, matches: readonly ScanMatch[], depositor: Address,
+): Promise<PublicAnnouncement> {
+  const ref = await vault.getSignerRef(depositor);
+  if (ref !== undefined) return parseSignerRef(ref);
+  // Any asset: the key belongs to the address, not to what it received.
+  const match = matches.find((m) => m.chainId === SEPOLIA && m.stealthAddress.toLowerCase() === depositor.toLowerCase());
+  if (match === undefined) throw new UserFacingError({ key: 'privacyPools.error.needScan' });
+  const { schemeId, ephemeralPublicKey, metadata } = match.announcement;
+  return { schemeId, stealthAddress: match.stealthAddress, ephemeralPublicKey, metadata };
 }
