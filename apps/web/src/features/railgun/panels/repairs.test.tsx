@@ -420,6 +420,10 @@ describe('V3-PANELS-5 cancelling an attempt whose record does not open', () => {
     if (r != null) recovery(m, { unreadable: { ...r, records: r.records.map((x) => ({ ...x, action: 'repair' })) } });
     expect(screen.queryByRole('region', { name: 'Cancel this attempt?' })).toBeNull();
     expect(button('Repair this record')).toBeTruthy();
+    // It does not open by itself when the record can be cancelled again.
+    if (r != null) recovery(m, { unreadable: r });
+    expect(button('Cancel this attempt…')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Cancel this attempt?' })).toBeNull();
   });
 
   it.each([['not known', null], ['not readable', 'all tUSD']] as const)('V3-PANELS-5 variant: an amount that is %s is not made up', async (_name, amountText) => {

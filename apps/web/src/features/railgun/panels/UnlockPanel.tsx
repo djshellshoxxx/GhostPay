@@ -111,8 +111,8 @@ function RestoreForm({ controller, view }: PanelProps): ReactNode {
 
   const restore = (): void => {
     act.set(null);
-    if (reading) return;
     const text = withFile && file?.is === 'read' ? file.text : null;
+    // A file that is still read, or that has a problem, has its own message at the field.
     if (withFile && text === null) { setNeedFile(file === null); return; }
     if (words.value.trim() === '') { act.set(NO_WORDS); return; }
     const passphrase = pass.take();
