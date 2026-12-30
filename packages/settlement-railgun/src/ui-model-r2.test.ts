@@ -1,6 +1,9 @@
 // UI model tests for the W6 pass 2 and pass 3 findings and the merged R2 behaviour (GP-RAILGUN-01). Each test is named
 // with its finding id. Where it says "real provider", the view input comes from the provider over the synthetic chain.
-import { SettlementError, createIntent, intentDigest, type JournalRecord, type Operation, type SettlementIntent, type SettlementState } from '@ghostpay/settlement-provider';
+import {
+  SettlementError, createIntent, detectRuntime, intentDigest, RUNTIME_PROFILES, type EligibilityResult, type JournalRecord, type Operation, type ProviderAvailability, type SettlementIntent,
+  type SettlementState,
+} from '@ghostpay/settlement-provider';
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
 import { RAILGUN_ERROR_MAP, RAILGUN_ERROR_REASONS, RailgunSettlementError } from './errors.js';
@@ -8,10 +11,13 @@ import { CAPTURE } from './fixtures.testutil.js';
 import type { AbandonQuery, ReconcileEvidence, ReconcileResult, ReconcileStatus } from './provider.js';
 import { RailgunRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
 import {
-  DEPOSITOR, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment, type HarnessOptions,
+  DEPOSITOR, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, receiptOf, prepare, syntheticDeployment, type HarnessOptions,
 } from './testkit.testutil.js';
-import { abandonReviewView, reconcileView, settlementErrorView, type AbandonReviewInput, type ReconcileViewInput } from './ui-model.js';
-import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
+import {
+  abandonReviewView, authorizationSummary, authorizeProgressView, eligibilityView, proofProgressView, providerSelectionEntries, reconcileView, runtimeSupportView, settlementErrorView,
+  syncProgressView, type AbandonReviewInput, type AuthorizationInput, type ReconcileViewInput,
+} from './ui-model.js';
+import { BANNED_COPY, ENABLED, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
 
 const transferHash = lower(CAPTURE.transfer.receipt.transactionHash);
 const WRAPPED = `0x${'abc'.padStart(64, '0')}` as const;
@@ -294,5 +300,136 @@ describe('REG-2 / REG-09 / FV-01: every refusal says what failed and what clears
     const code = new SettlementError('INVALID_INPUT', 'fixed');
     Object.assign(code, { code: 'NEW_CODE' });
     expect(settlementErrorView(code)).toMatchObject({ code: 'INVALID_INPUT', title: 'Unexpected error', tone: 'danger', retryable: false });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('REG-09 / REG-2 / DOC-4: the review before authorizing', () => {
+  const summary = async (operation: Operation, over: Partial<AuthorizationInput> = {}) =>
+    authorizationSummary({ prepared: await preparedFor(operation, 'self-submission'), chainId: 31337, recipient: '0zk1synthetic', gasPayerAddress: SUBMITTER, ...over });
+
+  it('REG-09: a repeated payment adds a warning and an acknowledgement, and only then the repeatPayment flag', async () => {
+    const plain = await summary('private-transfer');
+    expect(plain).toMatchObject({ warnings: [], consent: {} });
+    const again = await summary('private-transfer', { repeatPayment: true });
+    expect(again.consent).toEqual({ repeatPayment: true });
+    expect(again.acknowledgements.map((a) => a.id)).toEqual(['repeat-payment', ...plain.acknowledgements.map((a) => a.id)]);
+    expect(again.acknowledgements[0]?.text).toMatch(/pay it again/);
+    expect(again.warnings.join(' ')).toMatch(/already confirmed on the chain/);
+    expect(again.warnings.join(' ')).toMatch(/pays twice/);
+    clean([again.warnings, again.acknowledgements]);
+  });
+
+  it('REG-09: a repeat value that is not a boolean shows the warning but never gives the flag', async () => {
+    const odd = await summary('private-transfer', { repeatPayment: 'yes' as never });
+    expect(odd.acknowledgements.map((a) => a.id)).toContain('repeat-payment');
+    expect(odd.consent).toEqual({});
+    expect((await summary('private-transfer', { repeatPayment: false })).warnings).toEqual([]);
+  });
+
+  it('REG-2: after an accepted journal loss every payment shows the pay-twice warning and its acknowledgement', async () => {
+    const v = await summary('private-transfer', { journalLossAccepted: true, repeatPayment: true });
+    expect(v.acknowledgements.map((a) => a.id).slice(0, 2)).toEqual(['repeat-payment', 'journal-loss']);
+    expect(v.warnings).toHaveLength(2);
+    expect(v.warnings[1]).toMatch(/recovery record are not known here/);
+    expect(v.warnings[1]).toMatch(/paid twice/);
+    expect(v.consent).toEqual({ repeatPayment: true });
+    clean([v.warnings, v.acknowledgements]);
+  });
+
+  it('DOC-4: a self-submitted shielded transfer tells the payer that the payee can learn the public address', async () => {
+    const v = await summary('private-transfer');
+    expect(v.gasPayer.payeeText).toContain(SUBMITTER);
+    expect(v.gasPayer.payeeText).toMatch(/payee can look up the transaction/);
+    expect(v.gasPayer.payeeText).toMatch(/likely learn/);
+    expect(v.acknowledgements.find((a) => a.id === 'gas-payer-link')?.text).toMatch(/the payee can likely see it too/);
+    expect((await summary('private-transfer', { gasPayerAddress: 'nonsense' })).gasPayer.payeeText).toMatch(/your public wallet address/);
+    for (const op of ['deposit', 'withdrawal'] as const) expect((await summary(op)).gasPayer.payeeText, op).toBeNull();
+    const relayed = authorizationSummary({ prepared: await preparedFor('private-transfer', 'relayed-submission'), chainId: 31337, recipient: '0zk1synthetic', gasPayerAddress: SUBMITTER });
+    expect(relayed.gasPayer.payeeText).toBeNull();
+    clean(v.gasPayer);
+  });
+
+  it('REG-09 real provider: the refusal of a repeated deposit leads to a review whose consent is accepted', async () => {
+    const a = await submitted('deposit');
+    const hash = lower(CAPTURE.shield.receipt.transactionHash);
+    a.chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
+    expect((await a.provider.reconcile({ intentDigest: a.d, txHash: hash })).status).toBe('confirmed');
+    const refused = await authorizeReviewed(a, deposit(), { from: DEPOSITOR }).then(() => null, (e: unknown) => e);
+    expect(settlementErrorView(refused)).toMatchObject({ reason: 'REPEAT_PAYMENT', title: 'Same payment already made' });
+    const again = deposit();
+    const v = authorizationSummary({ prepared: await prepare(a.provider, again), chainId: 31337, recipient: PAYER_0ZK, gasPayerAddress: DEPOSITOR, repeatPayment: true });
+    expect((await authorizeReviewed(a, again, { from: DEPOSITOR, ...v.consent })).operation).toBe('deposit');
+  });
+});
+
+describe('F2 fail closed: a value this version does not know is never blank and never a success', () => {
+  const NEW = 'new-value' as never;
+
+  it('AB2-NEW-03: a confirmed payment says whether its fee was compared', () => {
+    const at = (feeCheck: 'match' | 'discrepancy' | 'not-applicable') => reconcileView(rc('confirmed', 'receipt', { state: 'confirmed', feeCheck }));
+    expect(at('match').feeText).toMatch(/match what you reviewed/);
+    expect(at('discrepancy').feeText).toMatch(/differ/);
+    expect(at('not-applicable').feeText).toMatch(/not compared/);
+    expect(reconcileView(rc('pending', 'no-receipt')).feeText).toBeNull();
+    expect(reconcileView(rc('confirmed', 'receipt', { feeCheck: NEW }))).toMatchObject({ status: 'unknown', feeText: null });
+  });
+
+  it('eligibility: an unknown status blocks spending and says so', () => {
+    const result = { status: NEW, reason: 'synthetic', source: 'synthetic', checkedAt: SYNTHETIC_NOW } as unknown as EligibilityResult;
+    const v = eligibilityView(result, 'required', SYNTHETIC_NOW, 600);
+    expect(v).toMatchObject({ status: 'unknown', tone: 'danger', canSpend: false });
+    expect(v.explanation.summary).toMatch(/does not know/);
+    clean(v);
+  });
+
+  it('sync and proof progress: an unknown state is a stopped, blocked state', () => {
+    const s = syncProgressView({ status: NEW, source: 'chain-events', progress: 1 });
+    expect(s).toMatchObject({ tone: 'danger', canSpend: false, done: false, failed: true, percent: 0 });
+    expect(s.detail).toMatch(/Spending stays blocked/);
+    const p = proofProgressView({ stage: NEW, stagePercent: 100 });
+    expect(p).toMatchObject({ done: false, failed: true, estimated: false, percent: 0, label: 'Proof progress not known' });
+    expect(p.steps.every((x) => x.state === 'pending')).toBe(true);
+    clean([s, p]);
+  });
+
+  it('authorize progress: each phase of the provider has its text; an unknown phase or fraction claims nothing', () => {
+    const sync = authorizeProgressView({ phase: 'sync', fraction: 0.5 });
+    const prove = authorizeProgressView({ phase: 'prove', fraction: 1 });
+    expect(sync).toMatchObject({ percent: 50, done: false, failed: false });
+    expect(prove).toMatchObject({ percent: 99, done: false, estimated: true });
+    expect(sync.label).not.toBe(prove.label);
+    const odd = authorizeProgressView({ phase: NEW, fraction: Number.NaN });
+    expect(odd).toMatchObject({ percent: 0, done: false, label: 'Working on this payment' });
+    expect(authorizeProgressView(null as never)).toMatchObject({ percent: 0, label: 'Working on this payment' });
+    clean([sync, prove, odd]);
+  });
+
+  it('availability: degraded is offered with its limit; an unknown or malformed answer is not selectable', () => {
+    const at = (availability: unknown) => providerSelectionEntries([{ descriptor: RAILGUN_DESCRIPTOR, activation: ENABLED, availability: availability as ProviderAvailability }], 31337)[0];
+    const a = { reason: 'Spends wait until the status can be read.', checkedAt: SYNTHETIC_NOW, dependsOn: [] };
+    const degraded = at({ ...a, status: 'degraded' });
+    expect(degraded).toMatchObject({ badge: 'limited', selectable: true, tone: 'warning' });
+    expect(degraded?.why.details[0]).toBe(a.reason);
+    expect(at({ ...a, status: 'available' })).toMatchObject({ badge: 'testnet-only', selectable: true });
+    for (const bad of [{ ...a, status: 'new' }, { ...a, status: undefined }, null, 'available']) expect(at(bad)).toMatchObject({ badge: 'unavailable', selectable: false, tone: 'warning' });
+    clean(degraded);
+  });
+});
+
+describe('REG-INFO-2: probe and authenticated only choose what the UI shows', () => {
+  it('REG-INFO-2: a forged activation makes the entry selectable, but the provider still refuses without a bound approval', async () => {
+    const forged = { enabled: true, reason: 'forged', authenticated: true } as const;
+    expect(providerSelectionEntries([{ descriptor: RAILGUN_DESCRIPTOR, activation: forged }], 11155111)[0]?.selectable).toBe(true);
+    const good = await harness();
+    const unbound = await harness({ over: { approval: { ...good.options.approval, deploymentDigest: `sha256:${'0'.repeat(64)}` } as never } });
+    const refused = await authorizeReviewed(unbound, deposit(), { from: DEPOSITOR }).then(() => null, (e: unknown) => e);
+    expect(settlementErrorView(refused)).toMatchObject({ code: 'ACTIVATION_REFUSED', tone: 'danger' });
+  });
+
+  it('REG-INFO-2: a claimed active probe is shown as given; the view carries no permission field', () => {
+    const v = runtimeSupportView(RAILGUN_DESCRIPTOR.runtime, detectRuntime(RUNTIME_PROFILES['strict-csp-like']), { probe: 'active' });
+    expect(v.supported).toBe(true);
+    expect(Object.keys(v).sort()).toEqual(['details', 'missing', 'probe', 'summary', 'supported']);
   });
 });

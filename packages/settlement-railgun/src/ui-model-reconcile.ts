@@ -70,6 +70,8 @@ export interface ReconcileView {
   readonly acknowledgedExit: AcknowledgedExit | null;
   /** W6-CRYPTO-04: the on-chain fee or net amount differs from the reviewed disclosure. */
   readonly feeDifference: boolean;
+  /** Result of the fee comparison once the transaction is in a block; null before that. */
+  readonly feeText: string | null;
 }
 
 /** [label, tone, summary, next action]. */
@@ -84,6 +86,12 @@ const STATUS_TEXT: Readonly<Record<ReconcileStatus, StatusText>> = freeze({
   failed: ['Failed', 'danger', 'The record on this device shows that this attempt failed. A retry starts a new attempt.', 'You can start a new attempt.'],
   abandoned: [WATCHED_LABEL, 'warning', WATCHED_SUMMARY, WATCHED_NEXT],
   'needs-scan': ['Rescan needed', 'warning', 'The chain evidence cannot be matched to this attempt yet, so your balance must be scanned again.', 'Rescan your balance, then check the status again.'],
+});
+/** AB2-NEW-03: a record repaired from an inventory has no reviewed amounts left, so its fee is not compared. */
+const FEE_TEXT: Readonly<Record<FeeCheck, string>> = freeze({
+  match: 'The fee and the amount credited on the chain match what you reviewed.',
+  discrepancy: 'The fee or the amount credited on the chain differs from what you reviewed.',
+  'not-applicable': 'The fee was not compared: this payment has no fee taken from its amount, or its record was repaired and the reviewed amounts are gone.',
 });
 const CANCELLED: StatusText = freeze(['Cancelled', 'neutral', 'The attempt was cancelled before anything was sent.', null] as const);
 
@@ -183,7 +191,7 @@ function reconcileText(r: ReconcileViewInput, shown: ReconcileStatus): readonly 
 export function reconcileView(r: ReconcileViewInput): ReconcileView {
   if (!validReconcile(r)) {
     return freeze({
-      status: 'unknown', label: say('Status unknown'), tone: 'danger', canAbandon: false, acknowledgedExit: null, feeDifference: false,
+      status: 'unknown', label: say('Status unknown'), tone: 'danger', canAbandon: false, acknowledgedExit: null, feeDifference: false, feeText: null,
       explanation: disclosure('The status check returned data that could not be read. Nothing is retried until the chain is checked again.'),
       nextAction: say('Check the status again. Do not send the payment again.'),
     });
@@ -196,6 +204,7 @@ export function reconcileView(r: ReconcileViewInput): ReconcileView {
     status: r.status, label: say(label), tone, explanation: disclosure(summary, [evidence]),
     nextAction: canAbandon ? say(ABANDON_NEXT[r.evidence] ?? '') : next === null ? null : say(next),
     canAbandon, acknowledgedExit: acknowledgedExitOf(r), feeDifference,
+    feeText: r.evidence === 'receipt' && r.status !== 'failed' ? say(FEE_TEXT[r.feeCheck]) : null,
   });
 }
 

@@ -54,6 +54,7 @@ import {
   type RuntimeReport,
   type SettlementErrorCode,
 } from '@ghostpay/settlement-provider';
+import type { AuthorizeContext } from './provider.js';
 import {
   DATA_ITEM_TEXT,
   EXTERNAL_SERVICE_TEXT,
@@ -94,6 +95,8 @@ export interface ProviderOption {
    * Output of settlement-provider `evaluateBoundActivation` with a trusted clock, the approval record from a reviewed
    * source, the deployment digest and an approval verifier. R1 (W6S-10): off the local chain the entry is selectable
    * only when `authenticated` is literally true; a legacy `evaluateActivation` decision is shown as disabled there.
+   * REG-INFO-2: a display hint. The view believes this object, so a forged one shows a selectable entry and nothing
+   * more: `authorize` checks the provider's own approval record (`assertBoundActivation`) before anything else.
    */
   readonly activation: ActivationDecision;
   /**
@@ -104,13 +107,13 @@ export interface ProviderOption {
   readonly availability?: ProviderAvailability;
 }
 
-export type ProviderBadge = 'dormant' | 'disabled' | 'unsupported-network' | 'unsupported-browser' | 'unavailable' | 'testnet-only';
+export type ProviderBadge = 'dormant' | 'disabled' | 'unsupported-network' | 'unsupported-browser' | 'unavailable' | 'limited' | 'testnet-only';
 
 export interface ProviderSelectionEntry {
   readonly id: string;
   readonly name: string;
   readonly maturityText: string;
-  /** Only `testnet-only` entries can be chosen. */
+  /** Only `testnet-only` and `limited` entries can be chosen. Not a permission (REG-INFO-2). */
   readonly selectable: boolean;
   readonly badge: ProviderBadge;
   readonly badgeText: string;
@@ -124,10 +127,11 @@ const BADGE_TEXT: Readonly<Record<ProviderBadge, string>> = freeze({
   'unsupported-network': 'Not on this network',
   'unsupported-browser': 'Not supported in this browser',
   unavailable: 'Unavailable right now',
+  limited: 'Works with limits right now',
   'testnet-only': 'Test networks only',
 });
 const BADGE_TONE: Readonly<Record<ProviderBadge, Tone>> = freeze({
-  dormant: 'neutral', disabled: 'danger', 'unsupported-network': 'neutral', 'unsupported-browser': 'warning', unavailable: 'warning', 'testnet-only': 'info',
+  dormant: 'neutral', disabled: 'danger', 'unsupported-network': 'neutral', 'unsupported-browser': 'warning', unavailable: 'warning', limited: 'warning', 'testnet-only': 'info',
 });
 
 /** Family-specific facts shown under "Why?". Sources: docs/qualification/gp-railgun-01, GP-CS-001 rev3 D1. */
@@ -150,7 +154,7 @@ const ACTIVATION_TEXT: Readonly<Partial<Record<SettlementErrorCode, string>>> = 
 
 function entry(id: string, name: string, maturityText: string, badge: ProviderBadge, summary: string, details: readonly string[]): ProviderSelectionEntry {
   return freeze({
-    id, name: say(name), maturityText: say(maturityText), selectable: badge === 'testnet-only', badge, badgeText: say(BADGE_TEXT[badge]), tone: BADGE_TONE[badge],
+    id, name: say(name), maturityText: say(maturityText), selectable: badge === 'testnet-only' || badge === 'limited', badge, badgeText: say(BADGE_TEXT[badge]), tone: BADGE_TONE[badge],
     why: disclosure(summary, details),
   });
 }
@@ -196,12 +200,14 @@ export function providerSelectionEntries(options: readonly ProviderOption[], cha
       }
       if (missing.length > 0) return entry(d.id, name, maturity, 'unsupported-browser', 'This browser lacks features this provider needs.', [...missing, ...notes]);
     }
-    if (o.availability !== undefined && o.availability.status === 'unavailable') {
-      return entry(d.id, name, maturity, 'unavailable', 'A service this provider depends on cannot be reached right now.', [o.availability.reason, ...notes]);
+    const experimental = ['Experimental and pre-audit: no independent security review has been done.', ...notes];
+    if (o.availability !== undefined) {
+      const status: unknown = (o.availability as ProviderAvailability | null)?.status;
+      if (status === 'unavailable') return entry(d.id, name, maturity, 'unavailable', 'A service this provider depends on cannot be reached right now.', [o.availability.reason, ...notes]);
+      if (status === 'degraded') return entry(d.id, name, maturity, 'limited', `Available on ${networkName(chainId)} with test tokens only, but a service it depends on cannot be reached right now.`, [o.availability.reason, ...experimental]);
+      if (status !== 'available') return entry(d.id, name, maturity, 'unavailable', 'The availability check returned an answer this app version does not know.', notes);
     }
-    return entry(d.id, name, maturity, 'testnet-only', `Available on ${networkName(chainId)} with test tokens only.`, [
-      'Experimental and pre-audit: no independent security review has been done.', ...notes,
-    ]);
+    return entry(d.id, name, maturity, 'testnet-only', `Available on ${networkName(chainId)} with test tokens only.`, experimental);
   }));
 }
 
@@ -467,7 +473,17 @@ export interface AuthorizationInput {
    * party named in the guarantees' `visibleTo` is added, so a service is never contacted without being named.
    */
   readonly externalServices?: readonly ExternalParty[];
+  /**
+   * REG-09: `true` after `authorize` refused this payment with `REPEAT_PAYMENT` (the same payment is already confirmed)
+   * and the user came back to the review to pay it again.
+   */
+  readonly repeatPayment?: boolean;
+  /** REG-2: `SpendSafeguardResult.journalLossAccepted`: a lost payment record was accepted on this wallet. */
+  readonly journalLossAccepted?: boolean;
 }
+
+/** Extra `authorize` context flags, valid only after every acknowledgement of the summary. */
+export type AuthorizationConsent = Pick<AuthorizeContext, 'repeatPayment'>;
 
 export interface AuthorizationObserver {
   readonly party: Observer | 'public-chain';
@@ -492,7 +508,15 @@ export interface AuthorizationSummary {
   readonly operationText: string;
   readonly submissionText: string;
   readonly signs: readonly { readonly kind: PreparedStep['kind']; readonly kindText: string; readonly description: string }[];
-  readonly gasPayer: { readonly address: string | null; readonly text: string; readonly linkWarning: string };
+  /** REG-09, REG-2: warnings to show above the review; empty when there are none. */
+  readonly warnings: readonly string[];
+  readonly gasPayer: {
+    readonly address: string | null;
+    readonly text: string;
+    readonly linkWarning: string;
+    /** DOC-4: what the payee of a self-submitted shielded transfer can learn; null for every other operation. */
+    readonly payeeText: string | null;
+  };
   readonly hiddenOnChain: readonly string[];
   readonly observers: readonly AuthorizationObserver[];
   /**
@@ -508,6 +532,8 @@ export interface AuthorizationSummary {
   readonly assumptions: readonly string[];
   /** Every item must be explicitly acknowledged before the UI enables Continue. */
   readonly acknowledgements: readonly AcknowledgementItem[];
+  /** REG-09: spread into the `authorize` context only after every acknowledgement; empty for a first payment. */
+  readonly consent: AuthorizationConsent;
   readonly details: readonly string[];
 }
 
@@ -517,6 +543,9 @@ const STEP_KIND_TEXT: Readonly<Record<PreparedStep['kind'], string>> = freeze({
   signature: 'Message you sign',
   message: 'Message sent',
 });
+
+const W_REPEAT = 'A payment with the same recipient, token and amount is already confirmed on the chain. If you continue, you pay it again: this pays twice.';
+const W_JOURNAL_LOSS = 'A payment record was lost on this wallet. Payments made after your last recovery record are not known here, and one of them may still go through. If this repeats such a payment, it can be paid twice.';
 
 /**
  * What the user is about to authorize: what they sign, which public address pays gas and becomes linked, and what
@@ -531,17 +560,24 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
   const who = address ?? 'your public wallet address';
   const items = (list: readonly (keyof typeof DATA_ITEM_TEXT)[]): readonly string[] => sayAll(list.map((x) => DATA_ITEM_TEXT[x]));
   const fees = p.fees;
+  const payeeSees = self && p.operation === 'private-transfer';
+  // Anything but absent or false counts as a repeat for the warning; only the literal true gives the flag.
+  const repeat = i.repeatPayment !== undefined && i.repeatPayment !== false;
+  const loss = i.journalLossAccepted !== undefined && i.journalLossAccepted !== false;
   const headline = `${OPERATION_TEXT[p.operation].split(':')[0] ?? ''} of ${money(fees.grossAmount, fees.asset)} to ${i.recipient} on ${networkName(i.chainId)}.`;
   const gasPayer = self
     ? {
       address,
       text: `${who} signs this transaction and pays its network gas.`,
       linkWarning: `Anyone reading the chain sees that ${who} sent this transaction. That publicly links this address to this ${p.operation === 'deposit' ? 'shield' : 'transaction'}.`,
+      // DOC-4 (disclosures.ts TXT.payeeSees).
+      payeeText: payeeSees ? `The payee can look up the transaction that carries this payment and read the address that sent it, so the payee can likely learn ${who}.` : null,
     }
     : {
       address: null,
       text: 'A broadcaster signs this transaction and pays its network gas, and takes a fee from the amount.',
       linkWarning: 'Your public address does not send this transaction, but the broadcaster and the peer-to-peer network see the details listed under "Who can see what".',
+      payeeText: null,
     };
   const observers: AuthorizationObserver[] = [
     { party: 'public-chain' as const, partyText: 'Anyone reading the blockchain', sees: items(g.publiclyObservable) },
@@ -555,9 +591,11 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     ? "The wallet keeps these items readable in this device's storage. Anyone with access to the device storage can read them."
     : "This provider does not say what it keeps on this device. Assume details of this payment can be read from this device's storage.";
   const acks: AcknowledgementItem[] = [
+    ...(repeat ? [{ id: 'repeat-payment', text: 'I know this same payment is already confirmed on the chain, and I want to pay it again.' }] : []),
+    ...(loss ? [{ id: 'journal-loss', text: 'I checked that this does not repeat a payment that is missing from my records.' }] : []),
     { id: 'fees', text: 'I checked the fees, including network gas paid on top.' },
     self
-      ? { id: 'gas-payer-link', text: `I understand ${who} pays the gas and becomes publicly linked to this transaction.` }
+      ? { id: 'gas-payer-link', text: `I understand ${who} pays the gas and becomes publicly linked to this transaction${payeeSees ? ', and the payee can likely see it too' : ''}.` }
       : { id: 'broadcaster', text: 'I understand the broadcaster sees this transaction and charges a fee.' },
     { id: 'observers', text: 'I understand what stays public on the chain and what each service can see.' },
     ...(contacts.length > 0 ? [{ id: 'external-services', text: `I agree that this contacts ${listText(contacts.map((c) => EXTERNAL_SERVICE_TEXT[c]))}.` }] : []),
@@ -571,7 +609,8 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     operationText: say(OPERATION_TEXT[p.operation]),
     submissionText: say(SUBMISSION_TEXT[p.submission]),
     signs: freeze(p.steps.map((s) => freeze({ kind: s.kind, kindText: say(STEP_KIND_TEXT[s.kind]), description: say(s.description) }))),
-    gasPayer: freeze({ address: gasPayer.address, text: say(gasPayer.text), linkWarning: say(gasPayer.linkWarning) }),
+    warnings: sayAll([...(repeat ? [W_REPEAT] : []), ...(loss ? [W_JOURNAL_LOSS] : [])]),
+    gasPayer: freeze({ address: gasPayer.address, text: say(gasPayer.text), linkWarning: say(gasPayer.linkWarning), payeeText: gasPayer.payeeText === null ? null : say(gasPayer.payeeText) }),
     hiddenOnChain: items(g.hiddenOnChain),
     observers: freeze(observers),
     contacts,
@@ -579,6 +618,7 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     atRestNote: say(atRestNote),
     assumptions: sayAll(g.assumptions),
     acknowledgements: freeze(acks.map((a) => freeze({ id: a.id, text: say(a.text) }))),
+    consent: freeze(i.repeatPayment === true ? { repeatPayment: true } : {}),
     details: sayAll([
       'Hidden on chain means hidden from people reading the blockchain by the protocol cryptography. It does not hide anything from the services listed here.',
       'How much a shielded transfer hides depends on other people using the same pool, token and network. On a test network there are very few.',
