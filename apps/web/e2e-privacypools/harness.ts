@@ -27,8 +27,16 @@ export function watch(page: Page, engine: keyof typeof PAGE_WASM_REFUSAL): PageL
   const known = PAGE_WASM_REFUSAL[engine];
   const errors: string[] = [];
   const workers: string[] = [];
+  // Where each CSP violation came from, printed with a failure: engines often omit it from their console text.
+  const violations: string[] = [];
+  void page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.warn(`csp-violation ${e.effectiveDirective} at ${e.sourceFile}:${String(e.lineNumber)}:${String(e.columnNumber)} blocked ${e.blockedURI}`);
+    });
+  });
   const onConsole = (where: string) => (message: ConsoleMessage) => {
     if (message.type() === 'error') errors.push(`${where}: ${message.text()}`);
+    if (message.text().startsWith('csp-violation ')) violations.push(message.text());
   };
   let loads = 0;
   page.on('console', onConsole('page'));
@@ -41,7 +49,8 @@ export function watch(page: Page, engine: keyof typeof PAGE_WASM_REFUSAL): PageL
   const problems = (): string[] => {
     const refusals = errors.filter((e) => known.pattern.test(e));
     const other = errors.filter((e) => !known.pattern.test(e));
-    return refusals.length > Math.max(loads, 1) * known.perLoad ? [...other, ...refusals] : other;
+    const bad = refusals.length > Math.max(loads, 1) * known.perLoad ? [...other, ...refusals] : other;
+    return bad.length === 0 ? bad : [...bad, ...violations];
   };
   return { errors, workers, problems };
 }
