@@ -1,33 +1,34 @@
 import {
   CAPABILITIES, LOCAL_CHAIN_ID, OPERATIONS, PRE_SUBMISSION_STATES, SettlementGuard, UINT120_MAX, assertAmountInBounds, assertBoundActivation,
-  assertDisclosureComplete, assertEligible, assertPreparedOperation, assertQuoteUnchanged, canonicalRecipientAddress, eligibilityRequirement, fail,
-  feeFromBps, intentContentKey, intentDigest, isSettlementError, requireOperation, resolveAsset, validateDescriptor, validateIntent,
+  assertDisclosureComplete, assertEligible, assertPreparedOperation, assertQuoteUnchanged, canonicalRecipientAddress, createNetworkPolicy, eligibilityRequirement,
+  fail, feeFromBps, intentContentKey, intentDigest, isSettlementError, payloadContext, requireOperation, resolveAsset, validateDescriptor, validateIntent,
   type AbandonEvidence, type ApprovalVerifier, type AssetEntry, type BalanceReport, type Capability, type CapabilityMatrix, type CapabilityReport,
   type CapabilityStatus, type EligibilityResult, type ExternalParty, type FeeAsset, type FeeComponent, type FeeDisclosure, type FeeKind,
   type IntentJournalPort, type JournalRecord, type NetworkPolicy, type Operation, type OwnerApprovalRecord, type PreparedOperation, type PreparedStep,
   type PrivacyGuarantees, type ProviderAvailability, type ProviderDescriptor, type RecoveryRequirement, type RevertedReplayableAbandonEvidence, type SettlementIntent,
   type SettlementProvider, type SettlementState, type SubmissionMode, type TransitionOptions,
 } from '@ghostpay/settlement-provider';
-import { decodeEventLog, isAddress, keccak256 } from 'viem';
+import { isAddress, keccak256 } from 'viem';
 import { decodeRailgunAddressFor } from './address.js';
 import type { Sha256Port } from './artifacts.js';
 import { checkShieldTx, checkTransact, type TransactRules } from './calldata.js';
 import {
-  SHIELD_TOPIC, decodeShieldLog, decodeUnshieldLog, estimateGasFrom, railgunViewAbi, readAllowance, readLogs, readNullifierSpent, readReceipt, readTransaction, rpc,
+  MAX_LOG_RANGE_BLOCKS, NULLIFIED_TOPIC, SHIELD_TOPIC, decodeNullifiedLog, decodeShieldLog, decodeTransactLog, decodeUnshieldLog, estimateGasFrom, readAllowance,
+  readLogs, readNullifierSpent, readReceipt, readTransaction, rpc,
 } from './chain.js';
 import { railgunDeploymentDigest, validateDeployment, verifyDeployment, type DeploymentCheck, type RailgunDeployment } from './deployment.js';
 import { TXT, guaranteeFor, spendParties } from './disclosures.js';
 import { RailgunSettlementError, isRailgunError, rgFail, type RailgunErrorReason } from './errors.js';
 import {
   checkBalances, checkBroadcasterQuote, checkGas, checkPoiLists, checkProved, checkShield, checkStatus, type BroadcasterQuote, type ChainReader,
-  type ChainReceipt, type GasEstimate, type ProofVerifier, type RailgunBroadcasterPort, type RailgunEnginePort, type UnsignedEvmTransaction,
+  type ChainLog, type ChainReceipt, type GasEstimate, type ProofVerifier, type RailgunBroadcasterPort, type RailgunEnginePort, type UnsignedEvmTransaction,
 } from './port.js';
 import { assertPoseidonVectors } from './poseidon.js';
 import {
   RAILGUN_RECOVERY_REQUIREMENTS, assertRailgunSpendSafeguards, intentClass, railgunWalletFingerprint, type InventoryIntent, type JournalView, type LocalEngineState,
   type RestorePhase, type SpendSafeguardPolicy, type VerifiedBackupConfirmation, type VerifiedRailgunInventory,
 } from './recovery/index.js';
-import { address, isObj, seconds, type Hex } from './util.js';
+import { address, isObj, seconds, toBytes32, type Hex } from './util.js';
 import { verifyTransactChainState, verifyTransactProof } from './verify.js';
 import { assertVerifierKnownAnswers } from './verifier-kat.js';
 
@@ -36,6 +37,8 @@ export const RAILGUN_PROVIDER_VERSION = '0.2.0';
 /** Gas bound added for the ERC-20 `approve` of a deposit (standard ERC-20 approve is far below this). */
 export const APPROVAL_GAS_BOUND = 100_000n;
 const QUOTE_TTL_SECONDS = 300;
+/** Most transactions looked up to attribute the `Shield` logs of one deposit (R2, REG-06). */
+const MAX_ATTRIBUTION_LOOKUPS = 256;
 const NATIVE: FeeAsset = Object.freeze({ id: 'native', symbol: 'tETH', decimals: 18 });
 
 /** Context bound to every sealed journal payload (R1, RG-INFO-01): seal it as associated data and check it on open. */
@@ -54,8 +57,9 @@ export interface SealContext {
 export interface RailgunRecoveryState {
   /**
    * From `decodeInventory` in this process. Its wallet fingerprint must equal the pinned wallet. Re-export it after
-   * every journal write (intents from {@link RailgunSettlementProvider.recoveryBindings}): a watched or pending record
-   * missing from it, or a live record count below its `journalRecordCount`, blocks spends (INVENTORY_INCOMPLETE).
+   * every journal write: a watched or pending record missing from it, or a live record count below its
+   * `journalRecordCount`, blocks spends (INVENTORY_INCOMPLETE). R2 (REG-4): build it from the PREVIOUS inventory and
+   * {@link RailgunSettlementProvider.recoveryBindings}, never from the bindings alone (see {@link RailgunRecoveryBindings}).
    */
   readonly inventory: VerifiedRailgunInventory;
   /** R1-INT (RG-REC-03): a branded confirmation (`confirmRailgunBackup`, a restore report or `decodeBackupConfirmation`). */
@@ -81,6 +85,10 @@ export interface PortTimeouts {
 }
 export const DEFAULT_PORT_TIMEOUTS: PortTimeouts = Object.freeze({ call: 30_000, sync: 900_000, prove: 600_000, verify: 120_000 });
 
+/**
+ * R2 (REG-07): the factory reads every option once and uses only that copy. Changing the options object later has no
+ * effect: to change or withdraw an option (for example the approval), build a new provider and drop the old one.
+ */
 export interface RailgunProviderOptions {
   /** The single deployment this instance serves. Re-validated by the factory (R1, W1c D1b / W6-05). */
   readonly deployment: RailgunDeployment;
@@ -88,10 +96,17 @@ export interface RailgunProviderOptions {
   readonly policy: NetworkPolicy;
   readonly port: RailgunEnginePort;
   readonly reader: ChainReader;
-  /** Trusted Groth16 verifier (e.g. snarkjs `groth16.verify`). Known-answer tested by the factory; every spend proof goes through it. */
+  /**
+   * Trusted Groth16 verifier (e.g. snarkjs `groth16.verify`). Known-answer tested by the factory; every spend proof goes
+   * through it. The test catches a wrong or stubbed verifier, not one that answers honestly first and lies later.
+   */
   readonly verifier: ProofVerifier;
   readonly journal: IntentJournalPort;
-  /** Encrypts the journal payload (nullifiers, tx digests) with `ctx` as associated data. `open` reverses it and MUST refuse another `ctx`. */
+  /**
+   * Encrypts the journal payload (nullifiers, tx digests) with `ctx` as associated data. `open` reverses it and MUST
+   * refuse another `ctx`. `ctx` names the version and state the payload was sealed for, which a journal port must keep
+   * (`JournalRecord.sealedFor`; R2, REG-04).
+   */
   readonly seal: (plain: Uint8Array, ctx: SealContext) => Promise<Uint8Array>;
   readonly open: (sealed: Uint8Array, ctx: SealContext) => Promise<Uint8Array>;
   /**
@@ -135,6 +150,11 @@ export interface AuthorizeContext {
    * quote differs in any fee term, amount, deployment or broadcaster term, or would extend the reviewed expiry.
    */
   readonly reviewed?: PreparedOperation;
+  /**
+   * R2 (REG-09): `true` when the user was told that this same payment (operation, recipient, asset, amount) is already
+   * confirmed and asked to pay it again. Without it such a payment is refused with `REPEAT_PAYMENT`.
+   */
+  readonly repeatPayment?: boolean;
   readonly signal?: AbortSignal;
   readonly onProgress?: (e: ProgressEvent) => void;
 }
@@ -151,7 +171,8 @@ export interface AuthorizedSubmission {
 /**
  * `confirmed`: included and at the pinned depth; NOT delivered (the recipient's scan is not observed, W6-CRYPTO-01).
  * `fee-discrepancy`: final, but the on-chain fee or net amount differs from the disclosure (W6-CRYPTO-04).
- * `needs-scan`: evidence cannot be attributed to this intent, or its notes were spent elsewhere; rescan.
+ * `needs-scan`: evidence cannot be attributed to this intent, or its notes were spent and the spender is not known.
+ * `failed` with evidence `nullifier-spent` (R2, REG-03): another final transaction spent its notes; it can never land.
  */
 export type ReconcileStatus = 'not-submitted' | 'pending' | 'included' | 'confirmed' | 'fee-discrepancy' | 'failed' | 'abandoned' | 'needs-scan';
 export type ReconcileEvidence =
@@ -163,7 +184,10 @@ export interface ReconcileResult {
   readonly state: SettlementState;
   readonly journalVersion: number;
   readonly evidence: ReconcileEvidence;
-  /** `provider.abandon` can record chain evidence for this submitted intent now. */
+  /**
+   * `provider.abandon` can record chain evidence for this submitted intent now. With evidence `log-range-too-large` it
+   * is false: `abandon` then also needs `acknowledgeUnsearched: true` (R2, REG-08).
+   */
   readonly abandonable: boolean;
   readonly feeCheck: FeeCheck;
 }
@@ -172,6 +196,11 @@ export interface ReconcileResult {
  * What the recovery module needs from this provider (R1-INT; worker C's integration notes): pass `journal`,
  * `railgunProxies` and `minConfirmations` to `restoreRailgunWallet`, and build the next inventory with `intents`,
  * `journalRecordCount` and `ownActivity`.
+ *
+ * R2 (REG-4): the bindings only know the journal of this device. After that journal was lost or replaced they no longer
+ * name what is in flight, so an inventory built from them alone would forget it. The next inventory must keep every
+ * non-final intent of the previous one that this journal does not know, must not lower `journalRecordCount`, and must
+ * keep journal coverage `lost`.
  */
 export interface RailgunRecoveryBindings {
   /** Every journal record, released ones included, validated: restore `journal` (RG-REC-01). */
@@ -181,9 +210,16 @@ export interface RailgunRecoveryBindings {
   /**
    * Inventory intents of every record that is not final (before submission, may be on chain, or abandoned after
    * submission and watched), with the recorded `txKeccak`, the deposit `npk`, the spend nullifiers and, once a bound
-   * receipt was reconciled, its `txHash` and `includedBlock` (W6-03, RG-REC-06). Final records are left out.
+   * receipt was reconciled, its `txHash` and `includedBlock` (W6-03, RG-REC-06). Final records are left out. A record
+   * whose payload cannot be opened is exported without evidence, which keeps the spend gate closed (R2, REG-04).
    */
   readonly intents: readonly InventoryIntent[];
+  /**
+   * R2 (REG-04): digests of the records above, and of confirmed ones, whose sealed payload could not be opened (another
+   * key, damaged storage). Keep the previous inventory's entry for such an intent: this one has no evidence. The way on
+   * for a non-final one is a restore from the last inventory. A sealer that does not work now is WALLET_UNAVAILABLE.
+   */
+  readonly unreadable: readonly string[];
   /** `{ [deployment.chainId]: deployment.proxy }`: restore `railgunProxies` (W6-03). */
   readonly railgunProxies: Readonly<Record<number, string>>;
   /** `{ [deployment.chainId]: deployment.minConfirmations }`: restore `minConfirmations` (W6-10). */
@@ -206,16 +242,22 @@ export interface RailgunSettlementProvider extends SettlementProvider {
    * unsigned transaction leaves this function. A second call for the same intent is DUPLICATE_AUTHORIZATION.
    */
   authorize(intent: SettlementIntent, ctx?: AuthorizeContext): Promise<AuthorizedSubmission>;
-  /** Reads chain evidence bound to this intent and advances the journal. Required before any retry. */
-  reconcile(q: { readonly intentDigest: string; readonly txHash?: string }): Promise<ReconcileResult>;
+  /**
+   * Reads chain evidence bound to this intent and advances the journal. Required before any retry. R2: without a usable
+   * `txHash` it reads the recorded one, then searches the logs from the submission block, or from `searchFromBlock`, over
+   * at most `MAX_LOG_RANGE_BLOCKS` (a deposit's own `Shield`, a spent note's `Nullified`).
+   */
+  reconcile(q: { readonly intentDigest: string; readonly txHash?: string; readonly searchFromBlock?: number }): Promise<ReconcileResult>;
   /**
    * Gives up an intent (R1, W6-04). Before submission: always. After submission: only with chain evidence (no receipt
    * for `txHashes`, no Shield log for the note, nullifiers unspent, at least `minConfirmations` blocks after submission)
    * and `userAcknowledged`; the intent stays watched for late inclusion. R1-INT: a spend whose own bound transaction
    * reverted at depth with its nullifiers unspent may also be abandoned (`reverted-replayable`); a retry must then spend
-   * one of the same notes (`RETRY_NOT_EXCLUSIVE`).
+   * one of the same notes (`RETRY_NOT_EXCLUSIVE`). R2 (REG-08): a deposit whose log search could not cover the whole range
+   * also needs `acknowledgeUnsearched: true`: the user was told that the deposit may already be on chain, and that paying
+   * again can shield twice.
    */
-  abandon(q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true }): Promise<ReconcileResult>;
+  abandon(q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true; readonly acknowledgeUnsearched?: true }): Promise<ReconcileResult>;
   /** R1-INT: journal view, inventory intents, proxy and finality depth for the recovery module. */
   recoveryBindings(): Promise<RailgunRecoveryBindings>;
 }
@@ -230,6 +272,12 @@ const strictChecksum = (a: string): boolean => isAddress(a, { strict: true });
 const HASH = /^0x[0-9a-f]{64}$/;
 const DIGITS = /^[0-9]{1,78}$/;
 
+/** Duplicate-payment options of every `acquire` (W6-09; R2, REG-09). */
+interface Duplicates {
+  readonly contentKey: string;
+  readonly exclusive: true;
+  readonly repeatAcknowledged: boolean;
+}
 interface Quote {
   readonly intent: SettlementIntent;
   readonly asset: AssetEntry;
@@ -259,11 +307,13 @@ interface JournalPayload {
   readonly txHash?: Hex | null;
   /** R1-INT (RG-REC-06): its block while the intent is included or confirmed, as a decimal string. */
   readonly includedBlock?: string | null;
+  /** R2 (REG-03): commitments of the spend's output notes, as its `Transact` event would list them (absent in older payloads). */
+  readonly commitments?: readonly Hex[];
 }
 
 function validPayload(p: unknown): p is JournalPayload {
   if (!isObj(p)) return false;
-  const { v, op, tree, nullifiers, npk, txKeccak, submittedAtBlock, submitter, expected, feeCheck, txHash, includedBlock } = p;
+  const { v, op, tree, nullifiers, npk, txKeccak, submittedAtBlock, submitter, expected, feeCheck, txHash, includedBlock, commitments } = p;
   const hashes = (x: unknown): boolean => Array.isArray(x) && x.length <= 64 && x.every((h) => typeof h === 'string' && HASH.test(h));
   const exp = expected === null || (isObj(expected) && typeof expected['net'] === 'string' && DIGITS.test(expected['net']) && typeof expected['fee'] === 'string' &&
     DIGITS.test(expected['fee']) && (expected['to'] === null || (typeof expected['to'] === 'string' && /^0x[0-9a-f]{40}$/.test(expected['to']))));
@@ -272,7 +322,8 @@ function validPayload(p: unknown): p is JournalPayload {
     (submitter === null || (typeof submitter === 'string' && /^0x[0-9a-f]{40}$/.test(submitter))) && exp &&
     (feeCheck === null || feeCheck === 'match' || feeCheck === 'discrepancy' || feeCheck === 'not-applicable') &&
     (txHash === undefined || txHash === null || (typeof txHash === 'string' && HASH.test(txHash))) &&
-    (includedBlock === undefined || includedBlock === null || (typeof includedBlock === 'string' && DIGITS.test(includedBlock)));
+    (includedBlock === undefined || includedBlock === null || (typeof includedBlock === 'string' && DIGITS.test(includedBlock))) &&
+    (commitments === undefined || hashes(commitments));
 }
 
 /**
@@ -305,6 +356,35 @@ async function timed<T>(f: (signal: AbortSignal) => Promise<T>, ms: number, pare
   }
 }
 
+/**
+ * One read of every option (R2, REG-07): the known-answer test, the checks and every later use see the same values.
+ * Mutable plain data (operations, timeouts, content key, approval, policy) is copied.
+ */
+function snapshotOptions(raw: RailgunProviderOptions): RailgunProviderOptions {
+  const {
+    deployment, policy, port, reader, verifier, journal, seal, open, expectedWallet, contentKeySecret, recoveryState, approval, approvalVerifier, broadcaster, operations,
+    maxBroadcasterFeeBps, eligibilityMaxAgeSeconds, poiMaxAgeSeconds, timeouts, clock, subtle,
+  } = raw;
+  for (const f of [seal, open]) if (typeof f !== 'function') fail('INVALID_INPUT', 'seal and open must be functions');
+  for (const f of [approvalVerifier, clock, recoveryState]) if (f !== undefined && typeof f !== 'function') fail('INVALID_INPUT', 'approvalVerifier, clock and recoveryState must be functions');
+  for (const p of [port, reader, journal]) if (!isObj(p)) fail('INVALID_INPUT', 'port, reader and journal must be objects');
+  if (!(contentKeySecret instanceof Uint8Array) || contentKeySecret.length < 16 || contentKeySecret.length > 256) fail('INVALID_INPUT', 'contentKeySecret must be 16..256 bytes');
+  if (operations !== undefined && !Array.isArray(operations)) fail('INVALID_INPUT', 'operations must be an array');
+  let own: OwnerApprovalRecord | undefined = approval;
+  if (isObj(approval)) {
+    const copy = { ...approval };
+    own = Object.freeze({ ...copy, ...(Array.isArray(copy.chainIds) ? { chainIds: Object.freeze([...(copy.chainIds as readonly number[])]) } : {}) });
+  }
+  return Object.freeze({
+    deployment, policy: createNetworkPolicy(policy), port, reader, verifier, journal, seal, open, expectedWallet, contentKeySecret: new Uint8Array(contentKeySecret),
+    ...(recoveryState === undefined ? {} : { recoveryState }), ...(own === undefined ? {} : { approval: own }), ...(approvalVerifier === undefined ? {} : { approvalVerifier }),
+    ...(broadcaster === undefined ? {} : { broadcaster }), ...(operations === undefined ? {} : { operations: Object.freeze([...(operations as readonly Operation[])]) }),
+    ...(maxBroadcasterFeeBps === undefined ? {} : { maxBroadcasterFeeBps }), ...(eligibilityMaxAgeSeconds === undefined ? {} : { eligibilityMaxAgeSeconds }),
+    ...(poiMaxAgeSeconds === undefined ? {} : { poiMaxAgeSeconds }), ...(timeouts === undefined ? {} : { timeouts: Object.freeze({ ...timeouts }) }),
+    ...(clock === undefined ? {} : { clock }), ...(subtle === undefined ? {} : { subtle }),
+  });
+}
+
 const isTimeout = (e: unknown): boolean => isRailgunError(e) && e.reason === 'PORT_TIMEOUT';
 
 /**
@@ -314,9 +394,10 @@ const isTimeout = (e: unknown): boolean => isRailgunError(e) && e.reason === 'PO
  * @throws SettlementError INVALID_INPUT, MAINNET_REFUSED, CHAIN_NOT_ALLOWED, RUNTIME_UNSUPPORTED; RailgunSettlementError
  *   DEPLOYMENT_INVALID, VERIFIER_KAT_FAILED, POSEIDON_VECTOR_MISMATCH.
  */
-export async function createRailgunSettlementProvider(o: RailgunProviderOptions): Promise<RailgunSettlementProvider> {
+export async function createRailgunSettlementProvider(options: RailgunProviderOptions): Promise<RailgunSettlementProvider> {
   assertPoseidonVectors();
-  if (!isObj(o)) return fail('INVALID_INPUT', 'options must be an object');
+  if (!isObj(options)) return fail('INVALID_INPUT', 'options must be an object');
+  const o = snapshotOptions(options);
   const d = validateDeployment(o.deployment);
   const local = d.chainId === LOCAL_CHAIN_ID;
   const ops: readonly Operation[] = o.operations ?? DEFAULT_OPS;
@@ -331,10 +412,6 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   if (Object.values(T).some((ms) => !Number.isSafeInteger(ms) || ms < 1 || ms > 3_600_000)) fail('INVALID_INPUT', 'timeouts must be 1..3600000 ms');
   const spends = ops.includes('private-transfer') || ops.includes('withdrawal');
   if (spends && typeof o.recoveryState !== 'function') fail('INVALID_INPUT', 'recoveryState is required when spends are offered');
-  if (o.approvalVerifier !== undefined && typeof o.approvalVerifier !== 'function') fail('INVALID_INPUT', 'approvalVerifier must be a function');
-  const secret = o.contentKeySecret;
-  if (!(secret instanceof Uint8Array) || secret.length < 16 || secret.length > 256) fail('INVALID_INPUT', 'contentKeySecret must be 16..256 bytes');
-  const contentSecret = new Uint8Array(secret);
   let walletPin: string;
   try {
     walletPin = typeof o.expectedWallet === 'string' && /^sha256:[0-9a-f]{64}$/.test(o.expectedWallet) ? o.expectedWallet : await railgunWalletFingerprint(o.expectedWallet);
@@ -354,7 +431,9 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     chainIds: [d.chainId], maxAmount: UINT120_MAX, eligibilityNotRequiredOn: d.poiRequired ? [] : [d.chainId],
     runtime: ['bigint', 'crypto-random', 'crypto-subtle', 'webassembly'],
     requiredFeeKinds: { deposit: ['protocol-shield'], 'private-transfer': ['protocol-transfer'], withdrawal: ['protocol-unshield'], 'exit-to-origin': [] },
-    provenance: [`deployment ${d.id} (${d.status})`, ...d.provenance, 'Railgun-Privacy/contract @36bcf5ed', '@railgun-community/wallet 11.3.5, engine 9.9.1 (W1 harness)'],
+    provenance: [`deployment ${d.id} (${d.status})`, ...d.provenance,
+      'adapter ABI and checks transcribed from Railgun-Privacy/contract @36bcf5ed; the deployed implementation is named by the deployment entries above',
+      '@railgun-community/wallet 11.3.5, engine 9.9.1 (W1 harness)'],
   });
 
   const rep = (capability: Capability, status: CapabilityStatus, reason: string, disclosures: string[] = [], externalServices: ExternalParty[] = [], submissionModes: SubmissionMode[] = []): CapabilityReport =>
@@ -485,8 +564,9 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   }
 
   async function checkEligibility(q: { readonly chainId: number; readonly asset: string; readonly amount: bigint }): Promise<EligibilityResult> {
-    const asset = assetFor(q.chainId, q.asset);
-    assertAmountInBounds(q.amount, descriptor.maxAmount);
+    const { chainId, asset: rawAsset, amount } = q;
+    const asset = assetFor(chainId, rawAsset);
+    assertAmountInBounds(amount, descriptor.maxAmount);
     const t = now();
     const r = (status: EligibilityResult['status'], reason: string, source: string): EligibilityResult => ({ status, reason, source, checkedAt: t });
     if (!d.poiRequired) return r('not-required', 'This deployment has no Private POI requirement.', `deployment:${d.id}`);
@@ -514,14 +594,15 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
       return r('unavailable', 'RAILGUN engine balances are unavailable.', 'railgun-engine');
     }
     const pending = b.ShieldPending + b.ProofSubmitted + b.MissingInternalPOI + b.MissingExternalPOI;
-    if (b.Spendable >= q.amount) return r('verified', 'Enough balance has a valid POI status, as asserted by the RAILGUN engine.', 'railgun-engine:poi-buckets');
-    if (b.Spendable + pending >= q.amount) return r('pending', 'Part of the balance is still waiting for POI verification.', 'railgun-engine:poi-buckets');
+    if (b.Spendable >= amount) return r('verified', 'Enough balance has a valid POI status, as asserted by the RAILGUN engine.', 'railgun-engine:poi-buckets');
+    if (b.Spendable + pending >= amount) return r('pending', 'Part of the balance is still waiting for POI verification.', 'railgun-engine:poi-buckets');
     if (b.ShieldBlocked > 0n) return r('blocked', 'Part of the balance is blocked by the POI list.', 'railgun-engine:poi-buckets');
     return r('unavailable', 'Not enough private balance in any POI state.', 'railgun-engine:poi-buckets');
   }
 
   async function readBalance(q: { readonly chainId: number; readonly asset: string }): Promise<BalanceReport> {
-    const asset = assetFor(q.chainId, q.asset);
+    const { chainId, asset: rawAsset } = q;
+    const asset = assetFor(chainId, rawAsset);
     const b = checkBalances(await timed(() => o.port.balances({ chainId: d.chainId, token: asset.address as Hex }), T.call, undefined, 'WALLET_UNAVAILABLE'));
     return {
       chainId: d.chainId, asset: asset.address, spendable: b.Spendable, blocked: b.ShieldBlocked,
@@ -569,14 +650,42 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   };
   const stub = (op: Operation): JournalPayload => ({ v: 2, op, tree: 0, nullifiers: [], npk: null, txKeccak: [], submittedAtBlock: null, submitter: null, expected: null, feeCheck: null });
 
+  /**
+   * Contexts a payload may have been sealed for (R2, REG-04). `sealedFor` names it when a journal move kept the payload.
+   * R1 code moved records (`advanceTo`, `release`) without recording it: such a record is still opened with the context
+   * of one of its up to three earlier versions after submission. The intent digest is always this record's own.
+   */
+  function contextsOf(r: JournalRecord): readonly SealContext[] {
+    const own = payloadContext(r);
+    if (r.everSubmitted && PRE_SUBMISSION_STATES.includes(own.state)) return []; // sealed before anything was sent: stale
+    if (r.sealedFor !== undefined || !r.everSubmitted) return [own];
+    const earlier = [1, 2, 3].filter((k) => r.version > k).flatMap((k) => (['submitted', 'included', 'confirmed'] as const).map((state) => ctxOf(r.intentDigest, r.version - k, state)));
+    return [own, ...earlier];
+  }
+
   async function openPayload(r: JournalRecord): Promise<JournalPayload> {
-    try {
-      const p: unknown = JSON.parse(new TextDecoder().decode(await timed(() => o.open(r.payload, ctxOf(r.intentDigest, r.version, r.state)), T.call, undefined, 'WALLET_UNAVAILABLE')));
-      if (!validPayload(p)) throw new Error('shape');
-      return p;
-    } catch {
-      return fail('INVALID_INPUT', 'journal payload unreadable');
+    for (const c of contextsOf(r)) {
+      try {
+        const p: unknown = JSON.parse(new TextDecoder().decode(await timed(() => o.open(r.payload, c), T.call, undefined, 'WALLET_UNAVAILABLE')));
+        if (validPayload(p)) return p;
+      } catch (e) {
+        if (isTimeout(e)) break; // a hanging `open` is not asked again for the other contexts
+      }
     }
+    return fail('INVALID_INPUT', 'journal payload unreadable');
+  }
+  /** The payload, or null when it cannot be opened: for reads that must not stop at one bad record (R2, REG-04). */
+  const tryPayload = (r: JournalRecord): Promise<JournalPayload | null> => openPayload(r).catch(() => null);
+
+  /**
+   * Tells one damaged record from a sealer that does not work now (locked vault): a probe must survive seal and open.
+   * Without it a locked vault would export every intent without its evidence. @throws WALLET_UNAVAILABLE.
+   */
+  async function assertSealerWorks(r: JournalRecord): Promise<void> {
+    const c = ctxOf(r.intentDigest, r.version, r.state);
+    const sealed = await seal(stub('deposit'), c);
+    const back = await timed(() => o.open(sealed, c), T.call, undefined, 'WALLET_UNAVAILABLE');
+    if (!(back instanceof Uint8Array) || new TextDecoder().decode(back) !== JSON.stringify(stub('deposit'))) rgFail('WALLET_UNAVAILABLE', 'journal payloads cannot be opened now');
   }
 
   /** Writes `to` with the payload re-sealed for the new version and state (RG-INFO-01). */
@@ -703,38 +812,60 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     return false;
   }
 
-  /** Content-key copy of the intent with the canonical recipient, so a casing change is the same payment (W6-09, W6-06). */
-  const contentIntent = (i: SettlementIntent): SettlementIntent => ({ ...i, recipient: i.operation === 'withdrawal' ? (recipientOf(i) as string) : i.recipient.toLowerCase() });
-
-  async function authorize(raw: SettlementIntent, ctx: AuthorizeContext = {}): Promise<AuthorizedSubmission> {
-    // Activation, consent and the reviewed quote come first: no port, RPC or broadcaster call before them (R1, W6-02).
-    const pre = validateIntent(raw);
-    if (pre.chainId !== d.chainId) fail('PROVIDER_CHAIN_UNSUPPORTED', `provider instance does not serve chain ${String(pre.chainId)}`);
-    await activation();
-    requireOperation(provider, pre.chainId, pre.operation, pre.submission, ctx.acknowledged ?? []);
-    const digest = await intentDigest(pre);
-    if (ctx.reviewed === undefined) fail('CONSENT_REQUIRED', 'authorize needs the prepared operation the user reviewed');
-    const reviewed = assertPreparedOperation(ctx.reviewed, pre, digest, descriptor, now());
-    if ((await journalGet(digest)) !== undefined) fail('DUPLICATE_AUTHORIZATION', 'this intent was already authorized');
-    const op = pre.operation;
-    const signal = ctx.signal ?? new AbortController().signal;
-    const self = pre.submission === 'self-submission';
-    const from = self ? address(ctx.from, 'ADDRESS_INVALID', 'submitting address') : undefined;
-    if (signal.aborted) rgFail('ABORTED', 'aborted');
-    const q = await quote(op, raw, signal);
-    const fees = bindQuote(reviewed, q);
-    const senderMpk = await engineReady(signal);
-    const contentKey = await intentContentKey(contentIntent(q.intent), contentSecret);
-    if (op === 'deposit') return authorizeDeposit(q, digest, contentKey, from as Hex, fees, signal);
-    return authorizeSpend(q, digest, contentKey, from, fees, senderMpk, signal, ctx.onProgress ?? (() => undefined));
+  /**
+   * Content-key copy of the intent with the canonical recipient, so another spelling of it is the same payment (W6-09,
+   * W6-06). R2 (REG-02): a 0zk recipient is its two decoded keys; the network prefix only selects an encoding.
+   */
+  function contentIntent(i: SettlementIntent): SettlementIntent {
+    if (i.operation === 'withdrawal') return { ...i, recipient: recipientOf(i) as string };
+    const { masterPublicKey, viewingPublicKey } = decodeRailgunAddressFor(i.recipient, i.chainId);
+    return { ...i, recipient: `0zk:${toBytes32(masterPublicKey)}:${viewingPublicKey}` };
   }
 
-  async function authorizeDeposit(q: Quote, digest: string, contentKey: string, from: Hex, fees: FeeDisclosure, signal: AbortSignal): Promise<AuthorizedSubmission> {
+  /** R2 (REG-09): names the one duplicate the user may choose to repeat. `acquire` enforces the same rule atomically. */
+  async function refuseRepeat(contentKey: string): Promise<void> {
+    if ((await guard.records()).some((r) => r.contentKey === contentKey && r.state === 'confirmed' && !r.released)) {
+      rgFail('REPEAT_PAYMENT', 'this same payment is already confirmed: ask the user before paying it again');
+    }
+  }
+
+  async function authorize(raw: SettlementIntent, ctx: AuthorizeContext = {}): Promise<AuthorizedSubmission> {
+    // R2 (REG-01, FV2-01): one read of the caller's objects, before the first await. Only these copies are used below.
+    const pre = validateIntent(raw);
+    if (!isObj(ctx as unknown)) return fail('INVALID_INPUT', 'authorize context must be an object');
+    const { from: rawFrom, acknowledged: rawAcknowledged, reviewed: rawReviewed, repeatPayment, signal: rawSignal, onProgress } = ctx;
+    const acknowledged = Array.isArray(rawAcknowledged) ? [...(rawAcknowledged as readonly ExternalParty[])] : (rawAcknowledged ?? []);
+    if (repeatPayment !== undefined && typeof repeatPayment !== 'boolean') fail('INVALID_INPUT', 'repeatPayment must be a boolean');
+    // Activation, consent and the reviewed quote come first: no port, RPC or broadcaster call before them (R1, W6-02).
+    if (pre.chainId !== d.chainId) fail('PROVIDER_CHAIN_UNSUPPORTED', `provider instance does not serve chain ${String(pre.chainId)}`);
+    await activation();
+    requireOperation(provider, pre.chainId, pre.operation, pre.submission, acknowledged);
+    const digest = await intentDigest(pre);
+    if (rawReviewed === undefined) fail('CONSENT_REQUIRED', 'authorize needs the prepared operation the user reviewed');
+    const reviewed = assertPreparedOperation(rawReviewed, pre, digest, descriptor, now());
+    if ((await journalGet(digest)) !== undefined) fail('DUPLICATE_AUTHORIZATION', 'this intent was already authorized');
+    const op = pre.operation;
+    const signal = rawSignal ?? new AbortController().signal;
+    const self = pre.submission === 'self-submission';
+    const from = self ? address(rawFrom, 'ADDRESS_INVALID', 'submitting address') : undefined;
+    if (signal.aborted) rgFail('ABORTED', 'aborted');
+    const q = await quote(op, pre, signal);
+    // The reviewed, the journaled and the paid intent are one and the same.
+    if (q.prepared.intentDigest !== digest) return rgFail('QUOTE_CHANGED', 'the quoted intent is not the reviewed one');
+    const fees = bindQuote(reviewed, q);
+    const senderMpk = await engineReady(signal);
+    const dup: Duplicates = { contentKey: await intentContentKey(contentIntent(q.intent), o.contentKeySecret), exclusive: true, repeatAcknowledged: repeatPayment === true };
+    if (!dup.repeatAcknowledged) await refuseRepeat(dup.contentKey);
+    if (op === 'deposit') return authorizeDeposit(q, digest, dup, from as Hex, fees, signal);
+    return authorizeSpend(q, digest, dup, from, fees, senderMpk, signal, onProgress ?? (() => undefined));
+  }
+
+  async function authorizeDeposit(q: Quote, digest: string, dup: Duplicates, from: Hex, fees: FeeDisclosure, signal: AbortSignal): Promise<AuthorizedSubmission> {
     const { intent } = q;
     const op = intent.operation;
     const token = q.asset.address as Hex;
     const recipientMpk = recipientOf(intent) as bigint;
-    const rec = await guard.acquire(digest, await seal(stub(op), ctxOf(digest, 1, 'authorized')), { contentKey, exclusive: true });
+    const rec = await guard.acquire(digest, await seal(stub(op), ctxOf(digest, 1, 'authorized')), dup);
     let attempted = false;
     try {
       const pop = checkShield(await timed(() => o.port.populateShield({ chainId: d.chainId, token, amount: intent.amount, recipient: intent.recipient, from }), T.call, signal, 'WALLET_UNAVAILABLE'), d.chainId);
@@ -769,7 +900,7 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   }
 
   async function authorizeSpend(
-    q: Quote, digest: string, contentKey: string, from: Hex | undefined, fees: FeeDisclosure, senderMpk: bigint, signal: AbortSignal, progress: (e: ProgressEvent) => void,
+    q: Quote, digest: string, dup: Duplicates, from: Hex | undefined, fees: FeeDisclosure, senderMpk: bigint, signal: AbortSignal, progress: (e: ProgressEvent) => void,
   ): Promise<AuthorizedSubmission> {
     const { intent } = q;
     const op = intent.operation;
@@ -788,9 +919,9 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     const br = q.broadcaster;
     if (bal.Spendable < intent.amount + (br?.feeAmount ?? 0n)) rgFail('INSUFFICIENT_BALANCE', 'spendable private balance is below the amount plus fees');
     await spendGate(await rpc(() => o.reader.getBlockNumber()));
-    const watched = await watchedRetries(contentKey);
+    const watched = await watchedRetries(dup.contentKey);
 
-    let rec: JournalRecord = await guard.acquire(digest, await seal(stub(op), ctxOf(digest, 1, 'authorized')), { contentKey, exclusive: true });
+    let rec: JournalRecord = await guard.acquire(digest, await seal(stub(op), ctxOf(digest, 1, 'authorized')), dup);
     rec = await step(rec, 'proving', stub(op));
     const common = {
       chainId: d.chainId, token, amount: intent.amount, sendWithPublicWallet: self, gas: { maxFeePerGas: q.gas.maxFeePerGas, maxPriorityFeePerGas: q.gas.maxPriorityFeePerGas },
@@ -840,6 +971,8 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
         ...stub(op), tree: checked.transaction.boundParams.treeNumber, nullifiers: checked.nullifiers, txKeccak: [keccak256(proved.transaction.data)],
         submittedAtBlock: check.blockNumber.toString(), submitter: from ?? null,
         expected: op === 'withdrawal' ? { net: (intent.amount - unshieldFee).toString(), fee: unshieldFee.toString(), to: recipientOf(intent) as Hex } : null,
+        // The last commitment of an unshield is its preimage hash, which the contract does not insert.
+        commitments: op === 'withdrawal' ? checked.commitments.slice(0, -1) : checked.commitments,
       };
       attempted = true;
       const sub = await step(rec, 'submitted', payload);
@@ -856,29 +989,21 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
    * Transaction binding (R1, W6-03): a receipt belongs to this intent only if its transaction went to the proxy with
    * exactly the calldata handed out (keccak recorded before signing) and, for self-submission, from the submitter.
    */
-  async function attributed(rc: ChainReceipt, p: JournalPayload): Promise<boolean> {
-    if (rc.to !== d.proxy) return false;
-    const tx = await readTransaction(o.reader, rc.transactionHash);
-    if (tx === null || tx.hash !== rc.transactionHash || tx.to !== d.proxy || !p.txKeccak.includes(keccak256(tx.input))) return false;
+  const attributed = async (rc: ChainReceipt, p: JournalPayload): Promise<boolean> => rc.to === d.proxy && boundTransaction(rc.transactionHash, p);
+  async function boundTransaction(h: Hex, p: JournalPayload): Promise<boolean> {
+    const tx = await readTransaction(o.reader, h);
+    if (tx === null || tx.hash !== h || tx.to !== d.proxy || !p.txKeccak.includes(keccak256(tx.input))) return false;
     return p.submitter === null || tx.from === p.submitter;
   }
 
   /** Whether the receipt carries this intent's effect: our nullifiers (transact) or our note (shield) from the proxy. */
   function receiptMatches(rc: ChainReceipt, p: JournalPayload): boolean {
     const mine = rc.logs.filter((l) => l.address === d.proxy);
-    if (p.op === 'deposit') return mine.some((l) => decodeShieldLog(l)?.some((c) => c.npk === p.npk) === true);
-    const seen = new Set<string>();
-    for (const l of mine) {
-      try {
-        const ev = decodeEventLog({ abi: railgunViewAbi, eventName: 'Nullified', data: l.data, topics: l.topics as [Hex] });
-        const a = ev.args as { readonly treeNumber: number | bigint; readonly nullifier: readonly Hex[] };
-        if (BigInt(a.treeNumber) === BigInt(p.tree)) a.nullifier.forEach((n) => seen.add(n.toLowerCase()));
-      } catch {
-        /* other events */
-      }
-    }
+    if (p.op === 'deposit') return mine.some((l) => hasNote(l, p));
+    const seen = new Set(mine.map((l) => decodeNullifiedLog(l)).flatMap((e) => (e !== null && e.tree === p.tree ? e.nullifiers : [])));
     return p.nullifiers.length > 0 && p.nullifiers.every((n) => seen.has(n));
   }
+  const hasNote = (l: ChainReceipt['logs'][number], p: JournalPayload): boolean => decodeShieldLog(l)?.some((c) => c.npk === p.npk) === true;
 
   /** On-chain net amount and fee against the disclosure (R1, W6-CRYPTO-04). */
   function feeCheckOf(rc: ChainReceipt, p: JournalPayload): FeeCheck {
@@ -893,12 +1018,106 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     return outs.length === 1 && outs[0]?.amount.toString() === exp.net && outs[0].fee.toString() === exp.fee ? 'match' : 'discrepancy';
   }
 
-  /** Deposit without a hash (R1, RG-REC-06): the Shield log carrying our note public key, from submission to `head`. */
-  async function findShieldTx(p: JournalPayload, head: bigint): Promise<Hex | null | 'range'> {
+  /**
+   * Proxy logs from `from` over at most one search window (R2, REG-08). `complete` is false when the window ends before
+   * `head` or the logs could not all be read: then "not in these logs" says nothing about the chain.
+   */
+  async function searchLogs(from: bigint, head: bigint, topic: Hex, keep: (l: ChainLog) => boolean): Promise<{ readonly logs: readonly ChainLog[]; readonly complete: boolean }> {
+    const last = from + MAX_LOG_RANGE_BLOCKS - 1n;
+    const logs = await readLogs(o.reader, d.proxy, from, last < head ? last : head, topic, keep);
+    return { logs: logs ?? [], complete: logs !== null && last >= head };
+  }
+
+  /**
+   * Deposit without a usable hash (R1, RG-REC-06): the transaction whose `Shield` log carries our note public key AND
+   * that is bound to this intent. R2 (REG-06): anyone can shield to a public note key, so unbound transactions are
+   * skipped; shields of exactly the expected amount are looked up first. 'range' means the search was not complete.
+   */
+  async function findShieldTx(p: JournalPayload, head: bigint, from?: bigint): Promise<Hex | null | 'range'> {
     if (p.op !== 'deposit' || p.npk === null || p.submittedAtBlock === null) return null;
-    const logs = await readLogs(o.reader, d.proxy, BigInt(p.submittedAtBlock), head, SHIELD_TOPIC);
-    if (logs === null) return 'range';
-    return logs.find((l) => decodeShieldLog(l)?.some((c) => c.npk === p.npk) === true)?.transactionHash ?? null;
+    const submittedAt = BigInt(p.submittedAtBlock);
+    const start = from ?? submittedAt;
+    const { logs, complete } = await searchLogs(start, head, SHIELD_TOPIC, (l) => hasNote(l, p));
+    const exact = (l: ChainLog): boolean => decodeShieldLog(l)?.some((c) => c.npk === p.npk && c.value.toString() === p.expected?.net) === true;
+    const hashes = [...new Set([...logs.filter(exact), ...logs].map((l) => l.transactionHash))];
+    for (const h of hashes.slice(0, MAX_ATTRIBUTION_LOOKUPS)) if (await boundTransaction(h, p)) return h;
+    return complete && start <= submittedAt && hashes.length <= MAX_ATTRIBUTION_LOOKUPS ? null : 'range';
+  }
+
+  /** Payloads of the other submitted records of this journal (unreadable ones are skipped). */
+  async function otherPayloads(id: string): Promise<readonly JournalPayload[]> {
+    const out: JournalPayload[] = [];
+    for (const r of await guard.records()) {
+      const p = r.intentDigest === id || !r.everSubmitted ? null : await tryPayload(r);
+      if (p !== null) out.push(p);
+    }
+    return out;
+  }
+
+  /**
+   * R2 (REG-03): what a successful transaction did to a spend whose notes are used up. The contract emits one
+   * `Nullified` event per RAILGUN transaction with all of its nullifiers (`RailgunLogic.sol` @36bcf5ed L513), refuses a
+   * nullifier twice (L503), and lists the inserted output notes in `Transact`. So:
+   * - another nullifier list over one of our notes is another proof: ours can never be included (`superseded`);
+   * - the same list with our recorded output notes is our proof, whoever sent it (`landed`); with none of them, it is not;
+   * - an unshield without change has no output note: its `Unshield` event tells.
+   * Everything else is `unknown`, which changes nothing.
+   */
+  async function classifySpender(rc: ChainReceipt, p: JournalPayload, others: readonly JournalPayload[]): Promise<'landed' | 'superseded' | 'unknown'> {
+    if (rc.status !== 'success') return 'unknown';
+    const mine = rc.logs.filter((l) => l.address === d.proxy);
+    const lists = mine.map((l) => decodeNullifiedLog(l)).filter((e) => e !== null && usesNotesOf(e, p)).map((e) => e?.nullifiers ?? []);
+    const used = lists.flat().find((n) => p.nullifiers.includes(n));
+    if (used === undefined || !(await readNullifierSpent(o.reader, d.proxy, BigInt(p.tree), used))) return 'unknown';
+    if (lists.some((n) => n.length !== p.nullifiers.length || n.some((x, i) => x !== p.nullifiers[i]))) return 'superseded';
+    const tx = await readTransaction(o.reader, rc.transactionHash);
+    const calldata = tx !== null && tx.hash === rc.transactionHash && tx.to === d.proxy ? keccak256(tx.input) : null;
+    if (calldata !== null && p.txKeccak.includes(calldata)) return 'landed';
+    if (calldata !== null && others.some((x) => x.txKeccak.includes(calldata))) return 'superseded';
+    if (p.commitments !== undefined && p.commitments.length > 0) {
+      const inserted = new Set(mine.flatMap((l) => decodeTransactLog(l) ?? []));
+      const n = p.commitments.filter((c) => inserted.has(c)).length;
+      return n === p.commitments.length ? 'landed' : n === 0 ? 'superseded' : 'unknown';
+    }
+    const exp = p.expected;
+    if (p.op !== 'withdrawal' || exp === null) return 'unknown';
+    const paid = mine.map((l) => decodeUnshieldLog(l)).some((u) => u !== null && u.to === exp.to && u.amount + u.fee === BigInt(exp.net) + BigInt(exp.fee));
+    return paid ? 'landed' : 'superseded';
+  }
+  const usesNotesOf = (e: { readonly tree: number; readonly nullifiers: readonly Hex[] } | null, p: JournalPayload): boolean =>
+    e !== null && e.tree === p.tree && e.nullifiers.some((n) => p.nullifiers.includes(n));
+
+  /**
+   * R2 (REG-03): the transaction that spent the notes of `p`, from the given hash, from the other payments in this
+   * journal, or from the proxy's `Nullified` logs. Null when none of them can be classified.
+   */
+  async function findSpender(id: string, p: JournalPayload, head: bigint, given: Hex | undefined, from: bigint | undefined): Promise<{ readonly rc: ChainReceipt; readonly verdict: 'landed' | 'superseded' } | null> {
+    const others = await otherPayloads(id);
+    const seen = new Set<Hex>();
+    const judge = async (hashes: readonly Hex[]): Promise<{ readonly rc: ChainReceipt; readonly verdict: 'landed' | 'superseded' } | null> => {
+      for (const h of hashes) {
+        if (seen.has(h)) continue;
+        seen.add(h);
+        const rc = await receiptFor(h);
+        const verdict = rc === null ? 'unknown' : await classifySpender(rc, p, others);
+        if (rc !== null && verdict !== 'unknown') return { rc, verdict };
+      }
+      return null;
+    };
+    const own = others.filter((x) => usesNotesOf(x, p)).flatMap((x) => (x.txHash === undefined || x.txHash === null ? [] : [x.txHash]));
+    const known = await judge([...(given === undefined ? [] : [given]), ...own]);
+    const start = from ?? (p.submittedAtBlock === null ? undefined : BigInt(p.submittedAtBlock));
+    if (known !== null || start === undefined) return known;
+    const { logs } = await searchLogs(start, head, NULLIFIED_TOPIC, (l) => usesNotesOf(decodeNullifiedLog(l), p)).catch((e: unknown) =>
+      (isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? { logs: [] } : Promise.reject(e as Error)));
+    return judge(logs.map((l) => l.transactionHash));
+  }
+
+  /** A receipt, refused when the RPC answers with another transaction's. */
+  async function receiptFor(h: Hex): Promise<ChainReceipt | null> {
+    const rc = await readReceipt(o.reader, h);
+    if (rc !== null && rc.transactionHash !== h) rgFail('RECEIPT_INVALID', 'receipt is for another transaction');
+    return rc;
   }
 
   const result = (intentDigestValue: string, status: ReconcileStatus, r: JournalRecord, evidence: ReconcileEvidence = 'none', abandonable = false, feeCheck: FeeCheck = 'not-applicable'): ReconcileResult =>
@@ -907,10 +1126,14 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   const depthOf = (head: bigint, block: bigint): bigint => head - block + 1n;
   const watchedState = (r: JournalRecord): boolean => r.state === 'submitted' || r.state === 'included' || (r.state === 'abandoned' && r.everSubmitted);
 
-  async function reconcile(q: { readonly intentDigest: string; readonly txHash?: string }): Promise<ReconcileResult> {
-    let cur = await journalGet(q.intentDigest);
-    if (cur === undefined) return fail('INVALID_INPUT', 'no authorization recorded for this intent');
-    const id = q.intentDigest;
+  async function reconcile(q: { readonly intentDigest: string; readonly txHash?: string; readonly searchFromBlock?: number }): Promise<ReconcileResult> {
+    if (!isObj(q)) return fail('INVALID_INPUT', 'reconcile needs an intent digest');
+    const { intentDigest: id, txHash: rawHash, searchFromBlock } = q;
+    if (searchFromBlock !== undefined && !(typeof searchFromBlock === 'number' && Number.isSafeInteger(searchFromBlock) && searchFromBlock >= 0)) fail('INVALID_INPUT', 'searchFromBlock must be a block number');
+    const from = searchFromBlock === undefined ? undefined : BigInt(searchFromBlock);
+    const found = await journalGet(id);
+    if (found === undefined) return fail('INVALID_INPUT', 'no authorization recorded for this intent');
+    let cur: JournalRecord = found;
     if (!watchedState(cur)) {
       if (cur.state === 'confirmed') {
         const fc = (await openPayload(cur)).feeCheck ?? 'not-applicable';
@@ -920,93 +1143,129 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
     }
     const p = await openPayload(cur);
     const head = (await verifyDeployment(o.reader, d)).blockNumber;
-    let hash = q.txHash === undefined ? undefined : (q.txHash.toLowerCase() as Hex);
-    if (hash !== undefined && !HASH.test(hash)) fail('INVALID_INPUT', 'transaction hash');
-    let rangeTooLarge = false;
-    if (hash === undefined) {
-      const found = await findShieldTx(p, head);
-      if (found === 'range') rangeTooLarge = true;
-      else if (found !== null) hash = found;
-    }
-    const rc = hash === undefined ? null : await readReceipt(o.reader, hash);
-    if (rc !== null && rc.transactionHash !== hash) rgFail('RECEIPT_INVALID', 'receipt is for another transaction');
-    const advanceTo = async (to: SettlementState, payload: JournalPayload = p): Promise<JournalRecord> => (cur = await step(cur as JournalRecord, to, payload, { reconciled: true }));
+    const given = rawHash === undefined ? undefined : typeof rawHash === 'string' && HASH.test(rawHash.toLowerCase()) ? (rawHash.toLowerCase() as Hex) : fail('INVALID_INPUT', 'transaction hash');
+    const advanceTo = async (to: SettlementState, payload: JournalPayload = p): Promise<JournalRecord> => (cur = await step(cur, to, payload, { reconciled: true }));
     const pendingStatus = (r: JournalRecord): ReconcileStatus => (r.state === 'abandoned' ? 'abandoned' : 'pending');
+    const isFinal = (block: bigint): boolean => depthOf(head, block) >= BigInt(d.minConfirmations);
 
-    if (rc !== null) {
-      if (!(await attributed(rc, p))) return result(id, 'needs-scan', cur, 'receipt-not-bound');
-      const depth = depthOf(head, rc.blockNumber);
-      const final = depth >= BigInt(d.minConfirmations);
-      if (rc.status === 'success') {
-        if (!receiptMatches(rc, p)) rgFail('RECEIPT_INVALID', 'receipt does not carry this intent\'s nullifiers or note');
-        const fc = feeCheckOf(rc, p);
-        // R1-INT (RG-REC-06): the bound hash and block go to the inventory export (restore re-reads this receipt).
-        const withFee: JournalPayload = { ...p, feeCheck: fc, txHash: rc.transactionHash, includedBlock: rc.blockNumber.toString() };
-        if (cur.state !== 'included') await advanceTo('included', withFee);
-        const flagged = fc === 'discrepancy';
-        if (final) return result(id, flagged ? 'fee-discrepancy' : 'confirmed', await advanceTo('confirmed', withFee), 'receipt', false, fc);
-        return result(id, flagged ? 'fee-discrepancy' : 'included', cur, 'receipt', false, fc);
+    /** The payment is in `rc`: `included`, then `confirmed` at the pinned depth. */
+    const landed = async (rc: ChainReceipt): Promise<ReconcileResult> => {
+      const fc = feeCheckOf(rc, p);
+      // R1-INT (RG-REC-06): the bound hash and block go to the inventory export (restore re-reads this receipt).
+      const withFee: JournalPayload = { ...p, feeCheck: fc, txHash: rc.transactionHash, includedBlock: rc.blockNumber.toString() };
+      if (cur.state !== 'included') await advanceTo('included', withFee);
+      const flagged = fc === 'discrepancy';
+      if (isFinal(rc.blockNumber)) return result(id, flagged ? 'fee-discrepancy' : 'confirmed', await advanceTo('confirmed', withFee), 'receipt', false, fc);
+      return result(id, flagged ? 'fee-discrepancy' : 'included', cur, 'receipt', false, fc);
+    };
+    /** A note of this spend is used up and its own transaction did not do it (R2, REG-03). */
+    const spentElsewhere = async (): Promise<ReconcileResult> => {
+      const s = await findSpender(id, p, head, given, from);
+      if (s?.verdict === 'landed' && receiptMatches(s.rc, p)) return landed(s.rc);
+      if (s?.verdict === 'superseded' && isFinal(s.rc.blockNumber)) return result(id, 'failed', await advanceTo('failed', { ...p, includedBlock: null }), 'nullifier-spent');
+      return result(id, 'needs-scan', cur, 'nullifier-spent');
+    };
+
+    // This intent's own transaction: the given hash, then the recorded one (R2, REG-05), then a deposit's Shield log.
+    let own: ChainReceipt | null = null;
+    let unbound = false;
+    let recordedGone = false;
+    let incomplete = false;
+    if (given !== undefined) {
+      const rc = await receiptFor(given);
+      if (rc !== null && (await attributed(rc, p))) own = rc;
+      else unbound = rc !== null;
+    }
+    if (own === null && typeof p.txHash === 'string' && p.txHash !== given) {
+      const rc = await receiptFor(p.txHash);
+      if (rc !== null && (await attributed(rc, p))) own = rc;
+      recordedGone = rc === null;
+    }
+    if (own === null) {
+      const h = await findShieldTx(p, head, from);
+      if (h !== null && h !== 'range') own = await receiptFor(h);
+      if (h !== null && own === null) incomplete = true; // not searched to the end, or a log without its receipt
+    }
+
+    if (own !== null) {
+      if (own.status === 'success') {
+        if (!receiptMatches(own, p)) rgFail('RECEIPT_INVALID', 'receipt does not carry this intent\'s nullifiers or note');
+        return landed(own);
       }
       // Reverted and bound: final only at the pinned depth (W6-10).
-      if (!final) return result(id, pendingStatus(cur), cur, 'reverted-not-final');
+      if (!isFinal(own.blockNumber)) return result(id, pendingStatus(cur), cur, 'reverted-not-final');
       if (p.op === 'deposit') return result(id, 'failed', await advanceTo('failed'), 'receipt');
-      if (await anySpent(p)) return result(id, 'needs-scan', cur, 'nullifier-spent');
+      if (await anySpent(p)) return spentElsewhere();
       // The proof stays valid while its nullifiers are unspent: anyone holding the calldata can resend it. Never `failed`.
       // R1-INT (W6-04): `abandon` can record the reverted-bound evidence; the intent then stays watched.
+      // R2 (FV2-03): after a reorg the record may still say `included`; it no longer is.
+      if (cur.state === 'included') await advanceTo('submitted', { ...p, includedBlock: null });
       return result(id, pendingStatus(cur), cur, 'reverted-replayable', cur.state === 'submitted' && submittedDeep(p, head));
     }
     // No receipt (unknown hash, not mined, or dropped): nullifier state decides whether a retry could double-spend.
-    if (p.op !== 'deposit' && (await anySpent(p))) return result(id, 'needs-scan', cur, 'nullifier-spent');
+    if (p.op !== 'deposit' && (await anySpent(p))) return spentElsewhere();
+    if (unbound) return result(id, 'needs-scan', cur, 'receipt-not-bound');
+    // R2 (REG-05): an incomplete search is no evidence that an included record left the chain.
+    if (cur.state === 'included' && incomplete && !recordedGone) return result(id, 'needs-scan', cur, 'log-range-too-large');
     if (cur.state === 'included') await advanceTo('submitted', { ...p, includedBlock: null });
-    if (rangeTooLarge) return result(id, pendingStatus(cur), cur, 'log-range-too-large');
+    if (incomplete) return result(id, pendingStatus(cur), cur, 'log-range-too-large');
     return result(id, pendingStatus(cur), cur, 'no-receipt', cur.state === 'submitted' && submittedDeep(p, head));
   }
 
   /** At least `minConfirmations` blocks since `submitted` was recorded (the abandon evidence floor). */
   const submittedDeep = (p: JournalPayload, head: bigint): boolean => p.submittedAtBlock !== null && head - BigInt(p.submittedAtBlock) >= BigInt(d.minConfirmations);
 
-  async function abandon(q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true }): Promise<ReconcileResult> {
-    if (!isObj(q) || typeof q.intentDigest !== 'string') return fail('INVALID_INPUT', 'abandon needs an intent digest');
-    if (q.userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
-    const rawHashes: unknown = q.txHashes ?? [];
+  async function abandon(
+    q: { readonly intentDigest: string; readonly txHashes?: readonly string[]; readonly userAcknowledged: true; readonly acknowledgeUnsearched?: true },
+  ): Promise<ReconcileResult> {
+    if (!isObj(q)) return fail('INVALID_INPUT', 'abandon needs an intent digest');
+    const { intentDigest: id, txHashes, userAcknowledged, acknowledgeUnsearched } = q as Record<string, unknown>;
+    if (typeof id !== 'string') return fail('INVALID_INPUT', 'abandon needs an intent digest');
+    if (userAcknowledged !== true) fail('CONSENT_REQUIRED', 'the user must acknowledge that a signed transaction may still land');
+    if (acknowledgeUnsearched !== undefined && acknowledgeUnsearched !== true) fail('INVALID_INPUT', 'acknowledgeUnsearched must be true when given');
+    const rawHashes: unknown = txHashes ?? [];
     if (!Array.isArray(rawHashes) || rawHashes.length > 16) return fail('INVALID_INPUT', 'transaction hashes');
-    const hashes = (rawHashes as readonly unknown[]).map((h): Hex => (typeof h === 'string' && HASH.test(h.toLowerCase()) ? (h.toLowerCase() as Hex) : fail('INVALID_INPUT', 'transaction hashes')));
-    const cur = await journalGet(q.intentDigest);
+    const hashes = [...(rawHashes as readonly unknown[])].map((h): Hex => (typeof h === 'string' && HASH.test(h.toLowerCase()) ? (h.toLowerCase() as Hex) : fail('INVALID_INPUT', 'transaction hashes')));
+    const cur = await journalGet(id);
     if (cur === undefined) return fail('INVALID_INPUT', 'no authorization recorded for this intent');
-    const id = q.intentDigest;
-    const op = (rec: JournalRecord): Promise<JournalPayload> => openPayload(rec);
     if (PRE_SUBMISSION_STATES.includes(cur.state)) {
-      const p = await op(cur);
-      return result(id, 'abandoned', await step(cur, 'abandoned', stub(p.op)));
+      // Nothing was sent, so an unreadable payload does not matter (R2, REG-04).
+      const op = (await tryPayload(cur))?.op ?? 'deposit';
+      return result(id, 'abandoned', await step(cur, 'abandoned', stub(op)));
     }
     if (cur.state !== 'submitted') return fail('RECONCILIATION_REQUIRED', `cannot abandon an intent in state ${cur.state}: reconcile it`);
-    const p = await op(cur);
+    const p = await openPayload(cur);
     if (p.submittedAtBlock === null) return fail('RECONCILIATION_REQUIRED', 'no submission block recorded: reconcile it');
     const head = (await verifyDeployment(o.reader, d)).blockNumber;
     // R1-INT (W6-04): the only receipt that does not refuse is this spend's own (bound) transaction, reverted at the
     // pinned depth. Its proof stays valid and its calldata is public; the record stays watched, and `watchedRetries`
     // refuses any retry of the same payment that does not spend one of the same notes.
     let revertedAt: bigint | null = null;
-    for (const h of hashes) {
-      const rc = await readReceipt(o.reader, h);
+    for (const h of new Set([...hashes, ...(typeof p.txHash === 'string' ? [p.txHash] : [])])) {
+      const rc = await receiptFor(h);
       if (rc === null) continue;
-      if (rc.transactionHash !== h) rgFail('RECEIPT_INVALID', 'receipt is for another transaction');
       const replayable = p.op !== 'deposit' && rc.status === 'reverted' && depthOf(head, rc.blockNumber) >= BigInt(d.minConfirmations) && (await attributed(rc, p));
       if (!replayable) fail('RECONCILIATION_REQUIRED', 'a receipt exists: reconcile it instead');
       if (revertedAt === null || rc.blockNumber > revertedAt) revertedAt = rc.blockNumber;
     }
+    let searchIncomplete = false;
     if (p.op === 'deposit') {
-      const found = await findShieldTx(p, head);
-      if (found !== null) fail('RECONCILIATION_REQUIRED', found === 'range' ? 'scan range too large: rescan first' : 'the shield is on chain: reconcile it instead');
+      // R2 (REG-08): an incomplete search is never read as "not on chain". The user may stop waiting all the same, after
+      // being told that the deposit may be on chain already; the record stays watched.
+      const found = await findShieldTx(p, head).catch((e: unknown) =>
+        (acknowledgeUnsearched === true && isRailgunError(e) && e.reason === 'RPC_UNAVAILABLE' ? ('range' as const) : Promise.reject(e as Error)));
+      if (found === 'range' && acknowledgeUnsearched !== true) fail('RECONCILIATION_REQUIRED', 'the search could not cover the whole range: reconcile with the transaction hash, or acknowledge the unsearched part');
+      if (found !== null && found !== 'range') fail('RECONCILIATION_REQUIRED', 'the shield is on chain: reconcile it instead');
+      searchIncomplete = found === 'range';
     } else if (await anySpent(p)) {
       fail('RECONCILIATION_REQUIRED', 'a nullifier is spent: reconcile and rescan instead');
     }
     const common = { chainId: d.chainId, operation: p.op, submittedAtBlock: Number(p.submittedAtBlock), checkedAtBlock: Number(head), minConfirmations: d.minConfirmations };
     const evidence: AbandonEvidence | RevertedReplayableAbandonEvidence = revertedAt === null
-      ? { ...common, receiptFound: false, nullifiersUnspent: p.op === 'deposit' ? null : true, userAcknowledged: true }
+      ? { ...common, receiptFound: false, nullifiersUnspent: p.op === 'deposit' ? null : true, userAcknowledged: true, ...(searchIncomplete ? { searchIncomplete: true as const } : {}) }
       : { ...common, receiptFound: 'reverted-bound', revertedAtBlock: Number(revertedAt), nullifiersUnspent: true, userAcknowledged: true };
     const rec = await step(cur, 'abandoned', p, { reconciled: true, abandonEvidence: evidence });
-    return result(id, 'abandoned', rec, revertedAt === null ? 'no-receipt' : 'reverted-replayable');
+    return result(id, 'abandoned', rec, searchIncomplete ? 'log-range-too-large' : revertedAt === null ? 'no-receipt' : 'reverted-replayable');
   }
 
   // ------------------------------------------------------------------------------------------------- recovery bindings
@@ -1014,12 +1273,20 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
   async function recoveryBindings(): Promise<RailgunRecoveryBindings> {
     const records = await guard.records();
     const intents: InventoryIntent[] = [];
+    const unreadable: string[] = [];
     let first: number | null = null;
     let last: number | null = null;
     for (const r of records) {
       const open = intentClass(r) !== 'final';
       if (!open && r.state !== 'confirmed') continue;
-      const p = await openPayload(r);
+      const p = await tryPayload(r);
+      if (p === null) {
+        if (unreadable.length === 0) await assertSealerWorks(r);
+        unreadable.push(r.intentDigest);
+        // No evidence to export: the gate treats a pending intent without any as unreconcilable (fail closed).
+        if (open) intents.push(Object.freeze({ intentDigest: r.intentDigest, chainId: d.chainId, state: r.state, everSubmitted: r.everSubmitted, txHash: null, nullifiers: Object.freeze([]), includedBlock: null, txKeccak: Object.freeze([]), npk: null }));
+        continue;
+      }
       const onChain = r.state === 'included' || r.state === 'confirmed';
       const block = onChain && typeof p.includedBlock === 'string' ? Number(p.includedBlock) : null;
       if (block !== null) {
@@ -1034,7 +1301,7 @@ export async function createRailgunSettlementProvider(o: RailgunProviderOptions)
       }));
     }
     return Object.freeze({
-      journal: Object.freeze(records.map(viewOf)), journalRecordCount: records.length, intents: Object.freeze(intents),
+      journal: Object.freeze(records.map(viewOf)), journalRecordCount: records.length, intents: Object.freeze(intents), unreadable: Object.freeze(unreadable),
       railgunProxies: Object.freeze({ [d.chainId]: d.proxy }), minConfirmations: Object.freeze({ [d.chainId]: d.minConfirmations }),
       ownActivity: first === null || last === null ? null : Object.freeze({ firstBlock: first, lastBlock: last }),
     });

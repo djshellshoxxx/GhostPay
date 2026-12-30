@@ -3,7 +3,7 @@ import {
   InMemoryIntentJournal, SYNTHETIC_NOW, SYNTHETIC_TUSD, SettlementGuard, createNetworkPolicy, type NetworkPolicy, type Operation, type PreparedOperation,
   type SettlementIntent,
 } from '@ghostpay/settlement-provider';
-import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, keccak256, type Abi } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionData, encodeFunctionResult, keccak256, type Abi, type AbiParameter } from 'viem';
 import { officialArtifactPins } from './artifacts.js';
 import { decodeRailgunAddress } from './address.js';
 import { approvalCalldata, decodeTransact, type RailgunTransaction, type ShieldRules, type TransactRules } from './calldata.js';
@@ -19,7 +19,7 @@ import {
   type RailgunSettlementProvider,
 } from './provider.js';
 import {
-  buildInventory, confirmRailgunBackup, decodeInventory, encodeInventory, railgunWalletFingerprint, type InventoryIntent, type VerifiedRailgunInventory,
+  buildInventory, confirmRailgunBackup, decodeInventory, encodeInventory, intentClass, railgunWalletFingerprint, type InventoryIntent, type VerifiedRailgunInventory,
 } from './recovery/index.js';
 import { toBytes32, type Hex } from './util.js';
 
@@ -201,6 +201,17 @@ export function receiptOf(s: { receipt: CapturedSpend['receipt'] }, status: 'suc
   };
 }
 
+/** A proxy log of `name` with `args`, encoded as the contract emits it. */
+export function eventLog(name: 'Nullified' | 'Transact', args: readonly unknown[]): ChainReceipt['logs'][number] {
+  const ev = railgunViewAbi.find((x) => x.type === 'event' && x.name === name) as { readonly inputs: readonly AbiParameter[] };
+  return { address: PROXY, topics: encodeEventTopics({ abi: railgunViewAbi, eventName: name }) as Hex[], data: encodeAbiParameters(ev.inputs, args) };
+}
+/** A successful transact receipt with one `Nullified` event per set and the inserted note commitments. */
+export const spendReceipt = (hash: Hex, block: bigint, sets: readonly (readonly Hex[])[], commitments: readonly Hex[], tree = 0): ChainReceipt => ({
+  transactionHash: hash, status: 'success', blockNumber: block, to: PROXY,
+  logs: [...sets.map((n) => eventLog('Nullified', [tree, n])), eventLog('Transact', [BigInt(tree), 5n, commitments, []])],
+});
+
 /** Accepts exactly the proofs snarkjs verified at capture time (recorded in the fixture as `verified: true`). */
 export const capturedVerifier: ProofVerifier = (_vk, signals, proof) => {
   const ok = [CAPTURE.transfer, CAPTURE.unshield].some((s) => s.snarkjs.verified && JSON.stringify(s.snarkjs.publicSignals) === JSON.stringify(signals) &&
@@ -342,6 +353,23 @@ export interface HarnessOptions {
    * integration must after each journal write; `snapshot` keeps the inventory exported when the harness was built.
    */
   readonly inventory?: 'live' | 'snapshot';
+  /** R2 (REG-4): the last inventory from the vault or file; every re-export carries it forward. */
+  readonly previousInventory?: VerifiedRailgunInventory;
+}
+
+type BindingsExport = NonNullable<Parameters<typeof verifiedInventory>[3]>;
+/**
+ * R2 (REG-4): what an integration must do on every re-export. A non-final intent of the previous inventory that the
+ * journal does not know is kept, and the recorded journal count never goes down. (The recovery module's own helper
+ * replaces this in an integration.)
+ */
+export function carryForward(previous: VerifiedRailgunInventory | undefined, b: BindingsExport & { readonly journal: readonly { readonly intentDigest: string }[] }): BindingsExport {
+  if (previous === undefined) return b;
+  const known = new Set(b.journal.map((j) => j.intentDigest));
+  return {
+    ...b, journalRecordCount: Math.max(b.journalRecordCount, previous.journalRecordCount ?? 0),
+    intents: [...b.intents, ...previous.intents.filter((i) => intentClass(i) !== 'final' && !known.has(i.intentDigest))],
+  };
 }
 
 /** A fully wired 31337 provider over the fakes: bound approval, wallet pin, content key, recovery gate. */
@@ -358,8 +386,13 @@ export async function harness(h: HarnessOptions = {}): Promise<Harness> {
   const backupConfirmation = await confirmRailgunBackup({ walletFingerprint: fingerprint, port: { deriveRailgunAddress: () => Promise.resolve(wallet) }, now: NOW - 60 });
   const self: { provider?: RailgunSettlementProvider } = {};
   let sequence = 1;
-  const exportNow = async () => verifiedInventory(wallet, deployment.chainId, Number(chain.block),
-    self.provider === undefined ? undefined : await self.provider.recoveryBindings(), sequence++);
+  let previous = h.previousInventory;
+  const exportNow = async () => {
+    const v = await verifiedInventory(wallet, deployment.chainId, Number(chain.block),
+      self.provider === undefined ? undefined : carryForward(previous, await self.provider.recoveryBindings()), sequence++);
+    if (self.provider !== undefined) previous = v.inventory;
+    return v;
+  };
   const snapshot = (await exportNow()).inventory;
   const recoveryState = async (): Promise<RailgunRecoveryState> => ({
     inventory: h.inventory === 'snapshot' ? snapshot : (await exportNow()).inventory, backupConfirmation,

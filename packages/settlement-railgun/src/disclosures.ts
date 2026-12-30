@@ -14,7 +14,8 @@ export const TXT = {
   poiPending: 'Newly shielded funds stay pending until POI verification completes; they cannot be spent before.',
   broadcaster: 'Relayed submission uses the upstream RAILGUN Waku broadcaster network, not a GhostPay service. The broadcaster sees the fee, the token and the timing; Waku peers may see your IP address. Needs your explicit consent and is never used as a fallback.',
   broadcasterQuote: 'A relayed quote reads the broadcaster fees your Waku client has already received; starting that client joins the Waku network.',
-  rpc: 'Your RPC provider sees your IP address, the blocks you scan and the transactions you read or send.',
+  rpc: 'Your RPC provider sees your IP address, the blocks you scan, the token you ask a quote for and the transactions you read or send. Before you send, it already receives what the checks need: the unsigned transaction with your public address (gas estimate and simulation of a self-submitted one) and, for a spend, its merkle root and nullifiers. It can therefore link your IP address to that transaction.',
+  payeeSees: 'Self-submitted private transfer: the payee can look up the transaction that carries the received note and read the public address that sent it, so the payee can likely learn your public address.',
   indexer: 'The wallet engine syncs commitments and transaction ids from the upstream quick-sync indexer, which sees your IP address, timing and the block range you scan.',
   artifactHost: 'Circuit files are downloaded from the upstream artifact host (IPFS gateway), which sees your IP address, timing and which circuit sizes you use.',
   noTransferFee: 'RAILGUN V2 charges no protocol fee on private transfers (fees apply on shield and unshield only).',
@@ -48,7 +49,12 @@ export const spendParties = (local: boolean): ExternalParty[] => (local ? [] : [
 
 export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean): PrivacyGuarantees {
   const relayed = mode === 'relayed-submission';
-  const rpc = vis('rpc-provider', ['ip-address', 'timing', 'scan-range', ...(relayed ? [] : (['sender-public-address'] as DataItem[]))]);
+  // R2 (DOC-3): what the pre-submission reads show it: token decimals (every quote), the unsigned calldata in the gas
+  // estimate and simulation (self-submission), and what the public deposit or withdrawal itself shows.
+  const rpc = vis('rpc-provider', [
+    'ip-address', 'timing', 'scan-range', 'asset', ...(relayed ? [] : (['sender-public-address', 'fee-amount'] as DataItem[])),
+    ...(op === 'private-transfer' ? [] : (['amount'] as DataItem[])), ...(op === 'withdrawal' ? (['recipient-public-address'] as DataItem[]) : []),
+  ]);
   const remote = local ? [] : [
     vis('eligibility-service', ['ip-address', 'timing', 'sender-public-address', 'deposit-withdrawal-link', 'sender-recipient-link']),
     vis('indexer', ['ip-address', 'timing', 'scan-range']),
@@ -75,7 +81,9 @@ export function guaranteeFor(op: Operation, mode: SubmissionMode, local: boolean
       operation: op, submission: mode,
       hiddenOnChain: ['amount', 'asset', 'sender-shielded-address', 'recipient-shielded-address', 'sender-recipient-link', ...(relayed ? (['sender-public-address'] as DataItem[]) : [])],
       publiclyObservable: ['timing', ...(relayed ? [] : (['sender-public-address', 'fee-amount'] as DataItem[]))],
-      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing']), ...extra], assumptions, atRest: atRestFor(op),
+      // R2 (DOC-4): the note is found in its Transact event, whose transaction names the sender.
+      visibleTo: [rpc, vis('recipient', ['amount', 'asset', 'timing', ...(relayed ? [] : (['sender-public-address'] as DataItem[]))]), ...extra],
+      assumptions: relayed ? assumptions : [TXT.payeeSees, ...assumptions], atRest: atRestFor(op),
     };
   }
   return {
