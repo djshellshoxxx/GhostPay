@@ -34,7 +34,8 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 | 6 | Merge #912 head `db43a099`, re-apply D2a/D2b/D3/D4 on its structure, align fuzz oracles | `d984ea6d`, `85e6a2f0`, `8be841d2` | 21 files / 222 tests PASS with anvil and `REQUIRE_ANVIL=1` (includes #912's tests); coverage 98.65 / 98.02 / 100 / 99.61; full-budget fuzz replay PASS (financial 38 s, matching 58 s, payment state 12 s); `KNOWN_UNTYPED` empty |
 | 7 | Review round 1 repairs R1-R4 and test/evidence refresh (`FINDINGS.md`, `REVIEW.md`) | `727339ed`, `656dc19e`, `921e30e5`, `2f405fee`, next commit | red-first for R1-R3; clamp mutant fails the campaign (R4); differential default 7/7 (431 router txs, 439 total) and full 7/7 (1,541 / 1,549) with `REQUIRE_ANVIL=1` |
 | 8 | Review round 2 repairs R5a-R5d, final QA (`evidence/QA-final-r5.txt`) | `656dc19e`, `921e30e5`, next commit | 21 files / 252 tests PASS with `REQUIRE_ANVIL=1`; coverage 98.24 / 97.37 / 100 / 99.65; full-budget fuzz 26/26; typecheck, lint, build, secret scan PASS |
-| 9 | Verification review round 3 (`REVIEW.md`): no code defect; 8 doc/claim corrections | this commit | docs only; hygiene and lint tests 20/20 after the edits |
+| 9 | Verification review round 3 (`REVIEW.md`): no code defect; 8 doc/claim corrections | `21a3750c` (head) | docs only; hygiene and lint tests 20/20 after the edits |
+| 10 | Merged to `main` by the repository owner, 2026-12-11T07:49Z | merge `834d7b18` | final head `21a3750c`: 44 check runs, 40 success, 3 skipped, 1 neutral (Mergify), none failed or cancelled; #912's commits landed unchanged with it |
 
 ## Worker ownership
 
@@ -49,9 +50,17 @@ Mission: financial correctness, safety and qualification of `@ghostpay/amount-bl
 
 ## Continuation
 
-Workers finished (workflow `wf_6da93fd0-61f`, 4/4). Independent review round 1 (`wf_cfffd16c-fdd`) and round 2 (`wf_95b02dca-b9c`) done and repaired; final QA in `evidence/QA-final-r5.txt`. Verification review round 3 (`wf_f8b3012f-b99`) found no code defect; its doc corrections are in milestone 9. Remaining: coordinator merge (this worker does not merge).
+Workers finished (workflow `wf_6da93fd0-61f`, 4/4). Independent review round 1 (`wf_cfffd16c-fdd`) and round 2 (`wf_95b02dca-b9c`) done and repaired; final QA in `evidence/QA-final-r5.txt`. Verification review round 3 (`wf_f8b3012f-b99`) found no code defect; its doc corrections are in milestone 9. The owner merged #913 on 2026-12-11 (milestone 10). The claim is released. The package stays dormant: nothing here wires it into the web app or activates it.
 
-To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && git checkout nodata/modest-goodall-pci2ph`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
+Post-merge check, `main` at `7c72d5da` (2026-12-24), CI run 51572146543, job `ts-test (rest-1)` 159704980529: success. In that job the contract differential ran 7/7 and the router integration 4/4 against the compiled router. The run itself failed in `ts-test (web)`, `e2e (lean)` and `e2e (full)` (web test timeouts), outside this package. Since the merge, commit `1dba9ea1` added `src/split.feeBoundary.test.ts` (fee-boundary regressions ported from #991). It is not part of this mission.
+
+Open items (not this worker's files):
+
+- CI does not set `REQUIRE_ANVIL=1` for `packages/amount-blur`. Its anvil tests run on `main` only because `rest-1` also holds `packages/chain-adapters`, which triggers the contracts build. If the shard assignment changes, they would skip silently. Open draft #1104 (CI lane owner) builds the contract artifacts in every shard, but leaves amount-blur out of the `REQUIRE_ANVIL` list. Add `packages/amount-blur` to that list after #1104 lands, in coordination with its owner. #932, which this item previously waited on, closed unmerged.
+- I2 (`grossForNet` near the maximum, C05) and AB-R4 stay as recorded in `FINDINGS.md`.
+- Activation stays gated: web wiring needs an explicit owner instruction and the release gates.
+
+To resume in a new session: `git fetch origin main && git checkout origin/main`, `npm ci --ignore-scripts && npm run build:libs`, install Foundry v1.8.5 (SHA-256 above), `cd packages/contracts && forge build`, then `cd packages/amount-blur && ANVIL_BIN=$(command -v anvil) REQUIRE_ANVIL=1 npx vitest run`.
 
 ## Coordination with PR #912 (GP-ANTIGRAVITY-PARALLEL)
 
@@ -59,3 +68,4 @@ To resume in a new session: `git fetch origin nodata/modest-goodall-pci2ph && gi
 - On #913 (06:37Z) the other orchestrator paused #912 and offered reuse. To avoid two competing implementations, this branch will merge #912's head and keep only work #912 does not cover. No push to #912's branch.
 - Overlap at `db43a099`: #912 already fixes the D1 (options snapshot), D2c (typed field checks) and D3 (`remainingAfter` checks) classes, with `readProp`/`guardRead`. Not in #912: D2a (ids repeating ignoring case), D2b (unbounded id length), D4 (address/key format, so `0x` variants cannot evade AB-S7). Those three are re-applied on #912's structure.
 - The integration coordinator chooses the merge order. If #912 lands first, #913 reduces to its own delta. If #913 lands, it carries #912's commits unchanged.
+- Outcome: #913 landed first and carried #912's commits unchanged, so GitHub marks #912 merged as well. #912's branch was not pushed to.

@@ -18,7 +18,7 @@ safety, **not** correctness or security (every package README says so).
 | Negative / hostile input | `negative.test.ts`, `hash-edge.test.ts`, `secrets.test.ts`, parser fuzz | malicious-token mocks in `test/mocks/`, `test/audit/*.sol` |
 | Real-contract integration | `apps/relayer/src/e2e.anvil.test.ts`, `packages/policy-scheme/src/anvil.test.ts` (local anvil) | deploy-script tests `Deploy*.t.sol` |
 | Component / UI | `apps/web/src/**/*.test.tsx` (vitest + jsdom + Testing Library) | n/a |
-| End to end | `apps/web/e2e/*.spec.ts` (Playwright, Chromium only) | n/a |
+| End to end | `apps/web/e2e/*.spec.ts` (Playwright: core suite uses Chromium; `apps/web/playwright.mobile.config.ts` also runs `iphone-webkit` and `ipad-webkit` via `.github/workflows/mobile-browser-qualification.yml`) | n/a |
 | Static | ESLint (type-checked), `tsc --noEmit`, `scan-bundle.mjs`, `scan-secrets.sh` | `forge fmt --check`, forge lint (inline `forge-lint:` justifications), `check-natspec.sh`, Slither |
 
 Naming and conventions you will meet:
@@ -34,12 +34,16 @@ Naming and conventions you will meet:
 
 ## 2. Running tests
 
-```bash
-npm run build:libs                       # first, always
-npm test                                 # all workspaces, with coverage thresholds
-npm test -w @ghostpay/core-crypto        # one workspace
-cd packages/core-crypto && npx vitest run src/vectors.test.ts    # one file
-```
+After `npm ci --ignore-scripts`, choose a scope from the root.
+
+| Scope | Command |
+|---|---|
+| One file | `cd packages/core-crypto && npx --no -- vitest run src/vectors.test.ts` |
+| One workspace | `npm test -w @ghostpay/core-crypto` |
+| All workspaces with coverage thresholds | `npm run build:libs && npm test` |
+
+For a workspace with internal dependencies, use the [focused preparation command](local-setup.md#2-install-and-build-typescript)
+when those builds are missing or stale. The focused commands cover only the selected tests.
 
 Coverage thresholds (`vitest.config.ts`): statements/lines/functions 95, branches 90 for core-crypto, invoice-schema,
 chain-adapters, policy-scheme (ABI files excluded), btc-silent-payments (`adapter-types.ts` excluded) and the relayer
@@ -162,5 +166,5 @@ See [local-setup.md](local-setup.md#5-anvil-anvil_bin-require_anvil) for the env
 ## 8. What is not tested anywhere (as of this page)
 
 Real wallets (`eth_signTypedData_v4` UIs, hardware wallets), real RPC providers or public testnets, mainnet-fork tests,
-Firefox/Safari, Mythril (nightly job exists, no green run yet), mutation testing, long Echidna campaigns, the relayer Docker image and systemd unit, the release
+Firefox, desktop Safari, Tor Browser, real iOS/Android hardware (scoped mobile WebKit `iphone-webkit` and `ipad-webkit` checks run via `apps/web/playwright.mobile.config.ts` and `.github/workflows/mobile-browser-qualification.yml`), Mythril (nightly job exists, no green run yet), mutation testing, long Echidna campaigns, the relayer Docker image and systemd unit, the release
 workflows on GitHub, BlindBit against a live oracle, Bitcoin Core acceptance of spends, an external audit.

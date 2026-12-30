@@ -1,31 +1,35 @@
 import { subscribeAppLock } from '../lib/appLock';
 import { usePresentationGeneration } from '../components/SessionPresentationBoundary';
 import { findChain, findToken, type Address } from '@ghostpay/chain-adapters';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CopyButton, Field, Mono, Notice } from '../components/Common';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
+import { SweepAttemptsBackup } from '../components/SweepAttemptsBackup';
 import { checkDestinationReuse, isOwnOneTimeAddress } from '../lib/destinationReuse';
 import { CameraImporter } from '../components/CameraImporter';
 import { useManifest } from '../components/Disclosure';
 import { ManifestBanner } from '../components/ManifestBanner';
 import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
-import { formatUnits } from '../lib/format';
+import { formatIsoMillis, formatUnits } from '../lib/format';
 import { checkDestination, DIRECT_SWEEP_REVIEW_TTL_SECONDS, directSweep, DirectSweepOutcomeUnknownError, getSweepQuote, isUnresolvedAttempt, readBalance, reconcileSweepLock, reviewDirectSweep, relayedSweep, sweepPermitRefusalKey, sweepPermitSuggestsDirect, RELAYED_EXPIRY_MARGIN_SECONDS, type DirectSweepResult, type DirectSweepReview, type RelayedOrderRef, type SweepLock, type SweepQuoteView, type SweepTarget } from '../lib/sweep';
 import { RelayerRefusedError } from '../lib/relayerClient';
 import { authorizeEncryptedVault, readEncryptedVault } from '../lib/keyVault';
 import { captureSessionGuard, captureSessionVersionGuard, getSessionBackup, subscribeSessionBackup } from '../lib/session';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
 import { loadEffectiveSettings, loadSettings } from '../lib/settings';
 import { useServices } from '../lib/services';
-import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
-import { MAX_OTHER_HASHES, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
+import { abandonSweepAttempt, beginSweepAttempt, discardSweepJournalAfterReview, getSweepAttempt, holdSweepStatusCheck, isSweepJournalBroken, resolveSweepAttempt, retrySweepJournalRead, useApp, useSweepAttempt, useSweepJournalBroken, useSweepJournalProblem } from '../state';
+import { MAX_OTHER_HASHES, sameSweepAttempt, SweepJournalUnavailableError } from '../lib/sweepAttemptJournal';
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/catalog';
 
 /** The saved RPCs (plus this tab's session-only ones) and scan privacy settings. Another tab can change them meanwhile. */
-const savedRoute = (): string => JSON.stringify([loadEffectiveSettings().rpcUrls, loadScanPrivacy(browserStorage())]);
+const savedRoute = (): string => {
+  const { rpcUrls, rpcUrlsSecondary } = loadEffectiveSettings();
+  return JSON.stringify([rpcUrls, rpcUrlsSecondary, loadScanPrivacy(browserStorage())]);
+};
 
 const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   'unknown-after-handoff': 'sweep.attempt.unknown',
@@ -35,6 +39,32 @@ const ATTEMPT_TITLES: Partial<Record<string, MessageKey>> = {
   refused: 'sweep.attempt.refused',
   replaced: 'sweep.attempt.replaced',
 };
+
+interface BoundCheckNote {
+  readonly chainId: number;
+  readonly owner: string;
+  readonly expectedHash: string | undefined;
+  readonly status: SweepLock['status'];
+  readonly message: DisplayMessage;
+}
+
+const noteFor = (target: SweepLock, message: DisplayMessage): BoundCheckNote => ({
+  chainId: target.chainId,
+  owner: target.owner.toLowerCase(),
+  expectedHash: target.expectedHash?.toLowerCase(),
+  status: target.status,
+  message,
+});
+
+const isOutcomeUnknownError = (current: DisplayMessage | undefined): boolean =>
+  current !== undefined && typeof current === 'object' &&
+  (current.key === 'transaction.sweep.unknown' || current.key === 'transaction.sweep.hashMismatch');
+
+function focusRegion(el: HTMLElement | null): void {
+  if (el === null) return;
+  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  if (typeof el.focus === 'function') el.focus({ preventScroll: true });
+}
 
 export function Sweep(): ReactNode {
   const generation = usePresentationGeneration();
@@ -56,6 +86,7 @@ function SweepPanel(): ReactNode {
   const [balance, setBalance] = useState<bigint | undefined>(undefined);
   // Every balance lookup names this one-time address to the Settings RPC and needs its own click.
   const [privatePathRequired] = useState(() => privatePathForbidsDirect(loadScanPrivacy(browserStorage())));
+  const [skipsSecondRpc] = useState(() => privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage())));
   // A balance read names this one-time address to the Settings RPC. It is consented to for the settings this page was
   // opened with: when another tab has changed them, nothing is sent until Sweep is reopened with the current ones.
   const [routeAtOpen] = useState(savedRoute);
@@ -66,7 +97,14 @@ function SweepPanel(): ReactNode {
     if (!routeCurrent() || loadSettings().relayerUrl !== relayerAtOpen) throw new UserFacingError({ key: 'sweep.routeChanged' });
   };
   const balanceOperation = useRef(0);
-  const checkOperation = useRef(0);
+  // A provider may never answer. Retire this operation and its local admission hold
+  // together, without allowing an obsolete response to release a later check.
+  const activeCheck = useRef<{ release: () => void } | undefined>(undefined);
+  const cancelStatusCheck = useCallback((): void => {
+    const check = activeCheck.current;
+    activeCheck.current = undefined;
+    check?.release();
+  }, []);
   // `asked`: this review context has had a read request (so an empty balance means "unknown", not "not read yet");
   // `noRpc`: the last request found no RPC for the chain and sent nothing.
   const [balanceAsked, setBalanceAsked] = useState(false);
@@ -74,9 +112,12 @@ function SweepPanel(): ReactNode {
   const quoteOperation = useRef(0);
   const [quote, setQuote] = useState<SweepQuoteView | undefined>(undefined);
   const [directReview, setDirectReview] = useState<{ terms: DirectSweepReview; replaces?: SweepLock }>();
+  /** The last confirmation used up its review without sending anything, and its error does not say what to do next. */
+  const [reviewUsedUp, setReviewUsedUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DisplayMessage | undefined>(undefined);
-  const [hash, setHash] = useState<string | undefined>(undefined);
+  // A late relay response can lose the journal compare-and-swap. Keep its evidence only on the matching order.
+  const [relayReply, setRelayReply] = useState<SweepLock | undefined>(undefined);
   const [vaultState, setVaultState] = useState<'checking' | 'empty' | 'saved' | 'error'>('checking');
   const [vaultPass, setVaultPass] = useState('');
   const vaultInput = useRef<HTMLInputElement | null>(null);
@@ -94,19 +135,29 @@ function SweepPanel(): ReactNode {
   const authEpoch = useRef(0);
   // GP-SWEEP-OUTCOME-01: app-session record of the last direct sweep from this address; survives navigation.
   const attempt = useSweepAttempt(chainId, sel?.match.stealthAddress);
+  const displayedHash = attempt?.expectedHash ?? (attempt !== undefined && relayReply !== undefined &&
+    attempt.chainId === relayReply.chainId && attempt.owner.toLowerCase() === relayReply.owner.toLowerCase() &&
+    sameSweepAttempt(attempt, relayReply) ? relayReply.expectedHash : undefined);
   const journalBroken = useSweepJournalBroken();
   const journalProblem = useSweepJournalProblem();
   const [discardStep, setDiscardStep] = useState<'idle' | 'confirm' | 'failed'>('idle');
   const discarding = useRef(false);
-  const signingLocked = journalBroken || (attempt !== undefined && isUnresolvedAttempt(attempt));
+  const awaitingRecheck = attempt?.awaitingRecheck !== undefined;
   const [checking, setChecking] = useState(false);
-  const [checkNote, setCheckNote] = useState<DisplayMessage | undefined>(undefined);
+  const signingLocked = checking || journalBroken || awaitingRecheck || (attempt !== undefined && isUnresolvedAttempt(attempt));
+  const [checkNote, setCheckNote] = useState<BoundCheckNote | undefined>(undefined);
+  const directBalanceReasonId = useId();
+  const resignBalanceReasonId = useId();
+  const reviewRegionRef = useRef<HTMLDivElement | null>(null);
+  const attemptNoticeRef = useRef<HTMLDivElement | null>(null);
+  const [focusAttemptNonce, setFocusAttemptNonce] = useState(0);
+  const hasAttempt = attempt !== undefined;
   // L2-F1: the last direct sweep was sent although the RPC could not dry-run it (a warning, not a refusal).
   const [dryRunSkipped, setDryRunSkipped] = useState(false);
   // L2-F2: a direct lock whose handoff outcome is unknown may be replaced by a transaction with exactly its nonce (only
   // one can be mined). Not a submitted one (B-R5): the node accepted it and would refuse a replacement at the same fee.
   const replacementLimitReached = (attempt?.otherHashes?.length ?? 0) >= MAX_OTHER_HASHES;
-  const resignNonce = !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
+  const resignNonce = !checking && !replacementLimitReached && !journalBroken && attempt !== undefined && attempt.order === undefined && attempt.status === 'unknown-after-handoff' ? attempt.nonce : undefined;
 
   useEffect(() => {
     let live = true;
@@ -126,14 +177,15 @@ function SweepPanel(): ReactNode {
   useEffect(() => subscribeAppLock(() => {
     setVaultPass('');
     balanceOperation.current += 1;
-    checkOperation.current += 1;
+    cancelStatusCheck();
     setChecking(false);
+    setCheckNote(undefined);
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
     setQuote(undefined);
     setDirectReview(undefined);
-  }), []);
+  }), [cancelStatusCheck]);
 
   const meta = sel?.match.metadata;
   const tokenAddr: Address | 'native' | undefined = meta === undefined ? undefined : meta.kind === 'native' ? 'native' : meta.token;
@@ -154,19 +206,32 @@ function SweepPanel(): ReactNode {
   currentQuoteScope.current = quoteScope;
 
   useEffect(() => {
+    setChecking(false);
     setBalance(undefined);
     setBalanceAsked(false);
     setBalanceNoRpc(false);
+    setCheckNote(undefined);
     setQuote(undefined);
     setDirectReview(undefined);
-    return () => { balanceOperation.current += 1; checkOperation.current += 1; };
-  }, [balanceScope]);
+    return () => { balanceOperation.current += 1; cancelStatusCheck(); };
+  }, [balanceScope, cancelStatusCheck]);
 
   useEffect(() => {
     setQuote(undefined);
     setDirectReview(undefined);
+    setReviewUsedUp(false);
     return () => { quoteOperation.current += 1; };
   }, [quoteScope]);
+
+  useEffect(() => {
+    if (directReview === undefined) return;
+    focusRegion(reviewRegionRef.current);
+  }, [directReview]);
+
+  useEffect(() => {
+    if (focusAttemptNonce === 0 || !hasAttempt) return;
+    focusRegion(attemptNoticeRef.current);
+  }, [focusAttemptNonce, hasAttempt]);
 
   if (sel === undefined || chainId === undefined || tokenAddr === undefined) {
     return (
@@ -223,7 +288,10 @@ function SweepPanel(): ReactNode {
         if (rpc === undefined) { setBalanceNoRpc(true); return; }
         const next = await readBalance(rpc, sel.match.stealthAddress, tokenAddr);
         // A delayed answer after a settings change in another tab is discarded.
-        if (current() && routeCurrent()) setBalance(next);
+        if (current() && routeCurrent()) {
+          setBalance(next);
+          app.announce(latestT.current('sweep.announceBalanceRead'));
+        }
       } catch (e) {
         if (current()) setError(captureUserMessage(e));
       }
@@ -236,6 +304,7 @@ function SweepPanel(): ReactNode {
     setBusy(true);
     setVaultPhase('authorizing');
     setError(undefined);
+    setReviewUsedUp(false);
     try {
       const liveSession = captureSessionGuard();
       const assertCurrent = (): void => {
@@ -265,8 +334,8 @@ function SweepPanel(): ReactNode {
   const verified = async (rpc: Awaited<ReturnType<typeof app.getRpc>>): Promise<void> => {
     if (manifest === undefined) throw new Error('state');
     // A configured second RPC must agree (L2-I4); an unusable one blocks instead of falling back to one provider. It is
-    // not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted directly).
-    const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
+    // not opened without a primary (nothing to cross-check) nor beside a required local proxy (it would go directly).
+    const secondary = rpc === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))
       ? NO_SECONDARY
       : await openSecondaryReadback(() => app.getSecondaryRpc(chainId));
     const checked = await verifyManifestForFlow(manifest, rpc, secondary, { sleep: services.sleep });
@@ -290,7 +359,7 @@ function SweepPanel(): ReactNode {
         if (loaded === undefined || balance === undefined || tokenAddr === 'native') throw new Error('state');
         const dest = checkDestination(destination, target.owner, loaded);
         assertRouteCurrent();
-        const nextQuote = await getSweepQuote(app.settings.relayerUrl, { ...target, token: tokenAddr }, dest, balance, nowSec(), loaded.feeRecipient, services.fetchFn);
+        const nextQuote = await getSweepQuote(app.settings.relayerUrl, { ...target, token: tokenAddr }, dest, balance, nowSec, loaded.feeRecipient, services.fetchFn);
         assertCurrent();
         if (current()) setQuote(nextQuote);
       } catch (e) {
@@ -345,12 +414,19 @@ function SweepPanel(): ReactNode {
         if (permitKey !== undefined) throw new UserFacingError(sweepPermitSuggestsDirect(permitKey) ? { key: 'sweep.permit.withFallback', values: { reason: { key: permitKey }, fallback: { key: 'sweep.permit.directFallback' } } } : { key: permitKey });
         throw e;
       }
-      setHash(submitted);
       // The relayed transaction may still land: keep signing disarmed for this address until its status is checked.
       // Compare-and-swap: a status check may already have resolved this order (and a newer lock may exist) while the
       // relayer was answering; never overwrite anything but the lock this flow created.
-      if (handoff.lock !== undefined) await resolveSweepAttempt(handoff.lock, { ...handoff.lock, expectedHash: submitted.toLowerCase() as `0x${string}`, status: 'submitted' });
-      app.announce(latestT.current('sweep.announceRelayer'));
+      if (handoff.lock !== undefined) {
+        const reply: SweepLock = { ...handoff.lock, expectedHash: submitted.toLowerCase() as `0x${string}`, status: 'submitted' };
+        const result = await resolveSweepAttempt(handoff.lock, reply);
+        if (result === 'recorded') {
+          app.announce(latestT.current('sweep.announceRelayer'));
+          setFocusAttemptNonce((n) => n + 1);
+        } else {
+          setRelayReply(reply);
+        }
+      }
       return true;
     });
   };
@@ -367,6 +443,7 @@ function SweepPanel(): ReactNode {
     };
     setDirectReview(undefined);
     setError(undefined);
+    setReviewUsedUp(false);
     setBusy(true);
     void (async () => {
       try {
@@ -385,6 +462,7 @@ function SweepPanel(): ReactNode {
         });
         assertCurrent();
         setDirectReview(replaces === undefined ? { terms } : { terms, replaces });
+        app.announce(latestT.current(replaces === undefined ? 'sweep.announceReviewDirect' : 'sweep.announceReviewReplacement'));
       } catch (e) {
         if (current()) setError(captureUserMessage(e));
       } finally {
@@ -425,7 +503,7 @@ function SweepPanel(): ReactNode {
       // The lock is persisted before handoff; on an uncertain outcome it simply stays as begun (unknown-after-handoff).
       // A replacement takes over the recorded lock only by compare-and-swap and only with the same nonce, and the lock
       // as recorded keeps the replaced hashes.
-      const handoff: { lock?: SweepLock } = {};
+      const handoff: { lock?: SweepLock; begun?: true } = {};
       let res: DirectSweepResult;
       try {
         res = await directSweep({
@@ -433,6 +511,7 @@ function SweepPanel(): ReactNode {
           ...(replaces === undefined ? {} : { replaceNonce: replaces.nonce }),
           onBeforeHandoff: async (a) => {
             assertReviewCurrent();
+            handoff.begun = true;
             handoff.lock = await beginSweepAttempt(a, replaces);
             rememberDestination(dest);
           },
@@ -441,13 +520,23 @@ function SweepPanel(): ReactNode {
       } catch (e) {
         setDirectReview(undefined);
         // The transaction may be on the network with its dry run skipped: that warning applies here too (B-R6).
-        if (e instanceof DirectSweepOutcomeUnknownError) setDryRunSkipped(e.simulation === 'unavailable');
+        if (e instanceof DirectSweepOutcomeUnknownError) {
+          setDryRunSkipped(e.simulation === 'unavailable');
+          setFocusAttemptNonce((n) => n + 1);
+        } else {
+          // Advise a fresh review only where no other sweep from this address is involved: a replacement, a pending
+          // sweep or a refused record needs a status check first, and its own message says so.
+          const key = e instanceof UserFacingError ? e.translation?.key : undefined;
+          setReviewUsedUp(replaces === undefined && handoff.begun === undefined && key !== 'sweep.reviewChanged' &&
+            key !== 'error.sweep.directReviewExpired' && key !== 'error.sweepState.pending');
+        }
         throw e;
       }
       if (handoff.lock !== undefined) await resolveSweepAttempt(handoff.lock, { ...handoff.lock, status: res.attempt.status });
       setDirectReview(undefined);
       setDryRunSkipped(res.simulation === 'unavailable');
       app.announce(latestT.current('sweep.announceBroadcast'));
+      setFocusAttemptNonce((n) => n + 1);
       return true;
     });
   };
@@ -455,7 +544,7 @@ function SweepPanel(): ReactNode {
   const assertNoUnresolvedAttempt = (): void => {
     if (isSweepJournalBroken()) throw new SweepJournalUnavailableError();
     const current = getSweepAttempt(chainId, target.owner);
-    if (current !== undefined && isUnresolvedAttempt(current)) {
+    if (current !== undefined && (current.awaitingRecheck !== undefined || isUnresolvedAttempt(current))) {
       throw new UserFacingError({ key: 'sweep.pendingBlocksSigning' });
     }
   };
@@ -471,52 +560,82 @@ function SweepPanel(): ReactNode {
     return { ...current, nonce: current.nonce };
   };
 
-  const pendingNote: DisplayMessage = { key: attempt?.order !== undefined ? 'sweep.note.pendingRelayed' : 'sweep.note.pendingDirect' };
+  const pendingNote: DisplayMessage = { key: attempt?.order !== undefined ? 'sweep.note.pendingRelayed'
+    : attempt?.nonce === undefined ? 'sweep.pendingBlocksSigning' : 'sweep.note.pendingDirect' };
+  const activeCheckNote = attempt !== undefined &&
+    checkNote !== undefined &&
+    checkNote.chainId === attempt.chainId &&
+    checkNote.owner === attempt.owner.toLowerCase() &&
+    checkNote.expectedHash === attempt.expectedHash?.toLowerCase() &&
+    checkNote.status === attempt.status
+    ? checkNote.message
+    : undefined;
 
   const directControls = (resign: boolean): ReactNode => {
     const terms = directReview !== undefined && resign === (directReview.replaces !== undefined) &&
       (!resign || directReview.replaces?.expectedHash === attempt?.expectedHash) ? directReview.terms : undefined;
-    const blocked = busy || (resign ? resignNonce === undefined : signingLocked) || balance === undefined || balance === 0n;
+    const locked = resign ? resignNonce === undefined : signingLocked;
+    const blocked = busy || locked || balance === undefined || balance === 0n;
+    const needsBalance = !busy && !locked && balance === undefined;
+    const balanceReasonId = resign ? resignBalanceReasonId : directBalanceReasonId;
+    const disclosureId = `${balanceReasonId}-rpc`;
+    const disclosure = <p className="hint" id={disclosureId}>{t('sweep.direct.rpcDisclosure')}</p>;
     const feeSymbol = findChain(chainId)?.nativeSymbol ?? '';
-    return <>
-      <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked}>
-        {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
-      </button>
-      {terms !== undefined && <div className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
-        <dl className="details">
-          <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
-          <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
-          <dt>{t('sweep.asset')}</dt><dd>{symbol} {tokenAddr !== 'native' && <Mono>{tokenAddr}</Mono>}</dd>
-          <dt>{t('sweep.balanceOnChain')}</dt><dd>{formatUnits(terms.sent + (tokenAddr === 'native' ? terms.feeBudget : 0n), decimals)} {symbol}</dd>
-          <dt>{t('sweep.maximumGasFee')}</dt><dd>{formatUnits(terms.maxGasCost, 18)} {feeSymbol}</dd>
-          {terms.feeBudget > terms.maxGasCost && <>
-            <dt>{t('sweep.opReserve')}</dt><dd>{formatUnits(terms.feeBudget - terms.maxGasCost, 18)} {feeSymbol}</dd>
-          </>}
-          <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
-        </dl>
-        <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
-        {terms.simulation === 'unavailable'
-          ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
-          : <p>{t('sweep.simulationOk')}</p>}
-        <p>{t('sweep.directReviewWindow', { minutes: String(DIRECT_SWEEP_REVIEW_TTL_SECONDS / 60) })}</p>
-      </div>}
-      <button type="button" className="btn btn-primary" onClick={() => { sweepDirectly(resign); }} disabled={blocked || terms === undefined}>
-        {t(resign ? 'sweep.resign.button' : 'sweep.signDirect')}
-      </button>
-    </>;
+    return (
+      <div className="stack">
+        {!locked && tokenAddr !== 'native' && <Notice kind="warn">{t('sweep.direct.gasPrivacyWarning')}</Notice>}
+        {!locked && terms === undefined && disclosure}
+        <div className="actions">
+          <button type="button" className="btn" onClick={() => { previewDirect(resign); }} disabled={blocked} aria-describedby={needsBalance ? balanceReasonId : blocked ? undefined : disclosureId}>
+            {t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}
+          </button>
+        </div>
+        {needsBalance && <p className="hint" id={balanceReasonId}>{t('sweep.reviewNeedsBalance')}</p>}
+        {terms !== undefined && <div ref={reviewRegionRef} tabIndex={-1} className="panel" role="region" aria-label={t(resign ? 'sweep.reviewReplacement' : 'sweep.reviewDirect')}>
+          <dl className="details">
+            <dt>{t('sweep.oneTimeAddress')}</dt><dd><Mono>{terms.owner}</Mono></dd>
+            <dt>{t('sweep.destination.label')}</dt><dd><Mono>{terms.destination}</Mono></dd>
+            <dt>{t('sweep.asset')}</dt><dd>{symbol} {tokenAddr !== 'native' && <Mono>{tokenAddr}</Mono>}</dd>
+            <dt>{t('sweep.balanceOnChain')}</dt><dd>{formatUnits(terms.sent + (tokenAddr === 'native' ? terms.feeBudget : 0n), decimals)} {symbol}</dd>
+            <dt>{t('sweep.gasLimit')}</dt><dd>{terms.gas.toString()}</dd>
+            <dt>{t('sweep.gasPriceCap')}</dt><dd>{formatUnits(terms.maxFeePerGas, 9)} gwei</dd>
+            <dt>{t('sweep.maximumGasFee')}</dt><dd>{formatUnits(terms.maxGasCost, 18)} {feeSymbol}</dd>
+            {terms.feeBudget > terms.maxGasCost && <>
+              <dt>{t('sweep.opReserve')}</dt><dd>{formatUnits(terms.feeBudget - terms.maxGasCost, 18)} {feeSymbol}</dd>
+            </>}
+            <dt>{t('sweep.feeBudget')}</dt><dd>{formatUnits(terms.feeBudget, 18)} {feeSymbol}</dd>
+          </dl>
+          <p>{t('sweep.youReceive', { amount: `${formatUnits(terms.sent, decimals)} ${symbol}` })}</p>
+          {/* Only the gas part is capped by the signature. A native sweep leaves no more than the budget behind, but a
+              token sweep on OP Stack may leave native coin that a risen L1 fee can still take. */}
+          <p>{t(tokenAddr !== 'native' && terms.feeBudget > terms.maxGasCost ? 'sweep.feeExpectedCap' : 'sweep.feeCap', { fee: `${formatUnits(terms.feeBudget, 18)} ${feeSymbol}` })}</p>
+          {disclosure}
+          {terms.simulation === 'unavailable'
+            ? <Notice kind="warn">{t('sweep.previewDryRunUnavailable')}</Notice>
+            : <p>{t('sweep.simulationOk')}</p>}
+          <p>{t('sweep.directReviewWindow', { minutes: String(DIRECT_SWEEP_REVIEW_TTL_SECONDS / 60) })}</p>
+        </div>}
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={() => { sweepDirectly(resign); }} disabled={blocked || terms === undefined}>
+            {t(resign ? 'sweep.resign.button' : 'sweep.signDirect')}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const onCheckStatus = (): void => {
-    if (attempt === undefined) return;
+    if (attempt === undefined || activeCheck.current !== undefined) return;
     if (!routeCurrent()) {
-      setCheckNote({ key: 'sweep.routeChanged' });
+      setCheckNote(noteFor(attempt, { key: 'sweep.routeChanged' }));
       return;
     }
-    const checkId = ++checkOperation.current;
     const targetAttempt = attempt;
     const unchangedSession = captureSessionVersionGuard();
+    const check = { release: holdSweepStatusCheck(targetAttempt) };
+    activeCheck.current = check;
     const currentCheck = (): boolean => {
-      if (checkOperation.current !== checkId) return false;
+      if (activeCheck.current !== check) return false;
       try { unchangedSession(); return true; } catch { return false; }
     };
     setChecking(true);
@@ -526,11 +645,11 @@ function SweepPanel(): ReactNode {
         const rpc = await app.getRpc(targetAttempt.chainId);
         if (!currentCheck()) return;
         if (!routeCurrent()) {
-          setCheckNote({ key: 'sweep.routeChanged' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
         if (rpc === undefined) {
-          setCheckNote({ key: 'sweep.note.noRpc' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.note.noRpc' }));
           return;
         }
         // Reconciliation can make several requests. Stop before the next disclosure if consent changes.
@@ -544,25 +663,42 @@ function SweepPanel(): ReactNode {
         }, targetAttempt);
         if (!currentCheck()) return;
         if (!routeCurrent()) {
-          setCheckNote({ key: 'sweep.routeChanged' });
+          setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
           return;
         }
-        if (next.status === targetAttempt.status) {
-          setCheckNote(pendingNote);
+        // Even a matching receipt must be compared with the current authority. A
+        // different same-nonce hash may have become primary during this lookup.
+        if (targetAttempt.status !== 'included' && next.status === targetAttempt.status &&
+            next.expectedHash?.toLowerCase() === targetAttempt.expectedHash?.toLowerCase()) {
+          setCheckNote(noteFor(targetAttempt, pendingNote));
           return;
         }
         const recorded = await resolveSweepAttempt(targetAttempt, next, stillCurrent);
         if (!currentCheck()) return;
-        if (!routeCurrent()) setCheckNote({ key: 'sweep.routeChanged' });
-        else if (recorded === 'changed') setCheckNote({ key: 'sweep.note.lockChanged' });
+        if (!routeCurrent()) setCheckNote(noteFor(targetAttempt, { key: 'sweep.routeChanged' }));
+        else if (recorded === 'changed') {
+          setCheckNote(noteFor(getSweepAttempt(targetAttempt.chainId, targetAttempt.owner) ?? targetAttempt, { key: 'sweep.note.lockChanged' }));
+        }
         // The invalid class shows the journal-broken notice with discard; the unreachable class says nothing was recorded.
-        else if (recorded === 'unavailable') { if (!isSweepJournalBroken()) setCheckNote({ key: 'sweep.note.checkNotRecorded' }); }
-        else if (targetAttempt.status === 'submitted' && next.status === 'unknown-after-handoff') setCheckNote({ key: 'sweep.note.rpcForgot' });
+        else if (recorded === 'unavailable') { if (!isSweepJournalBroken()) setCheckNote(noteFor(targetAttempt, { key: 'sweep.note.checkNotRecorded' })); }
+        else {
+          if (next.status !== 'unknown-after-handoff') {
+            setError((current) => (isOutcomeUnknownError(current) ? undefined : current));
+          }
+          if (targetAttempt.nonce !== undefined && (targetAttempt.status === 'submitted' || targetAttempt.status === 'included') && next.status === 'unknown-after-handoff') {
+            setCheckNote(noteFor(next, { key: 'sweep.note.rpcForgot' }));
+          }
+        }
       } catch (e) {
-        if (currentCheck()) setCheckNote(!routeCurrent() ? { key: 'sweep.routeChanged' } :
-          e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' });
+        if (currentCheck()) {
+          setCheckNote(noteFor(targetAttempt, !routeCurrent() ? { key: 'sweep.routeChanged' } :
+            e instanceof UserFacingError ? captureUserMessage(e) : { key: 'sweep.note.checkFailed' }));
+        }
       } finally {
-        if (checkOperation.current === checkId) setChecking(false);
+        if (activeCheck.current === check) {
+          cancelStatusCheck();
+          setChecking(false);
+        }
       }
     })();
   };
@@ -591,6 +727,8 @@ function SweepPanel(): ReactNode {
         <br />
         <button type="button" className="btn" disabled={busy} onClick={onReadBalance}>{t('sweep.balanceRead.button')}</button>
       </Notice>
+      {privatePathRequired && !skipsSecondRpc && app.settings.rpcUrlsSecondary[String(chainId)] !== undefined &&
+        <Notice kind="warn">{t('sweep.secondRpc.warning')}</Notice>}
       {balanceNoRpc && <NeedsRpcNotice>{t('sweep.balanceRead.noRpc')}</NeedsRpcNotice>}
       <ManifestBanner manifest={manifest} />
       {manifest !== undefined && loaded === undefined && <Notice kind="warn">{t('sweep.noManifest')}</Notice>}
@@ -641,6 +779,9 @@ function SweepPanel(): ReactNode {
 
         {mode === 'relayer' ? (
           <>
+            {/* The relayer route does not use a required private scan path: say so before the quote click, which is
+                the explicit consent. The direct route below is unchanged. */}
+            {privatePathRequired && <Notice kind="warn">{t('sweep.relayer.privatePathWarning')}</Notice>}
             <button type="button" className="btn" onClick={onQuote} disabled={busy || !relayerOk || balance === undefined || balance === 0n}>{t('sweep.getQuote')}</button>
             {quote !== undefined && (
               <div className="panel">
@@ -657,7 +798,7 @@ function SweepPanel(): ReactNode {
 
       {busy && <p role="status">{t('sweep.working')}</p>}
       {busy && vaultPhase === 'authorizing' && <button type="button" className="btn" onClick={cancelVaultCheck}>{t('sweep.cancelVault')}</button>}
-      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+      {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice> : <Notice kind="error">{displayMessage(error, t)}{reviewUsedUp && <p>{t('sweep.direct.reviewAgain')}</p>}</Notice>)}
       {dryRunSkipped && <Notice kind="warn">{t('sweep.dryRunUnavailable')}</Notice>}
       {journalBroken && (
         <Notice kind="warn" title={t('sweep.journalBroken.title')}>
@@ -690,51 +831,47 @@ function SweepPanel(): ReactNode {
         </Notice>
       )}
       {attempt !== undefined && (
-        <Notice
-          kind={attempt.status === 'submitted' || attempt.status === 'included' ? 'ok' : 'warn'}
-          title={t(attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
-        >
-          {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
-            ? t('sweep.attempt.unknownDirect')
-            : t('sweep.attempt.unknownRelayed', { deadline: new Date(attempt.order.deadline * 1000).toISOString(), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
-          {attempt.status === 'expired' && <>{t('sweep.attempt.expiredBody')}<br /></>}
-          {attempt.status === 'replaced' && <>{t('sweep.attempt.replacedBody')}<br /></>}
-          {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: new Date(attempt.order.deadline * 1000).toISOString() })}<br /></>}
-          {attempt.expectedHash !== undefined && (
-            <>
-              {t('sweep.txHash')} <Mono>{attempt.expectedHash}</Mono> <CopyButton text={attempt.expectedHash} label={t('sweep.copyHash')} />
-              {attempt.order !== undefined && <> {t('sweep.attempt.relayerHashUnverified')}</>}
-              <br />
-              {t('sweep.checkExplorer')}
-            </>
-          )}
-          {isUnresolvedAttempt(attempt) && (
-            <>
-              <br />
-              <button type="button" className="btn" onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
-            </>
-          )}
-          {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
-          {resignNonce !== undefined && (
-            <>
-              <br />
-              {t('sweep.resign.hint', { nonce: String(resignNonce) })}
-              <br />
-              {directControls(true)}
-            </>
-          )}
-          {checkNote !== undefined && <><br />{displayMessage(checkNote, t)}</>}
-        </Notice>
+        <div ref={attemptNoticeRef} tabIndex={-1}>
+          <Notice
+            kind={!awaitingRecheck && (attempt.status === 'submitted' || attempt.status === 'included') ? 'ok' : 'warn'}
+            title={t(awaitingRecheck ? 'sweep.attempt.unknown' : attempt.order !== undefined && attempt.status === 'included' ? 'sweep.attempt.executed' : ATTEMPT_TITLES[attempt.status] ?? 'sweep.submitted')}
+          >
+            {attempt.status === 'unknown-after-handoff' && <>{attempt.order === undefined
+              ? t(attempt.nonce === undefined ? 'sweep.pendingBlocksSigning' : 'sweep.attempt.unknownDirect')
+              : t('sweep.attempt.unknownRelayed', { deadline: formatIsoMillis(attempt.order.deadline * 1000), minutes: String(RELAYED_EXPIRY_MARGIN_SECONDS / 60) })}<br /></>}
+            {attempt.status === 'expired' && <>{t('sweep.attempt.expiredBody')}<br /></>}
+            {attempt.status === 'replaced' && <>{t('sweep.attempt.replacedBody')}<br /></>}
+            {attempt.status === 'refused' && attempt.order !== undefined && <>{t('sweep.attempt.refusedBody', { deadline: formatIsoMillis(attempt.order.deadline * 1000) })}<br /></>}
+            {displayedHash !== undefined && (
+              <>
+                {t('sweep.txHash')} <Mono>{displayedHash}</Mono> <CopyButton text={displayedHash} label={t('sweep.copyHash')} />
+                {attempt.nonce === undefined && <> {t('sweep.attempt.relayerHashUnverified')}</>}
+                <br />
+                {t('sweep.checkExplorer')}
+              </>
+            )}
+            {(isUnresolvedAttempt(attempt) || attempt.status === 'included') && (
+              <>
+                <br />
+                <button type="button" className="btn" aria-busy={checking} onClick={onCheckStatus} disabled={checking}>{t('sweep.checkStatus')}</button>
+              </>
+            )}
+            {replacementLimitReached && signingLocked && attempt.order === undefined && <><br />{t('sweep.resign.limit')}</>}
+            {resignNonce !== undefined && (
+              <>
+                <br />
+                {t('sweep.resign.hint', { nonce: String(resignNonce) })}
+                <br />
+                {directControls(true)}
+              </>
+            )}
+            <p className="hint" role="status" aria-live="polite">{activeCheckNote !== undefined ? displayMessage(activeCheckNote, t) : awaitingRecheck ? t('sweep.note.checkNotRecorded') : ''}</p>
+          </Notice>
+        </div>
       )}
-      {hash !== undefined && (
-        <Notice kind="ok" title={t('sweep.submitted')}>
-          {t('sweep.txHash')} <Mono>{hash}</Mono> <CopyButton text={hash} label={t('sweep.copyHash')} />
-          <br />
-          {t('sweep.checkExplorer')}
-        </Notice>
-      )}
+      <SweepAttemptsBackup chainId={chainId} />
     </section>
   );
 }
 
-// i18n-use: sweep.reviewDirect sweep.reviewReplacement sweep.feeBudget sweep.previewDryRunUnavailable sweep.maximumGasFee sweep.opReserve sweep.simulationOk sweep.directReviewWindow sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.bodyWrite sweep.journalBroken.retry sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.checkNotRecorded sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive
+// i18n-use: sweep.relayer.privatePathWarning sweep.reviewDirect sweep.reviewReplacement sweep.feeBudget sweep.previewDryRunUnavailable sweep.direct.reviewAgain sweep.gasLimit sweep.gasPriceCap sweep.feeCap sweep.feeExpectedCap sweep.maximumGasFee sweep.opReserve sweep.simulationOk sweep.directReviewWindow sweep.announceBroadcast sweep.announceRelayer sweep.asset sweep.attempt.executed sweep.attempt.expired sweep.attempt.expiredBody sweep.attempt.included sweep.attempt.refused sweep.attempt.refusedBody sweep.attempt.relayerHashUnverified sweep.attempt.replaced sweep.attempt.replacedBody sweep.attempt.reverted sweep.attempt.unknown sweep.attempt.unknownDirect sweep.attempt.unknownRelayed sweep.balanceOnChain sweep.balanceRead.button sweep.balanceNotRead sweep.balanceRead.noRpc sweep.balanceRead.note sweep.balanceRead.warning sweep.balanceUnknown sweep.cancelVault sweep.chain sweep.checkExplorer sweep.checkStatus sweep.choosePayment sweep.copyHash sweep.destination.label sweep.dryRunUnavailable sweep.feeLegend sweep.getQuote sweep.goToScan sweep.importQr sweep.journalBroken.body sweep.journalBroken.bodyWrite sweep.journalBroken.retry sweep.journalBroken.confirm sweep.journalBroken.discard sweep.journalBroken.discardFailed sweep.journalBroken.title sweep.keysGone sweep.modeDirect sweep.modeRelayer sweep.noManifest sweep.note.checkFailed sweep.note.checkNotRecorded sweep.note.lockChanged sweep.note.noRpc sweep.note.pendingDirect sweep.note.pendingRelayed sweep.note.rpcForgot sweep.oneTimeAddress sweep.payerFollow.body sweep.payerFollow.title sweep.paymentsDisabledChain sweep.pendingBlocksSigning sweep.permit.directFallback sweep.permit.withFallback sweep.relayerFee sweep.relayerNeeds sweep.reviewChanged sweep.routeChanged sweep.resign.button sweep.resign.hint sweep.resign.limit sweep.resign.nothingPending sweep.signDirect sweep.signRelayer sweep.submitted sweep.title sweep.tokenFallback sweep.tokenNotAllowed sweep.txHash sweep.vaultCancelled sweep.vaultCancelledKeys sweep.vaultChecking sweep.vaultError sweep.vaultPass.hint sweep.vaultPass.label sweep.working sweep.youReceive

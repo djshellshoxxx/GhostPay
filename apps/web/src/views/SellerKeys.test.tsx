@@ -2,13 +2,14 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppLean } from '../AppLean';
 import * as keySession from '../lib/session';
 import { MAX_KEYSTORE_BYTES } from '../lib/keystore';
 import { clearSession, generateSession, getSessionBackup, getSessionPublic, hasSession, importSession } from '../lib/session';
 import * as keyVault from '../lib/keyVault';
 import { MemoryKeyVaultStore, saveEncryptedVault, setKeyVaultStoreForTests, unlockEncryptedVault, type KeyVaultStore } from '../lib/keyVault';
 import { SETTINGS_KEY } from '../lib/settings';
-import { makeServices, renderApp } from '../test/render';
+import { makeServices, renderApp, renderWith } from '../test/render';
 
 let vaultStore = new MemoryKeyVaultStore();
 
@@ -117,6 +118,42 @@ describe('Seller keys', () => {
     expect(await screen.findAllByText('Encrypted vault deleted from this browser.', undefined, { timeout: 15_000 })).toHaveLength(2);
     expect(await vaultStore.get()).toBeUndefined();
     expect(screen.queryByRole('button', { name: 'Unlock saved vault' })).toBeNull();
+  });
+
+  it('HD-12: lean Seller keys puts backup verification before clearing a damaged vault that names the loaded keys', async () => {
+    generateSession();
+    const pass = 'violet comet maple lantern';
+    const backup = await keySession.exportKeystore(pass, { N: 1 << 14 });
+    const record = JSON.parse(backup) as { ciphertext: string };
+    record.ciphertext = (record.ciphertext[0] === '0' ? '1' : '0') + record.ciphertext.slice(1);
+    const damaged = JSON.stringify(record);
+    await vaultStore.putIfEmpty(damaged);
+    const user = userEvent.setup();
+    renderWith(<AppLean />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Seller keys' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete encrypted vault' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Confirm delete encrypted vault' }));
+    const guidance = dialog.getByText(/These are the keys loaded now/).textContent;
+    expect(guidance).toContain('Cancel if this vault may be your only copy.');
+    expect(guidance).toMatch(/damaged.*Verify backup.*external keystore.*Only after.*Wipe keys from memory.*Delete encrypted vault/);
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Confirm delete encrypted vault' });
+    expect(confirm.disabled).toBe(true);
+    await user.type(dialog.getByLabelText('Passphrase of this vault'), pass);
+    await user.click(confirm);
+    await screen.findByText(/Wrong passphrase, or the keystore was modified/, undefined, { timeout: 15_000 });
+    expect(await vaultStore.get()).toBe(damaged);
+    expect(getSessionPublic()).toBeDefined();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.upload(screen.getByLabelText('Downloaded keystore file'), new File([backup], 'backup.json', { type: 'application/json' }));
+    await user.type(screen.getByLabelText('Keystore passphrase'), pass);
+    await user.click(screen.getByRole('button', { name: 'Verify backup' }));
+    await waitFor(() => { expect(getSessionBackup()).toMatchObject({ verified: true }); }, { timeout: 15_000 });
+    await user.click(screen.getByRole('button', { name: 'Wipe keys from memory' }));
+    expect(getSessionPublic()).toBeUndefined();
+    await user.click(await screen.findByRole('button', { name: 'Delete encrypted vault' }));
+    expect(await screen.findByLabelText(/This vault may be the only copy/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm delete encrypted vault' }).disabled).toBe(true);
+    expect(await vaultStore.get()).toBe(damaged);
   });
 
   it('reports unavailable encrypted browser storage while keeping in-memory key creation available', async () => {
@@ -466,6 +503,20 @@ describe('Seller keys', () => {
     await user.click(screen.getByRole('button', { name: 'Download encrypted keystore' }));
     await waitFor(() => { expect(click).toHaveBeenCalled(); }, { timeout: 30_000 });
     expect(getSessionBackup()?.backedUp).toBe(true);
+  });
+
+  it('gives the smaller-codes choice for the keystore QR the 44px checkbox row of the other forms', async () => {
+    cheapKeystoreExport();
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Generate new keys' }));
+    URL.createObjectURL = (): string => 'blob:test';
+    URL.revokeObjectURL = (): void => undefined;
+    HTMLAnchorElement.prototype.click = vi.fn();
+    await user.type(screen.getByLabelText('Repeat passphrase'), screen.getByLabelText<HTMLInputElement>('Passphrase (at least 14 characters)').value);
+    await user.click(screen.getByRole('button', { name: 'Download encrypted keystore' }));
+    const smaller = await screen.findByRole('checkbox', { name: 'Show as several smaller codes' }, { timeout: 30_000 });
+    // app.css styles .check rows (min-height 44px); there is no .checkbox rule.
+    expect(smaller.closest('label')?.className).toBe('check');
   });
 
   it('reports a blocked keystore download as a failure, re-enables the form and leaves the backup unverified', async () => {

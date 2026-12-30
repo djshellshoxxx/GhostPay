@@ -408,18 +408,28 @@ export function buildStealthReceiptWithAux(input: BuildInput, aux?: Uint8Array):
   const bad = (): never => {
     throw new SelectiveDisclosureError('BAD_INPUT');
   };
-  const { chainId, logIndex } = input;
+  const {
+    chainId,
+    logIndex,
+    txHash,
+    context: rawContext,
+    ephemeralPublicKey,
+    spendingPublicKey,
+    viewingPublicKey,
+    viewingSecret,
+    stealthSecret,
+  } = input;
   if (!Number.isSafeInteger(chainId) || chainId < 1) bad();
   if (!Number.isSafeInteger(logIndex) || logIndex < 0) bad();
-  if (parseHex(input.txHash, 32) === undefined) bad();
-  const context = parseContext(input.context);
+  if (parseHex(txHash, 32) === undefined) bad();
+  const context = parseContext(rawContext);
   if (context === undefined) return bad();
-  const R = parsePoint(input.ephemeralPublicKey);
-  const pSpend = parsePoint(input.spendingPublicKey);
-  const pView = parsePoint(input.viewingPublicKey);
+  const R = parsePoint(ephemeralPublicKey);
+  const pSpend = parsePoint(spendingPublicKey);
+  const pView = parsePoint(viewingPublicKey);
   if (R === undefined || pSpend === undefined || pView === undefined) return bad();
-  return useSecret(input.viewingSecret, (pvBytes) =>
-    useSecret(input.stealthSecret, (qBytes) =>
+  return useSecret(viewingSecret, (pvBytes) =>
+    useSecret(stealthSecret, (qBytes) =>
       withScope((scope) => {
         for (const k of [pvBytes, qBytes]) {
           if (k.length !== 32) throw new SelectiveDisclosureError('BAD_SECRET');
@@ -441,11 +451,11 @@ export function buildStealthReceiptWithAux(input: BuildInput, aux?: Uint8Array):
 
         const facts: StealthReceiptFacts = {
           chainId,
-          txHash: input.txHash,
+          txHash,
           logIndex,
           stealthAddress,
-          ephemeralPublicKey: input.ephemeralPublicKey,
-          payee: { spendingPublicKey: input.spendingPublicKey, viewingPublicKey: input.viewingPublicKey },
+          ephemeralPublicKey,
+          payee: { spendingPublicKey, viewingPublicKey },
           sharedSecret: toHex(sBytes),
         };
         const proof = proveDleq(pvBytes, R, computeFactsDigest(facts), aux);
@@ -481,7 +491,19 @@ export async function createStealthReceipt(input: CreateStealthReceiptInput): Pr
   if (typeof raw !== 'object' || raw === null || 'aux' in raw || 'rng' in raw) {
     throw new SelectiveDisclosureError('BAD_INPUT');
   }
-  if (input.acknowledgeSpendKeyExposureRisk !== true) throw new SelectiveDisclosureError('BAD_INPUT');
+  const {
+    acknowledgeSpendKeyExposureRisk,
+    chainId,
+    logIndex,
+    txHash,
+    context,
+    ephemeralPublicKey,
+    spendingPublicKey,
+    viewingPublicKey,
+    viewingSecret,
+    stealthSecret,
+  } = input;
+  if (acknowledgeSpendKeyExposureRisk !== true) throw new SelectiveDisclosureError('BAD_INPUT');
   let registry: Partial<ReceiptIssuanceRegistry> | undefined;
   let markIssued: ReceiptIssuanceRegistry['markIssued'] | undefined;
   try {
@@ -491,7 +513,17 @@ export async function createStealthReceipt(input: CreateStealthReceiptInput): Pr
     throw new SelectiveDisclosureError('REGISTRY_UNAVAILABLE');
   }
   if (typeof markIssued !== 'function') throw new SelectiveDisclosureError('BAD_INPUT');
-  const built = buildStealthReceiptWithAux(input);
+  const built = buildStealthReceiptWithAux({
+    chainId,
+    logIndex,
+    txHash,
+    context,
+    ephemeralPublicKey,
+    spendingPublicKey,
+    viewingPublicKey,
+    viewingSecret,
+    stealthSecret,
+  });
   let mark: unknown;
   try {
     mark = await Reflect.apply(markIssued, registry, [normalizeStealthAddress(built.stealthAddress)]);

@@ -82,11 +82,17 @@ export function checkDestination(destination: string, owner: Address, manifest: 
   const parsed = parseStrictAddress(destination.trim());
   if (isReason(parsed)) throw new UserFacingError({ key: 'error.sweep.enterAValidDestinationAddress0xMixedCaseAddressesMust' });
   const d = parsed;
-  if (d === owner) throw new UserFacingError({ key: 'error.sweep.theDestinationMustDifferFromTheStealthAddress' });
-  if (d === manifest.router || d === manifest.sweepRelayer || d === manifest.announcer || d === manifest.feeRecipient) {
+  const dLower = d.toLowerCase();
+  if (dLower === owner.toLowerCase()) throw new UserFacingError({ key: 'error.sweep.theDestinationMustDifferFromTheStealthAddress' });
+  if (
+    dLower === manifest.router.toLowerCase() ||
+    dLower === manifest.sweepRelayer.toLowerCase() ||
+    dLower === manifest.announcer.toLowerCase() ||
+    dLower === manifest.feeRecipient.toLowerCase()
+  ) {
     throw new UserFacingError({ key: 'error.sweep.theDestinationMustNotBeAGhostPayContractOrThe' });
   }
-  if (tokensForChain(manifest.chainId).some((token) => token.address.toLowerCase() === d.toLowerCase())) {
+  if (tokensForChain(manifest.chainId).some((token) => token.address.toLowerCase() === dLower)) {
     throw new UserFacingError({ key: 'error.sweep.theDestinationMustNotBeATokenContract' });
   }
   const trusted = [owner, manifest.router, manifest.sweepRelayer, manifest.announcer, manifest.feeRecipient, ...known];
@@ -117,16 +123,24 @@ export interface SweepQuoteView {
 /** Keep a quote from expiring while the local signatures are assembled or the relay request is posted. */
 export const SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS = 30;
 
+function assertQuoteExpiry(expiresAt: number, nowSeconds: number, phase: 'admission' | 'signing'): void {
+  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
+  if (!Number.isSafeInteger(expiresAt)) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
+  const exp = BigInt(expiresAt);
+  const now = BigInt(nowSeconds);
+  if (phase === 'admission' && exp <= now) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
+  if (exp <= now + BigInt(SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS)) {
+    throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
+  }
+}
+
 function assertRelayerQuote(
   quote: RelayerQuote,
   manifest: DeploymentManifest,
   amount: bigint,
   nowSeconds: number,
 ): void {
-  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 0) throw new UserFacingError({ key: 'error.sweep.theLocalClockIsInvalidRefusingToSignASweep' });
-  if (quote.expiresAt <= nowSeconds + SWEEP_QUOTE_EXPIRY_SAFETY_SECONDS) {
-    throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasExpiredOrIsAboutToRequest' });
-  }
+  assertQuoteExpiry(quote.expiresAt, nowSeconds, 'signing');
   if (getAddress(quote.feeTo) !== getAddress(manifest.feeRecipient)) {
     throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
   }
@@ -143,7 +157,7 @@ export async function getSweepQuote(
   target: SweepTarget & { token: Address },
   destination: Address,
   amount: bigint,
-  nowSeconds: number,
+  nowSeconds: number | (() => number),
   feeRecipient: Address,
   fetchFn?: FetchFn,
 ): Promise<SweepQuoteView> {
@@ -154,8 +168,10 @@ export async function getSweepQuote(
   } catch {
     throw new UserFacingError({ key: 'error.sweep.theRelayerAskedForAFeeAboveThePublishedCap' });
   }
-  if (quote.expiresAt <= nowSeconds) throw new UserFacingError({ key: 'error.sweep.theRelayerQuoteHasAlreadyExpired' });
-  if (quote.feeTo === target.owner || quote.feeTo === destination) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
+  const now = typeof nowSeconds === 'function' ? nowSeconds() : nowSeconds;
+  assertQuoteExpiry(quote.expiresAt, now, 'admission');
+  const feeToLower = quote.feeTo.toLowerCase();
+  if (feeToLower === target.owner.toLowerCase() || feeToLower === destination.toLowerCase()) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressIsUnacceptable' });
   if (quote.feeTo !== getAddress(feeRecipient)) throw new UserFacingError({ key: 'error.sweep.theRelayerFeeAddressDoesNotMatchTheDeploymentFee' });
   return { quote, net: amount - quote.fee };
 }
@@ -195,6 +211,7 @@ function defaultNonce(): bigint {
 /** Signs the EIP-712 Sweep and the ERC-2612 permit with the in-memory stealth key and hands them to the relayer. */
 export async function relayedSweep(i: RelayedSweepInput): Promise<string> {
   assertSweepChains(i.target.chainId, i.manifest, i.rpc);
+  if (i.relayerUrl === '') throw new UserFacingError({ key: 'error.sweep.setARelayerURLInSettingsOrSweepDirectly' });
   const readNow = (): number => i.nowSeconds();
   const checkQuote = (): void => assertRelayerQuote(i.quote, i.manifest, i.amount, readNow());
   // Validate before doing any RPC reads, key derivation, or signing work. The quote is rechecked after each await.
@@ -315,11 +332,26 @@ export interface DirectSweepReview {
   readonly owner: Address;
   readonly destination: Address;
   readonly sent: bigint;
+  /** Gas limit and highest price per unit of gas (wei) in the transaction; `maxGasCost` is their product. */
+  readonly gas: bigint;
+  readonly maxFeePerGas: bigint;
   readonly maxGasCost: bigint;
   readonly feeBudget: bigint;
   readonly simulation: Simulation;
+  /** Unix seconds when the review was started, before its first RPC read. */
   readonly reviewedAt: number;
 }
+
+/** Start and last check of one review: device clock in seconds, and a page clock in milliseconds that never runs back. */
+interface ReviewClock {
+  readonly startedWall: number;
+  readonly startedMonotonic: number;
+  wall: number;
+  monotonic: number;
+}
+
+/** Reviews built here and not used yet. A copied, edited or already used review is not listed and authorizes nothing. */
+const openReviews = new WeakMap<DirectSweepReview, ReviewClock>();
 
 export interface DirectSweepInput {
   readonly target: SweepTarget;
@@ -327,7 +359,9 @@ export interface DirectSweepInput {
   readonly manifest: DeploymentManifest;
   /** Unix seconds. The view supplies a live clock for every signing checkpoint. */
   readonly nowSeconds?: number | (() => number);
-  /** The terms shown by the direct sweep or same-nonce replacement review. */
+  /** Milliseconds on a clock that cannot be set back. Defaults to `performance.now`. */
+  readonly monotonicNow?: () => number;
+  /** The terms shown by the direct sweep or same-nonce replacement review, exactly as returned. Good for one call. */
   readonly review?: DirectSweepReview;
   readonly destination: Address;
   /**
@@ -458,7 +492,7 @@ async function readReceipt(rpc: Rpc, hash: Hex): Promise<'included' | 'reverted'
   if (receipt === null) return 'absent';
   if (typeof receipt !== 'object' || Array.isArray(receipt)) return 'unverified';
   const r = receipt as { transactionHash?: unknown; status?: unknown; blockNumber?: unknown; blockHash?: unknown };
-  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash ||
+  if (typeof r.transactionHash !== 'string' || r.transactionHash.toLowerCase() !== hash.toLowerCase() ||
     (r.status !== '0x1' && r.status !== '0x0') ||
     typeof r.blockHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(r.blockHash)) return 'unverified';
   try {
@@ -498,20 +532,25 @@ async function nonceUsedAt(rpc: Rpc, owner: Address, order: RelayedOrderRef, blo
  * - `expired` only when the **finalized** block is more than {@link RELAYED_EXPIRY_MARGIN_SECONDS} past the deadline
  *   and the nonce is still unused at that exact canonical block (EIP-1898 `blockHash` + `requireCanonical`), so a
  *   reorg cannot later include the order;
+ * - `unknown-after-handoff` when a previously `included` order is no longer used at `latest` before finalized expiry
+ *   (for example after a reorg);
  * - otherwise unchanged.
  * @throws {UserFacingError} when the RPC fails or answers malformed data (including no `finalized` support): the
  *   outcome is then unknown and must not be reported as "not executed".
  */
-export async function reconcileRelayedOrder<T extends { readonly owner: Address; readonly order?: RelayedOrderRef; readonly status: SweepLockStatus }>(rpc: Rpc, lock: T): Promise<T> {
+export async function reconcileRelayedOrder<T extends { readonly owner: Address; readonly order?: RelayedOrderRef; readonly status: SweepLockStatus; readonly chainId?: number }>(rpc: Rpc, lock: T): Promise<T> {
+  if (rpc.chainId !== undefined && lock.chainId !== undefined && rpc.chainId !== lock.chainId) return lock;
   const order = lock.order;
   if (order === undefined) return lock;
   try {
-    if (await nonceUsedAt(rpc, lock.owner, order, 'latest')) return { ...lock, status: 'included' };
+    if (await nonceUsedAt(rpc, lock.owner, order, 'latest')) return lock.status === 'included' ? lock : { ...lock, status: 'included' };
     const block = (await rpc.request('eth_getBlockByNumber', ['finalized', false])) as { hash?: unknown; timestamp?: unknown } | null;
     if (block === null || typeof block.hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(block.hash) || typeof block.timestamp !== 'string') {
       throw new Error('no finalized block');
     }
-    if (parseQuantity(block.timestamp) <= BigInt(order.deadline + RELAYED_EXPIRY_MARGIN_SECONDS)) return lock;
+    if (parseQuantity(block.timestamp) <= BigInt(order.deadline) + BigInt(RELAYED_EXPIRY_MARGIN_SECONDS)) {
+      return lock.status === 'included' ? { ...lock, status: 'unknown-after-handoff' } : lock;
+    }
     const used = await nonceUsedAt(rpc, lock.owner, order, { blockHash: block.hash as Hex, requireCanonical: true });
     return { ...lock, status: used ? 'included' : 'expired' };
   } catch {
@@ -522,7 +561,8 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
 /**
  * Resolves any sweep lock: relayed orders by nonce/deadline (errors propagate), direct sweeps by the exact expected
  * hash's receipt. A legacy hash-only lock without an owner nonce is a relayed sweep recorded before order tracking: a
- * reverted relayer transaction does not consume its order, so `reverted` does not release it.
+ * reverted relayer transaction does not consume its order, so `reverted` does not release it. If a previously
+ * successful receipt disappears or reverts, restore the lock without offering direct replacement.
  *
  * A direct lock re-signed with the same nonce is looked up by every hash it records: only one transaction per nonce can
  * be mined, so the first one with a receipt settles the lock and becomes its `expectedHash`.
@@ -530,8 +570,9 @@ export async function reconcileRelayedOrder<T extends { readonly owner: Address;
  * A direct lock none of whose hashes has a receipt resolves as `replaced` once the owner's nonce is used at the
  * finalized block: another transaction with that nonce was mined, and none can follow it. That takes an explicit "no
  * receipt" answer for every hash, read after the nonce check; a failed nonce read, or a failed or malformed receipt
- * read, keeps signing locked and reports uncertainty. A submitted transaction that the RPC no longer knows may be
- * re-signed only with its original nonce; absence never releases the lock.
+ * read, keeps signing locked and reports uncertainty. A submitted or previously `included` transaction that the RPC no
+ * longer knows (for example after a reorg) returns to `unknown-after-handoff` and may be re-signed only with its
+ * original nonce; a previously `included` transaction still known to the RPC (unmined) returns to `submitted`.
  */
 export async function reconcileSweepLock<T extends SweepLock>(rpc: Rpc, lock: T): Promise<T> {
   if (rpc.chainId !== undefined && rpc.chainId !== lock.chainId) {
@@ -542,15 +583,25 @@ export async function reconcileSweepLock<T extends SweepLock>(rpc: Rpc, lock: T)
   if (expectedHash === undefined) return lock;
   const hashes = [expectedHash, ...(lock.otherHashes ?? [])];
   const first = await readReceipts(rpc, hashes);
+  if (lock.nonce === undefined && first.mined?.status !== 'included') {
+    if (first.mined === undefined && !first.allAbsent) throw uncertainReceipt();
+    // A legacy relay has no order details to prove expiry, and no owner nonce to safely replace.
+    return lock.status === 'included' ? { ...lock, status: 'unknown-after-handoff' } : lock;
+  }
   if (first.mined !== undefined) {
-    if (first.mined.status === 'reverted' && lock.nonce === undefined) return lock;
     return first.mined.status === lock.status && first.mined.hash === expectedHash ? lock : settled(lock, first.mined);
   }
-  if (lock.nonce === undefined || !isUnresolvedAttempt(lock) || !(await nonceFinal(rpc, lock.owner, lock.nonce))) {
+  if (lock.nonce === undefined || !(isUnresolvedAttempt(lock) || lock.status === 'included') || !(await nonceFinal(rpc, lock.owner, lock.nonce))) {
     if (!first.allAbsent) throw uncertainReceipt();
-    if (lock.nonce !== undefined && lock.status === 'submitted' && await transactionsAbsent(rpc, hashes)) {
-      // The configured RPC may have forgotten them, but another node may still include one. Keep the same nonce lock.
-      return { ...lock, status: 'unknown-after-handoff' };
+    if (lock.nonce !== undefined && (lock.status === 'submitted' || lock.status === 'included')) {
+      if (await transactionsAbsent(rpc, hashes)) {
+        // The configured RPC may have forgotten them, but another node may still include one. Keep the same nonce lock.
+        return { ...lock, status: 'unknown-after-handoff' };
+      }
+      if (lock.status === 'included') {
+        // Reorged back to unmined while still known to the RPC (or unconfirmed): re-lock signing as submitted.
+        return { ...lock, status: 'submitted' };
+      }
     }
     return lock;
   }
@@ -627,7 +678,10 @@ async function estimateGas(rpc: Rpc, call: { readonly from: Address; readonly to
   return parseQuantity(raw);
 }
 
-/** The owner nonce to sign with: the pending count, or for a same-nonce re-sign exactly the locked nonce while unused. */
+/**
+ * The owner nonce to sign with: the next one while no transaction from the owner is pending, or for a same-nonce re-sign
+ * exactly the locked nonce while unused.
+ */
 async function sweepNonce(i: DirectSweepInput): Promise<number> {
   const owner = i.target.owner;
   if (i.replaceNonce === undefined) {
@@ -635,6 +689,12 @@ async function sweepNonce(i: DirectSweepInput): Promise<number> {
     if (pending > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_OUT_OF_RANGE' } });
     }
+    // Only this one-time key can have sent a transaction that is still pending, so another browser (or this one, before
+    // its record was lost) already swept. A second sweep of the same funds behind it must not be signed.
+    const mined = parseQuantity(await i.rpc.request('eth_getTransactionCount', [owner, 'latest']));
+    if (pending > mined) throw new UserFacingError({ key: 'error.sweepState.pending' });
+    // The reverse is an inconsistent RPC. The sweep lock would keep a nonce that can never be mined.
+    if (pending < mined) throw new UserFacingError({ key: 'error.txGuard.reviewFailed', values: { code: 'RPC_NONCE_BEHIND' } });
     return Number(pending);
   }
   if (!Number.isSafeInteger(i.replaceNonce) || i.replaceNonce < 0) throw new UserFacingError({ key: 'error.sweep.invalidNonceForAReplacementTransaction' });
@@ -651,13 +711,29 @@ function sweepNow(clock: DirectSweepInput['nowSeconds']): number {
   return now;
 }
 
+function sampleReviewClock(i: DirectSweepInput): { readonly wall: number; readonly monotonic: number } {
+  return { wall: sweepNow(i.nowSeconds), monotonic: (i.monotonicNow ?? (() => performance.now()))() };
+}
+
+/** The limit holds on both clocks, and neither may have gone back since the last check. */
+function assertReviewInTime(clock: ReviewClock, i: DirectSweepInput): void {
+  const { wall, monotonic } = sampleReviewClock(i);
+  const inTime = wall >= clock.wall && monotonic >= clock.monotonic &&
+    wall - clock.startedWall <= DIRECT_SWEEP_REVIEW_TTL_SECONDS &&
+    monotonic - clock.startedMonotonic <= DIRECT_SWEEP_REVIEW_TTL_SECONDS * 1000;
+  if (!inTime) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+  clock.wall = wall;
+  clock.monotonic = monotonic;
+}
+
 async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void) {
   assertSweepChains(i.target.chainId, i.manifest, i.rpc);
   assertCurrent();
+  const reviewedAt = sweepNow(i.nowSeconds);
   const { owner, chainId, token } = i.target;
   const gasPrice = parseQuantity(await i.rpc.request('eth_gasPrice', []));
   assertCurrent();
-  const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice);
+  const { maxFeePerGas, maxPriorityFeePerGas: priority } = sweepFeeFields(gasPrice, chainId);
   const nonce = await sweepNonce(i);
   assertCurrent();
   const nativeBalance = parseQuantity(await i.rpc.request('eth_getBalance', [owner, 'latest']));
@@ -699,7 +775,8 @@ async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void
     data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [i.destination, i.amount] });
     const est = await estimateGas(i.rpc, { from: owner, to, data });
     assertCurrent();
-    gas = (est * 12n) / 10n;
+    const buffered = (est * 12n) / 10n;
+    gas = buffered < TRANSFER_GAS ? TRANSFER_GAS : buffered;
     if (nativeBalance < gas * maxFeePerGas) {
       throw new UserFacingError({ key: 'error.sweep.theStealthAddressHasNoNativeCoinForGasUse' });
     }
@@ -746,28 +823,43 @@ async function prepareDirectSweep(i: DirectSweepInput, assertCurrent: () => void
   const maxGasCost = gas * maxFeePerGas;
   const review: DirectSweepReview = Object.freeze({
     digest: keccak256(serializeTransaction(unsigned)), owner, destination: i.destination,
-    sent: token === 'native' ? value : i.amount, maxGasCost, feeBudget: maxGasCost + reserve,
-    simulation, reviewedAt: sweepNow(i.nowSeconds),
+    sent: token === 'native' ? value : i.amount, gas, maxFeePerGas, maxGasCost, feeBudget: maxGasCost + reserve,
+    simulation, reviewedAt,
   });
   return { unsigned, review };
 }
 
-/** Public reads only. No spending key, journal lock or broadcast is needed to review a sweep. */
+/**
+ * Public reads only. No spending key, journal lock or broadcast is needed to review a sweep. The time limit starts
+ * before the first read, so fees read by a slow RPC are never older than the limit when they are signed.
+ */
 export async function reviewDirectSweep(i: DirectSweepInput): Promise<DirectSweepReview> {
-  return (await prepareDirectSweep(i, () => { i.assertReviewCurrent?.(); })).review;
+  const { wall, monotonic } = sampleReviewClock(i);
+  const clock: ReviewClock = { startedWall: wall, startedMonotonic: monotonic, wall, monotonic };
+  const { review } = await prepareDirectSweep(i, () => {
+    i.assertReviewCurrent?.();
+    assertReviewInTime(clock, i);
+  });
+  openReviews.set(review, clock);
+  return review;
 }
 
-/** Rebuild the transaction before using its one-time key. A stale review cannot authorize a different handoff. */
+/**
+ * Rebuild the transaction before using its one-time key. A stale review cannot authorize a different handoff, and each
+ * review is used up by its first call, whatever the result: a refused or repeated confirmation needs a new review.
+ */
 export async function directSweep(i: DirectSweepInput): Promise<DirectSweepResult> {
   const assertSessionUnchanged = captureSessionGuard();
   const shown = i.review;
+  const clock = shown === undefined ? undefined : openReviews.get(shown);
+  if (shown !== undefined) {
+    if (clock === undefined) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+    openReviews.delete(shown);
+  }
   const assertCurrent = (): void => {
     assertSessionUnchanged();
     i.assertReviewCurrent?.();
-    if (shown === undefined) return;
-    const now = sweepNow(i.nowSeconds);
-    if (!Number.isSafeInteger(shown.reviewedAt) || shown.reviewedAt < 0 || now < shown.reviewedAt ||
-      now - shown.reviewedAt > DIRECT_SWEEP_REVIEW_TTL_SECONDS) throw new UserFacingError({ key: 'error.sweep.directReviewExpired' });
+    if (clock !== undefined) assertReviewInTime(clock, i);
   };
   const { unsigned, review } = await prepareDirectSweep(i, assertCurrent);
   const { chainId, nonce } = unsigned;

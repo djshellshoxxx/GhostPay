@@ -31,7 +31,7 @@ export function createLightSource(o: LightSourceOptions): PublicLogSource {
       const res = await o.inner.fetch(req, signal);
       // Hex case is not identity: compare lowercase, as the quorum and range sources do.
       const blocks = new Map<bigint, string>([[res.head.number, res.head.hash.toLowerCase()]]);
-      for (const a of res.announcements) {
+      for (const a of [...res.announcements, ...(res.posted ?? [])]) {
         const hash = a.blockHash.toLowerCase();
         const prev = blocks.get(a.blockNumber);
         if (prev !== undefined && prev !== hash) throw new ScanSourceError('HEAD_MISMATCH', 'inconsistent block hashes in result');

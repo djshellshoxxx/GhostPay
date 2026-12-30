@@ -138,6 +138,13 @@ describe('GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri)', () 
       expect(checkText('Café 日本語 😀 pay now', MAX_LABEL_BYTES)).toBe('Café 日本語 😀 pay now');
     });
 
+    it('rejects U+2800 and U+3000 while keeping ASCII space and visible Braille', () => {
+      expectCode(() => checkText('pay\u2800now', MAX_LABEL_BYTES), 'UNSAFE_TEXT');
+      expectCode(() => checkText('pay\u3000now', MAX_LABEL_BYTES), 'UNSAFE_TEXT');
+      expect(checkText('pay now', MAX_LABEL_BYTES)).toBe('pay now');
+      expect(checkText('\u2801', MAX_LABEL_BYTES)).toBe('\u2801');
+    });
+
     it('rejects invalid maxBytes bounds and handles non-string hasMixedScript safely', () => {
       for (const badCap of [Number.NaN, 0, -1, 1.5, Number.POSITIVE_INFINITY, '128']) {
         expectCode(() => checkText('hello', badCap as unknown as number), 'INVALID_INPUT');
@@ -172,6 +179,13 @@ describe('GP-INPUT-QA Step 2 red-phase regressions (@ghostpay/payment-uri)', () 
       expect(parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?amount=0.000001&lightning=lnbc1000n1${q60}`).amountSats).toBe(100n);
       expect(parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?amount=0.000001&lightning=lnbc1000000p1${q60}`).amountSats).toBe(100n);
       expect(parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?amount=1&lightning=lnbc1${q60}`).amountSats).toBe(100_000_000n);
+    });
+
+    it('accepts a signet lntbs invoice as network test and rejects it with a mainnet address', () => {
+      const ln = `lntbs1${q60}`;
+      expect(parseBitcoinUri(`bitcoin:?lightning=${ln}`)).toMatchObject({ network: 'test', lightning: ln });
+      expect(parseBitcoinUri(`bitcoin:${F.BTC_TESTNET}?lightning=${ln}`)).toMatchObject({ network: 'test', lightning: ln });
+      expectCode(() => parseBitcoinUri(`bitcoin:${F.BTC_BECH32}?lightning=${ln}`), 'NETWORK_MISMATCH');
     });
 
     it('rejects null options/params and snapshots buildBitcoinUri fields once', () => {

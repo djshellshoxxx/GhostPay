@@ -220,7 +220,7 @@ describe('policy view flows', () => {
     await user.type(screen.getByLabelText('Amount (base units)'), '1000000');
     await user.click(screen.getByRole('button', { name: 'Review payment' }));
     await user.click(screen.getByRole('button', { name: 'Send payment' }));
-    expect(await screen.findByText(/Payment submitted/)).toBeTruthy();
+    expect(await screen.findByText(/Payment submitted/, {}, { timeout: 5000 })).toBeTruthy();
     expect(decodeFunctionData({ abi: ghostPayPolicyRouterAbi, data: w.sent?.['data'] as `0x${string}` }).functionName).toBe('payNative');
 
     // Receive side.

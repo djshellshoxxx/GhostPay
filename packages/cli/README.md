@@ -146,6 +146,26 @@ or separately named environment variables. Environment names must match
 terminal line ending; the generic input limit is 1–1024 UTF-8 bytes without NUL,
 and each backup codec additionally enforces its existing strength policy.
 
+Keys, passphrases, RPC endpoints and private scan reports are not read from an
+interactive terminal, because typed text would be echoed and can stay in the
+scrollback. This covers every `--*-stdin` option, `-` as the path of a secret or RPC
+endpoint (`--passphrase-file -`, `--rpc-file -`), `scan inspect --in -` and
+`scan run --resume -`. The command exits 2 with `SECRET_STDIN_TERMINAL` instead of
+reading that value. Pipe or redirect the value from a file or secret manager, or pass
+a private file path; keys, passphrases and endpoints also accept a named environment
+variable.
+
+`invoice inspect --in -`, `invoice verify --in -`, `receipt verify --invoice -` and,
+with `--kind invoice`, `qr encode --in -`, `qr decode --in -` and `qr decode
+--frame-file -` refuse a terminal in the same way, with `INVOICE_STDIN_TERMINAL`: a
+payment link encrypted without a passphrase contains its own decryption key. Other `-`
+inputs, such as the other `qr` kinds, are **not** checked.
+
+Only one input can come from stdin. `invoice inspect`, `invoice verify` and
+`invoice link` with `--in -`, and `receipt verify` with `--invoice -`, exit 2 with
+`STDIN_TWICE` before they read stdin when the passphrase (`--passphrase-stdin` or
+`--passphrase-file -`) is to come from there too.
+
 On POSIX, secret-file readers require an owned, regular, single-link file with no
 group/other permission bits, normally mode `0600`. Symlinks and nonregular files
 are refused. Keep parent directories private and trusted. **On Windows, private
@@ -178,8 +198,8 @@ ghostpay diagnostics rpc --chain 11155111 --online --rpc-env GHOSTPAY_RPC --seco
 | QR payload | 32 KiB, up to 64 multipart frames; bounded input assembly accepts up to 128 scan texts |
 | Safe settings exchange | 4,096 characters and 4,096 UTF-8 bytes; exactly five supported preferences |
 | Deployment manifest / release keys | 16 KiB / at most 16 explicit compressed release public keys |
-| RPC session | 256 total requests, 16 MiB total response text, 60-second session budget, no retries |
-| Individual RPC request | At most 5 seconds and 1 MiB response; remaining session bounds can be smaller |
+| RPC session | 256 total requests, 16 MiB total response text; without Tor, 60-second session budget and no retries. Over Tor, the budget is six times the per-attempt limit (270 seconds by default, never under 60; up to 720 seconds via `--tor-timeout-ms`) and [retries](#tor-routing-for-online-commands) apply (0–5, default 3); a retried request counts once toward the 256 |
+| Individual RPC request | At most 5 seconds (over Tor, 45 seconds per attempt by default) and 1 MiB response; remaining session bounds can be smaller |
 | Scan page | 1–10,000 blocks, at most 50 log queries, 1–256 accepted logs; default 128 |
 | Scan report | Normal text-input size limit; at most 256 observations per report |
 | Bitcoin header snapshot | At most 4,096 headers; independently supplied checkpoint |
@@ -758,7 +778,9 @@ inspection validates schema/idempotency identity only. Refund inspection checks
 off-chain proposal signatures against the **supplied** account policy; it does
 not authenticate the policy, prove original payment, or establish current refund
 authority. `merchant refunds execute` deliberately exits 5 with
-`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture.
+`REFUND_EXECUTION_UNSUPPORTED`. The separate refund demo is a fixture. In a refund
+report, `nonce-consumed` means the account state is already past the proposal's
+nonce, and `nonce-not-reached` means earlier proposals come first.
 
 ```sh
 ghostpay sub schedule --anchor 2028-01-31T00:00:00Z --cadence monthly:1 --count 4 --json
@@ -771,7 +793,9 @@ Schedules are UTC and clamp month-end anchors without drifting. Cadences are
 exact integer arithmetic and shares totaling 10,000 basis points. Neither operation
 debits an account.
 
-A batch CSV uses the header `destination,amount,label`. Review its plan and
+A batch CSV uses the header `destination,amount,label`, and every amount must be
+above zero. A file can hold up to 10,000 rows and 1 MiB; meta-addresses and long
+labels reach the size limit first. Review its plan and
 public preview hash, then repeat **all** options unchanged at confirmation:
 
 ```sh
@@ -842,7 +866,8 @@ explicit `null` values. It contains no timestamp or host path and runs no Git
 process when the CLI is invoked. A revision with `dirty: true` identifies the
 checkout base, not the complete changed source contents. `doctor` performs the
 offline installation checks directly. `i18n check` accepts repeated `--catalog LOCALE=FILE`
-and optional `--base`; with no catalogs it checks the bundled samples. The sandbox
+and optional `--base`; with no catalogs it checks the bundled samples. Naming a locale
+twice, also in another letter case, is refused (`DUPLICATE_CATALOG`, exit 2). The sandbox
 uses deterministic in-memory fake funds, including an injected failed transfer.
 
 ## Existing durable operator entrypoints
@@ -942,9 +967,9 @@ Every command that takes `--online` with `--rpc-file` or `--rpc-env` can send it
 |---|---|
 | `--tor` | Route RPC through Tor. Also enabled by `--tor-proxy`, `--tor-strict` or `GHOSTPAY_TOR_ENABLED=1`. |
 | `--tor-proxy URL` | SOCKS5h proxy, for example `socks5h://127.0.0.1:9050`. `socks5://` is refused because it resolves names locally. |
-| `--tor-strict` | Accepted for compatibility. It changes nothing today: Tor mode always refuses clearnet fallback. |
+| `--tor-strict` | Turns Tor on, like `--tor`. There is no stricter mode: with Tor on, the CLI never falls back to clearnet. |
 | `--tor-isolate MODE` | `per-purpose`, `per-request` or `none` (stream isolation). |
-| `--tor-timeout-ms N` | Per-request timeout, 1000 to 120000. |
+| `--tor-timeout-ms N` | Time limit for each attempt of a request, 1000 to 120000 (default 45000). Connecting through the proxy is also limited by `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS` (default 30000). |
 | `--tor-allow-non-loopback-proxy` | Allow a proxy that is not on loopback. Off by default. |
 
 Environment variables (flags win): `GHOSTPAY_TOR_ENABLED`, `GHOSTPAY_TOR_PROXY`, `GHOSTPAY_TOR_STRICT`, `GHOSTPAY_TOR_ISOLATE`, `GHOSTPAY_TOR_CONNECT_TIMEOUT_MS`, `GHOSTPAY_TOR_REQUEST_TIMEOUT_MS`, `GHOSTPAY_TOR_RETRIES`, `GHOSTPAY_TOR_BASE_DELAY_MS`, `GHOSTPAY_TOR_ALLOW_ONION`, `GHOSTPAY_TOR_ALLOW_NON_LOOPBACK_PROXY`.
@@ -959,8 +984,14 @@ ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --js
 Behavior and limits:
 
 - A proxy self-test runs before the first request. If it fails, the command stops with `TOR_PROXY_UNREACHABLE`; there is no clearnet fallback.
+- `diagnostics tor` works differently: it reports a failed check and exits 1, and it never retries. `--tor-timeout-ms` also limits its RPC probe.
 - A `.onion` RPC endpoint without Tor is refused (`TOR_REQUIRED_FOR_ONION`).
-- Read-only RPC requests are retried up to twice with backoff. The CLI fixes this count: `GHOSTPAY_TOR_RETRIES` and `GHOSTPAY_TOR_BASE_DELAY_MS` are accepted but do not change CLI retries. Transaction submissions are never retried, and this CLI does not sign or send transactions.
+- `GHOSTPAY_TOR_STRICT=1` is refused (`INVALID_CONFIG`, exit 6) when nothing turns Tor on. Together with a Tor flag or another variable that turns Tor on, it is accepted and does not change routing.
+- A read-only RPC request that fails with a transient error is retried up to `GHOSTPAY_TOR_RETRIES` times (0 to 5, default 3, so 4 attempts), each time on a fresh Tor circuit unless isolation is `none`. Transient means a proxy or circuit failure, a timeout, a failed or dropped connection to the endpoint (TLS errors included), HTTP 429 or HTTP 5xx.
+- The wait before the first retry is at most `GHOSTPAY_TOR_BASE_DELAY_MS` (default 500). That limit doubles for each later retry, up to 5 seconds, or up to the base delay if it is larger.
+- Other failures end the request at once: a redirect, another HTTP 4xx such as 401, a permanent proxy refusal, or a JSON-RPC error inside a normal reply, including a provider's rate-limit error. Run the command again later if a provider limits you.
+- Each attempt has its own time limit, so one stalled circuit does not use up the retries. A request can take that limit times the number of attempts, plus the waits, but the session budget is a hard limit to within about a second: it cuts a running attempt short, and no retry starts once it is used up.
+- Transaction submissions are never retried, and this CLI does not sign or send transactions.
 - Tor hides your IP address from the RPC endpoint and keeps name lookups off your local resolver. It does not hide on-chain links, amounts or timing, and the endpoint still sees every request. This is not an anonymity guarantee; see [privacy limits](../../docs/user/privacy-limits.md).
 - Cancelling a command aborts its in-flight RPC request, including through the shared request, byte and time budget.
 
@@ -992,7 +1023,9 @@ The entries below mirror the current registered command help and option sets.
 `VALUE ...` marks a repeatable option. The usage line and notes determine which
 options are required for the selected operation. All commands also accept
 `--json` and `--help`; `--version` is global. Secret-source variants use the rules
-above even when a usage example shows only the file variant.
+above even when a usage example shows only the file variant. Commands with
+`--online` also accept the Tor options described in
+[Tor routing for online commands](#tor-routing-for-online-commands).
 
 ### `invoice inspect`
 
@@ -1084,7 +1117,7 @@ ghostpay receipt create --invoice invoice.json --observation payment.json --keys
 
 Choose exactly one invoice source. --invoice requires an unexpired signed fixed-token invoice matching the seller and exact seller-net amount. --manual-invoice-digest takes 0x plus 64 lowercase hex digits and creates an unmatched seller attestation with invoiceBound:false; the digest is not validated against any invoice. Invoice-passphrase options require --invoice. Both modes require independent expected payment facts, authenticated seller keys, full recipient ownership and fresh canonical finality. Observation, keystore and any supplied invoice must be repeatable files. Existing outputs are never replaced. Receipt signatures do not independently prove payment or real-world identity.
 
-**Options:** `--invoice VALUE`, `--manual-invoice-digest VALUE`, `--observation VALUE`, `--keystore VALUE`, `--out VALUE`, `--approve`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--invoice-passphrase-file VALUE`, `--invoice-passphrase-env VALUE`, `--invoice-passphrase-stdin`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`
+**Options:** `--invoice VALUE`, `--manual-invoice-digest VALUE`, `--observation VALUE`, `--keystore VALUE`, `--out VALUE`, `--approve`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--invoice-passphrase-file VALUE`, `--invoice-passphrase-env VALUE`, `--invoice-passphrase-stdin`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`
 
 ### `receipt inspect`
 
@@ -1157,7 +1190,7 @@ An announcement and transaction hash do not establish payment.
 Verify exact EVM payment evidence against live canonical RPC data.
 
 ```text
-ghostpay payment verify --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--json]
+ghostpay payment verify --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--force] [--json]
 ```
 
 Alternatively use --release-key PUBLIC_KEY for an authenticated manifest signature.
@@ -1168,14 +1201,14 @@ ghostpay payment verify --in observation.json --manifest deployment.json --manif
 
 Endpoint sources: --rpc-file PATH or --rpc-env NAME; optional --secondary-rpc-file PATH or --secondary-rpc-env NAME. Files must be private (0600 on POSIX); use named environment sources on Windows. HTTP is limited to explicit --allow-insecure-localhost. Only enabled testnets and direct scheme-1 router payments are supported. The expected recipient/asset/amount must come from the original request.
 
-**Options:** `--in VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`, `--force`
+**Options:** `--in VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`, `--force`
 
 ### `payment status`
 
 Refresh an EVM payment status with live verification.
 
 ```text
-ghostpay payment status --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--json]
+ghostpay payment status --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--force] [--json]
 ```
 
 Alternatively use --release-key PUBLIC_KEY for an authenticated manifest signature.
@@ -1186,7 +1219,7 @@ ghostpay payment status --in observation.json --manifest deployment.json --manif
 
 Endpoint sources: --rpc-file PATH or --rpc-env NAME; optional --secondary-rpc-file PATH or --secondary-rpc-env NAME. Files must be private (0600 on POSIX); use named environment sources on Windows. HTTP is limited to explicit --allow-insecure-localhost. Only enabled testnets and direct scheme-1 router payments are supported. The expected recipient/asset/amount must come from the original request.
 
-**Options:** `--in VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`, `--force`
+**Options:** `--in VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`, `--force`
 
 ### `merchant installments plan`
 
@@ -1552,23 +1585,39 @@ ghostpay chain deployment verify --chain 11155111 --manifest deployment.json --m
 
 --release-key PUBLIC_KEY may replace the digest for signed manifests. --rpc-env NAME and --secondary-rpc-env NAME replace the corresponding endpoint files. No feature is activated and no transaction is signed.
 
-**Options:** `--chain VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`
+**Options:** `--chain VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`
 
 ### `diagnostics rpc`
 
 Check RPC reachability, chain identity and current block without trusting the provider.
 
 ```text
-ghostpay diagnostics rpc --chain CHAIN_ID --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--json]
+ghostpay diagnostics rpc --chain CHAIN_ID --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--tor] [--tor-proxy socks5h://127.0.0.1:9050] [--out report.json] [--json]
 ```
 
 ```sh
-ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --json
+ghostpay diagnostics rpc --chain 11155111 --online --rpc-file rpc.txt --tor --json
 ```
 
-Use --rpc-env NAME and --secondary-rpc-env NAME instead of the corresponding files on Windows. Endpoint files must be private (0600 on POSIX). Add --allow-insecure-localhost only for loopback HTTP. A responding endpoint is not proof of a trustworthy provider.
+Use --rpc-env NAME and --secondary-rpc-env NAME instead of the corresponding files on Windows. Endpoint files must be private (0600 on POSIX). Add --allow-insecure-localhost only for loopback HTTP. Use --tor (or GHOSTPAY_TOR_ENABLED=1) to route via SOCKS5h with remote DNS and support v3 .onion endpoints. A responding endpoint is not proof of a trustworthy provider.
 
-**Options:** `--chain VALUE`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`, `--force`
+**Options:** `--chain VALUE`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`, `--force`
+
+### `diagnostics tor`
+
+Check local Tor SOCKS5h proxy handshake, remote DNS mode and optional RPC reachability over Tor.
+
+```text
+ghostpay diagnostics tor --online [--tor-proxy socks5h://127.0.0.1:9050] [--chain CHAIN_ID --rpc-file rpc.txt] [--out report.json] [--json]
+```
+
+```sh
+ghostpay diagnostics tor --online --tor-proxy socks5h://127.0.0.1:9050 --json
+```
+
+Requires explicit --online consent. Contacts only the configured local SOCKS5h proxy (and optional private RPC endpoint over Tor); never contacts third-party IP-check services and never falls back to clearnet.
+
+**Options:** `--online`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--chain VALUE`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`, `--force`
 
 ### `history list`
 
@@ -1694,7 +1743,7 @@ ghostpay scan run --chain 11155111 --from-block 100 --to-block 199 --manifest de
 
 Use --rpc-env NAME and --secondary-rpc-env NAME instead of the corresponding endpoint files on Windows. Outputs only counts to the terminal. The new private report contains unverified observations and an authenticated cursor; never overwrite prior reports. Viewing keys stay local. A match is not payment evidence. Add expected recipient/asset/amount from the original request before payment verify.
 
-**Options:** `--chain VALUE`, `--from-block VALUE`, `--to-block VALUE`, `--max-logs VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--view-key-file VALUE`, `--view-key-env VALUE`, `--view-key-stdin`, `--spend-public-file VALUE`, `--out VALUE`, `--resume VALUE`, `--deep`
+**Options:** `--chain VALUE`, `--from-block VALUE`, `--to-block VALUE`, `--max-logs VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--view-key-file VALUE`, `--view-key-env VALUE`, `--view-key-stdin`, `--spend-public-file VALUE`, `--out VALUE`, `--resume VALUE`, `--deep`
 
 ### `scan inspect`
 
@@ -1766,7 +1815,7 @@ Confirmable export: add --keystore seller.json --passphrase-file pass.txt --obse
 
 Current input: {"version":1,"observations":[payment-observation,...]} (1–64). The shared RPC budget applies to the whole context. Proposals expire after five minutes and never confirm payment by themselves.
 
-**Options:** `--in VALUE`, `--record VALUE`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`
+**Options:** `--in VALUE`, `--record VALUE`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`
 
 ### `reconcile confirm`
 
@@ -1780,7 +1829,7 @@ Rechecks exact source bytes, all supplied current observations, seller ownership
 
 Example: use the same files and provider options as reconcile propose, then add --proposal proposal.json --approve --out next.json
 
-**Options:** `--in VALUE`, `--proposal VALUE`, `--approve`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`
+**Options:** `--in VALUE`, `--proposal VALUE`, `--approve`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`
 
 ### `reconcile record`
 
@@ -1796,7 +1845,7 @@ Verifies the entire bounded current context and saves all its records, or the se
 ghostpay reconcile record --in history.json --observations current.json --keystore seller.json --passphrase-env SELLER_PASS --manifest deployment.json --manifest-digest 0xHASH --online --rpc-env RPC_ENDPOINT --approve --out next.json
 ```
 
-**Options:** `--in VALUE`, `--record VALUE`, `--manual-invoice-digest VALUE`, `--approve`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`
+**Options:** `--in VALUE`, `--record VALUE`, `--manual-invoice-digest VALUE`, `--approve`, `--keystore VALUE`, `--passphrase-file VALUE`, `--passphrase-env VALUE`, `--passphrase-stdin`, `--viewing-key-file VALUE`, `--viewing-key-env VALUE`, `--viewing-key-stdin`, `--observations VALUE`, `--manifest VALUE`, `--manifest-digest VALUE`, `--release-key VALUE ...`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`
 
 ### `reconcile clear-records`
 
@@ -1904,7 +1953,7 @@ ghostpay registry lookup --chain 11155111 --registrant 0x11111111111111111111111
 
 Uses the GUI registry code-presence and getter probe on enabled testnets. The runtime code hash is not independently pinned. A stored entry does not prove real-world identity, exclusive key ownership or payment. No registration or clearing transaction is signed or sent.
 
-**Options:** `--chain VALUE`, `--registrant VALUE`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--out VALUE`, `--force`
+**Options:** `--chain VALUE`, `--registrant VALUE`, `--online`, `--rpc-file VALUE`, `--rpc-env VALUE`, `--secondary-rpc-file VALUE`, `--secondary-rpc-env VALUE`, `--allow-insecure-localhost`, `--tor`, `--tor-proxy VALUE`, `--tor-strict`, `--tor-isolate VALUE`, `--tor-timeout-ms VALUE`, `--tor-allow-non-loopback-proxy`, `--out VALUE`, `--force`
 
 ### `webhook sign`
 

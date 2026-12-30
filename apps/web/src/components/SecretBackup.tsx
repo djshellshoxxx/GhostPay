@@ -5,7 +5,7 @@ import { subscribeAppLock } from '../lib/appLock';
 import {
   clearCopiedRecovery, copiedRecoveryUnverified, copyClipboardText, emptyClipboardOnRequest, subscribeCopiedRecovery,
 } from '../lib/clipboardPrivacy';
-import { useClipboardDelayMs } from '../state';
+import { useClipboardPreference } from '../state';
 import { Mono, Notice } from './Common';
 
 /** A shown backup hides itself after this many milliseconds (the texts say "a minute"), and as soon as the tab is hidden. */
@@ -80,7 +80,7 @@ export function englishBackupText(noun: 'seed' | 'keys'): SecretBackupText {
  */
 export function SecretBackup(props: { readonly reveal: () => string; readonly text: SecretBackupText }): ReactNode {
   const { text } = props;
-  const delay = useClipboardDelayMs();
+  const { delayMs, expectedSavedDelay } = useClipboardPreference();
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const [shown, setShown] = useState<string | undefined>(undefined);
   const [copy, setCopy] = useState<'idle' | 'confirm' | 'copied' | 'failed'>('idle');
@@ -89,11 +89,17 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
   const generation = useRef(0);
   const copyRequest = useRef(0);
   const pending = useRef(false);
+  const showRef = useRef<HTMLButtonElement | null>(null);
+  const hideRef = useRef<HTMLButtonElement | null>(null);
+  const copyRef = useRef<HTMLButtonElement | null>(null);
+  const copyCancelRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocus = useRef<'show' | 'hide' | 'copy' | 'copyCancel' | null>(null);
 
   const hide = useCallback((): void => {
     generation.current += 1;
     copyRequest.current += 1;
     pending.current = false;
+    pendingFocus.current = null;
     setShown(undefined);
     setCopy('idle');
     setCopyPending(false);
@@ -130,6 +136,17 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
     };
   }, [shown, hide]);
 
+  // Move focus only after explicit button clicks that unmount the clicked control, never on mount, lock, timer, or prop updates.
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    pendingFocus.current = null;
+    if (target === 'show' && shown === undefined) showRef.current?.focus();
+    else if (target === 'hide' && shown !== undefined) hideRef.current?.focus();
+    else if (target === 'copyCancel' && shown !== undefined && copy === 'confirm') copyCancelRef.current?.focus();
+    else if (target === 'copy' && shown !== undefined && copy !== 'confirm') copyRef.current?.focus();
+  }, [shown, copy]);
+
   const copyNow = (value: string): void => {
     if (pending.current) return;
     pending.current = true;
@@ -139,7 +156,7 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
     const current = (): boolean => mounted.current && generation.current === revealGeneration && copyRequest.current === request;
     void (async () => {
       try {
-        await copyClipboardText(value, navigator.clipboard, delay, current, { recovery: true });
+        await copyClipboardText(value, navigator.clipboard, delayMs, current, { recovery: true, expectedSavedDelay });
         // A write that settles after Hide, Lock or leaving the view is checked by the helper itself.
         if (current()) setCopy('copied');
       } catch {
@@ -157,7 +174,20 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
     return (
       <Notice kind="warn" title={text.title}>
         <p>{text.warning} {text.hiddenHint}</p>
-        <button type="button" className="btn" onClick={() => { generation.current += 1; setCopy('idle'); setShown(props.reveal()); }}>{text.show}</button>
+        <button
+          ref={showRef}
+          type="button"
+          className="btn"
+          onClick={() => {
+            const revealed = props.reveal();
+            generation.current += 1;
+            pendingFocus.current = 'hide';
+            setCopy('idle');
+            setShown(revealed);
+          }}
+        >
+          {text.show}
+        </button>
       </Notice>
     );
   }
@@ -169,22 +199,61 @@ export function SecretBackup(props: { readonly reveal: () => string; readonly te
         <>
           <p><strong>{text.copyWarning}</strong></p>
           {copyPending && <p role="status" aria-live="polite">{t('btc.seed.copying')}</p>}
-          <button type="button" className="btn btn-danger" disabled={copyPending} onClick={() => { copyNow(shown); }}>{text.copyConfirm}</button>{' '}
-          <button type="button" className="btn" disabled={copyPending} onClick={() => { setCopy('idle'); }}>{text.copyCancel}</button>{' '}
         </>
       ) : (
-        <>
-          {copy !== 'idle' && <p role="status">{copy === 'copied' ? text.copied : text.copyFailed}</p>}
-          <button type="button" className="btn" onClick={() => { setCopy('confirm'); }}>{text.copy}</button>{' '}
-        </>
+        copy !== 'idle' && <p role="status">{copy === 'copied' ? text.copied : text.copyFailed}</p>
       )}
-      <button
-        type="button"
-        className="btn"
-        onClick={hide}
-      >
-        {text.hide}
-      </button>
+      <div className="actions">
+        {copy === 'confirm' ? (
+          <>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={copyPending}
+              aria-busy={copyPending || undefined}
+              onClick={() => { copyNow(shown); }}
+            >
+              {text.copyConfirm}
+            </button>
+            <button
+              ref={copyCancelRef}
+              type="button"
+              className="btn"
+              disabled={copyPending}
+              aria-busy={copyPending || undefined}
+              onClick={() => {
+                pendingFocus.current = 'copy';
+                setCopy('idle');
+              }}
+            >
+              {text.copyCancel}
+            </button>
+          </>
+        ) : (
+          <button
+            ref={copyRef}
+            type="button"
+            className="btn"
+            onClick={() => {
+              pendingFocus.current = 'copyCancel';
+              setCopy('confirm');
+            }}
+          >
+            {text.copy}
+          </button>
+        )}
+        <button
+          ref={hideRef}
+          type="button"
+          className="btn"
+          onClick={() => {
+            hide();
+            pendingFocus.current = 'show';
+          }}
+        >
+          {text.hide}
+        </button>
+      </div>
     </Notice>
   );
 }
@@ -203,10 +272,12 @@ export function CopiedBackupNotice(): ReactNode {
     <Notice kind="warn" title={t('clipboard.backup.unverified.title')}>
       <p role="status">{t('clipboard.backup.unverified.body')}</p>
       <p className="hint">{t('clipboard.backup.empty.hint')}</p>
-      <button type="button" className="btn" onClick={() => { void clearCopiedRecovery(); }}>{t('clipboard.backup.retry')}</button>{' '}
-      <button type="button" className="btn btn-danger" onClick={() => { void emptyClipboardOnRequest().then((ok) => { setEmptyFailed(!ok); }); }}>
-        {t('clipboard.backup.empty')}
-      </button>
+      <div className="actions">
+        <button type="button" className="btn" onClick={() => { void clearCopiedRecovery(); }}>{t('clipboard.backup.retry')}</button>
+        <button type="button" className="btn btn-danger" onClick={() => { void emptyClipboardOnRequest().then((ok) => { setEmptyFailed(!ok); }); }}>
+          {t('clipboard.backup.empty')}
+        </button>
+      </div>
       {emptyFailed && <p role="alert">{t('clipboard.backup.empty.failed')}</p>}
     </Notice>
   );

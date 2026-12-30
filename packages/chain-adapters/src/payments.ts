@@ -264,8 +264,7 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
   if (client.chainId !== chain.chainId || claim.announcement.caller.toLowerCase() !== i.router.toLowerCase()) {
     return done('unverified-claim', 'The RPC chain or announcing caller does not match the verified deployment.', undefined);
   }
-  const observed = readable && asset !== undefined ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
-  throwIfAborted(signal);
+  let observed: bigint | undefined;
   evidence.push('router-caller');
   if (meta === undefined || asset === undefined) return done('unverified-claim', 'The announcement metadata is not in the router layout.', observed);
   if (!isSupportedBlockHeight(a.blockNumber) || meta.netAmount <= 0n || (meta.kind === 'erc20' && findToken(chain.chainId, meta.token) === undefined)) return done('unverified-claim', 'The announcement position or metadata is invalid or names an unsupported asset.', observed);
@@ -274,12 +273,15 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
     const head = await client.blockNumber();
     throwIfAborted(signal);
     if (!isSupportedBlockHeight(head)) fail('RPC_FAILURE', 'implausible chain head');
+    if (head < a.blockNumber) return done('unverified-claim', 'Your RPC has not reached the payment block yet.', observed);
     const block = await client.getBlock(a.blockNumber);
     throwIfAborted(signal);
     if (block === null || block.number !== a.blockNumber || block.hash.toLowerCase() !== a.blockHash.toLowerCase()) {
       return done('unverified-claim', 'The announcement’s block hash is not the canonical hash of that block on your RPC.', observed);
     }
     evidence.push('block-hash');
+    observed = readable ? await readBalanceOf(client, claim.stealthAddress, asset, signal) : undefined;
+    throwIfAborted(signal);
     const direct = await directRouterEvidence(client, chain.chainId, i.router, i.announcer, claim, signal);
     throwIfAborted(signal);
     if (direct === undefined) return done('unverified-claim', 'A successful direct router transaction bound to this exact announcement and calldata was not found. Indirect smart-wallet calls remain unverified.', observed);
@@ -307,26 +309,34 @@ async function readPaymentEvidence(i: VerifyClaimInput): Promise<PaymentVerifica
 }
 
 function transferMatches(l: RpcLog, token: Address, payer: Address, stealth: Address, a: ScannedAnnouncement, net: bigint): boolean {
-  return (
-    typeof l === 'object' &&
-    l !== null &&
-    l.removed !== true &&
-    typeof l.address === 'string' &&
-    l.address.toLowerCase() === token.toLowerCase() &&
-    typeof l.blockHash === 'string' &&
-    l.blockHash.toLowerCase() === a.blockHash.toLowerCase() &&
-    l.blockNumber !== undefined && parseQuantity(l.blockNumber) === a.blockNumber &&
-    Array.isArray(l.topics) && l.topics.length === 3 &&
-    typeof l.topics[0] === 'string' && l.topics[0].toLowerCase() === TRANSFER_TOPIC.toLowerCase() &&
-    typeof l.topics[1] === 'string' && l.topics[1].toLowerCase() === pad(payer).toLowerCase() &&
-    typeof l.topics[2] === 'string' && l.topics[2].toLowerCase() === pad(stealth).toLowerCase() &&
-    typeof l.transactionHash === 'string' && HASH32.test(l.transactionHash) &&
-    a.transactionHash !== undefined && l.transactionHash.toLowerCase() === a.transactionHash.toLowerCase() &&
-    l.logIndex !== undefined && parseQuantity(l.logIndex) < BigInt(a.logIndex) && parseQuantity(l.logIndex) <= 0xffffffn &&
-    typeof l.data === 'string' &&
-    /^0x[0-9a-fA-F]{64}$/.test(l.data) &&
-    BigInt(l.data) === net
-  );
+  try {
+    if (
+      typeof l !== 'object' ||
+      l === null ||
+      l.removed === true ||
+      typeof l.address !== 'string' ||
+      l.address.toLowerCase() !== token.toLowerCase() ||
+      typeof l.blockHash !== 'string' ||
+      l.blockHash.toLowerCase() !== a.blockHash.toLowerCase() ||
+      l.blockNumber === undefined || parseQuantity(l.blockNumber) !== a.blockNumber ||
+      !Array.isArray(l.topics) || l.topics.length !== 3 ||
+      typeof l.topics[0] !== 'string' || l.topics[0].toLowerCase() !== TRANSFER_TOPIC.toLowerCase() ||
+      typeof l.topics[1] !== 'string' || l.topics[1].toLowerCase() !== pad(payer).toLowerCase() ||
+      typeof l.topics[2] !== 'string' || l.topics[2].toLowerCase() !== pad(stealth).toLowerCase() ||
+      typeof l.transactionHash !== 'string' || !HASH32.test(l.transactionHash) ||
+      a.transactionHash === undefined || l.transactionHash.toLowerCase() !== a.transactionHash.toLowerCase() ||
+      l.logIndex === undefined ||
+      typeof l.data !== 'string' ||
+      !/^0x[0-9a-fA-F]{64}$/.test(l.data) ||
+      BigInt(l.data) !== net
+    ) {
+      return false;
+    }
+    const logIndex = parseQuantity(l.logIndex);
+    return logIndex < BigInt(a.logIndex) && logIndex <= 0xffffffn;
+  } catch {
+    return false;
+  }
 }
 
 function transferEvidenceId(token: Address, block: bigint, l: RpcLog): string | undefined {
@@ -430,6 +440,7 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
       return fail('RPC_FAILURE', 'your RPC could not verify this transaction');
     }
   };
+  if (client.chainId !== i.chain.chainId) return fail('CHAIN_MISMATCH', 'RPC chain differs from the requested chain');
   const rc = await rpcRead(() => client.request('eth_getTransactionReceipt', [txHash], i.signal));
   if (rc === null) return fail('PAYMENT_UNVERIFIED', 'your RPC does not know this transaction');
   if (typeof rc !== 'object') return fail('RPC_FAILURE', 'malformed receipt');
@@ -438,10 +449,16 @@ export async function verifyPaymentByTxHash(i: VerifyByTxInput): Promise<readonl
   if (typeof r['transactionHash'] !== 'string' || r['transactionHash'].toLowerCase() !== txHash) {
     return fail('PAYMENT_UNVERIFIED', 'receipt transaction hash does not match the requested transaction');
   }
-  const blockNumber = parseQuantity(r['blockNumber']);
+  let blockNumber: bigint;
+  try {
+    blockNumber = parseQuantity(r['blockNumber']);
+  } catch {
+    return fail('RPC_FAILURE', 'malformed receipt block number');
+  }
+  if (!isSupportedBlockHeight(blockNumber)) return fail('RPC_FAILURE', 'implausible receipt block number');
   if (typeof r['blockHash'] !== 'string' || !HASH32.test(r['blockHash'])) return fail('RPC_FAILURE', 'malformed receipt block hash');
   const receiptBlock = await rpcRead(() => client.getBlock(blockNumber));
-  if (receiptBlock === null || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {
+  if (receiptBlock === null || receiptBlock.number !== blockNumber || receiptBlock.hash.toLowerCase() !== r['blockHash'].toLowerCase()) {
     return fail('PAYMENT_UNVERIFIED', 'receipt block is not canonical');
   }
   const logs = r['logs'];

@@ -27,8 +27,15 @@
   .bill-sheet h2 { margin: 0 0 8pt; font-size: 18pt; }
   .bill-sheet table { width: 100%; border-collapse: collapse; margin: 8pt 0; }
   .bill-sheet th, .bill-sheet td { border-bottom: 1px solid #000; padding: 3pt 4pt; text-align: left; }
+  /* Only the description may break inside a word; quantities, prices and headings stay whole. */
+  .bill-sheet th, .bill-sheet td:not(:first-child) { overflow-wrap: break-word; }
   .bill-sheet .qr-frame { break-inside: avoid; max-width: 70mm; }
   .bill-sheet .bill-warning { border: 2px solid #000; padding: 6pt; font-weight: bold; break-inside: avoid; }
+  /* Totals stay together, under a rule that separates them from the line items and details. */
+  .bill-sheet .bill-totals { margin: 8pt 0; padding-top: 4pt; border-top: 2px solid #000; break-inside: avoid; }
+  /* The memo keeps the seller's line breaks, as on screen, and wraps a long unbroken word inside the sheet. */
+  .bill-sheet .bill-memo { margin: 8pt 0; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; }
+  .bill-sheet .bill-note { margin: 6pt 0; padding-inline-start: 6pt; border-inline-start: 2px solid #000; break-inside: avoid; }
   .receipt-print[data-print-target] { width: 100%; border: 0; background: #fff; color: #000; }
   .receipt-actions, .receipt-json, .receipt-json + p, .receipt-print .field,
   [data-print-target] .context-help, [data-print-target] .qr-actions, [data-print-target] .qr-large { display: none !important; }

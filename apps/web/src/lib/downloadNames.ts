@@ -14,7 +14,10 @@
 export const DOWNLOAD_NAMES = Object.freeze([
   'ghostpay-keystore.json',
   'ghostpay-backup-inventory.json',
+  'ghostpay-recovery-bundle.json',
   'ghostpay-wallet-attempts.txt',
+  // SWEEP_BACKUP_FILENAME: the encrypted sweep records. The backup inventory accepts the file under this exact name only.
+  'ghostpay-sweep-attempts.txt',
   'ghostpay-seller-public.json',
   'ghostpay-receipt.json',
   'ghostpay-receipts.json',

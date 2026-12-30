@@ -56,11 +56,12 @@ export const STOPPED_PRODUCTS = Object.freeze([
   },
 ].map((p) => Object.freeze({ ...p, modules: Object.freeze(p.modules) })));
 
-function normalize(id) {
-  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(/[?#]/)[0];
+function normalize(id, suffix) {
+  let clean = id.replace(/^(?:\0|virtual:)+/, '').split(suffix)[0];
   if (/^file:/i.test(clean)) {
     try {
-      clean = fileURLToPath(clean);
+      // A raw `#` left in the id is part of a directory name, not a URL fragment.
+      clean = fileURLToPath(clean.replaceAll('#', '%23'));
     } catch {
       clean = clean.replace(/^file:\/{0,2}/i, '');
       try {
@@ -78,8 +79,9 @@ function normalize(id) {
 /** Returns the stopped product a module id belongs to, or undefined for core and unrelated modules. */
 export function stoppedProductForModule(id) {
   if (typeof id !== 'string' || id === '') return undefined;
-  const path = normalize(id);
-  return STOPPED_PRODUCTS.find((product) => product.modules.some((re) => re.test(path)));
+  // `#` starts a suffix in a module id but can also be part of a directory name, so both readings are checked.
+  const paths = [normalize(id, /[?#]/), normalize(id, '?')];
+  return STOPPED_PRODUCTS.find((product) => product.modules.some((re) => paths.some((path) => re.test(path))));
 }
 
 /**

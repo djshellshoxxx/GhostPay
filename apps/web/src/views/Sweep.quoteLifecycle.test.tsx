@@ -107,9 +107,9 @@ async function requestQuote(m: ReturnType<typeof mount>, count = 1): Promise<voi
   fireEvent.click(screen.getByRole('button', { name: QUOTE }));
   await waitFor(() => { expect(m.requests).toHaveLength(count); });
 }
-async function answer(m: ReturnType<typeof mount>, index = 0): Promise<void> {
+async function answer(m: ReturnType<typeof mount>, index = 0, expiresAt = 1_800_000_100): Promise<void> {
   await act(async () => {
-    m.requests[index]!.reply.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt: 1_800_000_100, quoteToken: 'synthetic-quote' })));
+    m.requests[index]!.reply.resolve(new Response(JSON.stringify({ fee: '25000', feeTo: FAKE_FEE_RECIPIENT, expiresAt, quoteToken: 'synthetic-quote' })));
     await Promise.resolve();
   });
   await settle();
@@ -137,6 +137,29 @@ describe('Sweep quote lifecycle', () => {
     expect(m.requests).toEqual([]);
     expect(m.rpcCalls()).toBe(reads);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: QUOTE }).disabled).toBe(false);
+  });
+
+  it('checks the remaining lifetime when a delayed quote arrives, before offering to sign', async () => {
+    const m = mount();
+    let now = 1_800_000_000;
+    m.updateServices({ nowMs: () => now * 1000 });
+    await ready(m);
+    await requestQuote(m);
+    now += 70; // Only 30 seconds remain when the reply arrives.
+    await answer(m);
+    expect(screen.queryByRole('button', { name: SIGN })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/expired or is about to.*request a new quote/i);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: QUOTE }).disabled).toBe(false);
+    expect(m.requests).toHaveLength(1);
+    expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
+
+    // Only an explicit retry asks for another quote. One extra second is usable.
+    await requestQuote(m, 2);
+    await answer(m, 1, now + 31);
+    expect(screen.getByText('You receive: 4.975 USDC')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: SIGN }).disabled).toBe(false);
+    expect(m.requests).toHaveLength(2);
+    expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
   });
 
   it('keeps an authorized quote through an unrelated context render', async () => {
@@ -305,6 +328,58 @@ describe('Sweep relayed signing context', () => {
     expect(getSweepAttempt(CHAIN, OWNER)).toBeUndefined();
   });
 
+  it('shows a late relay hash only for its own order without overriding the checked result', async () => {
+    const m = mount();
+    await reviewedQuote(m);
+    const response = deferred<string>();
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
+      return response.promise;
+    });
+    fireEvent.click(screen.getByRole('button', { name: SIGN }));
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)?.status).toBe('unknown-after-handoff'); });
+    const checked = { chainId: CHAIN, owner: OWNER, order: ORDER, status: 'included' } as const;
+    vi.spyOn(sweepLib, 'reconcileSweepLock').mockResolvedValueOnce(checked);
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    await screen.findByText('Order executed on chain');
+    await act(async () => { response.resolve(HASH); await Promise.resolve(); });
+    expect(await screen.findByText(HASH)).toBeTruthy();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    expect(screen.getByText('Order executed on chain')).toBeTruthy();
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual(checked);
+    await act(async () => {
+      await beginSweepAttempt({ chainId: CHAIN, owner: OWNER, order: { ...ORDER, nonce: 2n }, status: 'unknown-after-handoff' });
+    });
+    expect(screen.getByText('Outcome unknown')).toBeTruthy();
+    expect(screen.queryByText(HASH)).toBeNull();
+    expect(screen.queryByText('Submitted')).toBeNull();
+  });
+
+  it('withdraws submission success after the relayed order is checked and later reorged', async () => {
+    const m = mount();
+    await reviewedQuote(m);
+    vi.spyOn(sweepLib, 'relayedSweep').mockImplementation(async (input) => {
+      await input.onBeforeHandoff?.(ORDER);
+      return HASH;
+    });
+    fireEvent.click(screen.getByRole('button', { name: SIGN }));
+    await waitFor(() => { expect(getSweepAttempt(CHAIN, OWNER)?.status).toBe('submitted'); });
+    const recorded = { chainId: CHAIN, owner: OWNER, order: ORDER, expectedHash: HASH } as const;
+    const check = vi.spyOn(sweepLib, 'reconcileSweepLock')
+      .mockResolvedValueOnce({ ...recorded, status: 'included' })
+      .mockResolvedValueOnce({ ...recorded, status: 'unknown-after-handoff' });
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Order executed on chain')).toBeTruthy();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Check status' }));
+    expect(await screen.findByText('Outcome unknown')).toBeTruthy();
+    expect(screen.queryByText('Order executed on chain')).toBeNull();
+    expect(screen.queryByText('Submitted')).toBeNull();
+    expect(screen.getByText(HASH)).toBeTruthy();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(getSweepAttempt(CHAIN, OWNER)).toEqual({ ...recorded, status: 'unknown-after-handoff' });
+  });
+
   it.each(['submitted', 'unknown-after-handoff'] as const)('retains %s evidence when the recipient changes after handoff', async (outcome) => {
     const m = mount();
     await reviewedQuote(m);
@@ -345,7 +420,7 @@ function directResult(input: sweepLib.DirectSweepInput): sweepLib.DirectSweepRes
 
 async function reviewedDirect(m: ReturnType<typeof mount>, resign: boolean): Promise<void> {
   vi.spyOn(sweepLib, 'reviewDirectSweep').mockImplementation(({ target, destination, amount }) => Promise.resolve<sweepLib.DirectSweepReview>({
-    owner: target.owner, destination, sent: amount, feeBudget: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
+    owner: target.owner, destination, sent: amount, feeBudget: 1n, gas: 1n, maxFeePerGas: 1n, maxGasCost: 1n, reviewedAt: 1_800_000_000, digest: HASH, simulation: 'ok',
   }));
   await ready(m);
   fireEvent.click(screen.getByLabelText(/^Directly/));

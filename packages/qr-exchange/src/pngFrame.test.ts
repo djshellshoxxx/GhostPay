@@ -109,4 +109,162 @@ describe('selected PNG screenshot readback', () => {
     }
     await expect(screenshotPngFrame(good, 1, 1, 1, 1, AbortSignal.abort())).resolves.toBeUndefined();
   });
+
+  it('returns undefined on DecompressionStream trailing-junk errors and lets decodeQrImage fall back to native canvas', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(2, 0);
+    header.writeUInt32BE(2, 4);
+    header[8] = 8;
+    header[9] = 2;
+    const validZlib = deflateSync(new Uint8Array(2 * (1 + 2 * 3)));
+    const withTrailingJunk = Buffer.concat([validZlib, Buffer.from([0x00, 0x00, 0x00, 0x00])]);
+    const paddedPng = Uint8Array.from(
+      Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', withTrailingJunk), chunk('IEND', Buffer.alloc(0))]),
+    );
+
+    await expect(screenshotPngFrame(paddedPng, 2, 2, 2, 2)).resolves.toBeUndefined();
+
+    const close = vi.fn();
+    const createImageBitmap = vi.fn(() => Promise.resolve({ width: 2, height: 2, close }));
+    const env = {
+      createImageBitmap,
+      document: {
+        createElement: () => ({
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: () => undefined,
+            getImageData: (_x: number, _y: number, w: number, h: number) => ({
+              data: new Uint8ClampedArray(w * h * 4),
+              width: w,
+              height: h,
+            }),
+          }),
+        }),
+      },
+    };
+    const decoder = { decode: vi.fn(() => 'ghostpay:canvas-fallback-ok') };
+    await expect(decodeQrImage(new Blob([paddedPng], { type: 'image/png' }), { env, decoder })).resolves.toBe('ghostpay:canvas-fallback-ok');
+    expect(createImageBitmap).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses extreme PNG height (> 65_536) before decompressing to prevent tall-image main-thread DoS', async () => {
+    const tallHeight = 65_537;
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(1, 0);
+    header.writeUInt32BE(tallHeight, 4);
+    header[8] = 8;
+    header[9] = 6;
+    const compressed = deflateSync(new Uint8Array(tallHeight * 5));
+    const tallPng = Uint8Array.from(
+      Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', compressed), chunk('IEND', Buffer.alloc(0))]),
+    );
+    await expect(screenshotPngFrame(tallPng, 1, tallHeight, 1, 64)).resolves.toBeUndefined();
+  });
+
+  it('rejects zero, negative, non-integer, and oversized dimensions on input and output', async () => {
+    const valid = png(1, 1, Uint8Array.of(0, 10, 20, 30));
+    const invalidDims = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 65_537];
+    for (const bad of invalidDims) {
+      await expect(screenshotPngFrame(valid, bad, 1, 1, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, bad, 1, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, 1, bad, 1)).resolves.toBeUndefined();
+      await expect(screenshotPngFrame(valid, 1, 1, 1, bad)).resolves.toBeUndefined();
+    }
+    const frame = await screenshotPngFrame(valid, 1, 1, 1, 1);
+    expect(frame?.width).toBe(1);
+    expect(frame?.height).toBe(1);
+    expect(Array.from(frame?.data ?? [])).toEqual([10, 20, 30, 255]);
+  });
+
+  it('refuses PNGs whose raw scanlines exceed 64 MiB before opening DecompressionStream', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(610, 0);
+    header.writeUInt32BE(65_536, 4);
+    header[8] = 8;
+    header[9] = 6;
+    const oversizedPng = Uint8Array.from(
+      Buffer.concat([
+        Buffer.from('89504e470d0a1a0a', 'hex'),
+        chunk('IHDR', header),
+        chunk('IDAT', deflateSync(new Uint8Array(1))),
+        chunk('IEND', Buffer.alloc(0)),
+      ]),
+    );
+    const decompressor = vi.fn();
+    vi.stubGlobal('DecompressionStream', decompressor);
+    try {
+      await expect(screenshotPngFrame(oversizedPng, 610, 65_536, 16, 64)).resolves.toBeUndefined();
+      expect(decompressor).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('accepts contiguous IDAT chunks with surrounding ancillary chunks and rejects non-contiguous IDAT chunks', async () => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(1, 0);
+    header.writeUInt32BE(1, 4);
+    header[8] = 8;
+    header[9] = 2;
+    const compressed = deflateSync(Uint8Array.of(0, 12, 34, 56));
+    const sig = Buffer.from('89504e470d0a1a0a', 'hex');
+    const ihdr = chunk('IHDR', header);
+    const ancillary = chunk('gpAY', new Uint8Array(4));
+    const iend = chunk('IEND', Buffer.alloc(0));
+
+    const contiguous = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        ancillary,
+        chunk('IDAT', compressed.subarray(0, 2)),
+        chunk('IDAT', Buffer.alloc(0)),
+        chunk('IDAT', compressed.subarray(2)),
+        ancillary,
+        iend,
+      ]),
+    );
+    const frame = await screenshotPngFrame(contiguous, 1, 1, 1, 1);
+    expect(frame?.width).toBe(1);
+    expect(frame?.height).toBe(1);
+    expect(Array.from(frame?.data ?? [])).toEqual([12, 34, 56, 255]);
+
+    const splitByAncillary = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', compressed.subarray(0, 2)),
+        ancillary,
+        chunk('IDAT', compressed.subarray(2)),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(splitByAncillary, 1, 1, 1, 1)).resolves.toBeUndefined();
+
+    const emptyThenSplit = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', Buffer.alloc(0)),
+        ancillary,
+        chunk('IDAT', compressed),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(emptyThenSplit, 1, 1, 1, 1)).resolves.toBeUndefined();
+
+    const trailingEmptyIdat = Uint8Array.from(
+      Buffer.concat([
+        sig,
+        ihdr,
+        chunk('IDAT', compressed),
+        ancillary,
+        chunk('IDAT', Buffer.alloc(0)),
+        iend,
+      ]),
+    );
+    await expect(screenshotPngFrame(trailingEmptyIdat, 1, 1, 1, 1)).resolves.toBeUndefined();
+  });
 });

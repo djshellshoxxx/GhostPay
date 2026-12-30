@@ -14,7 +14,7 @@ Sources: root `README.md` ("Build and test"), `package.json`, `.github/workflows
 | Python 3 | any recent | `scripts/check-natspec.sh`, Slither | |
 | Playwright Chromium | `@playwright/test` 1.64.1 | web e2e | see section 6 |
 | Slither | 0.11.6 + `solc-select` 1.2.0 | CI static analysis | optional locally |
-| Echidna | 2.3.1 + `crytic-compile` 0.4.2 | property fuzzing | optional, not in CI |
+| Echidna | 2.2.7 + `crytic-compile` 0.4.2 | property fuzzing | `contract-analysis.yml` (contract PRs, `nightly.yml`, `release.yml`); optional locally |
 
 `packages/contracts` has **no `package.json`**: it is a Foundry project, not an npm workspace member. OpenZeppelin 5.6.1
 and forge-std are vendored in `packages/contracts/lib/` (no git submodules, no `forge install`); remappings live in
@@ -24,19 +24,26 @@ and forge-std are vendored in `packages/contracts/lib/` (no git submodules, no `
 
 ```bash
 git clone <repo> ghostpay && cd ghostpay
-npm ci --ignore-scripts      # exactly what package-lock.json says; install scripts are never run
-npm run build:libs           # REQUIRED before typecheck / test / app build
-npm run typecheck
-npm run lint
-npm test                     # every workspace: vitest + v8 coverage thresholds
+npm ci --ignore-scripts      # use the lockfile and skip install scripts
 ```
 
-Why `build:libs`: workspaces resolve each other through `dist/` (`main`/`types` point there). `build:libs` runs
-`npm run build -w @ghostpay/core-crypto -w @ghostpay/invoice-schema && npm run build -w @ghostpay/chain-adapters`.
-Without it you get `Cannot find module '@ghostpay/core-crypto'` or missing `.d.ts` errors. The build is `tsc -p
-tsconfig.build.json`. It does **not** build `policy-scheme`, `btc-silent-payments`, `relayer` or `web`; build those when
-you need their `dist/` (`npm run build -w @ghostpay/policy-scheme`, which also builds core-crypto first;
-`npm run build -w @ghostpay/relayer`, which builds chain-adapters first; `npm run build -w @ghostpay/web`).
+Workspaces often resolve dependencies through `dist/`. After installation or a dependency edit, choose **one** scope.
+
+- For focused tests or development, run `node scripts/agent/affected.mjs --prepare apps/web` from the root.
+  Supply multiple directories together, e.g. `--prepare apps/web packages/cli`, to share prerequisite builds.
+  This runs no checks and builds a requested workspace only if another target needs it.
+- For repository-wide checks, `npm run build:libs` (`node scripts/build-workspaces.mjs --libraries`) dynamically discovers
+  and builds every `packages/*` workspace with a `build` script in dependency order. Build apps separately (or run
+  `npm run build`) when you need their output.
+
+```bash
+# Repository-wide checks
+npm run build:libs
+npm run typecheck
+npm run lint
+npm test
+```
+
 Tests in `chain-adapters`, `policy-scheme` and `relayer` alias `@ghostpay/*` to `src/` through `vitest.config.ts`, so they
 run against sources even when `dist/` is stale; `typecheck` for those packages uses tsconfig `paths` the same way.
 
@@ -63,15 +70,17 @@ web app uses 90/85/90/90. Baseline test counts and caveats are in the root READM
 ## 3. Web app (dev, preview)
 
 ```bash
-npm run build:libs
+# Skip preparation if the libraries are already current.
+node scripts/agent/affected.mjs --prepare apps/web
 npm run dev -w @ghostpay/web           # vite dev server; the dev plugin strips the meta CSP (React Refresh uses inline scripts)
 npm run build -w @ghostpay/web         # tsc --noEmit && vite build, then postbuild: apps/web/scripts/scan-bundle.mjs
 npm run preview -w @ghostpay/web
 ```
 
-Payment is disabled until a deployment manifest exists for the chain (`apps/web/public/deployments/<chainId>.json`; the
-folder holds only a README) **and** it passes the on-chain read-back against an RPC you configured in Settings. To exercise the full flow locally use the unit tests' mocks (`apps/web/src/test/`) or the
-Playwright suite; there is no public deployment to point at.
+The web build validates manifests in `apps/web/deployments/<chainId>.json` and compiles them into the hashed bundle.
+It never fetches a manifest at runtime. An enabled testnet still needs a manifest signed by a configured release key
+and a successful on-chain check through the RPC selected in Settings. Use the local fixtures in `apps/web/src/test/`
+or the Playwright suite to exercise checkout without a public deployment.
 
 ## 4. Contracts (Foundry)
 
@@ -131,7 +140,7 @@ No test forks a live chain or needs a live RPC.
 ## 6. Playwright (web e2e)
 
 ```bash
-npm run build:libs
+npm run build:libs                                # only if the libraries need building
 npx playwright install --with-deps chromium        # CI does this; skip if a Chromium build is already present
 npm run test:e2e -w @ghostpay/web                   # NOT part of `npm test`
 ```
@@ -178,5 +187,5 @@ committed env files and key material.
 | relayer e2e skipped although `anvil` is installed | `ANVIL_BIN` is not an existing absolute path, or `packages/contracts/out` lacks `PermitToken` / `GhostPaySweepRelayer` artifacts |
 | `playwright` cannot launch a browser | set `GHOSTPAY_CHROMIUM` or run `npx playwright install chromium`; port 4173 must be free |
 | `npm ci` runs lifecycle scripts | you omitted `--ignore-scripts`; repeat with it (the only lockfile install script is optional `fsevents`) |
-| `npm run build:libs` slow or stale after edits to `core-crypto` | `chain-adapters`' build rebuilds core-crypto and invoice-schema first; `dist/` is git-ignored |
+| Slow library builds during local iteration | Run `node scripts/agent/affected.mjs --prepare apps/web` for web prerequisites alone. Substitute your target directories. |
 | coverage threshold failure after adding code | add tests; thresholds are enforced per workspace (section 2) |

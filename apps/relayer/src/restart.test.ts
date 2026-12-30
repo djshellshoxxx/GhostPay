@@ -3,6 +3,8 @@ import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { PERMIT_TYPES, eip712DomainSeparator } from '@ghostpay/chain-adapters';
 import { SimulationRevert } from './errors.js';
+import { KeyHasher, RateLimiter } from './limiter.js';
+import { RelayerService } from './service.js';
 import { CHAIN_ID, FakeChain, NOW_MS, OWNER, OWNER_KEY, SWEEP_CONTRACT, USDC, call, errCode, prepare, startHarness, testConfig, type Harness, type HarnessOptions } from './harness.testutil.js';
 import { MemoryStateBackend, StateError, StateJournal, decodeState, encodeState, type ChainState, type SendRecord } from './stateStore.js';
 import type { AlertEvent } from './alerts.js';
@@ -51,14 +53,148 @@ function stored(b: MemoryStateBackend): ChainState {
   return c;
 }
 
-function backendWith(sends: readonly Omit<SendRecord, 'createdAtMs'>[], spentWei: bigint): MemoryStateBackend {
+function backendWith(sends: readonly Omit<SendRecord, 'createdAtMs'>[], spentWei: bigint, day = DAY): MemoryStateBackend {
   const b = new MemoryStateBackend();
-  b.text = encodeState(new Map([[CHAIN_ID, { budget: { day: DAY, spentWei }, sends: sends.map((s) => ({ ...s, createdAtMs: 1 })) }]]));
+  b.text = encodeState(new Map([[CHAIN_ID, { budget: { day, spentWei }, sends: sends.map((s) => ({ ...s, createdAtMs: 1 })) }]]));
   return b;
 }
 
 const metric = (h: Harness, line: string): string | undefined => h.relayer.metrics.render().split('\n').find((l) => l.startsWith(line));
 const hash = (n: number): Hex => `0x${n.toString(16).padStart(64, '0')}`;
+
+describe('state journal: restored reservation days', () => {
+  const future = DAY + 5;
+  const pending = { id: 'a'.repeat(16), nonce: 1, txHash: hash(1), reservedWei: estimate, reservedDay: future, gasPriceWei: GWEI, status: 'pending' } as const;
+  const unsigned = { id: 'b'.repeat(16), nonce: 2, reservedWei: estimate, reservedDay: future, gasPriceWei: GWEI, status: 'reserved' } as const;
+
+  // Exercise just the restart and receipt paths, without a listening server, signing or sending.
+  function reopen(disk: MemoryStateBackend, now = () => NOW_MS) {
+    const journal = new StateJournal(disk, now);
+    const fake = new FakeChain();
+    const hasher = new KeyHasher(86_400_000, now);
+    const service = new RelayerService({
+      config: testConfig(), clients: new Map([[CHAIN_ID, fake]]), now, journal, hasher, version: 'test',
+      quoteSecret: new Uint8Array(32),
+      ownerLimiter: new RateLimiter({ perMinute: 1, burst: 1, maxKeys: 1 }, hasher, now),
+      gasPrices: fake, tokenPrices: { nativeToTokenUnits: () => { throw new Error('unexpected pricing'); } },
+    });
+    const rt = service['chains'].get(CHAIN_ID);
+    if (rt === undefined) throw new Error('missing runtime');
+    fake.lookup = { status: 'success', gasUsed: 100_000n };
+    return {
+      journal, budget: rt.budget,
+      async reconcile() {
+        await service['reconcilePending'](rt);
+        await service['reconcileUnknownSend'](rt);
+      },
+    };
+  }
+
+  it('settles each matching send once after a save and a second restart on the clamped day', async () => {
+    const signed = { ...pending, id: 'c'.repeat(16), nonce: 3, txHash: hash(3), status: 'signed' } as const;
+    const disk = backendWith([pending, unsigned, signed], 3n * estimate + 17n, future);
+    reopen(disk); // Dropping the unsigned record persists the corrected budget while two sends remain.
+    expect(stored(disk).budget).toEqual({ day: DAY, spentWei: 2n * estimate + 17n });
+    expect(stored(disk).sends).toEqual([pending, signed].map((s) => ({ ...s, reservedDay: DAY, createdAtMs: 1 })));
+    const second = reopen(disk);
+    await second.reconcile();
+    await second.reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY, spentWei: 2n * used + 17n }, sends: [] });
+    expect(reopen(disk).budget.used).toBe(2n * used + 17n);
+  });
+
+  it('retries a failed correction as a whole and keeps the full reservation until settlement', async () => {
+    const disk = backendWith([pending], estimate, future);
+    const original = disk.text;
+    disk.failWith = new StateError('write failed');
+    const first = reopen(disk);
+    expect(first.journal.dirty).toBe(true);
+    expect(disk.text).toBe(original);
+    disk.failWith = undefined;
+    first.journal.flush();
+    expect(stored(disk)).toEqual({
+      budget: { day: DAY, spentWei: estimate },
+      sends: [{ ...pending, reservedDay: DAY, createdAtMs: 1 }],
+    });
+    await reopen(disk).reconcile();
+    expect(stored(disk).budget.spentWei).toBe(used);
+  });
+
+  it('releases the unused portion only once if the settlement write needs a retry', async () => {
+    const disk = backendWith([unsigned, pending], 2n * estimate, future);
+    reopen(disk);
+    const second = reopen(disk);
+    disk.failWith = new StateError('write failed');
+    await second.reconcile();
+    expect(second.journal.dirty).toBe(true);
+    expect(stored(disk).budget.spentWei).toBe(estimate);
+    disk.failWith = undefined;
+    second.journal.flush();
+    await reopen(disk).reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY, spentWei: used }, sends: [] });
+  });
+
+  it.each([DAY - 1, DAY, DAY + 1, future + 1])('does not credit another reservation day (%i) after a clamp', async (reservedDay) => {
+    const disk = backendWith([unsigned, { ...pending, reservedDay }], 2n * estimate, future);
+    reopen(disk);
+    await reopen(disk).reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY, spentWei: estimate }, sends: [] });
+  });
+
+  it.each([DAY, DAY + 1])('keeps budget day %i intact and does not guess a lost association', async (day) => {
+    const disk = backendWith([pending], estimate, day);
+    const restored = reopen(disk);
+    expect(restored.budget.currentDay).toBe(day);
+    expect(disk.writes).toBe(0);
+    await restored.reconcile();
+    expect(stored(disk)).toEqual({ budget: { day, spentWei: estimate }, sends: [] });
+  });
+
+  it('does not grant credit when the saved spending cannot cover the matching reservations', async () => {
+    const disk = backendWith([pending, unsigned], estimate, future);
+    reopen(disk);
+    await reopen(disk).reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY, spentWei: estimate }, sends: [] });
+  });
+
+  it.each([future, DAY])('only releases a never-broadcast send from day %i against its own budget after grace', async (reservedDay) => {
+    const disk = backendWith([{ ...unsigned, status: 'signed', nonce: 7, reservedDay }], estimate + 17n, future);
+    reopen(disk);
+    let now = NOW_MS;
+    const second = reopen(disk, () => now);
+    await second.reconcile();
+    expect(stored(disk).budget.spentWei).toBe(estimate + 17n);
+    now += 30_000;
+    await second.reconcile();
+    await second.reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY, spentWei: reservedDay === future ? 17n : estimate + 17n }, sends: [] });
+  });
+
+  it.each([future, DAY + 1])('does not release new spending when day %i settles after midnight', async (reservedDay) => {
+    const disk = backendWith([unsigned, { ...pending, reservedDay }], 2n * estimate, future);
+    reopen(disk);
+    let now = NOW_MS;
+    const second = reopen(disk, () => now);
+    now = (DAY + 1) * 86_400_000;
+    expect(second.budget.reserveDay(estimate)).toEqual({ ok: true, day: DAY + 1 });
+    await second.reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY + 1, spentWei: estimate }, sends: [] });
+  });
+
+  it('keeps an unrelated future send separate when a new reservation persists that day', async () => {
+    const disk = backendWith([{ ...pending, reservedDay: DAY + 1 }], estimate, future);
+    let now = NOW_MS;
+    const { budget, journal } = reopen(disk, () => now);
+    now = (DAY + 1) * 86_400_000;
+    const { ok, day } = budget.reserveDay(estimate);
+    expect(ok).toBe(true);
+    journal.addSend(CHAIN_ID, {
+      nonce: 2, txHash: hash(2), reservedWei: estimate, reservedDay: day, gasPriceWei: GWEI, status: 'pending',
+    }, budget.snapshot());
+    await reopen(disk, () => now).reconcile();
+    expect(stored(disk)).toEqual({ budget: { day: DAY + 1, spentWei: used }, sends: [] });
+  });
+});
 
 describe('state journal: daily budget survives restarts', () => {
   it('a settled sweep leaves its gas spent in the journal and a new process starts from it', async () => {
@@ -332,5 +468,24 @@ describe('spec 04: a failed permit is classified from the token state (failure p
     h.fake.allowance = 0n;
     h.fake.simulateError = new SimulationRevert('InvalidSignature');
     expect(await attempt(h, undefined, 1)).toBe('invalid_signature');
+  });
+});
+
+describe('an absurd receipt cannot write state the journal cannot read (verification #2)', () => {
+  it('saturates spentWei at 78 digits, decodes, restarts and still refuses further sweeps', async () => {
+    const backend = new MemoryStateBackend();
+    const a = await start({ backend });
+    a.fake.receipt = { status: 'success', gasUsed: 2n ** 256n - 1n };
+    expect((await call(a, 'POST', '/v1/sweep', (await prepare(a, { nonce: 91n })).body)).status).toBe(200);
+    await settle();
+    expect(backend.text).not.toBeNull();
+    const spent = stored(backend).budget.spentWei;
+    expect(spent.toString().length).toBeLessThanOrEqual(78);
+    expect(() => decodeState(backend.text as string)).not.toThrow();
+    await a.stop();
+    const b = await start({ backend: crashCopy(backend) });
+    const refused = await call(b, 'POST', '/v1/sweep', (await prepare(b, { nonce: 92n })).body);
+    expect(refused.status).toBe(503);
+    expect(errCode(refused)).toBe('budget_exhausted');
   });
 });

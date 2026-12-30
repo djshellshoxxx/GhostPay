@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALLOWED_URLS, scanBundle } from '../scripts/scan-bundle.mjs';
+import { ALLOWED_URLS, hasViteEnvObject, scanBundle } from '../scripts/scan-bundle.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -44,6 +44,30 @@ describe('scan-bundle', () => {
       writeFileSync(join(b.dist, 'assets/a.js'), `globalThis.origin === "${approved}"; ${operation}`);
       expect(scanBundle(b.dist, b.src, b.cfg, approved)).toContainEqual(expect.stringContaining('unexpected origin'));
     }
+  });
+
+  it('rejects an inlined Vite env object, minified or not, in scripts and HTML', () => {
+    const minified = 'const e={BASE_URL:"./",DEV:!1,MODE:"production",PROD:!0,SSR:!1,VITE_SECRET:"zz"};f(e)';
+    const unminified = 'const env = {\n  "BASE_URL": "/",\n  "MODE": "production",\n  "DEV": false,\n  "PROD": true,\n  "SSR": false\n};';
+    const reordered = 'x={PROD:!0,SSR:!1,MODE:"production",DEV:!1,BASE_URL:"./"}';
+    const template = 'x={`BASE_URL`:1,\'MODE\':2,"DEV":3,PROD:4}';
+    for (const text of [minified, unminified, reordered, template]) {
+      const b = build({ 'dist/assets/a.js': text });
+      expect(scan(b)).toContainEqual(expect.stringContaining('Vite import.meta.env object inlined'));
+    }
+    const inHtml = build({}, { html: GOOD_HTML.replace('</body>', '<!-- {BASE_URL:"/",DEV:!1,MODE:"x",PROD:!0} --></body>') });
+    expect(scan(inHtml)).toContainEqual(expect.stringContaining('Vite import.meta.env object inlined'));
+    expect(scan(build({ 'dist/assets/b.mjs': minified }))).toContainEqual(expect.stringContaining('b.mjs'));
+  });
+
+  it('allows named VITE_ values and unrelated objects that are not the Vite env object', () => {
+    for (const text of ['x={VITE_EMBED_IFRAME:"1"}', 'x={MODE:"a",DEV:1}', 'x={BASE_URL:"/",PROD:!0}', 'const m=a.MODE;const d=a.DEV;const p=a.PROD;a.BASE_URL',
+      `${'y'.repeat(900)}{MODE:1}${'z'.repeat(900)}{BASE_URL:1,DEV:2,PROD:3}`]) {
+      expect(hasViteEnvObject(text)).toBe(false);
+    }
+    const b = build({ 'dist/assets/a.js': 'x={VITE_EMBED_IFRAME:"1"}' });
+    expect(scan(b)).toEqual([]);
+    expect(scan(build({ 'dist/build-info.json': '{"BASE_URL":"/","MODE":"production","DEV":false,"PROD":true}' }))).toEqual([]);
   });
 
   it('passes a clean build', () => {
@@ -188,6 +212,48 @@ describe('scan-bundle', () => {
     // An unterminated element is not a parsable external script either.
     expect(scan(build({}, { html: GOOD_HTML.replace(module, '<script>alert(1)') }))).toContain('index.html: unterminated <script>');
     expect(scan(build())).toEqual([]);
+  });
+
+  // Every HTML entry of the output gets the inline-code and CSP checks, not just index.html.
+  it.each(['help.html', 'privacy.html', 'nested/extra.html', 'custom.HTM'])('checks %s like index.html', (name) => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    expect(scan(build({ [`dist/${name}`]: help }))).toEqual([]);
+    const bad = (html: string): string => scan(build({ [`dist/${name}`]: html })).join('\n');
+    expect(bad(help.replace('</body>', '<script>alert(1)</script></body>'))).toContain(`${name}: inline <script>`);
+    expect(bad(help.replace(/<meta http-equiv[^>]*>/, ''))).toContain(`${name}: meta CSP missing`);
+    expect(bad(help.replace('<body>', '<body onload="x()">'))).toContain(`${name}: inline event handler attribute`);
+    expect(bad(help.replace('</body>', '<style>a{}</style></body>'))).toContain(`${name}: inline <style>`);
+    expect(bad(help.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"))).toContain(`${name}: CSP allows unsafe-inline/eval scripts`);
+    expect(bad(help.replace('</head>', '<script src="https://cdn.example/a.js"></script></head>'))).toContain(`${name}: remote script`);
+  });
+
+  // Static help pages link to external documentation as plain navigation; anything else external still fails.
+  it('allows external https navigation links in pages other than index.html, but no external resources', () => {
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const page = (body: string): string[] => scan(build({ 'dist/help.html': help.replace('<body></body>', `<body>${body}</body>`) }));
+    expect(page('<a href="https://github.com/example/GhostPay" rel="noopener noreferrer">source</a> <a href="https://eips.ethereum.org/EIPS/eip-5564">EIP</a>')).toEqual([]);
+    expect(page('<img src="https://tracker.example/p.png">').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    expect(page('<a href="http://insecure.example/">x</a>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<p>see https://tracker.example/x</p>').join()).toMatch(/help\.html: unexpected origin/);
+    expect(page('<a href="https://ok.example/"><img src="https://tracker.example/p.png"></a>').join()).toMatch(/help\.html: unexpected origin or hostname "https:\/\/tracker\.example/);
+    // index.html stays strict: an external navigation link fails there.
+    const indexWith = (body: string): string => scan(build({}, { html: GOOD_HTML.replace('<body></body>', `<body>${body}</body>`) })).join();
+    expect(indexWith('<a href="https://github.com/example">x</a>')).toMatch(/index\.html: unexpected origin/);
+  });
+
+  it('keeps the actual static pages compatible with the gate, naming the shared Pages origin only as the reviewed guide text', () => {
+    const real = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+    const text = '<code>https://djshellshoxxx.github.io</code>';
+    expect(real('help.html')).toContain(text);
+    expect(scan(build({ 'dist/help.html': real('help.html'), 'dist/privacy.html': real('privacy.html') }))).toEqual([]);
+    const help = GOOD_HTML.replace('<script type="module" src="./assets/a.js"></script>', '');
+    const page = (name: string, body: string): string => scan(build({ [`dist/${name}`]: help.replace('<body></body>', `<body>${body}</body>`) })).join();
+    expect(page('help.html', text)).toBe('');
+    expect(page('privacy.html', text)).toMatch(/privacy\.html: unexpected origin/);
+    expect(page('nested/help.html', text)).toMatch(/nested\/help\.html: unexpected origin/);
+    expect(page('help.html', '<p>https://djshellshoxxx.github.io</p>')).toMatch(/help\.html: unexpected origin/);
+    expect(page('help.html', '<code>https://djshellshoxxx.github.io.example</code>')).toMatch(/help\.html: unexpected origin/);
+    expect(page('help.html', '<img src="https://djshellshoxxx.github.io/p.png">')).toMatch(/help\.html: unexpected origin/);
   });
 
   it('requires a hardened _headers file', () => {

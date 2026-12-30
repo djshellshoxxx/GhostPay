@@ -408,6 +408,8 @@ describe('settings schema (NP-T-2, AT-NP-11)', () => {
     expect(code('own-node', ['https://rpc.example.test'])).toBe('INVALID_CONFIG'); // not loopback
     expect(code('own-node', ['http://127.0.0.1:8545'])).toBe('RPC_URL_REJECTED'); // http needs the flag
     expect(code('own-node', ['http://propub3r6espa33w.onion/'])).toBe('ONION_URL');
+    expect(code('own-node', ['http://propub3r6espa33w.onion./'])).toBe('ONION_URL');
+    expect(code('own-node', ['https://propub3r6espa33w.onion../'])).toBe('ONION_URL');
     expect(code('single', ['http://a.test'])).toBe('RPC_URL_REJECTED');
     expect(code('single', ['https://u:p@a.test'])).toBe('RPC_URL_REJECTED');
     expect(code('telepathy' as 'single', ['https://a.test'])).toBe('INVALID_CONFIG');
@@ -474,6 +476,39 @@ describe('binary HTTP (RFC 9292 known-length) [UNVERIFIED against the RFC]', () 
     expect(codeOf(() => decodeBhttpRequest(Uint8Array.from([0, 2, 0xff, 0xfe])))).toBe('OHTTP_FRAMING'); // invalid utf-8 method
     expect(codeOf(() => decodeBhttpRequest(Uint8Array.from([0, 0xc0, 0, 0, 0, 0, 0, 0, 0])))).toBe('OHTTP_FRAMING'); // 8-byte varint
     expect(codeOf(() => decodeBhttpRequest(Uint8Array.from([0, 0xbf, 0xff, 0xff, 0xff])))).toBe('OHTTP_FRAMING'); // field larger than 1 MiB
+  });
+  it('enforces header count (256) and interim 1xx response count (4) limits', () => {
+    const okHeaders: (readonly [string, string])[] = Array.from({ length: 256 }, (_, i) => [`h${String(i)}`, 'v'] as const);
+    const tooManyHeaders: (readonly [string, string])[] = Array.from({ length: 257 }, (_, i) => [`h${String(i)}`, 'v'] as const);
+    const reqBase = { method: 'POST', scheme: 'https', authority: 'a.b', path: '/p', content: Uint8Array.of(1) };
+    expect(decodeBhttpRequest(encodeBhttpRequest({ ...reqBase, headers: okHeaders })).headers).toHaveLength(256);
+    expect(codeOf(() => decodeBhttpRequest(encodeBhttpRequest({ ...reqBase, headers: tooManyHeaders })))).toBe('OHTTP_FRAMING');
+    const respBase = { status: 200, content: Uint8Array.of(1) };
+    expect(decodeBhttpResponse(encodeBhttpResponse({ ...respBase, headers: okHeaders })).headers).toHaveLength(256);
+    expect(codeOf(() => decodeBhttpResponse(encodeBhttpResponse({ ...respBase, headers: tooManyHeaders })))).toBe('OHTTP_FRAMING');
+    const trailerFields = Buffer.concat(tooManyHeaders.flatMap(([k, v]) => {
+      const kb = Buffer.from(k, 'utf8');
+      const vb = Buffer.from(v, 'utf8');
+      return [Buffer.from(encodeVarint(kb.length)), kb, Buffer.from(encodeVarint(vb.length)), vb];
+    }));
+    const respWithManyTrailers = Buffer.concat([
+      Buffer.from([1]),
+      Buffer.from(encodeVarint(200)),
+      Buffer.from([0, 0]),
+      Buffer.from(encodeVarint(trailerFields.length)),
+      trailerFields,
+    ]);
+    expect(codeOf(() => decodeBhttpResponse(respWithManyTrailers))).toBe('OHTTP_FRAMING');
+
+    const mkInterim = (count: number): Buffer =>
+      Buffer.concat([
+        Buffer.from([1]),
+        ...Array.from({ length: count }, () => Buffer.concat([Buffer.from(encodeVarint(103)), Buffer.from([0])])),
+        Buffer.from(encodeVarint(204)),
+        Buffer.from([0, 0, 0]),
+      ]);
+    expect(decodeBhttpResponse(mkInterim(4))).toMatchObject({ status: 204 });
+    expect(codeOf(() => decodeBhttpResponse(mkInterim(5)))).toBe('OHTTP_FRAMING');
   });
   it('fuzz: decoders never throw anything but NetTransportError', () => {
     fc.assert(

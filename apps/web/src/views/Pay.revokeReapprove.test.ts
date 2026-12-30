@@ -60,6 +60,7 @@ const walletInfo = (w: MockWallet, name = 'Mock Wallet'): WalletInfo => ({ id: n
 function makeRevokeTestRpc(wallet: MockWallet, getPaymentReverts: () => boolean, getAllowance: () => bigint, setAllowance: (next: bigint) => void) {
   return mockRpc(84532, (method, params) => {
     const s = wallet.sent;
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_call') {
       const call = params[0] as { to?: string };
       if (call.to?.toLowerCase() === FAKE_ROUTER.toLowerCase() && getPaymentReverts()) throw new Error('execution reverted');
@@ -91,7 +92,12 @@ describe('Pay: re-approval after a revoke on the exact-approval path', () => {
     setHash(fragment);
     renderApp(makeServices({ loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Continue' }));
+    const continueButton = await waitFor(() => {
+      const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' });
+      expect(button.disabled).toBe(false);
+      return button;
+    }, { timeout: 5000 });
+    await user.click(continueButton);
     await user.click(await screen.findByRole('button', { name: /Connect Mock Wallet/ }));
     await user.click(await screen.findByRole('button', { name: 'Prepare payment' }));
     await screen.findByRole('heading', { name: 'Final check before your wallet' }, { timeout: 5000 });
@@ -225,6 +231,7 @@ describe('Pay: re-approval after a revoke on the exact-approval path', () => {
     let activeWallet: EventWallet = walletA;
     const rpc = mockRpc(84532, (method, params) => {
       const s = activeWallet.sent;
+      if (method === 'eth_chainId') return '0x14a34';
       if (method === 'eth_call') {
         const call = params[0] as { to?: string };
         if (call.to?.toLowerCase() === FAKE_ROUTER.toLowerCase() && paymentReverts) throw new Error('execution reverted');

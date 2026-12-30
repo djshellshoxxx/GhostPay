@@ -91,9 +91,26 @@ describe('connectWallet', () => {
     expect(s.chainId).toBe(84532);
     expect(w.calls.some((c) => c.method === 'wallet_switchEthereumChain')).toBe(true);
   });
-  it('refuses when the chain cannot be switched', async () => {
+  it('names the invoice testnet when the wallet does not know it (4902) and sends no further request', async () => {
     const w = new MockWallet({ chainId: 1, failSwitch: true });
-    await expect(connectWallet(info(w), 84532)).rejects.toThrow(/chain 1 but this invoice requires chain 84532/);
+    const error = await connectWallet(info(w), 84532).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(UserFacingError);
+    expect((error as UserFacingError).translation).toEqual({ key: 'error.wallet.invoiceChainUnknownToWallet', values: { network: 'Base Sepolia', expected: '84532' } });
+    expect((error as Error).message).toBe('Your wallet does not know the network Base Sepolia (chain ID 84532). Add this testnet in your wallet, then reconnect.');
+    expect(w.calls.map((c) => c.method)).toEqual(['eth_requestAccounts', 'eth_accounts', 'eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'eth_chainId', 'net_version']);
+  });
+  it.each([[-32603], [4100], [4200], [undefined]])('keeps the generic chain mismatch for a switch failure with code %s', async (code) => {
+    const w = new MockWallet({ chainId: 1 });
+    const request = w.request.bind(w);
+    w.request = (args) => args.method === 'wallet_switchEthereumChain' ? Promise.reject(Object.assign(new Error('no'), { code })) : request(args);
+    const error = await connectWallet(info(w), 84532).catch((cause: unknown) => cause);
+    expect((error as UserFacingError).translation).toEqual({ key: 'error.wallet.invoiceChainMismatch', values: { chain: '1', expected: '84532' } });
+    expect((error as Error).message).toMatch(/chain 1 but this invoice requires chain 84532/);
+  });
+  it.each([[31337], [8453]])('keeps the generic chain mismatch on 4902 for chain %s, which is not a bundled enabled testnet', async (expected) => {
+    const w = new MockWallet({ chainId: 1, failSwitch: true });
+    const error = await connectWallet(info(w), expected).catch((cause: unknown) => cause);
+    expect((error as UserFacingError).translation).toEqual({ key: 'error.wallet.invoiceChainMismatch', values: { chain: '1', expected: String(expected) } });
   });
   it('refuses a provider that lies about accounts', async () => {
     await expect(connectWallet(info(new MockWallet({ lieAboutAccounts: true })), 84532)).rejects.toThrow(/inconsistent accounts/);
@@ -433,6 +450,30 @@ describe('pollReceipt', () => {
     await expect(pollReceipt(withBlock(() => null), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toThrow(UserFacingError);
     await expect(pollReceipt(withBlock(() => Promise.reject(new Error('rpc connection dropped'))), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toThrow('rpc connection dropped');
     await expect(pollReceipt(rpc(() => receipt({ blockHash: 'bad' })), HASH as `0x${string}`, ROUTER, noSleep, 1)).rejects.toMatchObject({
+      translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
+    });
+  });
+  it('asks again while the RPC reports a receipt but not yet its block, and refuses when the block never appears', async () => {
+    const BLOCK_HASH = `0x${'12'.repeat(32)}`;
+    // A load-balanced RPC: one backend has the receipt, the next one is still behind.
+    const lagging = (missing: number) => {
+      let blockReads = 0;
+      return {
+        request: vi.fn((method: string) => {
+          if (method === 'eth_getTransactionReceipt') return Promise.resolve(receipt({ from: MOCK_ACCOUNT, blockHash: BLOCK_HASH }));
+          if (method === 'eth_getBlockByNumber') return Promise.resolve(++blockReads <= missing ? null : { number: '0x10', hash: BLOCK_HASH });
+          throw new Error(`unexpected ${method}`);
+        }),
+      };
+    };
+    const opts = { expectedFrom: MOCK_ACCOUNT, standardApproval: true } as const;
+    const sleep = vi.fn(noSleep);
+    const late = lagging(2);
+    await expect(pollReceipt(late, HASH as `0x${string}`, ROUTER, sleep, 3, opts)).resolves.toEqual({ status: 'success', blockNumber: 16n });
+    // The receipt is read again each time: it may have moved to another block.
+    expect(late.request.mock.calls.filter(([method]) => method === 'eth_getTransactionReceipt')).toHaveLength(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    await expect(pollReceipt(lagging(3), HASH as `0x${string}`, ROUTER, noSleep, 3, opts)).rejects.toMatchObject({
       translation: { key: 'error.wallet.yourRPCReturnedAnUnexpectedReceiptShape' },
     });
   });

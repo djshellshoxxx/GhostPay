@@ -1,5 +1,6 @@
 // node --test scripts/pages/verify-pages-site.test.mjs
 // Negative and positive cases for the GitHub Pages site verifier. Fixtures are synthetic; no build is needed.
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { checkHtml, checkLeanReport, checkManifestDir, checkText, sha256sums, verifySite } from './verify-pages-site.mjs';
 
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'" />`;
-const INDEX = `<!doctype html><html><head>${CSP}<link rel="icon" href="./favicon.svg"><script type="module" crossorigin src="./assets/index-abc.js"></script></head><body><p class="gp-pages-mirror" role="note" id="gp-pages-mirror"><strong>GitHub Pages mirror.</strong></p><div id="root"></div></body></html>`;
+const INDEX = `<!doctype html><html><head>${CSP}<link rel="icon" href="./favicon.svg"><script type="module" crossorigin src="./assets/index-abc.js"></script></head><body><aside class="gp-pages-mirror" aria-label="GitHub Pages mirror notice" id="gp-pages-mirror" lang="en" dir="ltr"><p><strong>GitHub Pages mirror.</strong></p></aside><div id="root"></div></body></html>`;
 const REPORT = {
   format: 'ghostpay-lean-build/1',
   profile: 'lean',
@@ -64,7 +65,7 @@ test('source maps, _headers, lean evidence, unknown extensions and symlinks are 
 });
 
 test('index.html without the mirror banner fails', (t) => {
-  const dir = site({ 'index.html': INDEX.replace(/<p class="gp-pages-mirror"[^]*?<\/p>/, '') });
+  const dir = site({ 'index.html': INDEX.replace(/<aside class="gp-pages-mirror"[^]*?<\/aside>/, '') });
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   assert.ok(verifySite(dir, REPORT).problems.some((p) => p.includes('mirror banner missing')));
 });
@@ -156,7 +157,7 @@ test('lean report: wrong profile, missing workers and excluded modules fail', ()
     assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] }), [], id);
   }
   // A tree-shaken (zero-length) reference is not rendered code.
-  assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);
+  assert.deepEqual(checkLeanReport({ ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/main.tsx', renderedLength: 10 }, { id: 'src/features/btc/x.ts', renderedLength: 0 }] }] }), []);
 });
 
 test('manifests: testnets only; mainnet chain ids fail closed', () => {
@@ -261,5 +262,49 @@ test('lean report: normalizes traversal, virtual, file URL, query/hash, and chec
   for (const badLen of [undefined, null, -1, Number.NaN, Number.POSITIVE_INFINITY, '10']) {
     const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id: 'src/main.tsx', renderedLength: badLen }] }] };
     assert.ok(checkLeanReport(bad).some((p) => p.includes('renderedLength')), String(badLen));
+  }
+});
+
+test('HTML: a CSP meta tag that a browser ignores counts as missing', () => {
+  const policy = `content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"`;
+  for (const tag of [
+    `<meta http-equiv=" Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy " ${policy}>`,
+    `<meta http-equiv="Content-Security-Policy\u00a0" ${policy}>`,
+    `<meta http-equiv\u00a0="Content-Security-Policy" ${policy}>`,
+    `<meta\u00a0http-equiv="Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="x" http-equiv="Content-Security-Policy" ${policy}>`,
+    `<meta http-equiv="x>" ${policy} data-x='http-equiv="Content-Security-Policy"'>`,
+  ]) {
+    assert.ok(checkHtml('x.html', INDEX.replace(CSP, tag)).some((p) => p.includes('missing meta Content-Security-Policy')), tag);
+  }
+  for (const tag of [
+    `<META\n\tHTTP-EQUIV = 'content-security-policy'\f${policy}/>`,
+    `<meta data-x="a>b" http-equiv=Content-Security-Policy ${policy}>`,
+  ]) {
+    assert.deepEqual(checkHtml('x.html', INDEX.replace(CSP, tag)), [], tag);
+  }
+});
+
+test('HTML: malformed meta tags are read like a browser reads them and never stall the check', () => {
+  // A child process, because a loop that never ends would also block an in-process test timeout.
+  const child = (html) => {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e',
+      `import { checkHtml } from ${JSON.stringify(new URL('./verify-pages-site.mjs', import.meta.url).href)};
+       console.log(JSON.stringify(JSON.parse(process.argv[1]).map((h) => checkHtml('x.html', h))));`,
+      JSON.stringify(html)], { encoding: 'utf8', timeout: 10_000 });
+    assert.equal(run.status, 0, run.stderr || String(run.error ?? run.signal));
+    return JSON.parse(run.stdout).map((problems) => problems.some((p) => p.includes('missing meta Content-Security-Policy')));
+  };
+  const tags = ['<meta charset="utf-8"">', '<meta x==">">', '<meta content=a="x>y">', '<meta =>', '<meta x=>', '<meta "\'>'];
+  assert.deepEqual(child(tags.map((tag) => INDEX.replace(CSP, `${tag}${CSP}`))), tags.map(() => false));
+  const without = [...tags.map((tag) => INDEX.replace(CSP, tag)), '<meta', '<meta ', '<meta x', '<meta x=', '<meta x="', '<meta x="y"'];
+  assert.deepEqual(child(without), without.map(() => true));
+});
+
+test('lean report: an excluded module below a directory named with # or ? is still found', () => {
+  for (const id of ['../../vendor/#1/node_modules/snarkjs/main.js', '../../vendor/a?b/node_modules/snarkjs/main.js']) {
+    const bad = { ...REPORT, chunks: [{ fileName: 'a.js', modules: [{ id, renderedLength: 1 }] }] };
+    assert.ok(checkLeanReport(bad).some((p) => p.includes('excluded module')), id);
   }
 });

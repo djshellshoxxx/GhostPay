@@ -148,6 +148,7 @@ test('opens the application export offline and leaves the wallet and storage unt
     await expect(guidance).toContainText('Keep all copies');
     await expect(guidance).toContainText('original unedited download');
     await expect(guidance).toContainText('cannot show that a payment failed');
+    await expect(guidance).toContainText('Seller keystores, stealth key backups, tag archives and backup inventories open in the offline recovery utility.');
     await expect(evidence).toHaveText('');
   }
   const open = async (contents, phrase) => {

@@ -23,8 +23,9 @@ each ADR constrains in code, and how to find the evidence behind a claim.
 
 ## 2. The ADR log, one line each
 
-`docs/adr/ADR-LOG.md` (15 ADRs, format Status / Context / Decision / Consequences, all Accepted unless noted; amendments are
-dated paragraphs inside the entry).
+`docs/adr/ADR-LOG.md` holds `ADR-0001..0015` (format Status / Context / Decision / Consequences, all Accepted unless noted;
+amendments are dated paragraphs inside the entry), and standalone `docs/adr/ADR-0016-*.md` through `ADR-0030-*.md` files
+cover later decisions.
 
 | ADR | Decision | Where it bites in code | Tests / evidence |
 |---|---|---|---|
@@ -39,13 +40,13 @@ dated paragraphs inside the entry).
 | 0009 | Sweep sponsorship by ERC-2612 permit + EIP-712 order, not ERC-4337 | `GhostPaySweepRelayer`, `chain-adapters/sweep.ts`, relayer | sweep suites, relayer anvil e2e |
 | 0010 | Invoice field shapes are normative for v1; lowercase addresses only; invalid signature does not throw | `invoice-schema/src/schema.ts` | `schema.test.ts` |
 | 0011 | Chains/tokens enabled only through the chain-enablement checklist; tables are allowlists | `config/chains.ts`, `config/tokens.ts`, `docs/operators/chain-enablement-checklist.md` | `config.test.ts` |
-| 0012 | Fiat-priced invoices disabled until a feed is verified; quotes are quote + explicit amount | `quote.ts` (`FEEDS` empty), web gating | `quote.test.ts` |
+| 0012 | Fiat-priced invoices disabled until a feed is verified; quotes are quote + explicit amount | `quote.ts` (4 Sepolia/Base Sepolia testnet feeds; mainnets empty), lean web gating | `quote.test.ts` |
 | 0013 | Fee bypass by direct payment, immutability trade-off, blacklist risk are accepted and disclosed | router/factory design, user docs | `test_EXPLOIT_*` residual tests |
 | 0014 | Policy accounts (`0x47500002`) are experimental: contracts + client library, no UI/relayer, no recovery, not theft-proof | `PolicyAccount*`, `GhostPayPolicyRouter`, `policy-scheme` | policy suites, anvil cross-check |
 | 0015 | No hosting, no hosted relayer until manifests are authenticated, releases signed, testnet smoke-tested, owner decisions made | `release.yml` ends at a draft; disabled stub | `docs/operators/release-and-verify.md` |
 
-When you want to change behaviour that an ADR covers, write a new ADR (next number: 0016; specs 06 and 09 already name an
-`ADR-0016` "reference contracts used as deployed" that has not been written), mark the old one amended or superseded with a dated note, and
+When you want to change behaviour that an ADR covers, write a new ADR (check `docs/adr/` for the latest number — currently
+`ADR-0030`, so next free is `0031`), mark the old one amended or superseded with a dated note, and
 update the specs and DEVIATIONS in the same pull request.
 
 ## 3. Reading paths by task
@@ -63,11 +64,11 @@ update the specs and DEVIATIONS in the same pull request.
 | Deploy or release | `docs/operators/deployment-runbook.md` -> `DEPLOYMENT_MANIFEST.md` -> `docs/operators/release-and-verify.md` -> ADR-0015 |
 | Work on Bitcoin | `MULTICHAIN_SPEC.md` section 3 -> `btc-silent-payments/{README,DEVIATIONS}.md` -> `test-vectors/README.md` there -> `docs/guides/bitcoin-silent-payments.md` |
 | Work on policy accounts | ADR-0014 -> `CONTRACTS_SPEC.md` section 4 -> `contracts/DEVIATIONS.md` (P1-P19, R1-R13) -> `policy-scheme/DEVIATIONS.md` -> `docs/guides/policy-accounts.md` |
-| Pick up planned work | `docs/remote/gap-analysis.md` -> `docs/specs/README.md` (priority table) -> `docs/remote/plans/implementation-plan.md` |
+| Pick up planned work | `docs/beta/CORE_BETA_COMPLETION_TRACKER.md` -> `docs/engineering/REMAINING_WORK.md` -> `docs/specs/README.md` |
 
 ## 4. Known drift between ADRs/specs and code
 
-Verified while writing these pages (commit `7aee906`); fix the documents, not the code, unless a code change is intended:
+Verified while writing these pages (commit `7aee906`, updated against current `main`); fix the documents, not the code, unless a code change is intended:
 
 - ADR-0014 point 2 says `flatSecurity` reports `available`; the `FeeStatus` type has no `available`, and `createEvmAdapter` reports
   `not_deployed` / `enforced` / `not_enforceable` from `manifest.policy` (`DEVIATIONS.md` item 6 of chain-adapters is accurate).
@@ -76,7 +77,6 @@ Verified while writing these pages (commit `7aee906`); fix the documents, not th
 - ADR-0012 point 5 says relayer prices are operator constants: still true. Its statement that the Create page "should hide or
   disable" the fiat option was addressed by the round-3 web change (`apps/web/DEVIATIONS.md` item 23).
 - `packages/contracts/README.md` "Verification status" says Echidna was not run; `docs/remote/contracts-assurance.md` records runs.
-- `.github/workflows/nightly.yml` header says no Echidna harness exists; the harnesses exist, just outside CI.
 - `CONTRACTS_SPEC.md` section 4 and the `PolicyAccountFactory` fee text were updated for the M-03 waiver; older audit text
   ("deploy reverts when the fee token blacklists the recipient") describes the pre-R11 behaviour.
 - Test counts and "pass" claims in READMEs are snapshots from the commit named there.
@@ -89,7 +89,7 @@ Verified while writing these pages (commit `7aee906`); fix the documents, not th
 | `M-01..M-03`, `L-01..L-06`, `I-01..I-08` | `docs/audits/02-security-review-contracts.md` | contract findings (Medium/Low/Info) |
 | `S3-01..` | `docs/audits/03-security-review-client-relayer.md` | client and relayer findings |
 | `D1..D10` | `docs/audits/04-independent-design-analysis.md`, `THREAT_MODEL.md` section 7 | design-level privacy/security risks |
-| `N-01..N-08`, `TS-xx`, `NC-01..NC-11` | `docs/remote/audit-parts/{contracts,apps,ts-libs,new-code}.md` | round-3 findings and the review of their fixes |
+| `N-01..N-08`, `TS-xx`, `NC-01..NC-11` | `docs/engineering/SECURITY_FINDINGS.md`, `docs/audits/` | round-3 findings and follow-up remediation tracking |
 | `1..N`, `P1-P19`, `A1-A6`, `R1-R13` | `packages/contracts/DEVIATIONS.md` | contract deviations (behaviour, policy design, audit fixes, policy router) |
 | `S1-S6` | `packages/policy-scheme/DEVIATIONS.md` | scheme-2 client choices |
 | numbered items | other `DEVIATIONS.md` files | per-package deviations |

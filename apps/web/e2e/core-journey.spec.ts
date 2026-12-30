@@ -934,8 +934,10 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
       sim.unavailableHeader = late.block;
       await s.getByRole('button', { name: 'Start scan' }).click();
       const privateScanState = s.getByTestId('private-scan-state');
-      await expect(privateScanState).toContainText(`Completed through block ${healthyHead - finality}.`);
       await expect(privateScanState).toContainText('1 saved payment observations were not re-checked in this run');
+      await expect(privateScanState).toContainText(`Last durably completed block: ${healthyHead - finality}`);
+      await expect(privateScanState).not.toContainText('Completed through block');
+      await expect(s.getByText(/^Finished\.|^Scan finished\./)).toHaveCount(0);
       await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
       await expect(saved).toBeVisible();
       await expect(scanMatches(s)).toHaveCount(0);
@@ -968,7 +970,11 @@ async function latePaymentJourney(browser: Browser, scenario: 'reorg' | 'missing
     if (scenario === 'missing-header') {
       sim.head += 200; // An advancing checkpoint would put the missing payment outside the replay tail.
       sim.unavailableHeader = late.block;
-      await scan(s);
+      await s.getByRole('button', { name: 'Start scan' }).click();
+      // The saved payment could not be read again, so this run must say so and must not report a finished scan.
+      await expect(s.getByTestId('private-scan-state')).toContainText('1 saved payment observations were not re-checked in this run');
+      await expect(s.getByRole('button', { name: 'Start scan' })).toBeEnabled();
+      await expect(s.getByText(/^Finished\.|^Scan finished\./)).toHaveCount(0);
       await expect(registration).toContainText('Unverified observation. Scan again before relying on it.');
       await expect(amountPaid).toHaveCount(0);
       await expect(decision).toHaveText(originalDecision);

@@ -64,6 +64,10 @@ export function StealthExportRecovery(props: {
   const held = useRef<RecoveredPaymentKeys | RecoveredMasterKeys | undefined>(undefined);
   const replacement = useRef<{ readonly keys: RecoveredMasterKeys; readonly controller: AbortController; readonly unchanged: () => void } | undefined>(undefined);
   const confirmRef = useRef<HTMLDivElement | null>(null);
+  const rawTriggerRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map());
+  const loadMasterRef = useRef<HTMLButtonElement | null>(null);
+  const prevRawIndex = useRef<number | undefined>(undefined);
+  const wasConfirmReplace = useRef(false);
   const mounted = useRef(false);
 
   const wipeHeld = (): void => {
@@ -81,7 +85,24 @@ export function StealthExportRecovery(props: {
     mounted.current = true;
     return () => { mounted.current = false; wipeHeld(); };
   }, []);
-  useEffect(() => { if (rawIndex !== undefined || confirmReplace !== undefined) confirmRef.current?.focus(); }, [rawIndex, confirmReplace]);
+  useEffect(() => {
+    if (rawIndex !== undefined || confirmReplace !== undefined) {
+      if (rawIndex !== undefined) prevRawIndex.current = rawIndex;
+      if (confirmReplace !== undefined) wasConfirmReplace.current = true;
+      confirmRef.current?.focus();
+      return;
+    }
+    if (prevRawIndex.current !== undefined) {
+      const prev = prevRawIndex.current;
+      prevRawIndex.current = undefined;
+      rawTriggerRefs.current.get(prev)?.focus();
+    }
+    if (wasConfirmReplace.current) {
+      wasConfirmReplace.current = false;
+      const target = loadMasterRef.current;
+      if (target !== null && !target.disabled) target.focus();
+    }
+  }, [rawIndex, confirmReplace]);
 
   const fail = (text: DisplayMessage): void => { setMessage({ kind: 'error', text }); };
   const done = (text: DisplayMessage): void => {
@@ -249,9 +270,13 @@ export function StealthExportRecovery(props: {
         {needsPassphrase && <Field label={t(keystore ? 'sellerKeys.passphrase' : 'stealthExport.open.passphrase')} hint={t('stealthExport.open.passphraseHint')}>
           {(id, d) => <input id={id} aria-describedby={d} type="password" autoComplete="off" ref={password} disabled={working} onChange={(e) => { setHasPassphrase(e.target.value.length > 0); setVerified(undefined); setMessage(undefined); }} />}
         </Field>}
-        {canLoad && <button type="submit" className="btn" data-testid="stealth-export-open-submit" disabled={working || recognized === undefined || (keystore && !hasPassphrase)}>{t(keystore ? 'sellerKeys.decryptLoad' : 'stealthExport.open.submit')}</button>}
-        {!keystore && recognized?.kind !== 'public' && <button type="button" className="btn" data-testid="stealth-export-verify-submit" disabled={working || recognized === undefined} onClick={() => { openSelected('verify'); }}>{t('stealthExport.open.verify')}</button>}
-        {working && <button type="button" className="btn" onClick={() => { props.recovery?.cancelImport(); closeExport(); }}>{t('stealthExport.cancel')}</button>}
+        {(canLoad || working) && (
+          <div className="actions">
+            {canLoad && <button type="submit" className="btn" data-testid="stealth-export-open-submit" aria-busy={working} disabled={working || recognized === undefined || (keystore && !hasPassphrase)}>{t(keystore ? 'sellerKeys.decryptLoad' : 'stealthExport.open.submit')}</button>}
+            {!keystore && recognized?.kind !== 'public' && <button type="button" className="btn" data-testid="stealth-export-verify-submit" aria-busy={working} disabled={working || recognized === undefined} onClick={() => { openSelected('verify'); }}>{t('stealthExport.open.verify')}</button>}
+            {working && <button type="button" className="btn" onClick={() => { props.recovery?.cancelImport(); closeExport(); }}>{t('stealthExport.cancel')}</button>}
+          </div>
+        )}
       </form>
 
       {verified !== undefined && (
@@ -286,13 +311,35 @@ export function StealthExportRecovery(props: {
                 <p><Mono>{record.stealthAddress}</Mono></p>
                 <p className="hint">{t('stealthExport.open.entry.block', { block: record.announcement.blockNumber, log: String(record.announcement.logIndex) })}</p>
                 {rawIndex === index ? (
-                  <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t('stealthExport.raw.confirm.title')}>
+                  <div
+                    ref={confirmRef}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={t('stealthExport.raw.confirm.title')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setRawIndex(undefined);
+                      }
+                    }}
+                  >
                     <Notice kind="warn" title={t('stealthExport.raw.confirm.title')}>{t('stealthExport.raw.confirm.body')}</Notice>
-                    <button type="button" className="btn btn-danger" onClick={() => { onDownloadRaw(index); }}>{t('stealthExport.raw.confirm.download')}</button>{' '}
-                    <button type="button" className="btn" onClick={() => { setRawIndex(undefined); }}>{t('stealthExport.cancel')}</button>
+                    <div className="actions">
+                      <button type="button" className="btn btn-danger" onClick={() => { onDownloadRaw(index); }}>{t('stealthExport.raw.confirm.download')}</button>
+                      <button type="button" className="btn" onClick={() => { setRawIndex(undefined); }}>{t('stealthExport.cancel')}</button>
+                    </div>
                   </div>
                 ) : (
-                  <button type="button" className="btn" aria-label={t('stealthExport.open.entry.downloadFor', { address: record.stealthAddress })} onClick={() => { setMessage(undefined); setRawIndex(index); }}>
+                  <button
+                    ref={(el) => {
+                      if (el === null) rawTriggerRefs.current.delete(index);
+                      else rawTriggerRefs.current.set(index, el);
+                    }}
+                    type="button"
+                    className="btn"
+                    aria-label={t('stealthExport.open.entry.downloadFor', { address: record.stealthAddress })}
+                    onClick={() => { setMessage(undefined); setRawIndex(index); }}
+                  >
                     {t('stealthExport.open.entry.download')}
                   </button>
                 )}
@@ -310,14 +357,30 @@ export function StealthExportRecovery(props: {
           {shown.loaded ? (
             <Notice kind="info">{t('stealthExport.open.master.loaded')}</Notice>
           ) : (
-            <p><button type="button" className="btn btn-primary" disabled={busy || confirmReplace !== undefined} onClick={onLoadMaster}>{t('stealthExport.open.master.load')}</button></p>
+            <p><button ref={loadMasterRef} type="button" className="btn btn-primary" aria-busy={busy} disabled={busy || confirmReplace !== undefined} onClick={onLoadMaster}>{t('stealthExport.open.master.load')}</button></p>
           )}
           {confirmReplace !== undefined && (
-            <div ref={confirmRef} tabIndex={-1} role="group" aria-label={t(confirmReplace === 'saved' ? 'stealthExport.open.replace.savedTitle' : 'stealthExport.open.replace.title')}>
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={t(confirmReplace === 'saved' ? 'stealthExport.open.replace.savedTitle' : 'stealthExport.open.replace.title')}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  op.stop();
+                  replacement.current = undefined;
+                  setBusy(false);
+                  setConfirmReplace(undefined);
+                }
+              }}
+            >
               <Notice kind="warn" title={t(confirmReplace === 'saved' ? 'stealthExport.open.replace.savedTitle' : 'stealthExport.open.replace.title')}>
                 <p>{t(confirmReplace === 'saved' ? 'stealthExport.open.replace.savedBody' : 'stealthExport.open.replace.body')}</p>
-                <button type="button" className="btn btn-danger" disabled={busy} onClick={confirmInstall}>{t('stealthExport.open.replace.confirm')}</button>{' '}
-                <button type="button" className="btn" onClick={() => { op.stop(); replacement.current = undefined; setBusy(false); setConfirmReplace(undefined); }}>{t('stealthExport.cancel')}</button>
+                <div className="actions">
+                  <button type="button" className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={confirmInstall}>{t('stealthExport.open.replace.confirm')}</button>
+                  <button type="button" className="btn" onClick={() => { op.stop(); replacement.current = undefined; setBusy(false); setConfirmReplace(undefined); }}>{t('stealthExport.cancel')}</button>
+                </div>
               </Notice>
             </div>
           )}

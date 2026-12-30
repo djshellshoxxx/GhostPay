@@ -170,7 +170,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these jobs; doc
 - `ts-test` (seven shards: `core-crypto`, `btc-silent-payments`, `web`, `confidential-contracts`, `rest-0`, `rest-1`, `rest-2`): `npm test` per workspace; the `rest-N` shards split the other workspaces except `apps/relayer`.
 - `ts-test-relayer`: `forge build` in `packages/contracts`, then `npm test -w apps/relayer` with `REQUIRE_ANVIL=1` (anvil e2e).
 - `e2e`: `npx playwright install --with-deps chromium`, then `npm run test:e2e --workspace @ghostpay/web`.
-- `contracts-test` (`forge build --sizes`, `forge test`), `contracts-coverage` (`forge coverage --ir-minimum --report summary --report lcov --report-file lcov.info`), `contracts-static` (`forge fmt --check`, `bash scripts/check-natspec.sh`, `forge snapshot --check`), `contracts-slither` (slither 0.11.6, solc 0.8.28, `--fail-medium`).
+- `contracts-test` (`forge build --sizes`, `forge test`), `contracts-coverage` (`forge coverage --ir-minimum --report summary --report lcov --report-file lcov.info`), `contracts-static` (`forge fmt --check`, `bash packages/contracts/scripts/check-natspec.sh`, `forge snapshot --check`; CI sets `working-directory: packages/contracts`), `contracts-slither` (slither 0.11.6, solc 0.8.28, `--fail-medium`).
 - `secrets-and-egress`: `scripts/scan-secrets.sh`, `scripts/check-actions-pinned.sh`, `scripts/check-tx-origin.sh`.
 - Required-check gates: `typescript` (needs `ts-typecheck`, `ts-lint`, `ts-check`, `ts-test`, `ts-test-relayer`) and `contracts` (needs `contracts-test`, `contracts-coverage`, `contracts-static`, `contracts-slither` and `contracts-extra`). `e2e`, `ghostid-native` and `lean-candidate` are not part of either gate.
 
@@ -269,16 +269,16 @@ Full text: [privacy limits](docs/user/privacy-limits.md) and the [threat model](
 - A compromised frontend can steal keys. The ordinary payment path checks manifest signatures against bundled release keys and verifies deployment readback. Real release trust roots and deployment evidence remain prerequisites. The in-app release-hash widget cannot detect a tampered host.
 - Announcement discovery is separate from verified payment evidence. Unverified payer-supplied metadata, imported history and seller-signed receipts must not establish payment. The disabled scheme-2 flow has its own remaining acceptance gates.
 - The fee recipient is immutable: if it is blacklisted by a token issuer or cannot receive ETH, checkout for that asset stops until a new router is deployed (audit D5 / contracts M-01).
-- Fiat-priced invoices are disabled in practice: no oracle feed addresses are configured (ADR-0012).
+- Fiat-priced invoices stay disabled in the lean Pages beta (fixed-token invoices only) and on mainnets; only 4 Sepolia / Base Sepolia Chainlink testnet feeds are configured in `packages/chain-adapters/src/quote.ts` (ADR-0012).
 - Policy accounts (scheme `0x47500002`) have an experimental testnet client behind a disabled feature flag. The complete supported flow and lost-key recovery remain unqualified; see [ADR-0027](docs/adr/ADR-0027-policy-end-to-end-gates.md).
 
 ## Hosting
 
-**Hosting is intentionally not configured yet.** There is no deployment target, domain, `ghostpay.eth` record, IPFS pin, Tor mirror or Pages setup, and the release workflow deliberately stops at a draft release. See [ADR-0015](docs/adr/ADR-LOG.md) for the gating decision.
+**Production hosting is not deployed.** There is no hosted production deployment, domain, `ghostpay.eth` record, IPFS pin, or Tor mirror, and the release workflow deliberately stops at a draft release. A lean static GitHub Pages build and manual-dispatch workflow exist ([`.github/workflows/pages.yml`](.github/workflows/pages.yml), [`scripts/pages/build-pages.sh`](scripts/pages/build-pages.sh); payments remain disabled unless reviewed, release-signed testnet manifests and verifying keys are supplied, and GitHub Pages is not a hardened production host). See [ADR-0015](docs/adr/ADR-LOG.md) for the gating decision.
 
 What must happen first:
 
-1. **Deployment manifests exist and are verified:** contracts deployed on a testnet with a throw-away recipient, then a reviewed manifest, bytecode hashes read back from the chain, and the manifest compiled into the hashed bundle (see [DEPLOYMENT_MANIFEST.md](docs/DEPLOYMENT_MANIFEST.md); implementation in progress).
+1. **Deployment manifests exist and are verified:** contracts deployed on a testnet with a throw-away recipient, then a reviewed, release-signed manifest committed for bundling (compile-time bundling, signature checking, and on-chain bytecode/getter readback are implemented in [`apps/web/vite.config.ts`](apps/web/vite.config.ts) and [`apps/web/src/lib/manifest.ts`](apps/web/src/lib/manifest.ts), while actual testnet deployments, release signing, and operator verification remain separate; see [DEPLOYMENT_MANIFEST.md](docs/DEPLOYMENT_MANIFEST.md)).
 2. **Fee recipient decided by the owner:** a hardware wallet or multisig that accepts ETH and is unlikely to be blacklisted ([deployment runbook](docs/operators/deployment-runbook.md)).
 3. **Signed releases:** signed tag, `SHA256SUMS`, SBOM, reproducible build, and a verification procedure users can follow from a separate machine ([release and verify](docs/operators/release-and-verify.md)). The fingerprint of the signing key has not been published.
 4. **Legal review and terms:** the fee model, sanctions and compliance position (ADR-0006), a terms page and a privacy notice for any hosted frontend or relayer. This is an owner action and has not happened.

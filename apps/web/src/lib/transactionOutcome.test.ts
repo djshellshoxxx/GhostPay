@@ -79,6 +79,16 @@ describe('transaction outcomes retain meaning and exact references across locale
     expect(displayMessage(later.message)).not.toMatch(/nothing was sent|no payment was sent/i);
   });
 
+  it('keeps a funds refusal after an approval: its amounts before a request, the neutral detail after one', () => {
+    const short = new UserFacingError({ key: 'error.pay.fundsGasShort', values: { have: '0.001', need: '0.002', short: '0.001', symbol: 'ETH' } });
+    const before = approvedPaymentOutcome(short, false, HASH);
+    expect(before.phase).toBe('prepared');
+    expect(displayMessage(before.message)).toContain('0.002 ETH');
+    const after = approvedPaymentOutcome(short, true, HASH);
+    expect(after.message.values?.['detail']).toEqual({ key: 'transaction.detail.insufficientFunds' });
+    expect(displayMessage(after.message)).not.toMatch(/nothing was sent|no payment was sent/i);
+  });
+
   it('uses a context-specific refusal before a payment request without string manipulation', () => {
     const expired = new UserFacingError({ key: 'error.pay.thisInvoiceHasExpiredNothingWasSent' });
     const result = approvedPaymentOutcome(expired, false, HASH);
@@ -185,5 +195,13 @@ describe('transaction outcomes retain meaning and exact references across locale
     expect(displayMessage(notSent.message)).toContain('remaining allowance is 0.000002 USDC');
     const unknown = approvedPaymentOutcome(partial, true, HASH);
     expect(displayMessage(unknown.message)).toContain('Check your wallet and the recorded transaction outcome');
+  });
+
+  it('preserves broadcast hash and verification-incomplete phase without claiming no payment was sent', () => {
+    const post = new PostBroadcastError(HASH, new SubmissionMismatchError('call data').translation!);
+    const approvalHash = `0x${'7'.repeat(64)}` as const;
+    const result = approvedPaymentOutcome(post, false, approvalHash);
+    expect(result).toMatchObject({ phase: 'verification-incomplete', hash: HASH, approvalHash });
+    expect(displayMessage(result.message)).not.toMatch(/no payment was sent|Nothing was sent/i);
   });
 });

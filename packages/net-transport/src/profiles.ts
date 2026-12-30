@@ -2,7 +2,7 @@ import type { RpcTransport } from '@ghostpay/chain-adapters';
 import { ChainAdapterError, RpcHttpError } from '@ghostpay/chain-adapters';
 import { CredentialSource, PURPOSES, type Isolation, type Purpose, type RandomBytes } from './credentials.js';
 import { NetTransportError, requireConfig } from './errors.js';
-import { createFetchTransport, type FetchLike } from './fetchTransport.js';
+import { createFetchTransport, isI2pHost, type FetchLike } from './fetchTransport.js';
 import { assertTestnet, type NetworkRef } from './guard.js';
 import { httpConnect } from './httpConnect.js';
 import { validateOnionUrl } from './onion.js';
@@ -343,7 +343,7 @@ function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon
   const isolate: Isolation = cfg.isolate ?? (id === 'nym-socks5' ? 'none' : 'per-purpose');
   const src = new CredentialSource(isolate, cfg.rand);
   const timeoutMs = cfg.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
-  requireConfig(Number.isInteger(timeoutMs) && timeoutMs > 0, 'connectTimeoutMs must be a positive integer');
+  requireConfig(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 2_147_483_647, 'connectTimeoutMs must be a positive integer up to 2147483647');
   const allowOnion = id === 'tor-socks' && cfg.allowOnion === true;
   const target = (url: string): ReturnType<typeof parseTargetUrl> => {
     if (id === 'onion') {
@@ -356,6 +356,7 @@ function socksProfile(id: 'tor-socks' | 'onion' | 'nym-socks5', cfg: SocksCommon
     }
     const t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
     if (t.host.replace(/\.+$/, '').endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
+    if (isI2pHost(t.host)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
     return t;
   };
   const extras: TlsExtras = { ca: cfg.tlsCa };
@@ -411,14 +412,14 @@ export function createI2pOutproxyProfile(cfg: I2pConfig): TransportProfile {
   assertTestnet(cfg.network);
   const proxy = parseHttpProxyUrl(cfg.proxyUrl, cfg.allowNonLoopbackProxy === true ? { allowNonLoopback: true } : {});
   const timeoutMs = cfg.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
-  requireConfig(Number.isInteger(timeoutMs) && timeoutMs > 0, 'connectTimeoutMs must be a positive integer');
+  requireConfig(Number.isInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 2_147_483_647, 'connectTimeoutMs must be a positive integer up to 2147483647');
   const extras: TlsExtras = { ca: cfg.tlsCa };
   const make = (): RpcTransport => ({
     send(url, body, init) {
       let t: ReturnType<typeof parseTargetUrl>;
       try {
         t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
-        if (t.host.endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
+        if (t.host.replace(/\.+$/, '').endsWith('.onion')) throw new NetTransportError('ONION_URL', 'onion destinations need the onion profile');
       } catch (e) {
         return Promise.reject(asError(e));
       }
@@ -475,15 +476,27 @@ export const fetchRelayPost: RelayPost = async (url, body, o) => {
   let total = 0;
   if (res.body !== null) {
     const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > o.maxBytes) {
-        await reader.cancel();
-        throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > o.maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // Preserve RESPONSE_TOO_LARGE even if cancelling the stream rejects.
+          }
+          throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Ignore if the stream already detached the reader.
+      }
     }
   }
   const out = new Uint8Array(total);
@@ -511,7 +524,9 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
   if (cfg.hpke === undefined) throw new NetTransportError('UNSUPPORTED_ENV', 'no HPKE implementation was provided');
   const hpke = cfg.hpke;
   const relay = parseTargetUrl(cfg.relayUrl, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
+  if (isI2pHost(relay.host)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
   const targetBase = parseTargetUrl(cfg.targetBase, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
+  if (isI2pHost(targetBase.host)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
   const cmp = compareRelayGateway(cfg.relayUrl, cfg.gatewayOrigin);
   requireConfig(!cmp.sameOrigin, 'relay and gateway must be different origins');
   const configs = parseKeyConfigs(cfg.keyConfig);
@@ -522,9 +537,34 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
   const warnings = cmp.sameDomainHeuristic ? ['relay-gateway-same-domain'] : [];
   const make = (): RpcTransport => ({
     async send(url, body, init) {
+      if (
+        !Number.isInteger(init.timeoutMs) ||
+        init.timeoutMs < 1 ||
+        init.timeoutMs > 2_147_483_647 ||
+        !Number.isSafeInteger(init.maxBytes) ||
+        init.maxBytes < 1
+      ) {
+        throw new NetTransportError('INVALID_CONFIG', 'invalid transport limits');
+      }
       const t = parseTargetUrl(url, cfg.allowPlainHttp === true ? { allowPlainHttp: true } : {});
+      if (isI2pHost(t.host)) throw new NetTransportError('URL_REJECTED', 'i2p destinations need the i2p-outproxy profile');
       if (t.url.origin !== targetBase.url.origin) throw new NetTransportError('URL_REJECTED', 'destination is not the configured target');
+      const callerSignal = init.signal;
+      const abortError = new DOMException('request aborted', 'AbortError');
+      if (isAborted(callerSignal)) throw abortError;
       const ctl = new AbortController();
+      let onCallerAbort: (() => void) | undefined;
+      let callerAbort: Promise<never> | undefined;
+      if (callerSignal !== undefined) {
+        callerAbort = new Promise<never>((_resolve, reject) => {
+          onCallerAbort = (): void => {
+            ctl.abort();
+            reject(abortError);
+          };
+          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        });
+        void callerAbort.catch(() => undefined);
+      }
       const timer = setTimeout(() => {
         ctl.abort();
       }, init.timeoutMs);
@@ -544,23 +584,38 @@ export function createOhttpProfile(cfg: OhttpConfig): TransportProfile {
           padTo,
         );
         const { message, context } = await encapsulateRequest(bhttp, config, suite, hpke);
+        if (isAborted(callerSignal)) throw abortError;
         let res: RelayResponse;
         try {
-          res = await post(relay.url.toString(), message, { signal: ctl.signal, maxBytes: init.maxBytes + 4096 });
+          const pending = post(relay.url.toString(), message, {
+            signal: ctl.signal,
+            maxBytes: Math.min(Number.MAX_SAFE_INTEGER, init.maxBytes + 4096),
+          });
+          if (callerAbort === undefined) {
+            res = await pending;
+          } else {
+            void pending.catch(() => undefined);
+            res = await Promise.race([pending, callerAbort]);
+          }
         } catch (e) {
+          if (isAborted(callerSignal)) throw abortError;
           if (e instanceof ChainAdapterError || e instanceof NetTransportError) throw e;
           throw new ChainAdapterError('RPC_FAILURE', 'transport error or timeout');
         }
+        if (isAborted(callerSignal)) throw abortError;
         if (res.status < 200 || res.status > 299) throw new RpcHttpError(res.status);
         if (res.contentType?.split(';')[0]?.trim().toLowerCase() !== 'message/ohttp-res') {
           throw new NetTransportError('OHTTP_DECAP', 'OHTTP response could not be opened');
         }
         const inner = decodeBhttpResponse(await decapsulateResponse(res.body, context, hpke));
+        if (isAborted(callerSignal)) throw abortError;
         if (inner.status < 200 || inner.status > 299) throw new RpcHttpError(inner.status);
         if (inner.content.length > init.maxBytes) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'response exceeds cap');
         return new TextDecoder().decode(inner.content);
       } finally {
         clearTimeout(timer);
+        if (onCallerAbort !== undefined) callerSignal?.removeEventListener('abort', onCallerAbort);
+        ctl.abort();
       }
     },
   });

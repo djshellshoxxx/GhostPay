@@ -5,7 +5,27 @@ import { defineConfig } from 'vitest/config';
 const src = (name: string): string =>
   fileURLToPath(new URL(`../${name}/src/index.ts`, import.meta.url));
 
+/**
+ * Test files that spend most of their time in key derivation (scrypt). V8 coverage makes that code several times slower, so
+ * `npm test` runs these files in a second pass, without coverage (vitest.nocov.config.ts).
+ * Only list a file whose source files are also covered by other tests. scripts/tests/test-passes.test.mjs checks that every
+ * test file runs in exactly one pass.
+ */
+export const keyDerivationTests = [
+  'src/backup-output-verify.test.ts',
+  'src/c04.backupRecovery.test.ts',
+];
+
 export default defineConfig({
+  plugins: [
+    {
+      // Only while coverage is on, so `vitest run <file> --coverage=false` still finds these files.
+      name: 'ghostpay-key-derivation-tests',
+      configureVitest({ vitest, project }) {
+        if (vitest.config.coverage.enabled) project.config.exclude.push(...keyDerivationTests);
+      },
+    },
+  ],
   resolve: {
     alias: {
       '@ghostpay/ux-vault/portable': fileURLToPath(new URL('../ux-vault/src/portable.ts', import.meta.url)),
@@ -30,7 +50,10 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
-    testTimeout: 60_000,
+    // Many backup, reconcile and receipt tests run the real scrypt profile several times. Hosted Windows runners derive keys
+    // several times slower than Linux (a single test passes 60 s there), so only Windows gets the longer limits.
+    testTimeout: process.platform === 'win32' ? 180_000 : 60_000,
+    hookTimeout: process.platform === 'win32' ? 180_000 : 10_000,
     pool: 'forks',
     coverage: {
       provider: 'v8',

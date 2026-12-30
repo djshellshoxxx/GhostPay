@@ -10,10 +10,14 @@
 | [Testnet usage](testnet-usage.md) | See what works today, what is blocked, and how to run a safe local test |
 | [Set up a stealth meta-address](set-up-stealth-meta-address.md) | Create seller keys, back them up, and get an address to share |
 | [Share public configuration between devices](public-device-exchange.md) | Compare public seller config, transfer preferences, and review registry QR codes |
+| [Send or open a payment request file](payment-request-files.md) | Share and verify offline payment request files without a link |
 | [Review and pay an invoice](review-and-pay-an-invoice.md) | Check an invoice link and pay it safely |
 | [Reconciliation and receipt archive](reconciliation-and-receipts.md) | Review local invoice matches and manage archived seller receipts |
 | [Receive and scan](receive-and-scan.md) | Find payments sent to you and keep private notes about them |
+| [Recover stealth payment keys without GhostPay](recover-stealth-payment-keys.md) | Open exported stealth key files offline and recover funds independently |
 | [Sweep funds and gas privacy](sweep-and-gas-privacy.md) | Move funds to your wallet and understand what that reveals |
+| [Privacy mode: hiding sensitive details on screen](privacy-masking.md) | Mask sensitive amounts, addresses and memos while sharing a screen or working in public |
+| [Session inactivity, browser sleep and retained keys](session-security.md) | Understand auto-lock timing, browser sleep handling and browser-storage limits |
 | [Privacy limits](privacy-limits.md) | See who can learn what (observer table) |
 | [Seller privacy](seller-privacy.md) | The privacy-set banner, scanner lanes and spam, what the scan RPC learns |
 | [Fees](fees.md) | Know exactly what you pay and when GhostPay's fee does not apply |

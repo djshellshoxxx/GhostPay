@@ -80,8 +80,8 @@ export async function createPirHttpServer(pir: PirServer, opts: PirHttpOptions =
       return;
     }
     if (req.method === 'GET' && url.pathname === '/v1/manifest') {
-      const cid = url.searchParams.get('chainId');
-      if (cid !== null && cid !== String(pir.manifest.chainId)) return fail(404);
+      const cids = url.searchParams.getAll('chainId');
+      if (cids.length > 1 || (cids.length === 1 && cids[0] !== String(pir.manifest.chainId))) return fail(404);
       res.writeHead(200, JSON_H);
       res.end(manifestBody);
       return;

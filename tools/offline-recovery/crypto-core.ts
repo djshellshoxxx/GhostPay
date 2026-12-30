@@ -15,6 +15,9 @@ export const KEYPAIR_DOMAIN = 'GhostPay.stealth-keypair.v1' as const;
 export const MASTER_DOMAIN = 'GhostPay.stealth-master.v1' as const;
 export const KEYSTORE_DOMAIN = 'GhostPay.keystore.v1' as const;
 export const BACKUP_INVENTORY_DOMAIN = 'GhostPay.backup-inventory.v1' as const;
+// Detection only: this utility never opens a payment attempts journal. The value is copied from the app's fixed v1
+// journal domain (apps/web/src/lib/attemptJournalPortable.ts); a parity test in test.mjs keeps the two identical.
+const PAYMENT_JOURNAL_DOMAIN = 'GhostPay.wallet-attempts.v1.scrypt-131072-8-1.aes-256-gcm.';
 
 export const DERIVATION = 'eip5564-scheme1-adr0001' as const;
 export const ARCHIVE_MAGIC = 'GPA1' as const;
@@ -479,7 +482,9 @@ export type DetectedFormatKind =
   | 'rawPrivateKey'
   | 'tagArchive'
   | 'backupInventory'
+  | 'paymentJournal'
   | 'unsupported'
+  | 'tooLarge'
   | 'unknown';
 
 export interface DetectedRecoveryFormat {
@@ -502,8 +507,18 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
   t: '\t',
 };
 
-function parseStrictJson(s: string): unknown {
+interface StrictJsonLimits {
+  readonly maxArrayItems?: number;
+  readonly maxNodes?: number;
+}
+
+function parseStrictJson(s: string, limits: StrictJsonLimits = {}): unknown {
   let i = 0;
+  let nodes = 0;
+  const countNode = (): void => {
+    nodes++;
+    if (limits.maxNodes !== undefined && nodes > limits.maxNodes) fail('invalidFile');
+  };
   const ws = (): void => {
     while (i < s.length) {
       const c = s[i];
@@ -544,6 +559,7 @@ function parseStrictJson(s: string): unknown {
 
   const parseValue = (depth: number): unknown => {
     if (depth > 8) fail('invalidFile');
+    countNode();
     const c = s[i];
     if (c === '{') return parseObject(depth);
     if (c === '[') return parseArray(depth);
@@ -577,6 +593,7 @@ function parseStrictJson(s: string): unknown {
       return out;
     }
     for (;;) {
+      if (limits.maxArrayItems !== undefined && out.length >= limits.maxArrayItems) fail('invalidFile');
       ws();
       out.push(parseValue(depth + 1));
       ws();
@@ -1454,6 +1471,13 @@ export function deriveStealthPaymentKey(
 
 // --- 4. Encrypted Tag Archive (.gpa / GPA1) -------------------------------------------------------------------------
 
+/** True when everything after the magic is a complete GPA1 archive layout: length, KDF id and scrypt parameters. */
+function hasGpa1Layout(bytes: Uint8Array): boolean {
+  if (bytes.byteLength > LIMITS.tagArchiveBytes || bytes.byteLength < GPA_HEADER_BYTES + GPA_IV_BYTES + TAG_BYTES) return false;
+  const [kdf, log2N = 0, r = 0, p = 0] = bytes.subarray(4, 8);
+  return kdf === GPA_KDF_SCRYPT && log2N >= MIN_LOG2_N && log2N <= MAX_LOG2_N && r >= 1 && r <= MAX_R && p >= 1 && p <= MAX_P;
+}
+
 function parseGpaHeader(bytes: Uint8Array): {
   readonly N: number;
   readonly r: number;
@@ -1464,6 +1488,20 @@ function parseGpaHeader(bytes: Uint8Array): {
   readonly aad: Uint8Array;
 } {
   if (!(bytes instanceof Uint8Array)) fail('invalidFile');
+  // A later magic (GPA2 to GPA9) is a newer version, reported before size and layout checks as in tag-archive-portable.ts.
+  // One exception, fixed by the frozen vector tags-bad-008: "GPA2" on an otherwise complete GPA1 layout is a wrong magic.
+  if (
+    bytes.byteLength >= 4
+    && bytes[0] === 0x47
+    && bytes[1] === 0x50
+    && bytes[2] === 0x41
+    && bytes[3] !== undefined
+    && bytes[3] >= 0x32
+    && bytes[3] <= 0x39
+    && !(bytes[3] === 0x32 && hasGpa1Layout(bytes))
+  ) {
+    fail('unsupportedVersion');
+  }
   if (bytes.byteLength > LIMITS.tagArchiveBytes) fail('tooLarge');
   if (bytes.byteLength < GPA_HEADER_BYTES + GPA_IV_BYTES + TAG_BYTES) fail('invalidFile');
   if (
@@ -1554,10 +1592,14 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     } catch {
       fail('invalidFile');
     }
-    const doc = exactObject(parseStrictJson(text), ['version', 'createdAt', 'keyVersion', 'records', 'history'], 'invalidFile');
-    const ver = doc['version'];
-    if (typeof ver === 'number' && Number.isSafeInteger(ver) && ver !== 1) fail('unsupportedVersion');
+    const parsed = parseStrictJson(text, { maxArrayItems: LIMITS.maxTagRecords, maxNodes: LIMITS.maxTagRecords * 20 });
+    if (!isRecord(parsed)) fail('invalidFile');
+    // Check authenticated version before exact v1 keys: later versions may change the schema.
+    const ver = parsed['version'];
+    if (typeof ver !== 'number' || !Number.isSafeInteger(ver)) fail('invalidFile');
+    if (ver > 1) fail('unsupportedVersion');
     if (ver !== 1) fail('invalidFile');
+    const doc = exactObject(parsed, ['version', 'createdAt', 'keyVersion', 'records', 'history'], 'invalidFile');
     const createdAt = integer(doc['createdAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile');
     const keyVersion = integer(doc['keyVersion'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile');
     const list = doc['records'];
@@ -1565,7 +1607,7 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     const records: TagSnapshotEntry[] = list.map((item) => {
       const e = exactObject(item, ['chainId', 'createdAt', 'updatedAt', 'payload'], 'invalidFile');
       return {
-        chainId: integer(e['chainId'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
+        chainId: integer(e['chainId'], 1, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         createdAt: integer(e['createdAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         updatedAt: integer(e['updatedAt'], 0, Number.MAX_SAFE_INTEGER, 'invalidFile'),
         payload: validateTagPayload(e['payload']),
@@ -1575,7 +1617,7 @@ export async function decryptTagArchive(bytes: Uint8Array, passphrase: string): 
     if (!isRecord(rawHistory)) fail('invalidFile');
     const history: Record<string, string> = {};
     for (const [k, v] of Object.entries(rawHistory)) {
-      if (!/^\d{1,10}$/.test(k) || typeof v !== 'string') fail('invalidFile');
+      if (!/^[1-9]\d{0,9}$/.test(k) || typeof v !== 'string') fail('invalidFile');
       history[k] = v;
     }
     return {
@@ -1695,7 +1737,7 @@ export async function decryptBackupInventory(
       if (b === undefined || b < 0x20 || b > 0x7e) fail('invalidFile');
     }
     const text = new TextDecoder('ascii').decode(plain);
-    const rawDoc = parseStrictJson(text);
+    const rawDoc = parseStrictJson(text, { maxArrayItems: LIMITS.maxBackupEntries, maxNodes: LIMITS.maxBackupEntries * 32 });
     if (!isRecord(rawDoc)) fail('invalidFile');
     const hasNotes = Object.hasOwn(rawDoc, 'notes');
     const doc = exactObject(rawDoc, hasNotes ? ['entries', 'notes'] : ['entries'], 'invalidFile');
@@ -2029,7 +2071,15 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
   const hasBom = bytes.byteLength >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   const view = hasBom ? bytes.subarray(3) : bytes;
 
-  if (view.byteLength <= LIMITS.keypairFileBytes) {
+  if (view.byteLength > LIMITS.keypairFileBytes) {
+    return {
+      format: 'tooLarge',
+      label: 'File exceeds non-archive backup size limit (1 MiB)',
+      encrypted: false,
+      supported: false,
+    };
+  }
+  {
     let asciiOnly = true;
     for (let i = 0; i < view.byteLength; i++) {
       const b = view[i];
@@ -2040,6 +2090,16 @@ export function detectRecoveryFormat(bytes: Uint8Array): DetectedRecoveryFormat 
     }
     if (asciiOnly) {
       const text = new TextDecoder('ascii').decode(view);
+      // The payment attempts journal is a different GhostPay file that this utility cannot open. Recognize only its
+      // exact fixed v1 domain, and never after a BOM: the offline journal reader refuses a BOM-prefixed file too.
+      if (!hasBom && text.startsWith(PAYMENT_JOURNAL_DOMAIN)) {
+        return {
+          format: 'paymentJournal',
+          label: 'Encrypted Payment Attempts Journal (not a recovery backup)',
+          encrypted: true,
+          supported: false,
+        };
+      }
       if (!hasBom && text.startsWith(`${RAW_LINES[0]}\n`)) {
         return {
           format: 'rawPrivateKey',

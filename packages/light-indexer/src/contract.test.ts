@@ -83,9 +83,31 @@ describe('contract: scan-source createIndexerSource against the light-indexer se
     chain.mine(150, anns);
     expect(await code(client().fetch(REQ))).toBe('CONTINUITY');
   });
-  it('a page cut by the record cap fails CONTINUITY in the client: pagination never looks complete', async () => {
-    const { client } = await setup({ maxPageSize: 5, defaultPageSize: 5 });
-    expect(await code(client({ pageSize: 5 }).fetch(REQ))).toBe('CONTINUITY');
+  it('a window cut by the record cap is read page by page and returns every announcement', async () => {
+    const { chain, client, urls } = await setup({ maxPageSize: 5, defaultPageSize: 5 });
+    const r = await client({ pageSize: 5 }).fetch(REQ);
+    const window = chain.blocks.filter((b) => b.number >= 1000n && b.number <= 1999n);
+    expect(r.announcements.map((a) => a.id)).toEqual(window.flatMap((b) => b.logs.map((l) => `${l.blockHash}:${String(l.logIndex)}`)));
+    expect(r.coverage).toEqual({ fromBlock: 1000n, toBlock: 1999n });
+    // Pages hold whole blocks: each next one starts at the block that did not fit.
+    const cursors: bigint[] = [];
+    let onPage = 0;
+    for (const b of window) {
+      if (onPage + b.logs.length > 5) {
+        cursors.push(b.number);
+        onPage = 0;
+      }
+      onPage += b.logs.length;
+    }
+    expect(cursors.length).toBeGreaterThan(2);
+    const first = urls[0] ?? '';
+    expect(first).toMatch(/\/v1\/logs\?chainId=31337&from=1000&to=1999&pageSize=5$/);
+    expect(urls).toEqual([first, ...cursors.map((c) => `${first}&cursor=${c.toString()}`)]);
+  });
+  it('one block with more records than the server page cap still fails closed (client sees TRANSPORT)', async () => {
+    const { client, urls } = await setup({ maxPageSize: 2, defaultPageSize: 2 }); // block 1500 holds three
+    expect(await code(client({ pageSize: 2 }).fetch(REQ))).toBe('TRANSPORT');
+    expect(urls.at(-1)).toMatch(/&cursor=1500$/);
   });
   it('what anyone can post is served: odd lengths come back as `posted`, other schemes are skipped, nothing is `rejected`', async () => {
     const chain = new FakeChain();

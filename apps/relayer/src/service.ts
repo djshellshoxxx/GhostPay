@@ -138,7 +138,8 @@ interface SentSweep {
   readonly recordId: string;
   readonly gasPrice: bigint;
   readonly reserved: bigint;
-  readonly reservedDay: number;
+  /** Null for a restored reservation outside the persisted budget. */
+  readonly reservedDay: number | null;
   readonly loss: LossReservation;
   /** Monotonic ms when the receipt wait timed out. */
   at: number;
@@ -156,7 +157,7 @@ interface UnknownSend {
   readonly recordId: string;
   readonly gasPrice: bigint;
   readonly reserved: bigint;
-  readonly reservedDay: number;
+  readonly reservedDay: number | null;
   readonly loss: LossReservation;
   /** Monotonic ms of the failed send. */
   readonly at: number;
@@ -174,6 +175,12 @@ interface ChainRuntime {
   lastBreakerState: BreakerState;
   /** Sweeps whose receipt wait timed out, looked up again at the start of later jobs (L5-06), oldest first. */
   readonly pending: SentSweep[];
+  /**
+   * Orders (`owner:nonce`, lowercase owner) whose transaction may still be mined, with the ms time after which a
+   * re-broadcast cannot succeed (the order's deadline). Unlike `pending` it is not capped or aged out by receipt lookups,
+   * so an order evicted from the lookups is still refused (R2-6).
+   */
+  readonly inflightOrders: Map<string, { readonly until: number; readonly recordId: SentSweep['recordId'] }>;
   readonly reverts: RevertRate;
   /** At most one: while set, the lane refuses to send (`send_unsettled`), so no nonce is handed out twice or skipped. */
   unknownSend: UnknownSend | undefined;
@@ -221,6 +228,8 @@ export function lossCleanReserve(globalWei: bigint): bigint {
 const MAX_PENDING_RECEIPTS = 8;
 /** A timed-out sweep never found for this long is dropped: its budget day and loss window are over by then. */
 const PENDING_RECEIPT_MAX_AGE_MS = 86_400_000;
+/** A transaction mined at the very end of the order's deadline may still be reported a little later: keep its guard that long. */
+const INFLIGHT_DEADLINE_GRACE_MS = 120_000;
 
 /** Spec 04: costly failures tolerated per proven owner per window before sweeps are refused up front. */
 const OWNER_FAILURES_PER_WINDOW = 3;
@@ -272,6 +281,8 @@ export class RelayerService {
   private readonly alerts: AlertSink;
   private readonly gasCache = new Map<number, { price: bigint; at: number }>();
   private readonly gasLookups = new Map<number, Promise<bigint>>();
+  private readonly extraFeeCache = new Map<string, { fee: bigint; at: number }>();
+  private readonly extraFeeLookups = new Map<string, Promise<bigint>>();
   private readonly quoteKeys: QuoteKeyring;
   private readonly failures: FailureBudgets;
   private readonly journal: StateJournal;
@@ -329,6 +340,7 @@ export class RelayerService {
         ),
         lastBreakerState: 'closed',
         pending: [],
+        inflightOrders: new Map(),
         unknownSend: undefined,
         lastBalance: undefined,
         feeRemainder: 0n,
@@ -388,11 +400,20 @@ export class RelayerService {
    */
   private restore(rt: ChainRuntime): void {
     const chainId = rt.cfg.chainId;
-    const restored = this.journal.chain(chainId).sends;
+    const stored = this.journal.chain(chainId);
+    if (stored.sends.length === 0) return;
+    // Bind the corrected budget and its reservations in one snapshot before any removal can save it.
+    const snapshot = rt.budget.snapshot();
+    if (snapshot.day < stored.budget.day) {
+      this.journalWrite(rt, () => this.journal.setBudget(chainId, snapshot.day, snapshot.spentWei));
+    }
+    const { budget, sends: restored } = this.journal.chain(chainId);
     for (const rec of restored) {
-      const base = { call: undefined, recordId: rec.id, gasPrice: rec.gasPriceWei, reserved: rec.reservedWei, reservedDay: rec.reservedDay, loss: RESTORED_LOSS };
+      // An unrelated future day must not become eligible when the clock later catches up.
+      const reservedDay = rec.reservedDay === budget.day ? rec.reservedDay : null;
+      const base = { call: undefined, recordId: rec.id, gasPrice: rec.gasPriceWei, reserved: rec.reservedWei, reservedDay, loss: RESTORED_LOSS };
       if (rec.status === 'reserved') {
-        rt.budget.release(rec.reservedWei, rec.reservedDay);
+        if (reservedDay !== null) rt.budget.release(rec.reservedWei, reservedDay);
         this.journalWrite(rt, () => this.journal.removeSend(chainId, rec.id, rt.budget.snapshot()));
         continue;
       }
@@ -405,10 +426,8 @@ export class RelayerService {
         this.journalWrite(rt, () => this.journal.removeSend(chainId, rec.id));
       }
     }
-    if (restored.length > 0) {
-      this.logger.log('warn', 'state_restored', { chainId, errorClass: 'state_restored' });
-      this.d.metrics?.inc('relayer_state_restored_total', { chain_id: chainId });
-    }
+    this.logger.log('warn', 'state_restored', { chainId, errorClass: 'state_restored' });
+    this.d.metrics?.inc('relayer_state_restored_total', { chain_id: chainId });
   }
 
   /**
@@ -428,11 +447,20 @@ export class RelayerService {
 
   /** Adds a timed-out or restored sweep to the receipt lookups; the oldest beyond the cap is dropped (reservations kept). */
   private trackPending(rt: ChainRuntime, sent: SentSweep): void {
+    if (sent.call !== undefined) {
+      const deadlineMs = Number(sent.call.sweep.deadline) * 1000;
+      const until = Number.isSafeInteger(deadlineMs) ? deadlineMs + INFLIGHT_DEADLINE_GRACE_MS : this.now() + PENDING_RECEIPT_MAX_AGE_MS;
+      rt.inflightOrders.set(this.orderKey(sent.call), { until, recordId: sent.recordId });
+    }
     rt.pending.push(sent);
     if (rt.pending.length > MAX_PENDING_RECEIPTS) {
       const dropped = rt.pending.shift();
       if (dropped !== undefined) this.journalWrite(rt, () => this.journal.removeSend(rt.cfg.chainId, dropped.recordId));
     }
+  }
+
+  private orderKey(call: SweepCall): string {
+    return `${call.sweep.owner.toLowerCase()}:${call.sweep.nonce.toString()}`;
   }
 
   /** @returns Public configuration (`GET /v1/info`). */
@@ -499,9 +527,12 @@ export class RelayerService {
     await this.d.sourceChecks?.ensureAgreement(req.chainId);
     const gasPrice = await this.quoteGasPrice(rt);
     const units = token.permit ? rt.cfg.gasUnits.sweepWithPermit : rt.cfg.gasUnits.sweep;
+    // OP Stack chains add an L1 data fee (and operator fee) to gas * price. Unreadable: refuse, never assume zero.
+    const extraFee = await this.quoteExtraFee(rt, units);
+    const nativeCost = units * gasPrice + extraFee;
     const conversion = this.d.tokenPrices.quoteNativeToTokenUnits === undefined
-      ? { amount: await this.d.tokenPrices.nativeToTokenUnits(req.chainId, token, units * gasPrice) }
-      : await this.d.tokenPrices.quoteNativeToTokenUnits(req.chainId, token, units * gasPrice);
+      ? { amount: await this.d.tokenPrices.nativeToTokenUnits(req.chainId, token, nativeCost) }
+      : await this.d.tokenPrices.quoteNativeToTokenUnits(req.chainId, token, nativeCost);
     const gasCost = conversion.amount;
     // Spec 04 grief reserve: price a margin for gas lost when the owner drains or revokes first (rounded up).
     const griefBps = BigInt(this.d.config.gas.griefReserveBps ?? 0);
@@ -699,6 +730,32 @@ export class RelayerService {
     return price;
   }
 
+  /**
+   * The quote's extra (OP Stack L1) fee, cached like {@link quoteGasPrice} so anonymous quotes cannot turn into oracle
+   * RPC calls (S3-07, L5-03): one lookup per chain and gas-unit count per TTL, shared by concurrent quotes. A failure is
+   * never cached and is a 503 (never priced at zero).
+   */
+  private async quoteExtraFee(rt: ChainRuntime, units: bigint): Promise<bigint> {
+    const ttl = this.d.gasPriceCacheMs ?? this.d.config.gas.quoteCacheSeconds * 1000;
+    const key = `${String(rt.cfg.chainId)}:${units.toString()}`;
+    const t = this.now();
+    const hit = this.extraFeeCache.get(key);
+    if (ttl > 0 && hit !== undefined && t >= hit.at && t - hit.at < ttl) return hit.fee;
+    let lookup = this.extraFeeLookups.get(key);
+    if (lookup === undefined) {
+      lookup = rt.client.quoteExtraFee(units).finally(() => this.extraFeeLookups.delete(key));
+      this.extraFeeLookups.set(key, lookup);
+    }
+    let fee: bigint;
+    try {
+      fee = await lookup;
+    } catch {
+      throw new RelayerError(503, 'rpc_unavailable');
+    }
+    this.extraFeeCache.set(key, { fee, at: t });
+    return fee;
+  }
+
   private async gasPrice(rt: ChainRuntime): Promise<bigint> {
     let price: bigint;
     try {
@@ -712,6 +769,7 @@ export class RelayerService {
 
   /** The configured gas price cap; refusing above it is neutral for the breaker (a spike, not an outage). */
   private capGasPrice(rt: ChainRuntime, price: bigint): bigint {
+    if (price <= 0n) throw new RelayerError(503, 'rpc_unavailable');
     if (price > rt.cfg.maxGasPriceWei) throw new RelayerError(503, 'gas_price_too_high', 30);
     return price;
   }
@@ -772,6 +830,14 @@ export class RelayerService {
       const waitMs = this.unknownSendGraceMs() - (this.mono() - unsettled.at);
       throw new RelayerError(503, 'send_unsettled', Math.max(1, Math.ceil(waitMs / 1000)));
     }
+
+    // R2-6: the node reads order state at `latest`, so an order whose first transaction is still unmined (a timed-out
+    // receipt, or a send reconciled as broadcast) looks unused. Refuse the same (owner, nonce) here, neutrally and before
+    // anything is simulated, reserved or signed: a second transaction would only revert and cost the relayer gas.
+    // Orders re-adopted after a restart carry no call (the journal keeps no owner), so they are not covered by this guard.
+    for (const [key, entry] of rt.inflightOrders) if (entry.until < this.now()) rt.inflightOrders.delete(key);
+    const orderKey = this.orderKey(requested);
+    if (rt.inflightOrders.has(orderKey)) throw new RelayerError(409, 'nonce_used');
 
     // Operational (non-user) failures feed the breaker; user-caused reverts do not.
     const op = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -849,16 +915,19 @@ export class RelayerService {
       this.alerts.send({ kind: 'price_stale', chainId: cfg.chainId });
       return new RelayerError(503, 'price_stale');
     };
-    const coversGas = async (estimate: bigint, price: bigint): Promise<boolean> => {
+    const coversGas = async (estimate: bigint, price: bigint, extraFee: bigint): Promise<boolean> => {
+      const native = estimate * price + extraFee;
       const converted = this.d.tokenPrices.quoteNativeToTokenUnits === undefined
-        ? { amount: await this.d.tokenPrices.nativeToTokenUnits(cfg.chainId, token, estimate * price) }
-        : await this.d.tokenPrices.quoteNativeToTokenUnits(cfg.chainId, token, estimate * price);
+        ? { amount: await this.d.tokenPrices.nativeToTokenUnits(cfg.chainId, token, native) }
+        : await this.d.tokenPrices.quoteNativeToTokenUnits(cfg.chainId, token, native);
       priceValidUntil = converted.validUntil;
       const refusal = priceRefusal();
       if (refusal !== undefined) throw refusal;
       return call.sweep.fee * 100n >= converted.amount * BigInt(this.d.config.gas.coverPercent);
     };
-    if (!(await coversGas(firstSimulation.gasEstimate, gasPrice)))
+    // OP Stack L1 data fee and operator fee for this exact transaction (0 elsewhere); unreadable fails closed.
+    const firstExtraFee = await op(() => client.estimateExtraFee(call, firstSimulation.gasLimit, gasPrice));
+    if (!(await coversGas(firstSimulation.gasEstimate, gasPrice, firstExtraFee)))
       throw new RelayerError(422, 'fee_below_gas_cost');
 
     const sendGasPrice = await readGasPrice();
@@ -878,13 +947,14 @@ export class RelayerService {
     }
     if (finalSimulation.gasLimit > cfg.maxGasLimit) throw new RelayerError(422, 'gas_limit_too_high');
     await this.d.sourceChecks?.ensureAgreement(cfg.chainId);
-    if (!(await coversGas(finalSimulation.gasEstimate, sendGasPrice)))
+    const finalExtraFee = await op(() => client.estimateExtraFee(call, finalSimulation.gasLimit, sendGasPrice));
+    if (!(await coversGas(finalSimulation.gasEstimate, sendGasPrice, finalExtraFee)))
       throw new RelayerError(422, 'fee_below_gas_cost');
     // Next to the send and before anything is reserved: only the nonce read and the send itself follow.
     if (deadlineTooSoon()) throw new RelayerError(422, 'deadline_too_soon');
 
     const gasLimit = finalSimulation.gasLimit;
-    const reserved = gasLimit * sendGasPrice;
+    const reserved = gasLimit * sendGasPrice + finalExtraFee;
     // One reservation for the whole sweep: each source's key and group, and the global cap once (L5-02).
     const loss = this.lossBudget.reserveAll(keys, reserved);
     if (loss === null) {
@@ -1004,7 +1074,7 @@ export class RelayerService {
         return;
       }
       setOutcome(classifyRelayOutcome(r.status === 'success' ? 'confirmed' : 'mined_revert_state_changed'));
-      this.settleReceipt(rt, sent, { status: r.status, gasUsed: r.gasUsed });
+      this.settleReceipt(rt, sent, r.extraFeeWei === undefined ? { status: r.status, gasUsed: r.gasUsed } : { status: r.status, gasUsed: r.gasUsed, extraFeeWei: r.extraFeeWei });
     })();
     return { value: { txHash }, settled };
   }
@@ -1127,7 +1197,7 @@ export class RelayerService {
     if (u.mined || this.mono() - u.at < this.unknownSendGraceMs()) return;
     rt.unknownSend = undefined;
     rt.nonces.invalidate();
-    rt.budget.release(u.reserved, u.reservedDay);
+    if (u.reservedDay !== null) rt.budget.release(u.reserved, u.reservedDay);
     u.loss.release();
     this.journalWrite(rt, () => this.journal.removeSend(chainId, u.recordId, rt.budget.snapshot()));
     this.logger.log('info', 'send_not_broadcast', { chainId, errorClass: 'send_not_broadcast' });
@@ -1137,8 +1207,19 @@ export class RelayerService {
   /** Settles a mined sweep: returns unused budget and releases its loss reservations, or charges a mined revert. */
   private settleReceipt(rt: ChainRuntime, sent: SentSweep, r: MinedReceipt): void {
     const { cfg, budget } = rt;
-    const spent = r.gasUsed * sent.gasPrice;
-    budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
+    // Only the send that set the entry clears it: a late receipt of an earlier, dropped send of the same order must not
+    // release the guard of the re-signed order that replaced it.
+    if (sent.call !== undefined) {
+      const key = this.orderKey(sent.call);
+      if (rt.inflightOrders.get(key)?.recordId === sent.recordId) rt.inflightOrders.delete(key);
+    }
+    // Execution gas plus any OP Stack L1 data and operator fee. A receipt that should carry the extra fee but does not
+    // (null) leaves the fee unknown: fail closed and treat the whole reservation as spent.
+    const spent = r.extraFeeWei === null ? sent.reserved : r.gasUsed * sent.gasPrice + (r.extraFeeWei ?? 0n);
+    if (sent.reservedDay !== null) budget.release(sent.reserved > spent ? sent.reserved - spent : 0n, sent.reservedDay);
+    // Spend above the reservation (an L1 fee that rose past the reserve multiple) is charged too, so the daily budget
+    // stays a cap on what the hot key really spends.
+    if (spent > sent.reserved) budget.charge(spent - sent.reserved);
     this.journalWrite(rt, () => this.journal.removeSend(cfg.chainId, sent.recordId, budget.snapshot()));
     this.d.metrics?.addInteger('relayer_gas_spent_wei_total', spent, { chain_id: cfg.chainId });
     this.d.metrics?.inc('relayer_sweep_receipts_total', { chain_id: cfg.chainId, outcome: r.status });

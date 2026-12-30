@@ -32,6 +32,8 @@ export PATH="$HOME/.foundry/bin:$PATH"
 DEV_DEPLOYER_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" # account 0
 DEV_FEE_RECIPIENT="0x70997970C51812dc3A010C7d01b50e0d17dc79C8"                          # account 1
 OP_GAS_PRICE_ORACLE="0x420000000000000000000000000000000000000F"
+# Canonical ERC-5564 announcer: the app requires a manifest for a real chain id (84532 below) to name it.
+CANONICAL_ANNOUNCER="0x55649E01B5Df198D18D95b5cc5051630cfD45564"
 # PUSH1 0x20 PUSH1 0x00 RETURN: answers every call with one zero word (L1 data fee and operator fee are 0 here).
 ZERO_WORD_CODE="0x60206000f3"
 
@@ -84,11 +86,17 @@ for _ in $(seq 1 50); do
 done
 case "$(rpc web3_clientVersion)" in *'"anvil/'*) ;; *) die "$RPC_URL is not anvil" ;; esac
 
+echo "== place the reference announcer at the canonical ERC-5564 address"
+ANNOUNCER_CODE="$(cd "$ROOT/packages/contracts" && FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" \
+  forge inspect test/utils/ERC5564Announcer.sol:ERC5564Announcer deployedBytecode --offline)" || die "announcer bytecode unavailable"
+case "$ANNOUNCER_CODE" in 0x6*) ;; *) die "unexpected announcer bytecode" ;; esac
+rpc anvil_setCode "[\"$CANONICAL_ANNOUNCER\",\"$ANNOUNCER_CODE\"]" >/dev/null
+
 echo "== deploy (script/devnet/DeployDevnet.s.sol, isolated forge out/cache/broadcast)"
 (
   cd "$ROOT/packages/contracts"
   FOUNDRY_OUT="$WORK/forge-out" FOUNDRY_CACHE_PATH="$WORK/forge-cache" FOUNDRY_BROADCAST="$WORK/broadcast" \
-    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
+    FEE_RECIPIENT="$DEV_FEE_RECIPIENT" DEVNET_ANNOUNCER="$CANONICAL_ANNOUNCER" forge script script/devnet/DeployDevnet.s.sol:DeployDevnet --offline \
     --rpc-url "$RPC_URL" --broadcast --private-key "$DEV_DEPLOYER_KEY" --slow >"$WORK/forge.log" 2>&1
 ) || { tail -n 30 "$WORK/forge.log" >&2; die "forge deploy failed"; }
 BROADCAST="$WORK/broadcast/DeployDevnet.s.sol/31337/run-latest.json"
@@ -98,6 +106,24 @@ echo "== switch the local chain to Base Sepolia id (84532) and stub the OP fee o
 rpc anvil_setChainId '[84532]' >/dev/null
 case "$(rpc eth_chainId)" in *'"0x14a34"'*) ;; *) die "anvil_setChainId did not take effect" ;; esac
 rpc anvil_setCode "[\"$OP_GAS_PRICE_ORACLE\",\"$ZERO_WORD_CODE\"]" >/dev/null
+# The stub quotes a zero L1 data fee, so the node must charge zero too. anvil applies OP Stack fees only when started on
+# an OP chain id (then priced from L1Block slot 1, which can be zeroed); this one starts on 31337 and is switched, so
+# it charges none. Probe a plain transfer from a fresh impersonated address
+# and stop if anvil ever charges more than gasUsed * effectiveGasPrice, so a hidden L1 fee cannot slip past the app's
+# 2x fee reserve.
+PROBE="0x0000000000000000000000000000000000011fee"
+rpc anvil_setBalance "[\"$PROBE\",\"0xde0b6b3a7640000\"]" >/dev/null
+rpc anvil_impersonateAccount "[\"$PROBE\"]" >/dev/null
+probe_hash="$(rpc eth_sendTransaction "[{\"from\":\"$PROBE\",\"to\":\"$DEV_FEE_RECIPIENT\",\"value\":\"0x1\",\"gas\":\"0x5208\"}]" \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).result))')"
+rpc anvil_stopImpersonatingAccount "[\"$PROBE\"]" >/dev/null
+probe_receipt="$(rpc eth_getTransactionReceipt "[\"$probe_hash\"]")"
+probe_after="$(rpc eth_getBalance "[\"$PROBE\",\"latest\"]")"
+node -e '
+  const r = JSON.parse(process.argv[1]).result, after = BigInt(JSON.parse(process.argv[2]).result);
+  const hidden = 10n ** 18n - after - BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice) - 1n;
+  if (r.status !== "0x1" || hidden !== 0n) { console.error(`browser-devnet: node charged a hidden L1 fee of ${hidden} wei but the oracle stub quotes 0`); process.exit(1); }
+' "$probe_receipt" "$probe_after" || die "fee oracle stub and node disagree"
 
 echo "== sign the devnet manifest with the public Playwright test key"
 node "$ROOT/apps/web/e2e/devnet/prepare-devnet-manifest.mjs" --rpc "$RPC_URL" --broadcast "$BROADCAST" \
@@ -109,7 +135,7 @@ elif [ "$MODE" = "pages" ]; then
   echo "== playwright (GitHub Pages artifact on http://localhost:$PAGES_PORT/GhostPay/ against $RPC_URL)"
   cd "$ROOT/apps/web"
   GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_PAGES_OUT="$WORK/pages" GHOSTPAY_PAGES_WEB_PORT="$PAGES_PORT" \
-    npx playwright test -c playwright.pages-devnet.config.ts
+    npx --no -- playwright test -c playwright.pages-devnet.config.ts
   if [ -n "${GHOSTPAY_PAGES_ERC20:-}" ]; then
     echo "browser-devnet: PASS (pages, ERC-20 ${GHOSTPAY_PAGES_ERC20} only)"
   else
@@ -119,6 +145,6 @@ else
 echo "== playwright (built app on http://localhost:$WEB_PORT against $RPC_URL)"
 cd "$ROOT/apps/web"
 GHOSTPAY_DEVNET_STATE="$WORK/devnet.json" GHOSTPAY_DEVNET_DIST="$WORK/dist" GHOSTPAY_DEVNET_WEB_PORT="$WEB_PORT" \
-  npx playwright test -c playwright.devnet.config.ts
+  npx --no -- playwright test -c playwright.devnet.config.ts
 echo "browser-devnet: PASS"
 fi

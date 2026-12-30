@@ -78,6 +78,49 @@ describe('reconcileSweepJournals', () => {
     expect(reconcileSweepJournals([direct(1, 1, 'included')], [], [direct(1, 1, 'expired')])).toEqual([direct(1, 1, 'included')]);
     expect(() => reconcileSweepJournals([direct(1, 1)], [], [direct(1, 2)])).toThrow(expect.objectContaining(INVALID) as Error);
   });
+
+  it('legacy copy: accepts equivalent mixed-case addresses and reordered otherHashes', () => {
+    const upperOwner = '0x5555555555555555555555555555555555555555'.replaceAll('5', 'A') as `0x${string}`;
+    const upperRelayer = '0x2222222222222222222222222222222222222222'.replaceAll('2', 'B') as `0x${string}`;
+    const snapDirect: SweepLock = { ...direct(1, 3, 'unknown-after-handoff', upperOwner.toLowerCase() as `0x${string}`), otherHashes: [h(1), h(2)] };
+    const legacyDirect: SweepLock = { ...direct(1, 3, 'unknown-after-handoff', upperOwner), otherHashes: [h(2), h(1)] };
+    expect(reconcileSweepJournals([snapDirect], [], [legacyDirect])).toEqual([snapDirect]);
+
+    const snapRelayed: SweepLock = { chainId: 84532, owner: upperOwner.toLowerCase() as `0x${string}`, order: { relayer: upperRelayer.toLowerCase() as `0x${string}`, nonce: 1n, deadline: 1_800_000_000 }, status: 'submitted' };
+    const legacyRelayed: SweepLock = { chainId: 84532, owner: upperOwner, order: { relayer: upperRelayer, nonce: 1n, deadline: 1_800_000_000 }, status: 'submitted' };
+    expect(reconcileSweepJournals([snapRelayed], [], [legacyRelayed])).toEqual([snapRelayed]);
+  });
+
+  it('same unresolved direct attempt: unions local otherHashes into authority and fails closed past MAX_OTHER_HASHES', () => {
+    const held: SweepLock = { ...direct(3, 2), otherHashes: [h(1)] };
+    const local: SweepLock = { ...direct(3, 1), otherHashes: [h(4)] };
+    expect(reconcileSweepJournals([held], [local], [])).toEqual([{ ...held, otherHashes: [h(1), h(4)] }]);
+
+    const fullHeld: SweepLock = { ...direct(3, 2), otherHashes: [h(1), h(4), h(5)] };
+    const extraLocal: SweepLock = { ...direct(3, 1), otherHashes: [h(6)] };
+    expect(() => reconcileSweepJournals([fullHeld], [extraLocal], [])).toThrow(expect.objectContaining(INVALID) as Error);
+
+    // A fully covered predecessor leaves the resolved snapshot alone.
+    const resolvedHeld: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
+    expect(reconcileSweepJournals([resolvedHeld], [direct(3, 1)], [])).toEqual([resolvedHeld]);
+    expect(reconcileSweepJournals([resolvedHeld], [local], [])).toEqual([{ ...resolvedHeld, otherHashes: [h(1), h(4)] }]);
+  });
+
+  it('retains same-nonce history when a different pending primary re-blocks a resolved snapshot', () => {
+    const settled: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
+    const pending: SweepLock = { ...direct(3, 4, 'submitted'), otherHashes: [h(1)] };
+    expect(reconcileSweepJournals([settled], [pending], [])).toEqual([{ ...pending, otherHashes: [h(1), h(2)] }]);
+  });
+
+  it('keeps same-nonce evidence from resolved mirrors and legacy rows without crossing chain or owner', () => {
+    const settled: SweepLock = { ...direct(3, 2, 'included'), otherHashes: [h(1)] };
+    const earlier = direct(3, 3, 'replaced');
+    const otherChain = { ...earlier, chainId: 11155111 };
+    const otherOwner = { ...earlier, owner: OWNER2 };
+    expect(reconcileSweepJournals([settled], [earlier, otherChain, otherOwner], [direct(3, 4, 'included')])).toEqual([
+      { ...settled, otherHashes: [h(1), h(3), h(4)] }, otherChain, otherOwner,
+    ]);
+  });
 });
 
 describe('encodeSweepJournal caps', () => {

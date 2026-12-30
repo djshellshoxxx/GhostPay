@@ -46,7 +46,7 @@ export async function readSecret(
   if (given > 1) throw usageError('SECRET_SOURCE_AMBIGUOUS', `give the ${rule.label} from only one source.`);
   let text: string;
   if (file !== undefined) text = await ctx.secret(file);
-  else if (stdin) text = await ctx.stdin();
+  else if (stdin) text = await ctx.secretStdin();
   else {
     const name = envName as string;
     if (!ENV_NAME_RE.test(name))
@@ -78,12 +78,12 @@ export async function readPassphrase(ctx: Ctx, a: Parsed, prefix = 'passphrase',
   const given = Number(file !== undefined) + Number(name !== undefined) + Number(stdin);
   if (given === 0) {
     if (!required) return undefined;
-    throw usageError('SECRET_SOURCE_MISSING', 'a passphrase source is required.', `Use --${prefix}-file PATH or --${prefix}-stdin.`);
+    throw usageError('SECRET_SOURCE_MISSING', 'a passphrase source is required.', `Use --${prefix}-file PATH, --${prefix}-env NAME or --${prefix}-stdin.`);
   }
   if (given !== 1) throw usageError('SECRET_SOURCE_AMBIGUOUS', 'give the passphrase from only one source.');
   let text: string;
   if (file !== undefined) text = await ctx.secret(file);
-  else if (stdin) text = await ctx.stdin();
+  else if (stdin) text = await ctx.secretStdin();
   else {
     if (name === undefined || !ENV_NAME_RE.test(name)) throw usageError('BAD_ENV_NAME', 'passphrase environment options take a variable NAME, never its value.');
     const value = ctx.io.env[name];

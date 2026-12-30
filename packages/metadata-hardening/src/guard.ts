@@ -122,6 +122,14 @@ export function shuffle<T>(items: readonly T[], rng?: RandomSource): T[] {
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+const DNS_OR_IPV4_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const IPV6_BRACKET_RE = /^\[[0-9a-f:]+\]$/;
+
+/** @internal Rejects hostnames with CSP/delimiter characters (`;`, `,`, `'`, `*`, etc.) permitted by WHATWG URL parsing. */
+export function isValidHostname(hostname: string): boolean {
+  if (hostname.length === 0 || hostname.length > 253) return false;
+  return IPV6_BRACKET_RE.test(hostname) || DNS_OR_IPV4_RE.test(hostname);
+}
 
 /**
  * Validates an endpoint URL: https, or http only for loopback (anvil); no credentials, no
@@ -140,7 +148,7 @@ export function parseEndpoint(url: string): string {
   }
   const loop = LOOPBACK.has(u.hostname);
   const schemeOk = u.protocol === 'https:' || (u.protocol === 'http:' && loop);
-  if (!schemeOk || u.username !== '' || u.password !== '' || u.hash !== '' || u.search !== '') {
+  if (!schemeOk || !isValidHostname(u.hostname) || u.username !== '' || u.password !== '' || u.hash !== '' || u.search !== '') {
     throw new MetadataHardeningError('INVALID_INPUT', 'endpoint must be https, without credentials, query or fragment');
   }
   return u.origin + (u.pathname === '/' ? '' : u.pathname.replace(/\/$/, ''));

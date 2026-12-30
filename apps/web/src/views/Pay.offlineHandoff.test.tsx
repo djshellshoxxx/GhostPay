@@ -79,6 +79,7 @@ async function toWalletList(wallet: MockWallet, allowance: () => unknown = () =>
   const { fragment } = await makeParsed();
   let granted: bigint | undefined;
   const rpc = mockRpc(84532, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_call') {
       const { to, data } = params[0] as { to: string; data: string };
       if (granted !== undefined && to.toLowerCase() === USDC_84532 && data.startsWith('0xdd62ed3e')) return word(granted);

@@ -7,7 +7,6 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { base58, bech32m, createBase58check } from '@scure/base';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { makeParsed } from '../test/invoiceFixtures';
-import { encryptKeystore } from './keystore';
 import type { LocalReceipt } from './payExec';
 import {
   MAX_QR_TEXT_BYTES,
@@ -18,7 +17,7 @@ import {
   type QrClassification,
 } from './qrClassify';
 import { receiptJson, signReceipt } from './receipts';
-import { clearSession, generateSession, getSessionPublic } from './session';
+import { clearSession, exportKeystore, generateSession, getSessionPublic } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 import { exportSettingsExchange } from './settingsExchange';
 import { exportSellerPairing } from './sellerPairing';
@@ -91,13 +90,8 @@ beforeAll(async () => {
   const pub = getSessionPublic();
   if (pub === undefined) throw new Error('fixture: no session');
   const pairing = exportSellerPairing(pub, [11155111]);
+  const keystore = await exportKeystore(KEYSTORE_PASSPHRASE, { N: 1 << 14 });
   clearSession();
-  const keystore = await encryptKeystore(
-    { spendingKey: new Uint8Array(32).fill(1), viewingKey: new Uint8Array(32).fill(2), signingKey: new Uint8Array(32).fill(3) },
-    { metaAddress: pub.metaAddress, signer: pub.signerPublicKey },
-    KEYSTORE_PASSPHRASE,
-    { N: 1 << 14 },
-  );
   fx = {
     chunks: encodeMultipart(utf8ToBytes('x'.repeat(900)), { chunkChars: 400 }),
     plainLink: plain.link,

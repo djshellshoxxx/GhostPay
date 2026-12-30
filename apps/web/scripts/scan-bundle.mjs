@@ -22,6 +22,15 @@ export const ALLOWED_URLS = [
   { prefix: 'https://4byte.sourcify.dev/', reason: 'viem error hint text ("you can look up the signature here")' },
 ];
 
+/**
+ * Inert markup that names an origin as visible text on one static page. Matched exactly, tag included, on that page only,
+ * so the same origin in a resource or any other text still fails. (Links are allowed separately, see scanHtmlDocument.)
+ */
+const ALLOWED_PAGE_TEXT = {
+  // The guide warns that this origin is shared with the account's other Pages sites.
+  'help.html': ['<code>https://djshellshoxxx.github.io</code>'],
+};
+
 /** React DOM internals that legitimately contain these substrings (name-agnostic fingerprints). */
 const REACT_INNERHTML_OK = [
   /\.innerHTML=`<script><\\\/script>`/g, // React creates a <script> element through a div
@@ -123,6 +132,44 @@ function scanHosts(text, label, problems, approvedOrigin) {
   }
 }
 
+/** Inline-code, remote-resource and CSP/referrer checks for one emitted HTML document. */
+function scanHtmlDocument(html, label, problems) {
+  // Visit every script start tag. An HTML parser ends a script element at `</script` followed by whitespace, `/`
+  // or `>` (any case), so the end tag may carry whitespace or junk attributes; an element with no end tag runs to
+  // the end of the document. Neither form may escape the inline-code checks.
+  const scriptStart = /<script\b([^>]*)>/gi;
+  const scriptEnd = /<\/script(?=[\s/>])[^>]*>/gi;
+  for (let start = scriptStart.exec(html); start !== null; start = scriptStart.exec(html)) {
+    const attrs = start[1];
+    scriptEnd.lastIndex = scriptStart.lastIndex;
+    const end = scriptEnd.exec(html);
+    const body = html.slice(scriptStart.lastIndex, end === null ? html.length : end.index);
+    if (end === null) problems.push(`${label}: unterminated <script>`);
+    if (!/\bsrc\s*=/.test(attrs)) problems.push(`${label}: inline <script>`);
+    else if (body.trim() !== '') problems.push(`${label}: script with both src and inline body`);
+    if (/\bsrc\s*=\s*["']?(?:https?:)?\/\//.test(attrs)) problems.push(`${label}: remote script`);
+    if (end === null) break;
+    scriptStart.lastIndex = scriptEnd.lastIndex;
+  }
+  if (/<style\b/i.test(html)) problems.push(`${label}: inline <style>`);
+  if (/\sstyle\s*=/i.test(html)) problems.push(`${label}: inline style attribute`);
+  if (/\son[a-z]+\s*=/i.test(html)) problems.push(`${label}: inline event handler attribute`);
+  if (/<link\b[^>]*\bhref\s*=\s*["']?(?:https?:)?\/\//i.test(html)) problems.push(`${label}: remote <link>`);
+  if (!/http-equiv="Content-Security-Policy"/.test(html)) problems.push(`${label}: meta CSP missing`);
+  if (!/name="referrer"\s+content="no-referrer"/.test(html)) problems.push(`${label}: meta referrer no-referrer missing`);
+  if (/script-src[^;"]*'unsafe-(?:inline|eval)'/.test(html)) problems.push(`${label}: CSP allows unsafe-inline/eval scripts`);
+  if (/style-src[^;"]*'unsafe-inline'/.test(html)) problems.push(`${label}: CSP allows unsafe-inline styles`);
+  // The app entry is strict: only ALLOWED_URLS may appear. Static pages (help, privacy) may also link out with plain
+  // https <a href> navigation. Only that href value and the exact ALLOWED_PAGE_TEXT are masked, so any other lowercase
+  // http(s) or ws(s) URL that scanHosts recognizes (img/script/link source, text, http: links) still fails.
+  let scanned = html;
+  if (label !== 'index.html') {
+    for (const text of ALLOWED_PAGE_TEXT[label] ?? []) scanned = scanned.replaceAll(text, '<code></code>');
+    scanned = scanned.replace(/(<a\b[^>]*?\bhref\s*=\s*)(["'])https:\/\/[^"'<>\s]*\2/gi, '$1$2#$2');
+  }
+  scanHosts(scanned, label, problems);
+}
+
 /**
  * Scan a source file for forbidden sinks using the TypeScript AST, so comment-like text inside strings, templates,
  * regular expressions or JSX cannot erase adjacent executable sinks. This checks syntax, not alias/data flow.
@@ -154,6 +201,25 @@ export function scanSourceSinks(text, fileName) {
   return [...found];
 }
 
+/**
+ * Vite builds its whole `import.meta.env` object as `{BASE_URL, MODE, DEV, PROD, SSR, ...every VITE_* value}`.
+ * Any source that passes, spreads or indexes `import.meta.env` (instead of reading one dotted name) makes that object
+ * appear in the emitted bundle together with every `VITE_*` value, whether or not the build sets any. The four fixed
+ * keys are the fingerprint: all of BASE_URL, MODE, DEV and PROD as object keys within one short window, in any order,
+ * quoted or not (minified `{BASE_URL:"./",DEV:!1,...}` or unminified `{"BASE_URL":"/",...}`). Individual
+ * `VITE_*` names are deliberately not banned: a legitimate object such as `{VITE_EMBED_IFRAME:...}` is one named value.
+ */
+const ENV_OBJECT_KEY = /(?<![\w$.])["'`]?MODE["'`]?\s*:/g;
+const ENV_OBJECT_WINDOW = 400;
+export function hasViteEnvObject(text) {
+  for (const m of text.matchAll(ENV_OBJECT_KEY)) {
+    const around = text.slice(Math.max(0, m.index - ENV_OBJECT_WINDOW), m.index + ENV_OBJECT_WINDOW);
+    if ((/(?<![\w$.])["'`]?BASE_URL["'`]?\s*:/.test(around)) && (/(?<![\w$.])["'`]?DEV["'`]?\s*:/.test(around))
+      && (/(?<![\w$.])["'`]?PROD["'`]?\s*:/.test(around))) return true;
+  }
+  return false;
+}
+
 /** Scans a built `dist` directory (and optionally the app source tree) and returns a list of problems. */
 export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
   const problems = [];
@@ -164,6 +230,9 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
   for (const f of files) {
     const r = rel(f);
     if (r.endsWith('.map')) problems.push(`${r}: source map emitted`);
+    if (/\.(js|mjs|html)$/.test(r) && hasViteEnvObject(readFileSync(f, 'utf8'))) {
+      problems.push(`${r}: Vite import.meta.env object inlined (a source passes or indexes the whole env, leaking every VITE_* value)`);
+    }
     if (/\.(js|mjs|css)$/.test(r)) {
       const text = readFileSync(f, 'utf8');
       if (/sourceMappingURL/.test(text)) problems.push(`${r}: sourceMappingURL reference`);
@@ -191,36 +260,11 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin) {
     }
   }
 
-  const indexPath = join(distDir, 'index.html');
-  if (!existsSync(indexPath)) problems.push('index.html missing');
-  else {
-    const html = readFileSync(indexPath, 'utf8');
-    // Visit every script start tag. An HTML parser ends a script element at `</script` followed by whitespace, `/`
-    // or `>` (any case), so the end tag may carry whitespace or junk attributes; an element with no end tag runs to
-    // the end of the document. Neither form may escape the inline-code checks.
-    const scriptStart = /<script\b([^>]*)>/gi;
-    const scriptEnd = /<\/script(?=[\s/>])[^>]*>/gi;
-    for (let start = scriptStart.exec(html); start !== null; start = scriptStart.exec(html)) {
-      const attrs = start[1];
-      scriptEnd.lastIndex = scriptStart.lastIndex;
-      const end = scriptEnd.exec(html);
-      const body = html.slice(scriptStart.lastIndex, end === null ? html.length : end.index);
-      if (end === null) problems.push('index.html: unterminated <script>');
-      if (!/\bsrc\s*=/.test(attrs)) problems.push('index.html: inline <script>');
-      else if (body.trim() !== '') problems.push('index.html: script with both src and inline body');
-      if (/\bsrc\s*=\s*["']?(?:https?:)?\/\//.test(attrs)) problems.push('index.html: remote script');
-      if (end === null) break;
-      scriptStart.lastIndex = scriptEnd.lastIndex;
-    }
-    if (/<style\b/i.test(html)) problems.push('index.html: inline <style>');
-    if (/\sstyle\s*=/i.test(html)) problems.push('index.html: inline style attribute');
-    if (/\son[a-z]+\s*=/i.test(html)) problems.push('index.html: inline event handler attribute');
-    if (/<link\b[^>]*\bhref\s*=\s*["']?(?:https?:)?\/\//i.test(html)) problems.push('index.html: remote <link>');
-    if (!/http-equiv="Content-Security-Policy"/.test(html)) problems.push('index.html: meta CSP missing');
-    if (!/name="referrer"\s+content="no-referrer"/.test(html)) problems.push('index.html: meta referrer no-referrer missing');
-    if (/script-src[^;"]*'unsafe-(?:inline|eval)'/.test(html)) problems.push("index.html: CSP allows unsafe-inline/eval scripts");
-    if (/style-src[^;"]*'unsafe-inline'/.test(html)) problems.push("index.html: CSP allows unsafe-inline styles");
-    scanHosts(html, 'index.html', problems);
+  // Every emitted HTML document: index.html, help.html, privacy.html and any other page.
+  if (!existsSync(join(distDir, 'index.html'))) problems.push('index.html missing');
+  for (const f of files) {
+    const r = rel(f);
+    if (/\.html?$/i.test(r)) scanHtmlDocument(readFileSync(f, 'utf8'), r, problems);
   }
 
   const headersPath = join(distDir, '_headers');

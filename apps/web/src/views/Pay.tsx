@@ -1,16 +1,17 @@
 import { FRAGMENT_PREFIX, MAX_DECODED_BYTES, invoiceDigest, openFragment, type OpenFragmentResult, type ParsedInvoice } from '@ghostpay/invoice-schema';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { grossForNet, routerSplit, type BuiltPayment, type Hex } from '@ghostpay/chain-adapters';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { grossForNet, routerSplit, type BuiltPayment, type Hex, type RpcClient } from '@ghostpay/chain-adapters';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { TransactionStatusLine } from '../components/TransactionStatusLine';
-import { CopyButton, Field, Mono, Notice, downloadText } from '../components/Common';
+import { CopyButton, Field, Mono, Notice } from '../components/Common';
+import { ProofDownload } from '../components/ProofDownload';
 import { isNeedsRpcMessage, NeedsRpcNotice } from '../components/NeedsRpcNotice';
 import { useWalletDisclosure } from '../components/WalletDisclosure';
 import { DestinationReuseNotice } from '../components/DestinationReuseNotice';
 import { watchDestinationWallet } from '../lib/destinationWalletScope';
 import { checkDestinationReuse, type DestinationNotice } from '../lib/destinationReuse';
 import { CameraImporter } from '../components/CameraImporter';
-import { browserOnline, useBrowserOnline } from '../lib/browserOnline';
+import { browserOnline, subscribeBrowserOnline, useBrowserOnline } from '../lib/browserOnline';
 import { PaymentRequestFileInput } from '../components/PaymentRequestFileInput';
 import { WalletAttempts } from '../components/WalletAttempts';
 import { FeeDisclosure, useManifest } from '../components/Disclosure';
@@ -35,8 +36,10 @@ import {
   type SweepSimulation,
   type PayContext,
 } from '../lib/pay';
-import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow } from '../lib/manifest';
-import { browserStorage, loadScanPrivacy, privatePathForbidsDirect } from '../lib/scanPrivacy';
+import { NO_SECONDARY, openSecondaryReadback, verifyManifestForFlow, type SecondaryReadback } from '../lib/manifest';
+import { sameRpcSelection, savedRpcSelection } from '../lib/rpcTiming';
+import { SCAN_PRIVACY_KEY, browserStorage, loadScanPrivacy, privatePathForbidsDirect, privatePathSkipsSecondRpc } from '../lib/scanPrivacy';
+import { SETTINGS_KEY, loadEffectiveSettings, settingsFromText } from '../lib/settings';
 import {
   approvalGenerationKey,
   clearAllApprovalGenerations,
@@ -59,6 +62,7 @@ import { notifyEmbedDone } from '../lib/embedHost';
 import { captureSessionVersionGuard } from '../lib/session';
 import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
 import { classifyQrText } from '../lib/qrClassify';
+import { FUNDS_REFUSAL_KEYS } from '../lib/payFunds';
 import { bindReceiptToInvoice, MAX_RECEIPT_JSON_BYTES, parseVerifiedReceipt, type BoundReceipt } from '../lib/receipts';
 
 type TagMap = Readonly<Record<string, (children: ReactNode) => ReactNode>>;
@@ -116,6 +120,7 @@ function invoiceQrFragment(text: string, baseUrl: string): string | undefined {
   if (fragment === undefined || !/^#gpi=v1\.[A-Za-z0-9_-]+$/.test(fragment) || fragment.length > FRAGMENT_PREFIX.length + encodedLimit) return undefined;
   return fragment;
 }
+// i18n-use: pay.direct.warning pay.direct.warningSecond pay.direct.button pay.direct.buttonSecond pay.direct.blocked pay.direct.routeChanged
 // i18n-use: requestFile.summary requestFile.rejected requestFile.reviewAria requestFile.reviewHeading requestFile.open
 interface InvoiceQrPreview {
   readonly source: 'qr' | 'file';
@@ -139,6 +144,8 @@ const RETRY_REFUSAL_DETAIL: Readonly<Partial<Record<MessageKey, MessageKey>>> = 
   'error.pay.thisInvoiceHasExpiredNothingWasSent': 'transaction.detail.invoiceExpired',
   'error.pay.theSellerSPriceQuoteHasExpiredNothingWasSent': 'transaction.detail.quoteExpired',
   'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent': 'transaction.detail.bufferExpired',
+  // GP-1230-S7-FUNDS: a funds refusal says this step was not requested; after an earlier request keep only the reason.
+  ...Object.fromEntries(FUNDS_REFUSAL_KEYS.map((key) => [key, 'transaction.detail.insufficientFunds' as const])),
 };
 
 /**
@@ -149,6 +156,18 @@ function refusedAfterEarlierRequest(error: unknown): MessageDescriptor {
   const key = error instanceof UserFacingError ? error.translation?.key : undefined;
   const detail = (key === undefined ? undefined : RETRY_REFUSAL_DETAIL[key]) ?? 'transaction.detail.reviewWallet';
   return { key: 'transaction.walletUnknown', values: { diagnostic: { key: detail } } };
+}
+
+type CheckoutError = string | (MessageDescriptor & { readonly duplicatePayment?: true });
+
+// Approval and revoke attempts share the same diagnostic. Only a payment guard warrants invoice guidance.
+// Carry that fact on the displayed message so a later error cannot inherit it.
+function isDuplicateAttempt(cause: unknown): boolean {
+  return cause instanceof UserFacingError && cause.translation?.key === DUPLICATE_ATTEMPT_MESSAGE;
+}
+
+function paymentRefusal(message: DisplayMessage, duplicatePayment: boolean): CheckoutError {
+  return duplicatePayment && typeof message === 'object' ? { ...message, duplicatePayment: true } : message;
 }
 
 /** The checkout's own offline refusal, thrown before a wallet is asked for anything. */
@@ -167,6 +186,22 @@ function supportsInvoice(invoice: ParsedInvoice['invoice'], supportedOnly: boole
 /** A private checkout is erased when its view is revoked or replaced: nothing of that invoice may be kept after it. */
 function privateCheckout(parsed: ParsedInvoice): boolean {
   return parsed.encrypted || parsed.passphraseProtected;
+}
+
+function isRpcFailureMessage(message: DisplayMessage): boolean {
+  return typeof message === 'object' && message.key === 'error.chain' && message.values?.['code'] === 'RPC_FAILURE';
+}
+
+/** `rpc`, sending nothing further once `assert` refuses: another tab can require the private path mid-operation. */
+function guardRpc(rpc: RpcClient, assert: () => void): RpcClient {
+  const run = async <T,>(operation: () => Promise<T>): Promise<T> => { assert(); return operation(); };
+  return {
+    chainId: rpc.chainId,
+    request: (...args) => run(() => rpc.request(...args)),
+    blockNumber: () => run(() => rpc.blockNumber()),
+    getBlock: (number) => run(() => rpc.getBlock(number)),
+    getLogs: (filter) => run(() => rpc.getLogs(filter)),
+  };
 }
 
 export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolean } = {}): ReactNode {
@@ -238,9 +273,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [builtForContext, setBuiltForContext] = useState<PayContext | undefined>(undefined);
   const [resultForContext, setResultForContext] = useState<PayContext | undefined>(undefined);
   const [status, setStatus] = useState<DisplayMessage>('');
-  const [error, setError] = useState<DisplayMessage | undefined>(undefined);
+  const [error, setError] = useState<CheckoutError | undefined>(undefined);
   const [postApprovalRpcError, setPostApprovalRpcError] = useState<{ readonly forError: DisplayMessage; readonly reason: MessageDescriptor } | undefined>(undefined);
   const [result, setResult] = useState<SubmitResult | undefined>(undefined);
+  const walletHeadingRef = useRef<HTMLHeadingElement>(null);
+  const finalHeadingRef = useRef<HTMLHeadingElement>(null);
+  const submittedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const doneHeadingRef = useRef<HTMLHeadingElement>(null);
+  const rejectedRef = useRef<HTMLDivElement>(null);
+  const reviewAlertRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  // The step heading that takes focus once its panel is on screen: the button that led there is gone or disabled.
+  const pendingFocus = useRef<'wallet' | 'final' | 'submitted' | 'done' | undefined>(undefined);
   const [boundReceipt, setBoundReceipt] = useState<BoundReceipt | undefined>(undefined);
   const [receiptTrustedKey, setReceiptTrustedKey] = useState('');
   const [receiptError, setReceiptError] = useState<DisplayMessage | undefined>(undefined);
@@ -254,7 +298,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const [approvalHash, setApprovalHash] = useState<string | undefined>(undefined);
   const [paymentMayHaveBeenSent, setPaymentMayHaveBeenSent] = useState(false);
   const [granted, setGranted] = useState<bigint | undefined>(undefined);
-  /** Set once the wallet broadcast but verification failed: terminal, Send is never offered again. */
+  /** A broadcast that ends checkout, including a confirmed approval whose allowance is gone. */
   const [broadcast, setBroadcast] = useState<string | undefined>(undefined);
   const [broadcastKind, setBroadcastKind] = useState<'approval' | 'payment'>('payment');
   // A public reconnect reason can outlive a cleared private invoice without retaining its contents or an outcome claim.
@@ -388,6 +432,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setBuiltForContext(undefined);
     setResultForContext(undefined);
     setResult(undefined);
+    pendingFocus.current = undefined;
     setPaymentMayHaveBeenSent(false);
     setBroadcast(undefined);
     setBroadcastKind('payment');
@@ -395,6 +440,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setGranted(undefined);
     setApprovalHash(undefined);
     setPermitDeclined(false);
+    directConsent.current = undefined;
     // A replaced invoice takes its request markers with it.
     walletAsked.current = false;
     walletRequestedFor.current = undefined;
@@ -488,12 +534,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     if (window.location.hash === checkout.fragment) clearFragment(window.location, window.history);
     app.setFragment(undefined);
   }, [app.setFragment]);
+  const closeRequestedInvoice = (invoice: ParsedInvoice['invoice']): void => {
+    terminalFor.current = invoice;
+    setRequestedInvoice(invoice);
+  };
   const walletPrivacy = useWalletPrivacy(wallet, (cause) => {
     // Only the payment counts. An unverified approval alone leaves the invoice payable (the journal refuses its repeat).
     if (parsed !== undefined && !privateCheckout(parsed) && (phase === 'done' || (phase === 'submitted' && broadcastKind === 'payment') ||
         paymentMayHaveBeenSent || walletRequestedFor.current === parsed.invoice)) {
-      terminalFor.current = parsed.invoice;
-      setRequestedInvoice(parsed.invoice);
+      closeRequestedInvoice(parsed.invoice);
     }
     flowRevision.current++;
     continuingRevision.current += 1;
@@ -505,6 +554,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     sending.current = false;
     revoking.current = false;
     scheduler.current?.cancel();
+    // Another account or provider would be linked to this IP address: ask again. Keeps no private invoice either.
+    directConsent.current = undefined;
     setWallet(undefined);
     setWallets(undefined);
     setStatus('');
@@ -514,6 +565,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setSchedule(undefined);
     // Outcomes are retained at the wallet/journal boundary even when a hash arrives after this view is revoked.
     setResult(undefined);
+    pendingFocus.current = undefined;
     setResultForContext(undefined);
     setBroadcast(undefined);
     setPaymentMayHaveBeenSent(false);
@@ -578,8 +630,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   };
   // An operation asks the wallet for nothing more once settings were saved while it ran; the outcome of what was asked is
   // still shown. A later Send of a handed-off checkout reads the contracts back through the saved RPC first.
+  // A storage event can arrive after the wallet disclosure closes. Recheck the route captured by this handler
+  // synchronously at the provider boundary, even when React still holds the old settings object.
+  const walletRoute = wallet === undefined ? undefined : savedRpcSelection();
   const assertSameSettings = (): void => {
-    if (latest.current.settings !== app.settings) throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+    if (latest.current.settings !== app.settings || !walletRoute?.readable || !sameRpcSelection(walletRoute)) {
+      throw new UserFacingError({ key: 'pay.error.reviewChanged' });
+    }
   };
   const cancelInvoiceOpening = (expectedFragment: string | undefined, revision: number): void => {
     if (!mounted.current || flowRevision.current !== revision || latest.current.fragment !== expectedFragment) return;
@@ -599,10 +656,78 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       throw new Error('The invoice changed. Review it again before continuing.');
     }
   };
+  // Behind a required private path, checkout contacts the Settings RPCs only after an explicit click. The permission is
+  // kept in memory only, for one opened invoice and the RPC and scan privacy settings it was given under.
+  const directConsent = useRef<{ readonly invoice: ParsedInvoice['invoice']; readonly route: string } | undefined>(undefined);
+  /** Both RPC addresses of `chain`, as this tab holds them and as saved now, and the scan privacy settings. */
+  const directRoute = (chain: number): string => {
+    const id = String(chain);
+    const rpcs = [latest.current.settings, loadEffectiveSettings()].map((s) => [s.rpcUrls[id], s.rpcUrlsSecondary[id]]);
+    return JSON.stringify([rpcs, loadScanPrivacy(browserStorage())]);
+  };
+  /** True while a request to the Settings RPC about `invoice` still needs that click. */
+  const directNeedsClick = (invoice: ParsedInvoice['invoice']): boolean => {
+    // A changed route ends an earlier click, also while nothing is held, so changing it back does not revive the click.
+    const given = directConsent.current;
+    if (given !== undefined && given.route !== directRoute(given.invoice.chainId)) directConsent.current = undefined;
+    // Without a saved RPC nothing can be contacted: the usual "configure an RPC" messages apply.
+    if (!privatePathForbidsDirect(loadScanPrivacy(browserStorage())) || latest.current.settings.rpcUrls[String(invoice.chainId)] === undefined) return false;
+    return directConsent.current?.invoice !== invoice;
+  };
+  /**
+   * Captures the route a client is built for. The returned check refuses while a click is needed and, behind a private
+   * path required then or now, once the route differs. Without that requirement, a wallet request already out is still
+   * followed up on the client it started with.
+   */
+  const captureRoute = (invoice: ParsedInvoice['invoice']): (() => void) => {
+    const route = directRoute(invoice.chainId);
+    const builtPrivate = privatePathForbidsDirect(loadScanPrivacy(browserStorage()));
+    const assert = (): void => {
+      if (directNeedsClick(invoice)) throw new UserFacingError({ key: 'pay.direct.blocked' });
+      if ((builtPrivate || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))) && directRoute(invoice.chainId) !== route) {
+        throw new UserFacingError({ key: 'pay.direct.routeChanged' });
+      }
+    };
+    assert();
+    return assert;
+  };
+  /** The only way checkout obtains the Settings RPC. */
+  const settingsRpc = async (invoice: ParsedInvoice['invoice']): Promise<RpcClient | undefined> => {
+    const assert = captureRoute(invoice);
+    const rpc = await app.getRpc(invoice.chainId);
+    assert();
+    return rpc === undefined ? undefined : guardRpc(rpc, assert);
+  };
+  /** The second RPC for the read-back beside `primary` (L2-I4), held and guarded like the first. */
+  const secondaryReadback = async (invoice: ParsedInvoice['invoice'], primary: RpcClient | undefined): Promise<SecondaryReadback> => {
+    // Not opened without a primary (nothing to cross-check) nor beside a required local proxy (as in Scan).
+    if (primary === undefined || privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()))) return NO_SECONDARY;
+    const assert = captureRoute(invoice);
+    const second = await openSecondaryReadback(() => app.getSecondaryRpc(invoice.chainId));
+    assert();
+    return second.kind === 'client' ? { kind: 'client', client: guardRpc(second.client, assert) } : second;
+  };
+  // Another tab can change the route, and change it back, between two reads here. So each such save is taken as it
+  // arrives: it ends an earlier click, and the view renders again to show or lift the hold.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== null && event.key !== SCAN_PRIVACY_KEY && event.key !== SETTINGS_KEY) return;
+      // Only the consented invoice's chain counts: saving another chain's RPC keeps the click.
+      const id = String(directConsent.current?.invoice.chainId);
+      const rpcs = (text: string | null): string => { const s = settingsFromText(text); return JSON.stringify([s.rpcUrls[id], s.rpcUrlsSecondary[id]]); };
+      if (event.key !== SETTINGS_KEY || rpcs(event.oldValue) !== rpcs(event.newValue)) directConsent.current = undefined;
+      setTick((n) => n + 1);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => { window.removeEventListener('storage', onStorage); };
+  }, []);
   // The saved settings under which the current PayContext (`ctx`) was verified on-chain.
   const contextSettings = useRef(app.settings);
+  const contextCheckedSecondary = useRef(false);
   // A newer check or a connection loss supersedes an in-flight chain verification.
   const reviewRequest = useRef(0);
+  // A peer can update the saved clipboard delay without changing this tab's settings.
+  // Refreshing for that alone would detach the prepared payment from its verified context.
   const refreshContext = useCallback(async (): Promise<PayContext | undefined> => {
     const request = ++reviewRequest.current;
     const { parsed: p, manifest: m, settings: settingsAtStart, session: sessionAtStart } = latest.current;
@@ -628,6 +753,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.manifest === m &&
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart &&
+      !directNeedsClick(p.invoice) &&
       supportsInvoice(p.invoice, latest.current.supportedOnly)
     );
     const now = Math.floor(services.nowMs() / 1000);
@@ -638,16 +764,18 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setTick((n) => n + 1);
       return undefined;
     }
+    if (directNeedsClick(p.invoice)) {
+      // Nothing is sent until the payer allows the direct connection; the warning asks for that.
+      if (!latest.current.keepContext) setCtx(undefined);
+      setCtxError(undefined);
+      return undefined;
+    }
     try {
-      const rpc = await app.getRpc(p.invoice.chainId);
+      const rpc = await settingsRpc(p.invoice);
       if (!current()) return undefined;
       // WEB-APP-01: read the manifest back from the chain before any payment is built from it.
       // A configured second RPC must agree (L2-I4) and an unusable one blocks instead of falling back to one provider.
-      // It is not opened without a primary (nothing to cross-check) nor behind a required private path (never contacted
-      // directly, as in Scan).
-      const secondary = rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-        ? NO_SECONDARY
-        : await openSecondaryReadback(() => app.getSecondaryRpc(p.invoice.chainId));
+      const secondary = await secondaryReadback(p.invoice, rpc);
       if (!current()) return undefined;
       const checked = await verifyManifestForFlow(m, rpc, secondary, { sleep: services.sleep });
       if (!current()) return undefined;
@@ -660,6 +788,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       if (!current()) return undefined;
       contextLosses.current = connectionLosses.current;
       contextSettings.current = settingsAtStart;
+      contextCheckedSecondary.current = secondary.kind === 'client';
       setCtx(c);
       setCtxError(undefined);
       return c;
@@ -669,7 +798,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setCtxError(captureUserMessage(e));
       return undefined;
     }
-  }, [app, services]);
+  }, [app.settings, app.session, app.getRpc, app.getSecondaryRpc, services]);
   const captureConnection = (): { readonly lost: () => boolean; readonly assert: () => void } => {
     const losses = connectionLosses.current;
     const lost = (): boolean => !browserOnline() || connectionLosses.current !== losses;
@@ -689,7 +818,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   // Losing the connection cancels an open review, a pending delay and a prepared payment that no wallet has seen.
   // Reconnecting never re-verifies or resumes by itself: the payer retries the chain check explicitly.
   useEffect(() => {
-    const disconnect = (): void => {
+    const disconnect = (event: Event): void => {
+      // Record a missed loss during the resume event itself. The browser can reconnect before React renders.
+      // A delivered offline event still revokes the review even if the current signal has already recovered.
+      if (event.type !== 'offline' && browserOnline()) return;
       connectionLosses.current++;
       reviewRequest.current++;
       const open = latest.current.parsed;
@@ -705,8 +837,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       setBuiltForContext(undefined);
       if (latest.current.parsed !== undefined) setPhase('review');
     };
-    window.addEventListener('offline', disconnect);
-    return () => { window.removeEventListener('offline', disconnect); };
+    return subscribeBrowserOnline(disconnect);
   }, []);
   const refreshRef = useRef(refreshContext);
   refreshRef.current = refreshContext;
@@ -714,6 +845,13 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   // The saved settings this checkout was reviewed under. Another tab can save others while this page is open.
   const reviewedSettings = useRef(app.settings);
+  const usesSecondary = (invoice: ParsedInvoice['invoice']): boolean =>
+    app.settings.rpcUrlsSecondary[String(invoice.chainId)] !== undefined && !privatePathSkipsSecondRpc(loadScanPrivacy(browserStorage()));
+  // Changing from a required local proxy to explicit Direct consent can leave the settings object unchanged.
+  // A retained checkout checked only on the primary must now pass the configured cross-check as well.
+  const needsReadback = (invoice: ParsedInvoice['invoice']): boolean =>
+    contextSettings.current !== app.settings || reviewedSettings.current !== app.settings ||
+    (!contextCheckedSecondary.current && usesSecondary(invoice));
   const refreshDeferred = useRef(false);
   useEffect(() => {
     // A running or handed-off payment keeps the context it was reviewed with.
@@ -802,14 +940,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       latest.current.settings === settingsAtStart &&
       latest.current.session === sessionAtStart
     );
-    const rpc = await app.getRpc(chainId);
-    if (!isCurrentBuffer()) return undefined;
-    if (rpc === undefined) {
-      setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
-      return undefined;
-    }
+    if (invoice === undefined || directNeedsClick(invoice)) return undefined;
     try {
-      if (invoice === undefined) return undefined;
+      const rpc = await settingsRpc(invoice);
+      if (!isCurrentBuffer()) return undefined;
+      if (rpc === undefined) {
+        setError({ key: 'error.pay.aGasBufferNeedsAnRPCForThisChainTo' });
+        return undefined;
+      }
       // ADR-0023: a v2 invoice's seller policy bounds (or declines) the buffer before it is shown or built.
       const q = applyBufferPolicy(await quoteBuffer(rpc, Math.floor(services.nowMs() / 1000), sweep), invoice);
       if (!isCurrentBuffer()) return undefined;
@@ -821,6 +959,19 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       return undefined;
     }
   }, [chainId, app, services]);
+
+  // The hold ends with a click, and also when another tab turns the requirement off or removes the RPC. Nothing else
+  // runs the chain check again then, so this does.
+  const held = parsed !== undefined && directNeedsClick(parsed.invoice);
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    if (held) { wasHeld.current = true; return; }
+    if (!wasHeld.current) return;
+    wasHeld.current = false;
+    setError((shown) => (typeof shown === 'object' && shown.key === 'pay.direct.blocked' ? undefined : shown));
+    if (latest.current.ctx === undefined) void refreshRef.current();
+    if (useBuffer && bufferQuote === undefined) void refreshBuffer();
+  }, [held]);
 
   const onPasteSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
@@ -1058,6 +1209,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             setError({ key: 'pay.error.reviewChanged' });
             return;
           }
+          pendingFocus.current = 'wallet';
           setPhase('ready');
         } finally {
           if (mounted.current && continuingRevision.current === opRevision) setContinuing(false);
@@ -1081,10 +1233,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 
   const runtime = useCallback(async (): Promise<Runtime> => {
     const privacyScope = walletPrivacy.capture();
-    const rpc = chainId === undefined ? undefined : await app.getRpc(chainId);
+    const invoice = latest.current.parsed?.invoice;
+    const rpc = invoice === undefined ? undefined : await settingsRpc(invoice);
     privacyScope.assertCurrent();
     return { rpc: rpc === undefined ? undefined : scopeWalletRpc(rpc, privacyScope), nowSeconds: () => Math.floor(services.nowMs() / 1000), sleep: services.sleep };
-  }, [app, chainId, services, walletPrivacy.capture]);
+  }, [app, services, walletPrivacy.capture]);
 
   const onConnect = (w: WalletInfo): void => {
     if (chainId === undefined || (parsed !== undefined && terminalFor.current === parsed.invoice)) return;
@@ -1118,6 +1271,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         if ((parsed?.encrypted === true || parsed?.passphraseProtected === true) && window.location.hash === fragment) {
           clearFragment(window.location, window.history);
         }
+        pendingFocus.current = 'wallet';
         setWallet(s);
         setStatus('');
         announce({ key: 'pay.announce.connected' });
@@ -1157,11 +1311,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       try {
         const rt = await runtime();
         guard();
-        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+        if (needsReadback(ctx.review.invoice)) {
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
@@ -1219,14 +1371,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           );
           generation = readApprovalGeneration(genKey);
         }
+        // A fresh quote does not reset the previous grant. Positive remainders stay revocable,
+        // while zero must retain the confirmed hash and prevent another approval.
+        const remaining = hasConfirmedApproval ? plan?.have : undefined;
         setApproval(plan === undefined ? undefined : {
           ...plan,
           wallet,
           invoice,
           ...(generation === undefined ? {} : { generation }),
         });
-        // The current allowance can be smaller than the original grant; any positive remainder stays revocable.
-        const remaining = hasConfirmedApproval && plan !== undefined && plan.have > 0n ? plan.have : undefined;
         setGranted(remaining);
         if (remaining === undefined) {
           setApprovalHash(undefined);
@@ -1245,15 +1398,33 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         setBuiltFor(invoice);
         setBuiltForContext(ctx);
         setStatus(alreadyAllowedFallback ? { key: 'pay.permit.alreadyAllowed' } : '');
+        pendingFocus.current = 'final';
         setPhase('prepared');
         announce({ key: 'pay.announce.prepared' });
+        if (remaining === 0n) {
+          // Show the non-actionable preview before the journal read. A connection loss
+          // during that read must not bring back a stale positive allowance or Revoke.
+          // Another tab may have used the grant since the old quote expired.
+          let uncertain = paymentMayHaveBeenSent;
+          try {
+            uncertain ||= await withAttemptJournal(store => paymentAttemptRecorded(invoice, store));
+          } catch { uncertain = true; }
+          if (!isCurrent()) return;
+          if (uncertain) {
+            if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+            setPaymentMayHaveBeenSent(true);
+            setError(refusedAfterEarlierRequest(undefined));
+          } else {
+            setError({ key: 'pay.error.reviewChanged' });
+          }
+        }
       } catch (e) {
         if (!isCurrent()) return;
         setStatus('');
         // Nothing was sent by preparing: after a connection loss the chain is checked again before another try.
         if (connection.lost() && !handedOff) { returnToReview(); return; }
         if (e instanceof PermitRejectedError) setPermitDeclined(true);
-        if (!(e instanceof Error && e.message === 'buffer')) setError(captureUserMessage(e));
+        if (!(e instanceof Error && e.message === 'buffer')) setError(paymentRefusal(captureUserMessage(e), isDuplicateAttempt(e)));
         setPhase('ready');
       } finally {
         if (preparingRevision.current === opRevision) preparing.current = false;
@@ -1267,7 +1438,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       (granted === undefined && approval.have > 0n && approval.have < approval.need));
 
   const onSend = (): void => {
-    if (mustRevoke) return;
+    if (mustRevoke || granted === 0n) return;
     if (wallet === undefined || ctx === undefined || built === undefined || parsed === undefined || ctx.review.invoice !== parsed.invoice || builtFor !== parsed.invoice || builtForContext !== ctx) return;
     if (revoking.current || preparing.current || sending.current) return;
     const tokenAddress = ctx.review.token?.address;
@@ -1327,11 +1498,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
         preSignGuard();
         // A handed-off checkout keeps its context when other settings are saved. Before the wallet is asked again, the
         // contracts are read back through the saved RPC saved now; without one, or on a failed check, nothing is asked.
-        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+        if (needsReadback(ctx.review.invoice)) {
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           if (reviewInvoice(parsed, rt.nowSeconds(), checked).blockers.length > 0) {
@@ -1376,11 +1545,15 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             // The user consented to an exact grant. Show the excess and let them revoke or explicitly continue.
             if (isCurrent()) {
               setStatus('');
+              pendingFocus.current = 'final';
               setPhase('prepared');
             }
             return;
           }
-        } else if (approval !== undefined) {
+        }
+        // Check existing allowances before disclosure. After disclosure check again, including a grant just
+        // confirmed above, before reserving the payment or handing its calldata to the wallet.
+        const recheckAllowance = approval === undefined ? undefined : async (disclosure: 'before' | 'after'): Promise<void> => {
           const live = await revalidateAllowance(ctx, wallet, approval, rt);
           preSignGuard();
           if (live.state === 'excessive' && live.have > (actualAllowance ?? approval.have)) {
@@ -1397,28 +1570,47 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
             });
           }
           if (live.state === 'zero') {
-            actualAllowance = undefined;
-            approvalBroadcastHash = undefined;
-            if (isCurrent()) {
-              setApproval({ ...approval, have: 0n, required: true });
-              setGranted(undefined);
-              setApprovalHash(undefined);
+            // Only a verified revoke can start a new approval generation. A retry can discover
+            // the lost grant before disclosure, while the original approval is still recorded.
+            const recordedGrant = actualAllowance !== undefined && approvalBroadcastHash !== undefined;
+            if (disclosure === 'after' && recordedGrant) {
+              actualAllowance = 0n;
+            } else {
+              // Keep the review-changed error for this retry and the prior hash for recovery.
+              actualAllowance = undefined;
+              if (!recordedGrant) approvalBroadcastHash = undefined;
+              if (isCurrent()) {
+                setApproval({ ...approval, have: 0n, required: true });
+                setGranted(recordedGrant ? 0n : undefined);
+                setApprovalHash(approvalBroadcastHash);
+              }
             }
             throw new UserFacingError({ key: 'pay.error.reviewChanged' });
           }
-        }
+        };
+        if (stage === 'payment' && recheckAllowance !== undefined) await recheckAllowance('before');
         stage = 'payment';
         const res = await sendPayment(wallet, ctx, built, rt, scopedStatus, guard, () => {
           paymentWalletRequested = true;
           requestedThisAttempt = true;
+          if (!mounted.current || latest.current.parsed?.invoice !== invoice || latest.current.fragment !== fragment) return;
           walletAsked.current = true;
-          // Synchronous: a wallet event in the same tick must still see that this public invoice reached the wallet.
-          if (!privateCheckout(parsed)) walletRequestedFor.current = invoice;
+          if (!privateCheckout(parsed)) {
+            walletRequestedFor.current = invoice;
+            // The provider may have revoked the view synchronously inside eth_sendTransaction,
+            // before notifying us that the request started. Keep only the public invoice closed.
+            if (privacyScope.signal.aborted) {
+              closeRequestedInvoice(invoice);
+              setCtxError(undefined);
+              setPhase('ready');
+            }
+          }
           if (isCurrent()) setPaymentMayHaveBeenSent(true);
-        });
+        }, recheckAllowance === undefined ? undefined : () => recheckAllowance('after'));
         if (!isCurrent()) return;
         setResult(res);
         setResultForContext(ctx);
+        pendingFocus.current = 'done';
         setPhase('done');
         setStatus('');
         // Delivery to an embedding page cannot reverse a returned submission or re-enable the send controls.
@@ -1437,24 +1629,32 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setBroadcast(e.hash);
           setBroadcastKind(stage);
           setError(captureUserMessage(e));
+          pendingFocus.current = 'submitted';
           setPhase('submitted');
           announce({ key: stage === 'approval' ? 'pay.announce.approvalUnverified' : 'pay.announce.paymentUnverified' });
           return;
         }
-        let earlierRequest = paymentWalletRequested;
+        const duplicate = isDuplicateAttempt(e);
+        let recordedPayment = false;
         // An unreadable journal may hide another tab's payment for this invoice: never treat it as proof that nothing was
         // asked of a wallet (fail closed, OFFLINE-JOURNAL-UNKNOWN-20261204).
         let journalUnreadable = false;
         try {
-          earlierRequest ||= await withAttemptJournal((store) => paymentAttemptRecorded(invoice, store));
+          // A previous refusal sets paymentWalletRequested as a precaution. On another approval retry
+          // recheck the invoice guard instead of using that flag as evidence of a payment.
+          if (!paymentWalletRequested || (stage === 'approval' && duplicate)) {
+            recordedPayment = await withAttemptJournal((store) => paymentAttemptRecorded(invoice, store));
+          }
         } catch { journalUnreadable = true; }
         if (!isCurrent()) return;
+        const earlierRequest = paymentWalletRequested || recordedPayment;
         // Refused, or failed across a connection loss, before this payer's wallet was asked for anything: the chain is
         // checked again before another try. Only when the journal was read and holds no earlier request for this invoice.
         if ((isOfflineRefusal(e) || connection.lost()) && !journalUnreadable && !approvalRequested && !earlierRequest && actualAllowance === undefined && approvalBroadcastHash === undefined) {
           returnToReview();
           return;
         }
+        const paymentGuard = duplicate && !journalUnreadable && (stage === 'payment' || recordedPayment);
         const priorAttemptUnknown = earlierRequest || (journalUnreadable && !isJournalUnavailableError(e));
         if (priorAttemptUnknown) {
           paymentWalletRequested = true;
@@ -1491,13 +1691,23 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           const rpcReason = e instanceof UserFacingError && e.translation !== undefined && isNeedsRpcMessage(e.translation)
             ? e.translation
             : undefined;
-          setError(outcome.message);
-          setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: outcome.message, reason: rpcReason });
+          const message = paymentRefusal(outcome.message, paymentGuard);
+          setError(message);
+          setPostApprovalRpcError(rpcReason === undefined ? undefined : { forError: message, reason: rpcReason });
           announce({ key: earlierRequest || journalUnreadable ? 'transaction.approved.announceUnknown' : 'transaction.approved.announceNotSent' });
-        } else if (priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)) {
-          setError(refusedAfterEarlierRequest(e));
+          if (actualAllowance === 0n && approvalBroadcastHash !== undefined) {
+            pendingFocus.current = 'submitted';
+            setGranted(0n);
+            setBroadcast(approvalBroadcastHash);
+            setBroadcastKind('approval');
+            setPhase('submitted');
+            return;
+          }
         } else {
-          setError(captureUserMessage(e));
+          const message = priorAttemptUnknown && !requestedThisAttempt && !(e instanceof TransactionOutcomeError)
+            ? refusedAfterEarlierRequest(e)
+            : captureUserMessage(e);
+          setError(paymentRefusal(message, paymentGuard));
         }
         // Deadline or rejected permit: prepare again. Buffer: back to the review, where the buffer is quoted afresh.
         setPhase(stale ? (e.kind === 'buffer' ? 'review' : 'ready') : permitFailed ? 'ready' : 'prepared');
@@ -1538,11 +1748,9 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           if (!isCurrent()) throw new Error('The invoice changed. Review it again before continuing.');
         };
         guardRevoke();
-        if (contextSettings.current !== app.settings || reviewedSettings.current !== app.settings) {
-          // Same two-provider rule as the first read-back (L2-I4), except behind a required private path.
-          const secondary = manifest === undefined || rt.rpc === undefined || privatePathForbidsDirect(loadScanPrivacy(browserStorage()))
-            ? NO_SECONDARY
-            : await openSecondaryReadback(() => app.getSecondaryRpc(ctx.review.invoice.chainId));
+        if (needsReadback(ctx.review.invoice)) {
+          // Same two-provider rule as the first read-back (L2-I4).
+          const secondary = manifest === undefined ? NO_SECONDARY : await secondaryReadback(ctx.review.invoice, rt.rpc);
           const checked = manifest === undefined ? undefined : await verifyManifestForFlow(manifest, rt.rpc, secondary, { sleep: services.sleep });
           if (checked?.status !== 'loaded') throw new UserFacingError(checked?.status === 'invalid' ? checked.reason : { key: 'pay.error.noManifest' });
           guardRevoke();
@@ -1570,6 +1778,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           setBroadcast(e.hash);
           setBroadcastKind('approval');
           setError(captureUserMessage(e));
+          pendingFocus.current = 'submitted';
           setPhase('submitted');
           announce({ key: 'pay.announce.approvalUnverified' });
           return;
@@ -1591,6 +1800,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setRequestedInvoice(undefined);
     walletRequestedFor.current = undefined;
     terminalFor.current = undefined;
+    directConsent.current = undefined;
     flowRevision.current += 1;
     continuingRevision.current += 1;
     setContinuing(false);
@@ -1611,6 +1821,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setResultForContext(undefined);
     setWallet(undefined);
     setResult(undefined);
+    pendingFocus.current = undefined;
     setPaymentMayHaveBeenSent(false);
     setBroadcast(undefined);
     setBroadcastKind('payment');
@@ -1623,6 +1834,17 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
     setPhase('input');
   };
 
+  const offeredRoute = held && parsed !== undefined ? directRoute(parsed.invoice.chainId) : undefined;
+  const allowDirect = (): void => {
+    if (parsed === undefined || offeredRoute === undefined) return;
+    // A save can be visible before its storage event. Only authorize the route the warning described.
+    if (latest.current.parsed === parsed && offeredRoute === directRoute(parsed.invoice.chainId)) {
+      directConsent.current = { invoice: parsed.invoice, route: offeredRoute };
+    }
+    // The hold ends with the next render; the effect on `held` then runs the chain check and any buffer quote.
+    setTick((n) => n + 1);
+  };
+
   const destinationReview = built === undefined ? undefined : destinationReviews.current.get(built);
 
   /* ------------------------------- rendering ------------------------------- */
@@ -1630,14 +1852,49 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const walletChangeNotice = showWalletChangeNotice && <Notice kind="error">{t('error.wallet.theWalletAccountNetworkOrProviderChangedReconnectAndReview')}</Notice>;
   const buildRejection = parsed !== undefined && !supportsInvoice(parsed.invoice, supportedOnly) ? SUPPORTED_INVOICE_ERROR : undefined;
   const inputRejection = buildRejection ?? rejected;
+  const invalidSignature = parsed !== undefined && review !== undefined && buildRejection === undefined && parsed.trust === 'invalid-signature';
+
+  // The refusal can render above the field that was just submitted. jsdom has no scrollIntoView.
+  useEffect(() => {
+    if (inputRejection !== undefined) rejectedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [inputRejection]);
+
+  useEffect(() => {
+    if (invalidSignature) reviewAlertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [parsed, invalidSignature]);
+
+  // Focus goes to the heading of the new step, never to a button that asks the wallet for something.
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === undefined) return;
+    const [step, heading] = target === 'wallet' ? ['ready', walletHeadingRef]
+      : target === 'final' ? ['prepared', finalHeadingRef]
+      : target === 'submitted' ? ['submitted', submittedHeadingRef]
+      : ['done', doneHeadingRef];
+    if (phase !== step) return;
+    pendingFocus.current = undefined;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [phase, wallet, built, result, broadcast]);
+
+  // A failed step disables or removes the button that had focus, which leaves it on the page or on the page title that
+  // the wallet review falls back to. Focus on a control the payer chose is left alone.
+  useEffect(() => {
+    const node = errorRef.current;
+    if (error === undefined || node === null) return;
+    const active = document.activeElement;
+    if (active === null || active.matches('html, body, #main, h1, h2')) node.focus({ preventScroll: true });
+    node.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+
   if (parsed === undefined || review === undefined || buildRejection !== undefined) {
     return (
       <section aria-labelledby="pay-h">
         <h2 id="pay-h">{t('pay.title.input')}</h2>
         <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} />
         {walletChangeNotice}
-        {inputRejection !== undefined && <Notice kind="error" title={t('pay.rejected.title')}>{displayMessage(inputRejection, t)}{` ${inputRejection === SUPPORTED_INVOICE_ERROR ? t('pay.rejected.controlsUnavailable') : t('pay.rejected.nothingSent')}`}</Notice>}
-        {fragment !== undefined && inputRejection === undefined && <p role="status">{t('pay.reading')}</p>}
+        {inputRejection !== undefined && <div ref={rejectedRef}><Notice kind="error" title={t('pay.rejected.title')}>{displayMessage(inputRejection, t)}{` ${inputRejection === SUPPORTED_INVOICE_ERROR ? t('pay.rejected.controlsUnavailable') : t('pay.rejected.nothingSent')}`}</Notice></div>}
+        {fragment !== undefined && inputRejection === undefined && !needsPassphrase && <p role="status">{t('pay.reading')}</p>}
         {needsPassphrase && (
           <form onSubmit={onUnlock} className="stack">
             <Notice kind="warn" title={t('pay.passphrase.title')}>
@@ -1683,6 +1940,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   }
 
   const inv = parsed.invoice;
+  const warnSecond = held && usesSecondary(inv);
   // Pins only label the signer, never block. An invoice held open (see heldPins) is not opened again for newer pins, so
   // its label follows the pins saved now.
   const signer = trustView(parsed, app.settings.pinnedSigners);
@@ -1693,6 +1951,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
   const warnings = walletWarnings(wallets ?? [], t);
   const ready = phase === 'ready' || phase === 'prepared' || phase === 'busy' || phase === 'submitted' || phase === 'done';
   const alreadyRequested = requestedInvoice === parsed.invoice;
+  // Wait for the journal read in onSend before suggesting another invoice.
+  const grantLostBeforeRetry = phase === 'prepared' && granted === 0n && !paymentMayHaveBeenSent;
+  const duplicatePayment = typeof error === 'object' && error.duplicatePayment === true;
+  const newInvoiceHint = grantLostBeforeRetry || duplicatePayment ? t('pay.duplicate.newInvoice') : undefined;
+  const englishHint = newInvoiceHint !== undefined && newInvoiceHint === SOURCE_TRANSLATOR.t('pay.duplicate.newInvoice');
   const decimals = token?.decimals ?? 18;
   const symbol = token?.symbol ?? '';
   // L2-F4: a fixed token amount is what the payer pays; the fiat total is then only the seller's unchecked statement.
@@ -1709,9 +1972,11 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       <WalletAttempts allowBackup wallet={wallet} getRpc={app.getRpc} />
       {walletChangeNotice}
 
-      <Notice kind={signer.kind === 'invalid-signature' ? 'error' : signer.kind === 'trusted-seller' ? 'ok' : 'warn'} title={t('pay.signature')}>
-        {displayMessage(signer.message, t)}
-      </Notice>
+      <div ref={reviewAlertRef}>
+        <Notice kind={signer.kind === 'invalid-signature' ? 'error' : signer.kind === 'trusted-seller' ? 'ok' : 'warn'} title={t('pay.signature')}>
+          {displayMessage(signer.message, t)}
+        </Notice>
+      </div>
       {review.blockers.filter((b) => b !== review.trust.text).length > 0 && (
         <Notice kind="error" title={t('pay.cannotProceed')}>
           <ul>
@@ -1723,7 +1988,14 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
       {ctxError !== undefined && !staleOffline && (isNeedsRpcMessage(ctxError)
         ? <NeedsRpcNotice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</NeedsRpcNotice>
-        : <Notice kind="error">{displayMessage(ctxError, t)}{' '}{ctxRetry}</Notice>)}
+        : <Notice kind="error">{displayMessage(ctxError, t)}{isRpcFailureMessage(ctxError) ? ` ${t('manifest.readback.rpcUnreadable')}` : ''}{' '}{ctxRetry}</Notice>)}
+      {(review.blockers.length === 0 || handedOff) && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && held && (
+        <Notice kind="warn">
+          {t(warnSecond ? 'pay.direct.warningSecond' : 'pay.direct.warning')}
+          <br />
+          <button type="button" className="btn" disabled={!online || phase === 'busy'} onClick={allowDirect}>{t(warnSecond ? 'pay.direct.buttonSecond' : 'pay.direct.button')}</button>
+        </Notice>
+      )}
       {review.warnings.length > 0 && (
         <Notice kind="warn" title={t('pay.checkAmount')}>
           {review.warningMessages.map((w) => <p key={w.key}>{displayMessage(w, t)}</p>)}
@@ -1931,8 +2203,8 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       {alreadyRequested && <Notice kind="warn" title={t('pay.alreadyRequested.title')}>{t('pay.alreadyRequested.body')}</Notice>}
 
       {ready && phase !== 'done' && phase !== 'submitted' && !alreadyRequested && (
-        <div className="panel">
-          <h3>{t('pay.wallet')}</h3>
+        <section className="panel" aria-labelledby="pay-wallet-h">
+          <h3 id="pay-wallet-h" ref={walletHeadingRef} tabIndex={-1}>{t('pay.wallet')}</h3>
           {wallet === undefined ? (
             <>
               {wallets === undefined && <p>{t('pay.lookingWallets')}</p>}
@@ -1961,7 +2233,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
               {t('pay.prepare')}
             </button>
           )}
-        </div>
+        </section>
       )}
 
       {built === undefined && granted !== undefined && approval !== undefined && ctx !== undefined && wallet !== undefined && phase !== 'done' && phase !== 'submitted' && (
@@ -1973,29 +2245,47 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
       )}
 
       {built !== undefined && builtFor === parsed.invoice && builtForContext === ctx && phase !== 'done' && phase !== 'submitted' && ctx !== undefined && (
-        <FinalPreview notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} mustRevoke={mustRevoke} approvalHash={approvalHash} onRevoke={onRevoke} />
+        <FinalPreview headingRef={finalHeadingRef} notice={walletChanged ? 'wallet-changed' : destinationReview?.session === app.session ? destinationReview?.notice : undefined} built={built} ctx={ctx} onSend={onSend} busy={!online || phase === 'busy'} approval={approval} granted={granted} mustRevoke={mustRevoke} approvalHash={approvalHash} onRevoke={onRevoke} />
       )}
 
       {status !== '' && <TransactionStatusLine status={status} />}
-      {error !== undefined && (isNeedsRpcMessage(error)
-        ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
-        : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
-          ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
-          : <Notice kind="error">{displayMessage(error, t)}</Notice>)}
+      {error !== undefined && (
+        <div ref={errorRef} tabIndex={-1}>
+          {isNeedsRpcMessage(error)
+            ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}</NeedsRpcNotice>
+            : postApprovalRpcError !== undefined && postApprovalRpcError.forError === error
+              ? <NeedsRpcNotice kind="error">{displayMessage(error, t)}{' '}{displayMessage(postApprovalRpcError.reason, t)}</NeedsRpcNotice>
+              : <Notice kind="error">
+                  {displayMessage(error, t)}
+                  {newInvoiceHint !== undefined && <>
+                    {' '}<span lang={englishHint ? 'en' : undefined} dir={englishHint ? 'ltr' : undefined}>{newInvoiceHint}</span>
+                  </>}
+                </Notice>}
+        </div>
+      )}
 
       {phase === 'submitted' && broadcast !== undefined && (
-        <div className="panel">
-          <h3>{broadcastKind === 'approval' ? t('pay.sent.approvalTitle') : t('pay.sent.paymentTitle')}</h3>
+        <section className="panel" aria-labelledby="pay-submitted-h">
+          <h3 id="pay-submitted-h" ref={submittedHeadingRef} tabIndex={-1}>
+            {broadcastKind !== 'approval' ? t('pay.sent.paymentTitle')
+              : granted === 0n ? t('pay.approval.confirmedTitle') : t('pay.sent.approvalTitle')}
+          </h3>
+          {broadcastKind === 'approval' && granted === 0n && (
+            <dl className="details">
+              <dt>{t('pay.approval.before')}</dt>
+              <dd>{formatUnits(granted, decimals)} {symbol}</dd>
+            </dl>
+          )}
           <p>{rich('pay.sent.body', { kind: broadcastKind, hash: broadcast }, monoTag('hash'))}</p>
           <div className="actions">
             <CopyButton text={broadcast} label={t('pay.copyHash')} />
           </div>
-        </div>
+        </section>
       )}
 
       {phase === 'done' && result !== undefined && ctx !== undefined && built !== undefined && (
-        <div className="panel">
-          <h3>{t('pay.done.heading')}</h3>
+        <section className="panel" aria-labelledby="pay-done-h">
+          <h3 id="pay-done-h" ref={doneHeadingRef} tabIndex={-1}>{t('pay.done.heading')}</h3>
           <p>{rich('pay.done.hash', { hash: result.hash }, monoTag('hash'))}</p>
           <p>
             {result.verification === 'verified' && t('pay.verify.verified')}
@@ -2014,20 +2304,10 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
           </p>
           <div className="actions">
             <CopyButton text={result.hash} label={t('pay.copyHash')} />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                if (window.confirm(t('pay.receipt.download.confirm'))) {
-                  downloadText('ghostpay-receipt.json', JSON.stringify(proofReceipt, null, 2), 'application/json');
-                }
-              }}
-            >
-              {t('pay.receipt.download')}
-            </button>
+            {proofReceipt !== undefined && <ProofDownload kind="receipt" text={JSON.stringify(proofReceipt, null, 2)} />}
           </div>
           {proofReceipt !== undefined && <PaymentProofQr receipt={proofReceipt} sourceIdentity={proofSource} />}
-        </div>
+        </section>
       )}
 
       <div className="actions">
@@ -2050,6 +2330,7 @@ export function Pay({ supportedOnly = false }: { readonly supportedOnly?: boolea
 }
 
 function FinalPreview(props: {
+  readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly notice: DestinationNotice | 'wallet-changed' | undefined;
   readonly built: BuiltPayment;
   readonly ctx: PayContext;
@@ -2072,8 +2353,8 @@ function FinalPreview(props: {
   const sym = tk?.symbol ?? '';
   const revokePromptAmount = props.granted ?? (props.approval !== undefined && (props.mustRevoke || props.approval.have > props.approval.need) ? props.approval.have : undefined);
   return (
-    <div className="panel" aria-labelledby="final-h">
-      <h3 id="final-h">{t('pay.final.heading')}</h3>
+    <section className="panel" aria-labelledby="final-h">
+      <h3 id="final-h" ref={props.headingRef} tabIndex={-1}>{t('pay.final.heading')}</h3>
       <p>{t('pay.final.intro')}</p>
       <DestinationReuseNotice notice={props.notice} />
       <dl className="details">
@@ -2105,7 +2386,9 @@ function FinalPreview(props: {
             <dt>{props.approval.required ? t('pay.approval.exact') : t('pay.approval.needed')}</dt>
             <dd>{formatUnits(props.approval.need, dec)} {sym}</dd>
           </dl>
-          {props.granted !== undefined ? (
+          {props.granted === 0n && props.approvalHash !== undefined ? (
+            <p>{renderParts(trParts('pay.sent.body', { kind: 'approval', hash: props.approvalHash }), monoTag('hash'))}</p>
+          ) : props.granted !== undefined ? (
             <p>{props.approvalHash === undefined ? t('pay.approval.confirmed') : renderParts(trParts('pay.approval.confirmedHash', { hash: props.approvalHash }), monoTag('hash'))}</p>
           ) : props.approval.required ? (
             <p>{t('pay.approval.explain')}</p>
@@ -2118,18 +2401,18 @@ function FinalPreview(props: {
               <p>{renderParts(trParts('pay.approval.excess', { granted: formatUnits(props.granted, dec), symbol: sym, need: formatUnits(props.approval.need, dec) }), { b: (c) => <strong>{c}</strong> })}</p>
             </div>
           )}
-          {revokePromptAmount !== undefined && (
+          {revokePromptAmount !== undefined && revokePromptAmount > 0n && (
             <p>{t(props.mustRevoke ? 'pay.approval.partial' : 'pay.approval.now', { granted: formatUnits(revokePromptAmount, dec), symbol: sym })} <button type="button" className="btn" onClick={props.onRevoke} disabled={props.busy}>{t('pay.approval.revoke')}</button></p>
           )}
         </div>
       )}
       {!props.mustRevoke && (
-        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy}>
-          {props.approval?.required === true && props.granted === undefined ? t('pay.final.sendApprove') : t('pay.final.send')}
+        <button type="button" className="btn btn-primary" onClick={props.onSend} disabled={props.busy || props.granted === 0n}>
+          {props.approval?.required === true && (props.granted === undefined || props.granted === 0n) ? t('pay.final.sendApprove') : t('pay.final.send')}
         </button>
       )}
-    </div>
+    </section>
   );
 }
 
-// i18n-use: error.pay.aGasBufferNeedsAnRPCForThisChainTo help.about help.receiptFile pay.announce.approvalUnverified pay.announce.cancelled pay.announce.connected pay.announce.delayDone pay.announce.paymentUnverified pay.announce.prepared pay.announce.previous pay.announce.revoked pay.announce.scheduled pay.announce.submitted pay.approval.before pay.approval.confirmed pay.approval.confirmedHash pay.approval.confirmedTitle pay.approval.enough pay.approval.exact pay.approval.excess pay.approval.explain pay.approval.needed pay.approval.neededTitle pay.approval.now pay.approval.partial pay.approval.presentTitle pay.approval.revoke pay.approval.spender pay.buffer.estimate pay.buffer.estimating pay.buffer.label pay.buffer.notAccepted pay.buffer.title pay.cancel pay.cannotProceed pay.chain pay.chain.unknown pay.checkAmount pay.checkoutFee pay.col.description pay.col.qty pay.col.unit pay.connect pay.connected pay.continue pay.copyHash pay.delay.hint pay.delay.label pay.destination pay.destinationNote pay.done.hash pay.done.heading pay.error.expiredWaiting pay.error.invoiceLink pay.error.invoiceQrLink pay.error.invoiceQrOtherFamily pay.error.noManifest pay.error.receiptConsent pay.error.receiptTooLarge pay.error.receiptUpdating pay.error.reviewChanged pay.error.sellerKeysChanged pay.error.supportedInvoice pay.expires pay.feePayer pay.feePayer.payer pay.feePayer.seller pay.feeRecipient pay.fiatNotChecked pay.fiatStated pay.final.bufferNote pay.final.contract pay.final.deadline pay.final.destination pay.final.fee pay.final.feeLine pay.final.gross pay.final.heading pay.final.intro pay.final.method pay.final.native pay.final.net pay.final.netLine pay.final.send pay.final.sendApprove pay.fixed.unknownToken pay.fixedTokenAmount pay.forget pay.gross pay.invoiceTotal pay.lineItems pay.lookingWallets pay.memo.flagged pay.memo.label pay.nativeCoin pay.nativeCoinTitle pay.netReceives pay.noWallet pay.options pay.passphrase.body pay.passphrase.label pay.passphrase.open pay.passphrase.opening pay.passphrase.title pay.paste.hintHistory pay.paste.hintLocal pay.paste.label pay.paste.labelAlt pay.prepare pay.previous.body pay.previous.title pay.pricing pay.pricing.fixed pay.pricing.quote pay.privatePart pay.privatePart.key pay.privatePart.passphrase pay.privatePart.plain pay.public.body pay.public.title pay.read pay.reading pay.receipt.check pay.receipt.checking pay.receipt.consent pay.receipt.download pay.receipt.download.confirm pay.receipt.fileLabel pay.receipt.heading pay.receipt.intro pay.receipt.keyHint pay.receipt.keyLabel pay.receipt.matchInvoiceKey pay.receipt.matchTrustedKey pay.receipt.matches pay.receipt.privacy pay.receipt.rejected pay.receipt.scanLabel pay.rejected.controlsUnavailable pay.rejected.nothingSent pay.rejected.title pay.removeLink pay.router pay.scan.chainInvalid pay.scan.chainValid pay.scan.importLabel pay.scan.intro pay.scan.needsPassphrase pay.scan.open pay.scan.openNote pay.scan.rejected pay.scan.reviewAria pay.scan.reviewHeading pay.sellerFingerprint pay.sellerFingerprintNote pay.sellerMeta pay.sendNow pay.sent.approvalTitle pay.sent.body pay.sent.paymentTitle pay.signature pay.startDelay pay.status.included pay.status.pending pay.status.permitUnsupported pay.status.reverted pay.status.unverified pay.status.walletWaiting pay.tax pay.title.input pay.title.review pay.token pay.token.nativeNote pay.verify.noRpc pay.verify.notVisible pay.verify.unverified pay.verify.verified pay.waiting.left pay.waiting.notice pay.wallet transaction.approved.announceNotSent transaction.approved.announceUnknown
+// i18n-use: error.pay.aGasBufferNeedsAnRPCForThisChainTo help.about help.receiptFile pay.announce.approvalUnverified pay.announce.cancelled pay.announce.connected pay.announce.delayDone pay.announce.paymentUnverified pay.announce.prepared pay.announce.revoked pay.announce.scheduled pay.announce.submitted pay.approval.before pay.approval.confirmed pay.approval.confirmedHash pay.approval.confirmedTitle pay.approval.enough pay.approval.exact pay.approval.excess pay.approval.explain pay.approval.needed pay.approval.neededTitle pay.approval.now pay.approval.partial pay.approval.presentTitle pay.approval.revoke pay.approval.spender pay.buffer.estimate pay.buffer.estimating pay.buffer.label pay.buffer.notAccepted pay.buffer.title pay.cancel pay.cannotProceed pay.chain pay.chain.unknown pay.checkAmount pay.checkoutFee pay.col.description pay.col.qty pay.col.unit pay.connect pay.connected pay.continue pay.copyHash pay.delay.hint pay.delay.label pay.destination pay.destinationNote pay.done.hash pay.done.heading pay.error.expiredWaiting pay.error.invoiceLink pay.error.invoiceQrLink pay.error.invoiceQrOtherFamily pay.error.noManifest pay.error.receiptConsent pay.error.receiptTooLarge pay.error.receiptUpdating pay.error.reviewChanged pay.error.sellerKeysChanged pay.error.supportedInvoice pay.expires pay.feePayer pay.feePayer.payer pay.feePayer.seller pay.feeRecipient pay.fiatNotChecked pay.fiatStated pay.final.bufferNote pay.final.contract pay.final.deadline pay.final.destination pay.final.fee pay.final.feeLine pay.final.gross pay.final.heading pay.final.intro pay.final.method pay.final.native pay.final.net pay.final.netLine pay.final.send pay.final.sendApprove pay.fixed.unknownToken pay.fixedTokenAmount pay.forget pay.gross pay.invoiceTotal pay.lineItems pay.lookingWallets pay.memo.flagged pay.memo.label pay.nativeCoin pay.nativeCoinTitle pay.netReceives pay.noWallet pay.options pay.passphrase.body pay.passphrase.label pay.passphrase.open pay.passphrase.opening pay.passphrase.title pay.paste.hintHistory pay.paste.hintLocal pay.paste.label pay.paste.labelAlt pay.prepare pay.pricing pay.pricing.fixed pay.pricing.quote pay.privatePart pay.privatePart.key pay.privatePart.passphrase pay.privatePart.plain pay.public.body pay.public.title pay.read pay.reading pay.receipt.check pay.receipt.checking pay.receipt.consent pay.receipt.download pay.receipt.download.confirm pay.receipt.fileLabel pay.receipt.heading pay.receipt.intro pay.receipt.keyHint pay.receipt.keyLabel pay.receipt.matchInvoiceKey pay.receipt.matchTrustedKey pay.receipt.matches pay.receipt.privacy pay.receipt.rejected pay.receipt.scanLabel pay.rejected.controlsUnavailable pay.rejected.nothingSent pay.rejected.title pay.removeLink pay.router pay.scan.chainInvalid pay.scan.chainValid pay.scan.importLabel pay.scan.intro pay.scan.needsPassphrase pay.scan.open pay.scan.openNote pay.scan.rejected pay.scan.reviewAria pay.scan.reviewHeading pay.sellerFingerprint pay.sellerFingerprintNote pay.sellerMeta pay.sendNow pay.sent.approvalTitle pay.sent.body pay.sent.paymentTitle pay.signature pay.startDelay pay.status.included pay.status.pending pay.status.permitUnsupported pay.status.reverted pay.status.unverified pay.status.walletWaiting pay.tax pay.title.input pay.title.review pay.token pay.token.nativeNote pay.verify.noRpc pay.verify.notVisible pay.verify.unverified pay.verify.verified pay.waiting.left pay.waiting.notice pay.wallet transaction.approved.announceNotSent transaction.approved.announceUnknown

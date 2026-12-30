@@ -60,6 +60,9 @@ h3 { font-size: var(--font-size-lg); line-height: var(--line-height-tight); marg
 .header-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-6); padding-bottom: var(--space-2); }
 .header-tools > * { min-width: 0; flex: 1 1 18rem; }
 .header-tools > .lock-now { flex: 0 1 auto; }
+/* The status line and its Reveal/Hide button share a row when they fit, so Privacy mode adds one short row. */
+.privacy-controls > [role='status'] { display: inline-block; margin-block: var(--space-1); margin-inline: 0 var(--space-3); }
+.privacy-controls > .actions { display: inline-flex; margin: 0; }
 .privacy-controls > label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); font-weight: var(--font-weight-semibold); }
 .privacy-controls input[type='checkbox'] { width: 22px; height: 22px; margin: 0; flex: none; }
 .privacy-controls .hint, .lock-now .hint { font-size: var(--font-size-sm); max-inline-size: var(--measure); }
@@ -93,7 +96,8 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
 :focus-visible { outline: var(--focus-ring-width) solid var(--focus); }
 
 /* Navigation looks like navigation (tabs), not like the action buttons below it. Every destination stays visible at
-   every width: hidden menus cost discoverability, so small screens get a compact three-column grid instead. */
+   every width: hidden menus cost discoverability, so small screens get a compact three-column grid of 44px rows
+   instead. Wide screens keep all nine lean tabs on one row of the 62rem column, also in DejaVu Sans and Japanese. */
 .nav {
   list-style: none;
   display: grid;
@@ -115,8 +119,10 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
 
 .nav-btn {
   inline-size: 100%;
+  min-inline-size: var(--target-min);
   min-height: var(--target-min);
-  padding: 6px var(--space-2);
+  /* A two-line label still fits the 44px row. */
+  padding: 2px var(--space-1);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
@@ -126,7 +132,7 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
   transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
 @media (min-width: 40rem) {
-  .nav-btn { inline-size: auto; padding: 6px 10px; font-size: var(--font-size-md); }
+  .nav-btn { inline-size: auto; padding: 6px var(--space-2); }
 }
 .nav-btn:hover:not(:disabled) { background: var(--color-nav-hover); border-color: var(--border-subtle); }
 /* The current page is marked by weight, an underline bar and a tint: never by colour alone. */
@@ -136,6 +142,8 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
   box-shadow: inset 0 -3px 0 var(--accent);
   font-weight: var(--font-weight-semibold);
 }
+/* Forced colours drop the tint and the shadow and paint every tab border the same. */
+@media (forced-colors: active) { .nav-btn[aria-current='page'] { border-block-end: 4px solid Highlight; } }
 .nav-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Buttons. Primary: filled, one dominant action per step. Secondary (.btn): outlined. Tertiary (.link-btn): text.
@@ -250,6 +258,11 @@ textarea { resize: vertical; }
 .table-wrap { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 table { border-collapse: collapse; width: 100%; }
 caption { text-align: start; font-weight: 600; padding: 8px 12px; }
+/* `main` may break anywhere, so a long description would squeeze the other columns to one letter per line. */
+.table-wrap table:has(td.wrap) th { overflow-wrap: break-word; }
+.table-wrap td.wrap ~ td { white-space: nowrap; }
+.stack-label { display: block; }
+.stack-label > textarea { display: block; inline-size: 100%; }
 th, td { text-align: start; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--border); }
 
 .plain-list { padding-inline-start: 20px; }

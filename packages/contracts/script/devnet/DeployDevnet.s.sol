@@ -35,7 +35,7 @@ contract DeployDevnet is DeployBase {
         vm.startBroadcast();
         (, address signer,) = vm.readCallers();
         if (signer == feeRecipient) revert FeeRecipientIsBroadcaster(feeRecipient);
-        announcer = new ERC5564Announcer();
+        announcer = _announcer();
         router = new GhostPayRouter(IERC5564Announcer(address(announcer)), feeRecipient);
         relayer = new GhostPaySweepRelayer();
         DevPermitStablecoin usdc = new DevPermitStablecoin("Devnet USD Coin", "USDC", 6);
@@ -53,5 +53,14 @@ contract DeployDevnet is DeployBase {
         console2.log("USDC      :", address(usdc));
         console2.log("USDT      :", address(usdt));
         console2.log("DAI       :", address(dai));
+    }
+
+    /// @dev The browser runner places the reference announcer at the canonical ERC-5564 address and names it in
+    /// `DEVNET_ANNOUNCER`; without it a fresh one is deployed.
+    function _announcer() private returns (ERC5564Announcer announcer) {
+        string memory raw = _env("DEVNET_ANNOUNCER");
+        if (bytes(raw).length == 0) return new ERC5564Announcer();
+        announcer = ERC5564Announcer(_parseChecksummedAddress("DEVNET_ANNOUNCER", raw));
+        require(address(announcer).code.length != 0, "DEVNET_ANNOUNCER has no code");
     }
 }

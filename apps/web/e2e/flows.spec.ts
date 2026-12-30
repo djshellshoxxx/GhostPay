@@ -939,7 +939,7 @@ test.describe('with a (fake, test-only) manifest, a mock wallet and a mock RPC',
     expect(boundDecoded).toMatchObject({ invoiceDigest: `0x${bytesToHex(calculateInvoiceDigest(actualInvoice.invoice))}`, signerPublicKey: sellerSigner, chainId: 84532, amountMinorUnits: parsed.netAmount.toString(), stealthAddress: mine.stealthAddress.toLowerCase(), txHash: txHash.toLowerCase() });
     await expect(panel.getByText(/matched to the validated signed invoice/)).toBeVisible();
     const downloadEvent = page.waitForEvent('download');
-    await panel.getByRole('button', { name: 'Download JSON', exact: true }).click();
+    await panel.getByRole('button', { name: /^Download JSON\b/ }).click();
     const downloadedPath = await (await downloadEvent).path();
     if (downloadedPath === null) throw new Error('receipt download required');
     expect(readFileSync(downloadedPath, 'utf8')).toBe(boundText);

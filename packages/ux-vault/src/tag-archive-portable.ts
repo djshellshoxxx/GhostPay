@@ -88,9 +88,18 @@ const MAX_P = 2;
 
 const BAD: MessageDescriptor = { key: 'error.tagArchive.invalidFile' };
 
-/** Public GPA1 preflight only. Bound the length and parameters without copying ciphertext or deriving a key. */
+const NEWER: MessageDescriptor = { key: 'error.tagArchive.thisArchiveWasMadeByANewerGhostPayAndCannot' };
+
+/** A later archive version is written under a later magic. `GPA0` and any other magic are not a version of this format. */
+const NEWER_MAGIC = /^GPA[2-9]$/;
+
+/**
+ * Public GPA1 preflight. Bound the length and parameters without copying ciphertext or deriving a key. A later magic
+ * (GPA2 to GPA9) is reported as a newer version before anything else is read: a later layout may change every other byte.
+ */
 export function inspectTagArchiveHeader(bytes: Uint8Array, UserFacingError: PortableErrorConstructor = PortableVaultError) {
   if (!(bytes instanceof Uint8Array)) throw new UserFacingError(BAD);
+  if (bytes.byteLength >= 4 && NEWER_MAGIC.test(new TextDecoder().decode(bytes.subarray(0, 4)))) throw new UserFacingError(NEWER);
   if (bytes.byteLength > MAX_ARCHIVE_BYTES || bytes.byteLength < HEADER + IV_LEN + 16) throw new UserFacingError(BAD);
   if (new TextDecoder().decode(bytes.subarray(0, 4)) !== ARCHIVE_MAGIC || bytes[4] !== KDF_SCRYPT) throw new UserFacingError(BAD);
   const log2N = bytes[5] as number; const r = bytes[6] as number; const p = bytes[7] as number;
@@ -119,7 +128,7 @@ export function createTagPayloadValidator(UserFacingError: PortableErrorConstruc
     if (label === '' || label.length > MAX_LABEL) throw new UserFacingError({ key: 'error.tags.labelLength', values: { maximum: String(MAX_LABEL) } });
     if (typeof p.stealthAddress !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(p.stealthAddress)) throw new UserFacingError({ key: 'error.tags.invalidStealthAddress' });
     if (typeof p.announcementId !== 'string' || !/^0x[0-9a-fA-F]{64}:\d{1,9}$/.test(p.announcementId)) throw new UserFacingError({ key: 'error.tags.invalidAnnouncementId' });
-    if (!Number.isInteger(p.logIndex) || p.logIndex < 0) throw new UserFacingError({ key: 'error.tags.invalidLogIndex' });
+    if (!Number.isSafeInteger(p.logIndex) || p.logIndex < 0) throw new UserFacingError({ key: 'error.tags.invalidLogIndex' });
     const invoiceLabel = optionalText(p.invoiceLabel, MAX_LABEL);
     const notes = optionalText(p.notes, MAX_NOTES);
     return {
@@ -173,6 +182,18 @@ function header(N: number, r: number, p: number, salt: Uint8Array): Uint8Array<A
 }
 
 
+const ALLOWED_PAYLOAD_KEYS = new Set(['stealthAddress', 'announcementId', 'logIndex', 'clientLabel', 'invoiceLabel', 'notes']);
+
+function validateHistory(hist: unknown): Record<string, string> {
+  if (typeof hist !== 'object' || hist === null || Array.isArray(hist)) throw new UserFacingError(BAD);
+  const history: Record<string, string> = {};
+  for (const [k, v] of Object.entries(hist)) {
+    if (!/^[1-9]\d{0,9}$/.test(k) || typeof v !== 'string') throw new UserFacingError(BAD);
+    history[k] = v;
+  }
+  return history;
+}
+
 /** Encrypts archive contents under a passphrase. Throws on a weak passphrase or out-of-cap contents. */
 async function encodeArchive(contents: ArchiveContents, passphrase: string, options: ArchiveOptions = {}): Promise<Uint8Array<ArrayBuffer>> {
   const rawContents: unknown = contents;
@@ -192,25 +213,45 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
   }
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.tagArchive.invalidScryptCost' });
-  if (contents.records.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
+  const rawRecords = contents.records;
+  const recordCount = rawRecords.length;
+  if (recordCount > MAX_ARCHIVE_RECORDS) throw new UserFacingError({ key: 'error.tagArchive.capacity', values: { maximum: String(MAX_ARCHIVE_RECORDS) } });
+  const normalizedRecords: { chainId: number; createdAt: number; updatedAt: number; payload: TagPayload }[] = [];
+  for (let i = 0; i < recordCount; i++) {
+    if (!Object.hasOwn(rawRecords, i)) throw new UserFacingError(BAD);
+    const e: unknown = rawRecords[i];
+    if (typeof e !== 'object' || e === null || Array.isArray(e)) throw new UserFacingError(BAD);
+    const entry = e as { readonly chainId?: unknown; readonly createdAt?: unknown; readonly updatedAt?: unknown; readonly payload?: unknown };
+    const chainId = time(entry.chainId);
+    if (chainId < 1) throw new UserFacingError(BAD);
+    // Older local records can predate a clock rollback. Validate both values before taking the later one.
+    const createdAt = time(entry.createdAt);
+    const updatedAt = Math.max(createdAt, time(entry.updatedAt));
+    const pay = entry.payload;
+    if (typeof pay !== 'object' || pay === null || Array.isArray(pay)) throw new UserFacingError(BAD);
+    if (Object.keys(pay).some((k) => !ALLOWED_PAYLOAD_KEYS.has(k))) throw new UserFacingError(BAD);
+    let payload: TagPayload;
+    try { payload = validatePayload(pay as TagPayload); } catch { throw new UserFacingError(BAD); }
+    normalizedRecords.push({ chainId, createdAt, updatedAt, payload });
+  }
+  const history = validateHistory(contents.history);
   const body = utf8ToBytes(JSON.stringify({
     version: 1,
-    createdAt: contents.createdAt,
-    keyVersion: contents.keyVersion,
-    records: contents.records.map((e) => {
-      const rawEntry: unknown = e;
-      if (typeof rawEntry !== 'object' || rawEntry === null || Array.isArray(rawEntry)) throw new UserFacingError(BAD);
-      return { chainId: e.chainId, createdAt: e.createdAt, updatedAt: e.updatedAt, payload: e.payload };
-    }),
-    history: contents.history,
+    createdAt: time(contents.createdAt),
+    keyVersion: time(contents.keyVersion),
+    records: normalizedRecords,
+    history,
   })) as Uint8Array<ArrayBuffer>;
   try {
     if (body.byteLength + HEADER + IV_LEN + 16 > MAX_ARCHIVE_BYTES) throw new UserFacingError({ key: 'error.tagArchive.thisArchiveWouldExceedThe20MBLimit' });
-    const salt = new Uint8Array(16); crypto.getRandomValues(salt);
-    const iv = new Uint8Array(IV_LEN); crypto.getRandomValues(iv);
+    const webCrypto = subtle();
+    const rng = (globalThis as { crypto?: Partial<Crypto> }).crypto;
+    if (typeof rng?.getRandomValues !== 'function') throw new UserFacingError({ key: 'error.tagArchive.thisBrowserHasNoWebCryptoSupport' });
+    const salt = new Uint8Array(16); rng.getRandomValues(salt);
+    const iv = new Uint8Array(IV_LEN); rng.getRandomValues(iv);
     const h = header(N, DEFAULT_SCRYPT.r, DEFAULT_SCRYPT.p, salt);
     const key = await derive(passphrase, salt, N, DEFAULT_SCRYPT.r, DEFAULT_SCRYPT.p);
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: h, tagLength: 128 }, key, body));
+    const ct = new Uint8Array(await webCrypto.encrypt({ name: 'AES-GCM', iv, additionalData: h, tagLength: 128 }, key, body));
     const out = new Uint8Array(HEADER + IV_LEN + ct.byteLength);
     out.set(h, 0); out.set(iv, HEADER); out.set(ct, HEADER + IV_LEN);
     return out;
@@ -222,7 +263,9 @@ async function encodeArchive(contents: ArchiveContents, passphrase: string, opti
 
 function rec(v: unknown, keys: readonly string[]): Record<string, unknown> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new UserFacingError(BAD);
-  if (Object.keys(v).sort().join('|') !== [...keys].sort().join('|')) throw new UserFacingError(BAD);
+  const actual = Object.keys(v).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((k, i) => k !== expected[i])) throw new UserFacingError(BAD);
   return v as Record<string, unknown>;
 }
 
@@ -232,14 +275,23 @@ function time(v: unknown): number {
 }
 
 
-function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt: Uint8Array; iv: Uint8Array; ct: Uint8Array } {
+function parseHeader(bytes: Uint8Array): { N: number; r: number; p: number; salt: Uint8Array; iv: Uint8Array; ct: Uint8Array; aad: Uint8Array<ArrayBuffer> } {
   const { N, r, p } = inspectTagArchiveHeader(bytes, UserFacingError);
-  return { N, r, p, salt: bytes.slice(8, HEADER), iv: bytes.slice(HEADER, HEADER + IV_LEN), ct: bytes.slice(HEADER + IV_LEN) };
+  return { N, r, p, salt: bytes.slice(8, HEADER), iv: bytes.slice(HEADER, HEADER + IV_LEN), ct: bytes.slice(HEADER + IV_LEN), aad: bytes.slice(0, HEADER) };
 }
 
 
-/** Parses and decrypts an archive with a strict schema. Wrong passphrase and any modified byte are indistinguishable. */
-async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+/** Strict validation, including timestamp order, for ordinary reads and verification of new output. */
+function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  return readArchive(bytes, passphrase, 'strict', signal);
+}
+
+/** For restore only. Historical GPA1 writers could save an edit before creation when the system clock moved back. */
+function decodeArchiveForRecovery(bytes: Uint8Array, passphrase: string, signal?: AbortSignal): Promise<ArchiveContents> {
+  return readArchive(bytes, passphrase, 'recover-clock-rollback', signal);
+}
+
+async function readArchive(bytes: Uint8Array, passphrase: string, dates: 'strict' | 'recover-clock-rollback', signal?: AbortSignal): Promise<ArchiveContents> {
   const isAborted = (): boolean => signal?.aborted === true;
   if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   const h = parseHeader(bytes);
@@ -248,33 +300,39 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
   if (isAborted()) throw new UserFacingError({ key: 'error.tagArchive.importCancelled' });
   let plain: Uint8Array;
   try {
-    plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: h.iv as Uint8Array<ArrayBuffer>, additionalData: bytes.slice(0, HEADER), tagLength: 128 }, key, h.ct as Uint8Array<ArrayBuffer>));
+    plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: h.iv as Uint8Array<ArrayBuffer>, additionalData: h.aad, tagLength: 128 }, key, h.ct as Uint8Array<ArrayBuffer>));
   } catch {
     throw new UserFacingError(AUTH);
   }
   try {
-    const doc = rec(parseStrictJson(new TextDecoder('utf-8', { fatal: true }).decode(plain)), ['version', 'createdAt', 'keyVersion', 'records', 'history']);
-    if (doc['version'] !== 1) throw new UserFacingError({ key: 'error.tagArchive.thisArchiveWasMadeByANewerGhostPayAndCannot' });
+    const parsed = parseStrictJson(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new UserFacingError(BAD);
+    // The authenticated version comes first: a later version may change the field set, which is not a damaged file.
+    const version = (parsed as Record<string, unknown>)['version'];
+    if (typeof version !== 'number' || !Number.isSafeInteger(version)) throw new UserFacingError(BAD);
+    if (version > 1) throw new UserFacingError(NEWER);
+    if (version !== 1) throw new UserFacingError(BAD);
+    const doc = rec(parsed, ['version', 'createdAt', 'keyVersion', 'records', 'history']);
     const list = doc['records'];
     if (!Array.isArray(list) || list.length > MAX_ARCHIVE_RECORDS) throw new UserFacingError(BAD);
     const records: TagSnapshotEntry[] = list.map((raw: unknown) => {
       const e = rec(raw, ['chainId', 'createdAt', 'updatedAt', 'payload']);
       const chainId = time(e['chainId']);
+      if (chainId < 1) throw new UserFacingError(BAD);
+      const createdAt = time(e['createdAt']);
+      let updatedAt = time(e['updatedAt']);
+      if (updatedAt < createdAt) {
+        if (dates !== 'recover-clock-rollback') throw new UserFacingError(BAD);
+        updatedAt = createdAt;
+      }
       const pay = e['payload'];
       if (typeof pay !== 'object' || pay === null || Array.isArray(pay)) throw new UserFacingError(BAD);
-      const allowed = new Set(['stealthAddress', 'announcementId', 'logIndex', 'clientLabel', 'invoiceLabel', 'notes']);
-      if (Object.keys(pay).some((k) => !allowed.has(k))) throw new UserFacingError(BAD);
+      if (Object.keys(pay).some((k) => !ALLOWED_PAYLOAD_KEYS.has(k))) throw new UserFacingError(BAD);
       let payload: TagPayload;
       try { payload = validatePayload(pay as TagPayload); } catch { throw new UserFacingError(BAD); }
-      return { chainId, createdAt: time(e['createdAt']), updatedAt: time(e['updatedAt']), payload };
+      return { chainId, createdAt, updatedAt, payload };
     });
-    const hist = doc['history'];
-    if (typeof hist !== 'object' || hist === null || Array.isArray(hist)) throw new UserFacingError(BAD);
-    const history: Record<string, string> = {};
-    for (const [k, v] of Object.entries(hist)) {
-      if (!/^\d{1,10}$/.test(k) || typeof v !== 'string') throw new UserFacingError(BAD);
-      history[k] = v;
-    }
+    const history = validateHistory(doc['history']);
     return { createdAt: time(doc['createdAt']), keyVersion: time(doc['keyVersion']), records, history };
   } catch (e) {
     if (e instanceof UserFacingError) throw e;
@@ -284,5 +342,5 @@ async function decodeArchive(bytes: Uint8Array, passphrase: string, signal?: Abo
   }
 }
   function inspectArchive(bytes: Uint8Array) { return inspectTagArchiveHeader(bytes, UserFacingError); }
-  return { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, validatePayload, encodeArchive, decodeArchive, inspectArchive };
+  return { ARCHIVE_MAGIC, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_RECORDS, validatePayload, encodeArchive, decodeArchive, decodeArchiveForRecovery, inspectArchive };
 }

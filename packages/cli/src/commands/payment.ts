@@ -78,6 +78,7 @@ export async function verifyObservation(ctx: Ctx, a: Parsed, text: string, exist
 
 async function verify(ctx: Ctx, a: Parsed): Promise<number> {
   noPositionals(a);
+  await ctx.preflightOutput(a, { replaceable: true });
   const { output } = await verifyObservation(ctx, a, await ctx.read(requireValue(a, 'in')));
   const wrote = await ctx.writeOut(a, `${JSON.stringify(output, null, 2)}\n`);
   ctx.out({ ...output, ...(wrote ? { out: a.values.get('out') } : {}) }, `Payment status: ${output.status}. ${output.ok ? 'Canonical direct-payment evidence meets the configured finality depth.' : 'Payment is not confirmed.'}\nVerification is relative to the operator-pinned testnet deployment and configured providers.`);
@@ -110,7 +111,7 @@ export const paymentCommands: readonly Command[] = [{
 }, ...(['verify', 'status'] as const).map((action): Command => ({
   path: ['payment', action],
   summary: action === 'verify' ? 'verify exact EVM payment evidence against live canonical RPC data' : 'refresh an EVM payment status with live verification',
-  usage: `ghostpay payment ${action} --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--json]\n  Alternatively use --release-key PUBLIC_KEY for an authenticated manifest signature.\n  Example: ghostpay payment ${action} --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt --json\n  Endpoint sources: --rpc-file PATH or --rpc-env NAME; optional --secondary-rpc-file PATH or --secondary-rpc-env NAME. Files must be private (0600 on POSIX); use named environment sources on Windows. HTTP is limited to explicit --allow-insecure-localhost. Only enabled testnets and direct scheme-1 router payments are supported. The expected recipient/asset/amount must come from the original request.`,
+  usage: `ghostpay payment ${action} --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt [--secondary-rpc-file second.txt] [--out report.json] [--force] [--json]\n  Alternatively use --release-key PUBLIC_KEY for an authenticated manifest signature.\n  Example: ghostpay payment ${action} --in observation.json --manifest deployment.json --manifest-digest 0xDIGEST --online --rpc-file rpc.txt --json\n  Endpoint sources: --rpc-file PATH or --rpc-env NAME; optional --secondary-rpc-file PATH or --secondary-rpc-env NAME. Files must be private (0600 on POSIX); use named environment sources on Windows. HTTP is limited to explicit --allow-insecure-localhost. Only enabled testnets and direct scheme-1 router payments are supported. The expected recipient/asset/amount must come from the original request.`,
   opts: { in: 'value', ...MANIFEST_OPTS, ...ONLINE_OPTS, ...OUT_OPTS },
   handler: verify,
 }))];

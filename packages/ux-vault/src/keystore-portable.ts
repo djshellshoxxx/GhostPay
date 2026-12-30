@@ -1,4 +1,4 @@
-import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, zeroize } from '@ghostpay/core-crypto';
+import { decodeMetaAddress, encodeMetaAddress, parseCompressedPoint, secretScalarFromBytes, unsafeRevealSecret, zeroize } from '@ghostpay/core-crypto';
 import { parseStrictJson, signerPublicKeyHex } from '@ghostpay/invoice-schema';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -187,13 +187,13 @@ function cheapCharacters(chars: readonly string[]): (number | undefined)[] {
  * characters a guesser's rules produce cheaply (common words, the app name, years, keyboard walks, sequences and
  * repeats) only earn the bits `cheapCharacters` gives them. It rejects the obvious and is shown as an estimate.
  */
-function passphraseStrength(pass: string): PassphraseStrength {
-  if (typeof pass !== 'string') return { score: 0, label: 'too short', bits: 0 };
-  // Rate the same characters that derive() uses; compatibility spellings must not
-  // disguise common words or inflate the effective length of a backup password.
-  pass = pass.normalize('NFKC');
+function passphraseStrength(raw: string): PassphraseStrength {
+  if (typeof raw !== 'string') return { score: 0, label: 'too short', bits: 0 };
+  // Check patterns in the same NFKC form used by derive(), but count at most the code points entered.
+  const pass = raw.normalize('NFKC');
   const chars = Array.from(pass);
-  if (chars.length < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
+  const length = raw === pass ? chars.length : Math.min(Array.from(raw).length, chars.length);
+  if (length < MIN_PASSPHRASE) return { score: 0, label: 'too short', bits: 0 };
   let pool = 0;
   if (/[a-z]/.test(pass)) pool += 26;
   if (/[A-Z]/.test(pass)) pool += 26;
@@ -203,7 +203,10 @@ function passphraseStrength(pass: string): PassphraseStrength {
   const free = chars.filter((_, i) => cheap[i] === undefined);
   const distinct = new Set(free).size;
   const effective = distinct + (free.length - distinct) * 0.25;
-  const bits = Math.max(0, Math.round(effective * Math.log2(Math.max(pool, 2)) + cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0)));
+  // Discount both parts of the estimate proportionally when normalization expanded the input.
+  const scale = length / chars.length;
+  const ruleBits = cheap.reduce<number>((sum, b) => sum + (b ?? 0), 0);
+  const bits = Math.max(0, Math.round((effective * Math.log2(Math.max(pool, 2)) + ruleBits) * scale));
   if (bits < 45) return { score: 1, label: 'weak', bits };
   if (bits < 60) return { score: 2, label: 'fair', bits };
   if (bits < 80) return { score: 3, label: 'good', bits };
@@ -213,10 +216,9 @@ function passphraseStrength(pass: string): PassphraseStrength {
 
 /** Public diagnostics only: never retain the candidate passphrase in the descriptor. */
 function passphraseProblemMessage(pass: string): MessageDescriptor | undefined {
-  if (typeof pass !== 'string') return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
-  pass = pass.normalize('NFKC');
-  if (Array.from(pass).length < MIN_PASSPHRASE) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
-  if (passphraseStrength(pass).score < 2) return { key: 'error.keystore.passphraseWeak' };
+  const { score } = passphraseStrength(pass);
+  if (score === 0) return { key: 'error.keystore.passphraseShort', values: { minimum: String(MIN_PASSPHRASE) } };
+  if (score < 2) return { key: 'error.keystore.passphraseWeak' };
   return undefined;
 }
 
@@ -334,15 +336,20 @@ async function encryptKeystore(
     throw new UserFacingError({ key: 'error.keystore.invalidKeys' });
   }
   const rawMeta: unknown = meta;
+  if (typeof rawMeta !== 'object' || rawMeta === null || Array.isArray(rawMeta)) {
+    throw new UserFacingError(BAD);
+  }
+  const rawMetaObj = rawMeta as Record<string, unknown>;
+  const metaAddress = rawMetaObj['metaAddress'];
+  const signer = rawMetaObj['signer'];
   if (
-    typeof rawMeta !== 'object' ||
-    rawMeta === null ||
-    Array.isArray(rawMeta) ||
-    typeof (rawMeta as { readonly metaAddress?: unknown }).metaAddress !== 'string' ||
-    typeof (rawMeta as { readonly signer?: unknown }).signer !== 'string'
+    Object.keys(rawMetaObj).sort().join('|') !== 'metaAddress|signer' ||
+    typeof metaAddress !== 'string' ||
+    typeof signer !== 'string'
   ) {
     throw new UserFacingError(BAD);
   }
+  const metaSnapshot: KeystoreFile['meta'] = { metaAddress, signer };
   const problem = passphraseProblemMessage(passphrase);
   if (problem !== undefined) throw new UserFacingError(problem);
   const rawOptions: unknown = options;
@@ -352,30 +359,64 @@ async function encryptKeystore(
   const { r, p } = DEFAULT_SCRYPT;
   const N = options.N ?? DEFAULT_SCRYPT.N;
   if (!Number.isInteger(N) || N < MIN_N || N > MAX_N || (N & (N - 1)) !== 0) throw new UserFacingError({ key: 'error.keystore.invalidScryptCost' });
-  const salt = randomBytes(16);
-  const iv = randomBytes(12);
-  const key = await derive(passphrase, salt, N, r, p);
-  const plain = utf8ToBytes(
-    JSON.stringify({
-      spendingKey: bytesToHex(secrets.spendingKey),
-      viewingKey: bytesToHex(secrets.viewingKey),
-      signingKey: bytesToHex(secrets.signingKey),
-    }),
-  ) as Uint8Array<ArrayBuffer>;
+  const readKey = (bytes: Uint8Array): { readonly pub: string; readonly copy: Uint8Array } => {
+    let scalar: ReturnType<typeof secretScalarFromBytes>;
+    try { scalar = secretScalarFromBytes(bytes); } catch { throw new UserFacingError({ key: 'error.keystore.invalidKeys' }); }
+    try {
+      return { pub: signerPublicKeyHex(scalar), copy: unsafeRevealSecret(scalar) };
+    } finally {
+      zeroize(scalar);
+    }
+  };
+  let spendBytes: Uint8Array | undefined;
+  let viewBytes: Uint8Array | undefined;
+  let signBytes: Uint8Array | undefined;
   try {
-    const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(meta, N, r, p), tagLength: 128 }, key, plain));
-    const file: KeystoreFile = {
-      v: 1,
-      kdf: 'scrypt',
-      kdfParams: { N, r, p, salt: bytesToHex(salt) },
-      cipher: 'AES-256-GCM',
-      iv: bytesToHex(iv),
-      meta,
-      ciphertext: bytesToHex(ct),
-    };
-    return JSON.stringify(file, null, 2);
+    const spend = readKey(secrets.spendingKey); spendBytes = spend.copy;
+    const view = readKey(secrets.viewingKey); viewBytes = view.copy;
+    const sign = readKey(secrets.signingKey); signBytes = sign.copy;
+    // Compare the keys first: encodeMetaAddress reports two equal keys with an error this API's callers do not handle.
+    if (
+      spend.pub === view.pub ||
+      sign.pub === spend.pub ||
+      sign.pub === view.pub ||
+      sign.pub !== metaSnapshot.signer ||
+      encodeMetaAddress({
+        spendingPublicKey: parseCompressedPoint(hexToBytes(spend.pub)),
+        viewingPublicKey: parseCompressedPoint(hexToBytes(view.pub)),
+      }) !== metaSnapshot.metaAddress
+    ) {
+      throw new UserFacingError({ key: 'error.keystore.theKeystoreMetadataDoesNotMatchItsIndependentSellerKeys' });
+    }
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = await derive(passphrase, salt, N, r, p);
+    const plain = utf8ToBytes(
+      JSON.stringify({
+        spendingKey: bytesToHex(spendBytes),
+        viewingKey: bytesToHex(viewBytes),
+        signingKey: bytesToHex(signBytes),
+      }),
+    ) as Uint8Array<ArrayBuffer>;
+    try {
+      const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(metaSnapshot, N, r, p), tagLength: 128 }, key, plain));
+      const file: KeystoreFile = {
+        v: 1,
+        kdf: 'scrypt',
+        kdfParams: { N, r, p, salt: bytesToHex(salt) },
+        cipher: 'AES-256-GCM',
+        iv: bytesToHex(iv),
+        meta: metaSnapshot,
+        ciphertext: bytesToHex(ct),
+      };
+      return JSON.stringify(file, null, 2);
+    } finally {
+      plain.fill(0);
+    }
   } finally {
-    plain.fill(0);
+    if (spendBytes !== undefined) zeroize(spendBytes);
+    if (viewBytes !== undefined) zeroize(viewBytes);
+    if (signBytes !== undefined) zeroize(signBytes);
   }
 }
 

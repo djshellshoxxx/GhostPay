@@ -871,7 +871,7 @@ export function validateSbom(bytes, {
             continue;
           }
           if (sha512s.length > 0) {
-            if (sha512s.some((h) => h.content.length === 0 || h.content.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(h.content))) {
+            if (sha512s.some((h) => !/^[0-9a-fA-F]{128}$/.test(h.content))) {
               errors.push(`SBOM component ${c.name}@${c.version} has malformed SHA-512 hex digest`);
               continue;
             }
@@ -1004,7 +1004,7 @@ export function scanHtmlDocument(html) {
       let prev = '';
       for (; k < html.length; k++) {
         const ch = html[k];
-        if (quote !== '') { if (ch === quote) quote = ''; continue; }
+        if (quote !== '') { if (ch === quote) { quote = ''; prev = ''; } continue; }
         if ((ch === '"' || ch === "'") && prev === '=') { quote = ch; continue; }
         if (ch === '>') break;
         if (!/\s/.test(ch)) prev = ch;
@@ -1117,7 +1117,7 @@ function extractHtmlTags(live) {
     for (; k < n; k++) {
       const ch = live[k];
       if (quote !== '') {
-        if (ch === quote) quote = '';
+        if (ch === quote) { quote = ''; prev = ''; }
         continue;
       }
       if ((ch === '"' || ch === "'") && prev === '=') {
@@ -1140,6 +1140,61 @@ function getAttr(attrs, name) {
   return found ? found.value : null;
 }
 
+function decodeHtmlRefs(raw) {
+  return raw
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&tab;/gi, '\t')
+    .replace(/&newline;/gi, '\n')
+    .replace(/&amp;/gi, '&');
+}
+
+function parseCspDirectives(policy) {
+  const dirs = new Map();
+  for (const part of policy.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed === '') continue;
+    const [rawName, ...values] = trimmed.split(/\s+/);
+    const name = (rawName ?? '').toLowerCase();
+    if (name !== '' && !dirs.has(name)) dirs.set(name, values.join(' '));
+  }
+  return dirs;
+}
+
+function checkBundleRef(rel, tag, attrName, rawRef, archiveFiles, problems) {
+  const ref = decodeHtmlRefs(rawRef).replace(/[\t\r\n]/g, '').trim();
+  if (ref === '' || ref.startsWith('#')) return;
+  if (ref.includes('\\')) {
+    problems.push(`${rel}: non-relative ${attrName} reference`);
+    return;
+  }
+  if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
+    if (!(tag === 'a' && attrName === 'href' && /^https:\/\//i.test(ref))) {
+      problems.push(`${rel}: non-relative ${attrName} reference`);
+    }
+    return;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+    if (!(tag === 'a' && attrName === 'href' && /^mailto:/i.test(ref))) {
+      problems.push(`${rel}: disallowed scheme in ${attrName} reference`);
+    }
+    return;
+  }
+  if (tag === 'script' || tag === 'link' || (tag === 'img' && attrName === 'src')) {
+    const target = resolveBundleRef(rel, ref);
+    if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
+      problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
+    }
+  }
+}
+
 function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   const problems = [];
   const scan = scanHtmlDocument(html);
@@ -1147,18 +1202,36 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
   for (const p of scan.problems) problems.push(`${rel}: ${p}`);
   const tags = extractHtmlTags(live);
 
-  const cspTag = tags.find(
-    (t) => t.tag === 'meta' && (getAttr(t.attrs, 'http-equiv') ?? '').toLowerCase() === 'content-security-policy',
-  );
-  if (!cspTag) {
+  const cspPolicies = [];
+  for (const t of tags) {
+    if (t.tag !== 'meta') continue;
+    const equiv = (getAttr(t.attrs, 'http-equiv') ?? '').toLowerCase();
+    if (equiv === 'content-security-policy') {
+      const content = getAttr(t.attrs, 'content');
+      if (content !== null) cspPolicies.push(decodeHtmlRefs(content));
+    } else if (equiv.trim() === 'refresh') {
+      const content = decodeHtmlRefs(getAttr(t.attrs, 'content') ?? '');
+      const urlMatch = /;\s*url\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*))/i.exec(content);
+      if (urlMatch !== null) checkBundleRef(rel, t.tag, 'refresh', urlMatch[1] ?? urlMatch[2] ?? urlMatch[3] ?? '', archiveFiles, problems);
+      else problems.push(`${rel}: meta http-equiv=refresh is not allowed`);
+    }
+  }
+  if (cspPolicies.length === 0) {
     if (strictBundle) problems.push(`${rel}: missing meta Content-Security-Policy`);
   } else {
-    const policy = getAttr(cspTag.attrs, 'content') ?? '';
-    for (const directive of ["default-src 'self'", "object-src 'none'", "base-uri 'none'"]) {
-      if (!policy.includes(directive)) problems.push(`${rel}: CSP lacks ${directive}`);
-    }
-    if (!/(?:^|;)\s*script-src '(?:self|none)'\s*(?:;|$)/.test(policy)) {
-      problems.push(`${rel}: CSP script-src must be 'self' or 'none'`);
+    for (const policy of cspPolicies) {
+      const dirs = parseCspDirectives(policy);
+      for (const [name, expected] of [['default-src', "'self'"], ['object-src', "'none'"], ['base-uri', "'none'"]]) {
+        if (dirs.get(name) !== expected) problems.push(`${rel}: CSP lacks exact ${name} ${expected}`);
+      }
+      const scriptSrc = dirs.get('script-src');
+      if (scriptSrc !== "'self'" && scriptSrc !== "'none'") {
+        problems.push(`${rel}: CSP script-src must be 'self' or 'none'`);
+      }
+      const scriptSrcElem = dirs.get('script-src-elem');
+      if (scriptSrcElem !== undefined && scriptSrcElem !== "'self'" && scriptSrcElem !== "'none'") {
+        problems.push(`${rel}: CSP script-src-elem must be 'self' or 'none'`);
+      }
     }
   }
 
@@ -1171,6 +1244,7 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
 
   let sawOnHandler = false;
   let sawBase = false;
+  const URL_ATTRS = new Set(['src', 'href', 'xlink:href', 'poster', 'formaction', 'action', 'data']);
   for (const t of tags) {
     if (t.tag === 'base' && !sawBase) {
       sawBase = true;
@@ -1183,26 +1257,15 @@ function checkHtmlContent(rel, html, { strictBundle, archiveFiles }) {
           problems.push(`${rel}: inline event handler attribute`);
         }
       }
-      if (a.name === 'src' || a.name === 'href') {
-        const ref = a.value;
-        if (ref === '' || ref.startsWith('#')) continue;
-        if (/^(?:https?:)?\/\//i.test(ref) || ref.startsWith('/')) {
-          if (!(t.tag === 'a' && /^https:\/\//i.test(ref))) {
-            problems.push(`${rel}: non-relative ${a.name} reference`);
-          }
-          continue;
-        }
-        if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-          if (!(t.tag === 'a' && /^mailto:/i.test(ref))) {
-            problems.push(`${rel}: disallowed scheme in ${a.name} reference`);
-          }
-          continue;
-        }
-        if (t.tag === 'script' || t.tag === 'link' || (t.tag === 'img' && a.name === 'src')) {
-          const target = resolveBundleRef(rel, ref);
-          if (target === null || !target.startsWith('ghostpay-web/') || !archiveFiles.has(target)) {
-            problems.push(`${rel}: referenced local asset missing from archive (${ref.slice(0, 64)})`);
-          }
+      if (t.tag === 'iframe' && a.name === 'srcdoc') {
+        problems.push(`${rel}: iframe srcdoc attribute is not allowed`);
+      }
+      if (URL_ATTRS.has(a.name)) {
+        checkBundleRef(rel, t.tag, a.name, a.value, archiveFiles, problems);
+      } else if (a.name === 'srcset') {
+        for (const candidate of a.value.split(',')) {
+          const url = candidate.trim().split(/\s+/)[0] ?? '';
+          if (url !== '') checkBundleRef(rel, t.tag, 'srcset', url, archiveFiles, problems);
         }
       }
     }
@@ -1865,12 +1928,13 @@ export function verifyDetachedSignature({
     if (!/^\[GNUPG:\]\s*GOODSIG\b/m.test(statusOut)) {
       return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'no GOODSIG status from gpg' };
     }
-    const validMatch = /^\[GNUPG:\]\s*VALIDSIG\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+([0-9A-F]+)/m.exec(statusOut);
-    const primary = validMatch ? validMatch[1] : null;
+    const validMatch = /^\[GNUPG:\]\s*VALIDSIG\s+([0-9A-F]+)\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+([0-9A-F]+)/m.exec(statusOut);
+    const signingFingerprint = validMatch ? validMatch[1] : null;
+    const primary = validMatch ? validMatch[2] : null;
     if (!primary || !pinned.includes(primary)) {
-      return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: 'PGP signature primary key is not in pinned keyring' };
+      return { ok: false, format: 'pgp', principal: null, fingerprint: null, signingFingerprint: null, error: 'PGP signature primary key is not in pinned keyring' };
     }
-    return { ok: true, format: 'pgp', principal: `PGP ${primary}`, fingerprint: primary, error: null };
+    return { ok: true, format: 'pgp', principal: `PGP ${primary}`, fingerprint: primary, signingFingerprint, error: null };
   } catch (e) {
     return { ok: false, format: 'pgp', principal: null, fingerprint: null, error: `PGP verification error: ${e.message}` };
   } finally {
@@ -2000,15 +2064,20 @@ export function verifySignedPolicy({
     if (signerPrincipal || signerFingerprint) {
       candidateSigners.push({ principal: signerPrincipal, fingerprint: signerFingerprint });
     }
-    candidateSigners.push({ principal: sigRes.principal, fingerprint: sigRes.fingerprint });
+    candidateSigners.push({
+      principal: sigRes.principal,
+      fingerprint: sigRes.fingerprint,
+      ...(sigRes.signingFingerprint ? { signingFingerprint: sigRes.signingFingerprint } : {}),
+    });
+    const matchesFingerprint = (revEntry, candidate) => {
+      if (!candidate) return false;
+      if (revEntry === candidate) return true;
+      return /^[0-9a-f]{16,}$/i.test(revEntry) && revEntry.toUpperCase() === candidate.toUpperCase();
+    };
     const signerMatches = (revEntry, signer) => {
       if (!signer || typeof revEntry !== 'string' || revEntry === '') return false;
       if (signer.principal && revEntry === signer.principal) return true;
-      if (signer.fingerprint) {
-        if (revEntry === signer.fingerprint) return true;
-        if (/^[0-9a-f]{16,}$/i.test(revEntry) && revEntry.toUpperCase() === signer.fingerprint.toUpperCase()) return true;
-      }
-      return false;
+      return matchesFingerprint(revEntry, signer.fingerprint) || matchesFingerprint(revEntry, signer.signingFingerprint);
     };
     for (const s of policy.revokedSigners) {
       if (candidateSigners.some((signer) => signerMatches(s, signer))) {
@@ -2308,7 +2377,12 @@ export function verifyRelease(options) {
     });
     if (sigRes.ok) {
       artifactAuthChecksSucceeded++;
-      const s = { format: sigRes.format, principal: sigRes.principal, fingerprint: sigRes.fingerprint };
+      const s = {
+        format: sigRes.format,
+        principal: sigRes.principal,
+        fingerprint: sigRes.fingerprint,
+        ...(sigRes.signingFingerprint ? { signingFingerprint: sigRes.signingFingerprint } : {}),
+      };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
       ok(`detached signature on ${sumsName} verified for ${sigRes.principal}`);
@@ -2331,7 +2405,12 @@ export function verifyRelease(options) {
     });
     if (mSigRes.ok) {
       artifactAuthChecksSucceeded++;
-      const s = { format: mSigRes.format, principal: mSigRes.principal, fingerprint: mSigRes.fingerprint };
+      const s = {
+        format: mSigRes.format,
+        principal: mSigRes.principal,
+        fingerprint: mSigRes.fingerprint,
+        ...(mSigRes.signingFingerprint ? { signingFingerprint: mSigRes.signingFingerprint } : {}),
+      };
       if (!signerInfo) signerInfo = s;
       verifiedSigners.push(s);
       ok(`detached signature on ${manifestName} verified for ${mSigRes.principal}`);
@@ -2353,8 +2432,13 @@ export function verifyRelease(options) {
       const r = verifyTagRunner({ repoDir, tagName: effectiveTag, expectedCommit, allowedSignersPath, pgpKeysPath, revocationFilePath, ancestorOf });
       if (r.ok) {
         tagVerified = true;
-        if (r.principal || r.fingerprint) {
-          const s = { format: r.format ?? 'git-tag', principal: r.principal ?? null, fingerprint: r.fingerprint ?? null };
+        if (r.principal || r.fingerprint || r.signingFingerprint) {
+          const s = {
+            format: r.format ?? 'git-tag',
+            principal: r.principal ?? null,
+            fingerprint: r.fingerprint ?? null,
+            ...(r.signingFingerprint ? { signingFingerprint: r.signingFingerprint } : {}),
+          };
           if (!signerInfo) signerInfo = s;
           verifiedSigners.push(s);
         }
@@ -2422,7 +2506,8 @@ export function verifyRelease(options) {
       authRevoked = true;
       if (verifyTag) tagRevoked = true;
     }
-    if (polRes.status !== 'ok' || policyStatus === 'not-checked') {
+    const POLICY_SEVERITY = { 'not-checked': 0, ok: 1, 'stale-warning': 2, failed: 3, 'downgrade-rejected': 4, revoked: 5 };
+    if ((POLICY_SEVERITY[polRes.status] ?? 3) > (POLICY_SEVERITY[policyStatus] ?? 0)) {
       policyStatus = polRes.status;
     }
     if (failOnStale && polRes.warnings.length > 0) {

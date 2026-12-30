@@ -4,7 +4,7 @@ import type { ScanMatch } from './lib/scanClient';
 import type { SweepLock } from './lib/sweep';
 import { browserSweepStorage, legacySweepStorage } from './lib/sweepAttemptJournal';
 import { browserAttemptLocks } from './lib/duplicateAttemptJournal';
-import { createSweepAttemptStore, type SweepResolveOutcome } from './lib/sweepAttemptStore';
+import { createSweepAttemptStore, type SweepAttemptView, type SweepResolveOutcome } from './lib/sweepAttemptStore';
 import type { SessionPublic } from './lib/session';
 import type { Settings } from './lib/settings';
 import type { MessageKey } from './i18n/sourceCatalog';
@@ -40,10 +40,14 @@ export interface AppState {
   readonly view: ViewId;
   readonly setView: (v: ViewId) => void;
   readonly settings: Settings;
-  /** Effective stored route when this tab last applied settings that the browser refused to save. */
+  /** Stored cleanup setting when this tab chose its current delay, including an unsaved override. */
+  readonly savedClipboardDelaySec?: Settings['invoiceLinkClipboardDelaySec'];
+  /** The save handler also needs the result synchronously, before the next render. */
+  readonly isSettingsSaveUnconfirmed?: () => boolean;
+  /** Last known stored route when a save could not be confirmed. */
   readonly unsavedRpcBaseline?: Pick<Settings, 'rpcUrls' | 'rpcUrlsSecondary'>;
   /**
-   * Persists settings; returns false if browser storage refused (settings still apply for this tab).
+   * Returns false for a refused or unconfirmed save. Only a refusal permits a tab-only override.
    * `commit` runs only once the staleness check passed, just before the write: in-memory choices the save depends on
    * (TM4 session-only RPC endpoints) are applied there, so a refused save never changes them. Callers with none pass a
    * no-op. After `commit`, session-only entries whose endpoint `s` no longer uses are dropped.
@@ -70,9 +74,15 @@ export interface AppState {
 export const AppContext = createContext<AppState | undefined>(undefined);
 
 // The stored field name also supports preferences saved by the first invoice-link implementation.
-export function useClipboardDelayMs(): number {
+export function useClipboardPreference() {
   const app = useContext(AppContext);
-  return (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000;
+  const unconfirmed = app?.isSettingsSaveUnconfirmed?.() === true;
+  return {
+    delayMs: unconfirmed ? 0 : (app?.settings?.invoiceLinkClipboardDelaySec ?? 0) * 1_000,
+    // Invoice links can supply an explicit timer. No stored delay may match while the write is
+    // unresolved, including Off (0) or no record (undefined).
+    expectedSavedDelay: unconfirmed ? Number.NaN : app?.savedClipboardDelaySec,
+  };
 }
 
 export function useApp(): AppState {
@@ -119,11 +129,16 @@ export function recordSweepAttempt(attempt: SweepLock): Promise<void> {
   return sweepStore.record(attempt);
 }
 
+/** Keep the included attempt visible during this status check without holding the journal lock. */
+export function holdSweepStatusCheck(target: SweepAttemptView): () => void {
+  return sweepStore.holdStatusCheck(target);
+}
+
 /**
- * Compare-and-swap for status-check results: records `next` only while the stored lock for the same (chain, owner) is
- * still the one the check started from. A check that resolves after a newer lock was taken must not overwrite it.
- * `'changed'`: the lock changed meanwhile, nothing recorded. `'unavailable'`: the journal could not be reached or is
- * invalid; the durable lock is unchanged (still unresolved). Never rejects.
+ * A status check cannot overwrite a newer lock for the same (chain, owner). If capacity eviction removed an
+ * inclusion, only a live check of that exact in-memory attempt and hash set can restore its rollback or recheck.
+ * A changed lock returns 'changed'. If the journal is unavailable, invalid or full of pending entries, the check
+ * returns 'unavailable' and a known rollback still blocks signing in this tab. Never rejects.
  */
 export function resolveSweepAttempt(from: SweepLock, next: SweepLock, stillCurrent?: () => boolean): Promise<SweepResolveOutcome> {
   return sweepStore.resolve(from, next, stillCurrent);
@@ -138,7 +153,17 @@ export function abandonSweepAttempt(lock: SweepLock, previous?: SweepLock): Prom
   return sweepStore.abandon(lock, previous);
 }
 
-export function getSweepAttempt(chainId: number, owner: string): SweepLock | undefined {
+/** The saved pending and unresolved sweep locks of one chain, for the encrypted sweep record file. */
+export function readUnresolvedSweepAttempts(chainId: number): Promise<readonly SweepLock[]> {
+  return sweepStore.unresolved(chainId);
+}
+
+/** Merges locks from an opened sweep record file; local evidence wins (sweepAttemptStore `restore`). */
+export function restoreSweepAttempts(records: readonly SweepLock[]): Promise<void> {
+  return sweepStore.restore(records);
+}
+
+export function getSweepAttempt(chainId: number, owner: string): SweepAttemptView | undefined {
   return sweepStore.get(chainId, owner);
 }
 
@@ -150,7 +175,7 @@ export function isSweepJournalBroken(): boolean {
 const subscribeSweepAttempts = (listener: () => void): (() => void) => sweepStore.subscribe(listener);
 
 /** The latest sweep attempt from this stealth address, if any. */
-export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepLock | undefined {
+export function useSweepAttempt(chainId: number | undefined, owner: string | undefined): SweepAttemptView | undefined {
   return useSyncExternalStore(
     subscribeSweepAttempts,
     () => (chainId === undefined || owner === undefined ? undefined : getSweepAttempt(chainId, owner)),

@@ -27,7 +27,7 @@ import {
 import { getSessionPublic, subscribeSession } from '../lib/session';
 import { subscribeAppLock } from '../lib/appLock';
 import type { ScanMatch } from '../lib/scanClient';
-import { formatUnits } from '../lib/format';
+import { formatIsoMillis, formatUnits } from '../lib/format';
 import { UserFacingError, userMessage } from '../lib/errors';
 import type { MessageKey } from '../i18n/catalog';
 import type { Translator } from '../i18n/translator';
@@ -47,6 +47,7 @@ export interface ReconciliationLedgerProps {
   readonly scanMatchesCurrentScope: boolean;
   readonly freshLateMatches?: readonly ScanMatch[] | undefined;
   readonly verifyLateEvidence?: ((match: ScanMatch) => Promise<boolean>) | undefined;
+  readonly onLateEvidenceRefused?: ((affected: ReadonlySet<ScanMatch>, state: 'pending' | 'saved' | 'failed') => void) | undefined;
   readonly onAnnounce?: (message: string) => void;
 }
 function assetLabel(record: ReconciliationRecord, t: Translator['t']): string {
@@ -70,6 +71,7 @@ function ProposalView(props: {
   readonly busy: boolean;
   readonly onConfirm: (invoiceDigest: string) => void;
   readonly onAcceptLate?: ((invoiceDigest: string) => void) | undefined;
+  readonly lateDecisionOffered?: boolean | undefined;
 }): ReactNode {
   const t = useI18nOptional()?.t ?? SOURCE_TRANSLATOR.t;
   const proposal = props.proposal;
@@ -81,10 +83,12 @@ function ProposalView(props: {
       <Notice kind="warn" title={t('ledger.late.verified')}>
         <p>{t('ledger.ambiguity.late')} <Mono>{invoice.invoiceDigest}</Mono></p>
         <p>{t('ledger.late.decision')}</p>
-        {props.onAcceptLate === undefined
-          ? <p>{t('ledger.late.rescan')}</p>
-          : <button type="button" className="btn" disabled={props.busy}
-              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>}
+        {props.onAcceptLate !== undefined
+          ? <button type="button" className="btn" disabled={props.busy}
+              onClick={() => props.onAcceptLate?.(invoice.invoiceDigest)}>{t('ledger.late.accept')}</button>
+          : props.lateDecisionOffered
+            ? null
+            : <p>{t('ledger.late.rescan')}</p>}
       </Notice>
     );
   }
@@ -223,6 +227,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const [preview, setPreview] = useState<ReconciliationImportPreview | undefined>();
   // A download request alone cannot establish that the user saved a copy.
   const [unreadable, setUnreadable] = useState(false);
+  // A later GhostPay wrote the unreadable text. The recovery steps stay as they are, but the owner is told to update first.
+  const [newerVersion, setNewerVersion] = useState(false);
   const [rawExport, setRawExport] = useState<RawExport | undefined>();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const unreadableRef = useRef(false);
@@ -230,6 +236,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
   const revision = useRef(0);
   const mounted = useRef(true);
   const pending = useRef(false);
+  const pendingRefusal = useRef<((saved?: ReconciliationState) => void) | undefined>(undefined);
   const backupRevision = useRef(0);
   const readRevision = useRef(0);
   const latest = useRef(props);
@@ -253,6 +260,25 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     }
     return out;
   }, [props.matches, props.scanMatchesCurrentScope, props.sellerKeyId, props.chainId]);
+  const freshLateRecordIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (
+      !props.scanMatchesCurrentScope ||
+      props.sellerKeyId === undefined ||
+      props.verifyLateEvidence === undefined ||
+      props.freshLateMatches === undefined
+    ) return ids;
+    for (const [match, record] of currentRecords) {
+      if (
+        match.receipt === 'verified' &&
+        match.viaRouter &&
+        match.metadata !== undefined &&
+        match.announcement.transactionHash !== undefined &&
+        props.freshLateMatches.includes(match)
+      ) ids.add(record.id);
+    }
+    return ids;
+  }, [currentRecords, props.scanMatchesCurrentScope, props.sellerKeyId, props.verifyLateEvidence, props.freshLateMatches]);
   const context = useMemo(() => {
     const stored = new Set(records.map((record) => record.id));
     return [...records, ...[...currentRecords.values()].filter((record) => !stored.has(record.id))];
@@ -279,6 +305,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     if (!value) {
       setRawExport(undefined);
       setConfirmingDiscard(false);
+      setNewerVersion(false);
     }
   };
   const apply = (next: ReconciliationState): void => {
@@ -288,6 +315,8 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     setReceipts(next.receipts);
   };
   const reset = (): void => {
+    // A ledger-only lock can cancel the write without ending the scan. Retire its actions before unlocking again.
+    pendingRefusal.current?.();
     revision.current++;
     backupRevision.current++;
     readRevision.current++;
@@ -334,8 +363,9 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         // Another tab may have replaced the unreadable text: leave the recovery view once it can be opened again.
         void current.inspectStored().then(
           (stored) => {
-            if (mounted.current && revision.current === actionRevision && vault.current === current && stored.kind !== 'unreadable')
-              setRecovery(false);
+            if (!mounted.current || revision.current !== actionRevision || vault.current !== current) return;
+            if (stored.kind !== 'unreadable') setRecovery(false);
+            else setNewerVersion(stored.cause === 'newer-version');
           },
           () => undefined,
         );
@@ -373,6 +403,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
     const stored = await current.inspectStored();
     guard();
     if (stored.kind === 'unreadable') {
+      setNewerVersion(stored.cause === 'newer-version');
       setRawExport(undefined);
       setConfirmingDiscard(false);
       if (!unreadableRef.current) {
@@ -475,10 +506,39 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
         const valid = await verify?.(match).catch(() => false);
         scanGuard();
         if (valid !== true) {
-          await current.quarantineInvoicePayments(BigInt(record.blockNumber), scanGuard);
-          const next = await current.readState();
-          scanGuard();
-          apply(next);
+          const from = BigInt(record.blockNumber);
+          const notify = latest.current.onLateEvidenceRefused;
+          // Mirror the vault's quarantine range for linked payments and invoice candidates only.
+          const affected = (stored: readonly VaultRecord[], registered: readonly RegisteredInvoice[]): ReadonlySet<ScanMatch> => {
+            const linked = new Set(stored.filter((r) => r.invoiceDigest !== undefined).map((r) => r.id));
+            const held = new Set([match]);
+            for (const [other, evidence] of currentRecords) {
+              if (other.announcement.blockNumber >= from &&
+                (linked.has(evidence.id) || registered.some((invoice) => matchesInvoiceEvidence(invoice, evidence)))) held.add(other);
+            }
+            return held;
+          };
+          // Stop signing immediately. The storage guard still needs the original matches until the write settles.
+          const held = affected(records, invoices);
+          notify?.(held, 'pending');
+          const finish = (saved?: ReconciliationState): void => {
+            if (pendingRefusal.current !== finish) return;
+            pendingRefusal.current = undefined;
+            try { scanGuard(); } catch { return; } // A replacement scan owns its own actions.
+            if (saved === undefined) notify?.(held, 'failed');
+            else notify?.(affected(saved.records, saved.invoices), 'saved');
+          };
+          pendingRefusal.current = finish;
+          let saved: ReconciliationState | undefined;
+          try {
+            await current.quarantineInvoicePayments(from, scanGuard);
+            const next = await current.readState();
+            scanGuard();
+            apply(next);
+            saved = next;
+          } finally {
+            finish(saved);
+          }
           throw new UserFacingError({ key: 'ledger.late.recheckFailed' });
         }
       }
@@ -498,6 +558,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       {unreadable ? (
         <UnreadableRecovery
           busy={busy}
+          newer={newerVersion}
           exported={rawExport !== undefined}
           verified={rawExport?.verified === true}
           confirming={confirmingDiscard}
@@ -641,19 +702,20 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
                     </p>
                   )}
                   {record.lateAcceptedAt !== undefined && (
-                    <p>{t('ledger.late.decisionHistory', { time: new Date(record.lateAcceptedAt).toISOString() })}</p>
+                    <p>{t('ledger.late.decisionHistory', { time: formatIsoMillis(record.lateAcceptedAt) })}</p>
                   )}
                   <ProposalView
                     proposal={proposalFor(record)}
                     busy={busy || readOnly}
                     onConfirm={(digest) => confirmMatch(record, digest)}
+                    lateDecisionOffered={freshLateRecordIds.has(record.id)}
                   />
                   <p>{t('ledger.ui.transaction')}<Mono>{record.transactionHash}</Mono>
                   </p>
                   <p>{t('ledger.ui.recipient')}<Mono>{record.stealthAddress}</Mono>
                   </p>
                   <p className="hint">{t('ledger.ui.block')}{record.blockNumber}{t('ledger.ui.log')}{record.logIndex}{t('ledger.ui.recorded')}{' '}
-                    {new Date(record.recordedAt).toISOString()}.
+                    {formatIsoMillis(record.recordedAt)}.
                   </p>
                 </li>
               ))}
@@ -689,6 +751,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
           >
             {(id, describedBy) => (
               <textarea
+                spellCheck={false}
                 id={id}
                 aria-describedby={describedBy}
                 rows={3}
@@ -810,58 +873,60 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
       <div className="panel">
         <h4>{t('ledger.legacy.title')}</h4>
         <p className="hint">{t('ledger.ui.legacyDataIsUntrustedAndMayHaveBeenEditedIt')}</p>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            try {
-              setLegacy(readReconciliationRecords());
-              setError(undefined);
-            } catch (cause) {
-              setError(publicLedgerError(cause));
-            }
-          }}
-        >{t('ledger.ui.readUntrustedLegacyRecords')}</button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            if (
-              !window.confirm(
-                t('ledger.ui.exportUntrustedLegacyRecordsAsPlaintextThisRevealsTheStored'),
+        <div className="actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              try {
+                setLegacy(readReconciliationRecords());
+                setError(undefined);
+              } catch (cause) {
+                setError(publicLedgerError(cause));
+              }
+            }}
+          >{t('ledger.ui.readUntrustedLegacyRecords')}</button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (
+                !window.confirm(
+                  t('ledger.ui.exportUntrustedLegacyRecordsAsPlaintextThisRevealsTheStored'),
+                )
               )
-            )
-              return;
-            try {
-              downloadText(
-                'ghostpay-untrusted-legacy-ledger.txt',
-                exportUntrustedLegacyReconciliation(),
-                'text/plain',
-              );
-            } catch (cause) {
-              setError(publicLedgerError(cause));
-            }
-          }}
-        >{t('ledger.ui.exportUntrustedLegacyPlaintext')}</button>
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            if (
-              !window.confirm(
-                t('ledger.ui.deleteAllLegacyPlaintextReconciliationDataIncludingUnreadableRecords'),
+                return;
+              try {
+                downloadText(
+                  'ghostpay-untrusted-legacy-ledger.txt',
+                  exportUntrustedLegacyReconciliation(),
+                  'text/plain',
+                );
+              } catch (cause) {
+                setError(publicLedgerError(cause));
+              }
+            }}
+          >{t('ledger.ui.exportUntrustedLegacyPlaintext')}</button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              if (
+                !window.confirm(
+                  t('ledger.ui.deleteAllLegacyPlaintextReconciliationDataIncludingUnreadableRecords'),
+                )
               )
-            )
-              return;
-            try {
-              clearReconciliationRecords();
-              setLegacy(undefined);
-              setError(undefined);
-            } catch {
-              setError(new UserFacingError({ key: 'ledger.ui.legacyPlaintextDataCouldNotBeDeleted' }));
-            }
-          }}
-        >{t('ledger.ui.deleteLegacyPlaintextRecords')}</button>
+                return;
+              try {
+                clearReconciliationRecords();
+                setLegacy(undefined);
+                setError(undefined);
+              } catch {
+                setError(new UserFacingError({ key: 'ledger.ui.legacyPlaintextDataCouldNotBeDeleted' }));
+              }
+            }}
+          >{t('ledger.ui.deleteLegacyPlaintextRecords')}</button>
+        </div>
         {legacy !== undefined && (
           <ul>
             {legacy.map((record) => (
@@ -882,6 +947,7 @@ export function ReconciliationLedger(props: ReconciliationLedgerProps): ReactNod
  */
 function UnreadableRecovery(props: {
   readonly busy: boolean;
+  readonly newer: boolean;
   readonly exported: boolean;
   readonly verified: boolean;
   readonly confirming: boolean;
@@ -912,6 +978,7 @@ function UnreadableRecovery(props: {
     <div className="panel" ref={panelRef} tabIndex={-1} role="group" aria-label={t('ledger.unreadable.title')}>
       <Notice kind="warn" title={t('ledger.unreadable.title')}>
         <p>{t('ledger.unreadable.body')}</p>
+        {props.newer && <p>{t('ledger.unreadable.newer')}</p>}
       </Notice>
       <div className="actions">
         <button type="button" className="btn" onClick={props.onLock}>{t('ledger.ui.lockReconciliationVault')}</button>
@@ -1029,7 +1096,7 @@ function InvoiceRegistry(props: {
                 </p>
                 <p className="hint">
                   <bdi dir="ltr">{invoice.expectedNetMinorUnits}</bdi>{t('ledger.ui.baseUnitsOf')}<bdi dir="ltr">{invoice.asset}</bdi>{t('ledger.ui.validUntil')}{' '}
-                  {new Date(invoice.expiresAt * 1000).toISOString()}.{' '}
+                  {formatIsoMillis(invoice.expiresAt * 1000)}.{' '}
                   {states.length === 0 && t(expired ? 'ledger.late.expired' : 'ledger.ui.noLinkedObservation')}
                 </p>
                 {states.map((state) => <p key={state}>{t(state)}</p>)}
@@ -1089,7 +1156,7 @@ function ReceiptArchive(props: {
                 </p>
                 <p className="hint">
                   <bdi dir="ltr">{receipt.amountMinorUnits}</bdi>{t('ledger.ui.baseUnitsOf')}<bdi dir="ltr">{receipt.asset}</bdi>{t('ledger.ui.issued')}{' '}
-                  {new Date(receipt.issuedAt * 1000).toISOString()}{t('ledger.ui.archived')}{new Date(archivedAt).toISOString()}.
+                  {formatIsoMillis(receipt.issuedAt * 1000)}{t('ledger.ui.archived')}{formatIsoMillis(archivedAt)}.
                 </p>
                 <button
                   type="button"
@@ -1129,4 +1196,4 @@ function ReceiptArchive(props: {
 }
 
 // i18n-use: ledger.ambiguity.invoices ledger.ambiguity.payments ledger.ambiguity.late ledger.ambiguity.blockTimeMissing
-// i18n-use: ledger.unreadable.discarded
+// i18n-use: ledger.unreadable.discarded ledger.unreadable.newer

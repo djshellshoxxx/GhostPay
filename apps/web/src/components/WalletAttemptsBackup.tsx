@@ -7,11 +7,11 @@ import {
   importAttemptJournal,
   migrateBrowserAttempts,
 } from '../lib/duplicateAttemptJournal';
-import { displayMessage, type DisplayMessage } from '../lib/errors';
+import { captureUserMessage, displayMessage, UserFacingError, type DisplayMessage } from '../lib/errors';
 import { passphraseProblemMessage } from '../lib/keystore';
 import type { WalletPrivacyScope } from '../lib/useWalletPrivacy';
 import type { WalletSession } from '../lib/wallet';
-import { downloadText, Notice } from './Common';
+import { downloadText, Field, Notice } from './Common';
 
 interface Props {
   readonly wallet: WalletSession | undefined;
@@ -77,8 +77,13 @@ export function WalletAttemptsBackup({ wallet, capture }: Props): ReactNode {
           check();
           setMessage({ error: false, text: { key: 'walletAttempts.backup.restored' } });
         }
-      } catch {
+      } catch (e) {
         if (scope.signal.aborted || revision.current !== current) return;
+        // A full guard list or a full journal is not a bad file: say which limit refused the restore.
+        if (e instanceof UserFacingError && (e.translation?.key === 'error.duplicateAttemptJournal.dismissedPaymentsFull' ||
+          e.translation?.key === 'error.duplicateAttemptJournal.combinedOverLimit')) {
+          return refuse(captureUserMessage(e));
+        }
         const diagnostic = await diagnoseAttemptJournal().catch(() => undefined);
         if (scope.signal.aborted || revision.current !== current) return;
         if (!diagnostic?.complete) refuse({ key: 'walletAttempts.backup.unavailable' });
@@ -100,15 +105,15 @@ export function WalletAttemptsBackup({ wallet, capture }: Props): ReactNode {
     </div>
     {mode !== undefined && <form key={mode} className="stack" onSubmit={submit} autoComplete="off">
       <p className="hint">{t(mode === 'export' ? 'walletAttempts.backup.exportHint' : 'walletAttempts.backup.restoreHint')}</p>
-      {mode === 'restore' && <label>{t('walletAttempts.backup.file')}
-        <input type="file" ref={file} required disabled={busy} />
-      </label>}
-      <label>{t('walletAttempts.backup.passphrase')}
-        <input type="password" ref={passphrase} autoComplete={mode === 'restore' ? 'off' : 'new-password'} required disabled={busy} />
-      </label>
-      {mode === 'export' && <label>{t('walletAttempts.backup.confirm')}
-        <input type="password" ref={confirm} autoComplete="new-password" required disabled={busy} />
-      </label>}
+      {mode === 'restore' && <Field label={t('walletAttempts.backup.file')}>
+        {(id) => <input id={id} type="file" ref={file} required disabled={busy} />}
+      </Field>}
+      <Field label={t('walletAttempts.backup.passphrase')}>
+        {(id) => <input id={id} type="password" ref={passphrase} autoComplete={mode === 'restore' ? 'off' : 'new-password'} required disabled={busy} />}
+      </Field>
+      {mode === 'export' && <Field label={t('walletAttempts.backup.confirm')}>
+        {(id) => <input id={id} type="password" ref={confirm} autoComplete="new-password" required disabled={busy} />}
+      </Field>}
       <button type="submit" className="btn" disabled={busy}>
         {t(mode === 'export' ? 'walletAttempts.backup.download' : 'walletAttempts.backup.merge')}
       </button>

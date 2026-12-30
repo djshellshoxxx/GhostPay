@@ -104,4 +104,20 @@ describe('sanitizeDisplayText acceptance and marking', () => {
     sanitizeDisplayText('a'.repeat(1_000_000));
     expect(performance.now() - t0).toBeLessThan(2000);
   });
+
+  it('rejects narrow/ambiguous non-ASCII spaces and keeps U+00A0/U+3000 inside mixed-script tokens', () => {
+    for (const space of ['\u1680', '\u2000', '\u2006', '\u2009', '\u200A', '\u202F', '\u205F']) {
+      expect(sanitizeDisplayText(`P${space}\u0430y`)).toMatchObject({ ok: false, reason: 'default_ignorable' });
+    }
+    for (const space of ['\u00A0', '\u3000']) {
+      const mixed = sanitizeDisplayText(`P${space}\u0430y`);
+      expect(mixed).toMatchObject({ ok: true, mixedScript: true, replaced: 1 });
+      if (mixed.ok) expect(mixed.text.startsWith('⚠')).toBe(true);
+    }
+    expect(sanitizeDisplayText('\u8ACB\u6C42\u66F8\u3000\u30C6\u30B9\u30C8')).toMatchObject({
+      ok: true,
+      mixedScript: false,
+      replaced: 0,
+    });
+  });
 });

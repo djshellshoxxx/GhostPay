@@ -540,6 +540,28 @@ describe('verifyClaimedPayment', () => {
     expect(consumedTransfers.size).toBe(1);
   });
 
+  it('does not read stealth balance before head plausibility and canonical block checks pass', async () => {
+    const { claim } = make({ block: MAX_PLAUSIBLE_HEAD - 10n });
+    const badHeadCalls: string[] = [];
+    const badHead = await verifyClaimedPayment({
+      ...base(await node({ claim, head: MAX_PLAUSIBLE_HEAD + 1n, transferLogs: [transferLog(claim)], calls: badHeadCalls }), claim),
+      observeBalance: true,
+    });
+    expect(badHead.status).toBe('unverified-claim');
+    expect(badHead.observedBalance).toBeUndefined();
+    expect(badHeadCalls.filter((m) => m !== 'eth_chainId')).toEqual(['eth_blockNumber']);
+
+    const badBlockCalls: string[] = [];
+    const badBlock = await verifyClaimedPayment({
+      ...base(await node({ claim, canonicalHash: `0x${'ef'.repeat(32)}`, transferLogs: [transferLog(claim)], calls: badBlockCalls }), claim),
+      observeBalance: true,
+    });
+    expect(badBlock.status).toBe('unverified-claim');
+    expect(badBlock.observedBalance).toBeUndefined();
+    expect(badBlockCalls).not.toContain('eth_call');
+    expect(badBlockCalls).not.toContain('eth_getBalance');
+  });
+
   describe('native', () => {
     const nativeOk = (c: ClaimedPayment) => directEvidence(c);
     it('does not use an existing balance as proof of a native payment', async () => {
@@ -685,6 +707,20 @@ describe('verifyPaymentByTxHash', () => {
     const res = await verifyPaymentByTxHash(input(await node({ claim: mine, receipt: receiptFor([mine]), transferLogs: [transferLog(mine)] }), TX.toUpperCase().replace('0X', '0x')));
     expect(res).toHaveLength(1);
   });
+  it('refuses a matching receipt block hash from the wrong height before checking announcements', async () => {
+    const claim = make().claim;
+    const reader = await node({ claim, receipt: receiptFor([claim]), transferLogs: [transferLog(claim)] });
+    const reads: bigint[] = [];
+    const client: RpcClient = { ...reader, getBlock: async (height) => {
+      reads.push(height);
+      const block = await reader.getBlock(height);
+      return block === null ? null : { ...block, number: height + 1n };
+    } };
+    await expect(verifyPaymentByTxHash(input(client))).rejects.toMatchObject({
+      code: 'PAYMENT_UNVERIFIED', message: 'PAYMENT_UNVERIFIED: receipt block is not canonical',
+    });
+    expect(reads).toEqual([100n]);
+  });
   it('requires the receipt and its announcements to bind to the requested canonical transaction', async () => {
     const mine = make().claim;
     const valid = receiptFor([mine]) as { logs: Record<string, unknown>[] };
@@ -694,5 +730,27 @@ describe('verifyPaymentByTxHash', () => {
     await expect(verifyPaymentByTxHash(input(wrongBlock))).rejects.toThrow(/receipt block is not canonical/);
     const forgedLogHash = { ...valid, logs: [{ ...valid.logs[0], transactionHash: `0x${'ee'.repeat(32)}` }] };
     expect(await verifyPaymentByTxHash(input(await node({ receipt: forgedLogHash, transferLogs: [transferLog(mine)] })))).toEqual([]);
+  });
+
+  it('refuses a lagging head before querying block/tx and refuses wrong chainId or bad blockNumber in verifyPaymentByTxHash', async () => {
+    const mine = make().claim;
+    const calls: string[] = [];
+    const lagging = await node({ claim: mine, head: mine.announcement.blockNumber - 1n, transferLogs: [transferLog(mine)], calls });
+    const res = await verifyClaimedPayment(base(lagging, mine));
+    expect(res.status).toBe('unverified-claim');
+    expect(calls).not.toContain('eth_getBlockByNumber');
+    expect(calls).not.toContain('eth_getTransactionReceipt');
+    expect(calls).not.toContain('eth_getTransactionByHash');
+
+    const wrongCalls: string[] = [];
+    const wrongBase = await node({ claim: mine, calls: wrongCalls });
+    const wrongChain: RpcClient = { ...wrongBase, chainId: 1 };
+    await expect(verifyPaymentByTxHash(input(wrongChain))).rejects.toMatchObject({ code: 'CHAIN_MISMATCH' });
+    expect(wrongCalls).not.toContain('eth_getTransactionReceipt');
+
+    const badBlockHeight = await node({ receipt: receiptFor([mine], { blockNumber: '0x10000000000000000' }) });
+    await expect(verifyPaymentByTxHash(input(badBlockHeight))).rejects.toMatchObject({ code: 'RPC_FAILURE' });
+    const badBlockFormat = await node({ receipt: receiptFor([mine], { blockNumber: 'not-a-quantity' }) });
+    await expect(verifyPaymentByTxHash(input(badBlockFormat))).rejects.toMatchObject({ code: 'RPC_FAILURE' });
   });
 });

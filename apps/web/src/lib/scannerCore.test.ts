@@ -192,6 +192,20 @@ describe('ScanSession', () => {
       s.dispose();
       expect(memo.size).toBe(0);
     });
+    it('deduplicates ephemeralPublicKey hex-case variants and ignores null/non-object entries without throwing', () => {
+      const f = fixture();
+      const s = new ScanSession(unsafeRevealSecret(f.keys.viewingSecret), f.spendHex);
+      vi.mocked(checkAnnouncement).mockClear();
+      const lower: WireLog = { ...f.other, id: 'l', ephemeralPublicKey: `0x${f.other.ephemeralPublicKey.slice(2).toLowerCase()}` };
+      const upper: WireLog = { ...f.other, id: 'u', ephemeralPublicKey: `0x${f.other.ephemeralPublicKey.slice(2).toUpperCase()}` };
+      expect(s.processBatch([lower, upper, null as unknown as WireLog, undefined as unknown as WireLog, 42 as unknown as WireLog])).toEqual([]);
+      expect(vi.mocked(checkAnnouncement)).toHaveBeenCalledTimes(1);
+      const memo = (s as unknown as { readonly memo: Map<string, unknown> }).memo;
+      expect(memo.size).toBe(1);
+      expect(s.scanned).toBe(5);
+      expect(s.processBatch(null as unknown as readonly WireLog[])).toEqual([]);
+      s.dispose();
+    });
   });
 });
 

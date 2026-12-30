@@ -29,6 +29,15 @@ export interface ReceiptPanelProps {
 // openFragment's production KDF has no abort signal. Keep one permit across panels and unmounts until it settles.
 let invoiceValidationInFlight = false;
 
+const ARCHIVE_LABELS = { idle: 'receipt.archive', busy: 'receipt.archiving', done: 'receipt.archived' } as const;
+
+function issueTime(seconds: number, tr: Translator): ReactNode {
+  // A signed receipt can contain a safe integer outside the range of Date (P12F-019).
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return 'invalid time';
+  return <time dateTime={date.toISOString()}>{tr.date(date, { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' })}</time>;
+}
+
 function amountLabel(match: ScanMatch, t: Translator['t']): string {
   const metadata = match.metadata;
   if (metadata === undefined) return t('receipt.amount.unavailable');
@@ -54,6 +63,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   const [invoiceDigest, setInvoiceDigest] = useState('');
   const [receipt, setReceipt] = useState<SignedReceipt | undefined>(undefined);
   const [showReceiptQr, setShowReceiptQr] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   const [error, setErrorMessage] = useState<DisplayMessage | undefined>(undefined);
   const setError = (cause: unknown): void => { setErrorMessage(cause === undefined ? undefined : captureUserMessage(cause)); };
   const [archive, setArchive] = useState<'idle' | 'busy' | 'done'>('idle');
@@ -73,6 +83,16 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   const signInFlight = useRef(false);
   const [signingPending, setSigningPending] = useState(false);
   const [vaultCheckNotice, setVaultCheckNotice] = useState<'checked' | 'unreadable' | undefined>(undefined);
+  const invoiceInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const validateButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreInvoiceFocus = (): void => {
+    if (invoiceInputRef.current !== null && !invoiceInputRef.current.disabled) {
+      invoiceInputRef.current.focus();
+    } else if (validateButtonRef.current !== null && !validateButtonRef.current.disabled) {
+      validateButtonRef.current.focus();
+    }
+  };
   const match = props.match;
   const txHash = match.announcement.transactionHash;
   const matchIdentity = JSON.stringify([
@@ -96,6 +116,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     setReceipt(undefined);
     setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
+    setDownloadFailed(false);
     setError(undefined);
     setArchive('idle');
     setInvoiceInput('');
@@ -131,6 +152,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     setReceiptBound(false);
     setVaultCheckNotice(undefined);
     setShowReceiptQr(false);
+    setDownloadFailed(false);
     setError(undefined);
   };
 
@@ -180,6 +202,9 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     }).finally(() => {
       invoiceValidationInFlight = false;
       if (mounted.current) {
+        if (cancelButtonRef.current !== null && document.activeElement === cancelButtonRef.current) {
+          restoreInvoiceFocus();
+        }
         setInvoiceBusy(false);
         if (current()) setInvoicePassphrase('');
       }
@@ -344,7 +369,11 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   };
 
   const receiptText = receipt === undefined ? undefined : receiptJson(receipt);
-  const showQr = (): void => {
+  const toggleQr = (): void => {
+    if (showReceiptQr) {
+      setShowReceiptQr(false);
+      return;
+    }
     if (receiptText === undefined) return;
     try {
       // Check the actual payload before rendering/exporting it as a QR. The JSON remains available if it does not fit.
@@ -357,6 +386,7 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
     }
   };
 
+  const archiveLabel = archive === 'idle' && archivePending ? 'receipt.archiveWaiting' : ARCHIVE_LABELS[archive];
   const sectionLabelledBy = named(`${controlId}-heading`);
   return (
     <section className="receipt-panel" aria-labelledby={sectionLabelledBy} aria-label={sectionLabelledBy === undefined ? t('receipt.title') : undefined}>
@@ -381,15 +411,15 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
           <h5>{t('receipt.bindHeading')}</h5>
           <p className="hint">{t('receipt.bindHint')}</p>
           <Field label={t('receipt.invoiceLink')}>
-            {(id) => <textarea id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible || signingPending} />}
+            {(id) => <textarea ref={invoiceInputRef} spellCheck={false} id={id} dir="ltr" rows={3} autoComplete="off" value={invoiceInput} onChange={(e) => { invalidateInvoice(); setInvoiceInput(e.target.value); setInvoicePassphrase(''); }} disabled={!eligible || signingPending} />}
           </Field>
           <Field label={t('receipt.passphrase')}>
             {(id) => <input id={id} type="password" autoComplete="off" value={invoicePassphrase} onChange={(e) => { invalidateInvoice(); setInvoicePassphrase(e.target.value); }} disabled={!eligible || signingPending} />}
           </Field>
-          <label><input type="checkbox" checked={invoiceConsent} onChange={(e) => { invalidateInvoice(); setInvoiceConsent(e.target.checked); }} disabled={!eligible || signingPending} /> {t('receipt.openConsent')}</label>
+          <label className="check"><input type="checkbox" checked={invoiceConsent} onChange={(e) => { invalidateInvoice(); setInvoiceConsent(e.target.checked); }} disabled={!eligible || signingPending} /> {t('receipt.openConsent')}</label>
           <div className="actions">
-            <button type="button" id={`${controlId}-validate`} aria-labelledby={named(`${controlId}-validate`)} className="btn" disabled={!eligible || !invoiceConsent || invoiceBusy || signingPending || invoiceInput.trim() === ''} onClick={() => { loadInvoice(() => Promise.resolve(invoiceInput)); }}>{t('receipt.validate')}</button>
-            {invoiceBusy && <button type="button" id={`${controlId}-cancel`} aria-labelledby={named(`${controlId}-cancel`)} className="btn" onClick={() => { invalidateInvoice(); setInvoicePassphrase(''); }}>{t('receipt.cancel')}</button>}
+            <button ref={validateButtonRef} type="button" id={`${controlId}-validate`} aria-labelledby={named(`${controlId}-validate`)} aria-busy={invoiceBusy || undefined} className="btn" disabled={!eligible || !invoiceConsent || invoiceBusy || signingPending || invoiceInput.trim() === ''} onClick={() => { loadInvoice(() => Promise.resolve(invoiceInput)); }}>{t('receipt.validate')}</button>
+            {invoiceBusy && <button ref={cancelButtonRef} type="button" id={`${controlId}-cancel`} aria-labelledby={named(`${controlId}-cancel`)} className="btn" onClick={() => { invalidateInvoice(); setInvoicePassphrase(''); restoreInvoiceFocus(); }}>{t('receipt.cancel')}</button>}
           </div>
           <Field label={t('receipt.invoiceFile')} hint={t('receipt.invoiceFileHint')} help={{ label: t('help.about', { control: t('receipt.invoiceFile') }), text: t('help.receiptInvoiceFile') }}>
             {(id, describedBy) => <input id={id} aria-describedby={describedBy} type="file" accept="text/plain,.txt" disabled={!eligible || !invoiceConsent || invoiceBusy || signingPending} onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file !== undefined) loadInvoice(() => file.text(), file.size); }} />}
@@ -402,12 +432,12 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
             <>
               <Notice kind="ok">{t('receipt.validated')}</Notice>
               <dl className="details"><dt>{t('receipt.validatedDigest')}</dt><dd><Mono>{boundInvoice.binding.invoiceDigest}</Mono></dd><dt>{t('receipt.invoiceSigner')}</dt><dd><Mono>{boundInvoice.binding.invoiceSignerPublicKey}</Mono></dd></dl>
-              <label><input type="checkbox" checked={signConsent} onChange={(e) => { setSignConsent(e.target.checked); }} disabled={receipt !== undefined || signingPending} /> {t('receipt.signConsent')}</label>
-              <p><button type="button" id={`${controlId}-clear`} aria-labelledby={named(`${controlId}-clear`)} className="btn" disabled={signingPending} onClick={() => { invalidateInvoice(); setInvoiceDigest(''); }}>{t('receipt.clearBinding')}</button></p>
+              <label className="check"><input type="checkbox" checked={signConsent} onChange={(e) => { setSignConsent(e.target.checked); }} disabled={receipt !== undefined || signingPending} /> {t('receipt.signConsent')}</label>
+              <p><button type="button" id={`${controlId}-clear`} aria-labelledby={named(`${controlId}-clear`)} className="btn" disabled={signingPending} onClick={() => { invalidateInvoice(); setInvoiceDigest(''); restoreInvoiceFocus(); }}>{t('receipt.clearBinding')}</button></p>
             </>
           )}
           <div className="actions">
-            <button type="button" id={`${controlId}-sign`} aria-labelledby={named(`${controlId}-sign`)} className="btn btn-primary" onClick={createReceipt} disabled={!eligible || txHash === undefined || receipt !== undefined || invoiceBusy || signingPending || (boundInvoice !== undefined && !signConsent)}>{t('receipt.sign')}</button>
+            <button type="button" id={`${controlId}-sign`} aria-labelledby={named(`${controlId}-sign`)} aria-busy={signingPending || undefined} className="btn btn-primary" onClick={createReceipt} disabled={!eligible || txHash === undefined || receipt !== undefined || invoiceBusy || signingPending || (boundInvoice !== undefined && !signConsent)}>{t('receipt.sign')}</button>
           </div>
           {error !== undefined && <Notice kind="error">{displayMessage(error, t)}</Notice>}
           {receipt !== undefined && (
@@ -425,23 +455,44 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
                 <dt>{t('receipt.recipient')}</dt><dd><Mono>{receipt.stealthAddress}</Mono></dd>
                 <dt>{t('receipt.assetAmount')}</dt><dd>{t('receipt.amount.summary', { amount: amountLabel(match, t), units: receipt.amountMinorUnits })}</dd>
                 <dt>{t('receipt.digest')}</dt><dd><Mono>{receipt.invoiceDigest}</Mono> {receiptBound ? t('receipt.matched') : t('receipt.unmatched')}</dd>
-                <dt>{t('receipt.issued')}</dt><dd>{new Date(receipt.issuedAt * 1000).toISOString()}</dd>
+                <dt>{t('receipt.issued')}</dt><dd>{issueTime(receipt.issuedAt, tr)}</dd>
                 <dt>{t('receipt.signerKey')}</dt><dd><Mono>{receipt.signerPublicKey}</Mono></dd>
               </dl>
-              <Field label={t('receipt.json')}>{(id) => <textarea id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
+              <Field label={t('receipt.json')}>{(id) => <textarea spellCheck={false} id={id} dir="ltr" className="mono receipt-json" readOnly rows={8} value={receiptText ?? ''} onFocus={(e) => { e.currentTarget.select(); }} />}</Field>
               <div className="actions receipt-actions">
                 <CopyButton id={`${controlId}-copy`} ariaLabelledBy={named(`${controlId}-copy`)} text={receiptText ?? ''} label={t('receipt.copy')} />
-                <button type="button" id={`${controlId}-download`} aria-labelledby={named(`${controlId}-download`)} className="btn" onClick={() => { downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json'); }}>{t('receipt.download')}</button>
-                <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn" onClick={showQr}>{t('receipt.showQr')}</button>
+                <button
+                  type="button"
+                  id={`${controlId}-download`}
+                  aria-labelledby={named(`${controlId}-download`)}
+                  className="btn"
+                  onClick={() => {
+                    setDownloadFailed(false);
+                    try {
+                      downloadText('ghostpay-receipt.json', receiptText ?? '', 'application/json');
+                    } catch {
+                      setDownloadFailed(true);
+                    }
+                  }}
+                >
+                  {t('receipt.download')}
+                </button>
+                <button type="button" id={`${controlId}-qr`} aria-labelledby={named(`${controlId}-qr`)} className="btn"
+                  aria-expanded={showReceiptQr} aria-controls={`${controlId}-proof`} onClick={toggleQr}>
+                  {showReceiptQr ? t('receipt.hideQr') : t('receipt.showQr')}
+                </button>
                 <button type="button" id={`${controlId}-print`} aria-labelledby={named(`${controlId}-print`)} className="btn" onClick={() => { print(); }}>{t('receipt.print')}</button>
-                <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} className="btn" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
-                  {archive === 'done' ? t('receipt.archived') : t('receipt.archive')}
+                <button type="button" id={`${controlId}-archive`} aria-labelledby={named(`${controlId}-archive`)} aria-busy={archive === 'busy' || archivePending || undefined} className="btn" aria-live="polite" onClick={archiveReceipt} disabled={archive !== 'idle' || archivePending}>
+                  {t(archiveLabel)}
                 </button>
               </div>
+              {downloadFailed && <Notice kind="error">{t('receipt.downloadFailed')}</Notice>}
               <p className="hint">{t('receipt.archiveHint')}</p>
               <p className="hint">{t('receipt.qrHint')}</p>
               <ContextHelp label={t('help.about', { control: t('receipt.showQr') })}>{t('help.receiptQr')}</ContextHelp>
-              {showReceiptQr && receiptText !== undefined && <QrFrame kind="proof" text={receiptText} caption={t('receipt.qrCaption')} />}
+              <div id={`${controlId}-proof`} hidden={!showReceiptQr}>
+                {showReceiptQr && receiptText !== undefined && <QrFrame kind="proof" text={receiptText} caption={t('receipt.qrCaption')} />}
+              </div>
             </article>
           )}
         </>
@@ -450,4 +501,5 @@ export function ReceiptPanel(props: ReceiptPanelProps): ReactNode {
   );
 }
 
+// i18n-use: receipt.archive receipt.archiving receipt.archived receipt.archiveWaiting
 // i18n-use: receipt.error.archiveFailed receipt.error.consent receipt.error.busy receipt.error.invoiceLarge receipt.error.passphrase receipt.error.keysUnavailable receipt.error.ineligible receipt.lean.refused receipt.error.signConsent receipt.error.scanChanged receipt.error.keysChanged receipt.error.archiveKeys receipt.error.paymentBoundElsewhere receipt.notice.vaultChecked receipt.notice.vaultCheckUnavailable receipt.error.qrLarge

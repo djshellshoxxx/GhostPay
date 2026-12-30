@@ -4,7 +4,7 @@ import { localizedQrKind, qrKindClass, type QrIconId, type QrKind } from '../lib
 import { SOURCE_TRANSLATOR, useI18nOptional } from '../i18n/context';
 import type { MessageKey } from '../i18n/sourceCatalog';
 import '../styles/qr.css';
-import { CopyButton, downloadText } from './Common';
+import { CopyButton, downloadText, Notice } from './Common';
 import { QrView } from './QrView';
 
 const ICON_PATHS: Readonly<Record<QrIconId, ReactNode>> = {
@@ -126,9 +126,11 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   const labelId = `${uid}-label`;
   const descId = `${uid}-desc`;
   const largeDescId = `${uid}-large-desc`;
+  const downloadErrorId = `${uid}-download-error`;
   const parts = props.chunks !== undefined && props.chunks.length > 1 ? props.chunks : null;
   const [index, setIndex] = useState(0);
-  const [auto, setAuto] = useState(false);
+  const [autoFor, setAutoFor] = useState<PayloadScope | undefined>();
+  const [downloadError, setDownloadError] = useState<'generation' | 'blocked'>();
   const [revealedFor, setRevealedFor] = useState<PayloadScope | undefined>();
   const [hiddenNote, setHiddenNote] = useState<MessageKey | undefined>();
   const [largeFor, setLargeFor] = useState<PayloadScope | undefined>();
@@ -136,30 +138,63 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   const reduced = useReducedMotion();
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const revealRef = useRef<HTMLButtonElement | null>(null);
+  const hideRef = useRef<HTMLButtonElement | null>(null);
+  const pendingRevealFocus = useRef<'hide' | 'reveal' | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const largePrevRef = useRef<HTMLButtonElement | null>(null);
+  const largeNextRef = useRef<HTMLButtonElement | null>(null);
+  const largeStepFocusRef = useRef<'prev' | 'next' | null>(null);
 
   const total = parts?.length ?? 1;
   // Clamp both ends when the multipart payload changes between renders.
   const safeIndex = Math.max(0, Math.min(index, total - 1));
   const current = parts !== null ? (parts[safeIndex] ?? props.text) : props.text;
+  const canDownload = rules.allowDownload && props.allowExport !== false;
   const visible = revealed || !rules.revealRequired;
+  const auto = samePayload(autoFor, props);
   const large = visible && samePayload(largeFor, props);
 
   const hide = useCallback((note: MessageKey) => {
+    pendingRevealFocus.current = null;
     setRevealedFor(undefined);
     setLargeFor(undefined);
-    setAuto(false);
+    setAutoFor(undefined);
     setHiddenNote(note);
   }, []);
 
-  // Rendering is already fail-closed above; drop stale secret snapshots after a payload change.
+  // Rendering is already fail-closed above; drop stale snapshots after a payload change.
   useEffect(() => {
-    if (revealedFor !== undefined && !samePayload(revealedFor, props)) setRevealedFor(undefined);
+    if (revealedFor !== undefined && !samePayload(revealedFor, props)) {
+      pendingRevealFocus.current = null;
+      setRevealedFor(undefined);
+    }
     if (largeFor !== undefined && !samePayload(largeFor, props)) setLargeFor(undefined);
-  }, [props.kind, props.text, props.chunks, revealedFor, largeFor]);
+    if (autoFor !== undefined && !samePayload(autoFor, props)) setAutoFor(undefined);
+  }, [props.kind, props.text, props.chunks, revealedFor, largeFor, autoFor]);
 
-  useEffect(() => { if (reduced || !visible) setAuto(false); }, [reduced, visible]);
+  // Move focus between Reveal and Hide now only after explicit button clicks (never on auto-hide or payload changes).
+  useEffect(() => {
+    const target = pendingRevealFocus.current;
+    if (target === null) return;
+    pendingRevealFocus.current = null;
+    if (target === 'hide' && visible && hideRef.current?.isConnected) hideRef.current.focus();
+    else if (target === 'reveal' && !visible && revealRef.current?.isConnected) revealRef.current.focus();
+  }, [visible]);
+
+  useEffect(() => { if (reduced || !visible) setAutoFor(undefined); }, [reduced, visible]);
+  useEffect(() => { setDownloadError(undefined); }, [props.kind, props.text, current, safeIndex, canDownload]);
+
+  // Keep focus inside the open large dialog when activating Previous or Next disables that button at a boundary.
+  useEffect(() => {
+    const target = largeStepFocusRef.current;
+    if (target === null) return;
+    largeStepFocusRef.current = null;
+    if (!large || dialogRef.current?.isConnected !== true) return;
+    const sibling = target === 'next' ? largeNextRef.current : largePrevRef.current;
+    if (sibling !== null && !sibling.disabled) sibling.focus();
+    else closeRef.current?.focus();
+  }, [large, safeIndex, total]);
 
   // Secret: auto-hide after the configured time, and when the page is hidden.
   useEffect(() => {
@@ -249,10 +284,21 @@ export function QrFrame(props: QrFrameProps): ReactNode {
   }, [large]);
 
   const download = (): void => {
+    let svg: string;
     try {
-      downloadText(`ghostpay-${props.kind}-qr.svg`, qrSvgText(makeQr(current)), 'image/svg+xml');
+      svg = qrSvgText(makeQr(current));
     } catch {
-      /* too long: QrView already shows the explanation */
+      setAutoFor(undefined);
+      setDownloadError('generation');
+      return;
+    }
+    try {
+      downloadText(`ghostpay-${props.kind}-qr.svg`, svg, 'image/svg+xml');
+      setDownloadError(undefined);
+    } catch {
+      // Hold the current part so a retry downloads the same code.
+      setAutoFor(undefined);
+      setDownloadError('blocked');
     }
   };
 
@@ -271,8 +317,8 @@ export function QrFrame(props: QrFrameProps): ReactNode {
         {reduced ? (
           <p className="qr-note">{t('qrFrame.reduced')}</p>
         ) : (
-          <label className="qr-auto">
-            <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); }} /> {t('qrFrame.auto', { seconds: PART_INTERVAL_MS / 1000 })}
+          <label className="check qr-auto">
+            <input type="checkbox" checked={auto} onChange={(e) => { setAutoFor(e.target.checked ? payloadScope(props) : undefined); }} /> {t('qrFrame.auto', { seconds: PART_INTERVAL_MS / 1000 })}
           </label>
         )}
       </div>
@@ -299,7 +345,7 @@ export function QrFrame(props: QrFrameProps): ReactNode {
           {stepper}
           <div className="qr-actions">
             {rules.revealRequired && (
-              <button type="button" className="btn" onClick={() => { hide('qrFrame.hidden.manual'); }}>
+              <button type="button" className="btn" ref={hideRef} onClick={() => { hide('qrFrame.hidden.manual'); pendingRevealFocus.current = 'reveal'; }}>
                 {t('qrFrame.hide')}
               </button>
             )}
@@ -307,16 +353,23 @@ export function QrFrame(props: QrFrameProps): ReactNode {
               {t('qrFrame.larger')}
             </button>
             {rules.allowCopyText && props.allowExport !== false && <CopyButton text={current} label={t('qrFrame.copy')} />}
-            {rules.allowDownload && props.allowExport !== false && (
-              <button type="button" className="btn" onClick={download}>
+            {canDownload && (
+              <button type="button" className="btn" onClick={download} aria-describedby={downloadError && downloadErrorId}>
                 {t('qrFrame.download')}
               </button>
             )}
           </div>
+          {canDownload && downloadError && (
+            <Notice kind="error" title={t('qrFrame.download')}>
+              <span id={downloadErrorId}>
+                {downloadError === 'blocked' ? t('stealthExport.downloadBlocked') : t('qrView.unavailable')}
+              </span>
+            </Notice>
+          )}
         </div>
       ) : (
         <div className="qr-body qr-hidden">
-          <button type="button" className="btn btn-primary" ref={revealRef} onClick={() => { setRevealedFor(payloadScope(props)); setHiddenNote(undefined); }}>
+          <button type="button" className="btn btn-primary" ref={revealRef} onClick={() => { pendingRevealFocus.current = 'hide'; setRevealedFor(payloadScope(props)); setHiddenNote(undefined); }}>
             {t('qrFrame.reveal')}
           </button>
         </div>
@@ -333,17 +386,41 @@ export function QrFrame(props: QrFrameProps): ReactNode {
           {rules.warning !== null && <p className="qr-warning">{t('qrFrame.warning', { warning: rules.warning })}</p>}
           {image}
           {parts !== null && (
-            <p className="qr-part-status">
+            <p className="qr-part-status" role="status">
               {t('qrFrame.part', { part: safeIndex + 1, total })}
             </p>
           )}
           <p className="qr-note">{t('qrFrame.brightness')}</p>
           {parts !== null && (
             <div className="qr-actions">
-              <button type="button" className="btn" disabled={safeIndex === 0} onClick={() => { setIndex(safeIndex - 1); }}>
+              <button
+                type="button"
+                className="btn"
+                ref={largePrevRef}
+                disabled={safeIndex === 0}
+                onClick={() => {
+                  const nextIndex = safeIndex - 1;
+                  if (nextIndex <= 0 && document.activeElement === largePrevRef.current) {
+                    largeStepFocusRef.current = 'next';
+                  }
+                  setIndex(nextIndex);
+                }}
+              >
                 {t('qrFrame.previous')}
               </button>
-              <button type="button" className="btn" disabled={safeIndex === total - 1} onClick={() => { setIndex(safeIndex + 1); }}>
+              <button
+                type="button"
+                className="btn"
+                ref={largeNextRef}
+                disabled={safeIndex === total - 1}
+                onClick={() => {
+                  const nextIndex = safeIndex + 1;
+                  if (nextIndex >= total - 1 && document.activeElement === largeNextRef.current) {
+                    largeStepFocusRef.current = 'prev';
+                  }
+                  setIndex(nextIndex);
+                }}
+              >
                 {t('qrFrame.next')}
               </button>
             </div>
