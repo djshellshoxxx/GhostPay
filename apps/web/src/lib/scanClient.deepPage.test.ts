@@ -14,6 +14,7 @@ const hashOf = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
 async function pageModes(deep: boolean | undefined): Promise<unknown[]> {
   const keys = generateKeySet();
   const client = mockRpc(chain.chainId, (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_blockNumber') return '0x32';
     if (method === 'eth_getBlockByNumber') return { hash: hashOf(Number(params[0])), parentHash: hashOf(Number(params[0]) - 1) };
     if (method === 'eth_getLogs') return [];
