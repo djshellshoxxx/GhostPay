@@ -1,14 +1,16 @@
 // UI model tests for the W6 pass 2 and pass 3 findings and the merged R2 behaviour (GP-RAILGUN-01). Each test is named
 // with its finding id. Where it says "real provider", the view input comes from the provider over the synthetic chain.
-import { createIntent, intentDigest, type JournalRecord, type Operation, type SettlementIntent, type SettlementState } from '@ghostpay/settlement-provider';
+import { SettlementError, createIntent, intentDigest, type JournalRecord, type Operation, type SettlementIntent, type SettlementState } from '@ghostpay/settlement-provider';
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_RANGE_BLOCKS } from './chain.js';
+import { RAILGUN_ERROR_MAP, RAILGUN_ERROR_REASONS, RailgunSettlementError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import type { AbandonQuery, ReconcileEvidence, ReconcileResult, ReconcileStatus } from './provider.js';
+import { RailgunRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
 import {
   DEPOSITOR, EXIT, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, receiptOf, syntheticDeployment, type HarnessOptions,
 } from './testkit.testutil.js';
-import { abandonReviewView, reconcileView, type AbandonReviewInput, type ReconcileViewInput } from './ui-model.js';
+import { abandonReviewView, reconcileView, settlementErrorView, type AbandonReviewInput, type ReconcileViewInput } from './ui-model.js';
 import { BANNED_COPY, allStrings } from './ui-model.testutil.js';
 
 const shieldHash = lower(CAPTURE.shield.receipt.transactionHash);
@@ -212,6 +214,87 @@ describe('FV2-03 / REG-03 / R1-ABANDON-SCAN: each result of the provider says wh
     expect(v).toMatchObject({ label: 'Failed on the chain, not final yet', tone: 'warning', canAbandon: false, acknowledgedExit: null });
     expect(v.nextAction).toMatch(/Do not send it again/);
     clean(v);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('REG-2 / REG-09 / FV-01: every refusal says what failed and what clears it', () => {
+  const recovery = (reason: RecoveryReason, detail: RecoveryDetail | null) => settlementErrorView(new RailgunRecoveryError(reason, 'fixed', detail));
+
+  it('REG-2: a lost journal has its own error text: spending stays blocked and a newer copy or a full scan does not help', () => {
+    const lost = recovery('INVENTORY_INCOMPLETE', 'journal-lost');
+    const plain = recovery('INVENTORY_INCOMPLETE', null);
+    expect(lost).toMatchObject({ reason: 'INVENTORY_INCOMPLETE', detail: 'journal-lost', tone: 'danger', retryable: false });
+    expect(lost.title).not.toBe(plain.title);
+    expect(lost.summary).toMatch(/Spending stays blocked/);
+    expect(lost.nextAction).not.toMatch(/newer copy|full scan/);
+    expect(plain).toMatchObject({ detail: null });
+    clean([lost, plain]);
+  });
+
+  it('REG-2: the waiting rule of an accepted loss is a wait, not "run the scan again"', () => {
+    const v = recovery('SCAN_INCOMPLETE', 'journal-loss-too-recent');
+    expect(v).toMatchObject({ detail: 'journal-loss-too-recent', tone: 'info', retryable: true });
+    expect(v.summary).toMatch(/more blocks/);
+    expect(v.nextAction).toMatch(/Wait/);
+    expect(v.nextAction).not.toMatch(/scan again/);
+  });
+
+  it('FV-01 / REG-3: an old backup confirmation asks for the recovery phrase again and says balances stay visible', () => {
+    const v = recovery('BACKUP_UNCONFIRMED', 'backup-too-old');
+    expect(v.title).not.toBe(recovery('BACKUP_UNCONFIRMED', null).title);
+    expect(v.summary).toMatch(/too long ago/);
+    expect(v.summary).toMatch(/balance stays visible/);
+    expect(v.nextAction).toMatch(/recovery phrase/);
+  });
+
+  it('REG-5: a scan that started too late is cleared by a restore, not by the same scan', () => {
+    const v = recovery('SCAN_INCOMPLETE', 'scan-starts-too-late');
+    expect(v.nextAction).toMatch(/[Rr]estore/);
+    expect(v.retryable).toBe(false);
+  });
+
+  it('REG-2: a detail this version does not know is a blocked, fail-closed text and is not copied into the view', () => {
+    const v = recovery('INVENTORY_INCOMPLETE', 'made-up-detail' as RecoveryDetail);
+    expect(v).toMatchObject({ reason: 'INVENTORY_INCOMPLETE', detail: 'unknown', tone: 'danger', retryable: false });
+    expect(v.summary).toMatch(/does not know/);
+    expect(allStrings(v).join(' ')).not.toMatch(/made-up/);
+    clean(v);
+  });
+
+  it('REG-09: REPEAT_PAYMENT says the same payment is confirmed and leads back to the review, never to a plain retry', () => {
+    const v = settlementErrorView(new RailgunSettlementError('REPEAT_PAYMENT', 'fixed'));
+    expect(v).toMatchObject({ code: 'DUPLICATE_AUTHORIZATION', reason: 'REPEAT_PAYMENT', detail: null, tone: 'warning', retryable: false });
+    expect(v.summary).toMatch(/already confirmed on the chain/);
+    expect(v.nextAction).toMatch(/review/);
+    expect(v.nextAction).toMatch(/pay it again/);
+    expect(v.title).not.toBe(settlementErrorView(new SettlementError('DUPLICATE_AUTHORIZATION', 'fixed')).title);
+    clean(v);
+  });
+
+  it('F2 own texts: every adapter reason has a summary of its own, different from its code text and from every other reason', () => {
+    const seen = new Set<string>();
+    for (const r of RAILGUN_ERROR_REASONS) {
+      const v = settlementErrorView(new RailgunSettlementError(r, 'fixed'));
+      expect(v.summary, r).not.toBe(settlementErrorView(new SettlementError(RAILGUN_ERROR_MAP[r], 'fixed')).summary);
+      expect(v.tone, r).not.toBe('success');
+      seen.add(v.summary);
+      clean(v);
+    }
+    expect(seen.size).toBe(RAILGUN_ERROR_REASONS.length);
+  });
+
+  it('F2 own texts: a code or reason that is not in the tables is a generic failure, never blank', () => {
+    const odd = new RailgunRecoveryError('SCAN_STALE', 'fixed');
+    Object.assign(odd, { reason: 'NEW_REASON' });
+    const v = settlementErrorView(odd);
+    expect(v).toMatchObject({ reason: null, title: 'Unexpected error', tone: 'danger', retryable: false });
+    const rail = new RailgunSettlementError('ABORTED', 'fixed');
+    Object.assign(rail, { reason: 'NEW_REASON' });
+    expect(settlementErrorView(rail)).toMatchObject({ reason: null, title: 'Unexpected error', tone: 'danger', retryable: false });
+    const code = new SettlementError('INVALID_INPUT', 'fixed');
+    Object.assign(code, { code: 'NEW_CODE' });
+    expect(settlementErrorView(code)).toMatchObject({ code: 'INVALID_INPUT', title: 'Unexpected error', tone: 'danger', retryable: false });
   });
 });
 

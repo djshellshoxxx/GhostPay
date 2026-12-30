@@ -1,14 +1,15 @@
 /**
  * R1: plain-language view of a refusal (settlement-provider `SettlementError`, RAILGUN `RailgunSettlementError` reasons
- * and recovery `RailgunRecoveryError` reasons). Pure data, no DOM. Re-exported by ./ui-model.ts.
+ * and recovery `RailgunRecoveryError` reasons and details). Pure data, no DOM. Re-exported by ./ui-model.ts.
  *
  * @security The error `message` is never shown or copied: it can carry public data (chain ids, block numbers) that
- *   says when the user transacted. Every text comes from the fixed tables below, keyed by code and reason; anything
- *   that is not a SettlementError instance (look-alike objects included) is a generic failure (fail closed).
+ *   says when the user transacted. Every text comes from the fixed tables below, keyed by code, reason and detail;
+ *   anything that is not a SettlementError instance (look-alike objects included), and any code, reason or detail that
+ *   is not in the tables, is a generic failure (fail closed).
  */
 import { isSettlementError, type SettlementErrorCode } from '@ghostpay/settlement-provider';
 import { isRailgunError, type RailgunErrorReason } from './errors.js';
-import { isRecoveryError, type RecoveryReason } from './recovery/errors.js';
+import { isRecoveryError, type RecoveryDetail, type RecoveryReason } from './recovery/errors.js';
 import { say, type Tone } from './ui-model-text.js';
 
 const freeze = Object.freeze;
@@ -17,6 +18,8 @@ export interface SettlementErrorView {
   readonly code: SettlementErrorCode;
   /** RAILGUN adapter or recovery reason, when the error carries one. */
   readonly reason: RailgunErrorReason | RecoveryReason | null;
+  /** REG-2: which condition of a recovery reason failed. `unknown` when this version has no text for it; null when there is none. */
+  readonly detail: RecoveryDetail | 'unknown' | null;
   readonly title: string;
   readonly summary: string;
   /** One instruction for the user. */
@@ -62,8 +65,35 @@ const CODE_TEXT: Readonly<Record<SettlementErrorCode, ErrorText>> = freeze({
   RECIPIENT_INVALID: ['Recipient not valid', 'The recipient address is not valid. Mixed-case addresses must have a valid checksum.', 'Check the recipient address for typos.', 'warning', false],
 });
 
-/** RAILGUN reasons with their own text; the others use their code's text. Sources: errors.ts and README "Error codes". */
-const RAILGUN_TEXT: Readonly<Partial<Record<RailgunErrorReason, ErrorText>>> = freeze({
+const BAD_DATA_NEXT = 'Do not continue with this attempt. If it happens again, the app needs fixing.';
+/** RAILGUN reasons, each with its own text. Sources: errors.ts and README "Error codes". */
+const RAILGUN_TEXT: Readonly<Record<RailgunErrorReason, ErrorText>> = freeze({
+  PORT_OUTPUT_INVALID: ['Wallet engine data not valid', 'The wallet engine returned data that failed its checks, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  ADDRESS_INVALID: ['Address not valid', 'A 0zk or 0x address failed its checks.', 'Check the address for typos and that it is for this network.', 'warning', false],
+  DEPLOYMENT_INVALID: ['Deployment record not valid', 'The record of the approved RAILGUN contracts failed its checks.', 'Do not continue. The provider stays off until the record is fixed.', 'danger', false],
+  CALLDATA_INVALID: ['Transaction data not valid', 'The transaction that was built does not match what you reviewed, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  TARGET_MISMATCH: ['Wrong contract', 'The transaction would go to a contract other than the approved one, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  VKEY_MISMATCH: ['Proof key differs', 'The proof key on the chain differs from the approved one, so no proof is made with it.', 'Do not continue. The provider stays off until the deployment is reviewed again.', 'danger', false],
+  ARTIFACT_MISMATCH: ['Proof files changed', 'The downloaded proof files do not match their approved fingerprints, so they were not used.', 'Try again later. If it happens again, do not continue.', 'danger', false],
+  PROOF_INVALID: ['Proof not valid', 'The proof failed the check on this device, so the transaction was not used.', 'Start a new attempt. If it happens again, use another browser or device.', 'danger', false],
+  COMMITMENT_MISMATCH: ['Payment notes do not match', 'The notes in the transaction do not match the payment you reviewed, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  RECIPIENT_MISMATCH: ['Recipient does not match', 'The transaction would credit someone other than the recipient you reviewed, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  ROOT_UNKNOWN: ['Balance out of date', 'The contract does not know the balance state this payment was built on.', 'Rescan your balance, then try again.', 'warning', true],
+  RECEIPT_INVALID: ['Receipt not usable', 'The RPC provider returned a receipt that does not fit this payment, so its status is not known.', 'Do not send it again. Check the status again, if possible with another RPC provider.', 'danger', true],
+  RECIPIENT_INVALID: ['Recipient cannot be used', 'An unshield needs a public 0x address as recipient. The zero address, the RAILGUN contract, a 0zk address and an address with a wrong checksum are refused.', 'Check the recipient address for typos.', 'warning', false],
+  AMOUNT_MISMATCH: ['Amount does not match', 'An amount in the transaction differs from the payment you reviewed, so it was not used.', BAD_DATA_NEXT, 'danger', false],
+  QUOTE_CHANGED: ['Quote changed', 'The new quote is not covered by the one you reviewed: a fee, an amount, the contract or the broadcaster terms differ.', 'Review the new quote before continuing.', 'warning', true],
+  QUOTE_EXPIRED: ['Quote ran out', 'The payment, its quote or the broadcaster offer expired before it was used.', 'Get a new quote and review it.', 'warning', true],
+  UNSUPPORTED_SHAPE: ['Payment needs too many notes', 'This payment does not fit into one supported transaction, for example because it needs too many of your notes.', 'Try a smaller amount.', 'warning', false],
+  UNSUPPORTED_ASSET_TYPE: ['Token type not supported', 'Only ordinary ERC-20 tokens are supported.', 'Choose a listed token.', 'warning', false],
+  DEPLOYMENT_NOT_PINNED: ['No approved contract here', 'There is no approved RAILGUN deployment for this network.', 'Choose a network the provider supports.', 'warning', false],
+  CHAIN_MISMATCH: ['Wrong network', 'The RPC provider or the transaction is for another network than the one you chose.', 'Check the network and the RPC provider setting.', 'danger', false],
+  // REG-09: the caller goes back to the review, collects the repeat-payment acknowledgement and only then passes
+  // `repeatPayment: true` to authorize (authorizationSummary `repeatPayment`).
+  REPEAT_PAYMENT: [
+    'Same payment already made', 'A payment with the same recipient, token and amount is already confirmed on the chain. Nothing was sent now.',
+    'Check that you did not mean the first payment. If you want to pay it again, go back to the review and confirm that you pay twice.', 'warning', false,
+  ],
   PORT_TIMEOUT: ['Took too long', 'A step that talks to an outside service took too long and was stopped.', 'Check the transaction status, then try again.', 'warning', true],
   RETRY_NOT_EXCLUSIVE: ['Retry must reuse the same funds', 'An earlier attempt may still be included later, so a retry must spend at least one of the same funds. This one does not.', 'Retry with the same funds, or wait until the earlier attempt is settled.', 'warning', false],
   NULLIFIER_SPENT: ['Funds already spent', 'Funds in this payment were already spent on the chain, possibly by an earlier attempt.', 'Do not send it again. Rescan your balance and check the transaction status.', 'warning', false],
@@ -111,19 +141,63 @@ const RECOVERY_TEXT: Readonly<Record<RecoveryReason, ErrorText>> = freeze({
   DIGEST_UNAVAILABLE: ['Secure hashing unavailable', 'This browser cannot compute the secure checksums the recovery needs.', 'Use another browser over a secure (https) connection.', 'danger', false],
 });
 
+/**
+ * REG-2, REG-5, FV-01: the failed condition behind a shared recovery reason (recovery/errors.ts `RecoveryDetail`; next
+ * steps from recovery/README.md "Error details").
+ */
+const DETAIL_TEXT: Readonly<Record<RecoveryDetail, ErrorText>> = freeze({
+  'backup-too-old': [
+    'Confirm your backup again', 'You confirmed your recovery phrase too long ago. Payments are blocked until you confirm it again; your balance stays visible.', 'Enter your recovery phrase again to confirm the backup.', 'warning', false,
+  ],
+  'chain-not-covered': ['Network not in the recovery record', 'The recovery record does not cover this network, so nothing can be spent on it.', 'Save a new recovery record that includes this network, then try again.', 'warning', false],
+  'scan-start-unknown': [
+    'Scan start not known', 'No safe block to start the balance scan from is known for a network in the recovery record.', 'This network cannot be restored here until its contract start block is configured.', 'warning', false,
+  ],
+  'journal-lost': [
+    'Payment record lost', 'The record of earlier payments on this device was lost. Spending stays blocked: a payment it held may still go through, and no scan can show that.', 'Open the restore report. It says how to continue and what can be paid twice.', 'danger', false,
+  ],
+  'journal-behind': [
+    'Payment record incomplete', 'This device holds fewer payment records than the recovery record counted. Spending stays blocked.', 'Reload the app. If the records are gone, restore the wallet and read the restore report.', 'danger', false,
+  ],
+  'intents-missing-from-journal': [
+    'Earlier payment not on this device', 'The recovery record lists a payment that is not finished and that this device does not know. Spending stays blocked.', 'Reload the app. If the records are gone, restore the wallet and read the restore report.', 'danger', false,
+  ],
+  'intents-missing-from-inventory': [
+    'Recovery record out of date', 'The recovery record does not list a payment that this device may have sent. Spending stays blocked until it does.', 'Save a new recovery record, then try again.', 'warning', true,
+  ],
+  'intent-unreconcilable': [
+    'Payment cannot be looked up', 'The recovery record lists an unfinished payment without the data needed to find it on the chain. Spending stays blocked.', 'Save a new recovery record from the device that made the payment, or open the damaged payment records.', 'danger', false,
+  ],
+  'scan-starts-too-late': [
+    'Scan started too late', 'The balance scan began after the first block that can hold your funds. The same scan again does not fix this.', 'Restore the wallet: a restore scans from the right block. Your recovery phrase is needed.', 'warning', false,
+  ],
+  'journal-loss-too-recent': [
+    'More blocks needed first', 'The loss of the payment record can be accepted only after more blocks were checked since it was found.', 'Wait for more blocks, then run the restore again. If you have not run a restore since the loss, run one first.', 'info', true,
+  ],
+});
+/** A recovery detail this version has no text for: the cause is unknown, so nothing suggests a retry. */
+const UNKNOWN_DETAIL: ErrorText = freeze([
+  'Recovery check failed', 'A recovery check failed for a cause this app version does not know. Spending stays blocked.', 'Do not send anything again. Use a newer app version, or ask for help with the restore report.', 'danger', false,
+] as const);
+
 const UNKNOWN: ErrorText = freeze(['Unexpected error', 'Something went wrong that the app does not recognise.', 'Check the transaction status before trying again.', 'danger', false] as const);
 
-const view = (code: SettlementErrorCode, reason: SettlementErrorView['reason'], [title, summary, next, tone, retryable]: ErrorText): SettlementErrorView =>
-  freeze({ code, reason, title: say(title), summary: say(summary), nextAction: say(next), tone, retryable });
+const view = (code: SettlementErrorCode, reason: SettlementErrorView['reason'], [title, summary, next, tone, retryable]: ErrorText, detail: SettlementErrorView['detail'] = null): SettlementErrorView =>
+  freeze({ code, reason, detail, title: say(title), summary: say(summary), nextAction: say(next), tone, retryable });
+
+function recoveryView(code: SettlementErrorCode, reason: RecoveryReason, detail: unknown): SettlementErrorView {
+  if (detail === null || detail === undefined) return view(code, reason, RECOVERY_TEXT[reason]);
+  if (typeof detail === 'string' && Object.hasOwn(DETAIL_TEXT, detail)) return view(code, reason, DETAIL_TEXT[detail as RecoveryDetail], detail as RecoveryDetail);
+  return view(code, reason, UNKNOWN_DETAIL, 'unknown');
+}
 
 /**
- * Fixed text for any thrown value. A `RailgunRecoveryError` or `RailgunSettlementError` keeps its `reason`; a plain
- * `SettlementError` uses its code; anything else is `INVALID_INPUT` with a generic text.
+ * Fixed text for any thrown value. A `RailgunRecoveryError` keeps its `reason` and `detail`, a `RailgunSettlementError`
+ * its `reason`; a plain `SettlementError` uses its code; anything else is `INVALID_INPUT` with a generic text.
  */
 export function settlementErrorView(e: unknown): SettlementErrorView {
-  if (!isSettlementError(e)) return view('INVALID_INPUT', null, UNKNOWN);
-  const code = Object.hasOwn(CODE_TEXT, e.code) ? e.code : 'INVALID_INPUT';
-  if (isRecoveryError(e) && Object.hasOwn(RECOVERY_TEXT, e.reason)) return view(code, e.reason, RECOVERY_TEXT[e.reason]);
-  if (isRailgunError(e)) return view(code, e.reason, RAILGUN_TEXT[e.reason] ?? CODE_TEXT[code]);
-  return view(code, null, CODE_TEXT[code]);
+  if (!isSettlementError(e) || !Object.hasOwn(CODE_TEXT, e.code)) return view('INVALID_INPUT', null, UNKNOWN);
+  if (isRecoveryError(e)) return Object.hasOwn(RECOVERY_TEXT, e.reason) ? recoveryView(e.code, e.reason, e.detail) : view(e.code, null, UNKNOWN);
+  if (isRailgunError(e)) return Object.hasOwn(RAILGUN_TEXT, e.reason) ? view(e.code, e.reason, RAILGUN_TEXT[e.reason]) : view(e.code, null, UNKNOWN);
+  return view(e.code, null, CODE_TEXT[e.code]);
 }
