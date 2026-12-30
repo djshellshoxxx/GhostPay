@@ -124,6 +124,27 @@ describe('Pay: checking a slow approval again (K1)', () => {
     expect(readAttempts().map((a) => [a.kind, a.status])).toEqual([['approval', 'submitted'], ['payment', 'submitted']]);
   }, 30_000);
 
+  it('drops the error of a failed check at the next one and keeps the warning about the approval', async () => {
+    const wallet = new MockWallet();
+    const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint } = { approval: undefined, allowance: 0n };
+    const user = await slowApproval(wallet, chain);
+    const failed = /approval did not take effect/i;
+    // The receipt is there, but the RPC still reads the old allowance.
+    chain.approval = '0x1';
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findByText(failed, undefined, { timeout: 5000 });
+    expect(screen.getByRole('heading', { name: SLOW })).toBeTruthy();
+
+    // The next check finds no receipt at all.
+    chain.approval = undefined;
+    await waitFor(() => expect(screen.getByRole('button', { name: RECHECK }).getAttribute('aria-disabled')).toBeNull());
+    await user.click(screen.getByRole('button', { name: RECHECK }));
+    await screen.findAllByText(/no receipt for this approval yet/i, undefined, { timeout: 5000 });
+    expect(screen.queryByText(failed)).toBeNull();
+    expect(screen.getByText(/approval was not confirmed/i)).toBeTruthy();
+    expect(sends(wallet)).toHaveLength(1);
+  }, 30_000);
+
   it('runs one check at a time and keeps focus on the button meanwhile', async () => {
     const wallet = new MockWallet();
     const chain: { approval: '0x1' | '0x0' | undefined; allowance: bigint; hold?: Promise<void>; receipts?: number } = { approval: undefined, allowance: 0n };

@@ -87,6 +87,13 @@ describe('design token contrast (WCAG 2.2 AA)', () => {
     expect(VARS.get('--font-size-md')).toBe('1rem');
   });
 
+  it('does not fade a waiting button that can still have focus', () => {
+    // Opacity also fades the focus ring, which fell below 3:1 in the light scheme.
+    const rule = /\.btn\[aria-disabled='true'\]\s*\{([^}]*)\}/.exec(read('./app.css'));
+    expect(rule?.[1]).toBeDefined();
+    expect(rule?.[1]).not.toMatch(/opacity/);
+  });
+
   it('keeps light-dark() out of bundled CSS', () => {
     // The production CSS minifier rewrites light-dark() into a polyfill keyed on a color-scheme declared in the same
     // bundle. The scheme is set by the unbundled public/appearance.css, so a rewritten value resolved to nothing and,
