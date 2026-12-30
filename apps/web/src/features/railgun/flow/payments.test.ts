@@ -302,6 +302,72 @@ describe('review', () => {
     expect(r.provider.asked).toHaveLength(0);
   });
 
+  /** The next reads of the local config end like this. Null: they work again. */
+  function answerConfig(r: Rig): { with: (() => Promise<Response>) | null } {
+    const { host } = r.deps;
+    const { fetch } = host;
+    const box: { with: (() => Promise<Response>) | null } = { with: null };
+    Object.assign(host, { fetch: (...a: Parameters<typeof fetch>) => (box.with === null ? fetch(...a) : box.with()) });
+    return box;
+  }
+
+  it('V3-FLOW-6: an approval file that could not be read stops this step only, and says so', async () => {
+    const { r, c } = await funded();
+    const file = answerConfig(r);
+    for (const down of [() => Promise.reject(new TypeError('failed to fetch')), () => Promise.resolve(new Response('', { status: 503 }))]) {
+      expect(c.startCompose('private-transfer')).toEqual(OK);
+      file.with = down;
+      expect(await c.quote(INPUT['private-transfer'])).toMatchObject({ ok: false, why: 'error', view: { code: 'DEPENDENCY_UNAVAILABLE', retryable: true } });
+      file.with = null;
+      expect(await c.quote(INPUT['private-transfer'])).toEqual(OK);
+      file.with = down;
+      expect(await go(c)).toMatchObject({ ok: false, why: 'error', view: { code: 'DEPENDENCY_UNAVAILABLE' } });
+      file.with = null;
+      c.back();
+      expect(c.getSnapshot().wallet?.blocks).toEqual({ deposit: null, 'private-transfer': null, withdrawal: null });
+    }
+    expect(r.provider.asked).toHaveLength(0);
+  });
+
+  it('V3-FLOW-6: the wallet is not asked while the approval cannot be read, and the same payment can be sent afterwards', async () => {
+    const { r, c } = await funded();
+    const file = answerConfig(r);
+    await review(c, 'private-transfer');
+    r.tap.put = (key) => { if (key === 'inventory') file.with = () => Promise.reject(new TypeError('failed to fetch')); };
+    expect(await go(c)).toEqual(OK);
+    await at(c, 'not-sent');
+    expect(c.getSnapshot()).toMatchObject({ error: { code: 'DEPENDENCY_UNAVAILABLE' }, payment: { canRetrySend: true } });
+    expect(await c.retrySend({ understood: true })).toMatchObject({ ok: false, why: 'error', view: { code: 'DEPENDENCY_UNAVAILABLE' } });
+    expect(r.provider.asked).toHaveLength(0);
+    r.tap.put = () => undefined;
+    file.with = null;
+    expect(await c.retrySend({ understood: true })).toEqual(OK);
+    await at(c, 'submitted');
+  });
+
+  it('V3-FLOW-6: a file that is back opens the operations again, without a lock; one that is not valid does not', async () => {
+    const { r, c } = await funded();
+    const good = r.config;
+    c.startCompose('deposit');
+    r.config = null;
+    expect(await c.quote(INPUT.deposit)).toMatchObject({ ok: false, why: 'error', view: { code: 'ACTIVATION_REFUSED' } });
+    expect(c.back()).toEqual(OK);
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBe('not-approved');
+    r.config = { ...(good as NonNullable<Rig['config']>), format: 'other' };
+    await c.refreshBalances();
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBe('not-approved');
+    r.config = good;
+    await c.refreshBalances();
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+    c.startCompose('deposit');
+    r.config = null;
+    await c.quote(INPUT.deposit);
+    r.config = good;
+    c.back();
+    await until(() => c.getSnapshot().wallet?.blocks.deposit === null);
+  });
+
   it('RT-F04: a fee that changed clears the review: the same consent is worth nothing for the new one', async () => {
     const { r, c } = await funded({}, DEPOSITOR);
     await review(c, 'deposit');
@@ -1027,14 +1093,14 @@ describe('V3-FLOW-2: a payment that the user stopped waiting for is still watche
     const heads = vi.spyOn(r.chain, 'getBlockNumber');
     expect(await c.refreshBalances()).toEqual(OK);
     await until(() => heads.mock.calls.length > 0);
-    await idle(c);
+    await new Promise((done) => { setTimeout(done, 30); }); // the round ends
     expect(state(c)).toBe('abandoned');
     const scans = syncs(r);
     heads.mockClear();
     for (let i = 0; i < 3; i += 1) {
       await r.advance(60_000);
       await until(() => heads.mock.calls.length === i + 1, `look ${String(i + 1)}`);
-      await until(() => r.waiting(60_000) > 0);
+      await new Promise((done) => { setTimeout(done, 30); });
     }
     expect(syncs(r)).toBe(scans); // nothing changed, so nothing is scanned
     r.mine(TRANSFER_HASH);

@@ -5,7 +5,7 @@ import {
 } from '@ghostpay/settlement-railgun';
 import { activationOf } from '../config/activation';
 import { railgunDescriptor } from '../config/descriptor';
-import { LOCAL_CHAIN, LocalConfigError, loadLocalConfig, type LocalConfig } from '../config/local-config';
+import { LOCAL_CHAIN, LocalConfigError, loadLocalConfig, readLocalConfig, type LocalConfig } from '../config/local-config';
 import { runtimePin } from '../config/runtime-pin';
 import { SEED_WORD_COUNT, MAX_WORD_ATTEMPTS, type ActionResult, type BackupDownload, type RailgunController, type RecoveryReasonCode, type RestoreInput } from '../contract';
 import { checkRuntimeFiles } from '../runtime/frame';
@@ -37,8 +37,10 @@ export interface Setup {
   readonly check: () => Promise<void>;
   /** Frees the tab lock. */
   readonly release: () => Promise<void>;
-  /** The approval of this moment, for exactly the deployment that is in use. */
-  readonly stillApproved: (o: Open, signal: AbortSignal) => Promise<boolean>;
+  /** Reads the approval of this moment. @throws SettlementError unless it holds now, for exactly the deployment that is in use. */
+  readonly assertApproved: (o: Open, signal: AbortSignal) => Promise<void>;
+  /** Reads the approval again after it ended, because it may be back. Changes what the view offers, nothing else. Never rejects. */
+  readonly readApproval: (o: Open, signal?: AbortSignal) => Promise<void>;
   /** Brings the inventory, the records and the view up to date. To call after every write of the journal. */
   readonly follow: (o: Open) => Promise<void>;
   /** Scans the chain in the background. Never rejects. */
@@ -142,16 +144,19 @@ export function createSetup(core: Core): Setup {
     }
   }
 
-  async function stillApproved(o: Open, signal: AbortSignal): Promise<boolean> {
+  async function assertApproved(o: Open, signal: AbortSignal): Promise<void> {
+    const c = await readLocalConfig(deps.host, signal).catch(() => 'none' as const); // a file that is refused is no approval
+    // One read that failed says nothing about the approval. This step stops, and the other operations stay as they are.
+    if (c === 'unread') throw new SettlementError('DEPENDENCY_UNAVAILABLE', 'the approval could not be read');
     const now = clock.now();
-    const c = await loadLocalConfig(deps.host, signal).catch(() => null);
-    const ok = c !== null && c.deploymentDigest === o.config.deploymentDigest && (await activationOf(c, now)).enabled && (await activationOf(o.config, now)).enabled;
+    const ok = c !== 'none' && c.deploymentDigest === o.config.deploymentDigest && (await activationOf(c, now)).enabled && (await activationOf(o.config, now)).enabled;
     if (o.approved !== ok) {
       o.approved = ok;
       core.changed();
     }
-    return ok;
+    if (!ok) throw new SettlementError('ACTIVATION_REFUSED', 'the approval ended');
   }
+  const readApproval = async (o: Open, signal: AbortSignal = o.life): Promise<void> => { if (!o.approved) await assertApproved(o, signal).catch(() => undefined); };
 
   // -------------------------------------------------------------- the open vault
 
@@ -310,8 +315,10 @@ export function createSetup(core: Core): Setup {
     core.changed();
     const late = new AbortController();
     const cancel = clock.after(SCAN_MS, () => { late.abort(); });
+    const signal = AbortSignal.any([o.life, late.signal]);
     try {
-      await client.port.sync({ chainId: LOCAL_CHAIN, signal: AbortSignal.any([o.life, late.signal]), onProgress: () => undefined });
+      await readApproval(o, signal);
+      await client.port.sync({ chainId: LOCAL_CHAIN, signal, onProgress: () => undefined });
     } finally {
       cancel();
     }
@@ -730,7 +737,7 @@ export function createSetup(core: Core): Setup {
   });
 
   return {
-    check, release, stillApproved, follow, refresh, quietly, restart, readPhase, watchHead: nextHead.start,
+    check, release, assertApproved, readApproval, follow, refresh, quietly, restart, readPhase, watchHead: nextHead.start,
     actions: {
       createWallet, unlock, confirmSeed, restore, acceptLoss, openPossiblyPaid, confirmPossiblyPaid, exportBackup, wipeAll,
       recheck: () => core.act('recheck', async () => {

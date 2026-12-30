@@ -18,7 +18,10 @@ export const createRailgunController: CreateRailgunController = (deps) => {
     const o = core.open;
     if (o === null) return;
     const { k } = core.phase;
-    if (k === 'ready' && o.stale) void setup.refresh(o).then(payments.lookAtWatched);
+    if (k === 'ready') {
+      void setup.readApproval(o);
+      if (o.stale) void setup.refresh(o).then(payments.lookAtWatched);
+    }
     if (k === 'loss-review') setup.watchHead();
     payments.entered();
   }

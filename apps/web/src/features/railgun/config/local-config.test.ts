@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { harness } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { type RawConfig, rawLocalConfig } from './config.testutil';
 import { railgunDescriptor } from './descriptor';
-import { LocalConfigError, isLoopbackHost, loadLocalConfig, parseLocalConfig } from './local-config';
+import { LocalConfigError, isLoopbackHost, loadLocalConfig, parseLocalConfig, readLocalConfig } from './local-config';
 
 const signal = new AbortController().signal;
 const answer = (body: string, init: ResponseInit = {}): Response => new Response(body, { headers: { 'content-type': 'application/json' }, ...init });
@@ -36,6 +36,17 @@ describe('local config', () => {
     expect(await loadLocalConfig(host('localhost', () => Promise.resolve(answer('', { status: 404 }))), signal)).toBeNull();
     expect(await loadLocalConfig(host('localhost', () => Promise.resolve(new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } }))), signal)).toBeNull();
     expect(await loadLocalConfig(host('localhost', () => Promise.reject(new TypeError('failed'))), signal)).toBeNull();
+  });
+
+  it('V3-FLOW-6: tells a file that is not there from one that could not be read', async () => {
+    const read = (r: () => Promise<Response>) => readLocalConfig(host('localhost', r), signal);
+    for (const status of [404, 403, 410]) expect(await read(() => Promise.resolve(answer('', { status }))), String(status)).toBe('none');
+    expect(await read(() => Promise.resolve(new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })))).toBe('none');
+    for (const status of [408, 429, 500, 503]) expect(await read(() => Promise.resolve(answer('', { status }))), String(status)).toBe('unread');
+    expect(await read(() => Promise.reject(new TypeError('failed')))).toBe('unread');
+    expect(await read(() => Promise.resolve({ ok: true, headers: new Headers(), text: () => Promise.reject(new TypeError('cut off')) } as Response))).toBe('unread');
+    await expect(read(() => Promise.resolve(answer('{')))).rejects.toThrow(LocalConfigError);
+    expect(await readLocalConfig(host('ghostpay.example', () => Promise.reject(new Error('must not be called'))), signal)).toBe('none');
   });
 
   it('refuses text that is not JSON and a file that is too large', async () => {

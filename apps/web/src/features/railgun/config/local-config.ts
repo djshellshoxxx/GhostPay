@@ -70,21 +70,26 @@ export async function parseLocalConfig(raw: unknown): Promise<LocalConfig> {
   }
 }
 
+/** Answers that say something about the server and nothing about the file. */
+const isServerTrouble = (status: number): boolean => status >= 500 || status === 408 || status === 429;
+
 /**
  * Reads the config of a local test chain. Only a loopback origin asks for it: on any other origin there is no request and no config,
  * so a hosted copy of the app can never leave the start screen.
- * @returns null when there is none. @throws LocalConfigError when there is one and it is refused.
+ * @returns `none` when there is none, and `unread` when nobody can tell. Both give no permission for anything.
+ * @throws LocalConfigError when there is one and it is refused.
  */
-export async function loadLocalConfig(host: Pick<HostDeps, 'hostname' | 'fetch'>, signal: AbortSignal): Promise<LocalConfig | null> {
-  if (!isLoopbackHost(host.hostname)) return null;
+export async function readLocalConfig(host: Pick<HostDeps, 'hostname' | 'fetch'>, signal: AbortSignal): Promise<LocalConfig | 'none' | 'unread'> {
+  if (!isLoopbackHost(host.hostname)) return 'none';
   let text: string;
   try {
     const r = await host.fetch(FILE, { signal, redirect: 'error', credentials: 'omit' });
+    if (!r.ok && isServerTrouble(r.status)) return 'unread';
     // A dev server answers an unknown path with the page of the app.
-    if (!r.ok || r.headers.get('content-type')?.startsWith('text/html') === true) return null;
+    if (!r.ok || r.headers.get('content-type')?.startsWith('text/html') === true) return 'none';
     text = await r.text();
   } catch {
-    return null;
+    return 'unread';
   }
   if (text.length > MAX_CHARS) throw new LocalConfigError();
   let raw: unknown;
@@ -94,4 +99,9 @@ export async function loadLocalConfig(host: Pick<HostDeps, 'hostname' | 'fetch'>
     throw new LocalConfigError();
   }
   return parseLocalConfig(raw);
+}
+/** For the start checks, which go no further without a config. */
+export async function loadLocalConfig(...a: Parameters<typeof readLocalConfig>): Promise<LocalConfig | null> {
+  const c = await readLocalConfig(...a);
+  return typeof c === 'string' ? null : c;
 }

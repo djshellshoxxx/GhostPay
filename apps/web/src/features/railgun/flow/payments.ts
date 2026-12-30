@@ -129,7 +129,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     d.quoted = null;
     core.send({ t: 'quote' });
     try {
-      if (!await r.of(setup.stillApproved(o, r.signal))) fault('ACTIVATION_REFUSED', 'the approval ended');
+      await r.of(setup.assertApproved(o, r.signal));
       const now = clock.now();
       const match = d.request === null ? null : matchNow(d.request);
       const [asset, amount] = match === null ? [d.check?.selection.asset?.address, d.check?.selection.amount] : [match.token, match.amount];
@@ -279,7 +279,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const provider = providerOf(o);
     core.send({ t: 'authorize' });
     try {
-      if (!await r.of(setup.stillApproved(o, r.signal))) fault('ACTIVATION_REFUSED', 'the approval ended');
+      await r.of(setup.assertApproved(o, r.signal));
       const request = d.request;
       let earlier: readonly InvoiceAttempt[] = [];
       if (request !== null) {
@@ -391,7 +391,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
       for (; index < s.steps.length; index += 1) {
         const kind = s.steps[index]?.kind ?? 'settlement';
         core.send({ t: 'wallet-step', index, step: kind, stage: 'ask' });
-        if (!await setup.stillApproved(o, o.life)) fault('ACTIVATION_REFUSED', 'the approval ended');
+        await setup.assertApproved(o, o.life);
         assertSendable(o, session);
         const outcome: StepOutcome = await sendStep(wallet, session as WalletSession, s, index, () => { assertSendable(o, session); });
         if (!core.alive(o)) return; // the hash is in the attempt record of the app, and the next unlock finds it
@@ -440,7 +440,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const { unsent, authorized, current: id } = o;
     if (core.getSnapshot().payment?.canRetrySend !== true || unsent === null || authorized === null || id === null) return refuse(NOT_ALLOWED);
     if (o.payer?.session.account.toLowerCase() !== authorized.from.toLowerCase()) badInput('wallet-not-connected');
-    if (!await r.of(setup.stillApproved(o, r.signal))) fault('ACTIVATION_REFUSED', 'the approval ended');
+    await r.of(setup.assertApproved(o, r.signal));
     // The wallet said no, but only the chain knows.
     const seen = await r.of(lookUp(o, id));
     if (seen.state !== 'submitted' || seen.evidence !== 'no-receipt') {
