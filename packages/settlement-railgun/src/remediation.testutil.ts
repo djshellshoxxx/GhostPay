@@ -1,10 +1,14 @@
 // Shared helpers of the third-pass regression tests and the model fuzz (synthetic data only, no key material).
 import { SettlementError, createIntent, intentDigest, type JournalRecord, type Operation, type SettlementGuard, type SettlementIntent } from '@ghostpay/settlement-provider';
 import type { Hex } from 'viem';
+import { NULLIFIED_TOPIC, SHIELD_TOPIC } from './chain.js';
 import { isRailgunError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
+import type { ChainReceipt } from './port.js';
 import type { AuthorizeContext, RailgunProviderOptions, SealContext } from './provider.js';
-import { buildInventory, decodeInventory, encodeInventory, type InventoryChain, type InventoryIntent, type VerifiedRailgunInventory } from './recovery/index.js';
+import {
+  buildInventory, decodeInventory, encodeInventory, railgunWalletFingerprint, type InventoryChain, type InventoryIntent, type RailgunRestorePort, type VerifiedRailgunInventory,
+} from './recovery/index.js';
 import { DEPOSITOR, EXIT, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, authorizeReviewed, harness, lower, syntheticDeployment, type HarnessOptions } from './testkit.testutil.js';
 
 export type Op = 'transfer' | 'withdrawal' | 'deposit';
@@ -68,4 +72,30 @@ export async function variant(inv: VerifiedRailgunInventory, chain: Partial<Inve
 export function limitRange(chain: FakeChain, limit: number): void {
   const base = chain.getLogs.bind(chain);
   chain.getLogs = (q) => (q.toBlock - q.fromBlock >= BigInt(limit) ? Promise.reject(new Error('block range too wide')) : base(q));
+}
+
+/** A recovery adapter over the fake chain: a synced engine for `wallet`, the receipts, and the transaction that spent a note. */
+export async function restorePortOver(chain: FakeChain, wallet: string): Promise<RailgunRestorePort> {
+  const fp = await railgunWalletFingerprint(wallet);
+  const head = (): number => Number(chain.block);
+  const withLog = (topic: string, text: string): ChainReceipt | undefined =>
+    ([...chain.receipts.values()] as ChainReceipt[]).find((r) => r.status === 'success' && r.logs.some((l) => l.topics[0]?.toLowerCase() === topic && l.data.toLowerCase().includes(text.slice(2))));
+  return {
+    deriveRailgunAddress: () => Promise.resolve(wallet),
+    readLocalState: () => Promise.resolve({ walletLoaded: true, scannedToBlock: head(), scannedAt: NOW, walletFingerprint: fp, scannedFromBlock: 0 }),
+    headBlock: () => Promise.resolve(head()),
+    scan: async (_c, _from, checkpoint) => {
+      await checkpoint(head());
+      return head();
+    },
+    nullifierStatus: (_c, tree, n) => {
+      const by = chain.spent.has(`${String(tree)}:${n}`) ? withLog(NULLIFIED_TOPIC, n) : undefined;
+      return Promise.resolve(by === undefined ? { spent: false } : { spent: true, blockNumber: Number(by.blockNumber), txHash: by.transactionHash });
+    },
+    receipt: async (_c, h) => {
+      const [rc, tx] = [await chain.getTransactionReceipt(h as Hex), await chain.getTransaction(h as Hex)];
+      return rc === null || tx === null ? { status: 'not-found' } : { status: rc.status, blockNumber: Number(rc.blockNumber), to: rc.to, input: tx.input, logs: rc.logs };
+    },
+    findShieldTransaction: (_c, npk) => Promise.resolve(withLog(SHIELD_TOPIC, npk)?.transactionHash ?? null),
+  };
 }

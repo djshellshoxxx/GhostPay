@@ -1,13 +1,15 @@
 // R3 regression tests for the third pass on the provider (GP-RAILGUN-01, AB2-R3-01 to 08). Each test carries its finding id
 // and was written to fail on the code before its fix, unless its comment says that it is a control.
+import { intentDigest } from '@ghostpay/settlement-provider';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_LOG_QUERIES, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC, readLogs } from './chain.js';
 import { CAPTURE } from './fixtures.testutil.js';
+import { InMemoryRestoreSessionStore, buildInventory, decodeInventory, encodeInventory, nextInventoryFrom, restoreRailgunWallet } from './recovery/index.js';
 import {
-  DEPOSITOR, EXIT, FakeChain, PROXY, authorizeReviewed, capturedVerifier, harness, lower, mutateTransact, receiptOf, spendReceipt, transferProved, type HarnessOptions,
+  DEPOSITOR, EXIT, FakeChain, PAYER_0ZK, PROXY, authorizeReviewed, capturedVerifier, harness, lower, mutateTransact, receiptOf, spendReceipt, transferProved, type HarnessOptions,
 } from './testkit.testutil.js';
-import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, record, sealed, submitted, variant, vaultOf, type Submitted } from './remediation.testutil.js';
+import { contextOf, damage, err, foreignTx, h32, hashOf, intentOf, limitRange, pinned, record, restorePortOver, sealed, submitted, variant, vaultOf, type Submitted } from './remediation.testutil.js';
 
 const shieldHash = hashOf('deposit');
 
@@ -365,5 +367,59 @@ describe('AB2-R3-02: a repaired spend whose notes are spent always has a way on'
     a.chain.txs.set(own, tx);
     expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
     expect((await a.provider.recoveryBindings()).intents).toEqual([]);
+  });
+});
+
+describe('C2V2-04: the export says which confirmed payment spent the notes of a watched one', () => {
+  const S = h32(0x5e1f).replace('0x', 'sha256:');
+  const NULLIFIER = lower(CAPTURE.transfer.nullifiers[0] as string);
+  /** A payment given up with a lost journal, and its retry O (another payment, the same note) in the new journal. */
+  const retried = async (note: Partial<{ treeNumber: number; nullifier: string }> = {}, state: 'abandoned' | 'confirmed' = 'abandoned') => {
+    const a = await submitted('transfer');
+    const inv = await vaultOf(a);
+    const lost = { ...inv.intents[0]!, intentDigest: S, state, txHash: h32(0x99), txKeccak: [h32(0x98)], nullifiers: [{ treeNumber: 0, nullifier: NULLIFIER, ...note }] };
+    const next: Record<string, unknown> = { ...inv, intents: [lost], journalRecordCount: 0, journalCoverage: 'lost', journalLossAcceptance: { acceptedAt: 1_800_000_000, intents: [S] } };
+    delete next['backupVersion'];
+    const previous = await decodeInventory(await encodeInventory(buildInventory(next as unknown as Parameters<typeof buildInventory>[0])));
+    a.chain.receipts.set(hashOf('transfer'), receiptOf(CAPTURE.transfer));
+    a.chain.spent.add(`0:${NULLIFIER}`);
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: hashOf('transfer') })).toMatchObject({ state: 'confirmed' });
+    return { ...a, previous };
+  };
+
+  it('C2V2-04: a retry confirmed between two exports is exported, and a restore can then settle the payment given up', async () => {
+    const a = await retried();
+    const b = await a.provider.recoveryBindings({ previous: a.previous });
+    expect(b.intents).toMatchObject([{ intentDigest: a.d, state: 'confirmed', everSubmitted: true, txHash: hashOf('transfer'), includedBlock: CAPTURE.transfer.receipt.blockNumber, nullifiers: [{ treeNumber: 0, nullifier: NULLIFIER }] }]);
+    const next = await decodeInventory(await encodeInventory(nextInventoryFrom(a.previous, { chainId: 31337, ...b })));
+    expect(next.intents.map((i) => [i.intentDigest === S, i.state])).toEqual(expect.arrayContaining([[true, 'abandoned'], [false, 'confirmed']]));
+    expect(next).toMatchObject({ journalCoverage: 'lost', journalRecordCount: 1, journalLossAcceptance: { intents: [S] } });
+    const report = await restoreRailgunWallet({
+      inventory: next, port: await restorePortOver(a.chain, PAYER_0ZK), sessions: new InMemoryRestoreSessionStore(), now: () => 1_800_000_500,
+      journal: b.journal, railgunProxies: b.railgunProxies, minConfirmations: b.minConfirmations,
+    });
+    expect(report).toMatchObject({ phase: 'restored', reconciliations: [{ intentDigest: S, outcome: 'abandoned-watched', detail: 'notes-spent-elsewhere' }] });
+    // the export after it still holds both
+    expect(nextInventoryFrom(next, { chainId: 31337, ...(await a.provider.recoveryBindings({ previous: next })) }).intents).toHaveLength(2);
+  });
+
+  it('C2V2-04: also when the watched payment is in this journal', async () => {
+    const a = await submitted('transfer');
+    a.chain.block += 5n;
+    await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true });
+    const retry = intentOf('transfer');
+    await authorizeReviewed(a, retry, contextOf('transfer'));
+    a.chain.receipts.set(hashOf('transfer'), { ...receiptOf(CAPTURE.transfer), blockNumber: a.chain.block });
+    a.chain.spent.add(`0:${NULLIFIER}`);
+    expect(await a.provider.reconcile({ intentDigest: await intentDigest(retry), txHash: hashOf('transfer') })).toMatchObject({ state: 'confirmed' });
+    expect((await a.provider.recoveryBindings()).intents.map((i) => i.state).sort()).toEqual(['abandoned', 'confirmed']);
+  });
+
+  it('C2V2-04 (control): a confirmed payment that shares no note with a watched one is not exported', async () => {
+    for (const [note, state] of [[{ nullifier: h32(7) }, 'abandoned'], [{ treeNumber: 1 }, 'abandoned'], [{}, 'confirmed']] as const) {
+      const a = await retried(note, state);
+      expect((await a.provider.recoveryBindings({ previous: a.previous })).intents, state).toEqual([]);
+      expect((await a.provider.recoveryBindings()).intents).toEqual([]);
+    }
   });
 });

@@ -300,7 +300,9 @@ export interface RailgunSettlementProvider extends SettlementProvider {
   abandon(q: AbandonQuery): Promise<ReconcileResult>;
   /**
    * R1-INT: journal view, inventory intents, proxy and finality depth for the recovery module. R2 (REG-04): pass the last
-   * verified inventory as `previous`, so an intent whose journal payload cannot be opened keeps its evidence.
+   * verified inventory as `previous`, so an intent whose journal payload cannot be opened keeps its evidence. C2V2-04: a
+   * confirmed payment is listed too while it spent a note of a payment that is still watched, here or in `previous`. That
+   * proves to a restore that the watched one can never land.
    */
   recoveryBindings(q?: { readonly previous?: VerifiedRailgunInventory }): Promise<RailgunRecoveryBindings>;
 }
@@ -1487,6 +1489,7 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
     checkPrevious(previous);
     const records = await guard.records();
     const intents: InventoryIntent[] = [];
+    const confirmed: InventoryIntent[] = [];
     const unreadable: string[] = [];
     let first: number | null = null;
     let last: number | null = null;
@@ -1510,13 +1513,16 @@ export async function createRailgunSettlementProvider(options: RailgunProviderOp
         first = first === null || block < first ? block : first;
         last = last === null || block > last ? block : last;
       }
-      if (!open) continue;
-      intents.push(Object.freeze({
+      (open ? intents : confirmed).push(Object.freeze({
         intentDigest: r.intentDigest, chainId: d.chainId, state: r.state, everSubmitted: r.everSubmitted, txHash: p.txHash ?? null,
         nullifiers: Object.freeze(p.nullifiers.map((n) => Object.freeze({ treeNumber: p.tree, nullifier: n }))), includedBlock: block,
         txKeccak: Object.freeze([...p.txKeccak]), npk: p.op === 'deposit' ? p.npk : null, ...(p.possiblyPaid === true ? { possiblyPaid: true as const } : {}),
       }));
     }
+    const notesOf = (i: InventoryIntent): string[] => i.nullifiers.map((n) => `${String(n.treeNumber)}:${n.nullifier}`);
+    const watched = [...intents, ...(previous?.intents ?? [])].filter((i) => i.chainId === d.chainId && intentClass(i) === 'watched');
+    const watchedNotes = new Set(watched.flatMap(notesOf));
+    intents.push(...confirmed.filter((i) => notesOf(i).some((n) => watchedNotes.has(n))));
     return Object.freeze({
       journal: Object.freeze(records.map(viewOf)), journalRecordCount: records.length, intents: Object.freeze(intents), unreadable: Object.freeze(unreadable),
       railgunProxies: Object.freeze({ [d.chainId]: d.proxy }), minConfirmations: Object.freeze({ [d.chainId]: d.minConfirmations }),
