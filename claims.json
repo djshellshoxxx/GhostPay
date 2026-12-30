@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T22:05:58Z",
+  "updated_at": "2026-12-30T22:23:21Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -495,9 +495,9 @@
       "worker": "ci-throughput",
       "status": "active",
       "claimed_at": "2026-12-24T12:39:55Z",
-      "heartbeat_at": "2026-12-30T20:08:48Z",
+      "heartbeat_at": "2026-12-30T22:23:21Z",
       "base_sha": "7c72d5dab",
-      "branch": "nodata/gallant-feynman-qiwag9 (PR A, #1103, ready, held for the owner, head b8abb0661e286e758daa0c4d829163375ab21799); nodata/gallant-feynman-qiwag9-ci-gate (PR B, #1104, draft, head e156b7c9b131f0b6a4108cf5ea7b467e3ba476be); nodata/gallant-feynman-qiwag9-ai-schedules (PR C part 1, head 3df47468de528b024bd2fb97e624176f09a71b90)",
+      "branch": "nodata/gallant-feynman-qiwag9 (PR A, #1103, ready, held for the owner, head b8abb0661e286e758daa0c4d829163375ab21799); nodata/gallant-feynman-qiwag9-ci-gate (PR B, #1104, draft, head e156b7c9b131f0b6a4108cf5ea7b467e3ba476be); nodata/gallant-feynman-qiwag9-ai-schedules (PR C part 1, #1330, ready, held for the owner, head 3df47468de528b024bd2fb97e624176f09a71b90)",
       "scope": "CI throughput: cancel superseded PR runs, tighter path filters, one build shared through artifacts, one fast Linux gate per push, full matrix when ready for review, on main and before release. Tests are moved, never deleted or weakened. No product code.",
       "paths": [
         ".github/workflows/** (see dependencies for files other PRs hold)",
@@ -515,7 +515,7 @@
       "shared_interfaces": "required check names typescript, contracts, e2e, secrets-and-egress stay unchanged",
       "dependencies": "ci.yml, nightly.yml, hosting-kit.yml, release.yml held by #1091; pages.yml and .github/actions/release-verify held by #1087. The two AI workflows are free since #1076 and #1077 were closed as landed or superseded; #1071 and #1105 change only their codex-action pin. C2 never pushes to those branches.",
       "acceptance": "Table-driven changed-file scenarios pass locally; aggregate gates fail closed on skipped or cancelled needed jobs; every existing test has a mapped place where it still runs.",
-      "integration": "PR A (#1103): all 9 hosted workflows were green on f851cfcf5; refreshed with main by Session 2 (b8abb0661), hosted runs queued. PR B (#1104): green draft run; waits for #1091, then is updated onto main and marked ready. PR C part 1 removes the schedules of the two AI workflows and keeps manual dispatch; part 2 (pages, release) waits for #1087 and #1091. Workflow files need the owner's approval (CODEOWNERS). C2 does not merge.",
+      "integration": "PR A (#1103, b8abb0661) and PR C part 1 (#1330, 3df47468d) are green on hosted runners and have no conflict with main 7f6b73e02; they wait for the owner's approval (CODEOWNERS). PR B (#1104): green draft run; waits for #1091, then is updated onto main and marked ready. PR C part 2 (pages, release) waits for #1087 and #1091. C2 does not merge.",
       "coordinator": "C2"
     },
     {
