@@ -430,7 +430,7 @@ export function createSetup(core: Core): Setup {
       throw e;
     }
     let profile: ReturnType<typeof decodeProfile>;
-    let madeHere = false;
+    let madeHere: boolean;
     try {
       const stored = await r.of(o.vault.docs.get('profile'));
       profile = decodeProfile(stored);
