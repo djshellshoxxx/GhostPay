@@ -159,47 +159,64 @@ export const MAX_LOG_RANGE_BLOCKS = 100_000n;
 export const MAX_LOGS_PER_QUERY = 10_000;
 /** Most `eth_getLogs` queries of one {@link readLogs} call (R2, REG-08b). */
 export const MAX_LOG_QUERIES = 256;
+/** One-block queries that may fail in a row before one {@link readLogs} call stops. */
+const MAX_FAILED_BLOCKS = 3;
+
+/** AB2-NEW-02: what one log search read. With `complete: false`, a log that is not listed may still be on chain. */
+export interface LogRead {
+  readonly logs: readonly ChainLog[];
+  readonly complete: boolean;
+}
 
 /**
  * Logs of `address` in `[fromBlock, toBlock]`, read in chunks. R2 (REG-08b): a chunk that fails or holds more than
  * {@link MAX_LOGS_PER_QUERY} logs is halved, down to one block; `keep` drops logs the caller does not need as they come.
- * @returns null when the logs could not all be read: range above {@link MAX_LOG_RANGE_BLOCKS}, one block above the log
- *   limit, or {@link MAX_LOG_QUERIES} used up. Null never means "no such log".
- * @throws RailgunSettlementError RPC_UNAVAILABLE when a one-block query fails, RECEIPT_INVALID for malformed logs.
+ * AB2-NEW-02: the logs that were read are always returned. `complete` is false when the range is above
+ * {@link MAX_LOG_RANGE_BLOCKS} (nothing is read), a block failed or is above the log limit (it is left out), or
+ * {@link MAX_LOG_QUERIES} is used up.
+ * @throws RailgunSettlementError RPC_UNAVAILABLE when no query was answered, RECEIPT_INVALID for malformed logs.
  */
 export async function readLogs(
   r: ChainReader, address: Hex, fromBlock: bigint, toBlock: bigint, topic0?: Hex, keep: (l: ChainLog) => boolean = () => true,
-): Promise<readonly ChainLog[] | null> {
-  if (toBlock < fromBlock) return [];
-  if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return null;
-  const out: ChainLog[] = [];
+): Promise<LogRead> {
+  if (toBlock < fromBlock) return { logs: [], complete: true };
+  if (toBlock - fromBlock + 1n > MAX_LOG_RANGE_BLOCKS) return { logs: [], complete: false };
+  const logs: ChainLog[] = [];
   let queries = 0;
+  let failedInRow = 0;
+  let answered = false;
+  let complete = true;
   /** Depth first, in block order. @returns false when the search has to stop. */
   const read = async (a: bigint, b: bigint): Promise<boolean> => {
-    if (++queries > MAX_LOG_QUERIES) return false;
-    const whole = a === b;
-    let raw: unknown;
+    if (queries === MAX_LOG_QUERIES) return (complete = false);
+    queries++;
+    let raw: unknown = null;
     try {
       raw = await rpc(() => r.getLogs({ address, fromBlock: a, toBlock: b, ...(topic0 === undefined ? {} : { topic0 }) }));
-    } catch (e) {
-      if (whole) throw e;
-      raw = null;
+      answered = true;
+      failedInRow = 0;
+    } catch {
+      if (a === b) failedInRow++;
     }
     if (raw === null || (Array.isArray(raw) && raw.length > MAX_LOGS_PER_QUERY)) {
-      if (whole) return false;
+      if (a === b) {
+        complete = false;
+        return failedInRow < MAX_FAILED_BLOCKS;
+      }
       const mid = (a + b) / 2n;
       return (await read(a, mid)) && read(mid + 1n, b);
     }
-    const logs = checkLogs(raw, MAX_LOGS_PER_QUERY);
-    if (logs.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
-    for (const l of logs) if (keep(l)) out.push(l);
+    const got = checkLogs(raw, MAX_LOGS_PER_QUERY);
+    if (got.some((l) => l.address !== address.toLowerCase() || l.blockNumber < a || l.blockNumber > b)) rgFail('RECEIPT_INVALID', 'log outside the requested address or range');
+    for (const l of got) if (keep(l)) logs.push(l);
     return true;
   };
   for (let a = fromBlock; a <= toBlock; a += LOG_CHUNK_BLOCKS) {
     const b = a + LOG_CHUNK_BLOCKS - 1n;
-    if (!(await read(a, b < toBlock ? b : toBlock))) return null;
+    if (!(await read(a, b < toBlock ? b : toBlock))) break;
   }
-  return out;
+  if (!answered) rgFail('RPC_UNAVAILABLE', 'chain read failed');
+  return { logs, complete };
 }
 
 /** `Nullified` event topic (`RailgunLogic.sol` @36bcf5ed L513: one event per transaction, with all of its nullifiers). */

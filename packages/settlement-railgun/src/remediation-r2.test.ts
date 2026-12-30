@@ -4,17 +4,17 @@ import { bech32m } from '@scure/base';
 import {
   SettlementGuard, SettlementError, createIntent, intentDigest, validateGuarantees, type JournalRecord, type Operation, type SettlementIntent,
 } from '@ghostpay/settlement-provider';
-import type { Hex } from 'viem';
+import { decodeEventLog, encodeAbiParameters, type AbiParameter, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { decodeRailgunAddress } from './address.js';
-import { LOG_CHUNK_BLOCKS, MAX_LOG_QUERIES, MAX_LOG_RANGE_BLOCKS, SHIELD_TOPIC, readLogs } from './chain.js';
+import { LOG_CHUNK_BLOCKS, MAX_LOG_QUERIES, MAX_LOG_RANGE_BLOCKS, NULLIFIED_TOPIC, SHIELD_TOPIC, railgunAbi, readLogs } from './chain.js';
 import { verifyDeployment } from './deployment.js';
 import { TXT, guaranteeFor } from './disclosures.js';
 import { isRailgunError } from './errors.js';
 import { CAPTURE } from './fixtures.testutil.js';
 import type { ChainLog, ChainReceipt } from './port.js';
 import type { AuthorizeContext, RailgunProviderOptions, SealContext } from './provider.js';
-import { applyReconciliation } from './recovery/index.js';
+import { applyReconciliation, buildInventory, decodeInventory, encodeInventory, type InventoryIntent, type VerifiedRailgunInventory } from './recovery/index.js';
 import {
   DEPOSITOR, EXIT, FakeChain, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, authorizeReviewed, capturedVerifier, eventLog, harness, lower, mutateTransact, prepare,
   receiptOf, spendReceipt, syntheticDeployment, transferProved, unshieldProved, type HarnessOptions,
@@ -68,6 +68,22 @@ const record = async (s: { readonly guard: SettlementGuard }, d: string): Promis
 const foreignTx = (hash: Hex, input: Hex = '0x12345678', from: Hex = EXIT, to: Hex = PROXY) => ({ hash, from, to, input });
 const OUTPUTS = transferProved().transaction.data;
 const TRANSFER_COMMITMENTS = CAPTURE.transfer.outputs.map((o) => lower(o.commitment));
+
+/** The captured `Shield` log with one field of its note or its fee changed. */
+function shieldLog(over: { readonly token?: Hex; readonly value?: bigint; readonly fee?: bigint } = {}): ChainReceipt['logs'][number] {
+  const log = receiptOf(CAPTURE.shield).logs.find((l) => l.topics[0] === SHIELD_TOPIC) as ChainReceipt['logs'][number];
+  type Args = { readonly treeNumber: bigint; readonly startPosition: bigint; readonly commitments: readonly { readonly npk: Hex; readonly token: object; readonly value: bigint }[]; readonly shieldCiphertext: unknown; readonly fees: readonly bigint[] };
+  const a = decodeEventLog({ abi: railgunAbi, eventName: 'Shield', data: log.data, topics: log.topics as [Hex] }).args as unknown as Args;
+  const c = a.commitments[0] as Args['commitments'][number];
+  const note = { ...c, token: { ...c.token, ...(over.token === undefined ? {} : { tokenAddress: over.token }) }, value: over.value ?? c.value };
+  const inputs = (railgunAbi.find((x) => x.type === 'event' && x.name === 'Shield') as { readonly inputs: readonly AbiParameter[] }).inputs;
+  return { ...log, data: encodeAbiParameters(inputs, [a.treeNumber, a.startPosition, [note], a.shieldCiphertext, [over.fee ?? a.fees[0]]]) };
+}
+/** An RPC that refuses `eth_getLogs` over more than `limit` blocks. */
+function limitRange(chain: FakeChain, limit: number): void {
+  const base = chain.getLogs.bind(chain);
+  chain.getLogs = (q) => (q.toBlock - q.fromBlock >= BigInt(limit) ? Promise.reject(new Error('block range too wide')) : base(q));
+}
 
 // ------------------------------------------------------------------------------------------------ one read of caller objects
 
@@ -539,8 +555,9 @@ describe('REG-05 / FV2-03: reconcile uses the recorded hash and never keeps a st
 // ------------------------------------------------------------------------------------------------ REG-06 / REG-08 / REG-08b
 
 describe('REG-06 / R1-ABANDON-SCAN: a third-party shield to the same note key does not wedge a deposit', () => {
+  // AB2-NEW-07: dust, not the full amount. A shield of exactly this deposit counts as a possible landing (see there).
   const dust = (chain: FakeChain, block: bigint, hash = h32(0xd057)): void => {
-    chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), transactionHash: hash, blockNumber: block });
+    chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), logs: [shieldLog({ value: 1n, fee: 0n })], transactionHash: hash, blockNumber: block });
     chain.txs.set(hash, foreignTx(hash, '0x11112222'));
   };
   it('REG-06: the reconcile without a hash skips unbound shields and finds the own one', async () => {
@@ -634,18 +651,458 @@ describe('REG-08 / REG-08b / R1-ABANDON-SCAN: the deposit search is bounded and 
     const c = new FakeChain();
     c.receipts.set(shieldHash, receiptOf(CAPTURE.shield));
     spam(c, 0, 0n, 0n, 1_000);
-    expect((await readLogs(c, PROXY, 0n, 9_999n, SHIELD_TOPIC))?.map((l) => l.transactionHash)).toEqual([shieldHash]);
+    const r = await readLogs(c, PROXY, 0n, 9_999n, SHIELD_TOPIC);
+    expect({ hashes: r.logs.map((l) => l.transactionHash), complete: r.complete }).toEqual({ hashes: [shieldHash], complete: true });
     const dense = new FakeChain();
     spam(dense, 10_001, 7n, 7n);
-    expect(await readLogs(dense, PROXY, 0n, 100n)).toBeNull();
+    expect(await readLogs(dense, PROXY, 0n, 100n)).toEqual({ logs: [], complete: false });
     const narrow = new FakeChain();
     spam(narrow, 0, 0n, 0n, 10);
-    expect(await readLogs(narrow, PROXY, 0n, 49_999n)).toBeNull();
+    expect(await readLogs(narrow, PROXY, 0n, 49_999n)).toEqual({ logs: [], complete: false });
     expect(narrow.logQueries.length).toBeLessThanOrEqual(MAX_LOG_QUERIES);
     const down = new FakeChain();
     down.down.add('getLogs');
     expect(await err(readLogs(down, PROXY, 0n, 49_999n))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
     expect(down.logQueries.length).toBeLessThan(20);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ verification round
+
+describe('AB2-NEW-01 / AB2-NEW-07 / REG-06 / R1-ABANDON-SCAN: a shield that could be this deposit is never read as "not there"', () => {
+  const plain = { userAcknowledged: true } as const;
+  const unsearched = { userAcknowledged: true, acknowledgeUnsearched: true } as const;
+  const matching = { userAcknowledged: true, acknowledgeMatchingDeposit: true } as const;
+  const possible = { status: 'needs-scan', state: 'submitted', evidence: 'receipt-not-bound', abandonable: false, matchingDeposit: true };
+  const refusesSecondPayment = async (a: Awaited<ReturnType<typeof submitted>>): Promise<void> => {
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject(possible);
+    for (const q of [plain, unsearched]) expect(await err(a.provider.abandon({ intentDigest: a.d, ...q }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await err(authorizeReviewed(a, deposit(), dctx))).toBe('RECONCILIATION_REQUIRED');
+  };
+  it('AB2-NEW-01: the own Shield log is on chain but its transaction cannot be read: null, another hash, or a failing call', async () => {
+    const lookups: readonly ((c: FakeChain) => void)[] = [
+      (c) => void c.txs.delete(shieldHash), (c) => void c.txs.set(shieldHash, foreignTx(h32(5))), (c) => void c.down.add('getTransaction'),
+    ];
+    for (const broken of lookups) {
+      const a = await submitted('deposit');
+      const tx = a.chain.txs.get(shieldHash);
+      a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block + 1n });
+      a.chain.block += 5n;
+      broken(a.chain);
+      await refusesSecondPayment(a);
+      a.chain.down.clear();
+      a.chain.txs.set(shieldHash, tx);
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    }
+  });
+  it('AB2-NEW-01: a shield of another amount whose transaction cannot be read leaves the search incomplete', async () => {
+    const a = await submitted('deposit');
+    a.chain.receipts.set(h32(6), { ...receiptOf(CAPTURE.shield), logs: [shieldLog({ value: 1n, fee: 0n })], transactionHash: h32(6), blockNumber: a.chain.block + 1n });
+    a.chain.block += 5n;
+    const r = await a.provider.reconcile({ intentDigest: a.d });
+    expect(r).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
+    expect(r).not.toHaveProperty('matchingDeposit');
+    expect(await err(a.provider.abandon({ intentDigest: a.d, ...plain }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await a.provider.abandon({ intentDigest: a.d, ...unsearched })).toMatchObject({ status: 'abandoned', evidence: 'log-range-too-large' });
+  });
+  const wrapped = (chain: FakeChain, log = shieldLog(), hash = h32(0xabc)): void => {
+    chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), logs: [log], transactionHash: hash, blockNumber: chain.block + 1n, to: DEPOSITOR });
+    chain.txs.set(hash, foreignTx(hash, '0xdeadbeef', DEPOSITOR, DEPOSITOR));
+    chain.block += 5n;
+  };
+  it('AB2-NEW-07: a deposit landed through a wrapping wallet (same note, token and amount) needs its own acknowledgement', async () => {
+    const a = await submitted('deposit');
+    wrapped(a.chain);
+    await refusesSecondPayment(a);
+    expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeMatchingDeposit: 'yes' as never }))).toBe('INVALID_INPUT');
+    // Naming the wrapping transaction gives the same answer; `abandon` still refuses a hash that has a receipt.
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: h32(0xabc) })).toMatchObject(possible);
+    expect(await err(a.provider.abandon({ intentDigest: a.d, ...matching, txHashes: [h32(0xabc)] }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await a.provider.abandon({ intentDigest: a.d, ...matching })).toMatchObject({ status: 'abandoned', state: 'abandoned', evidence: 'receipt-not-bound', matchingDeposit: true });
+    expect((await authorizeReviewed(a, deposit(), dctx)).operation).toBe('deposit');
+  });
+  it('AB2-NEW-07: the gross amount counts, so a fee changed by governance does not hide the match; another token or amount is no match', async () => {
+    const raised = await submitted('deposit');
+    wrapped(raised.chain, shieldLog({ value: 990_000n, fee: 10_000n }));
+    await refusesSecondPayment(raised);
+    for (const log of [shieldLog({ token: EXIT }), shieldLog({ value: 997_499n })]) {
+      const other = await submitted('deposit');
+      wrapped(other.chain, log);
+      expect(await other.provider.reconcile({ intentDigest: other.d })).toMatchObject({ status: 'pending', evidence: 'no-receipt', abandonable: true });
+      expect((await other.provider.abandon({ intentDigest: other.d, ...plain })).evidence).toBe('no-receipt');
+    }
+  });
+  it('AB2-NEW-07: the acknowledgement of a matching deposit never replaces a receipt, an own shield, or an unsearched range without a match', async () => {
+    const a = await submitted('deposit');
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block + 1n });
+    a.chain.block += 5n;
+    for (const q of [{}, { txHashes: [shieldHash] }]) expect(await err(a.provider.abandon({ intentDigest: a.d, ...matching, ...q }))).toBe('RECONCILIATION_REQUIRED');
+    const far = await submitted('deposit');
+    far.chain.block += MAX_LOG_RANGE_BLOCKS + 5n;
+    expect(await err(far.provider.abandon({ intentDigest: far.d, ...matching }))).toBe('RECONCILIATION_REQUIRED');
+  });
+  it('AB2-NEW-07 / AB2-NEW-05: an included deposit that left the chain while a matching one is there steps back and has a way on', async () => {
+    const a = await submitted('deposit', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
+    expect((await a.provider.reconcile({ intentDigest: a.d, txHash: shieldHash })).state).toBe('included');
+    a.chain.receipts.clear();
+    wrapped(a.chain);
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject(possible);
+    expect((await a.provider.abandon({ intentDigest: a.d, ...matching })).state).toBe('abandoned');
+  });
+});
+
+describe('AB2-NEW-02 / REG-03 / REG-08 / REG-08b: logs that were read count, also when the search could not finish', () => {
+  const ack = { userAcknowledged: true, acknowledgeUnsearched: true } as const;
+  /** `n` extra proxy logs in `block`. */
+  const denseBlock = (chain: FakeChain, block: bigint, n = 10_001): void => {
+    const base = chain.getLogs.bind(chain);
+    const junk = receiptOf(CAPTURE.transfer).logs[0] as ChainReceipt['logs'][number];
+    chain.getLogs = async (q) => {
+      const own = await base(q);
+      return q.fromBlock > block || q.toBlock < block ? own : [...own, ...Array.from({ length: n }, (): ChainLog => ({ ...junk, address: PROXY, topics: [NULLIFIED_TOPIC], data: '0x', blockNumber: block, transactionHash: h32(5) }))];
+    };
+  };
+  /** `block` never answers. */
+  const deadBlock = (chain: FakeChain, block: bigint): void => {
+    const base = chain.getLogs.bind(chain);
+    chain.getLogs = (q) => (q.fromBlock <= block && q.toBlock >= block ? Promise.reject(new Error('response too large')) : base(q));
+  };
+  it('AB2-NEW-02 / REG-08: an own shield that was read confirms and refuses the acknowledged abandon although the range is not covered', async () => {
+    const cases: readonly ((c: FakeChain, start: bigint) => void)[] = [
+      (c) => { c.block += 60_000n; limitRange(c, 500); },
+      (c, start) => { c.block += 60n; denseBlock(c, start + 50n); },
+      (c, start) => { c.block += 60n; denseBlock(c, start + 1n); },
+      (c, start) => { c.block += 60n; deadBlock(c, start + 50n); },
+      (c, start) => { c.block += 60n; deadBlock(c, start + 1n); },
+    ];
+    for (const limit of cases) {
+      const a = await submitted('deposit');
+      const start = a.chain.block;
+      a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: start + 3n });
+      limit(a.chain, start);
+      expect(await err(a.provider.abandon({ intentDigest: a.d, ...ack }))).toBe('RECONCILIATION_REQUIRED');
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    }
+  });
+  it('AB2-NEW-02 / REG-08: without an own shield the same limits still say "not searched", and only the acknowledgement opens the way', async () => {
+    const a = await submitted('deposit');
+    a.chain.block += 60_000n;
+    limitRange(a.chain, 500);
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
+    expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+    expect((await a.provider.abandon({ intentDigest: a.d, ...ack })).evidence).toBe('log-range-too-large');
+  });
+  it('AB2-NEW-02 / REG-03: a superseding spender that was read closes the attempt with a range-limited RPC', async () => {
+    const T = h32(0xb0b);
+    for (const named of [false, true]) {
+      const a = await submitted('transfer');
+      const at = a.chain.block + 5n;
+      a.chain.block = at;
+      await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true });
+      a.chain.spent.add(`0:${NULLIFIER}`);
+      a.chain.receipts.set(T, spendReceipt(T, at, [[NULLIFIER]], [h32(8)]));
+      a.chain.txs.set(T, foreignTx(T));
+      a.chain.block += 60_000n;
+      limitRange(a.chain, 500);
+      expect(await a.provider.reconcile({ intentDigest: a.d, ...(named ? { searchFromBlock: Number(at) } : {}) })).toMatchObject({ status: 'failed', state: 'failed', evidence: 'nullifier-spent' });
+    }
+  });
+  it('AB2-NEW-02: readLogs returns what it read with complete: false, and still throws when nothing answered', async () => {
+    const c = new FakeChain();
+    c.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: 20n });
+    deadBlock(c, 40n);
+    const r = await readLogs(c, PROXY, 0n, 100n, SHIELD_TOPIC);
+    expect({ hashes: r.logs.map((l) => l.transactionHash), complete: r.complete }).toEqual({ hashes: [shieldHash], complete: false });
+    c.down.add('getLogs');
+    expect(await err(readLogs(c, PROXY, 0n, 100n))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
+    expect(await err(readLogs(c, PROXY, 7n, 7n))).toBe('DEPENDENCY_UNAVAILABLE/RPC_UNAVAILABLE');
+  });
+});
+
+/** The inventory exported last by the harness of `a` (a verified one, as read back from the vault). */
+const vaultOf = async (a: { readonly options: RailgunProviderOptions }): Promise<VerifiedRailgunInventory> =>
+  (await (a.options.recoveryState as NonNullable<RailgunProviderOptions['recoveryState']>)()).inventory;
+/** Damages the stored payload of `d`: it does not open with any context. */
+async function damage(a: Awaited<ReturnType<typeof submitted>>, over: Partial<JournalRecord> = {}): Promise<JournalRecord> {
+  const cur = await record(a, a.d);
+  await a.journal.compareAndSet(a.d, cur.version, { ...cur, version: cur.version + 1, payload: new Uint8Array([1, 2, 3]), ...over });
+  return record(a, a.d);
+}
+/** `inv` with its intents or its chain record changed, encoded and decoded again. */
+async function variant(inv: VerifiedRailgunInventory, intents: (i: InventoryIntent) => InventoryIntent, creationBlock: number | null = 0): Promise<VerifiedRailgunInventory> {
+  const next: Record<string, unknown> = { ...inv, intents: inv.intents.map(intents), chains: inv.chains.map((c) => ({ ...c, creationBlock })) };
+  delete next['backupVersion'];
+  return decodeInventory(await encodeInventory(buildInventory(next as unknown as Parameters<typeof buildInventory>[0])));
+}
+
+describe('AB2-NEW-03 / REG-04: an open record whose payload is lost gets its evidence back from the previous inventory', () => {
+  const pinned = { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } };
+  it('AB2-NEW-03: a payment that never landed can be given up again, at the pinned depth counted from the repair', async () => {
+    for (const op of ['transfer', 'deposit'] as const) {
+      const a = await submitted(op, pinned);
+      const previous = await vaultOf(a);
+      const before = await a.provider.recoveryBindings();
+      await damage(a);
+      a.chain.block += 50n;
+      expect(await err(a.provider.reconcile({ intentDigest: a.d }))).toBe('INVALID_INPUT');
+      expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('INVALID_INPUT');
+      expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'no-receipt', abandonable: false });
+      // The inventory sorts the calldata digests.
+      expect(await a.provider.recoveryBindings()).toMatchObject({ unreadable: [], intents: before.intents.map((i) => ({ ...i, txKeccak: [...(i.txKeccak ?? [])].sort() })) });
+      expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+      a.chain.block += 3n;
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ evidence: 'no-receipt', abandonable: true });
+      expect(await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true })).toMatchObject({ status: 'abandoned', state: 'abandoned' });
+      const next = await harness({ chain: a.chain, journal: a.journal, over: { ...sealed, ...pinned.over } });
+      expect((await authorizeReviewed(next, op === 'deposit' ? deposit() : transfer(), op === 'deposit' ? dctx : ctx)).operation).toBe(op === 'deposit' ? 'deposit' : 'private-transfer');
+    }
+  });
+  it('AB2-NEW-03: a payment that did land is found with the recovered evidence, also one sent long before the repair', async () => {
+    const dep = await submitted('deposit');
+    const depInv = await vaultOf(dep);
+    await damage(dep);
+    dep.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: dep.chain.block + 2n });
+    dep.chain.block += 90_000n;
+    expect(await dep.provider.reconcile({ intentDigest: dep.d, previous: depInv })).toMatchObject({ status: 'confirmed', state: 'confirmed', feeCheck: 'not-applicable' });
+    const sp = await submitted('transfer');
+    const spInv = await vaultOf(sp);
+    await damage(sp);
+    sp.chain.receipts.set(transferHash, { ...receiptOf(CAPTURE.transfer), blockNumber: sp.chain.block + 2n });
+    sp.chain.spent.add(`0:${NULLIFIER}`);
+    sp.chain.block += 90_000n;
+    expect(await sp.provider.reconcile({ intentDigest: sp.d, previous: spInv })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+  });
+  it('AB2-NEW-03: the inventory sorts nullifiers, so their order in the event does not make the own landed spend another payment', async () => {
+    const rebuilt = async () => {
+      const a = await submitted('transfer');
+      const previous = await variant(await vaultOf(a), (i) => ({ ...i, nullifiers: [{ treeNumber: 0, nullifier: h32(1) }, { treeNumber: 0, nullifier: NULLIFIER }] }));
+      await damage(a);
+      for (const n of [NULLIFIER, h32(1)]) a.chain.spent.add(`0:${n}`);
+      return { ...a, previous, at: a.chain.block + 2n };
+    };
+    const a = await rebuilt();
+    a.chain.receipts.set(transferHash, spendReceipt(transferHash, a.at, [[NULLIFIER, h32(1)]], TRANSFER_COMMITMENTS));
+    a.chain.block += 10n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: a.previous })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    // The same notes in a transaction that cannot be told apart: not decided. Another set of notes: another payment.
+    for (const [lists, want] of [[[[NULLIFIER, h32(1)]], 'needs-scan'], [[[NULLIFIER, h32(2)]], 'failed'], [[[h32(1)]], 'failed']] as const) {
+      const b = await rebuilt();
+      const T = h32(0xb0c);
+      b.chain.receipts.set(T, spendReceipt(T, b.at, lists, [h32(8)]));
+      b.chain.txs.set(T, foreignTx(T));
+      b.chain.block += 10n;
+      expect((await b.provider.reconcile({ intentDigest: b.d, previous: b.previous })).status).toBe(want);
+    }
+  });
+  it('AB2-NEW-03: without a known creation block the search starts in the newest window and stays "not searched"', async () => {
+    const a = await submitted('deposit');
+    const previous = await variant(await vaultOf(a), (i) => i, null);
+    await damage(a);
+    a.chain.block += 2n * MAX_LOG_RANGE_BLOCKS;
+    a.chain.logQueries.length = 0;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'pending', evidence: 'log-range-too-large', abandonable: false });
+    expect(a.chain.logQueries[0]?.fromBlock).toBe(a.chain.block - MAX_LOG_RANGE_BLOCKS + 1n);
+    a.chain.block += 5n;
+    expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+    // The amount is not in the inventory: any shield to the note that cannot be bound may be this deposit.
+    a.chain.receipts.set(h32(6), { ...receiptOf(CAPTURE.shield), logs: [shieldLog({ value: 1n, fee: 0n })], transactionHash: h32(6), blockNumber: a.chain.block });
+    a.chain.txs.set(h32(6), foreignTx(h32(6)));
+    expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+    expect((await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeMatchingDeposit: true })).state).toBe('abandoned');
+  });
+  it('AB2-NEW-03: an older inventory without calldata digests never binds a transaction: the user has to decide', async () => {
+    const a = await submitted('deposit');
+    const previous = await variant(await vaultOf(a), (i) => ({ ...i, txKeccak: [] }));
+    await damage(a);
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block + 1n });
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous })).toMatchObject({ status: 'needs-scan', state: 'submitted', evidence: 'receipt-not-bound', matchingDeposit: true });
+  });
+  it('AB2-NEW-03: an included or watched record is repaired too, and a confirmed one is left alone', async () => {
+    const a = await submitted('withdrawal', pinned);
+    a.chain.receipts.set(unshieldHash, { ...receiptOf(CAPTURE.unshield), blockNumber: a.chain.block });
+    expect((await a.provider.reconcile({ intentDigest: a.d, txHash: unshieldHash })).state).toBe('included');
+    const included = await vaultOf(a);
+    await damage(a);
+    expect(await a.provider.reconcile({ intentDigest: a.d, previous: included })).toMatchObject({ status: 'included', state: 'included' });
+    expect((await a.provider.recoveryBindings()).intents).toEqual(included.intents);
+    a.chain.block += 5n;
+    expect((await a.provider.reconcile({ intentDigest: a.d })).status).toBe('confirmed');
+    await damage(a);
+    expect(await err(a.provider.reconcile({ intentDigest: a.d, previous: included }))).toBe('INVALID_INPUT');
+    const w = await submitted('transfer');
+    w.chain.block += 5n;
+    await w.provider.abandon({ intentDigest: w.d, userAcknowledged: true });
+    const watched = await vaultOf(w);
+    await damage(w);
+    expect(await w.provider.reconcile({ intentDigest: w.d, previous: watched })).toMatchObject({ status: 'abandoned', state: 'abandoned' });
+  });
+  it('AB2-NEW-03: nothing is replaced by a wrong, foreign or empty inventory, or while the sealer does not work', async () => {
+    const a = await submitted('transfer');
+    const previous = await vaultOf(a);
+    const other = await submitted('withdrawal');
+    const broken = await damage(a);
+    const bad: readonly [unknown, string][] = [
+      [{ ...previous }, 'INVALID_INPUT'], [await vaultOf(other), 'INVALID_INPUT'],
+      [await vaultOf(await harness({ over: sealed })), 'RECONCILIATION_REQUIRED'],
+      [await variant(previous, (i) => ({ ...i, nullifiers: [] })), 'RECONCILIATION_REQUIRED'],
+      [await variant(previous, (i) => ({ ...i, nullifiers: [...i.nullifiers, { treeNumber: 1, nullifier: h32(3) }] })), 'RECONCILIATION_REQUIRED'],
+    ];
+    for (const [p, code] of bad) expect(await err(a.provider.reconcile({ intentDigest: a.d, previous: p as never }))).toBe(code);
+    expect(await record(a, a.d)).toEqual(broken);
+    let mode: 'locked' | 'blink' | 'ok' = 'ok';
+    const flaky = {
+      seal, open: (b: Uint8Array, c: SealContext) => {
+        if (mode === 'locked') return Promise.reject(new Error('locked'));
+        if (mode === 'blink') { mode = 'ok'; return Promise.reject(new Error('blink')); }
+        return open(b, c);
+      },
+    };
+    const l = await submitted('transfer', { over: flaky });
+    const inv = await vaultOf(l);
+    const kept = await record(l, l.d);
+    mode = 'locked';
+    expect(await err(l.provider.reconcile({ intentDigest: l.d, previous: inv }))).toBe('DEPENDENCY_UNAVAILABLE/WALLET_UNAVAILABLE');
+    mode = 'ok';
+    // One failed `open` of a good payload does not cost its richer evidence. R2 records are asked again after the probe.
+    const cur = await record(l, l.d);
+    await l.journal.compareAndSet(l.d, cur.version, { ...cur, version: cur.version + 1, payload: await seal(await open(cur.payload, { intentDigest: l.d, version: cur.version, state: cur.state }), { intentDigest: l.d, version: cur.version + 1, state: cur.state }) });
+    let calls = 0;
+    const once = await harness({ chain: l.chain, journal: l.journal, over: { seal, open: (b: Uint8Array, c: SealContext) => (calls++ < 13 ? Promise.reject(new Error('blink')) : open(b, c)) } });
+    calls = 0;
+    expect((await once.provider.reconcile({ intentDigest: l.d, previous: inv })).status).toBe('pending');
+    expect(await record(l, l.d)).toMatchObject({ version: kept.version + 1 });
+  });
+});
+
+describe('AB2-NEW-04 / REG-04 / REG-04b: records moved by R1 code stay readable after later writes', () => {
+  /** What the R1 guard did: next version and state, payload kept, no `sealedFor`. */
+  const r1Move = async (a: Awaited<ReturnType<typeof submitted>>, ...states: readonly JournalRecord['state'][]): Promise<JournalRecord> => {
+    for (const state of states) {
+      const cur = await record(a, a.d);
+      await a.journal.compareAndSet(a.d, cur.version, { ...cur, version: cur.version + 1, state });
+    }
+    return record(a, a.d);
+  };
+  it('AB2-NEW-04: an R1 move followed by an R2 advanceTo or release still opens', async () => {
+    const back = await submitted('withdrawal');
+    const inc = await r1Move(back, 'included');
+    await back.guard.advanceTo(back.d, inc.version, 'submitted', inc.payload, { reconciled: true });
+    expect((await back.provider.recoveryBindings()).unreadable).toEqual([]);
+    expect(await back.provider.reconcile({ intentDigest: back.d })).toMatchObject({ status: 'pending', state: 'submitted' });
+    const fwd = await submitted('withdrawal');
+    const inc2 = await r1Move(fwd, 'included');
+    await fwd.guard.advanceTo(fwd.d, inc2.version, 'confirmed', inc2.payload, { reconciled: true });
+    expect((await fwd.provider.reconcile({ intentDigest: fwd.d })).status).toBe('confirmed');
+    const rel = await submitted('withdrawal');
+    const conf = await r1Move(rel, 'included', 'confirmed');
+    await rel.guard.release(rel.d, conf.version);
+    expect((await rel.provider.recoveryBindings()).unreadable).toEqual([]);
+  });
+  it('AB2-NEW-04: a watched record that R1 code moved to included or confirmed still opens', async () => {
+    for (const states of [['included'], ['included', 'confirmed']] as const) {
+      const a = await submitted('withdrawal');
+      a.chain.block += 5n;
+      await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true });
+      const cur = await r1Move(a, ...states);
+      expect((await a.provider.recoveryBindings()).unreadable).toEqual([]);
+      if (cur.state === 'included') {
+        a.chain.receipts.set(unshieldHash, { ...receiptOf(CAPTURE.unshield), blockNumber: a.chain.block });
+        expect((await a.provider.reconcile({ intentDigest: a.d, txHash: unshieldHash })).status).toBe('confirmed');
+      }
+    }
+  });
+});
+
+describe('AB2-NEW-05 / REG-05: one missing receipt does not erase the recorded hash', () => {
+  it('AB2-NEW-05: an included deposit or spend keeps its hash when a lagging node returns no receipt, and confirms from it later', async () => {
+    for (const op of ['deposit', 'withdrawal'] as const) {
+      const a = await submitted(op, { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+      const [hash, cap] = op === 'deposit' ? [shieldHash, CAPTURE.shield] : [unshieldHash, CAPTURE.unshield];
+      a.chain.receipts.set(hash, { ...receiptOf(cap), blockNumber: a.chain.block });
+      expect((await a.provider.reconcile({ intentDigest: a.d, txHash: hash })).state).toBe('included');
+      a.chain.block += 60_000n;
+      a.chain.down.add('getLogs');
+      const real = a.chain.getTransactionReceipt.bind(a.chain);
+      const logs = a.chain.getLogs.bind(a.chain);
+      a.chain.getTransactionReceipt = () => Promise.resolve(null);
+      a.chain.getLogs = () => Promise.resolve([]);
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', state: 'submitted' });
+      expect((await a.provider.recoveryBindings()).intents[0]).toMatchObject({ state: 'submitted', txHash: hash, includedBlock: null });
+      a.chain.getTransactionReceipt = real;
+      a.chain.getLogs = logs; // no log search helps from here on
+      expect(await err(a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+      expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'confirmed', state: 'confirmed' });
+    }
+  });
+  it('AB2-NEW-05 / REG-05: an included record that is mined again in another block records that block', async () => {
+    const a = await submitted('withdrawal', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+    const at = a.chain.block;
+    a.chain.receipts.set(unshieldHash, { ...receiptOf(CAPTURE.unshield), blockNumber: at });
+    const first = await a.provider.reconcile({ intentDigest: a.d, txHash: unshieldHash });
+    expect((await a.provider.reconcile({ intentDigest: a.d })).journalVersion).toBe(first.journalVersion);
+    a.chain.block = at + 1n;
+    a.chain.receipts.set(unshieldHash, { ...receiptOf(CAPTURE.unshield), blockNumber: at + 1n });
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'included', state: 'included', journalVersion: first.journalVersion + 1 });
+    expect((await a.provider.recoveryBindings()).intents[0]).toMatchObject({ txHash: unshieldHash, includedBlock: Number(at) + 1 });
+  });
+  it('AB2-NEW-05: a recorded receipt that now reads as reverted, with an unreadable transaction, is not "gone"', async () => {
+    const a = await submitted('deposit', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
+    await a.provider.reconcile({ intentDigest: a.d, txHash: shieldHash });
+    a.chain.block += 10n;
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield, 'reverted'), logs: [], blockNumber: a.chain.block });
+    a.chain.txs.delete(shieldHash);
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'needs-scan', state: 'included', evidence: 'receipt-not-bound', abandonable: false });
+  });
+});
+
+describe('AB2-NEW-09: a deposit whose calldata was sent twice', () => {
+  const R = h32(0x11);
+  const reverted = async (h: HarnessOptions = {}) => {
+    const a = await submitted('deposit', h);
+    a.chain.receipts.set(R, { ...receiptOf(CAPTURE.shield, 'reverted'), transactionHash: R, logs: [], blockNumber: a.chain.block + 1n });
+    a.chain.txs.set(R, foreignTx(R, CAPTURE.shield.transaction.data, DEPOSITOR));
+    return a;
+  };
+  it('AB2-NEW-09: the landed copy is preferred over the hash of the reverted one; without one the deposit is failed', async () => {
+    const a = await reverted();
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block + 2n });
+    a.chain.block += 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'confirmed', state: 'confirmed', feeCheck: 'match' });
+    expect((await a.provider.recoveryBindings()).intents).toEqual([]);
+    const only = await reverted();
+    only.chain.block += 5n;
+    expect(await only.provider.reconcile({ intentDigest: only.d, txHash: R })).toMatchObject({ status: 'failed', state: 'failed', evidence: 'receipt' });
+  });
+  it('AB2-NEW-09: a second copy that cannot be ruled out keeps the record, with the acknowledged way out', async () => {
+    const a = await reverted();
+    a.chain.block += MAX_LOG_RANGE_BLOCKS + 5n;
+    expect(await a.provider.reconcile({ intentDigest: a.d, txHash: R })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large', abandonable: false });
+    expect(await err(a.provider.abandon({ intentDigest: a.d, txHashes: [R], userAcknowledged: true }))).toBe('RECONCILIATION_REQUIRED');
+    expect(await a.provider.abandon({ intentDigest: a.d, txHashes: [R], userAcknowledged: true, acknowledgeUnsearched: true })).toMatchObject({ status: 'abandoned', evidence: 'log-range-too-large' });
+    // A complete search has a better answer than `abandoned`: reconcile it to `failed`.
+    const near = await reverted();
+    near.chain.block += 5n;
+    expect(await err(near.provider.abandon({ intentDigest: near.d, txHashes: [R], userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+    // A copy sent by somebody else with the same calldata: possible, not proven to be this deposit.
+    const copied = await reverted();
+    copied.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: copied.chain.block + 2n });
+    copied.chain.txs.set(shieldHash, foreignTx(shieldHash, CAPTURE.shield.transaction.data));
+    copied.chain.block += 5n;
+    expect(await copied.provider.reconcile({ intentDigest: copied.d, txHash: R })).toMatchObject({ status: 'needs-scan', state: 'submitted', evidence: 'receipt-not-bound', matchingDeposit: true });
+    expect(await err(copied.provider.abandon({ intentDigest: copied.d, txHashes: [R], userAcknowledged: true, acknowledgeUnsearched: true }))).toBe('RECONCILIATION_REQUIRED');
+    expect((await copied.provider.abandon({ intentDigest: copied.d, txHashes: [R], userAcknowledged: true, acknowledgeMatchingDeposit: true })).state).toBe('abandoned');
+  });
+  it('AB2-NEW-09 / FV2-03: an included deposit that now reads as reverted steps back before it is judged', async () => {
+    const a = await submitted('deposit', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
+    await a.provider.reconcile({ intentDigest: a.d, txHash: shieldHash });
+    a.chain.block += MAX_LOG_RANGE_BLOCKS + 5n;
+    a.chain.receipts.set(shieldHash, { ...receiptOf(CAPTURE.shield, 'reverted'), logs: [], blockNumber: a.chain.block - 5n });
+    expect(await a.provider.reconcile({ intentDigest: a.d })).toMatchObject({ status: 'pending', state: 'submitted', evidence: 'log-range-too-large' });
+    expect((await a.provider.abandon({ intentDigest: a.d, userAcknowledged: true, acknowledgeUnsearched: true })).state).toBe('abandoned');
   });
 });
 
