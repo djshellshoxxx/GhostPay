@@ -53,6 +53,12 @@ same on both. #1295, #1297, #1298, #1299, #1300 and #1302 closed as merged.
 
 ## Batch 3
 
+Merged on 2026-12-30 as `8b0e0c462a45bf439c41a6ef45c6ed11230b8bf7` through #1318, under lock generation 108. The merged
+tree matches the tested head `b61dbb34c`: 41 checks passed, 3 deploy or release jobs skipped, 1 neutral.
+`Tor Browser 16.0.4 / pages-https` failed once, on a harness control that came back `BLOCKED` at the Safest level, and
+passed on the one re-run. Its cause is not known: the job uploads only the summary, not the report with the error.
+All 11 source pull requests closed as merged.
+
 Base `6a70ba65e`. Each head got an independent AI review before it was taken. It is not an audit.
 
 - #1301 checks a wallet-attempt backup before it is merged. #1303 starts a first scan at the router deployment block.
@@ -69,6 +75,19 @@ Sent back, not in any batch: #1314 (does not build, failing tests, and a request
 with a second RPC) and #1315 (failing tests, refuses receipts and memos that were valid, and can make a stored
 reconciliation document unreadable). Details are in the #380 comment of 2026-12-30.
 
+## Batch 4
+
+Base `8b0e0c462`.
+
+- #1316 lets the payer check a slow token approval again, without sending anything. Session 8 added one test: a success
+  receipt for an approval the RPC will not return is never confirmed.
+- #1317 adds tests for a changed second RPC in the sweep route check.
+- #1320 makes the Tor check print why a control was blocked.
+- #1321 runs the CLI key generation tests without coverage.
+
+Left out: #1319 (dependency group with 17 updates). It bumps packages in canceled and paused workspaces and moves the
+noble and scure cryptography libraries with no security reason on record. Left open.
+
 ## Ownership of work outside the batches
 
 | Work | Owner | State |
@@ -76,6 +95,9 @@ reconciliation document unreadable). Details are in the #380 comment of 2026-12-
 | #1292 reconciliation and vault fixes | reconciliation session | needs test fixes |
 | #1314 transport hardening | its own session | sent back, re-review on a new head |
 | #1315 validation and hygiene caps | its own session | sent back, re-review on a new head |
+| #1322 relayer SSRF, Tor leaks, hidden scan conflicts | its own session | draft, review when ready |
+| HD-1 fix, saved payment dropped when the RPC changes chain mid-check | reconciliation session | patch being written |
+| #1294 RAILGUN | its own session | deferred scope, not merged |
 | #1293 Privacy Pools V1 | its own session | merges itself under the lock |
 | Pay resume | Session 6 | claimed |
 
@@ -105,6 +127,8 @@ reconciliation document unreadable). Details are in the #380 comment of 2026-12-
   (#1297); no test for the saved second RPC list on a saved route (#1302); one outdated step in
   `tools/payment-journal-reader/README.md` (#1301); a second accepted late decision can depend on record order (#1308);
   wording nits in the relayer and threat model docs (#1310); an unused parameter (#1312).
+- #1316: an earlier recheck error stays next to the pending status, and the focus ring on the dimmed button is below
+  3:1 in the light theme.
 - Fiat price age is not bounded by the feed heartbeat (F13, stopped by the owner).
 - Unsaved settings leave guard (#780, fixed by #1307 in batch 3) and bidi source guard (#835, added by #1305 in batch 3).
 - Dependencies: viem from #1244 needs its own change; tooling updates wait on the frozen and canceled workspaces; #1065
