@@ -30,7 +30,7 @@ async function setup(): Promise<{ ctx: PayContext; session: WalletSession; walle
 }
 
 /** A chain on which the approval is visible but mined only once `mined` is set; the allowance follows the mined call. */
-function slowChain(wallet: MockWallet, state: { mined: '0x1' | '0x0' | undefined; allowance?: bigint; seenData?: string }): MockRpc {
+function slowChain(wallet: MockWallet, state: { mined: '0x1' | '0x0' | undefined; allowance?: bigint; seenData?: string; hidden?: boolean }): MockRpc {
   return mockRpc(84532, (method, params) => {
     const s = wallet.sent;
     if (method === 'eth_chainId') return '0x14a34';
@@ -39,7 +39,7 @@ function slowChain(wallet: MockWallet, state: { mined: '0x1' | '0x0' | undefined
       return `0x${(state.allowance ?? mined).toString(16).padStart(64, '0')}`;
     }
     if (method === 'eth_getTransactionByHash') {
-      return s === undefined ? null : { hash: params[0], from: s['from'], to: s['to'], input: state.seenData ?? s['data'], value: s['value'], chainId: '0x14a34' };
+      return s === undefined || state.hidden === true ? null : { hash: params[0], from: s['from'], to: s['to'], input: state.seenData ?? s['data'], value: s['value'], chainId: '0x14a34' };
     }
     if (method === 'eth_getTransactionReceipt') return state.mined === undefined ? null : checkoutReceipt(params[0], s, state.mined);
     if (method === 'eth_getBlockByNumber') return checkoutBlock(params[0]);
@@ -108,6 +108,19 @@ describe('recheckApproval: the recorded approval hash, checked again without sen
     const error: unknown = await recheckApproval(session, ctx, plan, HASH, rt, noStatus).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PostBroadcastError);
     expect(userMessage(error)).toMatch(/call data/i);
+  });
+
+  it('never confirms a receipt for a transaction the RPC will not return, even with enough allowance', async () => {
+    const { ctx, session, wallet, plan, rt, state, journal } = await timedOutApproval();
+    state.mined = '0x1';
+    state.allowance = plan.need;
+    state.hidden = true;
+    const recorded = attempts(journal);
+    const error: unknown = await recheckApproval(session, ctx, plan, HASH, rt, noStatus).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PostBroadcastError);
+    expect(error).toMatchObject({ hash: HASH });
+    expect(sends(wallet)).toBe(1);
+    expect(attempts(journal)).toEqual(recorded);
   });
 
   it('refuses before any RPC request for a malformed hash, a plan that needed no approval or no RPC', async () => {
