@@ -140,7 +140,9 @@ export function lossOf(o: Open, policy: FlowPolicy): RecoverySnapshot['loss'] {
   const { restored } = o;
   if (restored === null || restored.report.journalCoverage !== 'lost' || restored.report.journalLossAccepted === true) return null;
   const [blocksSinceFound, blocksNeeded] = [Math.max(0, restored.head - restored.foundAt), o.config.deployment.minConfirmations];
-  return { blocksSinceFound, blocksNeeded, review: journalLossReviewView({ report: restored.report, inputs: restored.inputs, ownerAllows: policy.allowAcceptedJournalLoss, lastError: restored.lastError, blocksSinceFound, blocksNeeded }) };
+  const review = journalLossReviewView({ report: restored.report, inputs: restored.inputs, ownerAllows: policy.allowAcceptedJournalLoss, lastError: restored.lastError, blocksSinceFound, blocksNeeded });
+  // An earlier acceptance still holds. What is left open then is a payment, not the loss.
+  return review.kind === 'accepted' ? null : { blocksSinceFound, blocksNeeded, review };
 }
 
 function recoveryOf(o: Open, c: Core): RecoverySnapshot {

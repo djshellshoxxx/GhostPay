@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
-import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
+import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, spendReceipt, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
 import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
 import type { ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
-import { APPROVAL_HASH, OK, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
+import { APPROVAL_HASH, FILE_PASS, OK, OTHER_WORDS, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
 
 /** Switches for two answers that a real local deployment never gives. */
 const fake = vi.hoisted(() => ({ poi: false, sepolia: false }));
@@ -796,6 +796,141 @@ describe('records and backup', () => {
     c.recheckBackup();
     expect(await c.confirmSeed(WORDS)).toEqual(OK);
     expect(c.getSnapshot().wallet?.blocks.withdrawal).toBeNull();
+  });
+});
+/** A transfer reached the wallet, and then the browser data was lost. */
+async function lostRecord(o: RigOptions = {}): Promise<{ readonly r: Rig; readonly c: RailgunController; readonly id: string; readonly restore: () => Promise<unknown> }> {
+  const x = await sent({ policy: { allowAcceptedJournalLoss: true }, ...o });
+  expect(x.c.back()).toEqual(OK);
+  await idle(x.c);
+  const made = await x.c.exportBackup(FILE_PASS);
+  if (!made.ok) throw new Error('no file');
+  expect(await x.c.wipeAll({ understood: true })).toEqual(OK);
+  return { ...x, restore: () => x.c.restore({ kind: 'file', words: WORDS, passphrase: PASS, file: { text: made.value.text, passphrase: FILE_PASS } }) };
+}
+/** A transaction that nobody can match has spent the notes of the transfer. */
+function spendElsewhere(r: Rig): void {
+  const { nullifiers } = transferProved();
+  const other: Hex = `0x${'c3'.repeat(32)}`;
+  r.chain.receipts.set(other, { ...spendReceipt(other, r.chain.block, [nullifiers], []), to: TOKEN }); // sent through another contract
+  r.chain.txs.set(other, { hash: other, from: DEPOSITOR, to: TOKEN, input: '0x' });
+  for (const n of nullifiers) r.chain.spent.add(`0:${n.toLowerCase()}`);
+}
+async function maybePaid(o: RigOptions = {}): Promise<{ readonly r: Rig; readonly c: RailgunController; readonly id: string }> {
+  const x = await lostRecord(o);
+  spendElsewhere(x.r);
+  expect(await x.restore()).toEqual(OK);
+  expect(phase(x.c)).toEqual({ k: 'loss-review' });
+  expect(x.c.getSnapshot().recovery?.report?.items).toMatchObject([{ intentDigest: x.id, acknowledgedExit: 'possibly-paid' }]);
+  return x;
+}
+/** Enough blocks after the loss was found. */
+async function laterBlocks(r: Rig, c: RailgunController): Promise<void> {
+  r.chain.block += 12n;
+  await r.advance(15_000);
+  await until(() => c.getSnapshot().recovery?.loss?.review.allowed === true, 'the loss review');
+}
+const LOSS = { words: WORDS, consent: { journalLossAcknowledged: true } } as const;
+const OTHER_ID = `0x${'0'.repeat(64)}`;
+
+describe('a payment that may already be made, after the record was lost', () => {
+  it('is given up on its own before the loss is accepted, and only then the restore ends', async () => {
+    const { r, c, id } = await maybePaid();
+    expect(c.openPossiblyPaid(OTHER_ID)).toEqual(STALE);
+    expect(c.openPossiblyPaid(id)).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'possibly-paid-review', intentDigest: id });
+    expect(c.back()).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    c.openPossiblyPaid(id);
+    const view = c.getSnapshot().recovery?.possiblyPaid;
+    expect(view).toMatchObject({ allowed: true, needsLossAcceptance: true, consent: { possiblyPaidAcknowledged: [id] } });
+    const consent = { possiblyPaidAcknowledged: [id] };
+    expect(await c.confirmPossiblyPaid({ words: null, consent: { possiblyPaidAcknowledged: [OTHER_ID] } })).toEqual(STALE);
+    expect(await c.confirmPossiblyPaid({ words: WORDS, consent })).toEqual(STALE);
+    expect(await c.confirmPossiblyPaid({ words: null, consent })).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBe('journal-lost');
+    await laterBlocks(r, c);
+    expect(await c.acceptLoss(LOSS)).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    expect(c.getSnapshot().recovery?.report?.items).toMatchObject([{ intentDigest: id, outcome: 'abandoned-watched', watched: true, acknowledgedExit: null }]);
+  });
+
+  it('keeps every operation closed when only the loss is accepted: the acceptance does not count yet', async () => {
+    const { r, c, id } = await maybePaid();
+    await laterBlocks(r, c);
+    expect(await c.acceptLoss(LOSS)).toEqual(OK); // the restore ended, and the phase says how
+    expect(phase(c)).toEqual({ k: 'loss-review' });
+    expect(c.getSnapshot().wallet?.blocks).toEqual({ deposit: 'journal-lost', 'private-transfer': 'journal-lost', withdrawal: 'journal-lost' });
+    expect(c.openPossiblyPaid(id)).toEqual(OK);
+    expect(await c.confirmPossiblyPaid({ words: null, consent: { possiblyPaidAcknowledged: [id] } })).toEqual(OK);
+    expect(await c.acceptLoss(LOSS)).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    // The file brought the old record of the payment along. It is still open there, and ends there.
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBe('payment-open');
+    expect(c.openPayment(id)).toEqual(OK);
+    expect(await c.reconcile()).toEqual(OK);
+    expect(phase(c)).toMatchObject({ k: 'result' });
+    expect(c.back()).toEqual(OK);
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+  });
+
+  /** The loss is accepted first. Then a transaction shows up that may be the payment. */
+  async function turnsUpLater(x: Awaited<ReturnType<typeof lostRecord>>): Promise<void> {
+    const { r, c, id, restore } = x;
+    expect(await restore()).toEqual(OK);
+    await laterBlocks(r, c);
+    expect(await c.acceptLoss(LOSS)).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    expect(c.getSnapshot().recovery?.report?.items).toMatchObject([{ intentDigest: id, outcome: 'abandoned-watched' }]);
+    spendElsewhere(r);
+    r.chain.block += 12n;
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'needs-recovery', why: 'unresolved' }); // not the loss review: that loss is accepted
+    expect(c.getSnapshot()).toMatchObject({ recovery: { loss: null }, wallet: { blocks: { deposit: 'restore-unfinished' } } });
+    expect(c.openPossiblyPaid(id)).toEqual(OK);
+  }
+
+  it('that turns up after the loss was accepted is stopped in the activity list while its record is there', async () => {
+    const x = await lostRecord();
+    await turnsUpLater(x);
+    const { c, id } = x;
+    expect(c.getSnapshot().recovery?.possiblyPaid).toMatchObject({ allowed: false, consent: null });
+    expect(await c.confirmPossiblyPaid({ words: WORDS, consent: { possiblyPaidAcknowledged: [id] } })).toEqual(STALE);
+    expect(c.back()).toEqual(OK);
+    expect(c.continueViewOnly()).toEqual(OK);
+    expect(c.openPayment(id)).toEqual(OK);
+    expect(await c.reconcile()).toEqual(OK);
+    expect(c.back()).toEqual(OK);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBe('restore-unfinished');
+    expect(await c.restore({ kind: 'again', words: WORDS })).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+  });
+
+  it('that turns up after the loss was accepted, without a record here, is given up with the words', async () => {
+    const x = await lostRecord();
+    const { r, c, id } = x;
+    r.tap.noJournal = true;
+    await turnsUpLater(x);
+    const consent = { possiblyPaidAcknowledged: [id] };
+    expect(c.getSnapshot().recovery?.possiblyPaid).toMatchObject({ allowed: true, needsLossAcceptance: false, consent });
+    expect(await c.confirmPossiblyPaid({ words: null, consent })).toEqual(refused('words-malformed'));
+    expect(await c.confirmPossiblyPaid({ words: OTHER_WORDS, consent })).toEqual(refused('words-wrong'));
+    expect(phase(c)).toEqual({ k: 'possibly-paid-review', intentDigest: id });
+    expect(await c.confirmPossiblyPaid({ words: WORDS, consent })).toEqual(OK);
+    expect(phase(c)).toEqual({ k: 'ready' });
+    expect(c.getSnapshot().recovery?.report?.items).toMatchObject([{ intentDigest: id, outcome: 'abandoned-watched' }]);
+    await idle(c);
+    expect(c.getSnapshot().wallet?.blocks.deposit).toBeNull();
+  });
+
+  it('cannot be given up without the owner switch', async () => {
+    const { c, id } = await maybePaid({ policy: { allowAcceptedJournalLoss: false } });
+    expect(c.openPossiblyPaid(id)).toEqual(NOT_ALLOWED);
+    expect(phase(c)).toEqual({ k: 'loss-review' });
   });
 });
 describe('T13: the public test network', () => {

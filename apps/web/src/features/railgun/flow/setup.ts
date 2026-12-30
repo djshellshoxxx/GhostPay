@@ -566,7 +566,7 @@ export function createSetup(core: Core): Setup {
     o.restorePhase = report.phase;
     o.stale = true;
     if (report.backupConfirmation !== undefined) await r.of(saveConfirmation(o, report.backupConfirmation));
-    if (report.journalCoverage === 'lost' && report.journalLossAccepted !== true) {
+    if (lossOf(o, deps.policy) !== null) {
       await r.of(o.serial(() => readRecords(o)));
       core.send({ t: 'loss-found' });
       return;
