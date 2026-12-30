@@ -8737,3 +8737,8 @@ Acceptance: the pending sweep locks of one network export to an encrypted file b
 Claude on local `consol/sweep-backup` from `34a0f6aaf` with `9b4473c6` merged. Own the sweep gate in `apps/web/src/lib/backupInventory.ts`, the warning in `apps/web/src/components/PortableSeller.tsx` with its test, and `portableSeller.sweepsNotIncluded` in the four catalogs and `src/i18n/securityKeys.ts`.
 
 Acceptance: a temporary session with a pending or unreadable sweep journal can still build a portable recovery bundle, which then says it holds no sweep records. The standalone inventory still refuses. Open limit: one sweep record file satisfies the standalone gate and check for every network, because its network is inside the ciphertext.
+
+## GP-1230-S2-VAULTCAP · Vault import cost cap and hidden character check · 2026-12-30
+- Branch `fix/vault-import-cost-bidi-1230`, base main `43937dc76`. Leftovers from the Session 8 backlog.
+- Paths: `packages/ux-vault/src/envelope{,.iterations.test}.ts`, `packages/ux-vault/src/fixtures/backup-ca30bf82-pr24.txt`, `packages/i18n/src/format.ts`, `apps/web/src/i18n/message.ts`, `scripts/tests/bidi-hygiene.test.mjs`.
+- Acceptance: a header above 1,000,000 PBKDF2 iterations is refused before key derivation; the oldest real backup still opens; no shipped source file holds a raw bidirectional control character.
