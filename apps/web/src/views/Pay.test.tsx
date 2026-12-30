@@ -1079,6 +1079,7 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     wallet?: MockWallet;
     beforeReceipt?: () => Promise<void>;
     externalAllowance?: () => bigint | undefined;
+    around?: (client: ReturnType<typeof mockRpc>) => ReturnType<typeof mockRpc>;
   } = {}) {
     const { fragment, parsed } = await makeParsed();
     const wallet = opts.wallet ?? new MockWallet();
@@ -1086,7 +1087,7 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     const rpc = bufferApprovalChain(wallet, opts.beforeReceipt, opts.externalAllowance);
     const expiresAt = parsed.invoice.expiresAt;
     let clock = startSeconds(expiresAt) * 1000;
-    const user = openWith(fragment, makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve(withManifestChain(rpc)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
+    const user = openWith(fragment, makeServices({ nowMs: () => clock, loadManifest: loaded(84532), createRpc: () => Promise.resolve((opts.around ?? ((c) => c))(withManifestChain(rpc) as ReturnType<typeof mockRpc>)), discoverWallets: () => Promise.resolve([walletInfo(wallet)]) }));
     await user.click(await screen.findByLabelText(/Add a gas buffer/));
     await screen.findByText(/Extra 0\.00024 ETH/);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -1154,6 +1155,47 @@ describe('Pay: validity is rechecked before the initial approval', () => {
     expect(screen.getByRole('button', { name: 'Send payment in my wallet' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Approve exactly/ })).toBeNull();
     expect(wallet.calls.filter((c) => c.method === 'eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('drops a chain check still running when a revoke is asked of the wallet', async () => {
+    let releaseRevoke: (() => void) | undefined;
+    class HeldRevokeWallet extends MockWallet {
+      public override async request(args: Parameters<MockWallet['request']>[0]): Promise<unknown> {
+        const result = await super.request(args);
+        if (args.method === 'eth_sendTransaction' && this.calls.filter((c) => c.method === 'eth_sendTransaction').length === 2) {
+          await new Promise<void>((resolve) => { releaseRevoke = resolve; });
+        }
+        return result;
+      }
+    }
+    let holdCheck = false;
+    const failCheck: (() => void)[] = [];
+    const external: { allowance?: bigint } = {};
+    const t = await toPreparedBuffer(() => NOW, {
+      wallet: new HeldRevokeWallet(),
+      beforeReceipt: () => { t.setNow(NOW + 61); return Promise.resolve(); },
+      externalAllowance: () => external.allowance,
+      around: (client) => ({ ...client, request: (method, params) => (holdCheck && method === 'eth_getCode'
+        ? new Promise((_, reject) => { failCheck.push(() => { reject(new Error('timeout')); }); })
+        : client.request(method, params)) }),
+    });
+    await t.user.click(approveButton());
+    await screen.findByText(/approval was confirmed.*but no payment was sent/i);
+
+    holdCheck = true;
+    await t.user.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(failCheck.length).toBeGreaterThan(0));
+    holdCheck = false;
+    await t.user.click(screen.getByRole('button', { name: 'Revoke approval' }));
+    await waitFor(() => expect(releaseRevoke).toBeDefined());
+    await act(async () => { for (const fail of failCheck) fail(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    expect(document.body.textContent).not.toMatch(/try again/i);
+    // The revoke's outcome still reaches the page.
+    external.allowance = 0n;
+    act(() => { releaseRevoke?.(); });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(false), { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Revoke approval' })).toBeNull();
   });
 
   it.each(['no payment', 'another tab requested payment', 'reconnect during journal read', 'unreadable journal', 'partial allowance'] as const)(

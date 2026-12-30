@@ -1090,7 +1090,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
       await openFresh(p, invoice);
       await expect(p.getByRole('heading', { level: 2, name: 'Review payment' })).toBeVisible();
       // The payment context needs the RPC (manifest cross-check, amounts): the review says so and Continue stays disarmed.
-      await expect(p.getByRole('alert').filter({ hasText: 'Blocked by a safety check (RPC_FAILURE).' })).toBeVisible({ timeout: 60_000 });
+      await expect(p.getByRole('alert').filter({ hasText: 'The RPC endpoint could not be reached.' })).toBeVisible({ timeout: 60_000 });
       await expect(p.getByRole('button', { name: 'Continue' })).toBeDisabled();
       await expect(p.getByRole('heading', { name: 'Final check before your wallet' })).toHaveCount(0);
       await expect(p.getByRole('button', { name: 'Send payment in my wallet' })).toHaveCount(0);
@@ -1102,7 +1102,7 @@ test.describe('GitHub Pages artifact: refusals', () => {
       await s.getByLabel('Chain', { exact: true }).selectOption({ label: 'Base Sepolia' });
       await s.getByLabel('Start block').fill('0');
       await s.getByRole('button', { name: 'Start scan' }).click();
-      await expect(s.locator('section[aria-labelledby="scan-h"]').getByRole('alert').filter({ hasText: 'Blocked by a safety check (RPC_FAILURE).' })).toBeVisible({ timeout: 60_000 });
+      await expect(s.locator('section[aria-labelledby="scan-h"]').getByRole('alert').filter({ hasText: 'The RPC endpoint could not be reached.' })).toBeVisible({ timeout: 60_000 });
       await expect(s.getByText(/^Finished\./)).toHaveCount(0);
       await expect(scanMatches(s)).toHaveCount(0);
       expect(net.rpcDownHits).toBeGreaterThan(0);
