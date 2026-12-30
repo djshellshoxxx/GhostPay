@@ -38,7 +38,7 @@ export interface TunnelResponse {
 }
 
 /** Opens a connected tunnel socket to `host:port` within `timeoutMs`. */
-export type OpenTunnel = (host: string, port: number, timeoutMs: number) => Promise<net.Socket>;
+export type OpenTunnel = (host: string, port: number, timeoutMs: number, signal?: AbortSignal) => Promise<net.Socket>;
 
 /** Extra TLS options (tests inject a CA; production passes none and uses the system store). */
 export interface TlsExtras {
@@ -112,8 +112,10 @@ export function requestOverTunnel(
     let settled = false;
     let sock: net.Socket | undefined;
     let req: http.ClientRequest | undefined;
+    const ctl = new AbortController();
     const onAbort = (): void => {
       done(() => {
+        ctl.abort();
         sock?.destroy();
         req?.destroy();
         reject(abortError());
@@ -129,6 +131,7 @@ export function requestOverTunnel(
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => {
       done(() => {
+        ctl.abort();
         sock?.destroy();
         req?.destroy();
         reject(new ChainAdapterError('RPC_FAILURE', 'transport timeout'));
@@ -136,12 +139,13 @@ export function requestOverTunnel(
     }, opts.timeoutMs);
     const failTransport = (): void => {
       done(() => {
+        ctl.abort();
         sock?.destroy();
         reject(new ChainAdapterError('RPC_FAILURE', 'transport error'));
       });
     };
 
-    open(target.host, target.port, opts.timeoutMs)
+    open(target.host, target.port, opts.timeoutMs, ctl.signal)
       .then((tunnel) => {
         sock = tunnel;
         if (settled) {

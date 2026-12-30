@@ -39,7 +39,7 @@ const RPC_DEADLINE_MS = 60_000;
 const ONION_HOST_RE = /^https?:\/\/[^/?#]*\.onion\.*(?:[:/?#]|$)/i;
 
 function mapNetTransportError(error: NetTransportError): CliError {
-  const isConfig = ['PROXY_LOCAL_DNS', 'PROXY_URL', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(error.code);
+  const isConfig = ['PROXY_LOCAL_DNS', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(error.code);
   return new CliError(isConfig ? 'config' : 'network', error.code, `Tor transport rejected (${error.code}): ${error.message}.`);
 }
 
@@ -246,7 +246,7 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
   const wrapTransport = (inner: RpcTransport): RpcTransport => ({
     async send(url, body, init) {
       const remaining = deadlineMs - (ctx.io.nowSeconds() * 1000 - started);
-      if (++stats.calls > MAX_RPC_CALLS || remaining <= 0)
+      if (stats.calls >= MAX_RPC_CALLS || remaining <= 0)
         throw new ChainAdapterError('RPC_FAILURE', 'command RPC budget exhausted');
       const availableBytes = MAX_RPC_BYTES - stats.bytes - reservedBytes;
       // A sequential final read may use the smaller *remaining* cumulative
@@ -255,6 +255,7 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
       if (!Number.isSafeInteger(init.maxBytes) || init.maxBytes <= 0 ||
           availableBytes <= 0 || (reservedBytes > 0 && init.maxBytes > availableBytes))
         throw new ChainAdapterError('RPC_FAILURE', 'command RPC byte budget exhausted');
+      stats.calls++;
       const allowance = Math.min(init.maxBytes, availableBytes);
       reservedBytes += allowance;
       try {
@@ -265,17 +266,19 @@ export async function rpcSession(ctx: Ctx, a: Parsed, chain: ChainConfig, purpos
           maxBytes: allowance,
           ...(init.signal === undefined ? {} : { signal: init.signal }),
         });
-        const bytes = new TextEncoder().encode(text).length;
         // Do not trust injected or nonconforming transports to enforce maxBytes.
+        // Precheck UTF-16 length before allocating a UTF-8 buffer.
+        if (text.length > allowance) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'RPC response exceeds its reserved byte limit');
+        const bytes = new TextEncoder().encode(text).length;
         if (bytes > allowance) throw new ChainAdapterError('RESPONSE_TOO_LARGE', 'RPC response exceeds its reserved byte limit');
         stats.bytes += bytes;
         return text;
       } catch (e) {
         stats.transportFailures++;
-        if (e instanceof ChainAdapterError && (e.code === 'RESPONSE_TOO_LARGE' || e.code === 'ABORTED')) throw e;
+        if (e instanceof ChainAdapterError && (e.code === 'RESPONSE_TOO_LARGE' || e.code === 'ABORTED' || e.code === 'RPC_URL_REJECTED')) throw e;
         if (e instanceof RpcHttpError) throw e;
         if (e instanceof NetTransportError) {
-          if (['PROXY_LOCAL_DNS', 'PROXY_URL', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(e.code)) {
+          if (['PROXY_LOCAL_DNS', 'INVALID_CONFIG', 'ONION_URL', 'URL_REJECTED'].includes(e.code)) {
             throw new ChainAdapterError('RPC_URL_REJECTED', 'Tor transport configuration rejected');
           }
           throw new ChainAdapterError('RPC_FAILURE', 'bounded RPC request failed');

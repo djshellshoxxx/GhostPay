@@ -16,6 +16,8 @@ export interface Socks5ConnectOptions {
   readonly credentials?: SocksCredentials | undefined;
   /** Deadline for TCP connect plus the whole handshake, ms. */
   readonly timeoutMs: number;
+  /** Optional caller abort signal; destroys the socket immediately during connect/handshake. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /** What went wrong in a SOCKS reply, for tests (not shown to users). */
@@ -156,8 +158,14 @@ function dialProxy(proxy: ProxyEndpoint, timeoutMs: number): { sock: net.Socket;
  */
 export async function socks5Connect(o: Socks5ConnectOptions): Promise<net.Socket> {
   const dest = encodeSocksDestination(o.host, o.port);
+  if (o.signal?.aborted === true) throw new NetTransportError('PROXY_CONNECT', 'proxy connect aborted');
   const { sock, reader } = dialProxy(o.proxy, o.timeoutMs);
+  const onAbort = (): void => {
+    reader.fail('PROXY_CONNECT', 'proxy connect aborted');
+  };
+  o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    if (o.signal?.aborted === true) onAbort();
     await socksNegotiate(reader, sock, o.credentials);
     sock.write(Buffer.concat([Buffer.from([5, 1, 0]), dest]));
     const head = await reader.take(4);
@@ -178,6 +186,8 @@ export async function socks5Connect(o: Socks5ConnectOptions): Promise<net.Socket
     reader.dispose();
     sock.destroy();
     throw e;
+  } finally {
+    o.signal?.removeEventListener('abort', onAbort);
   }
 }
 
@@ -187,13 +197,26 @@ export async function socks5Connect(o: Socks5ConnectOptions): Promise<net.Socket
  * @param proxy Proxy endpoint.
  * @param creds Credentials to authenticate with (or none).
  * @param timeoutMs Deadline.
+ * @param signal Optional caller abort signal.
  * @throws {NetTransportError} As {@link socks5Connect}.
  */
-export async function socks5Probe(proxy: ProxyEndpoint, creds: SocksCredentials | undefined, timeoutMs: number): Promise<void> {
+export async function socks5Probe(
+  proxy: ProxyEndpoint,
+  creds: SocksCredentials | undefined,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted === true) throw new NetTransportError('PROXY_CONNECT', 'proxy probe aborted');
   const { sock, reader } = dialProxy(proxy, timeoutMs);
+  const onAbort = (): void => {
+    reader.fail('PROXY_CONNECT', 'proxy probe aborted');
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    if (signal?.aborted === true) onAbort();
     await socksNegotiate(reader, sock, creds);
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     reader.dispose();
     sock.destroy();
   }
