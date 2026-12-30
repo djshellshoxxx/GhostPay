@@ -1,112 +1,114 @@
 # GP-RAILGUN-01 owner decisions
 
 Status: decision register for the owner. Nothing in this file approves, activates or merges anything. RAILGUN stays
-dormant, disabled by default and synthetic/testnet only until the owner decides the items below.
-Date: 2026-12-16.
+disabled by default and limited to the local chain 31337 until the owner decides the items below.
+Date: 2026-12-30. First version: 2026-12-16.
 
 ## Baseline and how to read this
 
-- Code described here is the integration head `6867d3e1` on `nodata/quirky-franklin-vz6apa` in `/home/user/ghostpay`.
-  It contains remediation round 1 (R1), merged in `48938cc4`. R1 worker commits: `83af3d8a` (A, settlement-provider),
-  `55d08397` and `84e02a62` (B, adapter), `cdf1ddb9` and `8d714535` (C, recovery), `92b54bb8` and `9aeaccc9`
-  (integration), `10ae1934` (F, UI), `0d2ce3a2` (D, harness). `6867d3e1` corrects the Sepolia provenance text
-  (`git log --oneline 96f099b3..6867d3e1`). The previous version of this file described the pre-R1 head `96f099b3`.
-- Draft PR #1013 on GitHub is open, draft and not merged, with head `6867d3e1167b8e2a9f3965164c68c03cd0ba22a9`
-  (`gh api repos/{owner}/{repo}/pulls/1013`, read-only, at 2026-12-16T11:51:11Z and 11:55:58Z). So `6867d3e1` is
-  pushed. CF recorded the earlier head `0bec6764`. This clone still has no remote-tracking ref for the branch.
+- Code described here is commit `0d8d5d3ba` on `nodata/admiring-newton-o2ftw0` (lane GP-1230-S8-RAILGUN,
+  `docs/ai/ACTIVE_WORK.md:8749`). Read a cited line with `git show 0d8d5d3ba:<path>`. The app view and its payment flow
+  (wave 3 of this lane) are not in that commit: `apps/web/src/App.tsx` does not mention RAILGUN there, and nothing
+  outside `apps/web/src/features/railgun/` imports the feature (`git grep -ln "features/railgun" 0d8d5d3ba -- apps/web/src`).
+- History: the work started in draft PR #1013 (head `57f4ac19`). That PR was closed on 2026-12-24 without a merge. Its
+  commits came into this branch through the merge `ae86c69c0`, so all R1 commits named below are ancestors of
+  `0d8d5d3ba`. R1 was merged there as `48938cc4`. The current pull request is draft #1294, not merged (both states read
+  with `gh api repos/{owner}/{repo}/pulls/<n>` on 2026-12-30).
+- After R1 there were two more review and fix rounds (pass 2 and pass 3) and the new runtime, storage and app gates.
+  Their findings, commits and tests are in `AUDIT.md` sections 5 and 6.
 - Status words for findings:
   - **FIXED**: changed in code; the commit and the test file that names the finding are given (Appendix A).
-  - **ACCEPTED-RESIDUAL**: a remaining gap that R1 recorded under an `R1-*` id. It needs owner confirmation.
-  - **OWNER DECISION**: R1 chose a conservative default and recorded it as an open owner question.
-  - **open**: none of these.
-- Each status comes from the R1 worker reports and was then checked against the code at `6867d3e1`. Where a report and
-  the code differ, this file follows the code and says so.
-- Test counts are those of a named run on a named commit. Worker runs are on each worker's commit (`PRIVACY.md`
-  section 11, "Limits of the evidence"). The only runs that cover `6867d3e1` itself are CI on its GitHub merge ref
-  `bc9244a` (49 check runs: 45 success, 3 skipped, 1 neutral, 0 failure; settlement-provider 164/164, settlement-railgun
-  354/354, apps/web unit tests passed; `EVIDENCE.md` section 3.6). The harness was not run on `6867d3e1`. Post-merge
-  local runs (M1) are attributed to `48938cc4` (`EVIDENCE.md` section 3.1). A further independent review of the R1
-  code is not reflected here.
+  - **ACCEPTED-RESIDUAL**: a remaining gap that a worker recorded under an id. It needs owner confirmation.
+  - **OWNER DECISION**: a conservative default was chosen and recorded as an open owner question.
+  - **OPEN**: waits for an owner decision. Nobody has accepted it.
+- Each status comes from the worker reports and was then checked against the code. Where a report and the code differ,
+  this file follows the code and says so.
+- Test counts are those of a named run on a named commit. The local package runs on `0d8d5d3ba` are in `EVIDENCE.md`
+  section 10. Results that need the finished app view, the real SDK run on the final head or CI are listed there as
+  "to be filled by the qualification run".
 - Each decision lists: the question, the facts, the default that is implemented now (marked **current**), the options
-  and their consequences, the R1 decisions it must ratify, and what it blocks (activation, Sepolia testing, merge, or
-  nothing). Appendix C maps every `R1-*` decision id to a decision here.
+  and their consequences, the ids it must ratify, and what it blocks (activation, Sepolia testing, merge, or nothing).
+  Appendix C maps the `R1-*`, `R2-*`, `R3` and lane decision ids to a decision here.
 
 Source shorthand:
 
 | Key | Source |
 |---|---|
-| repo `path:line` | file at `6867d3e1` |
+| repo `path:line` | file at `0d8d5d3ba` |
 | `sp:` / `rg:` | `packages/settlement-provider/src/` / `packages/settlement-railgun/src/` |
+| `rt:` | `tools/railgun-runtime/` |
 | `sp-dev:n` / `rg-dev:n` / `h-dev:n` | line n of `packages/settlement-provider/DEVIATIONS.md` / `packages/settlement-railgun/DEVIATIONS.md` / `tools/railgun-qualification/DEVIATIONS.md` |
 | `rg-readme:n` / `rec-readme:n` | line n of `packages/settlement-railgun/README.md` / `packages/settlement-railgun/src/recovery/README.md` |
-| `ev:` / `sev` / `bev` | `tools/railgun-qualification/evidence/` / `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json` / `tools/railgun-qualification/browser/evidence/browser-perf.json`, with the JSON key |
+| `NOTICE.md:n` / `SKILL.md:n` | line n of `tools/railgun-qualification/NOTICE.md` / `.claude/skills/ghostpay-security-invariants/SKILL.md` |
+| `ev:` / `sev` / `bev` | `tools/railgun-qualification/evidence/` / `tools/railgun-qualification/sepolia/evidence/sepolia-verification.json` / `tools/railgun-qualification/browser/evidence/browser-perf.json`, with the JSON key. These files are from 2026-12-16 and did not change since (`git diff --stat 6867d3e1 0d8d5d3ba -- tools/railgun-qualification` is empty). |
 | `REV3 Dn` | GP-CS-001 rev3, `git show 0799da94:docs/ai/GP-CS-001-OWNER-DECISIONS-REV3.md` (D1 line 7, D2 8, D4 10, D5 11, D6 12, D7 13, D8 14, closing line 19) |
-| `SCOPE-1215:n` | owner scope note 2026-12-15, open PR #1008 head `ce366af8`, `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md` line n (read with `gh api`) |
-| `MISSION §n` | owner mission 2026-12-16, `owner mission prompt 2026-12-16 (not committed; quoted where used)` |
-| `W6 <id>` | W6 independent review finding and verifier verdict, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier severity is used. |
-| `W1`, `W1a`, `W1b`, `W1c`, `W2`, `W3`, `W4`, `W5`, `CF` | worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: phase1-1 (W1 research), phase1-3 (W1a SDK), phase1-4 (W1b Sepolia/BN254), phase2b-1 (W1c port E2E), phase1-2 (W2), phase2a-2 (W3), phase2a-1 (W4), phase2a-3 (W5), coordinator-facts (CF). Session scratch. |
+| `SCOPE-1215:n` | owner scope note 2026-12-15, `docs/ai/OWNER_SCOPE_20261215_PPV2_HOLD.md` line n (merged with PR #1008 on 2026-12-21) |
+| `SCOPE-1229` | owner directive of 2026-12-29, `docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md` |
+| `MISSION §n` | owner mission 2026-12-16 (not committed; quoted where used) |
+| `W6 <id>` | first independent review finding and verifier verdict, `docs/qualification/gp-railgun-01/sources/w6/w6-result.json`. Verifier severity is used. |
+| `W1`, `W1a`, `W1b`, `W1c`, `W2`, `W3`, `W4`, `W5`, `CF` | worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: phase1-1 (W1 research), phase1-3 (W1a SDK), phase1-4 (W1b Sepolia/BN254), phase2b-1 (W1c port E2E), phase1-2 (W2), phase2a-2 (W3), phase2a-1 (W4), phase2a-3 (W5), coordinator-facts (CF) |
 | `R1` | remediation brief `docs/qualification/gp-railgun-01/sources/REMEDIATION.md` (the plan) |
 | `rep:<file>` | R1 worker reports in `docs/qualification/gp-railgun-01/sources/reports/`: `r1-a.md`, `r1-b.md`, `r1-c.md`, `r1b-integ.md`, `r1b-f.md`, `r1b-d.md` (what was implemented) |
 
-Scratch files can be cleared; repo citations are the durable ones.
+The reports of passes 2 and 3 are session files and are not committed. `AUDIT.md` sections 5 and 6 hold their finding
+ids, and the tests carry the ids in their names.
 
 ## Summary
 
 | ID | Decision | Blocks | Current default |
 |---|---|---|---|
-| OD-01 | Scope conflict: 2026-12-16 mission vs #1008 "RAILGUN is deferred" | merge, Sepolia testing, activation | dormant, unmerged draft |
+| OD-01 | Which owner instruction governs RAILGUN work | nothing | **Resolved** by the owner directive of 2026-12-29: development approved, testnet only, off by default |
 | OD-02 | GP-CS-001 D1 BN254: accept, wait or reject; D1 wording | activation | wait (activation blocked) |
-| OD-03 | D7 licences (GPL-3.0 prover and engine circomlibjs, LGPL web3, UNLICENSED contracts, unlicensed circuits) | activation | SDK isolated in harness; W6S-09 kept as a blocker |
-| OD-04 | Audit and trusted-setup evidence required | activation | no audit claim |
+| OD-03 | D7 licences (GPL-3.0 prover and engine circomlibjs, LGPL web3, UNLICENSED contracts, unlicensed circuits); distribution of the runtime bundle | activation, any publication of the runtime | SDK only in the harness and the isolated runtime; both are built locally or in CI and never published |
+| OD-04 | Audit and trusted-setup evidence required | activation | no audit claim; ten upstream reports read for scope, none covers the deployed or the pinned version |
 | OD-05 | D5 GhostPay service fee in RAILGUN flows | activation | disclosed as exact 0, not applied |
 | OD-06 | Sepolia deployment approval, contract provenance, permission to send testnet transactions | Sepolia testing, activation | candidate pinned as `testnet-candidate` (cannot activate), read-only |
 | OD-07 | POI node choice and POI trust residual | Sepolia testing, activation | no node; engine-asserted status checked against pinned list keys and a 600 s refresh |
 | OD-08 | Approved test asset (Sepolia USDC candidate; synthetic 18-decimal token locally) | Sepolia testing, activation | none approved |
-| OD-09 | ADR-0004 exception for poseidon-lite 0.3.0 and @scure/base 1.2.6; THIRD_PARTY.md drift (#1011) | merge | deps present, disclosed; exception not recorded |
-| OD-10 | Production CSP: `'wasm-unsafe-eval'` and `worker-src blob:` | activation | CSP unchanged; port watchdog and active runtime probe in code |
-| OD-11 | ADR: witness and circuit inputs posted to Web Workers | activation | no in-product prover |
-| OD-12 | Engine plaintext-at-rest storage and local data protection | activation | no product storage adapter; plaintext at rest disclosed (`atRest`); harness memdown only |
+| OD-09 | ADR-0004 exception for poseidon-lite 0.3.0 and @scure/base 1.2.6 | merge | **OPEN**: ADR-0032 asks for the exception and is Proposed, not accepted |
+| OD-10 | Page policy for WebAssembly and `blob:` workers | activation, hosted use | app policy unchanged; the runtime page has its own policy, on a loopback address only |
+| OD-11 | ADR: witness and circuit inputs in Web Workers | activation | prover runs single-threaded inside the one runtime worker; ADR-0032 Proposed |
+| OD-12 | Engine plaintext-at-rest storage and local data protection | activation | worker store and app storage encrypted with WebCrypto; residuals listed |
 | OD-13 | Approval-record authentication key and scheme | Sepolia testing, activation | bound record plus injected verifier required off 31337; no scheme, no record issued |
-| OD-14 | Abandon path; unbroadcast signed tx has no deadline | activation | evidence-gated abandon, intent stays watched |
+| OD-14 | Abandon path, retry rules; unbroadcast signed tx has no deadline | activation | evidence-gated abandon, separate acknowledgements, intent stays watched |
 | OD-15 | Delivery semantics: `confirmed` means included, not delivered | activation | included at depth; memo empty |
-| OD-16 | Upstream fee governance window | activation | pre-sign fee pin, re-quote at authorize, fee as of a block, reconcile flags discrepancies |
-| OD-17 | External services and submission modes | Sepolia testing, activation | self-submission only; no external call in `authorize` before consent |
-| OD-18 | Recovery policy and finality depth | activation | inventory outside backups; spend blocked after loss; 12 confirmations off 31337 |
-| OD-19 | Upstream SDK provenance and supply-chain posture for a shipped client | activation | SDK only in harness; artifact digests port-attested |
-| OD-20 | Browser support matrix and Tor Browser posture | activation | Chromium headless only tested |
-| OD-21 | Lean-build guard edit owned by PRs #929/#906 | nothing now; activation | own-folder guard test added; lean-build guard not edited |
-| OD-22 | Harness npm audit and Dependabot policy | merge | `npm ci` documented; no audit policy |
-| OD-23 | Merge authorization for PR #1013 | merge | draft, not merged |
+| OD-16 | Upstream fee governance window | activation | pre-sign fee pin, re-quote at authorize, fee as of a block read before the fees, reconcile flags discrepancies |
+| OD-17 | External services and submission modes | Sepolia testing, activation | self-submission only; the runtime contacts only its own origin |
+| OD-18 | Recovery policy, lost journal and finality depth | activation | spend blocked after a journal loss, also after the user accepted it; backup confirmation at most 90 days old; 12 confirmations off 31337 |
+| OD-19 | Upstream SDK provenance and supply-chain posture for a shipped client | activation | exact pins in two private lockfiles; tarballs not compared with source tags |
+| OD-20 | Browser support matrix and Tor Browser posture | activation | Chromium only until the browser matrix is run |
+| OD-21 | Lean-build guards | nothing now | guards name the packages, the feature folder and the runtime; done in this lane |
+| OD-22 | Harness and runtime npm audit and Dependabot policy | merge | `npm ci` documented; no audit policy |
+| OD-23 | Merge authorization | merge | draft PR #1294, not merged |
+| OD-24 | Scan-bundle allowance for the opt-in RAILGUN chunk | any flagged build | two words allowed in one named chunk, only with the flag and never in a lean or recorded build |
+| OD-25 | Four packages that enter the web closure | merge | listed as pending in `scripts/tests/lean-core-reachability.test.mjs:67-78` |
 
 ---
 
 ## OD-01 Which owner instruction governs RAILGUN work
 
-Question: Does the 2026-12-16 mission to implement and qualify RAILGUN as a dormant alternative override the
-2026-12-15 scope note that says RAILGUN is deferred?
+**Resolved on 2026-12-29.** The owner directive of that date names RAILGUN: "RAILGUN integration (reverses "RAILGUN is
+deferred")." It stands under the heading "Approved for development (testnet only, disabled for production)"
+(`docs/ai/OWNER_SCOPE_20261229_SUPPLEMENTAL.md:5-7`). `AGENTS.md:57` points to it.
 
-Facts:
-- SCOPE-1215:5: Privacy Pools v2 is the selected candidate; do not "select another protocol without approval";
-  "RAILGUN is deferred"; no activation, deployment, mainnet or new contracts. SCOPE-1215:7 allows
-  "protocol-independent work ... dormant and without claims of confidential settlement". SCOPE-1215:9 says it
-  "supersedes conflicting earlier confidential-settlement development instructions". PR #1008 is open, not merged.
-- MISSION §1 asks to "implement, test and independently qualify RAILGUN as an alternative confidential settlement
-  provider"; MISSION §5 forbids production activation without explicit owner approval.
-- REV3 D1: "Evaluate RAILGUN; block activation pending independently verified BN254 security resolution." and
-  "RAILGUN is not yet an approved settlement protocol."
-- CF records the conflict as an owner decision to ratify.
+What the directive keeps in force, in its own words:
+- "No GhostPay-operated backend, relayer or database, no new smart contracts and no mainnet activation without separate
+  owner approval, no purchase of provider services."
+- "These integrations stay out of the lean beta artifact and off by default until separate qualification and activation
+  approval. Existing release, paused-module and lean exclusion gates are not weakened."
 
-Current: all RAILGUN work is disabled by default (`sp:activation.ts:45`), the app does not import it (`git grep -l -E
-"settlement-|railgun" 6867d3e1 -- apps/web/src` returns only files under `src/features/future/railgun-settlement`), and
-PR #1013 is a draft (CF).
+What it does not say: it does not accept BN254 (OD-02), a licence (OD-03), a dependency exception (OD-09), a testnet
+transaction (OD-06), an activation or a merge. Those stay open below.
 
-| Option | Consequence |
-|---|---|
-| A. Ratify the mission: RAILGUN continues as a dormant alternative next to Privacy Pools v2 | #1008 needs a carve-out; OD-02 to OD-23 proceed |
-| B. #1008 governs: stop at this checkpoint, keep branch and evidence (SCOPE-1215:9) | #1013 stays unmerged; the other decisions are parked |
-| C. Split: merge only the protocol-neutral `@ghostpay/settlement-provider` (no `dependencies` field in `packages/settlement-provider/package.json`) as protocol-independent work; park `settlement-railgun`, harness and UI | needs a separate PR; RAILGUN code stays on the branch |
+History: the 2026-12-15 scope note said "RAILGUN is deferred" (SCOPE-1215:5), and the mission of 2026-12-16 asked for the
+work anyway. PR #1008, which records the scope note, was merged on 2026-12-21. The first version of this file asked the
+owner which one governs. The options it listed (ratify, stop, or merge only `settlement-provider`) are moot.
 
-Blocks: merge, Sepolia testing, activation.
+Current: RAILGUN is disabled by default in three places. No approval record exists (`sp:activation.ts:45`). The view needs
+the build flag `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN=1` (`apps/web/src/features/railgun/flag.ts:6-13`). Lean builds refuse
+the flag (OD-21).
+
+Blocks: nothing.
 
 ## OD-02 GP-CS-001 D1 BN254
 
@@ -114,23 +116,24 @@ Question: Accept the BN254 security level, wait for upstream, or reject RAILGUN?
 
 Facts:
 - The whole stack is Groth16 over BN254: on-chain verifier precompiles, all 54 transaction verification keys and both
-  PPOI keys (`docs/qualification/gp-railgun-01/BN254.md:17-23`; `sev` `verifierParity.summary.curvesInVkeys` =
-  `["bn128"]`, `verifierParity.summary.matched` = 54, pinned block 12349130).
-- The CFRG draft at commit `8187083d` estimates BN254 at "approximately 100 bits" (BN254.md:27, draft lines 70 and 943).
-  `RESEARCH.md:135` still marks that literal figure [UNVERIFIED]; BN254.md located it later.
-- How the 100-bit target-group estimate maps to forgery or privacy-break cost is [UNVERIFIED] (BN254.md:30).
-- No upstream curve migration found; V3 changes contract layout, not the curve (BN254.md:34-42).
-- GhostPay cannot close the gate locally without new contracts, circuits or custom cryptography (BN254.md:44-46).
-- R1 did not touch the curve question; it changed adapter checks only (`git log --oneline 96f099b3..6867d3e1`).
+  PPOI keys (`BN254.md` section 2; `sev` `verifierParity.summary.curvesInVkeys` = `["bn128"]`,
+  `verifierParity.summary.matched` = 54, pinned block 12349130).
+- The CFRG draft at commit `8187083d` estimates BN254 at "approximately 100 bits" (`BN254.md` section 3, draft lines 70
+  and 943).
+- How the 100-bit target-group estimate maps to forgery or privacy-break cost is [UNVERIFIED] (`BN254.md` section 3).
+- No upstream curve migration was found on 2026-12-16 or on 2026-12-30. V3 changes the contract layout, not the curve
+  (`BN254.md` section 4).
+- GhostPay cannot close the gate locally without new contracts, circuits or custom cryptography (`BN254.md` section 5).
+- The review rounds and the new runtime did not touch the curve question. ADR-0032 lists it under "Not decided here".
 
-Current: option B in effect. Activation is blocked; the Sepolia candidate pins the official BN254 artifacts
+Current: option B in effect. Activation is blocked. The Sepolia candidate pins the official BN254 artifacts
 (`rg:deployment.ts:151`).
 
 | Option | Consequence |
 |---|---|
-| A. Accept BN254 risk, testnet and synthetic first | Does not meet the literal D1 text ("independently verified BN254 security resolution"); D1 must be amended (BN254.md:64). OD-03, OD-04, OD-07 stay open |
-| B. Wait for upstream migration (**current**) | No activation; timing outside GhostPay control. Re-check triggers in BN254.md:65 |
-| C. Reject RAILGUN; Privacy Pools v2 stays selected | Archive dormant work (see OD-01 C, OD-23 D); most other decisions become moot |
+| A. Accept BN254 risk, testnet and synthetic first | Does not meet the literal D1 text ("independently verified BN254 security resolution"); D1 must be amended (`BN254.md` section 7). OD-03, OD-04, OD-07 stay open |
+| B. Wait for upstream migration (**current**) | No activation; timing outside GhostPay control. Re-check triggers are in `BN254.md` section 7 |
+| C. Reject RAILGUN | Archive the work; most other decisions become moot |
 
 Wording amendment (only with option A). Draft for the owner to edit, not approved: "D1 (amended): Evaluate RAILGUN.
 Testnet activation may use BN254 (alt_bn128) Groth16, accepting the CFRG draft estimate of about 100-bit security
@@ -138,12 +141,12 @@ Testnet activation may use BN254 (alt_bn128) Groth16, accepting the CFRG draft e
 pending [an upstream migration to a curve of at least 128-bit security | an independent security argument for the
 value at stake]." The rest of D1 ("Audit GhostPay's own proof systems for exposure", REV3 D1) is unchanged.
 
-Blocks: activation. Does not block dormant code or local tests.
+Blocks: activation. Does not block default-off code or local tests.
 
 ## OD-03 D7 licences
 
-Question: May any GhostPay-shipped client contain or load the GPL-3.0 and LGPL-3.0 code the RAILGUN SDK needs, and how
-are the UNLICENSED contracts and unlicensed circuits treated?
+Question: May any GhostPay-shipped client contain or load the GPL-3.0 and LGPL-3.0 code the RAILGUN SDK needs? May the
+new runtime bundle be given to anyone? How are the UNLICENSED contracts and unlicensed circuits treated?
 
 Facts:
 - Proof generation needs a GPL-3.0 stack: snarkjs 0.7.6, ffjavascript 0.2.63/0.3.0/0.3.1, wasmcurves 0.2.2,
@@ -153,62 +156,75 @@ Facts:
   hashing, so any client that runs the engine conveys GPL code (W6 W6S-09; NOTICE.md:26-28).
 - web3 1.10.4 and 20 sub-packages are LGPL-3.0, pulled in through that circomlibjs (NOTICE.md:32-33;
   `ev:licences.json` `byLicence["LGPL-3.0"]` = 21).
+- **The isolated runtime is a file with this code in it.** `tools/railgun-runtime` builds one worker file that holds
+  GPL-3.0 code (`snarkjs`, both `ffjavascript` packages, the circomlibjs fork), LGPL-3.0 code (`web3-utils`) and
+  GhostPay `UNLICENSED` code, next to circuit files for which no licence was found
+  (`rt:LICENSE-NOTICE.md:3-15`). `dist/` and `.cache/` are ignored by git and must not be uploaded
+  (`rt:LICENSE-NOTICE.md:17-22`). Release and Pages checks refuse runtime and circuit files in the site
+  (`scripts/release/verify-paused-exclusions.mjs:309-310`, `:357`; tests RT-G01 and WP6-V1 in
+  `scripts/tests/release-paused-exclusions.test.mjs`).
 - The harness also depends directly on `circomlibjs` 0.1.7 (GPL-3.0) for local Poseidon bytecode
   (`ev:licences.json` `direct`).
-- Upstream contracts: `UNLICENSED`, no LICENSE file (NOTICE.md:41-45; `RESEARCH.md:68`). Circuits: "No License is
-  provided for any party under any circumstances" (`RESEARCH.md:69-70`). Artifact licence not found [UNVERIFIED]
-  (NOTICE.md:46-48).
-- A measured browser bundle contains snarkjs, ffjavascript and the circomlibjs fork (W5 finding 6;
-  `bev` `build.sdkBundleTotal.brotliBytes` = 2,910,142).
+- Upstream contracts: `UNLICENSED`, no LICENSE file (NOTICE.md:41-45). Circuits: "No License is provided for any party
+  under any circumstances" (`RESEARCH.md` section 3; the README text was read again on 2026-12-30). Artifact licence not
+  found [UNVERIFIED] (NOTICE.md:46-48).
 - GhostPay packages are `private` and `UNLICENSED` (`packages/settlement-railgun/package.json:4-5`).
-- No GPL module is a dependency of the packages (W6 W6S-09). Since R1 the settlement-railgun real-snarkjs test
-  imports snarkjs 0.7.6 (GPL) from the root lockfile or the harness at test time and runs by default; snarkjs is still
-  not a dependency of the package (`rg-dev:43`, R1-W6S-05; `84e02a62`).
-- W6S-09 status after R1: ACCEPTED-RESIDUAL, kept as a BLOCKER for an owner decision (`rep:r1b-d.md` status table and
-  BLOCKERS; NOTICE.md:31).
+- No GPL module is a dependency of the packages (W6 W6S-09). The settlement-railgun real-snarkjs test imports snarkjs
+  0.7.6 (GPL) from the root lockfile or the harness at test time and runs by default; snarkjs is not a dependency of the
+  package (`rg-dev:43`, R1-W6S-05; `84e02a62`).
+- W6S-09 status: ACCEPTED-RESIDUAL, kept as a BLOCKER for an owner decision (`rep:r1b-d.md`; NOTICE.md:31).
 - REV3 D7: "Prefer commercially permissive dependencies; verify exact licences and audit scope."
   `docs/qualification/gp-cs-01/PROTOCOL.md:25` asks for counsel and owner review before adoption.
 
-Current: SDK only in the isolated harness `tools/railgun-qualification/` (own lockfile, not a workspace, never
-shipped; W6 W6S-08); packages declare no GPL dependency (W6 W6S-09).
+Current: the SDK runs only in `tools/railgun-qualification/` and `tools/railgun-runtime/`. Both have their own lockfile,
+are not workspaces and are never published. The packages declare no GPL dependency. ADR-0032 (Proposed) says that nothing
+in it approves a licence.
 
 | Option | Consequence |
 |---|---|
-| A. Keep harness-only isolation (**current**) | RAILGUN can never run in the shipped app |
-| B. Ship the SDK as a separately licensed, user-loaded component after counsel review (W6 W6S-09 remediation) | Legal review needed; GPL obligations apply to that component (not legal advice); separate loading and integrity path; interacts with OD-10 and OD-19 |
+| A. Local and CI builds only (**current**) | A hosted GhostPay build cannot run RAILGUN (ADR-0032, "Consequences") |
+| B. Publish the runtime as a separate download under its own licence after counsel review | Legal review needed; GPL obligations apply to that component (not legal advice); the GhostPay glue code in the file is `UNLICENSED` and would need a compatible licence; separate loading and integrity path; interacts with OD-10 and OD-19 |
 | C. Release GhostPay, or the relevant part, under a GPL-compatible licence | Licensing change beyond RAILGUN |
 | D. Reject (with OD-02 C) | No licence exposure |
 
 Sub-decisions: (i) local anvil deployment of unmodified UNLICENSED contracts for tests is "outside any grant"
-(`RESEARCH.md:204`): accept for tests, or stop; (ii) circuit artifacts: runtime fetch from upstream IPFS versus any
-GhostPay redistribution, which has no licence grant (`RESEARCH.md:203`); (iii) R1-W6S-05: confirm that the
-package's test-time snarkjs import is inside the D7 gate, or move that test to the harness lane (`rg-dev:43`).
+(`RESEARCH.md` section 12): accept for tests, or stop; (ii) circuit artifacts: no right to host or redistribute them is
+known, so today each user or CI job fetches them from the upstream IPFS gateway and checks the SHA-256
+(`rt:README.md:36`); (iii) R1-W6S-05: confirm that the package's test-time snarkjs import is inside the D7 gate, or move
+that test to the harness lane (`rg-dev:43`).
 
-R1 decisions to ratify: R1-W6S-05 (`rg-dev:43`). W6S-09 stays a blocker (`rep:r1b-d.md`).
+Ids to ratify: R1-W6S-05 (`rg-dev:43`). W6S-09 stays a blocker (`rep:r1b-d.md`).
 
-Blocks: activation.
+Blocks: activation, and any publication of the runtime.
 
 ## OD-04 Audit and trusted-setup evidence
 
 Question: What audit and setup evidence must exist before activation?
 
 Facts:
-- No audit report, advisory list or bounty page could be retrieved (`RESEARCH.md:184-194`).
-- The trusted-setup transcript link exists; participants and independent verification are [UNVERIFIED]
-  (`RESEARCH.md:116`). Setup is a separate gate from BN254 (BN254.md:32).
-- The Sepolia implementation matches upstream commits `4beb117f`/`665a08e` (OD-06), so an audit must cover that code.
-- W6 was an internal review. MISSION §6 says not to approve the integration only because upstream is audited.
-- R1 was implemented by workers of the same session; a further independent review of the R1 code is not reflected
-  in this file.
+- Upstream audit reports: on 2026-12-16 none could be retrieved. On 2026-12-30 ten PDF reports (2021-04 to 2023-02) were
+  downloaded from `https://assets.railgun.org/docs/audits/`. File names, scope, commits and SHA-256 are in `RESEARCH.md`
+  section 11. Only the scope, commit and finding-status parts were read.
+- The newest report on the pool contracts names commit `4385ec73` (2022-11-13). The code on Sepolia matches `4beb117f`,
+  which is 90 commits later, with five files in `contracts/logic` changed. The harness pin `36bcf5ed` is 131 commits later.
+  The newest report on the circuits names `67cd4ce7` (2022-03-18); the current head is 51 commits later (`RESEARCH.md`
+  section 11 has the commands).
+- No report was found that names the deployed Sepolia commit, the SDK (wallet, engine), the PPOI circuits, the 7702 relay
+  adapter or the trusted setup.
+- The trusted-setup transcript link exists; participants and independent verification are [UNVERIFIED] (`RESEARCH.md`
+  section 5). Setup is a separate gate from BN254 (`BN254.md` section 3).
+- GhostPay side: three review rounds (W6, pass 2, pass 3) and a review of each lane were done by AI agents of this project.
+  They are internal reviews, not an independent audit (`AUDIT.md`). MISSION §6 says not to approve the integration only
+  because upstream is audited.
 - REV3 D8: "Preserve all security, testing, professional audit and activation gates."
 
-Current: no "audited" claim; every provider guarantee says "no independent audit is implied" (`rg:disclosures.ts:59`).
+Current: no "audited" claim; every provider guarantee says "no independent audit is implied" (`rg:disclosures.ts:65`).
 
 | Option | Consequence |
 |---|---|
 | A. Require a professional audit report matched to the deployed commit plus a verified setup transcript (**current posture**) | Activation waits for documents that were not found |
-| B. Accept upstream statements without retrieved reports | Conflicts with REV3 D8 |
-| C. Commission an independent external review of the GhostPay adapter as well | Cost; covers GhostPay code, not upstream |
+| B. Accept the older upstream reports for the code they name | The differences up to the deployed commit stay unreviewed; conflicts with REV3 D8 |
+| C. Commission an independent external review of the GhostPay adapter, runtime and storage as well | Cost; covers GhostPay code, not upstream |
 
 Blocks: activation.
 
@@ -218,20 +234,22 @@ Question: Does GhostPay charge its service fee on RAILGUN settlements, and by wh
 
 Facts:
 - REV3 D5 keeps 100-20000 ppm, locked authorization and an atomic confidential fee; basis, rounding and dust are open.
-  SCOPE-1215:9 preserves "existing approved fee policy".
-- The adapter discloses the `ghostpay-service` component as an exact 0 (`rg:provider.ts:459`) with
-  `ghostpayServiceFee: 'not applied (D5 open)'` in the quote data (`rg:provider.ts:480`; `rg-readme:218`;
-  `rg:disclosures.ts:21`). Every disclosure must carry that component (`sp:fees.ts:12`).
+  SCOPE-1215:9 preserves "existing approved fee policy". SCOPE-1229 item 6 asks for "Privacy-preserving fee handling, with
+  every third-party fee disclosed"; it names no GhostPay fee for RAILGUN.
+- The adapter discloses the `ghostpay-service` component as an exact 0 (`rg:provider.ts:612`) with
+  `ghostpayServiceFee: 'not applied (D5 open)'` in the quote data (`rg:provider.ts:633`; `rg-readme:381`;
+  `rg:disclosures.ts:22`). Every disclosure must carry that component (`sp:fees.ts:12`).
 - A fee recipient may enter only through the deployment manifest (`docs/adr/ADR-LOG.md:25-26`, ADR-0007).
 - RAILGUN's own fees: 25 bps shield and unshield on Sepolia (`sev` `deployment.proxy.viaProxy.shieldFee`,
-  `.unshieldFee`, pinned block 12349130), none on private transfers (`rg-dev:14`, W3-D8).
+  `.unshieldFee`, pinned block 12349130; read again on 2026-12-30, still 25 and 25), none on private transfers
+  (`rg-dev:14`, W3-D8).
 
 Current: option A.
 
 | Option | Consequence |
 |---|---|
 | A. No GhostPay fee during testnet evaluation (**current**) | Disclosure stays accurate; the RAILGUN fee mechanism stays undecided |
-| B. Extra private output note to a GhostPay 0zk address in the same transaction, like the broadcaster fee note (`RESEARCH.md:155`) | Not designed or tested [UNVERIFIED]; GhostPay, as note recipient, could decrypt each fee note and learn its amount and timing (inference from trial decryption, `RESEARCH.md:181`); recipient address must come from the manifest; client-side only, so a modified client can omit it (inference) |
+| B. Extra private output note to a GhostPay 0zk address in the same transaction, like the broadcaster fee note (`RESEARCH.md` section 9) | Not designed or tested [UNVERIFIED]; GhostPay, as note recipient, could decrypt each fee note and learn its amount and timing (inference from trial decryption, `RESEARCH.md` section 10); recipient address must come from the manifest; client-side only, so a modified client can omit it (inference) |
 | C. Public fee transfer at shield or unshield | Visible on chain and links GhostPay to deposits or withdrawals; not designed [UNVERIFIED] |
 | D. No GhostPay fee for RAILGUN | No revenue from this provider |
 
@@ -256,25 +274,31 @@ Facts:
 - W6S-01 is FIXED: `sepolia/verify.mjs` now requires the same address, runtime sha256 and solc as the provenance
   evidence, else `PROVENANCE_MISMATCH` (`tools/railgun-qualification/sepolia/verify.mjs:71-90`; `rep:r1b-d.md`
   W6S-01 row, `0d2ce3a2`), and the stale text was corrected in
-  `6867d3e1` (`rg:deployment.ts:133-140`, `rg-readme:312-315`, `BN254.md:4`, `:42`). Remaining text gap: the provider
-  descriptor's provenance list still names only `Railgun-Privacy/contract @36bcf5ed` after the deployment's own
-  provenance lines (`rg:provider.ts:357`); the deployment lines it includes do name `@4beb117f`
-  (`rg:deployment.ts:159`).
-- All local E2E evidence used `36bcf5ed` (`bev` `upstream.commit`; W1a). The R1 harness runs used the same local
-  fixture contracts (`rep:r1b-d.md`; `PRIVACY.md` "How to read this document", `fx`).
+  `6867d3e1` (`rg:deployment.ts:134-141`, `rg-readme:523-526`, `BN254.md` section 4). The last text gap is closed too
+  (DOC-1, `01d6a70c`): the provider descriptor now says that `@36bcf5ed` is the source of the adapter's ABI and checks and
+  that the deployment entries name the deployed implementation (`rg:provider.ts:508-510`; `rg:deployment.ts:159`).
+- The pins were read again on Sepolia on 2026-12-30 (read-only calls at head 12441075, finalized 12441013): proxy code
+  hash, implementation address and code hash, fees and the paused slot still equal the pins. That output is not committed.
+  The committed evidence is still the run at block 12349130.
+- All local E2E evidence used `36bcf5ed` (`bev` `upstream.commit`; W1a). The R1 harness runs and the runtime tests of
+  this head use the same fixture contracts (`rep:r1b-d.md`; `PRIVACY.md` "How to read this document", `fx`;
+  `rt:README.md:24`).
+- The runtime and the app support chain 31337 only. The runtime protocol accepts no other chain
+  (`rt:src/protocol.mjs:137`, test RT-W04). A Sepolia flow would need new code in the runtime, not only an approval.
 - Governance: proxy admin is a contract `0x3d1171cc…f1ae`; `owner()` is `0x90E1A007…C62d`
   (`sev` `deployment.proxy.admin`, `deployment.proxy.viaProxy.owner`, pinned block 12349130). See OD-16.
 - 54/54 on-chain verification keys equal the official artifacts (`sev` `verifierParity.summary.matched`). Activity in
   blocks 12299131 to 12349130: 25 Nullified, 29 Shield, 22 Transact, 18 Unshield events (`sev` `liveness.counts`,
   `liveness.fromBlock`, `liveness.toBlock`).
-- No Sepolia transaction was ever sent (`rg-readme:312-315`). The read-only Sepolia runs are listed in
+- No Sepolia transaction was ever sent (`rg-readme:523-526`). The read-only Sepolia runs are listed in
   `INFRASTRUCTURE.md` section 6: W1b (block 12347890), the provenance read (block 12348244), R1 worker D run 1
   (block 12349112, incomplete liveness) and run 2 (block 12349130, the committed `sev`), and one accidental read-only
   run of the old `verify.mjs` (block 12348980; its POI probe was refused by the session egress proxy; evidence set
-  aside to session scratch) (`rep:r1b-d.md` EVIDENCE and FINDINGS). REV3 closing line and SCOPE-1215:5 authorize no
-  live testnet deployment or activation; the coordinator brief allows read-only Sepolia calls.
+  aside and now gone) (`rep:r1b-d.md` EVIDENCE and FINDINGS). REV3 closing line and SCOPE-1215:5 authorize no
+  live testnet deployment or activation. SCOPE-1229 approves development, "testnet-only execution", but names no
+  permission to send a transaction to a public chain. This lane sends none.
 - Base Sepolia (84532) is on the settlement-provider allowlist (`sp:network.ts:8`) but has no RAILGUN entry in
-  shared-models 8.2.3 (`RESEARCH.md:78-88`; `rec-readme:261-263`).
+  shared-models 8.2.3 (`RESEARCH.md` section 3; `rec-readme:426-428`).
 
 Current: candidate pinned as `testnet-candidate`, not approved, cannot activate, read-only access only.
 
@@ -285,7 +309,8 @@ Current: candidate pinned as `testnet-candidate`, not approved, cannot activate,
 | C. No Sepolia; local 31337 only (**current**) | No real POI or network data; OD-07 and OD-08 wait |
 
 Also decide: permission to send Sepolia transactions with synthetic keys and testnet funds (funding source not
-evaluated [UNVERIFIED]); keep Base Sepolia excluded.
+evaluated [UNVERIFIED]); keep Base Sepolia excluded; whether the upstream 7702 relay adapter, which the pins do not name,
+stays excluded.
 
 Blocks: Sepolia testing, activation.
 
@@ -295,36 +320,41 @@ Question: Which Private POI node is used, and is "POI status as asserted by the 
 
 Facts:
 - The SDK has no default POI node (`sev` `poi.poiNodeUrlDefaultsInSdk`). Docs name `https://ppoi.fdi.network` as a
-  community aggregator example (answered HTTP 200 on 2026-12-16, `RESEARCH.md:145`) and
+  community aggregator example (answered HTTP 200 on 2026-12-16, `RESEARCH.md` section 8) and
   `https://ppoi-agg.horsewithsixlegs.xyz` as a test aggregator "not for production"
   (`sev` `poi.documentedPublicAggregator`).
+- On 2026-12-30 `https://ppoi.fdi.network` answered `ppoi_node_status` for Ethereum Sepolia with the pinned list key
+  (read once, output not committed). So a live node for Sepolia exists. Who runs it, its terms and its availability are
+  [UNVERIFIED].
 - The aggregator probe is opt-in since R1 (`--poi-probe`, `tools/railgun-qualification/sepolia/verify.mjs:9-11`, `:35`,
   `:132`) and was not run for the committed file (`sev` `poi.documentedPublicAggregator.probe.run` = false). Earlier
   probes were refused by the session egress proxy ("CONNECT tunnel failed, response 502"; `git show
   96f099b3:tools/railgun-qualification/sepolia/evidence/sepolia-verification.json` `poi.documentedPublicAggregator.probe`;
-  `rep:r1b-d.md` FINDINGS for the accidental run), so the aggregator was never reached. Its liveness is [UNVERIFIED].
-- POI is required on Sepolia from block 5944700 (`rg:deployment.ts:153`; `RESEARCH.md:148`). The required list is
-  "Chainalysis OFAC Sanctions API" (`RESEARCH.md:143`); its list key is pinned (`rg:deployment.ts:154`, `:162`).
+  `rep:r1b-d.md` FINDINGS for the accidental run), and so was one on 2026-12-30. The test aggregator was never reached.
+  Its liveness is [UNVERIFIED].
+- POI is required on Sepolia from block 5944700 (`rg:deployment.ts:153`; `RESEARCH.md` section 8). The required list is
+  "Chainalysis OFAC Sanctions API" (`RESEARCH.md` section 8); its list key is pinned (`rg:deployment.ts:154`, `:162`).
 - The node sees IP, timing and the wallet's blinded commitments; an operator correlating by IP and timing can link
   sender to recipient and deposit to withdrawal (W6 RG-PRIV-01, medium). FIXED in `55d08397` and `10ae1934`: the
   structured disclosure now lists IP address, timing, sender public address, deposit-withdrawal link and
-  sender-recipient link for the eligibility service (`rg:disclosures.ts:53`), with matching text (`rg:disclosures.ts:12`).
+  sender-recipient link for the eligibility service (`rg:disclosures.ts:59`), with matching text (`rg:disclosures.ts:12`).
 - Residual R1-W1c-D1 (ACCEPTED-RESIDUAL, `rg-dev:29`): POI status still comes from the engine's balance buckets
-  ("as asserted by the RAILGUN engine", `rg:provider.ts:517`). R1 adds checks before that: the engine must report
-  exactly the pinned list keys, refreshed within 600 s, else eligibility is `unavailable` (`rg:provider.ts:499-509`).
+  ("as asserted by the RAILGUN engine", `rg:provider.ts:664-672`). R1 adds checks before that: the engine must report
+  exactly the pinned list keys, refreshed within 600 s, else eligibility is `unavailable` (`rg:provider.ts:653-663`).
   A lying port is still not detectable (`ev:port-e2e.json` `residuals[0]`, severity medium; label
   `node-test-2026-12-16T11:04:30.706Z`, committed in `0d2ce3a2`). The POI-required path cannot run on 31337, so it
-  is not exercised end to end [UNVERIFIED] (`h-dev:43`, P5; `rg-readme:309-311`). The contract does not enforce POI
+  is not exercised end to end [UNVERIFIED] (`h-dev:43`, P5; `rg-readme:520-522`). The contract does not enforce POI
   (W1c). An honest engine filters to Spendable when POI is required (W6 W6-05 verdict).
-- W6-05 / W1c D1b FIXED in `55d08397`: the factory re-runs `validateDeployment` (`rg:provider.ts:320`), which
+- W6-05 / W1c D1b FIXED in `55d08397`: the factory re-runs `validateDeployment` (`rg:provider.ts:475`), which
   requires `poiRequired: true` and pinned list keys on public testnets (`rg:deployment.ts:83`, `:95`).
 - REV3 D4 permits external providers "with independent verification". R1 decided not to verify POI proofs in the
   adapter, because that would mean reimplementing the POI protocol (`rg-dev:29`).
-- Freshness windows: eligibility 300 s (`rg:provider.ts:327`), POI list refresh 600 s (`rg:provider.ts:117-118`,
-  `:328`).
+- Freshness windows: eligibility 300 s (`rg:provider.ts:482`), POI list refresh 600 s (`rg:provider.ts:132-133`,
+  `:483`).
 
 Current: no node configured; on Sepolia eligibility is `unavailable` unless the port reports a reachable node and the
-pinned, fresh POI lists (`rg:provider.ts:499-509`).
+pinned, fresh POI lists (`rg:provider.ts:653-663`). The new runtime has no POI node setting at all, because the engine
+requires no POI on chain 31337.
 
 | Option (node) | Consequence |
 |---|---|
@@ -340,7 +370,7 @@ pinned, fresh POI lists (`rg:provider.ts:499-509`).
 Also decide: the freshness windows (300 s eligibility, 600 s POI refresh); whether the harness `--poi-probe` may ever
 contact `ppoi-agg.horsewithsixlegs.xyz` (off by default and not on the allowlist, `rep:r1b-d.md` OWNER DECISIONS 3).
 
-R1 decisions to ratify: R1-W1c-D1 (`rg-dev:29`); harness P5 (`h-dev:43`).
+Ids to ratify: R1-W1c-D1 (`rg-dev:29`); harness P5 (`h-dev:43`).
 
 Blocks: Sepolia testing (spends), activation.
 
@@ -350,11 +380,11 @@ Question: Which asset may RAILGUN use on Sepolia, and is the local synthetic tok
 
 Facts:
 - REV3 D2: one approved stablecoin on Ethereum testnet; exact token unapproved.
-- No RAILGUN-documented Sepolia stablecoin (`RESEARCH.md:104`; `sev` `tokens.docsStablecoinForSepolia`).
+- No RAILGUN-documented Sepolia stablecoin (`RESEARCH.md` section 4; `sev` `tokens.docsStablecoinForSepolia`).
 - Read on Sepolia, both marked "NOT APPROVED": Circle USDC `0x1c7D…7238` (6 decimals, a proxy, RAILGUN blocklist
   false) and WETH `0xfFf9…6B14` (18 decimals) (`sev` `tokens.candidates[*]`).
 - Off 31337 an asset needs status `owner-approved` (`sp:network.ts:152`). Since R1 the adapter also refuses an asset
-  whose on-chain decimals differ from the policy (`TOKEN_DECIMALS_MISMATCH`, `rg:deployment.ts:208`; `rep:r1-b.md`
+  whose on-chain decimals differ from the policy (`TOKEN_DECIMALS_MISMATCH`, `rg:deployment.ts:213`; `rep:r1-b.md`
   W1c-INFO decimals row).
 - Local tests use a synthetic 18-decimal token; a 6-decimal token would need a new contract
   (`ev:port-e2e.json` `token.note`).
@@ -371,152 +401,184 @@ Current: no asset approved; local synthetic token only.
 
 Blocks: Sepolia testing, activation (local sub-decision: nothing).
 
-## OD-09 ADR-0004 exception and THIRD_PARTY.md drift
+## OD-09 ADR-0004 exception for the two hash and encoding libraries
 
-Question: Approve `poseidon-lite` 0.3.0 and `@scure/base` 1.2.6 as runtime dependencies of `settlement-railgun`? Who
-regenerates THIRD_PARTY.md, and when?
+Question: Approve `poseidon-lite` 0.3.0 and `@scure/base` 1.2.6 as runtime dependencies of `settlement-railgun`?
+
+**Status: OPEN.** The request is ADR-0032, `docs/adr/ADR-0032-railgun-provider-and-isolated-runtime.md`. Its status is
+"Proposed (2026-12-30). Needs the owner's acceptance." It says: "It is not granted until the owner accepts this record.
+Findings W6-CRYPTO-05 and W6S-03 stay open until then." No worker and no reviewer has accepted the exception. Earlier
+versions of this file and `rg-dev:45` used the words ACCEPTED-RESIDUAL for these two findings; that was wrong.
 
 Facts:
 - `packages/settlement-railgun/package.json:27-28` adds both. ADR-0004 says "No other crypto library" beyond noble
   and viem (`docs/adr/ADR-LOG.md:14-15`).
-- Both were already locked at main `d428dffc`, MIT, no new tarballs; `poseidon-lite` ships no LICENSE file; pool-sdk
-  and pool-circuits already use `poseidon-lite` without an exception (W6 W6S-03, W6-CRYPTO-05; both low).
+- Both are MIT, pinned exactly and were already locked at main `d428dffc`, so no new package was downloaded.
+  `poseidon-lite` ships no LICENSE file. pool-sdk and pool-circuits already use `poseidon-lite` without an exception
+  (W6 W6S-03, W6-CRYPTO-05; both low).
+- What they do: `poseidon-lite` recomputes note commitments and nullifiers, `@scure/base` decodes `0zk` addresses, so that
+  a wrong answer of the SDK is refused (ADR-0032).
 - Known-answer vectors and a field guard refuse r, r+1 and -1 (W6 W6-CRYPTO-05 verdict); `assertPoseidonVectors()`
-  runs before any provider exists (`rg-readme:272-275`).
-- The coordinator brief forbade new runtime deps in `packages/*`; the stated D7 reason is not triggered (both MIT).
-- THIRD_PARTY.md consumer lists omit `settlement-railgun` (`THIRD_PARTY.md:138`, `:243`; unchanged since `96f099b3`).
-  Its `--check` already fails on main `d428dffc` (CF; W6 W6S-03). Draft PR #1011 owns the drift gate and regeneration.
-- R1 status: W6-CRYPTO-05 and W6S-03 are ACCEPTED-RESIDUAL under R1-W6-CRYPTO-05 / W6S-03. The ADR-0004 exception and
-  the regeneration are coordinator documents and were not changed in R1 (`rg-dev:45`; `rep:r1-b.md`).
+  runs before any provider exists (`rg-readme:483-486`; `rg:poseidon.ts:28`).
+- THIRD_PARTY.md drift is closed: both rows now name `settlement-railgun` (`THIRD_PARTY.md:147`, `:252`), and
+  `node docs/tools/third-party-table.mjs --check` prints "THIRD_PARTY.md is up to date" on this head. PR #1011, which
+  earlier versions named as the owner of that work, was closed on 2026-12-21 without a merge. The gate is on main now
+  (`scripts/tests/third-party-register.test.mjs`).
 
-Current: dependencies present and disclosed as an owner decision (`rg-dev:10`, W3-D4; `rg-readme:267-282`);
-THIRD_PARTY.md not regenerated here; no ADR-0004 exception recorded.
+Current: dependencies present and disclosed as an owner decision (`rg-dev:10`, W3-D4; `rg-readme:478-493`); ADR-0032
+proposed.
 
 | Option | Consequence |
 |---|---|
-| A. Approve the exception (exact pins, vectors) | ADR-0004 amended for this package |
+| A. Accept ADR-0032 (exact pins, vectors, only this package) | ADR-0004 gets the exception; W6-CRYPTO-05, W6S-03 and FV-03 can be closed |
 | B. Move commitment recomputation behind the injected port | Adapter would no longer recompute commitments; its refusal of recipient swaps and commitment edits (`ev:port-e2e.json` `f.cases["i.recipientSwap"]`, `["iii.commitment"]`, both `RECIPIENT_MISMATCH`) would rest on the port (inference) |
-| C. Reuse the pool-sdk Poseidon wrapper | Couples RAILGUN to a Privacy Pools package (MISSION §7 independence) |
-| THIRD_PARTY A. Merge #1011 first, then regenerate in #1013 (**current plan**, CF) | Sequencing dependency on #1011 |
-| THIRD_PARTY B. Regenerate inside #1013 | Conflicts with #1011 |
+| C. Reuse the pool-sdk Poseidon wrapper | Couples RAILGUN to a frozen Privacy Pools package (MISSION §7 independence) |
+| D. Refuse | `settlement-railgun` cannot be merged as it is |
 
-R1 decisions to ratify: R1-W6-CRYPTO-05 / W6S-03 (`rg-dev:45`).
+Ids to decide: W6-CRYPTO-05, W6S-03 (`rg-dev:45`), FV-03.
 
 Blocks: merge.
 
-## OD-10 Production CSP
+## OD-10 Page policy for WebAssembly and blob workers
 
-Question: Change the production Content Security Policy so the RAILGUN SDK can run?
+Question: Where may the policy that the RAILGUN SDK needs apply: nowhere, on a loopback address only, or on the hosted
+site for one path?
 
 Facts:
-- Production CSP has `script-src 'self'` and `worker-src 'self'` (`apps/web/index.html:13`;
-  `apps/web/public/_headers:5`; `_headers` does not apply on GitHub Pages, `_headers:1`). Both files are unchanged
-  since `96f099b3`.
-- Exact production CSP: engine start fails on WebAssembly compilation (`bev` `summary.ghostpayCsp.failures[0]`).
-- Adding `'wasm-unsafe-eval'` only: both proof modes hang to the 90 s timeout with no error
-  (`bev` `summary.ghostpayCspWasm.failures`).
-- Adding `'wasm-unsafe-eval'` and `worker-src 'self' blob:`: proofs succeed, main 1264 ms, worker 1461 ms
-  (`bev` `summary.ghostpayCspWasmBlob.proofMain`, `.proofWorker`).
+- The app page policy has `script-src 'self'` and `worker-src 'self'` (`apps/web/index.html:13`;
+  `apps/web/public/_headers:5`; `_headers` does not apply on GitHub Pages, `_headers:1`). It is unchanged, and ADR-0032
+  says that it must not change.
+- Under that policy the engine cannot start (`bev` `summary.ghostpayCsp.failures[0]`). With `'wasm-unsafe-eval'` alone,
+  multi-threaded proofs hang to the 90 s timeout (`bev` `summary.ghostpayCspWasm.failures`). With
+  `worker-src 'self' blob:` as well they succeed, main 1264 ms, worker 1461 ms (`bev`
+  `summary.ghostpayCspWasmBlob.proofMain`, `.proofWorker`).
+- **What is built now (option C):** the SDK runs in a hidden same-origin page with its own policy:
+  `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; base-uri 'none';
+  form-action 'none'` (`rt:src/csp.mjs:3`). Before anything else the runtime compares the policy that the browser enforces with
+  this text and stops with `csp-not-enforced` when it differs (`rt:DEVIATIONS.md:39`, tests RT-W02). The app page itself
+  starts no RAILGUN worker and compiles no WebAssembly.
+- A worker made from a Blob inherits the policy of its page, also on a host that sends no headers. Both header modes are
+  tested in Chromium (RT-W01, RT-W03 in `rt:test/runtime.browser.test.mjs:53`, `:80` and `rt:test/runtime.e2e.test.mjs:28`).
+- App page and runtime share one origin. The policy limits what the SDK can send. It does not protect against someone who
+  can change the files of the host (`rt:README.md:107-108`).
 - W5 hang: FIXED in `55d08397`. Every port call has a watchdog (call 30 s, sync 15 min, prove 10 min, verify 2 min;
-  `rg:provider.ts:82`); on timeout the signal is aborted, the journal goes to `failed` and the error is `PORT_TIMEOUT`
-  (`rg-dev:42`, R1-W5). The harness port checks the abort signal, but the SDK call itself keeps running in the
-  background (ACCEPTED-RESIDUAL, `h-dev:41`, P3). Whether the engine stops its worker depends on the port
-  (`rg-readme:319-320`).
+  `rg:provider.ts:86`); on timeout the signal is aborted, the journal goes to `failed` and the error is `PORT_TIMEOUT`
+  (`rg-dev:42`, R1-W5). In the runtime an abort ends the whole worker, because a worker cannot stop an SDK call
+  (`rt:DEVIATIONS.md:47`; test RT-W07/RT-W08). In the harness the SDK call keeps running in the background
+  (ACCEPTED-RESIDUAL, `h-dev:41`, P3).
 - W5 CSP false positive: FIXED as a new API in `83af3d8a`. `detectRuntimeAsync` compiles and instantiates an empty
-  WebAssembly module and can start a blob worker (`sp:runtime.ts:191-206`); a `strict-csp-like` profile pins the case
+  WebAssembly module and can start a blob worker (`sp:runtime.ts:197-206`); a `strict-csp-like` profile pins the case
   (`sp:runtime.ts:244-250`). The synchronous `detectRuntime` still reports WebAssembly as available under such a CSP
   and is documented as a hint (ACCEPTED-RESIDUAL, `sp-dev:42`, R1-W5). The UI counts WebAssembly and workers as
-  supported only after the active probe (`rg:ui-model.ts:19-20`, R1-F-RUNTIME). Real browser CSP behaviour of the
-  probe is [UNVERIFIED] (`sp-dev:42`).
+  supported only after the active probe (`rg:ui-model.ts:19-20`, R1-F-RUNTIME).
 
-Current: CSP unchanged, so the SDK cannot run in the production build.
+Current: app policy unchanged. The runtime page runs only from the loopback server `127.0.0.1:4310` or a local copy
+(`rt:README.md:70-78`). Nothing is hosted.
 
 | Option | Consequence |
 |---|---|
-| A. Keep the CSP (**current**) | No in-browser RAILGUN |
-| B. Add both directives site-wide | Any same-origin script may compile WebAssembly and start blob: workers (inference); weakens the whole app's policy |
-| C. Separate HTML entry or origin for RAILGUN with its own CSP | Meta CSP is per document; feasibility on static hosting [UNVERIFIED] |
-| D. `'wasm-unsafe-eval'` only plus single-thread proving | UI freeze (OD-11); W5 reads snarkjs 0.7.6 verify as always multi-threaded, so this may still hang (source reading, not instrumented [UNVERIFIED]); the R1 watchdog would then end the attempt as `failed` |
+| A. No RAILGUN in any hosted build | The runtime stays a local tool |
+| B. Add both directives to the app page | Any same-origin script may compile WebAssembly and start blob: workers (inference); weakens the whole app's policy. Refused by ADR-0032 |
+| C. Own page with its own policy, loopback only (**current**, ADR-0032 Proposed) | Works without a change of the app policy |
+| D. C on the hosted site: a header rule for the runtime path and `'wasm-unsafe-eval'` in that one document | Needs OD-03 (the files contain GPL-3.0 code) and a host that can send headers per path, or reliance on the policy inside the page |
 
 Also decide: the watchdog defaults (configurable 1 ms to 1 h, `rg-dev:42`).
 
-R1 decisions to ratify: R1-W5 (both: `rg-dev:42`, `sp-dev:42`); R1-F-RUNTIME (`rg:ui-model.ts:19-20`); harness P3
-(`h-dev:41`).
+Ids to ratify: R1-W5 (both: `rg-dev:42`, `sp-dev:42`); R1-F-RUNTIME (`rg:ui-model.ts:19-20`); harness P3 (`h-dev:41`).
 
-Blocks: activation.
+Blocks: activation, hosted use.
 
-## OD-11 ADR: witness data in Web Workers
+## OD-11 ADR: witness data and recovery words in a Web Worker
 
-Question: May secret-derived proving data (witness, circuit inputs) be posted to Web Workers?
+Question: May secret-derived proving data (witness, circuit inputs) and the recovery words be handed to a Web Worker?
 
 Facts:
-- snarkjs 0.7.6 `src/groth16_prove.js:85-97` passes the full witness to `multiExpAffine`; its own nested ffjavascript
-  0.3.1 (`snarkjs/package.json` dependencies; `snarkjs/node_modules/ffjavascript/src/threadman.js:186`) posts that
-  work to Web Workers unless `singleThread` is set (W5 finding 3; W6-CRYPTO-08; `PRIVACY.md` section 1). W5 cited the
-  top-level ffjavascript 0.2.63 (`threadman.js:179`), which belongs to circomlibjs 0.1.7, not to snarkjs.
 - GhostPay invariant: secrets are never posted "to a worker beyond the documented scan hand-off"
   (`.claude/skills/ghostpay-security-invariants/SKILL.md:22-23`).
-- Measured 01x02 proof medians: main thread 1169 ms, own worker 1236 ms, single-thread 2776 ms with page freezes of
-  2527/2389/2609 ms; at 6x CPU emulation single-thread 18,805 ms with a 17,112 ms freeze
-  (`bev` `summary.baseline.proofMain`, `.proofWorker`, `.proofMainSingleThread`,
-  `summary.throttle6Mobile.proofMainSingleThread`). Mobile is emulation only (`notTested.physicalMobile`).
-- R1 did not change proving or worker use (no R1 commit touches `tools/railgun-qualification/browser`;
-  `git diff --stat 96f099b3 6867d3e1 -- tools/railgun-qualification/browser` is empty).
+- **Witness data stays in one worker.** The runtime calls the prover with `singleThread: true` (`rt:src/prover.mjs:4`), so
+  it posts no witness to other workers. The page policy and the guards refuse nested workers (`rt:DEVIATIONS.md:52`; test
+  RT-W09). Without that option snarkjs 0.7.6 posts the full witness to its own workers (`src/groth16_prove.js:85-97`;
+  `snarkjs/node_modules/ffjavascript/src/threadman.js:186`; W5 finding 3; W6-CRYPTO-08).
+- **Recovery words and a store key cross into the worker.** The app page sends the 32-byte store key at `boot`, and the
+  words for `wallet.import` and `wallet.derive`; the worker returns the words once from `wallet.create`
+  (`rt:src/protocol.mjs:137-142`). A script in the app page can read them at these moments (`rt:README.md:3-6`). The words
+  exist as text in the worker while a wallet is made, imported or derived (`rt:DEVIATIONS.md:46`). No key and no words
+  cross `RailgunEnginePort`.
+- This is a second hand-off next to the scan worker. ADR-0032 describes the boundary but does not name the invariant. The
+  invariant text is not changed.
+- Time: a proof takes about 6 to 10 seconds on a 4-core machine (`rt:README.md:104`). It does not block the app page,
+  because it runs in the worker. The harness measured the same circuit at 1169 ms (main thread, many workers), 1236 ms (own
+  worker) and 2776 ms (single thread, page frozen); 18,805 ms at 6x CPU emulation (`bev`
+  `summary.baseline.proofMain`, `.proofWorker`, `.proofMainSingleThread`, `summary.throttle6Mobile.proofMainSingleThread`).
+  The two sets were measured with different code and machines. No physical phone was tested (`notTested.physicalMobile`).
 
-Current: no in-product prover; measurement in the harness only.
+Current: option C is implemented for local use. ADR-0032 is Proposed.
 
 | Option | Consequence |
 |---|---|
-| A. ADR allowing same-origin workers to receive witness data | Amends the invariant; workers join the secret boundary |
-| B. Single-thread only | UI blocked during each proof: longest heartbeat gaps 2,527, 2,389 and 2,609 ms in 3 desktop samples, and 17,112 ms in the single 6x-emulation sample (`bev` `summary.baseline.proofMainSingleThread.maxHeartbeatGapMs`, `summary.throttle6Mobile.proofMainSingleThread.maxHeartbeatGapMs`) |
-| C. Own module worker with `singleThread` inside | Not measured [UNVERIFIED] |
+| A. ADR allowing the multi-threaded prover | Faster; more workers join the secret boundary |
+| B. Single thread in the app page | Page blocked during each proof: up to 2,609 ms on desktop and 17,112 ms at 6x emulation (`bev` `summary.baseline.proofMainSingleThread.maxHeartbeatGapMs`, `summary.throttle6Mobile.proofMainSingleThread.maxHeartbeatGapMs`); needs OD-10 B |
+| C. One own worker, single thread inside (**current**) | Slower proof, page stays usable; the owner must accept the hand-off of words and store key and add it to the invariant |
+| D. Refuse | No in-product prover |
 
 Blocks: activation.
 
-## OD-12 Engine plaintext-at-rest storage
+## OD-12 Engine plaintext-at-rest storage and local data protection
 
-Question: How is local RAILGUN data protected at rest?
+Question: Is the way local RAILGUN data is now protected at rest acceptable?
 
 Facts:
-- Engine 9.9.1 encrypts only the wallet record; decrypted notes (value, random, counterparties, memo, nullifier, POI
-  data) are stored as plain msgpack (`RESEARCH.md:178`; `rec-readme:239-244`; `rg:recovery/requirements.ts:39-42`).
-- W6 RG-PRIV-02 (low) after R1: ACCEPTED-RESIDUAL R1-RG-PRIV-02. Every guarantee carries the at-rest text
-  (`rg:disclosures.ts:25`, `:61`) and a structured `atRest` list per operation (`rg:disclosures.ts:29-44`;
+- Upstream: engine 9.9.1 encrypts only the wallet record; decrypted notes (value, random, counterparties, memo, nullifier,
+  POI data) are stored as plain msgpack (`RESEARCH.md` section 10; `rec-readme:404-409`; `rg:recovery/requirements.ts:39-42`).
+- **Engine store (new).** The runtime worker gives the SDK an in-memory database and writes only AES-GCM records and a
+  sealed manifest to IndexedDB. The keys come from the 32-byte store key by HKDF (`rt:src/store.mjs:1`, `:29-36`). A changed,
+  removed or added record gives `store-corrupt` before the SDK starts (test RT-W05). Limits: a complete older copy opens
+  (D2), sizes, counts and write times are visible (D3), seed text and notes are readable in the worker while it runs (D4)
+  (`rt:DEVIATIONS.md:23-28`).
+- **App store (new).** Journal, inventory, restore sessions and the store key are in the IndexedDB database
+  `ghostpay-railgun`, encrypted with AES-GCM. The vault key is wrapped with a key made from a passphrase of at least 10
+  characters (PBKDF2-SHA256, 600,000 iterations; `apps/web/src/features/railgun/storage/keys.ts:29-30`, `:61-66`). Tests
+  RT-S01 to RT-S12 and WP3-V1 to WP3-V11 are in `apps/web/src/features/railgun/storage/*.test.ts`.
+- Known limits of the app store (`apps/web/DEVIATIONS.md:294-304`): someone who copies the database or a backup file can
+  guess a weak passphrase offline; an older copy of the database is noticed through a counter in localStorage, but a copy of
+  the whole browser profile holds the older counter too; the backup file contains the key of the payment tags; it was
+  checked in Chromium only.
+- EP-VAULT-1 (MUST) says that notes and secrets are stored only through `@ghostpay/secret-box`
+  (`docs/remote/privacy-specs/external-pools.md:234`). Both new stores use WebCrypto directly and do not use that package.
+  The rule was written for `external-pools`; whether it binds these stores is part of this decision.
+- W6 RG-PRIV-02 (low): ACCEPTED-RESIDUAL R1-RG-PRIV-02. Every guarantee carries the at-rest text
+  (`rg:disclosures.ts:26`, `:67`) and a structured `atRest` list per operation (`rg:disclosures.ts:32-45`;
   R1-INT-RG-PRIV-02, `rg-dev:58`, `sp-dev:52`). The port contract requires an encrypting or in-memory store
-  (`rg-dev:40`). The UI shows `atRest` as its own "kept on this device" section with its own acknowledgement
-  (`rg:ui-model.ts:12-15`, R1-F-OBSERVER, R1-F-DEVICE-ACK; `10ae1934`). Whether the engine stores the shield sender's
-  public address is [UNVERIFIED]; it is listed to fail closed (`rg-dev:58`).
+  (`rg-dev:40`); the runtime meets it. The adapter cannot see which store is used, so the text stays unconditional. The UI
+  shows `atRest` as its own "kept on this device" section with its own acknowledgement (`rg:ui-model.ts:12-15`).
 - The settlement-provider `Observer` type was not widened; `atRest` is a separate field. Widening it is an open owner
   decision (`sp-dev:52`, R1-INT-RG-PRIV-02).
-- Harness: the engine store must be `memdown` (FIXED in `0d2ce3a2`; `h-dev:39`, P1; `ev:port-e2e.json` `engineDb`).
-  The browser measurement harness still uses level-js (`tools/railgun-qualification/browser/src/entry.mjs:8`, `:186`).
-- EP-VAULT-1 (MUST): notes and secrets only through `@ghostpay/secret-box` (`docs/remote/privacy-specs/external-pools.md:234`).
-- Journal sealing is caller-supplied (`rg-dev:19`, W3-D13). Since R1 `seal`/`open` receive a context (intent digest,
-  version, state) to bind as associated data (`rg:provider.ts:41-48`, `:94-96`; W6 RG-INFO-01 FIXED in `55d08397`).
-  The harness test sealer binds that context but is NOT encryption (`h-dev:44`, P6; `ev:port-e2e.json`
-  `journalSeal`). Production needs a real authenticated-encryption sealer (`rep:r1b-d.md` OWNER DECISIONS 4).
-- The restore session key can be recognised from a public 0zk address (`rec-readme:280-281`; W6 RG-PRIV-03, info).
-  ACCEPTED-RESIDUAL R1-RG-PRIV-03: a keyed fingerprint needs a vault-derived secret in the recovery API, left to the
-  owner (`rec-readme:294-295`).
+- Harness: the engine store must be `memdown` (`0d2ce3a2`; `h-dev:39`, P1; `ev:port-e2e.json` `engineDb`). The browser
+  measurement harness still uses level-js (`tools/railgun-qualification/browser/src/entry.mjs:8`, `:186`). The runtime does
+  not use level-js.
+- Journal sealing is caller-supplied (`rg-dev:19`, W3-D13). `seal`/`open` receive a context (intent digest, version, state)
+  to bind as associated data (`rg:provider.ts:45-52`, `:110-111`; W6 RG-INFO-01 FIXED in `55d08397`). The app vault supplies
+  a real AES-GCM sealer. The harness test sealer binds the context but is NOT encryption (`h-dev:44`, P6).
+- The restore session key can be recognised from a public 0zk address (`rec-readme:454-455`; W6 RG-PRIV-03, info).
+  ACCEPTED-RESIDUAL R1-RG-PRIV-03 (`rec-readme:468-469`). The app stores sessions encrypted, so the name is not readable in
+  its database (test RT-S01).
 - Error views never show or copy the error message (`rg:ui-model.ts:23`, R1-F-ERRORS); recovery messages are fixed
   text (W6 RG-PRIV-04 FIXED in `cdf1ddb9`; `rep:r1-c.md`).
-- level-js 6.1.0 is deprecated upstream; the engine needs its abstract-leveldown 7 API (W5 finding 8).
 
-Current: no product storage adapter; plaintext storage is disclosed, not prevented.
+Current: options A and B are combined: encrypted app store, encrypted engine store that can be rebuilt by a scan.
 
 | Option | Consequence |
 |---|---|
-| A. Require an encrypting storage wrapper keyed through `@ghostpay/secret-box` | New construction around WebCrypto AES-GCM that needs review (inference); performance [UNVERIFIED] |
-| B. In-memory engine DB with full rescan after every unlock | Nothing at rest; Sepolia-size scan time unmeasured (the recovery E2E chain head was block 1250, `ev:recovery-e2e.json` `activity.head`) |
-| C. Accept plaintext with disclosure | Needs an EP-VAULT-1 exception; anyone with profile access reads payment history |
+| A. Accept the two WebCrypto stores as built (**current**) | Needs a decision on EP-VAULT-1 and on the limits above; no outside review was done |
+| B. Move the app store to `@ghostpay/secret-box` | Meets EP-VAULT-1 to the letter; new work and a format change |
+| C. In-memory engine database with a full rescan after every unlock | No notes at rest; Sepolia-size scan time unmeasured (the recovery E2E chain head was block 1250, `ev:recovery-e2e.json` `activity.head`) |
 
-Also decide: journal seal key source and the production sealer; session-store encryption and a keyed session
-fingerprint (R1-RG-PRIV-03); widen `Observer` or keep `atRest` separate (R1-INT-RG-PRIV-02); level-js versus
-browser-level.
+Also decide: a keyed session fingerprint (R1-RG-PRIV-03); widen `Observer` or keep `atRest` separate (R1-INT-RG-PRIV-02);
+the passphrase rule; the payment tag key in the backup file (WP3-V2).
 
-R1 decisions to ratify: R1-RG-PRIV-02 (`rg-dev:40`); R1-INT-RG-PRIV-02 (`rg-dev:58`, `sp-dev:52`); R1-RG-PRIV-03
-(`rec-readme:294-295`); R1-F-OBSERVER, R1-F-DEVICE-ACK, R1-F-ERRORS (`rg:ui-model.ts:12-15`, `:23`); harness P1 and P6
-(`h-dev:39`, `:44`).
+Ids to ratify: R1-RG-PRIV-02 (`rg-dev:40`); R1-INT-RG-PRIV-02 (`rg-dev:58`, `sp-dev:52`); R1-RG-PRIV-03
+(`rec-readme:468-469`); R1-F-OBSERVER, R1-F-DEVICE-ACK, R1-F-ERRORS (`rg:ui-model.ts:12-15`, `:23`); harness P1 and P6
+(`h-dev:39`, `:44`); runtime D1 to D4 (`rt:DEVIATIONS.md:25-28`); WP3-V2, WP3-V6.
 
 Blocks: activation.
 
@@ -533,21 +595,25 @@ Facts:
   `owner-approved`, and off 31337 requires an injected `ApprovalVerifier` over the canonical bytes
   (`sp:activation.ts:154-187`, key lines `:172-176`; `encodeApprovalRecord` `:119`; verifier type `:133`). A throw or
   any result other than `true` refuses.
-- The adapter uses the bound check (`rg:provider.ts:598-602`) and computes the digest with `railgunDeploymentDigest`
-  (`rg:provider.ts:347`). The digest covers deployment id, chain, addresses, code hashes, fee caps, POI fields, list
+- The adapter uses the bound check (`rg:provider.ts:816-820`) and computes the digest with `railgunDeploymentDigest`
+  (`rg:provider.ts:498`). The digest covers deployment id, chain, addresses, code hashes, fee caps, POI fields, list
   keys, `minConfirmations`, status and artifact pins (`rg:deployment.ts:126-130`). It does not cover the RPC, POI node
   URLs or broadcaster policy, which `sp-dev:37` names as possible digest content (OWNER DECISION R1-W6-07).
 - ACCEPTED-RESIDUAL R1-W6S-10: the legacy `evaluateActivation`/`assertActivated` stay unbound and unauthenticated
   for read-only UI status and compatibility (`sp:activation.ts:95-111`; `sp-dev:38`).
-- Provider version is `0.2.0` (`rg:provider.ts:35`); approvals for 0.1.0 no longer activate (`rg-dev:44`,
-  R1-VERSION).
+- Provider version is `0.3.0` (`rg:provider.ts:36`); approvals for 0.1.0 and 0.2.0 no longer activate (`rg-dev:44`,
+  R1-VERSION; `rg-dev:69`, R2-VERSION).
 - Off 31337 the UI offers a provider only when `activation.authenticated === true` (`rg:ui-model.ts:18`, R1-F-AUTH).
 - The repo has a manifest signature module whose `RELEASE_KEY` is deliberately `undefined` until an offline key is
   generated (`packages/chain-adapters/src/deploymentsSignature.ts:14-19`).
 - Web invariant: payment stays disabled without an authenticated manifest (`SKILL.md:24`).
+- For local use the loopback tool writes an approval into `railgun-local.json` that is bound to that local deployment and
+  chain 31337 (`rt:serve/local-stack.mjs:69-76`; test "local-stack: the config has the agreed form, a valid deployment and an
+  approval that is bound to it" in `rt:test/runtime.e2e.test.mjs:165`). It is a test record and activates nothing else.
 
-Current: no record and no verifier exist, so the provider is disabled everywhere (`sp:activation.ts:45`); off 31337
-bound activation is refused without a verifier (`sp:activation.ts:175-176`).
+Current: no owner record and no verifier exist, so the provider is disabled everywhere except on a local chain with a
+local test record (`sp:activation.ts:45`); off 31337 bound activation is refused without a verifier
+(`sp:activation.ts:175-176`).
 
 | Option | Consequence |
 |---|---|
@@ -558,8 +624,8 @@ bound activation is refused without a verifier (`sp:activation.ts:175-176`).
 Also decide: who may sign; the maximum validity (90 days today); what goes into the deployment digest (R1-W6-07);
 when the legacy unbound API is removed (R1-W6S-10).
 
-R1 decisions to ratify: R1-W6-07 (`sp-dev:37`); R1-W6S-10 (`sp-dev:38`); R1-VERSION (`rg-dev:44`); R1-F-AUTH
-(`rg:ui-model.ts:18`).
+Ids to ratify: R1-W6-07 (`sp-dev:37`); R1-W6S-10 (`sp-dev:38`); R1-VERSION (`rg-dev:44`); R2-VERSION (`rg-dev:69`);
+R1-F-AUTH (`rg:ui-model.ts:18`).
 
 Blocks: Sepolia testing through the adapter, activation.
 
@@ -571,12 +637,12 @@ Facts:
 - Write-ahead rule: `submitted` is saved before anything leaves the device; afterwards the state changes only on
   chain evidence and never becomes `expired` (`sp:lifecycle.ts:17-24`).
 - W6-04 (medium) is FIXED with residuals. `submitted -> abandoned` is legal only with chain evidence
-  (`sp:lifecycle.ts:32`; `validateAbandonEvidence` `sp:lifecycle.ts:312-336`): no receipt (or, for a spend, its own
-  bound reverted receipt), at least `minConfirmations` blocks since submission (at least 12 off 31337, `:325`), spend
+  (`sp:lifecycle.ts:32`; `validateAbandonEvidence` `sp:lifecycle.ts:354-391`): no receipt (or, for a spend, its own
+  bound reverted receipt), at least `minConfirmations` blocks since submission (at least 12 off 31337), spend
   nullifiers unspent, and the user's acknowledgement that a signed transaction may still land. An intent abandoned
   after submission stays watched; chain evidence can still move it to `included` or `failed`
-  (`sp:lifecycle.ts:21-22`, `:37`). Adapter: `abandon` (`rg:provider.ts:968-1010`; `rg-readme:160-174`). Restore
-  reports it as `abandoned-watched`; it does not block spends, but the UI must keep watching (`rec-readme:303-304`);
+  (`sp:lifecycle.ts:21-22`, `:37`). Adapter: `abandon` (`rg:provider.ts:1429-1498`; `rg-readme:280-322`). Restore
+  reports it as `abandoned-watched`; it does not block spends, but the UI must keep watching (`rec-readme:480-481`);
   the UI shows an abandoned record with unknown `everSubmitted` as still watched (`rg:ui-model.ts:21`). Commits:
   `83af3d8a`, `55d08397`, `cdf1ddb9`, `92b54bb8`/`9aeaccc9`, `10ae1934`.
 - A bound reverted spend at depth with unspent nullifiers can be abandoned (`RevertedReplayableAbandonEvidence`,
@@ -589,18 +655,35 @@ Facts:
   one spend win) (`sp-dev:34`). For deposits this is explicit: if the old signed shield lands later, both execute
   (R1-W6-04-DEPOSIT, `rg-dev:30`).
 - W6-01 (adapter part) FIXED in `55d08397`: activation, expiry and disclosure completeness are re-checked right before
-  `submitted` (`rg:provider.ts:630-637`).
+  `submitted` (`recheck`, `rg:provider.ts:848-855`).
+- **Three more ways out were added in passes 2 and 3. Each needs its own answer of the user**, and each keeps the record
+  watched:
+  - R2-REG-08 (`rg-dev:77`): a deposit whose blocks cannot be searched completely can be given up with
+    `acknowledgeUnsearched`. Text: "This deposit may already be on chain. If you deposit again, both can go through."
+  - R2-NEW-07 (`rg-dev:95`): a deposit of exactly this amount to the same note in another transaction needs
+    `acknowledgeMatchingDeposit`. Text: "... If you deposit again, you deposit twice."
+  - AB2-R3-02 (`rg-dev:107`): a spend whose notes a final transaction spent, when nobody can tell whether that was this
+    payment, needs `acknowledgePossiblyPaid`. Text: "This payment may already have been made. Check with the recipient
+    before you pay again." The state is `abandoned`, never `failed`.
+- R2-NEW-03 (`rg-dev:91`): a record whose payload cannot be read is rebuilt from the last inventory
+  (`reconcile({ previous })`). Without evidence in that inventory it stays blocked for good.
+- R2-REG-09 (`rg-dev:78`): a payment that is confirmed can be made again only with `repeatPayment: true`; otherwise it is
+  refused as `REPEAT_PAYMENT`. The UI must ask.
+- AB2-R3-08 (`rg-dev:111`): a deposit whose own transaction reverted is `failed` and no longer watched when the search is
+  complete. A second copy that lands later is not noticed.
+- R2-NEW-06 (`rg-dev:94`): records written with the older content encoding v1 are not recognised as the same payment. No
+  such journal is known to exist.
 - Duplicate guard (W6-09): `intentContentKey` (HMAC-SHA-256 with a wallet secret) and exclusive acquire
-  (`sp:journal.ts:21`, `:31`, `:36`; FIXED in `83af3d8a`, passed by the adapter `rg:provider.ts:102-103`).
+  (`sp:journal.ts:27`, `:50`, `:55`; FIXED in `83af3d8a`, passed by the adapter `rg:provider.ts:117-118`).
   ACCEPTED-RESIDUAL R1-W6-09: atomic only as far as the journal port is linearizable; of two racing tabs at most one
   proceeds and both may refuse; a Web Lock would be stricter (`sp-dev:36`). A "different" payment (other amount or
   recipient) from the same notes is not blocked by the content key (`rg-dev:57`).
 - A spend whose own transaction reverted and whose nullifiers stay unspent is `unresolved` for restore until it is
-  abandoned (`rec-readme:296-298`); an `unresolved` intent blocks spends with no time limit (`rec-readme:276-278`).
-  `rec-readme:296-298` was written before R1-INT-W6-04 and says "until an owner-approved abandon rule exists".
+  abandoned (`rec-readme:470-475`); an `unresolved` intent blocks spends with no time limit (`rec-readme:441-444`).
 - Relayed submission is not enabled (OD-17), so no relayed timeout exists.
 
-Current: evidence-gated abandon; the record stays watched; retries of spends must share a nullifier.
+Current: evidence-gated abandon; the record stays watched; retries of spends must share a nullifier; a second deposit
+after an unproven first one needs the extra acknowledgement.
 
 | Option | Consequence |
 |---|---|
@@ -609,12 +692,16 @@ Current: evidence-gated abandon; the record stays watched; retries of spends mus
 | C. No exit (pre-R1 behaviour) | One stuck intent blocks all RAILGUN spends |
 
 Also decide: a user-acknowledged timeout for relayed submission if C2 is ever enabled (W6 W6-04 remediation); whether a
-Web Lock is required around authorization (R1-W6-09); a dropped-transaction rule for intents that stay `unresolved`
-(`rec-readme:276-278`).
+Web Lock is required around authorization (R1-W6-09; the app vault already takes one per profile, tests RT-S07); a
+dropped-transaction rule for intents that stay `unresolved` (`rec-readme:441-444`); the wording of the three questions
+above; whether a deposit may be given up at all without a complete search (R2-REG-08), or only after the user names the
+transaction.
 
-R1 decisions to ratify: R1-W6-04 (`sp-dev:34`; `rec-readme:303-304`); R1-W6-04-DEPOSIT, R1-W6-04-RETRY (`rg-dev:30`,
+Ids to ratify: R1-W6-04 (`sp-dev:34`; `rec-readme:480-481`); R1-W6-04-DEPOSIT, R1-W6-04-RETRY (`rg-dev:30`,
 `:32`); R1-INT-W6-04 (`sp-dev:53`, `rg-dev:57`); R1-INT-RETRY-TREE (`rg-dev:59`); R1-W6-09 (`sp-dev:36`); R1-F-WATCHED
-(`rg:ui-model.ts:21`).
+(`rg:ui-model.ts:21`); R2-REG-08, R2-REG-09, R2-NEW-03, R2-NEW-06, R2-NEW-07 (`rg-dev:77-78`, `:91`, `:94-95`;
+`sp-dev:63-68`); AB2-R3-02, AB2-R3-08 (`rg-dev:107`, `:111`; `sp-dev:76`); UI-MATCHING-DEPOSIT, UI-GIVE-UP
+(`rg-dev:138`, `:141`).
 
 Blocks: activation.
 
@@ -623,27 +710,27 @@ Blocks: activation.
 Question: Is `confirmed` (included at depth) enough, or must the payee confirm receipt before anything says "paid"?
 
 Facts:
-- `confirmed` means included and at the pinned depth, not delivered (`rg:provider.ts:151-152`); every guarantee says
-  so (`rg:disclosures.ts:24`, `:61`). `reconcile` sets it only for a receipt bound to the intent at the deployment's
-  depth (`rg:provider.ts:910-963`, `:947`; binding `:859-864`).
+- `confirmed` means included and at the pinned depth, not delivered (`rg:provider.ts:171-172`); every guarantee says
+  so (`rg:disclosures.ts:25`, `:67`). `reconcile` sets it only for a receipt bound to the intent at the deployment's
+  depth (`rg:provider.ts:1287-1424`, `:1322`; binding `:1106-1117`).
 - W6-CRYPTO-01 (low) is FIXED in `55d08397` and `10ae1934`: the note memo must be empty and `annotationData` exactly
   62 bytes, else `CALLDATA_INVALID` (`rg:calldata.ts:129-138`); the UI label is "Confirmed on chain" with an
   "included, not delivered" explanation (`rep:r1b-f.md` W6-CRYPTO-01 row).
 - Whether the recipient can decrypt is still not checked: that needs the payee's viewing key or EC arithmetic, which
-  the package must not implement (`rg-readme:304-308`). Only the prover can bind a wrong ciphertext (W6 PoC:
+  the package must not implement (`rg-readme:515-519`). Only the prover can bind a wrong ciphertext (W6 PoC:
   third-party edit fails verification).
 - ACCEPTED-RESIDUAL R1-W6-CRYPTO-01: no payee acknowledgement is implemented; a payee-side scan acknowledgement is an
   owner/product decision (`rg-dev:33`).
 
-Current: chain-evidence meaning; dormant, no "paid" text.
+Current: chain-evidence meaning; no "paid" text.
 
 | Option | Consequence |
 |---|---|
 | A. Accept "included" semantics; UI never says paid or delivered for private transfers (**current**, R1-W6-CRYPTO-01) | Merchant may not see a payment the payer's journal shows as confirmed, if the payer's engine misbehaves |
-| B. Require payee-side acknowledgement (payee scan finds the note) | Payee must scan; with no GhostPay backend the acknowledgement channel is undesigned [UNVERIFIED] |
+| B. Require payee-side acknowledgement (payee scan finds the note) | Payee must scan; with no GhostPay backend the acknowledgement channel is undesigned [UNVERIFIED]. The signed payment request of this lane goes from seller to payer only (`packages/settlement-railgun/src/request`) |
 | C. Allow only shield and unshield, no third-party private transfers | Removes the main RAILGUN use |
 
-R1 decisions to ratify: R1-W6-CRYPTO-01 (`rg-dev:33`).
+Ids to ratify: R1-W6-CRYPTO-01 (`rg-dev:33`).
 
 Blocks: activation.
 
@@ -654,22 +741,19 @@ Question: Is upstream governance control over fees, keys and code between quote 
 Facts:
 - The upstream owner can raise shield or unshield fees to 50% (`RailgunLogic.sol:141-144` at `36bcf5ed`), set
   verification keys (`Verifier.sol:35-39`) and upgrade or pause the proxy; execution uses the live fee
-  (`RailgunLogic.sol:328`) (W6 W6-CRYPTO-04, low). `rep:r1b-f.md` (UNVERIFIED) did not re-read the deployed
-  `4beb117f` source. This verifier read the harness provenance cache for that build,
-  `/home/user/wt/w1-sdk/tools/railgun-qualification/.cache/provenance/build-4beb117/src` (session-local, not
-  committed). Its `RailgunSmartWallet.sol` sha256 `9f5a6dda…f10c` equals `ev:provenance-sepolia.json`
-  `builds[0].railgunSmartWalletSolSha256`. In that cache the same 50% caps are at `RailgunLogic.sol:138-139`,
-  `setVerificationKey` at `Verifier.sol:35` and the live unshield fee at `RailgunLogic.sol:327`. Other files of that
-  tree have no committed hash.
-- Before signing, the adapter reads both fees and refuses any above the pin (`FEE_ABOVE_PIN`, `rg:deployment.ts:205-207`).
+  (`RailgunLogic.sol:328`) (W6 W6-CRYPTO-04, low). The deployed build `4beb117f` has the same 50% caps
+  (`RailgunLogic.sol:138-139`), `setVerificationKey` at `Verifier.sol:35` and the live unshield fee at
+  `RailgunLogic.sol:327`. Read from the public repository with
+  `git show 4beb117f:contracts/logic/RailgunLogic.sol`; the harness provenance cache that an earlier version named is gone.
+- Before signing, the adapter reads both fees and refuses any above the pin (`FEE_ABOVE_PIN`, `rg:deployment.ts:210-212`).
   `authorize` re-quotes after the user's review and refuses if a fee or another bound term changed (`QUOTE_CHANGED`,
-  `rg:provider.ts:724-725`, `:622-628`; bound keys `:228`; W6-08 FIXED in `83af3d8a`, `55d08397`).
+  `rg:provider.ts:966-969`, `:840-846`; bound keys `:315`; W6-08 FIXED in `83af3d8a`, `55d08397`).
 - W6-CRYPTO-04 FIXED in `55d08397` and `10ae1934`: the quote carries `feeAsOfBlock` and a governance caveat
-  (`rg:provider.ts:476-482`; text `rg:disclosures.ts:26`), and `reconcile` compares the included fee and net amount
-  and reports `fee-discrepancy` (`rg:provider.ts:153`, `:883-894`, `:917`, `:947-948`). Without a valid fee block the
+  (`rg:provider.ts:629-635`; text `rg:disclosures.ts:27`), and `reconcile` compares the included fee and net amount
+  and reports `fee-discrepancy` (`rg:provider.ts:173`, `:1134-1145`, `:1299`, `:1322-1323`). Without a valid fee block the
   UI says "when quoted"; the caveat is shown either way (`rg:ui-model.ts:22`, R1-F-FEE-BLOCK).
-- Flag from the code: `feeAsOfBlock` is the block number read after the two fee reads (`rg:deployment.ts:205-209`),
-  not a block the fee reads were pinned to.
+- `feeAsOfBlock` is read before the two fee reads (DOC-2, `01d6a70c`; `rg:deployment.ts:208-211`). The fees are those of
+  that block or a later one. The reads are still not pinned to one block.
 - ACCEPTED-RESIDUAL R1-W6-CRYPTO-04: a discrepancy is flagged, not prevented; the contract has no max-fee field
   (`rg-dev:36`). Fee arithmetic matches upstream in 120,042 cases (W6 W6-CRYPTO-04).
 - Transactions carry no deadline (OD-14). Sepolia governance addresses: OD-06.
@@ -682,7 +766,7 @@ Facts:
 
 Current: pre-sign pin and re-quote; disclosure states the fee as of a block with the governance caveat.
 
-R1 decisions to ratify: R1-W6-CRYPTO-04 (`rg-dev:36`); R1-F-FEE-BLOCK (`rg:ui-model.ts:22`).
+Ids to ratify: R1-W6-CRYPTO-04 (`rg-dev:36`); R1-F-FEE-BLOCK (`rg:ui-model.ts:22`).
 
 Blocks: activation.
 
@@ -691,30 +775,36 @@ Blocks: activation.
 Question: Which third-party services may RAILGUN depend on, and is relayed submission allowed?
 
 Facts:
-- Services: the user's RPC; a POI node (OD-07); a hard-coded quick-sync indexer (`rail-squid.squids.live`,
-  `RESEARCH.md:179`); a hard-coded IPFS gateway `ipfs-lb.com` (`RESEARCH.md:180`); for relayed mode, Waku service nodes
-  and third-party broadcasters (`RESEARCH.md:125`, `:157`). Who sees what: `RESEARCH.md:163-174`, `PRIVACY.md`
-  section 9.
+- Services of the upstream SDK: the user's RPC; a POI node (OD-07); a hard-coded quick-sync indexer
+  (`rail-squid.squids.live`) and a hard-coded IPFS gateway `ipfs-lb.com` (`RESEARCH.md` section 10); for relayed mode, Waku
+  service nodes and third-party broadcasters (`RESEARCH.md` sections 6 and 9). Who sees what: `RESEARCH.md` section 9,
+  `PRIVACY.md` section 9.
+- **The runtime of this lane contacts only its own origin** (`connect-src 'self'`, `rt:src/csp.mjs:3`; tests RT-W01). It
+  sends chain requests to `/rpc` on the loopback server, which passes them to a local node and refuses every method that
+  could send a transaction (`rt:README.md:76-78`). The quick-sync functions are stubbed out, and the build fails when an
+  indexer address is in the bundle (`rt:DEVIATIONS.md:11`, S3). Circuit files come from the build folder, not from a
+  gateway. No POI node and no broadcaster can be configured. So a configuration without the indexer now exists and is
+  tested on chain 31337. On Sepolia it was never run.
 - Self-submission makes the public wallet `msg.sender`, linking it to the transaction and, for unshields, to the
-  recipient (`RESEARCH.md:158`; `rg:disclosures.ts:11`).
+  recipient (`RESEARCH.md` section 9; `rg:disclosures.ts:11`).
 - RG-PRIV-01 FIXED in `55d08397`: off 31337, spends name the eligibility service, indexer and artifact host
-  (`rg:disclosures.ts:47`, `:52-55`).
+  (`rg:disclosures.ts:48`, `:58-61`).
 - W6-02 FIXED for `authorize` in `55d08397`: no port, RPC or broadcaster call before activation, consent and the
-  reviewed quote (`rg:provider.ts:710-717`). OWNER DECISION R1-W6-02: `prepare*`, `availability` and
+  reviewed quote (`rg:provider.ts:953-960`). OWNER DECISION R1-W6-02: `prepare*`, `availability` and
   `checkEligibility` still make read-only RPC, engine and POI-node status calls without consent, and a relayed quote
   reads the broadcaster fee cache only (`rg-dev:38`).
 - The UI consent names the union of the capability's external services and every external party in the guarantees,
   the RPC provider included (`rg:ui-model.ts:16-17`, R1-F-CONSENT).
-- Flag from the code: the structured RPC entry lists IP address, timing, scan range and, for self-submission, the
-  sender public address (`rg:disclosures.ts:51`). It does not name the pre-submission reads that R1 added, such as
-  `eth_estimateGas` from the submitting address (`rg:provider.ts:640-646`); the free text says the RPC sees "the
-  transactions you read or send" (`rg:disclosures.ts:17`).
+- The structured RPC entry now also names the token, the fee, the amount and the withdrawal recipient that the reads before
+  submission show, and the free text says so (DOC-3, `01d6a70c`; `rg:disclosures.ts:52-57`, `:17`). The gas estimate and
+  the simulation send the unsigned transaction with the public address (`rg:provider.ts:857-866`).
 - MISSION §5: new trust assumptions and external services must be disclosed and approved before becoming mandatory.
   REV3 D4 permits disclosed non-custodial external providers. No configuration needs a GhostPay backend or relayer
-  (`RESEARCH.md:167`).
+  (`RESEARCH.md` section 9).
 
 Current: self-submission only unless an integrator injects a broadcaster client; never relayed on 31337
-(`rg:provider.ts:350`); relayed needs consent and is never a fallback (`rg:provider.ts:110`;
+(`rg:provider.ts:501`); relayed needs consent and is never a fallback (`rg:provider.ts:125`; the runtime protocol accepts
+`sendWithPublicWallet: true` only, `rt:src/protocol.mjs:133-134`;
 `ev:port-e2e.json` `g["relayed.noBroadcaster"]` = `CAPABILITY_UNSUPPORTED`). No broadcaster client exists in the repo
 or the harness (`PRIVACY.md` configuration C2).
 
@@ -727,66 +817,113 @@ or the harness (`PRIVACY.md` configuration C2).
 
 Also decide: whether read-only probes before consent are acceptable (R1-W6-02).
 
-R1 decisions to ratify: R1-W6-02 (`rg-dev:38`); R1-F-CONSENT (`rg:ui-model.ts:16-17`).
+Ids to ratify: R1-W6-02 (`rg-dev:38`); R1-F-CONSENT (`rg:ui-model.ts:16-17`).
 
 Blocks: Sepolia testing, activation.
 
-## OD-18 Recovery policy and finality depth
+## OD-18 Recovery policy, lost journal and finality depth
 
-Question: Do RAILGUN recovery records enter the shipped backup format, and which recovery and finality defaults apply?
+Question: Which recovery and finality defaults apply? May a user spend again after the payment journal was lost and the loss
+was accepted? Do RAILGUN recovery records enter the shipped backup format?
 
-Facts:
-- The inventory is not in the shipped backup format; adding it needs owner approval and #931/#1007 review
-  (`rec-readme:97-99`). Without it, restore uses `journalCoverage: 'lost'` (`rec-readme:99`), which always blocks
-  spend (`rec-readme:65`, `:274-275`).
-- The mnemonic (and optional password) is the root backup (`RESEARCH.md:181`). Exiting through another RAILGUN client
+Facts, lost journal:
+- `journalCoverage: 'lost'` blocks every spend (`INVENTORY_INCOMPLETE` / `journal-lost`, `rg:recovery/safeguards.ts:113`,
+  `rec-readme:439-440`). This holds also after the user accepted the loss.
+- **Spends open again only when the owner turns on `allowAcceptedJournalLoss`** (`rg:recovery/safeguards.ts:26-31`, default
+  `false` at `:42`). Before that the user must run a restore, wait at least `minConfirmations` blocks, confirm the loss, and
+  the scan must start at the deployment block (`rec-readme:305-353`; tests `REG-2: ...` in
+  `rg:recovery/remediation-r2.test.ts:357-472`). The app vault adds its own lock: after a rollback, a lost counter or an
+  import of a backup file it takes no new payment until that loss was accepted (tests `WP3-V1` in
+  `apps/web/src/features/railgun/storage/recovery.test.ts:105-205`).
+- Deposits are not gated by the inventory. After the loss was accepted, the same deposit can be made again (test
+  `WP3-V1 T18: after a rollback only an accepted loss makes the vault current ...`, last line).
+- **What can happen to a payment that was sent before the loss:**
+  - The lost journal was the only record of it: nothing in the app knows it. It can still land. If the user pays the same
+    again, the recipient can be paid twice. One note can never be spent twice, but the second payment can use other notes
+    (`rec-readme:352-353`).
+  - An older copy of the journal still lists it as `authorized` ("never sent"): applying the restore result moves that record
+    to `abandoned` without marking it as sent, and a new payment is then possible (`rg:recovery/restore.ts:519`; read in
+    the code and seen by a lane in a scratch test, no committed test).
+  - An older copy lists it as `submitted`: the record cannot be moved without chain evidence and stays
+    `RECONCILIATION_REQUIRED`. New payments stay refused. This is safe, but the user may have no way on.
+  - A spend whose notes were spent since, and that nobody can match, can be ended only with the user's own answer that it may
+    have been paid (`possiblyPaidAcknowledged`, AB2-R3-02, `rec-readme:445-448`).
+- C2V2-06 (`rg-dev:117`, ACCEPTED-RESIDUAL): the waiting time does not cover a payment made with the original journal after a
+  restore that could not read it. The app has to restore with the journal before the next payment.
+- Without `findShieldTransaction` in the adapter, a deposit in a lost journal has no end (C2V2-05, `rg-dev:116`). The
+  runtime client has it.
+
+Facts, backups:
+- The inventory is not in the shipped GhostPay backup format; adding it needs owner approval and a restore-protocol review
+  (`rec-readme:149-151`).
+- This lane has a separate encrypted RAILGUN backup file with the journal, the inventory and the invoice links
+  (`apps/web/src/features/railgun/storage/backup-file.ts`, tests RT-S11). It is a new format and not the shipped one. It
+  holds no recovery words and no key that opens the vault. An import always counts as a possible loss.
+- The mnemonic (and optional password) is the root backup (`RESEARCH.md` section 10). Exiting through another RAILGUN client
   is outside GhostPay and untested [UNVERIFIED].
-- Spend-gate staleness defaults: 32 blocks and 600 s (`rg:recovery/safeguards.ts:26-27`).
+- A backup confirmation is valid for 90 days by default (`DEFAULT_MAX_BACKUP_AGE_SECONDS` = 7,776,000,
+  `rg:recovery/safeguards.ts:34-35`, `:163`). After that the user enters the words once more. This closes RG-REC-03, REG-3
+  and FV-01; it replaces the R1 default of no limit (`rec-readme:467`, `:486-488`).
+
+Facts, finality and staleness:
+- Spend-gate staleness defaults: 32 blocks and 600 s (`rg:recovery/safeguards.ts:41-43`).
 - W6-10 FIXED in `55d08397`, `cdf1ddb9` and `9aeaccc9`: confirmation depth is one deployment field, 1 on 31337 and at
   least 12 elsewhere (`rg:deployment.ts:96-101`; Sepolia candidate 12, `:155`); success and revert become final at
-  the same depth; restore takes the deployment's value per chain, default 12 (`rec-readme:108-110`); abandon evidence
-  off 31337 needs at least `MIN_PUBLIC_TESTNET_CONFIRMATIONS` = 12 (`sp:lifecycle.ts:44`, `:325`). The provider
-  option `minConfirmations` was removed (`rg-dev:39`).
+  the same depth; restore takes the deployment's value per chain, default 12 (`rec-readme:171-173`); abandon evidence
+  off 31337 needs at least `MIN_PUBLIC_TESTNET_CONFIRMATIONS` = 12 (`sp:lifecycle.ts:44`).
+- **12 is below the finality of the chain.** On 2026-12-30 the `finalized` block of Sepolia was 62 blocks behind the head
+  (12441013 and 12441075, one read). A block 12 deep can still be replaced in theory. Upstream states no depth.
+
+Facts, findings:
 - The two recovery defects of W1c are FIXED: a creation block between first and last activity is flagged and the scan
   starts from the deployment block (`cdf1ddb9`; `ev:recovery-e2e.json` check
   `7b.creationBetweenFirstAndLastActivity.flaggedAndAllNotesRecovered(W1c-D2)`); a deposit is not confirmed from an
   unrelated receipt (`5b.restoreDoesNotConfirmDepositFromApproveReceipt(W1c-D3)`). Recovery E2E: 60/60 checks,
   `defects` = [] (`ev:recovery-e2e.json` `summary`; label `node-test-2026-12-16T11:04:34.974Z`, committed in
-  `0d2ce3a2`).
+  `0d2ce3a2`, before passes 2 and 3).
 - RG-REC-01 FIXED in `cdf1ddb9` (`not-sent` needs the live journal) with ACCEPTED-RESIDUAL R1-RG-REC-01: a rollback to
   an older inventory is detected only while the restore session store survives, and an empty journal next to an
-  all-final inventory only through `journalRecordCount` (`rec-readme:288-292`).
+  all-final inventory only through `journalRecordCount` (`rec-readme:462-466`). The app vault adds a counter in
+  localStorage; a copy of the whole browser profile still passes (`apps/web/DEVIATIONS.md:297`).
 - RG-REC-02 FIXED in `55d08397` and `9aeaccc9`: the spend gate runs before the write-ahead record and sees every
-  journal record (`rg-dev:41`, `:55`). Deposits are not gated by the inventory but are refused while another intent
-  may be on chain (`rg-dev:41`).
-- RG-REC-03 FIXED in `cdf1ddb9`: only a branded backup confirmation counts (`ev:recovery-e2e.json` check
-  `8.gate.plainBackupObjectRefused(BACKUP_UNCONFIRMED, RG-REC-03)`). Default R1-RG-REC-03: confirmations have no maximum age (`rec-readme:293`).
+  journal record (`rg-dev:41`, `:55`). Deposits are refused while another intent may be on chain (`rg-dev:41`).
 - RG-REC-06 FIXED in `55d08397` and `cdf1ddb9`: a deposit without a hash reconciles from its Shield log, and an
   unreconcilable intent stays `unresolved` while spend stays blocked (`ev:recovery-e2e.json` checks
   `5.depositWithoutHash.confirmedByShieldEvent(RG-REC-06)`, `8.unreconcilableIntentStaysUnresolved(RG-REC-06)`).
 - W6-03 (medium) FIXED in `55d08397`, `cdf1ddb9` and `9aeaccc9`: the provider counts a receipt only if the transaction
-  went to the proxy with the recorded calldata and, for self-submission, from the submitter (`rg:provider.ts:859-864`).
+  went to the proxy with the recorded calldata and, for self-submission, from the submitter (`rg:provider.ts:1106-1117`).
   ACCEPTED-RESIDUAL R1-W6-03: restore binds by target, calldata digest and effect, not by sender, so a third party
-  replaying the same calldata is reported as this intent's inclusion (`rec-readme:299-302`). Default R1-W6-03: a
-  deposit's own reverted receipt is final (`failed`) at depth; a spend's is not (`rec-readme:296-298`; see OD-14).
-- R1-INT-WIRING and R1-INT-BINDINGS: the gate gets the journal view and record count; `recoveryBindings()` exports
-  `txKeccak`, deposit `npk`, nullifiers and per-chain depth; no recovery check was relaxed (`rg-dev:55-56`).
+  replaying the same calldata is reported as this intent's inclusion (`rec-readme:476-479`). Default R1-W6-03: a
+  deposit's own reverted receipt is final (`failed`) at depth; a spend's is not (`rec-readme:470-475`; see OD-14).
 - REV3 D6: independent recovery, encrypted backups, reconcile chain state before retry.
 
-Current: inventory stored as opaque bytes through existing encrypted ports, not in backups; spend blocked after
-storage loss; 12 confirmations off 31337.
+Current: spends stay blocked after a journal loss, also after the user accepted it; backup confirmation at most 90 days
+old; 12 confirmations off 31337; RAILGUN records only in the own encrypted stores and the own backup file.
 
-| Option | Consequence |
+| Option (lost journal) | Consequence |
 |---|---|
-| A. Add inventory v1 to the shipped backup format (migration, #931/#1007 review) | Restore can reach a spendable state after storage loss |
-| B. Keep it out (**current**) | After storage loss GhostPay blocks RAILGUN spends until an override exists |
-| C. Define a reviewed `lost` override (full rescan from the deployment block) | Needs UX and policy |
+| A. Keep spends blocked for good (**current**, `allowAcceptedJournalLoss: false`) | No double payment through a spend; the funds stay in the pool until another RAILGUN client moves them |
+| B. Turn on `allowAcceptedJournalLoss` with the texts of `rec-readme:317-320` | The user can spend again; a payment that only the lost journal knew can be paid twice |
+| C. B, but only for a withdrawal to the user's own address | Not built; smaller harm when a payment is made twice (inference) |
 
-Also ratify: staleness defaults; the finality floor of 12 (R1-floor); a maximum backup-confirmation age; whether a
-remote or user-held counter should close the rollback residual (R1-RG-REC-01).
+| Option (backup format) | Consequence |
+|---|---|
+| A. Keep the separate RAILGUN backup file (**current**) | Two files for the user; an import still needs B above before a spend |
+| B. Add the inventory to the shipped backup format | Migration and review of the restore protocol |
 
-R1 decisions to ratify: R1-W6-10 (`rg-dev:39`); R1-floor (`sp-dev:43`); R1-RG-REC-02 (`rg-dev:41`); R1-RG-REC-01 both
-parts, R1-RG-REC-03, R1-W6-03 both parts (`rec-readme:288-302`); R1-INT-WIRING, R1-INT-BINDINGS (`rg-dev:55-56`).
+| Option (finality) | Consequence |
+|---|---|
+| A. 12 blocks (**current**, not used on Sepolia) | Below the finalized block of the chain |
+| B. Use the `finalized` tag or a depth above it | A payment needs more than 12 minutes until it counts as confirmed (62 blocks at 12 s); the RPC must support the tag |
+
+Also decide: the 90 days; the staleness defaults; what the app does with an older journal copy that lists a payment as
+`authorized` or `submitted` after an accepted loss; whether a remote or user-held counter should close the rollback residual
+(R1-RG-REC-01).
+
+Ids to ratify: R1-W6-10 (`rg-dev:39`); R1-floor (`sp-dev:43`); R1-RG-REC-02 (`rg-dev:41`); R1-RG-REC-01 both
+parts, R1-W6-03 both parts (`rec-readme:462-479`); R2-FV-01, R2-REG-2 (`rec-readme:486-490`); C2V2-05, C2V2-06
+(`rg-dev:116-117`); UI-LOSS-INPUTS, UI-BACKUP-LIMIT (`rg-dev:140`, `:143`); R1-INT-WIRING, R1-INT-BINDINGS
+(`rg-dev:55-56`).
 
 Blocks: activation.
 
@@ -795,31 +932,43 @@ Blocks: activation.
 Question: On what basis would GhostPay trust the RAILGUN SDK in a shipped client?
 
 Facts:
-- npm wallet 11.3.5, engine 9.9.1, shared-models 8.2.3 and waku client 10.0.1 cannot be matched to public git
-  commits; public default branches lag (`RESEARCH.md:14`).
+- The public source moved to GitLab, `https://gitlab.com/railgun-protocol/community/{wallet,engine,shared-models}`, with
+  tags `v11.3.5`, `v9.9.1` and `v8.2.3` that carry the pinned versions (read on 2026-12-30; `RESEARCH.md` section 0). The
+  GitHub repositories are older copies. Nobody has compared the npm files with these tags [UNVERIFIED]. The first version
+  of this file said that no public commit exists; that was true only for GitHub.
+- npm has nothing newer than the three pins (`npm view`, 2026-12-30). OSV.dev lists no advisory for wallet, engine and
+  shared-models; that is not evidence of none.
 - The wallet pins axios 1.7.2, its artifact downloader, with known advisories (W1a;
   `tools/railgun-qualification/NOTICE.md:72-74`).
 - Harness tree: 859 lock entries, all from registry.npmjs.org with integrity hashes (W6 W6S-08 verdict). The finder
   also reports 855 verified registry signatures and 92 attestations from `npm audit signatures` (W6S-08 finder
   evidence); the W6 verifier did not re-run that check, so those two counts are finder-reported only. The harness
-  lockfile is unchanged since `96f099b3` (`git diff --stat 96f099b3 6867d3e1 --
+  lockfile is unchanged since `96f099b3` (`git diff --stat 96f099b3 0d8d5d3ba --
   tools/railgun-qualification/package-lock.json` is empty).
-- Artifacts: the wallet hashes zkey and wasm only at download, never vkey, never cached files (`RESEARCH.md:113`;
+- Runtime tree: its own lockfile with 870 entries, all from registry.npmjs.org with integrity hashes, and the same three
+  SDK versions plus snarkjs 0.7.6 as direct dependencies (`rt:package.json`, `rt:package-lock.json`). `npm run check` tests
+  for exact pins. The build gives equal output for equal input (`rt:README.md:38-39`, test RT-B03 to RT-B05).
+- Artifacts: the wallet hashes zkey and wasm only at download, never vkey, never cached files (`RESEARCH.md` section 5;
   W6 W6S-06). The adapter pins the vkey and compares it with the on-chain key (`rg-dev:11`, W3-D5). In the package
-  the zkey and wasm digests stay port-attested (ACCEPTED-RESIDUAL R1-W6S-06, `rg-dev:37`; `rg-readme:317-318`). The
+  the zkey and wasm digests stay port-attested (ACCEPTED-RESIDUAL R1-W6S-06, `rg-dev:37`; `rg-readme:528-529`). The
+  runtime loads circuit files from its build folder and checks the SHA-256 of each one at every use; a changed file ends the
+  runtime before a proof (`rt:DEVIATIONS.md:12`; tests RT-B01, RT-B02). The
   harness port now hashes the exact bytes the prover loads, cache hits included (FIXED in `0d2ce3a2`; `h-dev:40`, P2):
   a tampered cached file is refused with `ARTIFACT_MISMATCH` and the restored cache passes (`ev:port-e2e.json`
   `f.cases["vi.tamperedCachedArtifact"]`, `["vi.afterCacheRestored"]`).
 - The verifier stays an injected trust root. The factory runs a known-answer test under the watchdog
-  (`rg:provider.ts:346`; `rg:verifier-kat.ts:70-86`; W6-CRYPTO-03 FIXED in `55d08397`); a verifier that special-cases
-  the test inputs is not detectable (ACCEPTED-RESIDUAL R1-W6-CRYPTO-03, `rg-dev:35`).
+  (`rg:provider.ts:497`; `rg:verifier-kat.ts:70-86`; W6-CRYPTO-03 FIXED in `55d08397`); a verifier that special-cases
+  the test inputs is not detectable (ACCEPTED-RESIDUAL R1-W6-CRYPTO-03, `rg-dev:35`). In the runtime the verifier runs in
+  the same worker as the prover, so it is not an independent check (WP1-VERIFIER, `rg-dev:155`).
 - Native prebuilt binaries load in the harness despite `--ignore-scripts`; NOTICE now says so (W6S-04 FIXED as
   documentation in `0d2ce3a2`; `NOTICE.md:57-66`). Whether keccak, secp256k1 and utf-8-validate load prebuilds or JS
   fallbacks in a full E2E is [UNVERIFIED] (`NOTICE.md:65-66`).
 - Bundle: 2,910,142 B brotli (`bev` `build.sdkBundleTotal.brotliBytes`), plus the circuit files per shape. Only the
   01x02 shape was measured: 4,429,517 B served (`bev` `summary.baseline.artifactBytesServed`; W5).
 
-Current: SDK only in the harness; adapter treats port output as untrusted (W3); artifact digests port-attested.
+Current: SDK only in the harness and the runtime; adapter treats port output as untrusted (W3); artifact digests
+port-attested. The runtime files are bound to one build by the SHA-256 of `manifest.json`, which the app build has to name
+(`VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256`).
 
 | Option | Consequence |
 |---|---|
@@ -827,7 +976,8 @@ Current: SDK only in the harness; adapter treats port output as untrusted (W3); 
 | B. Override vulnerable transitive deps (e.g. axios) | Departs from the tested upstream tree; needs re-qualification |
 | C. Wait for upstream tags or provenance matching npm | Timing outside GhostPay control |
 
-R1 decisions to ratify: R1-W6S-06 (`rg-dev:37`); R1-W6-CRYPTO-03 (`rg-dev:35`); harness P2 (`h-dev:40`).
+Ids to ratify: R1-W6S-06 (`rg-dev:37`); R1-W6-CRYPTO-03 (`rg-dev:35`); WP1-VKEY, WP1-VERIFIER (`rg-dev:150`, `:155`);
+harness P2 (`h-dev:40`).
 
 Blocks: activation.
 
@@ -836,18 +986,23 @@ Blocks: activation.
 Question: Which browsers must be qualified before activation, and what is the Tor Browser policy?
 
 Facts:
-- Only headless Chromium 158 was tested; Firefox, Safari/WebKit, Tor Browser, physical mobile and headed Chromium were
-  not (`bev` `notTested`). Mobile figures are emulation; workers were likely not throttled [UNVERIFIED]
-  (W5 finding 7). R1 ran no browser measurement (OD-11).
+- Only headless Chromium was tested: version 158 in the harness, and the Chromium of Playwright 1.64.1 for the runtime and
+  the app storage (`rt:README.md:27`; `apps/web/DEVIATIONS.md:304`). Firefox, Safari/WebKit, Tor Browser, physical mobile
+  and headed Chromium were not (`bev` `notTested`). Mobile figures are emulation; workers were likely not throttled
+  [UNVERIFIED] (W5 finding 7).
+- A browser matrix for the app view is part of the qualification run. To be filled by the qualification run: fields
+  `browserMatrix.browser`, `.version`, `.runtime`, `.result` (`EVIDENCE.md` section 10).
 - With WebAssembly off, engine start fails and the SDK has no JavaScript fallback (`bev` `summary.wasmDisabled.failures`).
 - Tor Browser security-level handling of WebAssembly is cited in W5 from Tor Project pages; which release does what is
   [UNVERIFIED]; the `tor-browser-safer-like` runtime profile is a simulation, not a measurement (`sp:runtime.ts:231-238`).
-  Tor changes the network path only; on-chain data stays public (`RESEARCH.md:126`). Tor compatibility is not
+  Tor changes the network path only; on-chain data stays public (`RESEARCH.md` section 6). Tor compatibility is not
   transaction confidentiality.
-- The dormant UI is English only; i18n is not wired (W5). W5 lists this as an owner decision: whether i18n is
-  required before activation.
+- The components in `apps/web/src/features/railgun/ui` take their texts from the package in English (W5). Whether other
+  languages are required before activation is an owner decision. Text keys that start with `railgun.` belong to this view
+  (`apps/web/scripts/stoppedProducts.mjs:121`).
 - Since R1 the UI treats the synchronous runtime report as a hint and marks WebAssembly and workers as supported only
-  after the active probe (`rg:ui-model.ts:19-20`, R1-F-RUNTIME; `sp:runtime.ts:191-206`).
+  after the active probe (`rg:ui-model.ts:19-20`, R1-F-RUNTIME; `sp:runtime.ts:197-206`).
+- Web Locks and IndexedDB are needed for the app vault; a browser without Web Locks is refused (test RT-S07).
 
 | Option | Consequence |
 |---|---|
@@ -858,99 +1013,149 @@ Facts:
 Current: nothing activated; the runtime check fails closed when WebAssembly is missing, and the active probe removes
 the CSP false positive for callers that use it (OD-10).
 
-R1 decisions to ratify: R1-F-RUNTIME (`rg:ui-model.ts:19-20`), shared with OD-10.
+Ids to ratify: R1-F-RUNTIME (`rg:ui-model.ts:19-20`), shared with OD-10.
 
 Blocks: activation.
 
-## OD-21 Lean-build guard (owned by PRs #929 and #906)
+## OD-21 Lean-build guards
 
-Question: Who adds the RAILGUN settlement packages to the lean-build guard, and when?
-
-Facts:
-- The guard regex (`apps/web/scripts/localBuildProfile.mjs:123`) and the stopped-products table do not name
-  `settlement-provider` or `settlement-railgun` (W6 W6S-07, info). The file is unchanged since `96f099b3`.
-- R1 added an own-folder guard instead: `apps/web/src/features/future/railgun-settlement/dormant.test.ts:80-136` checks
-  that `apps/web/package.json` declares no `@ghostpay/settlement-*` or `@railgun-community/*` package and that the
-  app does not reach them (W6S-07 FIXED for that part in `10ae1934`; `rep:r1b-f.md`). The `localBuildProfile` entry
-  stays open (`rep:r1b-f.md` BLOCKERS).
-- Nothing reaches the bundle today (W6 W6S-07 evidence). `settlement-railgun` depends on `external-pools-railgun`
-  (`packages/settlement-railgun/package.json:25`), which the regex covers; `settlement-provider` alone would pass.
-- Draft PR #929 and open PR #906 touch that file, so it was not edited here (CF).
-
-| Option | Consequence |
-|---|---|
-| A. The owner of #929 adds `settlement-[^/]+` or a stopped-product entry, with a test | Clean ownership; timing depends on #929 |
-| B. Add it in #1013 | Merge-conflict risk with #929/#906 |
-| C. Accept the gap until any app import, with the own-folder test as the only guard (**current**) | Defense-in-depth gap in the build guard only |
-
-Blocks: nothing today; required before any app wiring (activation); recommended before merge.
-
-## OD-22 Harness npm audit and Dependabot policy
-
-Question: How are advisories in the harness lockfile handled once it is on main?
+Question: Do the guards that keep RAILGUN out of the lean build cover everything that this lane added?
 
 Facts:
-- `npm audit`: 95 vulnerable packages, 3 critical, 42 high, 29 moderate, 21 low (`ev:npm-audit.json`
-  `metadata.vulnerabilities`; 95 `packages` entries). These are package counts; `NOTICE.md:72` calls them
-  "advisories". 33 of the 95 entries suggest downgrading the wallet to 10.0.5, a semver-major change
-  (`packages.*.fixAvailable`). The audit file is unchanged since `96f099b3` (`git diff --stat 96f099b3 6867d3e1 --
-  tools/railgun-qualification/evidence/npm-audit.json` is empty).
+- The gap of W6S-07 is closed. The lean build now refuses modules under `features/railgun` and
+  `features/future/railgun-settlement`, every `settlement-*` package, `tools/railgun-*` and `@railgun-community`
+  (`apps/web/scripts/localBuildProfile.mjs:121`, `:125-127`; `00f921a1c`, `8823b530a`).
+- Lean builds refuse both build variables, `VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN` and `VITE_GHOSTPAY_RAILGUN_RUNTIME_SHA256`
+  (`apps/web/scripts/stoppedProducts.mjs:98-99`; test RT-G01 in `apps/web/scripts/localBuildProfile.test.mjs:571`).
+- Release and Pages outputs refuse runtime files, the local config and circuit files
+  (`scripts/release/verify-paused-exclusions.mjs:309-310`, `:357`; tests RT-G01 in
+  `scripts/tests/release-paused-exclusions.test.mjs:711`, `:730`, `:747` and `scripts/pages/verify-pages-site.test.mjs:318`).
+- `dormant.test.ts`, which said that no app file may name the settlement packages, was removed in `0d8d5d3ba`, because this
+  work changes that on purpose. `apps/web/src/features/railgun/ui/boundary.test.ts` replaces it. It checks that
+  `apps/web` declares exactly the two settlement packages, that only `features/railgun` names them, that no app file names
+  the SDK, a prover or the runtime project, and that the view is loaded only with `import()` behind the literal flag.
+  This is a change of a gate, not only of a test: the owner should look at it.
+- Earlier versions of this file left the entry to PR #929 or #906. #929 was closed on 2026-12-24 without a merge and #906 is
+  still open (read on 2026-12-30). The entry was therefore made in this lane.
+
+Current: the guards are in place and tested. The final lean bundle check is part of the qualification run.
+
+Decide: confirm the replacement of the old gate. The allowance of the bundle scan is OD-24.
+
+Blocks: nothing now.
+
+## OD-22 Harness and runtime npm audit and Dependabot policy
+
+Question: How are advisories in the two private lockfiles handled once they are on main?
+
+Facts:
+- Harness, `npm audit` of 2026-12-16: 95 vulnerable packages, 3 critical, 42 high, 29 moderate, 21 low
+  (`ev:npm-audit.json` `metadata.vulnerabilities`; 95 `packages` entries). These are package counts; `NOTICE.md:72` calls
+  them "advisories". 33 of the 95 entries suggest downgrading the wallet to 10.0.5, a semver-major change
+  (`packages.*.fixAvailable`). The audit file was not renewed.
+- Runtime, `npm audit --package-lock-only` in `tools/railgun-runtime` on 2026-12-30: 89 vulnerable packages, 3 critical, 42
+  high, 28 moderate, 16 low. The output is not committed. 18 of these package names are also in the licence list of a local
+  build (`dist/railgun-runtime/LICENSES.txt`, 170 package names), among them `axios` 1.7.2 (high), `elliptic` 6.6.1 (low) and
+  `underscore` 1.13.6 (high). The three critical ones (`form-data`, `request`, `tar`) are not in that list. Nobody has
+  checked which of the advisories can be reached in the runtime [UNVERIFIED].
 - CI audits only the root workspace: on `6867d3e1` the `ts-check` step `npm audit --omit=dev --audit-level=high`
   printed "found 0 vulnerabilities" (`EVIDENCE.md` section 8.3).
-- The harness is not a workspace; CI does not audit it; Pages ships only `apps/web/dist` (W6 W6S-08).
+- Neither the harness nor the runtime is a workspace. No workflow file names them (`grep -ri railgun .github` finds
+  nothing on `0d8d5d3ba`), so CI runs neither their tests nor an audit of them. Pages ships only `apps/web/dist`
+  (W6 W6S-08).
 - Dependabot watches npm at `/` only (`.github/dependabot.yml:15-16`). W6S-08 install part FIXED as documentation in
-  `0d2ce3a2`: the harness README now uses `npm ci --ignore-scripts --no-audit --no-fund`
-  (`tools/railgun-qualification/README.md:43`; NOTICE.md:54).
-- Exposure is availability and proxy-credential handling; artifact integrity is unaffected (W6 W6S-08).
+  `0d2ce3a2`: the harness README uses `npm ci --ignore-scripts --no-audit --no-fund`
+  (`tools/railgun-qualification/README.md:43`; NOTICE.md:54). The runtime README uses `npm ci --ignore-scripts`
+  (`rt:README.md:35`).
+- Exposure of the harness is availability and proxy-credential handling; artifact integrity is unaffected (W6 W6S-08). The
+  runtime bundle runs in the user's browser, so an advisory there matters more. Its page can contact only its own origin.
 
 | Option | Consequence |
 |---|---|
-| A. No Dependabot for the harness; manual triage at each re-qualification; written policy | Cheapest; alerts may still appear depending on repo settings [UNVERIFIED] |
-| B. Dependabot entry for `/tools/railgun-qualification` with ignores for the pinned RAILGUN packages | PR noise; updates can invalidate the pinned evidence |
+| A. No Dependabot for the two folders; manual triage at each re-qualification; written policy | Cheapest; alerts may still appear depending on repo settings [UNVERIFIED] |
+| B. Dependabot entries for both folders with ignores for the pinned RAILGUN packages | PR noise; updates can invalidate the pinned evidence and the runtime pin |
 | C. Overrides for specific packages (e.g. axios) and re-run E2E | Departs from the authentic upstream tree |
 
 Current: exact lockfile install documented; no audit policy.
 
 Blocks: merge.
 
-## OD-23 Merge authorization for PR #1013
+## OD-23 Merge authorization
 
-Question: May PR #1013 be merged, and in what form?
+Question: May this work be merged, and in what form?
 
 Facts:
-- Draft, open, not merged, head `6867d3e1` (`gh api repos/{owner}/{repo}/pulls/1013`, read-only, at
-  2026-12-16T11:51:11Z and 11:55:58Z; CF recorded the earlier head `0bec6764`). No merge authorization (CF).
-- CI check runs (`EVIDENCE.md` section 3.6): `45470b92`, `0bec6764` and `01d001b3` each 49 runs, 45 success, 3
-  skipped, 1 neutral, 0 failure (pre-R1 code). `6867d3e1` (R1 code, run on merge ref `bc9244a`): 49 runs, 45 success,
-  3 skipped, 1 neutral, 0 failure, last completed at 11:35:59Z. On every one of these heads the skipped checks
-  include "Release gates (typecheck, lint, unit, mocked lean browser suite)"; a skip is not a pass.
-- R1 is merged locally (`48938cc4`, then `6867d3e1`). Appendix A gives each W6 finding's status (FIXED,
-  ACCEPTED-RESIDUAL, OWNER DECISION, or a mix); every ACCEPTED-RESIDUAL and OWNER DECISION waits for the owner, and
-  W6S-09 is kept as a blocker (`rep:r1b-d.md`).
-- Worker test runs, each on its worker commit: settlement-provider 164/164 and settlement-railgun 311/311
-  (`REQUIRE_SNARKJS=1`) in the integration worktree with `92b54bb8` and `9aeaccc9` (`rep:r1b-integ.md`);
-  settlement-railgun 354/354 and the web folder 36/36 at `10ae1934` (`rep:r1b-f.md`); harness port E2E 73/73 checks,
-  recovery E2E 60/60, local E2E 55/55 at `0d2ce3a2` (`ev:port-e2e.json`, `ev:recovery-e2e.json`, `ev:local-e2e.json`
-  `summary`; `rep:r1b-d.md`). The full `apps/web` suite was not run by an R1 worker (`rep:r1b-f.md`). Details:
-  `PRIVACY.md` section 11.
-- Runs after the R1 merge: local M1 runs attributed to `48938cc4` (settlement-provider 164/164, settlement-railgun
-  354/354, apps/web dormant UI and invariants 121/121; `EVIDENCE.md` section 3.1). CI on `6867d3e1`: settlement-provider
-  164/164 (`ts-test (rest-1)`), settlement-railgun 354/354 with the real-snarkjs test passing (`ts-test (rest-2)`), and
-  the apps/web unit suite, 5,064 tests passed and 1 skipped, including the RAILGUN folder's 36 tests
-  (`ts-test (web)`) (`EVIDENCE.md` section 3.6). The harness (port, recovery and local E2E) was not re-run on
-  `48938cc4` or `6867d3e1`.
-- A further independent review of the R1 code is not reflected in this file.
+- PR #1013, which earlier versions of this file were about, was closed on 2026-12-24 without a merge (head `57f4ac19`). Its
+  commits are in this branch through `ae86c69c0`. The current pull request is draft #1294 (base main, not merged; read on
+  2026-12-30). `0d8d5d3ba` is not on main (`git merge-base --is-ancestor 0d8d5d3ba 43937dc7` fails).
+- The owner directive approves development. It does not authorize a merge or an activation (OD-01).
+- CI on the R1 head `6867d3e1` is recorded in `EVIDENCE.md` section 3.6. It says nothing about this head.
+- Open before a merge: OD-09 (dependency exception), OD-22 (audit policy), OD-25 (web closure), and the ratification of
+  the ids in Appendix C.
+- Local package runs on `0d8d5d3ba` are in `EVIDENCE.md` section 10.
+- To be filled by the qualification run (`EVIDENCE.md` section 10): `finalHead`, `ci.runId`, `ci.success`, `ci.skipped`,
+  `ci.failure`, `web.unit.passed`, `harness.localE2e`, `harness.portE2e`, `harness.recoveryE2e`, `runtime.e2e`.
+- The independent review of the whole difference to main is not done yet. It belongs to the end of this lane.
 - MISSION §14: merge only when authorized and independently qualified.
 
 | Option | Consequence |
 |---|---|
-| A. Keep draft until OD-01, OD-09, OD-22, owner ratification of the R1 decisions (Appendix C), a recorded run on the merged head and the re-review are done (**current**). The CI run on `6867d3e1` covers the two packages and the apps/web unit suite; it does not cover the harness, and "Release gates" was skipped | No main-branch impact |
-| B. Merge the dormant, disabled-by-default code after those | Code on main; still no activation |
-| C. Merge only `settlement-provider` (OD-01 C) | Split PR needed |
-| D. Close and archive, keep evidence (OD-02 C) | Work preserved on the branch |
+| A. Keep the draft until OD-09, OD-22, OD-25, the ratification of Appendix C, a recorded run on the final head and the review of the whole difference are done (**current**) | No main-branch impact |
+| B. Merge the default-off code after those | Code on main; still no activation, and nothing in the lean site |
+| C. Close and archive, keep evidence (OD-02 C) | Work preserved on the branch |
 
-R1 decisions to ratify here (no other decision covers them; Appendix C): R1-W6-CRYPTO-02, R1-W6-13, R1-RG-REC-05,
-R1-W6-08, R1-W3, R1-INT-JOURNAL, R1-INT-TESTKIT, R1-RG-INFO-01, harness P4, P7, P8, P9.
+Ids to ratify here (no other decision covers them; Appendix C): R1-W6-CRYPTO-02, R1-W6-13, R1-RG-REC-05,
+R1-W6-08, R1-W3, R1-INT-JOURNAL, R1-INT-TESTKIT, R1-RG-INFO-01, harness P4, P7, P8, P9, the WP1 and WP4 rows
+(`rg-dev:145-170`).
+
+Blocks: merge.
+
+## OD-24 Scan-bundle allowance for the opt-in RAILGUN chunk
+
+Question: May the bundle scan accept two words in the one file that holds the RAILGUN view?
+
+Facts:
+- `apps/web/scripts/scan-bundle.mjs` refuses `groth16` and `privacy-pools` in every script, because they are signs of
+  preserved code that is not shipped (`:61-69`). The settlement packages contain both words as the name of a proof system
+  and of a provider family.
+- The allowance covers only these two words and only files named `assets/RailgunView-<hash>.js` (`:76-77`, `:281`). It is on
+  only when the flag is exactly `1`, the profile is not lean and the build records no commit (`:92-96`).
+  `scripts/release-build.sh` always records a commit, so it writes no tarball with such a chunk (test WP6-V1).
+- Every other rule stays active for that file. The same script now also refuses WebAssembly, proving keys, constraint files and
+  witness files in every web build (`:84-86`, `:261-262`).
+- Tests: RT-G02, RT-G03, WP6-V1, WP6-V2 in `apps/web/src/scanBundle.test.ts:276-462`. Text: `apps/web/DEVIATIONS.md:284-292`.
+- It touches an existing release gate. SCOPE-1229 says that existing gates "are not weakened". The lane reads the allowance as
+  compatible, because no lean, release or recorded build can use it. That reading is for the owner to confirm.
+
+Current: allowance in the code of this branch. No flagged build exists yet, because the view is wave 3.
+
+| Option | Consequence |
+|---|---|
+| A. Accept the allowance as built (**current**) | A flagged local build passes the scan |
+| B. Refuse it | The two words must leave the packages' text, or a flagged build cannot pass `npm run build -w @ghostpay/web` |
+
+Blocks: any flagged build.
+
+## OD-25 Four packages that enter the web closure
+
+Question: May `apps/web` depend on the settlement packages, and through them on the two external-pools packages?
+
+Facts:
+- `scripts/tests/lean-core-reachability.test.mjs:67-78` lists four packages of this lane under `WEB_PENDING_OWNER_REVIEW`:
+  `@ghostpay/settlement-provider` and `@ghostpay/settlement-railgun` (direct dependencies of `apps/web`),
+  `@ghostpay/external-pools-railgun` and `@ghostpay/external-pools` (they come with settlement-railgun).
+  The file says: "The owner must accept (move to REVIEWED) or remove each one."
+- `settlement-railgun` uses only `railgunAbi`, `erc20Abi` and `SNARK_SCALAR_FIELD` of `external-pools-railgun`
+  (`packages/settlement-railgun/src/boundary.test.ts`).
+- They are dependencies in `package.json`, not modules of the lean bundle: OD-21 has the guards.
+
+Current: listed as pending. The test passes with them on the list, so the list is the only reminder.
+
+| Option | Consequence |
+|---|---|
+| A. Accept all four | Entries move to `WEB_REVIEWED` |
+| B. Accept the two settlement packages and remove the other two | The two ABIs and the field constant must move into `settlement-railgun` or a small shared module |
+| C. Refuse | The RAILGUN view cannot be part of `apps/web` |
 
 Blocks: merge.
 
@@ -961,61 +1166,62 @@ Blocks: merge.
 Severity is the verifier's (`w6-result.json` `verdicts[].severity`): 4 medium, 20 low, 19 info. R1 work packages:
 A settlement-provider, B settlement-railgun, C recovery, D harness, E docs, F UI; integration commits `92b54bb8`
 (settlement-provider) and `9aeaccc9` (settlement-railgun). Status sources: `rep:r1-a.md`, `rep:r1-b.md`, `rep:r1-c.md`,
-`rep:r1b-integ.md`, `rep:r1b-f.md`, `rep:r1b-d.md`, each checked against the cited code at `6867d3e1`. Tests named
-after the finding are in `sp:remediation-r1.test.ts`, `sp:integration-r1.test.ts`, `rg:remediation-r1.test.ts`,
+`rep:r1b-integ.md`, `rep:r1b-f.md`, `rep:r1b-d.md`, checked against the code at `6867d3e1` and again at `0d8d5d3ba`. Tests
+named after the finding are in `sp:remediation-r1.test.ts`, `sp:integration-r1.test.ts`, `rg:remediation-r1.test.ts`,
 `rg:integration-r1.test.ts`, `rg:recovery/remediation-r1.test.ts`, `rg:ui-model-r1.test.ts`,
-`apps/web/src/features/future/railgun-settlement/railgunSettlementR1.test.tsx` and
-`tools/railgun-qualification/test/*.mjs` (found by `grep -l <id>` at `6867d3e1`).
+`apps/web/src/features/railgun/ui/railgunSettlementR1.test.tsx` and
+`tools/railgun-qualification/test/*.mjs` (found by `grep -l <id>`). Passes 2 and 3 found gaps in some of the R1 fixes. Where a
+later fix changed the status, the row says so; the full tables are in `AUDIT.md` sections 5 and 6.
 
-| W6 id | Severity | Decision | R1 package | Status at `6867d3e1` |
+| W6 id | Severity | Decision | R1 package | Status at `0d8d5d3ba` |
 |---|---|---|---|---|
 | W6-CRYPTO-01 | low | OD-15 | B, F | FIXED `55d08397`, `10ae1934` (memo empty, annotationData 62 bytes, `rg:calldata.ts:137-138`; included-not-delivered wording) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-01 (no payee acknowledgement) |
-| W6-CRYPTO-02 | low | engineering (wallet pin) | B | FIXED `55d08397` (`expectedWallet`, `rg:provider.ts:97-101`, `:338-344`; `ENGINE_MISMATCH`); default R1-W6-CRYPTO-02 |
-| W6-CRYPTO-03 | info | engineering (verifier known-answer test) | B | FIXED `55d08397` (`rg:provider.ts:346`) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-03 |
+| W6-CRYPTO-02 | low | engineering (wallet pin) | B | FIXED `55d08397` (`expectedWallet`, `rg:provider.ts:112-116`, `:489-495`; `ENGINE_MISMATCH`); default R1-W6-CRYPTO-02 |
+| W6-CRYPTO-03 | info | engineering (verifier known-answer test) | B | FIXED `55d08397` (`rg:provider.ts:497`), swap of the verifier closed in pass 2 (R2-REG-07, `rg-dev:76`) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-03 |
 | W6-CRYPTO-04 | low | OD-16 | B, F | FIXED `55d08397`, `10ae1934` (fee as of block, governance caveat, `fee-discrepancy`) + ACCEPTED-RESIDUAL R1-W6-CRYPTO-04 |
-| W6-CRYPTO-05 | low | OD-09 | B, E | ACCEPTED-RESIDUAL R1-W6-CRYPTO-05 / W6S-03 (coordinator documents not changed) |
+| W6-CRYPTO-05 | low | OD-09 | B, E | **OPEN** until the owner decides ADR-0032 (Proposed). THIRD_PARTY.md part done |
 | W6-CRYPTO-06 | info | OD-19 | B | package: ACCEPTED-RESIDUAL R1-W6S-06 (port-attested digests); harness port: FIXED `0d2ce3a2` (P2) |
 | W6-CRYPTO-07 | info | engineering (E2E labels) | D | FIXED `0d2ce3a2` (local E2E a1 expects "Snark: Invalid negation", d2 relabelled; `ev:local-e2e.json` 55/55, label `r1-fix-d`) |
 | W6-CRYPTO-08 | info | engineering (proof-point checks) | B | FIXED `55d08397` (documentation plus pinning test) |
 | W6-CRYPTO-09 | info | engineering (real-snarkjs test skips in CI) | B, D | FIXED `55d08397`, `84e02a62` (test runs by default; `REQUIRE_SNARKJS=1` fails instead of skipping), `0d2ce3a2` (harness verifier passes the known-answer test) |
-| W6-03 | medium | engineering (receipt-to-intent binding) | B, C | FIXED `55d08397`, `cdf1ddb9`, `9aeaccc9` (`rg:provider.ts:859-864`) + ACCEPTED-RESIDUAL R1-W6-03 (restore does not bind the sender) |
-| W6-04 | medium | OD-14 | A, B | FIXED `83af3d8a`, `55d08397`, `cdf1ddb9`, `92b54bb8`/`9aeaccc9`, `10ae1934` + ACCEPTED-RESIDUAL R1-W6-04, R1-W6-04-DEPOSIT, R1-W6-04-RETRY, R1-INT-W6-04 |
-| W6-08 | low | engineering (quote binding) | B | FIXED `83af3d8a`, `55d08397` (`QUOTE_CHANGED`, `rg:provider.ts:622-628`) |
+| W6-03 | medium | engineering (receipt-to-intent binding) | B, C | FIXED `55d08397`, `cdf1ddb9`, `9aeaccc9` (`rg:provider.ts:1106-1117`), extended in passes 2 and 3 (R2-NEW-01, AB2-R3-03, R3SR-V2-06) + ACCEPTED-RESIDUAL R1-W6-03 (restore does not bind the sender) |
+| W6-04 | medium | OD-14 | A, B | FIXED `83af3d8a`, `55d08397`, `cdf1ddb9`, `92b54bb8`/`9aeaccc9`, `10ae1934` + ACCEPTED-RESIDUAL R1-W6-04, R1-W6-04-DEPOSIT, R1-W6-04-RETRY, R1-INT-W6-04; more acknowledged ends in passes 2 and 3 (OD-14) |
+| W6-08 | low | engineering (quote binding) | B | FIXED `83af3d8a`, `55d08397` (`QUOTE_CHANGED`, `rg:provider.ts:840-846`) |
 | W6-06 | low | engineering (EIP-55 checksum) | B | FIXED `55d08397` (`RECIPIENT_INVALID`) |
 | W6-09 | low | engineering (spend gate in authorize) | A | FIXED `83af3d8a` (opt-in content key), used by the adapter `55d08397` + ACCEPTED-RESIDUAL R1-W6-09 |
-| W6-01 | low | OD-14 | B | FIXED `55d08397` (re-check before `submitted`, `rg:provider.ts:630-637`); upstream no-deadline design stays (R1-W6-04) |
+| W6-01 | low | OD-14 | B | FIXED `55d08397` (re-check before `submitted`, `rg:provider.ts:848-855`); upstream no-deadline design stays (R1-W6-04) |
 | W6-10 | low | OD-18 | B, C | FIXED `55d08397`, `cdf1ddb9`, `9aeaccc9` (one depth per deployment); defaults R1-W6-10, R1-floor |
-| W6-05 | info | OD-07 | B | FIXED `55d08397` (factory re-validates, `rg:provider.ts:320`) |
+| W6-05 | info | OD-07 | B | FIXED `55d08397` (factory re-validates, `rg:provider.ts:475`) |
 | W6-02 | info | OD-17 | B | FIXED for `authorize` `55d08397` + OWNER DECISION R1-W6-02 (read-only probes before consent) |
 | W6-07 | info | OD-13 | A | FIXED (bound API) `83af3d8a`, digest `55d08397` + OWNER DECISION R1-W6-07 (digest content) |
-| W6-12 | info | engineering (validator re-reads) | B | FIXED `55d08397` |
+| W6-12 | info | engineering (validator re-reads) | B | PARTIAL after `55d08397`; FIXED in pass 2 (`8cc40e25`, `01d6a70c`, R2-REG-01) |
 | W6-13 | info | engineering (journal invariants) | A | FIXED `83af3d8a`, UI `10ae1934` |
 | RG-REC-01 | low | OD-18 | C | FIXED `cdf1ddb9` (+ journal view `92b54bb8`/`9aeaccc9`) + ACCEPTED-RESIDUAL R1-RG-REC-01 |
 | RG-REC-02 | medium | engineering (spend gate in authorize) | B | FIXED `55d08397`, `9aeaccc9` (R1-RG-REC-02, R1-INT-WIRING) |
-| RG-PRIV-01 | medium | OD-07, OD-17 | B, F | FIXED `55d08397` (`rg:disclosures.ts:47`, `:53`), `10ae1934` |
+| RG-PRIV-01 | medium | OD-07, OD-17 | B, F | FIXED `55d08397` (`rg:disclosures.ts:48`, `:59`), `10ae1934` |
 | RG-PRIV-02 | low | OD-12 | B, E | ACCEPTED-RESIDUAL R1-RG-PRIV-02 / R1-INT-RG-PRIV-02 (disclosed, `atRest`); harness memdown FIXED `0d2ce3a2`; RESEARCH.md part fixed in `96f099b3` |
-| RG-REC-03 | info | engineering (identity checks) | C | FIXED `cdf1ddb9`, wired `9aeaccc9`; default R1-RG-REC-03 (no maximum age) |
+| RG-REC-03 | info | engineering (identity checks) | C | FIXED `cdf1ddb9`, wired `9aeaccc9`; maximum age of 90 days since pass 2 (R2-FV-01, `rg:recovery/safeguards.ts:35`) |
 | RG-REC-04 | low | OD-18 | C | FIXED `cdf1ddb9` (`scannedFromBlock`) |
 | RG-REC-05 | low | engineering (recommended-state transitions) | A, C | FIXED `83af3d8a`, `cdf1ddb9` |
 | RG-REC-06 | low | OD-18 | B, C | FIXED `55d08397` (Shield log by `npk`), `cdf1ddb9` (unreconcilable intent stays unresolved) |
 | RG-PRIV-03 | info | OD-12 | C | ACCEPTED-RESIDUAL R1-RG-PRIV-03 |
-| RG-DOC-01 | low | fixed in `RESEARCH.md` | E | FIXED `96f099b3`; open-question line struck in `01d001b3` (`RESEARCH.md:230`) |
+| RG-DOC-01 | low | fixed in `RESEARCH.md` | E | FIXED `96f099b3`; open-question line struck in `01d001b3` (`RESEARCH.md` section 14) |
 | RG-PRIV-04 | info | engineering (block numbers in errors) | C | FIXED `cdf1ddb9` (fixed-text messages) |
-| RG-INFO-01 | info | engineering (seal context, encoder cap) | B, C | FIXED `55d08397` (seal context, `rg:provider.ts:41-48`), `cdf1ddb9` (encoder size cap) |
-| W6S-01 | low | OD-06 | D | FIXED `0d2ce3a2` (provenance check), `6867d3e1` (text); remaining text gap `rg:provider.ts:357` |
+| RG-INFO-01 | info | engineering (seal context, encoder cap) | B, C | FIXED `55d08397` (seal context, `rg:provider.ts:45-52`), `cdf1ddb9` (encoder size cap) |
+| W6S-01 | low | OD-06 | D | FIXED `0d2ce3a2` (provenance check), `6867d3e1` and `01d6a70c` (text, `rg:provider.ts:508-510`) |
 | W6S-02 | low | evidence correction (Appendix B) | D | FIXED `0d2ce3a2` (`sev` `verifierParity.summary.artifactHashChecksRun` = 6, passed `true`) |
-| W6S-03 | low | OD-09 | B, E | ACCEPTED-RESIDUAL (with R1-W6-CRYPTO-05) |
+| W6S-03 | low | OD-09 | B, E | **OPEN** until the owner decides ADR-0032 (with W6-CRYPTO-05) |
 | W6S-04 | info | OD-19 | D | FIXED as documentation `0d2ce3a2` (`NOTICE.md:57-66`); full-E2E loading of three prebuilds [UNVERIFIED] |
 | W6S-05 | low | engineering (hard-coded harness path) | B, D | FIXED `55d08397` (package), `0d2ce3a2` (harness) |
 | W6S-06 | low | OD-19 | B | package: ACCEPTED-RESIDUAL R1-W6S-06; harness port: FIXED `0d2ce3a2` |
-| W6S-07 | info | OD-21 | E, F | FIXED for the own-folder guard `10ae1934`; `localBuildProfile` entry open (OD-21) |
+| W6S-07 | info | OD-21 | E, F | FIXED `10ae1934` (own-folder guard), `00f921a1c` and `8823b530a` (`localBuildProfile` and the other gates); the own-folder guard was replaced in `0d8d5d3ba` (OD-21) |
 | W6S-08 | info | OD-22 | D, E | FIXED as documentation `0d2ce3a2` (`npm ci`); audit policy open (OD-22) |
 | W6S-09 | info | OD-03 | D, E | ACCEPTED-RESIDUAL, kept as a BLOCKER for the owner (`rep:r1b-d.md`) |
 | W6S-10 | info | OD-13 | A | FIXED (bound API) `83af3d8a`, UI `10ae1934` + ACCEPTED-RESIDUAL R1-W6S-10 (legacy unbound API) + OWNER DECISION (scheme, key) |
 
 Other findings this file mentions:
 
-| Finding | Status at `6867d3e1` |
+| Finding | Status at `0d8d5d3ba` |
 |---|---|
 | W1c D1 (engine-asserted POI) | ACCEPTED-RESIDUAL R1-W1c-D1; list-key pin and refresh check FIXED `55d08397` (OD-07) |
 | W1c D1b (factory skips `validateDeployment`) | FIXED `55d08397` (same as W6-05) |
@@ -1032,33 +1238,36 @@ Package mapping source: `docs/qualification/gp-railgun-01/sources/w6/wp-{A..F}.j
    CF says "9 medium (after verification: 4 medium, 20 low, 19 info by verifier severity)" (`coordinator-facts.md`
    line 30). The post-verification counts match the JSON; the finder count 9 does not (the JSON has 10). This file uses
    the JSON.
-2. Provenance text: corrected in `6867d3e1` (`rg:deployment.ts:133-140`, `rg-readme:312-315`, `BN254.md:4`, `:42`). One
-   gap remains: the provider descriptor's provenance list names only `Railgun-Privacy/contract @36bcf5ed` as the
-   contract source (`rg:provider.ts:357`), although the deployment lines in the same list name `@4beb117f` (OD-06).
+2. Provenance text: corrected in `6867d3e1` and `01d6a70c` (`rg:deployment.ts:134-141`, `rg-readme:523-526`, `BN254.md`
+   section 4, `rg:provider.ts:508-510`). Closed (DOC-1).
 3. `sev` `verifierParity.summary.artifactHashChecksPassed`: fixed. The file was regenerated by the script in
    `0d2ce3a2`; `artifactHashChecksRun` = 6 and passed is `true` (W6 W6S-02; `rep:r1b-d.md`).
-4. `RESEARCH.md:135` marks the literal "about 100 bits" [UNVERIFIED]; `BN254.md:27` later cites draft lines 70 and 943.
+4. The literal "about 100 bits" statement: `BN254.md` section 3 cites draft lines 70 and 943, and `RESEARCH.md` section 7 now
+   points there. Closed.
 5. JavaScript-fallback statement in NOTICE.md: fixed in `0d2ce3a2` (`NOTICE.md:57-66`, W6S-04).
-6. `feeAsOfBlock` is the block number read after the fee reads, not a block the reads were pinned to
-   (`rg:deployment.ts:205-209`; OD-16).
-7. The structured RPC disclosure does not name the pre-submission reads R1 added (`rg:disclosures.ts:51`;
-   `rg:provider.ts:640-646`; OD-17).
+6. `feeAsOfBlock` is now read before the fees (DOC-2, `01d6a70c`; `rg:deployment.ts:208-211`; OD-16). Closed.
+7. The structured RPC disclosure now names what the reads before submission show (DOC-3, `01d6a70c`;
+   `rg:disclosures.ts:52-57`; OD-17). Closed. The payee's view of a self-submitted transfer was corrected with it (DOC-4,
+   `rg:disclosures.ts:84-86`).
 8. `ev:port-e2e.json` keeps the earlier 57-check runs in `runs[]` next to the latest 73-check run; the `summary` is the
    latest run (label `node-test-2026-12-16T11:04:30.706Z`). The harness runner counts 75 node tests (74 pass, 1 todo),
    a different unit from the 73 evidence checks (`rep:r1b-d.md`).
-9. The worker F decisions R1-F-* are recorded only in a source comment (`rg:ui-model.ts:10-23`, "to be copied into
-   DEVIATIONS.md by the owner of that file"), not in any DEVIATIONS.md.
-10. `rec-readme:296-298` (R1-W6-03) predates R1-INT-W6-04 and says a reverted, unspent spend stays unresolved "until an
-    owner-approved abandon rule exists"; `rg-readme:168-174` and `rg-dev:57` now describe that abandon rule. Read them
-    together (OD-14).
+9. The UI decisions R1-F-* and UI-* are now in `rg-dev:122-143` as well as in the source comment (`rg:ui-model.ts:9-31`); a
+   test compares the two lists (UI-V2-09 in `rg:ui-model-r2.test.ts`). Closed.
+10. `rec-readme:470-475` now describes the abandon rule for a reverted, unspent spend (OD-14). Closed.
 11. `NOTICE.md:72` says `npm audit` "reports 95 advisories". The 95 is the number of vulnerable packages
     (`ev:npm-audit.json` `metadata.vulnerabilities.total`, 95 `packages` entries); the file lists 85 advisory entries
     (OD-22).
 12. `NOTICE.md:36-37` heads "No licence file shipped: 142 packages are flagged". In `ev:licences.json` 110 packages
     ship no licence file; the other 32 flagged packages ship one and are LGPL-3.0 (21) or GPL-3.0 (11)
     (`EVIDENCE.md` section 8.1).
+13. The harness check `b.reconcileNoHash.needsScan` (`tools/railgun-qualification/src/port-e2e.mjs`) still expects the answer of
+    the code before pass 2. The provider now answers `confirmed` there (R2-E2E, `rg-dev:81`). The tools lane of wave 3 has to
+    change it before the harness runs again (REG-INFO-1).
+14. `rg-dev:45` still says that W6-CRYPTO-05 and W6S-03 are coordinator documents "not changed here", and `rg-readme:491-493`
+    still says that THIRD_PARTY.md must be regenerated. Both are out of date (OD-09).
 
-## Appendix C: R1 decision ids and where the owner decides them
+## Appendix C: decision ids and where the owner decides them
 
 Kinds: ACCEPTED-RESIDUAL (a gap kept), OWNER DECISION (an open question with a conservative default), default (a
 conservative choice that needs confirmation, `rg-dev:24`), none (additive or test-only change, no question).
@@ -1071,7 +1280,23 @@ conservative choice that needs confirmation, `rg-dev:24`), none (additive or tes
 | R1-W6-07 | `sp-dev:37` | OWNER DECISION | OD-13 |
 | R1-W6S-10 | `sp-dev:38` | OWNER DECISION + ACCEPTED-RESIDUAL | OD-13 |
 | R1-RG-REC-05 | `sp-dev:39` | none | OD-23 |
-| R1-W6-08 | `sp-dev:40` | none (adapter duty, done: `rg:provider.ts:622-628`) | OD-23 |
+| R1-W6-08 | `sp-dev:40` | none (adapter duty, done: `rg:provider.ts:840-846`) | OD-23 |
+| R2-VERSION | `rg-dev:69` | default (0.2.0 approvals void) | OD-13 |
+| R2-REG-02 | `rg-dev:71`, `sp-dev:62` | none expected | OD-14 |
+| R2-REG-03 | `rg-dev:72` | ACCEPTED-RESIDUAL (evidence comes from the RPC) | OD-14 |
+| R2-REG-08 / 08b | `rg-dev:77`, `sp-dev:64` | OWNER DECISION | OD-14 |
+| R2-REG-09 | `rg-dev:78`, `sp-dev:63` | OWNER DECISION | OD-14 |
+| R2-REG-4 | `rg-dev:79`, `rec-readme:491-492` | integration duty | OD-18 |
+| R2-NEW-03 | `rg-dev:91`, `sp-dev:66` | ACCEPTED-RESIDUAL (no evidence, no way on) | OD-14 |
+| R2-NEW-06 | `rg-dev:94`, `sp-dev:67` | ACCEPTED-RESIDUAL | OD-14 |
+| R2-NEW-07 | `rg-dev:95`, `sp-dev:68` | OWNER DECISION | OD-14 |
+| R2-FV-01 | `rec-readme:486-488` | default (90 days) | OD-18 |
+| R2-REG-2 | `rec-readme:490` | OWNER DECISION (default off) | OD-18 |
+| AB2-R3-02 | `rg-dev:107`, `sp-dev:76` | OWNER DECISION (text and rule) | OD-14, OD-18 |
+| AB2-R3-08 | `rg-dev:111` | ACCEPTED-RESIDUAL | OD-14 |
+| C2V2-05 | `rg-dev:116` | default (no lookup, no acceptance) | OD-18 |
+| C2V2-06 | `rg-dev:117` | ACCEPTED-RESIDUAL | OD-18 |
+| RV-C2-06 | `rec-readme:451-452` | closed later by C2V2-04 (`rg-dev:115`) | OD-18 |
 | R1-W3 | `sp-dev:41` | none (additive) | OD-23 |
 | R1-W5 (settlement-provider) | `sp-dev:42` | ACCEPTED-RESIDUAL | OD-10, OD-20 |
 | R1-floor | `sp-dev:43` | OWNER DECISION | OD-18 |
@@ -1094,19 +1319,19 @@ conservative choice that needs confirmation, `rg-dev:24`), none (additive or tes
 | R1-W5 (settlement-railgun) | `rg-dev:42` | default (watchdog values) | OD-10 |
 | R1-W6S-05 | `rg-dev:43` | OWNER DECISION | OD-03 |
 | R1-VERSION | `rg-dev:44` | default (0.1.0 approvals void) | OD-13 |
-| R1-W6-CRYPTO-05 / W6S-03 | `rg-dev:45` | ACCEPTED-RESIDUAL (coordinator) | OD-09 |
+| R1-W6-CRYPTO-05 / W6S-03 | `rg-dev:45` | OPEN, waits for ADR-0032 | OD-09 |
 | R1-INT-WIRING | `rg-dev:55` | none (no check relaxed) | OD-18 |
 | R1-INT-BINDINGS | `rg-dev:56` | none | OD-18 |
 | R1-INT-RETRY-TREE | `rg-dev:59` | default (stricter retry rule) | OD-14 |
 | R1-INT-TESTKIT | `rg-dev:60` | none (test-only) | OD-23 |
-| R1-RG-REC-01 (residual) | `rec-readme:288-290` | ACCEPTED-RESIDUAL | OD-18 |
-| R1-RG-REC-01 (gate F1b) | `rec-readme:291-292` | ACCEPTED-RESIDUAL | OD-18 |
-| R1-RG-REC-03 | `rec-readme:293` | default | OD-18 |
-| R1-RG-PRIV-03 | `rec-readme:294-295` | ACCEPTED-RESIDUAL | OD-12 |
-| R1-W6-03 | `rec-readme:296-298` | default | OD-18 (abandon: OD-14) |
-| R1-W6-03 (residual) | `rec-readme:299-302` | ACCEPTED-RESIDUAL | OD-18 |
-| R1-W6-04 (restore) | `rec-readme:303-304` | default | OD-14 |
-| R1-RG-INFO-01 | `rec-readme:305` | none (seal context moved to the provider, FIXED) | OD-23 |
+| R1-RG-REC-01 (residual) | `rec-readme:462-464` | ACCEPTED-RESIDUAL | OD-18 |
+| R1-RG-REC-01 (gate F1b) | `rec-readme:465-466` | ACCEPTED-RESIDUAL | OD-18 |
+| R1-RG-REC-03 | `rec-readme:467` | superseded by R2-FV-01 | OD-18 |
+| R1-RG-PRIV-03 | `rec-readme:468-469` | ACCEPTED-RESIDUAL | OD-12 |
+| R1-W6-03 | `rec-readme:470-475` | default | OD-18 (abandon: OD-14) |
+| R1-W6-03 (residual) | `rec-readme:476-479` | ACCEPTED-RESIDUAL | OD-18 |
+| R1-W6-04 (restore) | `rec-readme:480-481` | default | OD-14 |
+| R1-RG-INFO-01 | `rec-readme:482` | none (seal context moved to the provider, FIXED) | OD-23 |
 | R1-F-OBSERVER | `rg:ui-model.ts:12-13` | default | OD-12 |
 | R1-F-DEVICE-ACK | `rg:ui-model.ts:14-15` | default | OD-12 |
 | R1-F-CONSENT | `rg:ui-model.ts:16-17` | default | OD-17 |
@@ -1115,6 +1340,15 @@ conservative choice that needs confirmation, `rg-dev:24`), none (additive or tes
 | R1-F-WATCHED | `rg:ui-model.ts:21` | default | OD-14 |
 | R1-F-FEE-BLOCK | `rg:ui-model.ts:22` | default | OD-16 |
 | R1-F-ERRORS | `rg:ui-model.ts:23` | default | OD-12 |
+| UI-MATCHING-DEPOSIT, UI-GIVE-UP, UI-UNKNOWN | `rg-dev:138`, `:141-142` | default | OD-14 |
+| UI-REVIEW-SUBJECT | `rg-dev:139` | default | OD-23 |
+| UI-LOSS-INPUTS, UI-BACKUP-LIMIT | `rg-dev:140`, `:143` | default | OD-18 |
+| WP1-VKEY, WP1-VERIFIER | `rg-dev:150`, `:155` | ACCEPTED-RESIDUAL | OD-19 |
+| WP1-VALUES, WP1-QUEUE, WP1-CREATE, WP1-START, WP1-SCAN-END | `rg-dev:149-154` | default or residual | OD-23 |
+| WP2 (runtime S1 to S11, P1 to P9) | `rt:DEVIATIONS.md:9-19`, `:34-42` | design differences | OD-10, OD-11, OD-19 |
+| Runtime D1 to D4 | `rt:DEVIATIONS.md:25-28` | residual | OD-12 |
+| WP3-V2 (payment tag key in the backup file), WP3-V6 | `apps/web/DEVIATIONS.md:294-304` | OWNER DECISION, residual | OD-12 |
+| WP4-D1 to WP4-D5, WP4-T10, WP4-V1, WP4-V3 | `rg-dev:163-170` | default or residual (request text is not encrypted; the key proves no identity) | OD-23 |
 | Harness P1 (memdown only) | `h-dev:39` | default | OD-12 |
 | Harness P2 (hash loaded artifact bytes) | `h-dev:40` | default | OD-19 |
 | Harness P3 (abort cannot cancel the SDK call) | `h-dev:41` | ACCEPTED-RESIDUAL | OD-10 |
@@ -1123,8 +1357,8 @@ conservative choice that needs confirmation, `rg-dev:24`), none (additive or tes
 | Harness P6 (test sealer is not encryption) | `h-dev:44` | default | OD-12 |
 | Harness P7 to P9 (runner and expectation changes) | `h-dev:45-47` | none | OD-23 |
 
-Recovery limitations that are owner decisions without an R1 id: `journalCoverage: 'lost'` always blocks spend
-(`rec-readme:274-275`, OD-18); an `unresolved` or `journal-missing` intent blocks spend with no time limit
-(`rec-readme:276-278`, OD-14 and OD-18); the inventory is not in the shipped backup format (`rec-readme:97-99`, OD-18).
-Decisions from the harness report without an R1 id: `--poi-probe` egress (OD-07) and a production sealer (OD-12)
-(`rep:r1b-d.md` OWNER DECISIONS 3 and 4).
+Recovery limitations that are owner decisions without an own id: an `unresolved` or `journal-missing` intent blocks spend
+with no time limit (`rec-readme:441-444`, OD-14 and OD-18); the inventory is not in the shipped backup format
+(`rec-readme:149-151`, OD-18); an old journal copy that lists a payment as `authorized` or `submitted` after an accepted loss
+(OD-18). Decision from the harness report without an R1 id: `--poi-probe` egress (OD-07; `rep:r1b-d.md` OWNER DECISIONS 3).
+The production sealer that the same report asked for now exists (OD-12).
