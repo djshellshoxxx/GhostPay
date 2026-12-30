@@ -8,6 +8,14 @@ One line per branch and per older pull request that Session 2 looked at. It cont
 | `pull-requests.tsv` | 42 older pull requests, checked against `e5a162f4c` (part of main since `6deec10b0`). Rows marked `not checked` were handed to Session 1. |
 | `f76e7b993-residue.tsv` | What the local combination `f76e7b993` holds that main and the Session 2 branches do not |
 
+## Update of 2026-12-30
+
+`branches-20261230.tsv` and `pull-requests-20261230.tsv` add what changed since the first pass: 16 branches whose pull
+requests are closed or that had no row, and the pull requests that were closed, kept or no longer hold free work. The
+check compared added lines with batch 3 (#1318 `b61dbb34c`) and read the remaining ones. It can miss a behaviour that was
+rewritten. The three `wanted` rows below: the Bitcoin amount and the Solana memo cap are on main now; the `wss:` entry in
+the site policy waits for the owner.
+
 ## Branch result
 
 | Class | Count | Meaning |

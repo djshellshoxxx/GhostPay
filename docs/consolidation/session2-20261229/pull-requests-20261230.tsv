@@ -1,0 +1,12 @@
+PR	head SHA9	class	proof	missing
+1077	c46c013ba	superseded, closed	main verify-pages-site.mjs is stricter	
+1090	ff60c40e1	superseded, closed	#1299 and #1302, merged with #1306	
+1098	300463506	superseded, closed	all six new tests are on main; verify.ts in a7fb74d56	
+1212	1ab4cef38	superseded, closed	b35e1d853	
+1214	f3e04ea46	superseded, closed	b35e1d853	
+1138	0ebf45e17	open on purpose	deploy.sh and docs are on main	paused Privacy Pools part; harness finality from the chain config, needed only with #1127
+1207	df02da69c	close after batch 3	the waits are in #1304	
+1084	3b0038161	close after batch 3	start block in #1303	recheck first
+1155	e1fe465ba	close after batch 3	focus and hints in #1304 and #1299	HD-6 part waits for held #1135; recheck first
+780	66813814a	close after batch 3	leave guard in #1307	recheck first
+1105 1133 1152 1159		no free work left	differences are older forms of code on main, or belong to held #1134 #1135 #1139, #1127, #1104, #1148 and #1121 #1124 #1125	line check of product code; tests and documents not compared one by one

@@ -1,0 +1,17 @@
+branch	head	class	proof	note
+autonomous/batch-6-20261222	54a60404b	superseded	stricter policy check in scripts/pages/verify-pages-site.mjs on main	
+chore/codeowners-release-gates	c9ecfe47b	superseded	line check against batch 3 #1318 b61dbb34c	only 3 lines of an old handoff document differ
+claude/receipt-time	a1a773670	superseded	line check against batch 3 #1318 b61dbb34c	1 line, older form of the receipt date
+claude/recovery-wording	25505fc26	superseded	line check against batch 3 #1318 b61dbb34c	3 lines, older wording
+claude/view-history	5c15d831f	superseded	line check against batch 3 #1318 b61dbb34c	3 lines, older wording
+claude/s6-batch-1229	3c2346e1a	superseded	line check against batch 3 #1318 b61dbb34c	1 line, older form in backupInventory.ts
+claude/s6-btc-request-amount-1229	3c458ab57	superseded	458de2435 on main	same limit, own constant
+claude/s6-fix-pr1290-1229	effcd435f	superseded	line check against batch 3 #1318 b61dbb34c	#1290 is merged; 4 test lines in another form
+claude/s6-fix-pr1291-1229	88187024a	superseded	line check against batch 3 #1318 b61dbb34c	#1291 is merged; the test uses another spy, build.mjs a wider alias pattern
+claude/s6-pay-resume-1229	23b0b61c0	in-queue	ported in #1316	
+feature/complete-portable-recovery	e77da10bf	superseded	PortableSeller.tsx, portableSeller.ts and reconciliation-portable.ts on main	older form
+feature/complete-scan-outcomes	410fe32db	superseded	Scan.tsx stopAutomaticChecks and scanOutcome on main	older form
+fix/batch10-links-and-zip-1227	c11e94da6	in-main	line check against batch 3 #1318 b61dbb34c	
+fix/batch10-qr-pngframe-bounds-1227	8e9228c29	in-main	line check against batch 3 #1318 b61dbb34c	
+fix/batch9-contexthelp-raf-1227	0f6a6fd2c	superseded	ContextHelp.tsx on main has the same guard with a state object	
+fix/journal-diagnostics-1227	9c25d60b6	in-main	line check against batch 3 #1318 b61dbb34c	
