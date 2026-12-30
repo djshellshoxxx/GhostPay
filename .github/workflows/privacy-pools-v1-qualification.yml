@@ -1,6 +1,7 @@
 name: Privacy Pools V1 qualification
 
-# Testnet-only, opt-in route. Runs when its own files change. Everything runs against a local anvil chain with stand-ins
+# Testnet-only, opt-in route. Pull requests run it when the route or what builds it changes; main also runs it when shared
+# web code or libraries change. Everything runs against a local anvil chain with stand-ins
 # for the approval list and the relayer: no secrets, no public transaction, no RPC or relayer credential.
 # Nothing is uploaded: the circuit files, the upstream contracts and dist-privacypools/ must not be published.
 on:
@@ -17,6 +18,10 @@ on:
       - apps/web/vite.config.ts
       - packages/external-pools/src/**
       - packages/external-pools-privacypools/**
+      - packages/secret-box/src/**
+      - package-lock.json
+      - apps/web/package.json
+      - .github/actions/setup-node-libs/**
       - scripts/integration/external-fixtures.pins.json
       - scripts/integration/prepare-external-fixtures.mjs
       - scripts/privacy-pools/**
@@ -28,12 +33,18 @@ on:
       - apps/web/e2e-privacypools/**
       - apps/web/playwright.privacypools.config.ts
       - apps/web/scripts/build-privacy-pools.mjs
-      - apps/web/src/features/privacypools/**
+      - apps/web/src/**
+      - packages/chain-adapters/src/**
+      - packages/core-crypto/src/**
       - apps/web/index.html
       - apps/web/public/_headers
       - apps/web/vite.config.ts
       - packages/external-pools/src/**
       - packages/external-pools-privacypools/**
+      - packages/secret-box/src/**
+      - package-lock.json
+      - apps/web/package.json
+      - .github/actions/setup-node-libs/**
       - scripts/integration/external-fixtures.pins.json
       - scripts/integration/prepare-external-fixtures.mjs
       - scripts/privacy-pools/**
@@ -79,6 +90,8 @@ jobs:
           "
       - name: Build the upstream contracts at the deployed commit
         run: node scripts/privacy-pools/build-upstream-contracts.mjs "$RUNNER_TEMP/ppv1-upstream"
+      - name: Fork stand-in rules
+        run: node --test scripts/privacy-pools/fork-e2e/*.test.mjs
       - name: Adapter tests (anvil and real circuits must run)
         env:
           REQUIRE_ANVIL: "1"
