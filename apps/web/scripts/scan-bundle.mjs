@@ -58,7 +58,7 @@ const WORKER_FORBIDDEN = ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource'
  * Release boundary of the lean beta (audit L8-04): fixed strings from preserved code that is not shipped. One import of a
  * preserved factory (ESLint also forbids those in apps/web) would pull its module, and with it the marker, into the bundle.
  */
-const PRESERVED_CODE_MARKERS = [
+export const PRESERVED_CODE_MARKERS = [
   { marker: 'PIR server request failed', reason: '@ghostpay/pir-two-server client' },
   { marker: 'window outside the PIR shard', reason: '@ghostpay/scan-source createPir2Source / createScanSource' },
   { marker: 'light client could not confirm a block hash', reason: '@ghostpay/scan-source createLightSource' },
@@ -76,9 +76,21 @@ const PRESERVED_CODE_MARKERS = [
 const RAILGUN_VIEW_CHUNK = /^assets\/RailgunView-[A-Za-z0-9_-]+\.js$/;
 const RAILGUN_VIEW_MARKERS = new Set(['groth16', 'privacy-pools']);
 
-/** Options for the command line run: the exception needs the view flag set to exactly "1" and a build that is not lean. */
+/**
+ * GP-1230-S8-RAILGUN, T15: the runtime (GPL-3.0 code and circuit files) and its loopback config are served from their own
+ * folder on the user's machine. No web build holds them, in any profile, with or without the exception above. The same rule
+ * is in scripts/release/verify-paused-exclusions.mjs and scripts/pages/verify-pages-site.mjs, which only see lean builds.
+ */
+const RAILGUN_LOCAL_ONLY = /(?:^|\/)(?:railgun-runtime\/|railgun-local\.json$)/i;
+
+/**
+ * Options for the command line run: the exception needs the view flag set to exactly "1", a build that is not lean, and
+ * no recorded commit. scripts/release-build.sh always exports GP_COMMIT, so no release tarball gets the exception.
+ */
 export function scanOptionsFromEnv(env) {
-  return { railgunView: env['VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN'] === '1' && parseProfile(env[PROFILE_ENV]) !== 'lean' };
+  const lean = parseProfile(env[PROFILE_ENV]) === 'lean';
+  const recordsCommit = (env['GP_COMMIT'] ?? '') !== '';
+  return { railgunView: env['VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN'] === '1' && !lean && !recordsCommit };
 }
 
 /**
@@ -225,6 +237,7 @@ export function scanBundle(distDir, srcDir, viteConfigPath, approvedOrigin, opti
   for (const f of files) {
     const r = rel(f);
     if (r.endsWith('.map')) problems.push(`${r}: source map emitted`);
+    if (RAILGUN_LOCAL_ONLY.test(r)) problems.push(`${r}: RAILGUN runtime file in the web build (it is served from its own folder and never published)`);
     if (/\.(js|mjs|css)$/.test(r)) {
       const text = readFileSync(f, 'utf8');
       if (/sourceMappingURL/.test(text)) problems.push(`${r}: sourceMappingURL reference`);

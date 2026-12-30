@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALLOWED_URLS, scanBundle, scanOptionsFromEnv } from '../scripts/scan-bundle.mjs';
+import { ALLOWED_URLS, PRESERVED_CODE_MARKERS, scanBundle, scanOptionsFromEnv } from '../scripts/scan-bundle.mjs';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -290,7 +292,6 @@ describe('scan-bundle RAILGUN view allowance', () => {
   });
 
   it.each([
-    ['another preserved-code marker', 'throw Error("PIR server request failed")', /preserved-code marker "PIR server request failed"/],
     ['a legacy manifest marker', 'var d="GhostPay-deployment-manifest-v1"', /legacy text-manifest marker/],
     ['eval', 'eval("1")', /eval/],
     ['new Function', 'new Function("return 1")', /new Function/],
@@ -306,6 +307,26 @@ describe('scan-bundle RAILGUN view allowance', () => {
     expect(out).not.toMatch(/"groth16"|"privacy-pools"/);
   });
 
+  // The five other markers are spelled out, so that removing one from the scanner fails here as well.
+  const EXCUSED = ['groth16', 'privacy-pools'];
+  const OTHER_MARKERS = [
+    'PIR server request failed',
+    'window outside the PIR shard',
+    'light client could not confirm a block hash',
+    'sources disagree on the announcement set',
+    'Two-server PIR scanning (research PoC',
+  ];
+
+  it('WP6-V2 the scanner knows these seven preserved-code markers', () => {
+    expect(PRESERVED_CODE_MARKERS.map((m) => m.marker)).toEqual(expect.arrayContaining([...EXCUSED, ...OTHER_MARKERS]));
+  });
+
+  it.each(PRESERVED_CODE_MARKERS.map((m) => m.marker).filter((m) => !EXCUSED.includes(m)))('WP6-V2 the excused chunk still fails on the marker "%s"', (marker) => {
+    const out = scanWith(build({ [CHUNK]: `${BOTH};\nthrow Error(${JSON.stringify(marker)})` }), true);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain(`preserved-code marker "${marker}"`);
+  });
+
   it('RT-G03 the command line turns the allowance on only for the flag "1" in a build that is not lean', () => {
     const flag = 'VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN';
     const profile = 'GHOSTPAY_LOCAL_BUILD_PROFILE';
@@ -317,4 +338,96 @@ describe('scan-bundle RAILGUN view allowance', () => {
     }
     expect(() => scanOptionsFromEnv({ [flag]: '1', [profile]: 'Lean' })).toThrow(/GHOSTPAY_LOCAL_BUILD_PROFILE/);
   });
+
+  it('WP6-V1 a build that records a commit for a tarball, a site or an image never gets the allowance', () => {
+    const env = { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: '1', GHOSTPAY_LOCAL_BUILD_PROFILE: 'full' };
+    for (const commit of ['a'.repeat(40), 'abcdef0', 'x']) {
+      expect(scanOptionsFromEnv({ ...env, GP_COMMIT: commit })).toEqual({ railgunView: false });
+      expect(scanOptionsFromEnv({ ...env, GP_COMMIT: commit, GHOSTPAY_PAGES_DEV: '1' })).toEqual({ railgunView: false });
+    }
+    expect(scanOptionsFromEnv({ ...env, GP_COMMIT: '' })).toEqual({ railgunView: true });
+  });
+
+  it.each([
+    'railgun-runtime/index.html',
+    'railgun-runtime/manifest.json',
+    'railgun-runtime/artifacts/01x02/zkey',
+    'nested/Railgun-Runtime/a.bin',
+    'railgun-local.json',
+    'nested/RAILGUN-LOCAL.JSON',
+  ])('WP6-V1 no web build holds the runtime file %s, with or without the allowance', (file) => {
+    const b = build({ [`dist/${file}`]: file.endsWith('.html') ? GOOD_HTML : '{}' });
+    const expected = [`${file}: RAILGUN runtime file in the web build (it is served from its own folder and never published)`];
+    expect(scan(b)).toEqual(expected);
+    expect(scanWith(b, true)).toEqual(expected);
+  });
+
+  it('WP6-V1 a file with a similar name is not a runtime file', () => {
+    expect(scan(build({ 'dist/railgun-runtime.txt': 'x', 'dist/my-railgun-local.json': '{}', 'dist/railgun-local.json.txt': 'x' }))).toEqual([]);
+  });
+});
+
+// WP6-V2: the options above only matter if the command line passes the right ones. `npm run build` runs exactly this file
+// after vite, so these cases run a byte-identical copy of it in its own app root.
+describe('scan-bundle command line, RAILGUN view allowance', () => {
+  const webRoot = fileURLToPath(new URL('..', import.meta.url));
+  const FLAG = { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: '1' };
+  const CHUNK = 'dist/assets/RailgunView-Ab_9-x.js';
+  const BOTH = 'var p={protocol:"groth16"},id="privacy-pools"';
+
+  function installed(name: string): string {
+    for (const base of [join(webRoot, 'node_modules'), join(webRoot, '..', '..', 'node_modules')]) {
+      if (existsSync(join(base, name))) return realpathSync(join(base, name));
+    }
+    throw new Error(`${name} is not installed`);
+  }
+
+  function run(files: Record<string, string>, env: Record<string, string>): { status: number | null; output: string } {
+    // The script compares its own path with argv[1], so the root must not contain a symlink.
+    const root = realpathSync(join(build(files).dist, '..'));
+    mkdirSync(join(root, 'scripts'));
+    for (const name of ['scan-bundle.mjs', 'localBuildProfile.mjs', 'stoppedProducts.mjs', 'validate-deployments.mjs']) {
+      copyFileSync(join(webRoot, 'scripts', name), join(root, 'scripts', name));
+    }
+    mkdirSync(join(root, 'deployments'));
+    mkdirSync(join(root, 'node_modules', '@ghostpay'), { recursive: true });
+    for (const name of ['typescript', '@ghostpay/chain-adapters']) symlinkSync(installed(name), join(root, 'node_modules', name), 'dir');
+    const r = spawnSync(process.execPath, [join(root, 'scripts', 'scan-bundle.mjs')], { cwd: root, encoding: 'utf8', env: { PATH: process.env['PATH'], ...env } as NodeJS.ProcessEnv });
+    return { status: r.status, output: `${r.stdout}${r.stderr}` };
+  }
+
+  it('is what the build runs', () => {
+    const pkg = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(pkg.scripts['postbuild']).toBe('node scripts/scan-bundle.mjs');
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['the flag "1" and no profile', FLAG],
+    ['the flag "1" and the full profile', { ...FLAG, GHOSTPAY_LOCAL_BUILD_PROFILE: 'full' }],
+  ])('WP6-V2 passes with both markers in the chunk for %s', (_name, env) => {
+    const r = run({ [CHUNK]: BOTH }, env);
+    expect(r.output).toMatch(/Bundle scan passed/);
+    expect(r.status).toBe(0);
+  }, 60_000);
+
+  it.each<[string, Record<string, string>]>([
+    ['no flag', {}],
+    ['no flag in the full profile', { GHOSTPAY_LOCAL_BUILD_PROFILE: 'full' }],
+    ['another flag value', { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: 'true' }],
+    ['the flag in a lean build', { ...FLAG, GHOSTPAY_LOCAL_BUILD_PROFILE: 'lean' }],
+    ['the flag in a build that records a commit', { ...FLAG, GHOSTPAY_LOCAL_BUILD_PROFILE: 'full', GP_COMMIT: 'a'.repeat(40) }],
+  ])('WP6-V2 fails on both markers in the chunk for %s', (_name, env) => {
+    const r = run({ [CHUNK]: BOTH }, env);
+    expect(r.status).toBe(1);
+    expect(r.output).toMatch(/RailgunView-Ab_9-x\.js: preserved-code marker "groth16"/);
+    expect(r.output).toMatch(/RailgunView-Ab_9-x\.js: preserved-code marker "privacy-pools"/);
+  }, 60_000);
+
+  it('WP6-V1 fails on a runtime file in a flagged full build', () => {
+    const r = run({ [CHUNK]: BOTH, 'dist/railgun-local.json': '{}', 'dist/railgun-runtime/manifest.json': '{}' }, { ...FLAG, GHOSTPAY_LOCAL_BUILD_PROFILE: 'full' });
+    expect(r.status).toBe(1);
+    expect(r.output).toMatch(/railgun-local\.json: RAILGUN runtime file/);
+    expect(r.output).toMatch(/railgun-runtime\/manifest\.json: RAILGUN runtime file/);
+    expect(r.output).not.toMatch(/preserved-code marker/);
+  }, 60_000);
 });

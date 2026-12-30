@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -736,5 +736,101 @@ test('RT-G01 the gate command itself fails when its repository has a workflow th
   } finally {
     rmSync(root, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// WP6-V1: the full profile has no module report, so the two exclusion verifiers do not run for it. The post-build scan of
+// the web package does, in every profile. This runs the real release-build.sh with the real scan over a stub vite build.
+test('WP6-V1 release-build.sh writes no full-profile tarball with a RAILGUN runtime file or the opt-in chunk', () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'gp-release-full-')));
+  try {
+    const repo = join(scratch, 'repo');
+    const stubBin = join(scratch, 'bin');
+    const out = join(scratch, 'out');
+    for (const dir of [stubBin, join(repo, 'scripts/release'), join(repo, 'apps/web/scripts'), join(repo, 'node_modules/@ghostpay/chain-adapters')]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    for (const rel of [
+      'scripts/lib-common.sh',
+      'scripts/release-build.sh',
+      'scripts/gen-release-manifest.mjs',
+      'scripts/normalize-sbom.mjs',
+      'scripts/release/verify-release-core.mjs',
+      'apps/web/package.json',
+      'apps/web/scripts/scan-bundle.mjs',
+      'apps/web/scripts/localBuildProfile.mjs',
+      'apps/web/scripts/stoppedProducts.mjs',
+      'apps/web/scripts/validate-deployments.mjs',
+    ]) {
+      copyFileSync(join(REPO_ROOT, rel), join(repo, rel));
+    }
+    symlinkSync(join(REPO_ROOT, 'node_modules', 'typescript'), join(repo, 'node_modules', 'typescript'), 'dir');
+    // No manifest is shipped here, so the validator only needs the import to resolve.
+    writeFileSync(join(repo, 'node_modules/@ghostpay/chain-adapters/package.json'), '{"name":"@ghostpay/chain-adapters","type":"module","exports":"./index.js"}');
+    writeFileSync(join(repo, 'node_modules/@ghostpay/chain-adapters/index.js'), 'export {};\n');
+    writeFileSync(join(repo, 'package.json'), '{"name":"ghostpay-stub","private":true}\n');
+    writeFileSync(join(repo, 'package-lock.json'), '{"name":"ghostpay-stub","lockfileVersion":3,"packages":{}}\n');
+    writeFileSync(join(repo, 'scripts/check-chain-matrix.mjs'), '');
+    writeFileSync(join(stubBin, 'npm'), `#!/usr/bin/env node
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2).join(' ');
+if (args === 'run build:libs') process.exit(0);
+if (args === 'run build --workspace @ghostpay/web') {
+  const dist = 'apps/web/dist';
+  mkdirSync(dist + '/assets', { recursive: true });
+  writeFileSync(dist + '/index.html', '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \\'self\\'; script-src \\'self\\'"><meta name="referrer" content="no-referrer"><script type="module" src="./assets/index-1.js"></script></head><body></body></html>');
+  writeFileSync(dist + '/_headers', "/*\\n  Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'\\n  Referrer-Policy: no-referrer\\n  X-Content-Type-Options: nosniff\\n  Permissions-Policy: camera=()\\n");
+  writeFileSync(dist + '/assets/index-1.js', 'export const app = 1;\\n');
+  if (process.env.VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN === '1') writeFileSync(dist + '/assets/RailgunView-1.js', 'export const p = "groth16", id = "privacy-pools";\\n');
+  if (existsSync('apps/web/public')) cpSync('apps/web/public', dist, { recursive: true });
+  const { postbuild } = JSON.parse(readFileSync('apps/web/package.json', 'utf8')).scripts;
+  process.exit(spawnSync('sh', ['-c', postbuild], { cwd: 'apps/web', stdio: 'inherit' }).status ?? 1);
+}
+if (args.startsWith('sbom ')) {
+  console.log(JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.5', serialNumber: 'urn:uuid:00000000-0000-0000-0000-000000000000', metadata: { timestamp: '2026-01-01T00:00:00Z', component: { name: 'stub' } }, components: [] }));
+  process.exit(0);
+}
+process.exit(1);
+`, { mode: 0o755 });
+
+    const build = (env = {}, publicFiles = []) => {
+      rmSync(out, { recursive: true, force: true });
+      rmSync(join(repo, 'apps/web/public'), { recursive: true, force: true });
+      for (const rel of publicFiles) {
+        const target = join(repo, 'apps/web/public', rel);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, '{}');
+      }
+      const r = spawnSync('bash', [join(repo, 'scripts/release-build.sh')], {
+        encoding: 'utf8',
+        env: {
+          PATH: `${stubBin}:${process.env.PATH}`, HOME: scratch, GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: scratch,
+          GP_SKIP_INSTALL: '1', GP_BUILD_PROFILE: 'full', GP_COMMIT: 'a'.repeat(40), SOURCE_DATE_EPOCH: '1767225600', VERSION: 'v0.0.0-test', OUT_DIR: out, ...env,
+        },
+      });
+      return { status: r.status, output: `${r.stdout}${r.stderr}` };
+    };
+
+    const clean = build();
+    assert.equal(clean.status, 0, clean.output);
+    assert.match(clean.output, /Bundle scan passed/);
+    assert.ok(existsSync(join(out, 'ghostpay-web-v0.0.0-test.tar.gz')));
+
+    const FLAG = { VITE_GHOSTPAY_EXPERIMENTAL_RAILGUN: '1' };
+    const RUNTIME = ['railgun-local.json', 'railgun-runtime/manifest.json'];
+    for (const [name, env, files, needle] of [
+      ['flag and runtime files', FLAG, RUNTIME, /railgun-runtime\/manifest\.json: RAILGUN runtime file/],
+      ['runtime files only', {}, RUNTIME, /railgun-local\.json: RAILGUN runtime file/],
+      ['flag only', FLAG, [], /RailgunView-1\.js: preserved-code marker "groth16"/],
+      ['flag in a Pages development shell', { ...FLAG, GHOSTPAY_PAGES_DEV: '1' }, [], /RailgunView-1\.js: preserved-code marker "groth16"/],
+    ]) {
+      const r = build(env, files);
+      assert.notEqual(r.status, 0, `${name}: ${r.output}`);
+      assert.match(r.output, needle, name);
+      assert.ok(!existsSync(out), `${name}: an output folder was written`);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 });

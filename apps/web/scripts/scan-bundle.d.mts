@@ -1,4 +1,5 @@
 export const ALLOWED_URLS: readonly { readonly prefix: string; readonly reason: string }[];
+export const PRESERVED_CODE_MARKERS: readonly { readonly marker: string; readonly reason: string }[];
 export interface ScanOptions {
   readonly railgunView?: boolean;
 }
