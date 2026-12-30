@@ -6,7 +6,7 @@ import { TESTNET_MANIFEST } from './manifest-data.js';
 import { planRoute } from './planner.js';
 import {
   APPROVED_TESTNET_STABLECOINS, canAttemptSubmission, createSettlementState, redactProviderError, redactSensitiveText, reduceSettlementState,
-  verifyProviderCapabilities, verifyProviderConsent, type ExplicitProviderConsent, type SettlementReconciliationState,
+  verifyProviderCapabilities, verifyProviderConsent, type ExplicitProviderConsent, type ProviderQuoteTerms, type SettlementReconciliationState,
 } from './provider-boundary.js';
 import { recoverNotes } from './recovery.js';
 import { AdapterRegistry } from './registry.js';
@@ -153,7 +153,7 @@ describe('provider capabilities', () => {
     const onRejection = (e: unknown): void => { seen.push(e); };
     process.on('unhandledRejection', onRejection);
     try {
-      const quote = {
+      const quote: ProviderQuoteTerms = {
         providerId: 'example-provider', chainId: 31337, asset: usdc!.address, grossAmount: 100n, feeAmount: 1n, netAmount: 99n, maxFeeBps: 100, expiresAt: 2_000,
         quoteDigest: `0x${'ab'.repeat(32)}`,
       };
