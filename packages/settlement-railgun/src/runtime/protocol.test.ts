@@ -107,19 +107,111 @@ describe('closed schema', () => {
   });
 });
 
+describe('limits of the copy step', () => {
+  // No schema is as deep, as wide or as large as these limits, so a refusal of a known op does not show them. A request
+  // with an unknown op does: it is `unsupported-op` when the copy step let it through, and `bad-request` when not.
+  const P = 'ghostpay.railgun-runtime';
+  const probe = (args: unknown): string => code(() => request({ p: P, v: 1, epoch: VECTOR_EPOCH, id: 1, t: 'req', op: 'none', args }));
+  const PASSED = 'unsupported-op';
+  const REFUSED = 'bad-request';
+  const nested = (levels: number, wrap: (v: unknown) => unknown): unknown => Array.from({ length: levels }).reduce(wrap, 1);
+  /** String values of the envelope. */
+  const ENVELOPE = `${P}${VECTOR_EPOCH}reqnone`.length;
+  /** Fields of the envelope. */
+  const FIELDS = 7;
+
+  it.each([['objects', (v: unknown) => ({ v })], ['lists', (v: unknown) => [v]], ['objects without a prototype', (v: unknown) => Object.assign(Object.create(null) as Dict, { v })]] as const)('WP1-R3 RT-P04: %s: depth 6 passes the copy step, depth 7 does not', (_name, wrap) => {
+    // The message itself is the first level.
+    expect([probe(nested(5, wrap)), probe(nested(6, wrap)), probe(nested(7, wrap))]).toEqual([PASSED, REFUSED, REFUSED]);
+  });
+  it('WP1-R3 RT-P04: buffers count with their size, together with the text', () => {
+    const room = 64 * 1024 - ENVELOPE;
+    expect([probe({ a: new ArrayBuffer(room) }), probe({ a: new ArrayBuffer(room + 1) })]).toEqual([PASSED, REFUSED]);
+    expect([probe([new ArrayBuffer(room - 5), 'x'.repeat(5)]), probe([new ArrayBuffer(room - 5), 'x'.repeat(6)]), probe([new ArrayBuffer(room - 5), new ArrayBuffer(6)])]).toEqual([PASSED, REFUSED, REFUSED]);
+  });
+  it('WP1-R3 WP1-R4 RT-P04: a message has at most 512 values, fields and list items together', () => {
+    const list = (n: number): number[] => new Array<number>(n).fill(0);
+    const fields = (n: number): Dict => Object.fromEntries(list(n).map((_, i) => [`k${String(i)}`, 0]));
+    const room = 512 - FIELDS;
+    expect([probe(list(room)), probe(list(room + 1))]).toEqual([PASSED, REFUSED]);
+    expect([probe(fields(room)), probe(fields(room + 1))]).toEqual([PASSED, REFUSED]);
+    expect([probe({ a: list(200), b: list(room - 202) }), probe({ a: list(200), b: list(room - 201) })]).toEqual([PASSED, REFUSED]);
+  });
+  it('WP1-R4: an object with too many keys is refused before one of its values is read', () => {
+    const wide = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`k${String(i)}`, 0]));
+    let read = 0;
+    const counted = new Proxy(wide, { getOwnPropertyDescriptor: (o, k) => { read++; return Reflect.getOwnPropertyDescriptor(o, k); } });
+    expect(code(() => reply({ p: P, v: 1, epoch: VECTOR_EPOCH, id: OPEN_ID, t: 'res', ok: true, value: counted }, 'engine.status'))).toBe('protocol');
+    expect(read).toBe(0);
+  });
+  it('WP1-R4: a small message that repeats one list again and again is refused at the same limit', () => {
+    // Structured clone keeps shared references: five lists of 64 items stand for 64^5 values.
+    const shared = nested(5, (v) => new Array<unknown>(64).fill(v));
+    const m = structuredClone({ p: P, v: 1, epoch: VECTOR_EPOCH, id: OPEN_ID, t: 'res', ok: true, value: shared });
+    const before = performance.now();
+    expect(code(() => reply(m, 'engine.status'))).toBe('protocol');
+    expect(performance.now() - before).toBeLessThan(5_000);
+    expect(probe(nested(3, (v) => new Array<unknown>(64).fill(v)))).toBe(REFUSED);
+  });
+  it('a decoder with a malformed epoch accepts nothing', () => {
+    for (const epoch of ['', 'x', VECTOR_EPOCH.toUpperCase(), `${VECTOR_EPOCH}0`]) {
+      const m = { p: P, v: 1, epoch, id: 1, t: 'req', op: 'engine.status', args: {} };
+      expect(code(() => decodeRuntimeRequest(m, epoch))).toBe('bad-request');
+    }
+  });
+});
+
+describe('verification key of engine.artifacts', () => {
+  const vector = (): { value: Dict } => replyVectors().find((v) => v.op === 'engine.artifacts')?.message as { value: Dict };
+  const KEY = JSON.parse(vector().value['vkey'] as string) as Dict;
+  /** The key text the client gets, or the code of the refusal. */
+  const decoded = (vkey: string): string => {
+    let out = '';
+    const c = code(() => { out = (reply({ ...vector(), value: { ...vector().value, vkey } }, 'engine.artifacts') as { value: { vkey: string } }).value.vkey; });
+    return c === 'accepted' ? out : c;
+  };
+  const changed = (over: Dict): string => decoded(JSON.stringify({ ...KEY, ...over }));
+  const words = 'abandon '.repeat(11) + 'about';
+
+  it('WP1-R2: a real key passes, also as an indented file and with the most points', () => {
+    expect(JSON.parse(decoded(JSON.stringify(KEY)))).toEqual(KEY);
+    expect(decoded(JSON.stringify(KEY, null, 1))).toBe(JSON.stringify(KEY));
+    const [point] = KEY['IC'] as unknown[];
+    const widest = { ...KEY, nPublic: 63, IC: new Array<unknown>(64).fill(point) };
+    expect(JSON.parse(decoded(JSON.stringify(widest)))).toEqual(widest);
+  });
+  it('WP1-R2: a key with one field more, one less or of another kind is refused', () => {
+    expect(decoded('{}')).toBe('protocol');
+    expect(decoded(JSON.stringify({ seed: words }))).toBe('protocol');
+    for (const k of Object.keys(KEY)) expect([k, changed({ [k]: undefined }), changed({ [k]: words }), changed({ [k]: words.split(' ') }), changed({ [k]: { [words]: '1' } })]).toEqual([k, 'protocol', 'protocol', 'protocol', 'protocol']);
+    for (const over of [
+      { seed: words }, { [words]: 1 }, { curve: 'bls12381' }, { protocol: 'plonk' }, { nPublic: '5' }, { nPublic: 0 }, { nPublic: 64 }, { vk_alpha_1: ['1', '2'] }, { vk_alpha_1: ['01', '2', '1'] }, { vk_alpha_1: [1, 2, 1] },
+      { vk_beta_2: [['1', '2'], ['1', '2']] }, { vk_alphabeta_12: [] }, { IC: [['1', '2', '1']] }, { IC: new Array(65).fill(['1', '2', '1']) }, { IC: [['1', '2', '1'], ['1', words, '1']] },
+    ]) expect([over, changed(over)]).toEqual([over, 'protocol']);
+  });
+  it('WP1-R2: only checked fields leave the decoder, so a key name that is written twice carries nothing', () => {
+    const twice = `{"protocol":${JSON.stringify(words)},${JSON.stringify(KEY).slice(1)}`;
+    expect((JSON.parse(twice) as Dict)['protocol']).toBe('groth16');
+    expect(decoded(twice)).toBe(JSON.stringify(KEY));
+  });
+});
+
 describe('seed words', () => {
-  it('RT-P05: only wallet.create has a response field that can hold them', () => {
+  it('RT-P05 WP1-R2: only wallet.create has a response field that can hold them, also inside JSON text', () => {
     const words = 'abandon '.repeat(11) + 'about';
     const carriers = new Set<string>();
     const list = replyVectors();
-    list.forEach((v, n) => {
+    const inJson = (base: object): string[] => [{ seed: words }, { ...base, seed: words }, { ...base, protocol: words }, { ...base, IC: words.split(' ') }, { ...base, [words]: 1 }].map((x) => JSON.stringify(x));
+    list.forEach((v) => {
       const leaves = (x: unknown, path: readonly string[]): (readonly string[])[] =>
         typeof x === 'object' && x !== null && !(x instanceof ArrayBuffer) ? Object.entries(x).flatMap(([k, y]) => leaves(y, [...path, k])) : [path];
       for (const path of leaves(v.message, [])) {
-        for (const seed of [words, words.split(' '), new TextEncoder().encode(words).buffer, new TextEncoder().encode(words)]) {
-          const m = replyVectors()[n]?.message;
-          const key = path.at(-1);
-          if (key === undefined) continue;
+        const key = path.at(-1);
+        if (key === undefined) continue;
+        const old = at(v.message, path.slice(0, -1))[key];
+        const json = inJson(typeof old === 'string' && old.startsWith('{') ? JSON.parse(old) as object : {});
+        for (const seed of [words, words.split(' '), new TextEncoder().encode(words).buffer, new TextEncoder().encode(words), ...json]) {
+          const m = structuredClone(v.message);
           at(m, path.slice(0, -1))[key] = seed;
           if (code(() => reply(m, v.op)) === 'accepted') carriers.add(`${v.op} ${path.join('.')}`);
         }

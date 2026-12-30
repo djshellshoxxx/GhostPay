@@ -16,6 +16,8 @@ export const MAX_REQUEST_UNITS = 64 * 1024;
 export const MAX_REPLY_UNITS = 1024 * 1024;
 /** Nested objects and lists, the message itself included. */
 export const MAX_MESSAGE_DEPTH = 6;
+/** Every object field and every list item counts one, at every level. The largest real message has about 100. */
+export const MAX_MESSAGE_VALUES = 512;
 /** `progress` events count from 0 to this number, for a scan and for a proof. */
 export const PROGRESS_STEPS = 10_000;
 
@@ -52,10 +54,16 @@ const sizeOf = (b: ArrayBuffer): number => Reflect.get<ArrayBuffer, 'byteLength'
 
 /**
  * Copy of an untrusted message that holds own data properties only: accessors are refused, not run. Lists have no holes
- * and no other keys. Counts the size and the depth on the way.
+ * and no other keys. Counts the size, the depth and the number of values on the way. The number is checked before an
+ * object is read, because a small message can stand for very many values: structured clone keeps shared references.
  */
 function snapshot(message: unknown, maxUnits: number): unknown {
   let units = 0;
+  let values = 0;
+  const hold = (n: number): void => {
+    values += n;
+    if (values > MAX_MESSAGE_VALUES) refuse();
+  };
   const count = (n: number): void => {
     units += n;
     if (units > maxUnits) refuse();
@@ -74,14 +82,16 @@ function snapshot(message: unknown, maxUnits: number): unknown {
     }
     if (depth > MAX_MESSAGE_DEPTH) return refuse();
     if (Array.isArray(v)) {
-      const keys = v.length > 64 ? refuse() : Reflect.ownKeys(v);
-      if (keys.length !== v.length + 1) refuse();
+      hold(v.length);
+      if (Reflect.ownKeys(v).length !== v.length + 1) refuse();
       return Array.from({ length: v.length }, (_, i) => copy(dataOf(v, String(i)), depth + 1));
     }
     const proto = Object.getPrototypeOf(v) as unknown;
     if (proto !== Object.prototype && proto !== null) return refuse();
     const out = Object.create(null) as Record<string, unknown>;
-    for (const k of Reflect.ownKeys(v)) {
+    const keys = Reflect.ownKeys(v);
+    hold(keys.length);
+    for (const k of keys) {
       if (typeof k !== 'string') return refuse();
       out[k] = copy(dataOf(v, k), depth + 1);
     }
@@ -127,6 +137,15 @@ const SEED = buffer(1, 256);
 /** Text of one JSON object. */
 const JSON_TEXT: Check<string> = (v) => (typeof v === 'string' && isObj(JSON.parse(v)) ? v : refuse());
 const NONE = rec({});
+const G1 = list(DEC, 3, 3);
+const FP2 = list(DEC, 2, 2);
+const G2 = list(FP2, 3, 3);
+/** The fields of a snarkjs `vkey.json`. The provider checks the values against its pin. */
+const VKEY = rec({
+  protocol: one('groth16'), curve: one('bn128'), nPublic: int(1, 63), vk_alpha_1: G1, vk_beta_2: G2, vk_gamma_2: G2, vk_delta_2: G2, vk_alphabeta_12: list(G2, 2, 2), IC: list(G1, 2, 64),
+});
+/** Written again from the checked fields, so that nothing else in the text gets through, such as a key that is there twice. */
+const VKEY_TEXT: Check<string> = (v) => JSON.stringify(VKEY(snapshot(JSON.parse(text(/^/)(v)), MAX_REPLY_UNITS)));
 
 const GAS = rec({ maxFeePerGas: DEC, maxPriorityFeePerGas: DEC });
 const TX = rec({ chainId: CHAIN, to: ADDR, data: HEX, value: DEC, gasLimit: DEC, maxFeePerGas: DEC, maxPriorityFeePerGas: DEC });
@@ -174,7 +193,10 @@ const VALUES = {
     runtime: SEMVER, sdk: rec({ wallet: SEMVER, engine: SEMVER, sharedModels: SEMVER, snarkjs: SEMVER }), store: one('empty', 'opened'), wallet: flag,
     shapes: list(text(/^(?:0[1-9]|1[0-3])x(?:0[1-9]|1[0-3])$/), 1, 64),
   }),
-  /** The only reply that carries seed words. */
+  /**
+   * The only reply that carries seed words. No other reply has a field for free text, bytes or a list of words. A hostile
+   * worker could still write them as numbers or calldata; no schema can stop that.
+   */
   'wallet.create': rec({ address: ZK, mnemonic: SEED }),
   'wallet.import': ADDRESS,
   'wallet.load': ADDRESS,
@@ -188,7 +210,7 @@ const VALUES = {
   'engine.populateShield': rec({ approval: orNull(TX), shield: TX, random: R16 }),
   'engine.proveTransfer': PROVED,
   'engine.proveUnshield': PROVED,
-  'engine.artifacts': rec({ vkey: JSON_TEXT, zkeySha256: SHA, wasmSha256: SHA }),
+  'engine.artifacts': rec({ vkey: VKEY_TEXT, zkeySha256: SHA, wasmSha256: SHA }),
   'engine.poiNodeStatus': rec({ status: one('not-configured') }),
   'engine.activity': orNull(rec({ firstBlock: BLOCK, lastBlock: BLOCK, scannedFromBlock: BLOCK }, (a) => a.scannedFromBlock <= a.firstBlock && a.firstBlock <= a.lastBlock)),
   'restore.localState': rec(
