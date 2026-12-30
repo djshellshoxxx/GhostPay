@@ -125,6 +125,8 @@ export interface Open {
   draft: Draft | null;
   /** Digest of the payment on the screen. */
   current: string | null;
+  /** Why the runtime made no proof in the last `authorize`. */
+  proofError: unknown;
   /** What `authorize` returned, for this account. Only in memory. */
   authorized: { readonly signed: AuthorizedSubmission; readonly from: string } | null;
   sendable: Sendable | null;

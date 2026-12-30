@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
 import { encodeRailgunRequest, matchRequestToInvoice, decodeRailgunRequest, signRailgunRequest, type InvoiceFacts } from '@ghostpay/settlement-railgun';
 import { DEPOSITOR, EXIT, NOW, PAYEE_0ZK, PAYER_0ZK, PROXY, SUBMITTER, TOKEN, fakePort, transferProved } from '../../../../../../packages/settlement-railgun/src/testkit.testutil';
-import { NEVER, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
+import { NEVER, Refusal, wire } from '../../../../../../packages/settlement-railgun/src/runtime/fake-runtime.testutil';
 import type { ComposeInput, ComposeOperation, OpenedInvoice, RailgunController } from '../contract';
 import { APPROVAL_HASH, OK, PASS, SELLER, SELLER_KEY, SHIELD_HASH, TRANSFER_HASH, WORDS, at, idle, ready, rejects, reload, setUp, tearDown, until, type Rig, type RigOptions } from './flow.testutil';
 
@@ -253,6 +253,17 @@ describe('payments', () => {
     expect(await go(c)).toEqual(OK);
     await at(c, 'submitted');
     expect(c.getSnapshot().payment).toMatchObject({ op: 'withdrawal', amountText: '0.0000000000001 TST' });
+  });
+
+  it('a spend that needs too many notes says so in plain words, and leaves no payment open', async () => {
+    const { r, c } = await funded({ on: { 'engine.proveTransfer': () => { throw new Refusal('shape-unsupported'); } } });
+    await review(c, 'private-transfer');
+    expect(await go(c)).toMatchObject({ ok: false, why: 'error', view: { reason: 'UNSUPPORTED_SHAPE', title: 'Payment needs too many notes' } });
+    expect(phase(c).k).toBe('compose');
+    expect(r.provider.asked).toHaveLength(0);
+    c.back();
+    await idle(c);
+    expect(c.getSnapshot()).toMatchObject({ activity: [{ status: { terminal: true } }], wallet: { blocks: { 'private-transfer': null } } });
   });
 
   it('one payment at a time', async () => {
@@ -632,7 +643,8 @@ describe('T10: a request to pay an invoice', () => {
     expect(await c.openRequest({ requestText: 'nonsense', invoice: NONE })).toMatchObject({ ok: false, why: 'error', view: { reason: 'malformed' } });
     const text = await requestText({ expiresAt: NOW + 300 });
     expect(phase(c).k).toBe('ready');
-    expect(await c.openRequest({ requestText: text, invoice: NONE })).toEqual(OK);
+    // A pasted text or a file often ends with a new line. The codec takes none.
+    expect(await c.openRequest({ requestText: `\n ${text}\r\n`, invoice: NONE })).toEqual(OK);
     expect(phase(c)).toEqual({ k: 'compose', op: 'private-transfer', from: 'request' });
     expect(c.getSnapshot()).toMatchObject({
       compose: { from: 'request', input: { asset: TOKEN, amountText: '0.00000000000025', recipient: PAYEE_0ZK } },

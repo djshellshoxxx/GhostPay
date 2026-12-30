@@ -171,7 +171,7 @@ export function createSetup(core: Core): Setup {
         return next;
       },
       address: null, exportedSequence: null, inventory: null, confirmation: null, provider: null, restorePhase: null, approved: true, seed: null, wordsLeft: MAX_WORD_ATTEMPTS, loaded: false, holds: null, quiet: 0, ended: false, local: null, scanHead: 0,
-      balances: new Map(), refreshing: false, stale: true, bindings: null, records: [], submissions: new Map(), checks: new Map(), restored: null, givenUp: [], payer: null, draft: null, current: null, authorized: null, sendable: null, unsent: null,
+      balances: new Map(), refreshing: false, stale: true, bindings: null, records: [], submissions: new Map(), checks: new Map(), restored: null, givenUp: [], payer: null, draft: null, current: null, proofError: null, authorized: null, sendable: null, unsent: null,
     };
     client.subscribe(() => {
       if (!core.alive(o)) return;
@@ -245,8 +245,12 @@ export function createSetup(core: Core): Setup {
   async function makeProvider(o: Open, address: string): Promise<void> {
     if (o.provider !== null) return;
     const { vault, client, config } = o;
+    // The provider says only that the proof failed. What the runtime said is kept, because one answer has its own way out: a smaller amount.
+    const noted = <Q, A>(prove: (req: Q) => Promise<A>) => (req: Q): Promise<A> => prove(req).catch((e: unknown) => { o.proofError = e; throw e; });
+    const { port: engine } = client;
+    const port: typeof engine = { ...engine, proveTransfer: noted((q) => engine.proveTransfer(q)), proveUnshield: noted((q) => engine.proveUnshield(q)) };
     o.provider = await createRailgunSettlementProvider({
-      deployment: config.deployment, policy: config.policy, port: client.port, reader: o.reader, verifier: client.verifier, journal: vault.journal, seal: vault.seal, open: vault.open, expectedWallet: address,
+      deployment: config.deployment, policy: config.policy, port, reader: o.reader, verifier: client.verifier, journal: vault.journal, seal: vault.seal, open: vault.open, expectedWallet: address,
       contentKeySecret: await vault.contentKeySecret(), approval: config.approval, clock: () => clock.now() * 1000,
       recoveryState: async () => {
         const { inventory } = o;

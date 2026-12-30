@@ -1,13 +1,13 @@
 import { PRE_SUBMISSION_STATES, SettlementError, canonicalRecipientAddress, createIntent, eligibilityRequirement, formatAmount, isTerminal, type JournalRecord, type PreparedOperation, type SettlementIntent } from '@ghostpay/settlement-provider';
 import {
-  RAILGUN_PROVIDER_ID, RAILGUN_REQUEST_DISCLOSURE, RailgunRequestError, SEPOLIA_CANDIDATE, authorizationSummary, createChainReader, decodeRailgunRequest, eligibilityView, encodeRailgunRequest, feeDisclosureView, isRailgunError,   matchRequestToInvoice, railgunRequestDigest, railgunRequestErrorView, settlementErrorView, verifyDeployment, type InvoiceFacts, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult, type ReconcileStatus,
+  RAILGUN_PROVIDER_ID, RAILGUN_REQUEST_DISCLOSURE, RailgunRequestError, RailgunSettlementError, SEPOLIA_CANDIDATE, authorizationSummary, createChainReader, decodeRailgunRequest, eligibilityView, encodeRailgunRequest, feeDisclosureView, isRailgunError,   matchRequestToInvoice, railgunRequestDigest, railgunRequestErrorView, settlementErrorView, verifyDeployment, type InvoiceFacts, type RailgunRequestErrorView, type RailgunSettlementProvider, type ReconcileResult, type ReconcileStatus,
 } from '@ghostpay/settlement-railgun';
 import { isAddress, type Hex } from 'viem';
 import { UserFacingError } from '../../../lib/errors';
 import type { WalletSession } from '../../../lib/wallet';
 import { LOCAL_CHAIN } from '../config/local-config';
 import type { ActionResult, ComposeOperation, InputProblem, InvoiceInput, MadeRequest, OpenedInvoice, Phase, RailgunController, ReviewSnapshot, ViewSnapshot } from '../contract';
-import { Refused, badInput, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
+import { Refused, badInput, hasCode, refuse, type Core, type Draft, type Open, type OpenedRequest, type Run } from './core';
 import { decodeInvoiceLink, encodeInvoiceLink, encodeSubmission, type SubmissionRecord } from './records';
 import type { Setup } from './setup';
 import { approvalState, attemptKeyOf, recordedHash, sendStep, sendableOf, type StepOutcome } from './submit';
@@ -204,7 +204,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
     const o = core.session;
     if (blockOf(o, 'private-transfer') !== null) badInput('operation-blocked');
     const { facts, trust } = await openInvoice(r, invoice);
-    const signed = await r.of(decodeRailgunRequest(requestText));
+    const signed = await r.of(decodeRailgunRequest(requestText.trim())); // the codec takes no space around the text
     const match = matchRequestToInvoice(signed, facts, clock.now());
     const asset = assetOf(o, match.token) ?? badInput('fields-invalid');
     await r.of(assertUnpaid(o, facts.digest));
@@ -278,6 +278,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         });
         if (request !== null) await o.vault.docs.put(`invoice:${request.facts.digest}`, encodeInvoiceLink({ intentDigest, requestDigest: request.view.requestDigest }));
         r.check();
+        o.proofError = null;
         const signed = await provider.authorize(intent, {
           from, acknowledged: review.authorization.contacts, reviewed: prepared, signal: r.signal, ...(consent.repeatPayment === true ? { repeatPayment: true } : {}),
           onProgress: (e) => { if (core.alive(o) && !r.signal.aborted) core.send({ t: 'progress', step: e.phase, fraction: e.fraction }); },
@@ -300,6 +301,7 @@ export function createPayments(core: Core, setup: Setup): Payments {
         d.quoted = null;
         core.send({ t: 'terms-changed', to: composing(d) });
       }
+      if (hasCode(o.proofError, 'shape-unsupported')) throw new RailgunSettlementError('UNSUPPORTED_SHAPE', 'no circuit for these notes');
       throw e;
     }
     // The inventory of this payment is stored before the wallet can get it.

@@ -122,6 +122,15 @@ describe('state machine', () => {
     expect(new Set(Object.values(EVENTS).map((e) => e.t))).toEqual(new Set(Object.keys(types)));
   });
 
+  it('RT-F02: a lock leads from every phase with an open vault to locked, and changes no other phase', () => {
+    const closed: readonly PhaseKey[] = ['checking', 'unsupported', 'unavailable', 'elsewhere', 'no-vault', 'locked', 'wiping', 'wipe-failed'];
+    for (const k of PHASE_KEYS) {
+      const next = reduce(PHASE[k], { t: 'lock', error: null });
+      if (closed.includes(k)) expect(next, k).toBe(PHASE[k]);
+      else expect(next, k).toEqual({ k: 'locked', error: null });
+    }
+  });
+
   it('locks at the last wrong attempt at the words', () => {
     let p: Phase = { k: 'seed-confirm', purpose: 'first', attemptsLeft: 5, canShowAgain: false };
     for (const left of [4, 3, 2, 1]) { p = reduce(p, { t: 'seed-wrong' }); expect(p).toMatchObject({ k: 'seed-confirm', attemptsLeft: left }); }
