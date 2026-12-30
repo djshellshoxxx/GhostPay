@@ -1,12 +1,14 @@
 /** Deposit from a received one-time address: balance from the chain, terms first, exact review, then sign. */
-import type { AssetId } from '@ghostpay/external-pools';
+import { ExternalPoolError, type AssetId } from '@ghostpay/external-pools';
 import type { DepositPlan } from '@ghostpay/external-pools-privacypools';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Address } from 'viem';
 import { Field, Mono } from '../../components/Common';
+import { UserFacingError } from '../../lib/errors';
 import { formatUnits, parseUnits, shortHex } from '../../lib/format';
 import { useServices } from '../../lib/services';
 import { useApp } from '../../state';
+import { AllowanceReset, type Leftover } from './AllowanceReset';
 import { Disclosure } from './Disclosure';
 import { ReviewPanel } from './ReviewPanel';
 import { TaskError } from './common';
@@ -33,6 +35,8 @@ export function DepositSection(): ReactNode {
   const [amountText, setAmountText] = useState('');
   const [plan, setPlan] = useState<DepositPlan>();
   const [done, setDone] = useState(false);
+  const [leftover, setLeftover] = useState<Leftover>();
+  const [resetDone, setResetDone] = useState(false);
   const info = assetInfo(asset);
   const payments = ws.data.payments.filter((p) => matches(p.asset, asset));
 
@@ -48,6 +52,17 @@ export function DepositSection(): ReactNode {
     poolTerms(ws.rpc, ws.entry, asset).then((v) => { if (live) setTerms(v); }, () => undefined);
     return () => { live = false; };
   }, [asset, ws.rpc, ws.entry]);
+  // An allowance left by an earlier visit: asked for the chosen address only, whose balance was just read.
+  useEffect(() => {
+    const from = chosen === undefined || asset === 'native' ? undefined : payment(chosen);
+    if (from === undefined || asset === 'native') return undefined;
+    let live = true;
+    ws.engine.adapter.prepareAllowanceCleanup(SEPOLIA, asset, from.stealthAddress).then(
+      (left) => { if (live && left.length > 0) setLeftover({ asset, depositor: from.stealthAddress, announcement: from.announcement }); },
+      () => undefined,
+    );
+    return () => { live = false; };
+  }, [chosen, asset, ws.engine]); // `payment` follows from these
   // A key change makes any prepared review stale.
   useEffect(() => { setPlan(undefined); }, [app.session]);
 
@@ -59,6 +74,7 @@ export function DepositSection(): ReactNode {
   const read = (): void => {
     void task.run(async () => {
       setDone(false);
+      setResetDone(false);
       setBalances(await readBalances(ws.rpc, asset, payments.map((p) => p.stealthAddress)));
     });
   };
@@ -77,12 +93,25 @@ export function DepositSection(): ReactNode {
       const from = payment(reviewed.depositor)!;
       const assertAuthorized = await stepUp.authorize();
       await linkInvoice(ws.vault, reviewed.depositor, { ...(from.invoice === undefined ? {} : { invoice: from.invoice }), paymentTx: from.paymentTx });
+      let approved = false;
+      let deposited = false;
       const send = depositorSender({
         rpc: ws.rpc, owner: reviewed.depositor, announcement: from.announcement, reviewed: reviewed.txs, assertAuthorized, sleep: services.sleep,
+        onSending: (tx) => { if (tx.kind === 'approve') approved = true; else deposited = true; },
       });
       try {
         await ws.session.deposit(reviewed, send, { signerRef: encodeSignerRef(from.announcement), acknowledged: true });
+        setLeftover(undefined);
         setDone(true);
+      } catch (e) {
+        // Only when the deposit certainly did not happen: one with an unknown outcome may still use the allowance.
+        const reverted = e instanceof ExternalPoolError && e.code === 'RECEIPT_INVALID';
+        if (!approved || (deposited && !reverted)) throw e;
+        const token = reviewed.asset as Address;
+        const left = await ws.engine.adapter.prepareAllowanceCleanup(SEPOLIA, token, reviewed.depositor).catch(() => undefined);
+        if (left !== undefined && left.length === 0) throw e;
+        setLeftover({ asset: token, depositor: reviewed.depositor, announcement: from.announcement });
+        throw new UserFacingError({ key: 'privacyPools.error.approvalOnly' });
       } finally {
         // A plan is single use, and the balances are now stale whatever happened.
         reset();
@@ -108,7 +137,7 @@ export function DepositSection(): ReactNode {
         <legend>{t('privacyPools.deposit.asset')}</legend>
         {ASSETS.map((a) => (
           <label className="check" key={a.id}>
-            <input type="radio" name="ppv1-asset" checked={asset === a.id} disabled={task.busy} onChange={() => { setAsset(a.id); reset(); }} />
+            <input type="radio" name="ppv1-asset" checked={asset === a.id} disabled={task.busy} onChange={() => { setAsset(a.id); reset(); setLeftover(undefined); setResetDone(false); }} />
             <span>{a.id === USDC_SEPOLIA ? t('privacyPools.deposit.usdc') : a.symbol}</span>
           </label>
         ))}
@@ -152,6 +181,8 @@ export function DepositSection(): ReactNode {
       )}
       {task.running && <p role="status">{t('privacyPools.working')}</p>}
       {done && <p role="status">{t('privacyPools.deposit.done')}</p>}
+      {leftover !== undefined && <AllowanceReset key={leftover.depositor} leftover={leftover} onDone={() => { setLeftover(undefined); setResetDone(true); }} />}
+      {resetDone && <p role="status">{t('privacyPools.allowance.done')}</p>}
       <TaskError error={task.error} />
     </section>
   );

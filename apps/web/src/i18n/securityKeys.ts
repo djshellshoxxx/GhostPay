@@ -2633,6 +2633,12 @@ export const SECURITY_KEY_GROUPS = {
     'privacyPools.error.needScan',
     'privacyPools.exit.to',
     'privacyPools.error.quoteExpired',
+    'privacyPools.error.approvalOnly',
+    'privacyPools.error.fundsBoth',
+    'privacyPools.allowance.title',
+    'privacyPools.allowance.text',
+    'privacyPools.allowance.reset',
+    'privacyPools.allowance.done',
     'privacyPools.unavailable.locks',
   ],
 } as const satisfies Readonly<Record<string, readonly MessageKey[]>>;

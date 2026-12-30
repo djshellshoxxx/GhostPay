@@ -3118,6 +3118,12 @@
     "privacyPools.unavailable.locks": "このブラウザーはタブ間で保管庫をロックできないため、Privacy Pools は無効です。",
     "privacyPools.error.needScan": "このノートを返却するには、支払いを受け取った販売者の鍵を読み込み、Ethereum Sepolia でスキャンしてから、もう一度お試しください。",
     "privacyPools.exit.to": "資金の送り先",
-    "privacyPools.error.quoteExpired": "見積もりの有効期限が切れたため、何も送信していません。新しい見積もりを取得してください。"
+    "privacyPools.error.quoteExpired": "見積もりの有効期限が切れたため、何も送信していません。新しい見積もりを取得してください。",
+    "privacyPools.error.approvalOnly": "承認は送信されましたが、預け入れは完了していません。預け入れを再確認するか、許可額をリセットできます。",
+    "privacyPools.error.fundsBoth": "このアドレスには、承認と預け入れの両方のネットワーク手数料に足りる ETH がありません。何も送信していません。",
+    "privacyPools.allowance.title": "残っている許可額",
+    "privacyPools.allowance.text": "プールの Entrypoint コントラクトは、まだ {address} から {symbol} を引き出せます。預け入れない場合は、許可額をゼロにリセットしてください。ネットワーク手数料がかかります。",
+    "privacyPools.allowance.reset": "許可額をリセット",
+    "privacyPools.allowance.done": "許可額をリセットしました。"
   }
 }

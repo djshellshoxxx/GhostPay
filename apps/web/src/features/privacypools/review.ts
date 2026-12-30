@@ -56,6 +56,13 @@ export function assertPlanTxs(entry: ManifestEntry, want: DepositExpectation, tx
   expected.forEach((e, i) => { assertSameTx(txs[i]!, e); });
 }
 
+/** @throws UserFacingError unless `tx` sets the Entrypoint's allowance from `owner` on this token to zero, and nothing else. */
+export function assertAllowanceResetTx(entry: ManifestEntry, asset: Address, owner: Address, tx: PreparedTx): void {
+  assetPool(entry, asset);
+  const entrypoint = entry.contracts['entrypoint'] ?? refuse();
+  assertSameTx(tx, { from: owner, chainId: entry.chainId, to: asset, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [entrypoint, 0n] }) });
+}
+
 /**
  * A ragequit cannot be rebuilt (it carries a fresh proof), so its target, value and public signals are checked against
  * the note instead.

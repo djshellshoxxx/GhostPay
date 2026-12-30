@@ -1,6 +1,7 @@
 /** An in-memory Sepolia node and pool (the adapter package's fakes), plus the app context the view needs. */
 import { MemoryVaultStorage, parseManifest, type PoolManifest } from '@ghostpay/external-pools';
-import { keccak256, parseTransaction, recoverTransactionAddress, type Address, type Hex, type TransactionSerialized } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, keccak256, parseTransaction, recoverTransactionAddress, toFunctionSelector, type Address, type Hex, type TransactionSerialized } from 'viem';
+import { entrypointAbi, erc20Abi } from '@ghostpay/external-pools-privacypools';
 import { render } from '@testing-library/react';
 import {
   ENTRYPOINT, ENTRYPOINT_IMPL, ENTRY_CODE, IMPL_CODE, POOL, POOL_CODE, PoolEnv, TOKEN, TOKEN_POOL, TOKEN_POOL_CODE, relayerHandler, type RelayerOpts,
@@ -13,7 +14,7 @@ import type { ScanMatch } from '../../lib/scanClient';
 import { getSessionPublic } from '../../lib/session';
 import PrivacyPoolsView from './PrivacyPoolsView';
 import { PoolRuntimeContext, type PoolRuntime } from './runtime';
-import { SEPOLIA } from './review';
+import { SEPOLIA, USDC_SEPOLIA } from './review';
 import { anotherPayment, receivedPayment } from './depositor.testutil';
 
 export const DIGESTS = Object.fromEntries(['commitment', 'withdraw'].flatMap((c) => ['wasm', 'zkey', 'vkey'].map((k) => [`${c}.${k}`, 'a'.repeat(64)])));
@@ -36,7 +37,29 @@ export interface RpcFaults {
   fail?: (method: string, params: readonly unknown[]) => boolean;
 }
 
-export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
+/**
+ * The fake pool knows its own token address. This stands the real Sepolia USDC in front of it and keeps the balances and
+ * the allowance a token deposit moves.
+ */
+export interface TokenLedger {
+  readonly balances: Map<string, bigint>;
+}
+
+const usdc = USDC_SEPOLIA.slice(2).toLowerCase();
+const fake = TOKEN.slice(2).toLowerCase();
+const toFake = (x: string): Hex => x.toLowerCase().replaceAll(usdc, fake) as Hex;
+const toUsdc = (x: string): Hex => x.toLowerCase().replaceAll(fake, usdc) as Hex;
+
+/** The test manifest with the pool listed under the real Sepolia USDC. */
+export function usdcManifest(): PoolManifest {
+  const key = `pool:${USDC_SEPOLIA.toLowerCase()}`;
+  return testManifest({
+    contracts: { entrypoint: ENTRYPOINT, entrypointImpl: ENTRYPOINT_IMPL, 'pool:native': POOL, [key]: TOKEN_POOL },
+    codeHashes: { entrypoint: keccak256(ENTRY_CODE), entrypointImpl: keccak256(IMPL_CODE), 'pool:native': keccak256(POOL_CODE), [key]: keccak256(TOKEN_POOL_CODE) },
+  });
+}
+
+export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }, token?: TokenLedger) {
   const receipts = new Map<string, unknown>();
   const counts = new Map<string, number>();
   const raws: Hex[] = [];
@@ -58,7 +81,15 @@ export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
       case 'eth_getStorageAt': return reader.getStorageAt(SEPOLIA, a, b);
       case 'eth_call': {
         const call = a as { to: Address; data: Hex; from?: Address };
-        return call.from === undefined ? reader.call(SEPOLIA, call.to, call.data) : reader.callFrom(SEPOLIA, call.from, call.to, call.data);
+        if (call.from !== undefined) return reader.callFrom(SEPOLIA, call.from, call.to, call.data);
+        if (token === undefined) return reader.call(SEPOLIA, call.to, call.data);
+        if (call.to.toLowerCase() === USDC_SEPOLIA.toLowerCase()) {
+          if (call.data.startsWith(toFunctionSelector('balanceOf(address)'))) {
+            const owner = `0x${call.data.slice(-40)}`.toLowerCase();
+            return encodeAbiParameters([{ type: 'uint256' }], [token.balances.get(owner) ?? 0n]);
+          }
+        }
+        return reader.call(SEPOLIA, toFake(call.to), toFake(call.data)).then(toUsdc);
       }
       case 'eth_blockNumber': return hex(env.block + 5n);
       case 'eth_getLogs': {
@@ -76,7 +107,10 @@ export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
         return recoverTransactionAddress({ serializedTransaction: raw }).then((from) => {
           const tx = parseTransaction(raw);
           const hash = keccak256(raw);
-          const receipt = env.execute({ from, to: tx.to!, data: tx.data ?? '0x', value: tx.value ?? 0n, chainId: SEPOLIA, description: '' });
+          if (token !== undefined) moveToken(env, token, from, tx.to!, tx.data ?? '0x');
+          const data = token === undefined ? (tx.data ?? '0x') : toFake(tx.data ?? '0x');
+          const to = token === undefined ? tx.to! : toFake(tx.to!);
+          const receipt = env.execute({ from, to, data, value: tx.value ?? 0n, chainId: SEPOLIA, description: '' });
           for (const log of receipt.logs) Object.assign(log, { transactionHash: hash });
           counts.set(from.toLowerCase(), (counts.get(from.toLowerCase()) ?? 0) + 1);
           receipts.set(hash, {
@@ -93,15 +127,32 @@ export function envRpc(env: PoolEnv, faults: RpcFaults = { gasPrice: '0x1' }) {
   return { rpc, raws };
 }
 
-function scanMatch({ announcement, owner }: ReturnType<typeof receivedPayment>, n: number): ScanMatch {
+/** What USDC and the Entrypoint would do to the allowance and the balance. */
+function moveToken(env: PoolEnv, token: TokenLedger, from: Address, to: Address, data: Hex): void {
+  if (to.toLowerCase() === USDC_SEPOLIA.toLowerCase()) {
+    // approve(spender, amount)
+    env.allowance = decodeFunctionData({ abi: erc20Abi, data }).args[1] as bigint;
+    return;
+  }
+  if (to.toLowerCase() !== ENTRYPOINT.toLowerCase()) return;
+  const call = decodeFunctionData({ abi: entrypointAbi, data });
+  if (call.functionName !== 'deposit' || (call.args as readonly unknown[]).length !== 3) return;
+  const value = (call.args as readonly unknown[])[1] as bigint;
+  const owner = from.toLowerCase();
+  if (env.allowance < value || (token.balances.get(owner) ?? 0n) < value) throw new Error('TransferFromFailed');
+  env.allowance -= value;
+  token.balances.set(owner, token.balances.get(owner)! - value);
+}
+
+function scanMatch({ announcement, owner }: ReturnType<typeof receivedPayment>, n: number, token?: Address): ScanMatch {
   return {
     chainId: SEPOLIA, stealthAddress: owner, viaRouter: false, tagMatches: false, receipt: 'claimed',
-    metadata: { viewTag: 0, kind: 'native', token: undefined, netAmount: 10n ** 17n },
+    metadata: { viewTag: 0, kind: token === undefined ? 'native' : 'erc20', token, netAmount: 10n ** 17n },
     announcement: { ...announcement, transactionHash: `0x${String(n).repeat(64)}`, logIndex: 0, blockNumber: 1n, blockHash: `0x${'cd'.repeat(32)}`, caller: owner, id: `m${String(n)}` },
   } as unknown as ScanMatch;
 }
 
-export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts; second?: boolean } = {}) {
+export function setup(over: { rpc?: boolean; implementation?: Address; matches?: boolean; manifest?: PoolManifest; relayer?: RelayerOpts; second?: boolean; usdc?: boolean } = {}) {
   const first = receivedPayment();
   const { owner } = first;
   const second = over.second === true ? anotherPayment() : undefined;
@@ -111,16 +162,17 @@ export function setup(over: { rpc?: boolean; implementation?: Address; matches?:
   env.fund(owner, 10n ** 18n);
   if (second !== undefined) env.fund(second.owner, 10n ** 18n);
   const faults: RpcFaults = { gasPrice: '0x1' };
-  const { rpc, raws } = envRpc(env, faults);
+  const token: TokenLedger | undefined = over.usdc === true ? { balances: new Map([[owner.toLowerCase(), 25_000_000n]]) } : undefined;
+  const { rpc, raws } = envRpc(env, faults, token);
   const storage = new MemoryVaultStorage();
   const runtime: PoolRuntime = {
-    manifest: over.manifest ?? testManifest(),
+    manifest: over.manifest ?? (over.usdc === true ? usdcManifest() : testManifest()),
     createCrypto: () => Promise.resolve(env.crypto),
     storage: () => storage,
     kdf: { N: 1 << 14, r: 8, p: 1 },
     sources: () => ({ asp: env, stateSource: env, history: env }),
   };
-  const found = [scanMatch(first, 1), ...(second === undefined ? [] : [scanMatch(second, 2)])];
+  const found = [scanMatch(first, 1, over.usdc === true ? USDC_SEPOLIA : undefined), ...(second === undefined ? [] : [scanMatch(second, 2)])];
   const app = {
     view: 'privacypools', matches: over.matches === false ? [] : found, session: getSessionPublic(), settings: { rpcUrls: {}, rpcUrlsSecondary: {} },
     getRpc: () => Promise.resolve(over.rpc === false ? undefined : rpc), announce: () => undefined,

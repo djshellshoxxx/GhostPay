@@ -33,6 +33,8 @@ export interface SenderOptions {
   readonly reviewed: readonly TxFields[];
   /** Seller vault step-up, when the loaded keys require it. */
   readonly assertAuthorized?: () => void;
+  /** Called right before a transaction goes to the node: from here on it may be mined. */
+  readonly onSending?: (tx: PreparedTx) => void;
   readonly sleep: (ms: number) => Promise<void>;
   readonly maxPolls?: number;
 }
@@ -40,6 +42,11 @@ export interface SenderOptions {
 const POLL_MS = 4000;
 const POLLS = 75;
 const CONFIRMATIONS = 2;
+/**
+ * Gas set aside for each transaction that follows in the same plan. A token deposit cannot be estimated before its
+ * approval is mined; the Sepolia fork qualification measured about 750,000.
+ */
+export const FOLLOW_UP_GAS = 1_200_000n;
 
 interface RawReceipt {
   readonly transactionHash: Hex;
@@ -76,8 +83,10 @@ export function depositorSender(o: SenderOptions): TxSender {
       type: 'eip1559' as const, chainId, nonce: Number(pending), maxFeePerGas, maxPriorityFeePerGas, gas, to: tx.to, value: tx.value, data: tx.data,
     };
     const reserve = await sweepFeeReserve(o.rpc, unsigned);
-    if (await quantity('eth_getBalance', [o.owner, 'latest']) < tx.value + gas * maxFeePerGas + reserve) {
-      throw new NotSentError({ key: 'privacyPools.error.funds' });
+    // Checked for the whole plan before its first transaction, so an approval is not sent for a deposit that cannot follow.
+    const later = BigInt(o.reviewed.length - next) * FOLLOW_UP_GAS * maxFeePerGas;
+    if (await quantity('eth_getBalance', [o.owner, 'latest']) < tx.value + gas * maxFeePerGas + reserve + later) {
+      throw new NotSentError({ key: later === 0n ? 'privacyPools.error.funds' : 'privacyPools.error.fundsBoth' });
     }
     await simulateCall(o.rpc, { from: o.owner, to: tx.to, data: tx.data, value: tx.value, gas });
     const serialized = serializeTransaction(unsigned);
@@ -126,6 +135,7 @@ export function depositorSender(o: SenderOptions): TxSender {
       if (e instanceof TxNotSentError) throw e;
       throw new NotSentError(e instanceof UserFacingError && e.translation !== undefined ? e.translation : { key: 'privacyPools.error.notSent' });
     }
+    o.onSending?.(tx);
     try {
       const sent = await o.rpc.request('eth_sendRawTransaction', [signed.raw]);
       if (typeof sent !== 'string' || sent.toLowerCase() !== signed.hash.toLowerCase()) throw new Error('hash mismatch');

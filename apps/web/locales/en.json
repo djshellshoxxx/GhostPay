@@ -3118,6 +3118,12 @@
     "privacyPools.unavailable.locks": "This browser cannot lock the pool vault across tabs, so Privacy Pools is off.",
     "privacyPools.error.needScan": "To return this note, load the seller keys that received the payment and scan on Ethereum Sepolia, then try again.",
     "privacyPools.exit.to": "The funds go to",
-    "privacyPools.error.quoteExpired": "The quote has expired, so nothing was sent. Get a new quote."
+    "privacyPools.error.quoteExpired": "The quote has expired, so nothing was sent. Get a new quote.",
+    "privacyPools.error.approvalOnly": "The approval was sent, but the deposit did not go through. You can review the deposit again, or reset the allowance.",
+    "privacyPools.error.fundsBoth": "This address does not hold enough ETH for the network fees of the approval and the deposit. Nothing was sent.",
+    "privacyPools.allowance.title": "Leftover allowance",
+    "privacyPools.allowance.text": "The pool's Entrypoint contract may still take {symbol} from {address}. If you will not deposit it, reset the allowance to zero. This costs a network fee.",
+    "privacyPools.allowance.reset": "Reset the allowance",
+    "privacyPools.allowance.done": "The allowance was reset."
   }
 }

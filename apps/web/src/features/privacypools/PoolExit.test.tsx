@@ -28,7 +28,7 @@ describe('the relayed withdrawal goes where the screen says', () => {
     const user = userEvent.setup();
     const s = setup();
     let release: () => void = () => undefined;
-    let held: Promise<void> | undefined;
+    let held = Promise.resolve();
     let sent = '';
     const inner = s.services.fetchFn;
     (s.services as { fetchFn: typeof inner }).fetchFn = async (url, init) => {

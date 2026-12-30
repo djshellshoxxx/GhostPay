@@ -3118,6 +3118,12 @@
     "privacyPools.unavailable.locks": "Este navegador no puede bloquear la bóveda entre pestañas, así que Privacy Pools está desactivado.",
     "privacyPools.error.needScan": "Para devolver esta nota, carga las claves de vendedor que recibieron el pago, escanea en Ethereum Sepolia y vuelve a intentarlo.",
     "privacyPools.exit.to": "Los fondos van a",
-    "privacyPools.error.quoteExpired": "La cotización ha caducado, así que no se envió nada. Pide una cotización nueva."
+    "privacyPools.error.quoteExpired": "La cotización ha caducado, así que no se envió nada. Pide una cotización nueva.",
+    "privacyPools.error.approvalOnly": "La aprobación se envió, pero el depósito no se completó. Puedes revisar el depósito otra vez o restablecer la autorización.",
+    "privacyPools.error.fundsBoth": "Esta dirección no tiene suficiente ETH para las comisiones de red de la aprobación y del depósito. No se envió nada.",
+    "privacyPools.allowance.title": "Autorización pendiente",
+    "privacyPools.allowance.text": "El contrato Entrypoint del fondo común todavía puede tomar {symbol} de {address}. Si no vas a depositarlo, restablece la autorización a cero. Esto cuesta una comisión de red.",
+    "privacyPools.allowance.reset": "Restablecer la autorización",
+    "privacyPools.allowance.done": "Se restableció la autorización."
   }
 }
