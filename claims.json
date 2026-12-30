@@ -3794,6 +3794,27 @@
       ],
       "claimed_at": "2026-12-30T20:15:44.858Z",
       "heartbeat_at": "2026-12-30T20:15:44.858Z"
+    },
+    {
+      "id": "GP-1230-AG-MIRROR-I18N",
+      "owner": "Antigravity",
+      "status": "ready_for_review",
+      "base_sha": "7f6b73e02f5c8c50ddfdb9ce6e095c9537bbac75",
+      "branch": "fix/i18n-mirror-notice-and-doc-links-1230",
+      "pr": 1332,
+      "head_sha": "9bb91caa",
+      "scope": "Port #780 leftover: localize neutral Pages mirror banner chrome with English fallback badge for unreviewed security warnings, and add hrefLang=en + English note on help/privacy/source links outside English.",
+      "paths": [
+        "scripts/pages/build-pages.sh",
+        "apps/web/locales/{en,es,ar,ja}.json (pagesMirror.*)",
+        "apps/web/src/i18n/securityKeys.ts (pagesMirror.*)",
+        "apps/web/src/i18n/MirrorNoticeLanguage.{tsx,test.tsx}",
+        "apps/web/src/main.tsx",
+        "apps/web/src/AppShell.tsx (footer links only)",
+        "apps/web/src/AppShell.i18n.test.tsx"
+      ],
+      "claimed_at": "2026-12-30T20:17:21.782Z",
+      "heartbeat_at": "2026-12-30T20:17:21.782Z"
     }
   ],
   "observed_external": [
