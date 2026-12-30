@@ -7,8 +7,8 @@
  * Status, error, reconcile, restore and record views live in ./ui-model-status.ts, -errors.ts, -reconcile.ts, -restore.ts
  * and -records.ts; all are re-exported here.
  *
- * R1 decisions of worker F (conservative defaults; owner may revisit), recorded with the later UI decisions in
- * DEVIATIONS.md, section "UI model":
+ * UI decisions (conservative defaults; the owner may revisit them). This list is the record; a section "UI model" of
+ * DEVIATIONS.md, where present, has to name each of them (UI-V2-09, tested).
  * - R1-F-OBSERVER: settlement-provider `Observer` stays network-only; `atRest` (`local-device`) is its own section with
  *   its own text (`LOCAL_PARTY_TEXT`) and its own acknowledgement.
  * - R1-F-DEVICE-ACK: the `device-storage` acknowledgement is always required; a provider that states no `atRest` is shown
@@ -21,6 +21,14 @@
  * - R1-F-WATCHED: `abandoned` with unknown `everSubmitted` is shown as still watched.
  * - R1-F-FEE-BLOCK: without a valid fee block the fee reads "when quoted"; the governance caveat is shown either way.
  * - R1-F-ERRORS: error views never show or copy the error message.
+ * - UI-MATCHING-DEPOSIT: the consent for a matching deposit also covers a search that ends early, with its own item to
+ *   confirm. `abandon` refuses without that flag when the deposit is outside the blocks it can search.
+ * - UI-REVIEW-SUBJECT: a review names the payment or the recovery record it is about and refuses data of another one.
+ * - UI-LOSS-INPUTS: the restore report and the review of a lost record read the inventory and the journal of the next
+ *   restore, so that a loss already accepted, or a record that is there, is not offered again.
+ * - UI-GIVE-UP: a payment of a lost record that may be made already can be given up alone, only as "may be paid".
+ * - UI-UNKNOWN: a value this version does not know blocks the review of a payment, with a reason and nothing to confirm.
+ * - UI-BACKUP-LIMIT: a backup limit that the spend gate refuses is shown as a setting error, never as a valid backup.
  */
 import {
   assertChainAllowed,

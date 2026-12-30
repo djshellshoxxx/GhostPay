@@ -652,3 +652,28 @@ describe('AB2-R3-02: a spend whose funds are gone and that may already be paid',
     for (const text of [e.summary, v.warnings.join(' '), v.acknowledgements[0]?.text ?? '']) expect(text).toMatch(/may already have been made/);
   });
 });
+
+describe('UI-V2-09 / r2-items-from-docs item 5: the record of the UI decisions', () => {
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const header = /^\/\*\*[\s\S]*?\*\//.exec(read('ui-model.ts'))?.[0] ?? '';
+  const ids = [...header.matchAll(/^ \* - ((?:R1-F|UI)-[A-Z0-9-]+):/gm)].map((m) => m[1]!);
+  /** The section "UI model" of a DEVIATIONS.md, or null. */
+  const section = (doc: string): string | null => /^## [^\n]*UI model[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(doc)?.[1] ?? null;
+  const missing = (doc: string): readonly string[] => { const s = section(doc); return s === null ? [] : ids.filter((id) => !s.includes(`| ${id} |`)); };
+
+  it('lists each decision once, with its effect, and does not claim a record elsewhere that may not exist', () => {
+    expect(ids).toEqual([
+      'R1-F-OBSERVER', 'R1-F-DEVICE-ACK', 'R1-F-CONSENT', 'R1-F-AUTH', 'R1-F-RUNTIME', 'R1-F-WATCHED', 'R1-F-FEE-BLOCK', 'R1-F-ERRORS',
+      'UI-MATCHING-DEPOSIT', 'UI-REVIEW-SUBJECT', 'UI-LOSS-INPUTS', 'UI-GIVE-UP', 'UI-UNKNOWN', 'UI-BACKUP-LIMIT',
+    ]);
+    expect(header).toMatch(/This list is the record/);
+    if (section(read('../DEVIATIONS.md')) === null) expect(header).not.toMatch(/recorded[^.]*in\s+\*?\s*DEVIATIONS\.md/);
+  });
+
+  it('a section "UI model" in DEVIATIONS.md, where present, has a row for each of them', () => {
+    expect(missing(read('../DEVIATIONS.md'))).toEqual([]);
+    const rows = ids.map((id) => `| ${id} | x | y | z |`).join('\n');
+    expect(missing(`# D\n\n## UI model\n\n${rows}\n`)).toEqual([]);
+    expect(missing(`# D\n\n## UI model\n\n${rows.replace('| R1-F-AUTH |', '| other |')}\n\n## Next\n\n| R1-F-AUTH |\n`)).toEqual(['R1-F-AUTH']);
+  });
+});
