@@ -3127,7 +3127,7 @@
     "privacyPools.allowance.done": "Se restableció la autorización.",
     "privacyPools.review.chain": "Red",
     "privacyPools.review.maxFee": "Comisión máxima por unidad de gas",
-    "privacyPools.review.vetting": "Comisión de revisión que retiene el fondo común",
+    "privacyPools.review.vetting": "Comisión de revisión que cobra el fondo",
     "privacyPools.review.credited": "Acreditado en el fondo común",
     "privacyPools.error.feeBound": "La comisión de red supera ahora el máximo que mostraba la revisión, así que no se firmó nada. Revisa de nuevo.",
     "privacyPools.recover.warning": "Si la búsqueda mediante la lista de aprobación falla o no encuentra un depósito, GhostPay pregunta a tu RPC por cada dirección de un solo uso recibida. Así sabe que esas direcciones van juntas.",
