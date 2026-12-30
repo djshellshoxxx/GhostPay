@@ -494,8 +494,9 @@ How the adapter's disclosures compare at `0d8d5d3ba`:
   (`rejectedByNode`: `d3.eip155.wrongChainIdSignature` "invalid chain id for signer", `b1.replaySameSignedTx` "nonce
   too low").
 - Port-level tampering was refused: recipient swap, proof byte, commitment, target, POI-mode mismatch and tampered
-  cached artifact (`ev:port-e2e.json` `f.cases`; latest run `node-test-2026-12-16T11:04:30.706Z`, 73/73 checks,
-  committed in `0d2ce3a2`).
+  cached artifact (`ev:port-e2e.json` `f.cases`; last committed run `node-test-2026-12-16T11:04:30.706Z`, 73/73 checks,
+  `0d2ce3a2`). A later run at `25b336b9`, not committed, passed 72 of 73. The failed check is about reconcile, not about
+  these cases, and still expects the behaviour from before pass 2 (`EVIDENCE.md` section 10.2, REG-INFO-1).
 
 **What it cannot verify at `0d8d5d3ba`:**
 - **POI status.**
@@ -705,7 +706,7 @@ Later findings that touch this document:
 | DOC-3: RPC disclosure did not name the reads before submission | FIXED (`01d6a70c`; section 6) |
 | DOC-4: the payee entry did not name the payer's public address | FIXED (`01d6a70c`; section 6) |
 | WP2-V05: README of the runtime said that recovery words never reach the app page | FIXED as text (`3586e2d51`); the words do pass through it |
-| WP3-V2: the backup file holds the key of the payment tags | documented (`apps/web/DEVIATIONS.md:301`); owner decision in OD-12 |
+| WP3-V2: the backup file holds the key of the payment tags | documented (`apps/web/DEVIATIONS.md:300`); owner decision in OD-12 |
 | WP4-V1, WP4-V2: a payment request is readable text | texts and a disclosure added (`652f29da7`; `packages/settlement-railgun/DEVIATIONS.md:166`, `:168`). Whoever sees the request sees address, token, amount and memo |
 
 ## 11. Limitations and claims we do not make
@@ -755,7 +756,8 @@ Limits of the evidence:
     tests); 49 check runs, 45 success, 3 skipped (including "Release gates"), 1 neutral, 0 failure (`EVIDENCE.md`
     section 3.6);
   - the harness E2E (port, recovery, local) was not re-run on `48938cc4`, `6867d3e1` or `0d8d5d3ba`, and CI does not run
-    it.
+    it. Between the last two of these commits it was run at `0f0bdcff3`, and without the local part at `25b336b9`
+    (`EVIDENCE.md` section 10.2).
 - Local package runs on `0d8d5d3ba`, and the results that the qualification run has to fill in, are in `EVIDENCE.md`
   section 10.
 - POI node, quick-sync indexer, Waku and broadcaster behaviour comes from reading upstream source and docs and from two

@@ -60,7 +60,7 @@ ids, and the tests carry the ids in their names.
 |---|---|---|---|
 | OD-01 | Which owner instruction governs RAILGUN work | nothing | **Resolved** by the owner directive of 2026-12-29: development approved, testnet only, off by default |
 | OD-02 | GP-CS-001 D1 BN254: accept, wait or reject; D1 wording | activation | wait (activation blocked) |
-| OD-03 | D7 licences (GPL-3.0 prover and engine circomlibjs, LGPL web3, UNLICENSED contracts, unlicensed circuits); distribution of the runtime bundle | activation, any publication of the runtime | SDK only in the harness and the isolated runtime; both are built locally or in CI and never published |
+| OD-03 | D7 licences (GPL-3.0 prover and engine circomlibjs, LGPL web3, UNLICENSED contracts, unlicensed circuits); distribution of the runtime bundle | activation, any publication of the runtime | SDK only in the harness and the isolated runtime; both are built locally only and never published; no CI job builds them |
 | OD-04 | Audit and trusted-setup evidence required | activation | no audit claim; ten upstream reports read for scope, none covers the deployed or the pinned version |
 | OD-05 | D5 GhostPay service fee in RAILGUN flows | activation | disclosed as exact 0, not applied |
 | OD-06 | Sepolia deployment approval, contract provenance, permission to send testnet transactions | Sepolia testing, activation | candidate pinned as `testnet-candidate` (cannot activate), read-only |
@@ -183,14 +183,14 @@ in it approves a licence.
 
 | Option | Consequence |
 |---|---|
-| A. Local and CI builds only (**current**) | A hosted GhostPay build cannot run RAILGUN (ADR-0032, "Consequences") |
+| A. Local builds only (**current**). `rt:LICENSE-NOTICE.md:4` would allow a build in CI too, but none exists | A hosted GhostPay build cannot run RAILGUN (ADR-0032, "Consequences") |
 | B. Publish the runtime as a separate download under its own licence after counsel review | Legal review needed; GPL obligations apply to that component (not legal advice); the GhostPay glue code in the file is `UNLICENSED` and would need a compatible licence; separate loading and integrity path; interacts with OD-10 and OD-19 |
 | C. Release GhostPay, or the relevant part, under a GPL-compatible licence | Licensing change beyond RAILGUN |
 | D. Reject (with OD-02 C) | No licence exposure |
 
 Sub-decisions: (i) local anvil deployment of unmodified UNLICENSED contracts for tests is "outside any grant"
 (`RESEARCH.md` section 12): accept for tests, or stop; (ii) circuit artifacts: no right to host or redistribute them is
-known, so today each user or CI job fetches them from the upstream IPFS gateway and checks the SHA-256
+known, so today everyone who builds the runtime fetches them from the upstream IPFS gateway and checks the SHA-256
 (`rt:README.md:36`); (iii) R1-W6S-05: confirm that the package's test-time snarkjs import is inside the D7 gate, or move
 that test to the harness lane (`rg-dev:43`).
 
@@ -206,6 +206,9 @@ Facts:
 - Upstream audit reports: on 2026-12-16 none could be retrieved. On 2026-12-30 ten PDF reports (2021-04 to 2023-02) were
   downloaded from `https://assets.railgun.org/docs/audits/`. File names, scope, commits and SHA-256 are in `RESEARCH.md`
   section 11. Only the scope, commit and finding-status parts were read.
+- Only two of the ten reports (`2021-11-23_Zokyo` and `2022-08-29_Hashcloak`) say that every finding was resolved. The
+  others keep findings that are unresolved, acknowledged or marked "Info", or give no fix status. One of them is major:
+  ABDK CVF-41, marked "Info" (`RESEARCH.md` section 11.1).
 - The newest report on the pool contracts names commit `4385ec73` (2022-11-13). The code on Sepolia matches `4beb117f`,
   which is 90 commits later, with five files in `contracts/logic` changed. The harness pin `36bcf5ed` is 131 commits
   later. The newest report on the circuits names `67cd4ce7` (2022-03-18); the current head is 51 commits later
@@ -547,7 +550,7 @@ Facts:
 - Known limits of the app store (`apps/web/DEVIATIONS.md:294-304`): someone who copies the database or a backup file can
   guess a weak passphrase offline; an older copy of the database is noticed through a counter in localStorage, but a
   copy of the whole browser profile holds the older counter too; the backup file contains the key of the payment tags;
-  it was checked in Chromium only.
+  it was checked in one Chromium build only (OD-20).
 - EP-VAULT-1 (MUST) says that notes and secrets are stored only through `@ghostpay/secret-box`
   (`docs/remote/privacy-specs/external-pools.md:234`). Both new stores use WebCrypto directly and do not use that package.
   The rule was written for `external-pools`; whether it binds these stores is part of this decision.
@@ -993,10 +996,15 @@ Blocks: activation.
 Question: Which browsers must be qualified before activation, and what is the Tor Browser policy?
 
 Facts:
-- Only headless Chromium was tested: version 158 in the harness, and the Chromium of Playwright 1.64.1 for the runtime and
-  the app storage (`rt:README.md:27`; `apps/web/DEVIATIONS.md:304`). Firefox, Safari/WebKit, Tor Browser, physical mobile
-  and headed Chromium were not (`bev` `notTested`). Mobile figures are emulation; workers were likely not throttled
-  [UNVERIFIED] (W5 finding 7).
+- Two headless builds were run. The harness used Chromium 158.0.8127.88 (`bev` `browser.version`). The browser tests of
+  the runtime used Chrome for Testing 159.0.8154.112, which was named through `RG_CHROMIUM`
+  (`rt:test/browser.testutil.mjs:77-78`).
+- The Chromium that Playwright 1.64.1 pins (156.0.8078.4) was not run. It is not installed on the machine of these runs.
+  `rt:README.md:27` names it, but that is only the default of the tests.
+- The app storage was run in Chrome for Testing 159 only by a script that is not committed. Its committed tests run in
+  vitest without a browser. `apps/web/DEVIATIONS.md:304` says only "checked in Chromium".
+- Firefox, Safari/WebKit, Tor Browser, physical mobile and headed Chromium were not run (`bev` `notTested`). Mobile
+  figures are emulation; workers were likely not throttled [UNVERIFIED] (W5 finding 7).
 - A browser matrix for the app view is part of the qualification run. To be filled by the qualification run: fields
   `browserMatrix.browser`, `.version`, `.runtime`, `.result` (`EVIDENCE.md` section 10).
 - With WebAssembly off, engine start fails and the SDK has no JavaScript fallback (`bev` `summary.wasmDisabled.failures`).
@@ -1259,9 +1267,10 @@ Package mapping source: `docs/qualification/gp-railgun-01/sources/w6/wp-{A..F}.j
 7. The structured RPC disclosure now names what the reads before submission show (DOC-3, `01d6a70c`;
    `rg:disclosures.ts:52-57`; OD-17). Closed. The payee's view of a self-submitted transfer was corrected with it (DOC-4,
    `rg:disclosures.ts:84-86`).
-8. `ev:port-e2e.json` keeps the earlier 57-check runs in `runs[]` next to the latest 73-check run; the `summary` is the
-   latest run (label `node-test-2026-12-16T11:04:30.706Z`). The harness runner counts 75 node tests (74 pass, 1 todo),
-   a different unit from the 73 evidence checks (`rep:r1b-d.md`).
+8. `ev:port-e2e.json` keeps the earlier 57-check runs in `runs[]` next to the 73-check runs; its `summary` is the last
+   committed run (label `node-test-2026-12-16T11:04:30.706Z`, 73 of 73). A later run at `25b336b9`, not committed,
+   passed 72 of 73 (item 13; `EVIDENCE.md` section 10.2). The harness runner counts 75 node tests (74 pass, 1 todo), a
+   different unit from the 73 evidence checks (`rep:r1b-d.md`).
 9. The UI decisions R1-F-* and UI-* are now in `rg-dev:122-143` as well as in the source comment
    (`rg:ui-model.ts:9-31`); a test compares the two lists (UI-V2-09 in `rg:ui-model-r2.test.ts`). Closed.
 10. `rec-readme:470-475` now describes the abandon rule for a reverted, unspent spend (OD-14). Closed.

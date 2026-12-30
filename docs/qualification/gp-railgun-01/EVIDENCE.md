@@ -6,7 +6,9 @@ enabledByDefault: false` in `packages/settlement-railgun/src/provider.ts`) and l
 Date: 2026-12-30. First version: 2026-12-16.
 
 - **Sections 1 to 8** are the dated record of 2026-12-16 at commit `6867d3e1`. Their `path:line` references are at that
-  commit (`git show 6867d3e1:<path>`). They are kept as they were written.
+  commit (`git show 6867d3e1:<path>`). Their results and numbers are unchanged. On 2026-12-30 only the text around them
+  was corrected: local paths of ended sessions were removed, references to the other documents of this folder now name
+  sections, and the words about the reviews and the pull request were brought up to date.
 - **Section 9** lists which of their statements are out of date.
 - **Section 10** describes `0d8d5d3ba`, and names the values that only the qualification run can fill in.
 
@@ -781,7 +783,7 @@ Source: `licences.json`, 859 packages, committed in `533f94a0`; summary in `tool
 
 ## 9. Where the dated sections are out of date
 
-Sections 1 to 8 stay as they were written on 2026-12-16. This table lists the statements that no longer describe
+The results in sections 1 to 8 are those of 2026-12-16. This table lists the statements that no longer describe
 `0d8d5d3ba`.
 
 | Section | Statement of 2026-12-16 | State at `0d8d5d3ba` |
@@ -791,9 +793,9 @@ Sections 1 to 8 stay as they were written on 2026-12-16. This table lists the st
 | 1.2 | `THIRD_PARTY.md` does not name settlement-railgun | it does (`THIRD_PARTY.md:147`, `:252`); `node docs/tools/third-party-table.mjs --check` passes. The exception from ADR-0004 is still open (OD-09) |
 | 1.3 | No public source commit was matched to the pinned SDK versions | public source tags exist on GitLab for all three (`RESEARCH.md` section 0). The npm tarballs were not compared with them |
 | 3.7, 5.5 | The lean build does not list `settlement-*`; the UI folder is `features/future/railgun-settlement` | the lean build refuses the packages, the folder and the runtime (OD-21). The UI folder is `apps/web/src/features/railgun/ui/`; `boundary.test.ts` replaced `dormant.test.ts` |
-| 6.2 | GhostPay's page policy does not allow the SDK | still true for the app page. The runtime has its own page with its own policy (`tools/railgun-runtime/src/csp.mjs:3`), tested in Chromium (RT-W01, RT-W02) |
+| 6.2 | GhostPay's page policy does not allow the SDK | still true for the app page. The runtime has its own page with its own policy (`tools/railgun-runtime/src/csp.mjs:3`), tested in Chrome for Testing 159 (RT-W01, RT-W02) |
 | 7.3 | No real browser storage was tested | the runtime keeps the engine store encrypted in IndexedDB (RT-W05), and the app keeps its records in an encrypted vault (RT-S01 to RT-S12). The harness itself still uses memory only |
-| 8.1 | Nothing GPL is committed or bundled | nothing GPL is committed. A local or CI build of the runtime does hold GPL-3.0 and LGPL-3.0 code, and it must not be published (`tools/railgun-runtime/LICENSE-NOTICE.md`, OD-03) |
+| 8.1 | Nothing GPL is committed or bundled | nothing GPL is committed. A build of the runtime does hold GPL-3.0 and LGPL-3.0 code, and it must not be published (`tools/railgun-runtime/LICENSE-NOTICE.md`, OD-03). Only local builds exist (section 10.5) |
 | 8.3 | Only the harness has an unaudited npm tree | the runtime tree has findings as well (section 10.5, OD-22) |
 
 The harness directory has not changed since: `git diff --stat 6867d3e1 0d8d5d3ba -- tools/railgun-qualification` is
@@ -829,7 +831,7 @@ not committed. They are listed so that nobody takes them for the final run.
 | Harness port E2E (`test/port.e2e.test.mjs`) | `0f0bdcff3`, 05:19 UTC: R1 code on the main of that day, before the fixes of pass 2 | 75 tests, 74 passed, 1 todo |
 | Harness recovery E2E, local E2E | same | 61 of 61; 1 of 1 |
 | Runtime unit tests (`npm test` in `tools/railgun-runtime`) | working tree of `0d8d5d3ba` before its commit, 12:26 UTC | 118 of 118 |
-| Runtime E2E (`npm run test:e2e`), Chromium and local anvil | same, 12:27 UTC | 5 of 5 |
+| Runtime E2E (`npm run test:e2e`), Chrome for Testing 159.0.8154.112 through `RG_CHROMIUM`, local anvil | same, 12:27 UTC | 5 of 5 |
 | `scripts/tests` | same, 12:28 UTC | 589 tests, 578 passed, 11 skipped, 0 failed |
 | `@ghostpay/external-pools-privacypools` | `095e93980` with uncommitted work, 12:04 UTC | 76 passed, 4 skipped |
 | `@ghostpay/web`, all unit tests | `095e93980` with uncommitted work, 12:14 UTC | **3 failed**, 8294 passed, 63 skipped of 8360. All three were in `dormant.test.ts`, the old gate that forbade the settlement packages in the app. `0d8d5d3ba` replaced that gate on purpose (OD-21). The RAILGUN folder passes there (section 10.1), but the whole suite has no recorded run on it |
@@ -896,7 +898,7 @@ These values are not known at `0d8d5d3ba`. The app view and its payment flow com
 | Test type | State at `0d8d5d3ba` |
 |---|---|
 | Property-based and fuzz | plus a model fuzz over pay, land, lose and restore: 18 known and 600 random histories (`packages/settlement-railgun/src/model.fuzz.test.ts:13`, `:30`), a fuzz of equal notes (`packages/external-pools/src/equal-notes.fuzz.test.ts`) and one of the payment request (RT-Q07) |
-| Browser | runtime tests in Chromium only. Firefox, WebKit, Tor Browser and physical phones: **NOT TESTED** |
+| Browser | runtime tests in Chrome for Testing 159.0.8154.112 only. The Chromium that Playwright 1.64.1 pins (156.0.8078.4) was not run (OD-20). Firefox, WebKit, Tor Browser and physical phones: **NOT TESTED** |
 | Recovery | plus the encrypted runtime store and the app vault. A loss of both on a real device was **NOT TESTED** |
 | Production build | the default and the lean build refuse runtime files (RT-G01). A flagged build with the finished view: to be filled by the qualification run |
 | Stress | unchanged: no load test against a chain |

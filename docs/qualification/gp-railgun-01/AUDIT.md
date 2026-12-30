@@ -184,8 +184,10 @@ Severity order: info < low < medium. Neither the finders nor the verifiers rated
 
 Column notes:
 - **Sev / verdict**: verifier severity and verdict.
-- **R1 status**: from `ODA`, which `OWNER_DECISIONS.md` checked against the code. ACCEPTED-RESIDUAL is R1's label
-  for a kept gap; the owner has accepted none of them (FV-03). R1 ids of kind "default"
+- **R1 status**: from `ODA` as it was at `2e3b66a1` (`git show
+  2e3b66a1:docs/qualification/gp-railgun-01/OWNER_DECISIONS.md`). `ODA` has changed since: W6-CRYPTO-05 and W6S-03 are
+  OPEN there, W6S-07 and the text gap of W6S-01 are fixed. The present status is in `ODA` and in section 7.
+  ACCEPTED-RESIDUAL is R1's label for a kept gap; the owner has accepted none of them (FV-03). R1 ids of kind "default"
   are conservative choices that need owner confirmation (`rg-dev:24`); `ODC` gives each R1 id its kind and its OD.
 - **Commits**: R1 commits named in `ODA`. Where `ODA` names none or fewer (W6-CRYPTO-05, W6S-03, RG-PRIV-03, and
   `55d08397`, `92b54bb8`, `9aeaccc9` for RG-PRIV-02), the commit that added the cited test or DEVIATIONS/README
@@ -747,14 +749,14 @@ Appendix C). "Recorded as" gives the id and its line at `0d8d5d3ba`. The last co
 | Witness data and recovery words are inside a Web Worker | ADR-0032 (Proposed) | W5 finding 3 | OD-11 | the prover starts no further worker; the owner has not accepted the ADR |
 | A stopped `wallet.create` can leave a stored wallet nobody has seen | WP1-CREATE (`rg-dev:153`) | WP1-R10 | OD-23 | new; wiping is the only way on |
 | poseidon-lite 0.3.0 and @scure/base 1.2.6 have no exception from ADR-0004 | R1-W6-CRYPTO-05 / W6S-03 (`rg-dev:45`) | W6-CRYPTO-05, W6S-03, FV-03 | OD-09 (blocks merge) | **OPEN**. ADR-0032 is Proposed. `THIRD_PARTY.md` is up to date |
-| Licences: GPL-3.0 and LGPL-3.0 code, UNLICENSED contracts, circuits without a licence text | R1-W6S-05 (`rg-dev:43`) | W6S-09, W6S-05 | OD-03 | the runtime is a second place with this code; it is built locally or in CI and never published |
+| Licences: GPL-3.0 and LGPL-3.0 code, UNLICENSED contracts, circuits without a licence text | R1-W6S-05 (`rg-dev:43`) | W6S-09, W6S-05 | OD-03 | the runtime is a second place with this code; it is built locally only and never published (a CI build would be allowed, but none exists) |
 | No audit policy for the npm trees of the harness and the runtime | none | W6S-08 | OD-22 | open for two trees now |
 | Four packages of the web closure wait for a review | `scripts/tests/lean-core-reachability.test.mjs:67-78` | none | OD-25 | new |
 | Two words are allowed in one named chunk of a flagged build | `apps/web/scripts/scan-bundle.mjs` | WP6-V1, WP6-V4 | OD-24 | new |
 | The deployed Sepolia implementation matches `4beb117f`; the local tests use `36bcf5ed` | R2-DOC-1 (`rg-dev:80`) | W6S-01, DOC-1 | OD-06 | the provenance text says so now; the difference stays |
 | BN254 security level (activation blocked by GP-CS-001 D1) | none | none (`BN254.md`) | OD-02 | unchanged |
 | No upstream report covers the deployed or the pinned version; no independently verified setup transcript | none | none (`RESEARCH.md` sections 5 and 11) | OD-04 | ten reports were read for scope on 2026-12-30 |
-| Only Chromium was tested | none | none | OD-20 | to be filled by the qualification run (`EVIDENCE.md` section 10) |
+| Only two Chromium builds were tested: 158 (harness) and Chrome for Testing 159 (runtime) | none | none | OD-20 | to be filled by the qualification run (`EVIDENCE.md` section 10) |
 
 Closed since the first version of this table: the lean build guard that did not name the packages (W6S-07, FV-02,
 OD-21).
