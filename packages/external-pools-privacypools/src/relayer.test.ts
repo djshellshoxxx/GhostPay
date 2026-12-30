@@ -42,10 +42,16 @@ describe('strict relayer parsers (EP-PP-8)', () => {
     ['detail not object', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', detail: 5 }],
     ['commitment unknown field', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, y: 1 } }],
     ['commitment expiration', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, expiration: -1 } }],
+    ['commitment expiration past the last date', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, expiration: 8_640_000_000_000_001 } }],
     ['commitment extraGas', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, extraGas: 'no' } }],
     ['commitment hex', { baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, withdrawalData: 'zz' } }],
     ['missing fee', { baseFeeBPS: '1', gasPrice: '3' }],
   ])('quote drift: %s', (_n, raw) => expect(c(() => parseQuote(raw))).toBe('RELAYER_SCHEMA_DRIFT'));
+
+  it('accepts no expiry that a screen could not show as a date', () => {
+    const q = parseQuote({ baseFeeBPS: '1', feeBPS: '2', gasPrice: '3', feeCommitment: { ...fc, expiration: 8_640_000_000_000_000 } });
+    expect(new Date(q.feeCommitment!.expiration).toISOString()).toBe('+275760-09-13T00:00:00.000Z');
+  });
 
   it('parses results', () => {
     const h = `0x${'ab'.repeat(32)}`;

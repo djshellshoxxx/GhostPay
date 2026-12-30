@@ -165,11 +165,15 @@ export function parseDetails(raw: unknown): RelayerDetails {
   return out;
 }
 
+/** The latest time a `Date` can hold. */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
 function parseFeeCommitment(raw: unknown): FeeCommitment {
   const o = obj(raw, 'feeCommitment');
   only(o, ['expiration', 'withdrawalData', 'asset', 'signedRelayerCommitment', 'extraGas', 'amount'], 'feeCommitment');
   const exp = o['expiration'];
-  if (typeof exp !== 'number' || !Number.isSafeInteger(exp) || exp < 0) return drift('expiration is not a non-negative integer');
+  // Milliseconds. A later one than the last `Date` passes every expiry check and throws where it is shown.
+  if (typeof exp !== 'number' || !Number.isSafeInteger(exp) || exp < 0 || exp > MAX_DATE_MS) return drift('expiration is not a time');
   if (typeof o['extraGas'] !== 'boolean') return drift('extraGas is not a boolean');
   return {
     expiration: exp,
