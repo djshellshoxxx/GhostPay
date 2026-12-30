@@ -14,11 +14,12 @@ import { useManifest } from '../components/Disclosure';
 import { NO_SECONDARY, verifyManifestState } from '../lib/manifest';
 import { formatUnits } from '../lib/format';
 import { UserFacingError, displayMessage, captureUserMessage, type DisplayMessage } from '../lib/errors';
-import { checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
+import { assertSameNetwork, checkpointKeyId, runScan, type ScanMatch, type ScanProgress } from '../lib/scanClient';
 import { scanContacts } from '../lib/scanContacts';
+import { routerDeploymentBlock } from '../lib/scanStart';
 import { scanOutcome } from '../lib/scanOutcome';
 import { placeScanMatch, sharedRouterAddresses } from '../lib/scanMatches';
-import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
+import { browserStorage, createWindowedScanClient, describeScanDisclosureMessages, guardScanClient, isScanRouteChanged, loadScanPrivacy, openScanClients, openSettingsScanRpc, planScan, SCAN_PRIVACY_KEY, SCAN_ROUTE_CHANGED } from '../lib/scanPrivacy';
 import { PRIVACY_TRANSFER_WINDOW_BLOCKS, loadScanLanes, SCAN_LANES_KEY, type AnonymitySet } from '../lib/scanSpam';
 import { useServices } from '../lib/services';
 import { captureSessionGuard, revealViewingKey, subscribeSession, type SessionPublic } from '../lib/session';
@@ -59,6 +60,7 @@ type ScanText = { readonly key: MessageKey; readonly values?: MessageValues } | 
 // msg('key') descriptors are not seen by scripts/i18n/extract.mjs; the keys built through msg() in this file:
 // i18n-use: scan.error.manifestDisagree scan.error.manifestUnreadable scan.error.noRpc scan.error.secondRpc scan.error.startBlock scan.error.manifestMismatch scan.error.noManifest
 // i18n-use: scan.error.discrepancy scan.error.backlog scan.error.limitReached scan.error.keysChanged scan.lag
+// i18n-use: scan.start.deployment scan.start.saved scan.start.fallback
 // i18n-use: scan.done.note scan.done.cancelled scan.done.limit scan.done.finished scan.done.cancelledEarly scan.done.indexerCaveat
 const msg = (key: MessageKey, values?: MessageValues): ScanText => (values === undefined ? { key } : { key, values });
 const show = (m: ScanText, t: T): string => ('error' in m ? displayMessage(m.error, t) : t(m.key, m.values));
@@ -138,9 +140,8 @@ export function Scan(): ReactNode {
   const [chainId, setChainId] = useState<number>(() => snapshot?.chainId ?? services.chains[0]?.chainId ?? 84532);
   const startInput = useRef<HTMLInputElement>(null);
   const [, setStartRevision] = useState(0);
-  const defaultStart = services.privateScanStore === undefined ? '' : '0';
   const starts = app.session === undefined ? undefined : typedStarts.get(app.session);
-  const start = starts?.[chainId] ?? defaultStart;
+  const start = starts?.[chainId] ?? '';
   const setStart = (value: string): void => {
     if (app.session === undefined) return;
     typedStarts.set(app.session, { ...typedStarts.get(app.session), [chainId]: value });
@@ -159,6 +160,8 @@ export function Scan(): ReactNode {
   const [privacyNote, setPrivacyNote] = useState<AnonymitySet | undefined>(undefined);
   const [routerOnlyBlocks, setRouterOnlyBlocks] = useState<readonly bigint[] | undefined>(undefined);
   const [lagNote, setLagNote] = useState<ScanText | undefined>(undefined);
+  // Which block a run with an empty start field began at.
+  const [startNote, setStartNote] = useState<ScanText | undefined>(undefined);
   const [scanOwner, setScanOwner] = useState<{
     readonly history: WeakSet<ScanMatch>;
     readonly exportRpc: ExportRpc;
@@ -170,6 +173,7 @@ export function Scan(): ReactNode {
   const [lateReview, setLateReview] = useState<{
     readonly matches: readonly ScanMatch[];
     readonly verify: (match: ScanMatch) => Promise<boolean>;
+    readonly withheld?: ReadonlySet<ScanMatch>;
   }>();
   const [autoCheck, setAutoRescan] = useState<boolean | 'stopped'>(false);
   const autoRescan = autoCheck === true;
@@ -225,7 +229,12 @@ export function Scan(): ReactNode {
   const liveMatches = useMemo(() => ownsCurrentScope
     ? app.matches.filter((m) => m.chainId === chainId && !scanOwner.history.has(m))
     : [], [app.matches, chainId, ownsCurrentScope, scanOwner]);
-  const autoArmed = autoRescan && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
+  const signingMatches = useMemo(() => {
+    const held = lateReview?.withheld;
+    return held === undefined ? liveMatches : liveMatches.filter((m) => !held.has(m));
+  }, [lateReview?.withheld, liveMatches]);
+  const withholding = lateReview?.withheld !== undefined;
+  const autoArmed = autoRescan && !withholding && !running && !clearing && privateReady && error === undefined && done?.status === 'finished' && ownsCurrentScope && checkpoint !== undefined;
 
   useEffect(() => {
     if (!privateMode) return undefined;
@@ -275,6 +284,7 @@ export function Scan(): ReactNode {
     setRouterOnlyOverflow(false);
     setNotRechecked(0);
     setLagNote(undefined);
+    setStartNote(undefined);
     setPrivateFailure(undefined);
     setClearing(false);
     setPrivateData(undefined);
@@ -368,6 +378,7 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setLagNote(undefined);
+    setStartNote(undefined);
     setAutoRescan(false);
   }), [app.setMatches]);
 
@@ -385,6 +396,7 @@ export function Scan(): ReactNode {
       setPrivacyNote(undefined);
       setRouterOnlyBlocks(undefined);
       setLagNote(undefined);
+      setStartNote(undefined);
       setAutoRescan(false);
     }
   }, [app.session?.signerPublicKey, chainId, keyId]);
@@ -405,6 +417,7 @@ export function Scan(): ReactNode {
       setPrivacyNote(undefined);
       setRouterOnlyBlocks(undefined);
       setLagNote(undefined);
+      setStartNote(undefined);
       setAutoRescan(false);
     }
   }, [app.setMatches, chainId, ownsCurrentScope, scanOwner, snapshot]);
@@ -426,12 +439,12 @@ export function Scan(): ReactNode {
   const routerOnlyNote = routerOnlyBlocks === undefined ? undefined : describeRouterOnly(routerOnlyBlocks, t);
 
   const begin = (opts?: { readonly append: true }): void => {
-    if (keyId === undefined || abort.current !== undefined || !privateReady || clearing) return;
+    if (running || keyId === undefined || abort.current !== undefined || !privateReady || clearing) return;
     const sessionAtStart = app.session;
     if (sessionAtStart === undefined) return;
     // An automatic re-check only continues a clean scan of this exact scope from its checkpoint, and keeps its results.
     const append = opts?.append === true;
-    if (append && (!ownsCurrentScope || checkpoint === undefined)) return;
+    if (append && (withholding || !ownsCurrentScope || checkpoint === undefined)) return;
     // An announcement in the replayed range may have disappeared even if the preceding anchor is unchanged.
     // A manual resume carries older rows only as history. Only an automatic check continues the same live route.
     const continuing = !privateMode && (append || resume) && checkpoint !== undefined && (append || remembered !== undefined);
@@ -456,6 +469,8 @@ export function Scan(): ReactNode {
     setPrivacyNote(undefined);
     setRouterOnlyBlocks(undefined);
     setLagNote(undefined);
+    // An automatic check continues the same run and keeps its starting range visible.
+    if (!append) setStartNote(undefined);
     setRouterOnlyOverflow(false);
     setNotRechecked(0);
     if (privateMode) setPrivateStatus(checkpoint !== undefined && (resume || append) ? 'resuming' : 'scanning');
@@ -508,6 +523,7 @@ export function Scan(): ReactNode {
         // An automatic re-check continues the previous disclosure. Changing providers requires a fresh manual start.
         if (append) scanOwner?.assertRescanPath();
         let savedState: PrivateScanState | undefined;
+        let savedStart = remembered?.startBlock;
         if (services.privateScanStore !== undefined && privateScope !== undefined && !sessionOnlyAtStart) {
           const store = services.privateScanStore;
           const scanScope = privateScope;
@@ -515,6 +531,7 @@ export function Scan(): ReactNode {
           const openedVault = privateVault;
           savedState = await awaitCurrent(() => openedVault.load());
           assertScopeCurrent();
+          savedStart = savedState?.startBlock;
           if (contextAtStart !== undefined) setPrivateData({ context: contextAtStart, state: savedState });
           setRouterOnlyBlocks(savedState?.routerOnlyBlocks);
           // A manual rescan replaces the journal only when its first complete page commits. Invalid input,
@@ -554,14 +571,12 @@ export function Scan(): ReactNode {
           setAutoRescan(false);
           return;
         }
-        let cursor = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
-        if (cursor === undefined) {
-          if (!/^\d{1,15}$/.test(start.trim())) {
-            setError(msg('scan.error.startBlock'));
-            if (privateMode) setPrivateStatus('failed');
-            return;
-          }
-          cursor = { nextBlock: BigInt(start.trim()) };
+        const resumed = resume || append ? privateMode ? savedState?.cursor : checkpoint : undefined;
+        const typedStart = start.trim();
+        if (resumed === undefined && typedStart !== '' && !/^\d{1,15}$/.test(typedStart)) {
+          setError(msg('scan.error.startBlock'));
+          if (privateMode) setPrivateStatus('failed');
+          return;
         }
         const openSettingsRpc = (url: string | undefined) => openSettingsScanRpc(chain, url, services.createRpc, assertScanPath, ctl.signal, plan.torResilient);
         const clients = await awaitCurrent(() => openScanClients({ plan, chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, appRpc: () => openSettingsRpc(selected.rpcUrls[key]), fetchImpl: services.fetchFn, sleep: services.sleep, assertCurrent: assertScanPath, signal: ctl.signal }));
@@ -612,6 +627,34 @@ export function Scan(): ReactNode {
           if (privateMode) setPrivateStatus('failed');
           return;
         }
+        // No checkpoint and no typed block. A rescan of saved history never covers less than before: it keeps the saved
+        // start, unless the router was deployed earlier. The saved start can come from a wrong receipt of an earlier scan.
+        // Ask for the router's deploy receipt on the scan path; a second RPC must name the same block.
+        const emptyStart = async (): Promise<bigint> => {
+          const keepSaved = (block: bigint): bigint => {
+            setStartNote(msg('scan.start.saved', { block: block.toString() }));
+            return block;
+          };
+          if (savedStart === 0n) return keepSaved(savedStart);
+          // Settle both lookups before proceeding. Cancellation and a changed route must still stop the scan.
+          const providers = rpc2 === undefined ? [rpc] : [rpc, rpc2];
+          const blocks = await awaitCurrent(() => Promise.all(providers.map(async (client) => {
+            try { return await routerDeploymentBlock(withSignal(client, ctl.signal), manifest.manifest); }
+            catch (cause) {
+              if (isScanRouteChanged(cause)) throw cause;
+              return undefined;
+            }
+          })));
+          assertScopeCurrent();
+          assertScanPath();
+          const deployed = blocks.every((block) => block === blocks[0]) ? blocks[0] : undefined;
+          if (savedStart !== undefined && (deployed === undefined || savedStart <= deployed)) return keepSaved(savedStart);
+          setStartNote(deployed === undefined ? msg('scan.start.fallback') : msg('scan.start.deployment', { block: deployed.toString() }));
+          return deployed ?? 0n;
+        };
+        const cursor = resumed ?? { nextBlock: typedStart === '' ? await emptyStart() : BigInt(typedStart) };
+        assertScopeCurrent();
+        assertScanPath();
         // The second RPC uses the fixed scan windows when enabled, and gets exact ranges when they are off.
         const secondary = rpc2 === undefined ? undefined : createWindowedScanClient(rpc2, { chain, announcer: manifest.manifest.announcer, router: manifest.manifest.router, policy: plan.window, sleep: services.sleep, signal: ctl.signal });
         assertScopeCurrent();
@@ -671,6 +714,13 @@ export function Scan(): ReactNode {
         const observations = (matches: readonly ScanMatch[]) => matches
           .filter((match) => match.viaRouter && match.metadata !== undefined && match.announcement.transactionHash !== undefined)
           .map((match) => recordFromObservedMatch(match, keyId));
+        // A block may contain both a rediscovered payment and a missing one. Count only
+        // the historical observations we carry forward without a fresh match.
+        const unrechecked = (blocks: readonly bigint[], matches: readonly ScanMatch[]) => {
+          const pending = new Set(blocks);
+          const seen = new Set(matches.map((m) => m.announcement.id));
+          return (savedState?.matches ?? []).filter((m) => pending.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+        };
         let caughtUp = false;
         let persistenceIssue = false;
         const res = await runScan({
@@ -700,9 +750,7 @@ export function Scan(): ReactNode {
               if (nextCursor.nextBlock < historyStart) historyStart = nextCursor.nextBlock;
               // Saved observations of blocks this run could not re-check stay in the journal unchanged (still unverified,
               // never treated as freshly checked), ahead of this run's observations.
-              const unreplayedSet = new Set(unreplayedBlocks);
-              const seen = new Set(matches.map((m) => m.announcement.id));
-              const carried = (savedState?.matches ?? []).filter((m) => unreplayedSet.has(m.announcement.blockNumber) && !seen.has(m.announcement.id));
+              const carried = unrechecked(unreplayedBlocks, matches);
               // Trimmed to the journal limits, never refused: what others post on chain must not stop durable progress.
               const next: PrivateScanState = fitPrivateScanState({
                 cursor: nextCursor, matches: [...carried, ...matches], startBlock: historyStart,
@@ -823,19 +871,26 @@ export function Scan(): ReactNode {
                 assertScanRoute();
                 const { announcement, metadata } = match;
                 if (!matches.includes(match) || metadata === undefined || announcement.blockTimestamp === undefined) return false;
-                const clientsToCheck = secondary === undefined ? [clients.scan] : [clients.scan, secondary];
+                const primary = guardScanClient(clients.scan, assertScopeCurrent);
+                const other = secondary === undefined ? undefined : guardScanClient(secondary, assertScopeCurrent);
+                const clientsToCheck = other === undefined ? [primary] : [primary, other];
+                // A connected RPC can switch networks while still serving cached headers and receipts.
+                const checkNetworks = (): Promise<void[]> => Promise.all(clientsToCheck.map((client) => assertSameNetwork(client, chainId)));
+                await checkNetworks();
                 const blocks = await Promise.all(clientsToCheck.map((client) => client.getBlock(announcement.blockNumber)));
                 assertScanRoute();
                 if (!blocks.every((block) => block !== null && block.number === announcement.blockNumber &&
                   block.hash.toLowerCase() === announcement.blockHash.toLowerCase() &&
                   block.timestamp?.toString() === announcement.blockTimestamp)) return false;
                 const evidence = await verifyClaimedPayment({
-                  chain, client: clients.scan, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
+                  chain, client: primary, router: manifest.manifest.router, announcer: manifest.manifest.announcer,
                   claim: { ...match, metadata },
-                  ...(secondary === undefined ? {} : { secondaryClient: secondary }),
+                  ...(other === undefined ? {} : { secondaryClient: other }),
                 });
+                if (evidence.status !== 'received' || !evidence.final) return false;
+                await checkNetworks();
                 assertScanRoute();
-                return evidence.status === 'received' && evidence.final;
+                return true;
               },
             });
           }
@@ -846,9 +901,8 @@ export function Scan(): ReactNode {
         setPrivacyNote(res.telemetry?.anonymity);
         publishRouterOnly(res.routerOnlyBlocks ?? []);
         if (res.secondaryLag !== undefined) setLagNote(msg('scan.lag', { secondary: res.secondaryLag.secondaryHead.toString(), behind: (res.secondaryLag.head - res.secondaryLag.secondaryHead).toString(), head: res.secondaryLag.head.toString() }));
-        if ((res.unreplayedBlocks?.length ?? 0) > 0) {
-          const blocks = new Set(res.unreplayedBlocks);
-          setNotRechecked((savedState?.matches ?? []).filter((m) => blocks.has(m.announcement.blockNumber)).length);
+        if (res.unreplayedBlocks?.length) {
+          setNotRechecked(unrechecked(res.unreplayedBlocks, res.matches).length);
         }
         if (res.limitReached) setError(msg(sessionOnlyAtStart ? 'scan.sessionOnly.limitReached' : 'scan.error.limitReached', { block: res.cursor.nextBlock.toString() }));
         if (privateMode) setPrivateStatus(outcome.status === 'cancelled' ? 'paused'
@@ -937,6 +991,7 @@ export function Scan(): ReactNode {
         setRouterOnlyOverflow(false);
         setNotRechecked(0);
         setLagNote(undefined);
+        setStartNote(undefined);
         setPrivacyNote(undefined);
         setPrivateStatus('notStarted');
         // Forget the old start with its history, keeping edits made while the clear was pending.
@@ -962,7 +1017,7 @@ export function Scan(): ReactNode {
   const sessionBlock = progress !== undefined && progress.nextBlock > 0n ? progress.nextBlock - 1n : undefined;
 
   // A blocked or incomplete form cannot reach a provider. A resumed scan ignores the typed block.
-  const validStart = (resume && checkpoint !== undefined) || /^\d{1,15}$/.test(start.trim());
+  const validStart = (resume && checkpoint !== undefined) || /^\d{0,15}$/.test(start.trim());
   const contacts = configuredChain !== undefined && manifest?.status === 'loaded' && privateReady && !clearing &&
     scanLanes.unreadable !== true && validStart
     ? scanContacts(planScan(scanPrivacy, configuredChain), selectedSettings, chainId, {
@@ -1063,14 +1118,15 @@ export function Scan(): ReactNode {
         {!sessionOnly && (
           <>
             <div className="check">
-              <input id="auto-rescan" type="checkbox" checked={autoRescan} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
+              <input id="auto-rescan" type="checkbox" checked={autoRescan} disabled={withholding} onChange={(e) => { setAutoRescan(e.target.checked); }} aria-describedby="auto-rescan-hint" />
               <label htmlFor="auto-rescan">{t('scan.autoRescan')}</label>
             </div>
             <p id="auto-rescan-hint" className="hint">{t('scan.autoRescan.hint')}</p>
           </>
         )}
         <div className="actions">
-          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={running || clearing || !privateReady} aria-describedby={contacts.length > 0 ? `scan-contacts-label ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
+          {/* Start scan keeps keyboard focus while a scan runs; begin() ignores presses until it ends. */}
+          <button type="button" className="btn btn-primary" onClick={() => { begin(); }} disabled={clearing || !privateReady} aria-disabled={running || undefined} aria-describedby={contacts.length > 0 ? `scan-contacts-label ${contactIds.join(' ')}` : undefined}>{t('scan.start')}</button>
           <button type="button" className="btn" onClick={() => { setAutoRescan(false); abort.current?.abort(); }} disabled={!running}>{t('scan.cancel')}</button>
           {(checkpoint !== undefined || privateFailure !== undefined) && (
             <button type="button" className="btn" onClick={clearCheckpoint} disabled={running || clearing || privateLoading}>
@@ -1087,6 +1143,7 @@ export function Scan(): ReactNode {
       {done !== undefined && <Notice kind={done.status === 'finished' ? 'ok' : 'warn'}>{done.messages.map((m) => show(m, t)).join(' ')}</Notice>}
       {privacyNote !== undefined && <Notice kind="info" title={t('scan.privacySet.title')}>{describePrivacySet(privacyNote, t)}</Notice>}
       {routerOnlyNote !== undefined && <Notice kind="warn">{routerOnlyNote}</Notice>}
+      <div aria-live="polite">{startNote !== undefined && <Notice kind="warn">{show(startNote, t)}</Notice>}</div>
       <div aria-live="polite">{lagNote !== undefined && <Notice kind="warn">{show(lagNote, t)}</Notice>}</div>
       {error !== undefined && (isNeedsRpcMessage(error) ? <NeedsRpcNotice kind="error">{show(error, t)}</NeedsRpcNotice> : <Notice kind="error">{show(error, t)}</Notice>)}
       {privateFailure !== undefined && <Notice kind="error">{show(privateFailure, t)}</Notice>}
@@ -1097,7 +1154,7 @@ export function Scan(): ReactNode {
       <Matches
         chainId={chainId}
         matches={scopedMatches}
-        liveMatches={liveMatches}
+        liveMatches={signingMatches}
         exportRpc={ownsCurrentScope ? scanOwner.exportRpc : undefined}
         sellerSignerPublicKey={app.session.signerPublicKey}
         receiptSignerPublicKey={ownsCurrentScope ? scanOwner.signerPublicKey : undefined}
@@ -1109,6 +1166,19 @@ export function Scan(): ReactNode {
         scanMatchesCurrentScope={ownsCurrentScope}
         freshLateMatches={ownsCurrentScope && !running ? lateReview?.matches : undefined}
         verifyLateEvidence={ownsCurrentScope && !running ? lateReview?.verify : undefined}
+        onLateEvidenceRefused={(affected, state) => {
+          if (!ownsCurrentScope || lateReview === undefined) return;
+          if (state === 'pending') {
+            stopAutomaticChecks();
+            setLateReview({ ...lateReview, withheld: affected });
+            return;
+          }
+          // Keep unrelated live payments and the disputed observations. Only a fresh scan can restore the actions.
+          const history = new WeakSet(app.matches.filter((m) => scanOwner.history.has(m) || affected.has(m)));
+          setScanOwner({ ...scanOwner, history });
+          setLateReview({ verify: lateReview.verify, matches: lateReview.matches.filter((m) => !affected.has(m)) });
+          if (state === 'failed') setError(msg('ledger.late.recheckFailed'));
+        }}
         onAnnounce={app.announce}
       />
       <Tags key={chainId} chainId={chainId} sellerKeyId={keyId} />

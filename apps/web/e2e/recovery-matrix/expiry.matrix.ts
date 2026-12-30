@@ -14,7 +14,7 @@ import { identityOf, keysView, nav, receiptPanel, reviewToFinalCheck, scanMatche
 import { acknowledgeBackupWaiver, generateKeys, openFresh } from '../helpers';
 import { reviewSweep } from '../sweep-review';
 import {
-  ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, openDefect, savedDownload, test, type Chain, type Matrix, type MatrixWallet, type Profile,
+  ACCOUNTS, FEE, FINALITY, NET, PRICE, expect, savedDownload, test, type Chain, type Matrix, type MatrixWallet, type Profile,
 } from './fixtures';
 
 /*
@@ -389,8 +389,7 @@ test('[E2] a payment mined exactly at expiry is late: no receipt, no credit befo
   await chain.mine(FINALITY + 1);
   await scanAll(seller, 1);
   await expectUndecided(seller, digest, LATE_UNDECIDED);
-  openDefect('HD-9', 'the stored record of a payment that can be accepted now still asks for another scan first',
-    (await storedRecord(seller, hash).innerText()).includes('Scan this payment again with complete verification to make a decision.'));
+  await expect(storedRecord(seller, hash)).not.toContainText('Scan this payment again with complete verification to make a decision.');
   await expect((await validateForReceipt(seller, link)).getByText(LATE_RECEIPT_REFUSED)).toBeVisible();
 
   await acceptLate(seller).click();
@@ -689,8 +688,8 @@ test('[E4c] a late payment for an expired invoice is credited to neither that in
   await scanAll(seller, 1);
   await expectUndecided(seller, expired.digest, AMBIGUOUS);
   await expectUndecided(seller, replacement.digest, AMBIGUOUS);
-  openDefect('HD-10', 'the notice about two open invoices for one late payment does not say that withdrawing one registration resolves it',
-    !(await ledger(seller).locator('.notice').filter({ hasText: expired.digest }).filter({ hasText: replacement.digest }).first().innerText()).includes('Remove registration'));
+  await expect(ledger(seller).locator('.notice').filter({ hasText: expired.digest }).filter({ hasText: replacement.digest }).first())
+    .toContainText('Remove registration');
   await expect(storedRecord(seller, hash)).toHaveCount(1);
 
   await withdraw(seller, replacement.digest);

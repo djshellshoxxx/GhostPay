@@ -5,6 +5,7 @@ import {
   dedupeClaims,
   fetchAnnouncements,
   findToken,
+  parseQuantity,
   verifyClaimedPayment,
   withSignal,
   type Address,
@@ -166,8 +167,8 @@ export interface ScanParams {
   readonly checkpointSeen?: ScanCursor | null;
   /**
    * Atomically commits a safe cursor with all discovered observations, including replayed history.
-   * `unreplayedBlocks`: saved-history blocks this run could not re-check (replay budget, provider failure or
-   * disagreement). The caller keeps their saved observations unchanged; they are neither dropped nor freshly verified.
+   * `unreplayedBlocks`: saved-history blocks not fully re-checked, including the part of the finality tail this
+   * run has not yet reached. The caller keeps their missing observations unchanged and never treats them as fresh.
    */
   readonly onCheckpoint?: (cursor: ScanCursor, matches: readonly ScanMatch[], routerOnlyBlocks: readonly bigint[], unreplayedBlocks: readonly bigint[]) => Promise<void>;
   /** Previously discovered blocks to re-fetch under the current RPC policy; stored receipt flags are never trusted. */
@@ -377,12 +378,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
   };
   // Losing either provider prevents corroboration. A reachable lower tip can
   // still revoke confirmation depth behind the cursor, even before a log read.
-  const quarantineUnresolvedPage = async (secondaryHead?: bigint): Promise<void> => {
+  const quarantineUnresolvedPage = async (secondaryHead?: bigint, primaryHead?: bigint, from = cursor.nextBlock): Promise<void> => {
     if (p.onUnresolvedEvidence === undefined || p.signal.aborted) return;
-    let from = cursor.nextBlock;
     if (cursor.last !== undefined) {
       if (secondaryHead !== undefined) from = uncertainFrom(from, secondaryHead);
-      try { from = uncertainFrom(from, await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
+      try { from = uncertainFrom(from, primaryHead ?? await fetchClient.blockNumber()); } catch { /* Retain the known boundary. */ }
     }
     if (!p.signal.aborted) await p.onUnresolvedEvidence(from);
   };
@@ -408,7 +408,10 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
     }
     // The ordinary incremental pass revalidates the saved finality tail. Replaying it first could retain an orphan
     // if that tail reorganizes between the replay and the ordinary fetch while the older saved anchor stays valid.
-    const replayPlan = planReplay([...new Set(p.replayBlocks ?? [])].filter((block) => block < p.cursor.nextBlock), p.cryptoApi ?? crypto);
+    const savedBlocks = new Set(p.replayBlocks);
+    // Every intermediate checkpoint must carry even the tail blocks a later page will scan.
+    for (const block of savedBlocks) if (block >= p.cursor.nextBlock && expectedByBlock.has(block)) unreplayed.add(block);
+    const replayPlan = planReplay([...savedBlocks].filter((block) => block < p.cursor.nextBlock), p.cryptoApi ?? crypto);
     // Created inside the try so a throwing factory still reaches the key wipe below (S3-15).
     const w = p.createWorker();
     worker = w;
@@ -661,6 +664,32 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length, limitReached });
         break;
       }
+      // Equal receipts, logs and block hashes do not show that a provider still serves this network: a route can switch
+      // and go on answering the same requests. Pages ask, matched payment or not, so the reads reveal no match.
+      // False: a saved block's page got no usable answer. Like any other failed re-read of saved history, that block stays
+      // unchecked and the scan goes on; the next page asks again. Another network always stops the scan.
+      const confirmNetwork = async (clients: readonly RpcClient[] = secondaryClient === undefined ? [fetchClient] : [fetchClient, secondaryClient]): Promise<boolean> => {
+        // Wait for every answer, so one provider's failure cannot hide that another one serves a different network.
+        const answers = await Promise.allSettled(clients.map((client) => assertSameNetwork(client, p.chain.chainId)));
+        const failures = answers.flatMap((answer) => answer.status === 'rejected' ? [answer.reason as unknown] : []);
+        if (failures.length === 0) return true;
+        if (p.signal.aborted || failures.some(isAbortedError)) throw ABORTED;
+        const mismatch = failures.find((cause) => cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH');
+        if (replaying && mismatch === undefined) {
+          unreplayed.add(replayBlock);
+          return false;
+        }
+        // Use the heads already read: a provider that failed this check is not asked again.
+        if (!replaying) await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
+        throw mismatch ?? failures[0];
+      };
+      // The second RPC has not been asked for its network on this page yet. Ask before it sees any payment lookup.
+      // One opened for another chain is refused by the lookups themselves and reported as a discrepancy.
+      if (secondaryClient?.chainId === p.chain.chainId && res.announcements.length > 0) {
+        const confirmed = await confirmNetwork([secondaryClient]);
+        if (p.signal.aborted) break;
+        if (!confirmed) continue;
+      }
       const pageMatches: ScanMatch[] = [];
       const pageEvidence = new Set(evidenceLedger.keys());
       const workerMatches = new Map(reply.matches.map((m) => [m.id, m] as const));
@@ -749,9 +778,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onDiscrepancy?.(cmp.discrepancies);
         }
       }
+      // The page's evidence is complete. Confirm the network before onPageMatches can store any of it.
+      if (!disagree) {
+        const confirmed = await confirmNetwork();
+        if (p.signal.aborted) break;
+        if (!confirmed) continue;
+      }
       // A primary-only router log can look cryptographically attested. Do not expose any matches from a page
       // until its logs and checkpoint block have reconciled with the independent provider.
-      if (!disagree) {
+      const publish = (): void => {
         for (const id of pageEvidence) if (!evidenceLedger.has(id)) {
           const blockText = id.startsWith('native:') ? id.split(':')[1] : id.split(':')[2];
           if (blockText !== undefined && /^\d+$/.test(blockText)) evidenceLedger.set(id, BigInt(blockText));
@@ -783,19 +818,14 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           all.push(match);
           p.onMatch?.(match);
         }
-      }
-      if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
+        if (replaying) replayedInAll += Math.max(0, all.length - lengthBeforePage);
+      };
       // A page the providers disagree on must be re-scanned. Do not advance the in-memory cursor
       // or continue into later pages, since a later successful page could otherwise checkpoint
       // past these withheld logs and permanently skip them on resume.
       if (disagree && replaying) {
         // Disagreement over a re-read of saved history is not evidence about current payments (see the fetch path):
-        // drop what this page re-added, keep the block's saved observations unchanged and go on to new pages.
-        const added = Math.max(0, all.length - lengthBeforePage);
-        all.length = lengthBeforePage;
-        replayedInAll = Math.max(0, replayedInAll - added);
-        claimLedger.clear();
-        all.forEach((match, index) => { const pair = claimPairKey(match); if (!claimLedger.has(pair)) claimLedger.set(pair, index); });
+        // keep the block's saved observations unchanged and go on to new pages.
         unreplayed.add(replayBlock);
         continue;
       }
@@ -812,9 +842,15 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
       // Include the agreed finality boundary even when no new blocks were scanned.
       const finalizedThrough = finalizedAt(pageHead);
       const resumed = p.cursor.last !== undefined;
+      // Block hashes that the caller's own check of saved records reads for this page.
+      const recordHashes = new Map<bigint, Hex>();
       if (canSaveCheckpoint && await p.onPageMatches?.(pageMatches, {
         from: pageFrom, through: res.cursor.last?.number ?? pageFrom - 1n, finalizedThrough, resumed, deep: p.deep === true,
-        canonicalHash: (height) => canonicalHashAt(fetchClient, secondaryClient, height, p.signal),
+        canonicalHash: async (height) => {
+          const hash = await canonicalHashAt(fetchClient, secondaryClient, height, p.signal);
+          recordHashes.set(height, hash);
+          return hash;
+        },
         retryFrom: (height) => {
           const retry = height > pageHead ? pageHead + 1n : height;
           // A resumed scan may need to revisit a linked observation quarantined during an earlier interruption.
@@ -823,6 +859,35 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         },
       }) === false) canSaveCheckpoint = false;
       if (p.signal.aborted) break;
+      let saved: Awaited<ReturnType<typeof persistable>>;
+      if (!replaying && deferred === 0 && canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
+        // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
+        // its replay would read a block that only a payment of this seller leads to.
+        const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
+          (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
+        // This page's matches are not in `all` until they are published below.
+        const pendingMatches = [...all, ...pageMatches].filter((m) => m.receipt === 'pending');
+        saved = await persistable(p, fetchClient, secondaryClient, res.cursor, persistenceFloor, pageHead, {
+          pending: [...pendingMatches.map((m) => m.announcement.blockNumber), ...coverPending],
+          failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
+        }, retryHeight).catch(async (cause: unknown) => {
+          if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') {
+            await quarantineUnresolvedPage(secondaryHead, res.head, pageFrom);
+            throw cause;
+          }
+          // An anchor that cannot be read can also be the first sign of a switch. If the network is still the same,
+          // the payments were verified on it and stay listed; only the checkpoint is not saved.
+          if (!p.signal.aborted) await confirmNetwork();
+          publish();
+          throw cause;
+        });
+        if (p.signal.aborted) break;
+      }
+      // The callback above and the checkpoint anchor can read more blocks. Confirm again before showing or saving.
+      const confirmed = await confirmNetwork();
+      if (p.signal.aborted) break;
+      if (!confirmed) continue;
+      publish();
       if (deferred > 0) {
         backlog = deferred;
         if (res.reorg !== undefined) {
@@ -839,18 +904,25 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
         p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, revalidating: true, ...narrowed() });
         continue;
       }
+      if (unreplayed.size > 0 && !Array.isArray(saved)) {
+        // Only use hashes already confirmed by the normal page, its checkpoint or the caller's check of saved records.
+        // A read only for a missing payment would reveal its block. Without a hash, keep it for the next resume.
+        const hashes = new Map(recordHashes);
+        for (const a of res.announcements) if (unreplayed.has(a.blockNumber)) hashes.set(a.blockNumber, a.blockHash);
+        if (res.cursor.last !== undefined) hashes.set(res.cursor.last.number, res.cursor.last.hash);
+        if (saved !== undefined && 'last' in saved && saved.last !== undefined) hashes.set(saved.last.number, saved.last.hash);
+        const found = new Set(pageMatches.map((m) => m.announcement.id.toLowerCase()));
+        for (const [block, hash] of hashes) {
+          if (block < p.cursor.nextBlock || !unreplayed.has(block)) continue;
+          const canonical = `${hash.toLowerCase()}:`;
+          // A replacement hash retires the old observation. For the same hash, every saved
+          // payment must have been rediscovered, even when another one in its block was found.
+          if (expectedByBlock.get(block)?.every((id) => !id.startsWith(canonical) || found.has(id))) unreplayed.delete(block);
+        }
+      }
       cursor = res.cursor;
       retainCoverage(pageRouterOnly);
-      if (canSaveCheckpoint && (p.checkpoints !== undefined || p.onCheckpoint !== undefined)) {
-        // With cover on, a failed claim that sends no request is left out: verifying it again cannot change it, and
-        // its replay would read a block that only a payment of this seller leads to.
-        const replayed = pageMatches.filter((m) => m.viaRouter && m.receipt === 'claimed' && (cover === undefined ||
-          (m.metadata !== undefined && sendsLookups(p.chain, p.manifest.router, m.announcement, m.metadata))));
-        const saved = await persistable(p, fetchClient, secondaryClient, cursor, persistenceFloor, pageHead, {
-          pending: [...all.filter((m) => m.receipt === 'pending').map((m) => m.announcement.blockNumber), ...coverPending],
-          failed: [...replayed.map((m) => m.announcement.blockNumber), ...coverClaimed],
-        }, retryHeight);
-        if (p.signal.aborted) break;
+      if (saved !== undefined) {
         if (Array.isArray(saved)) {
           await p.onUnresolvedEvidence?.(pageFrom);
           if (p.signal.aborted) break;
@@ -862,11 +934,11 @@ export async function runScan(p: ScanParams): Promise<{ readonly matches: readon
           p.onProgress?.({ nextBlock: cursor.nextBlock, scanned, matches: all.length, skipped, caughtUp: false, discrepancies: discrepancies.length });
           break;
         }
-        if (saved !== undefined && p.onCheckpoint !== undefined) {
+        if (p.onCheckpoint !== undefined) {
           await p.onCheckpoint(saved as ScanCursor, all, [...routerOnlyBlocks], [...unreplayed]);
           if (p.signal.aborted) break;
         }
-        if (saved !== undefined && p.checkpoints !== undefined && !checkpointYielded) {
+        if (p.checkpoints !== undefined && !checkpointYielded) {
           // Re-read, compare and write in one synchronous step. A store that does not round-trip reads undefined both here
           // and after its own writes, so it keeps saving.
           const stored = loadCheckpoint(p.checkpoints, p.chain.chainId, p.keyId);
@@ -1053,6 +1125,12 @@ async function persistable(p: ScanParams, client: RpcClient, secondary: RpcClien
   return ref === null ? { nextBlock: next } : { nextBlock: next, last: { number: height, hash: ref.hash } };
 }
 
+/** Asks `client` which network it serves right now and refuses any answer other than `chainId`. */
+export async function assertSameNetwork(client: RpcClient, chainId: number): Promise<void> {
+  const served = parseQuantity(await client.request('eth_chainId', []));
+  if (served !== BigInt(chainId)) throw new ChainAdapterError('CHAIN_MISMATCH', 'the provider serves another network');
+}
+
 /** Fresh primary, secondary and primary re-read of one block; returns the agreed hash or the discrepancy. */
 async function corroborateAnchor(p: ScanParams, client: RpcClient, secondary: RpcClient, height: bigint): Promise<string | readonly ProviderDiscrepancy[]> {
   const ref = height.toString();
@@ -1070,9 +1148,11 @@ async function corroborateAnchor(p: ScanParams, client: RpcClient, secondary: Rp
       return [{ kind: 'block_hash_differs', ref }];
     }
     return hash;
-  } catch {
+  } catch (cause) {
     // A provider can abort independently. Only cancellation of this scan stops corroboration.
     if (p.signal.aborted) return [];
+    // A provider that reports another network is refused, not treated as a passing disagreement.
+    if (cause instanceof ChainAdapterError && cause.code === 'CHAIN_MISMATCH') throw cause;
     return [{ kind: 'secondary_error', ref }];
   }
 }

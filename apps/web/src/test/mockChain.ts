@@ -8,6 +8,7 @@ export function chainWithLogs(chainId: number, head: number, logs: RpcLog[], ext
   return mockRpc(chainId, (method, params) => {
     const x = extra(method, params);
     if (x !== undefined) return x;
+    if (method === 'eth_chainId') return `0x${chainId.toString(16)}`;
     if (method === 'eth_blockNumber') return `0x${head.toString(16)}`;
     if (method === 'eth_getBlockByNumber') {
       const n = Number(params[0]);
