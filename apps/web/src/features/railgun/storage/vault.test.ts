@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type JournalRecord, SettlementError, SettlementGuard, payloadContext } from '@ghostpay/settlement-provider';
 import { type AppVault, type VaultError, RailgunVaultError, createVault, deleteAllRailgunData, deleteVault, exportRailgunBackup, openVault, vaultExists } from './index';
 import { type FakeStorage, type RawStore, FakeIndexedDb, acceptedReport, dump, encodeStub, installLocalStorage, installLocks, keyId } from './storage.testutil';
+import { writeAnchor } from './anchor';
 import { coreOf } from './vault';
 
 const APP_DB = 'ghostpay-railgun';
@@ -396,6 +397,17 @@ describe('rollback anchor', () => {
     expect(both.map((x) => (x.status === 'fulfilled' ? 'ok' : (x.reason as RailgunVaultError).code)).sort()).toEqual(['ok', 'vault-exists']);
     for (const x of both) if (x.status === 'fulfilled') x.value.lock();
     expect((await reopen()).freshness).toBe('ok');
+    // The same when the winner already wrote again: only the loser's own anchor is taken back.
+    const undo = writeAnchor({ v: 1, g: 0, t: 'a' });
+    writeAnchor({ v: 1, g: 7, t: 'b' });
+    undo();
+    expect(anchorG()).toBe(7);
+  });
+
+  it('WP3-V8: a create that fails leaves neither an anchor nor a vault', async () => {
+    idb.onCommit = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    expect(await code(() => createVault(PASS))).toBe('quota');
+    expect([local.map.size, await vaultExists()]).toEqual([0, false]);
   });
 
   it('WP3-V4: a vault whose anchor cannot be repaired opens for reading and for a backup, and writes nothing', async () => {

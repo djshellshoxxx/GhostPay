@@ -124,6 +124,15 @@ describe('backup file', () => {
     expect(await importRailgunBackup(v, FILE_PASS, file, ADDRESS)).toEqual({ address: ADDRESS, sequence: 7 }); // the refusals did no harm
   });
 
+  it('WP3-V10: a file opens with another spelling of its passphrase', async () => {
+    const old = await filled();
+    const file = await exportRailgunBackup(old, 'abcdefg...', { address: ADDRESS, sequence: 7 });
+    old.lock();
+    idb = new FakeIndexedDb().install();
+    installLocalStorage();
+    expect(await importRailgunBackup(await createVault(PASS), 'abcdefg\u2026', file, ADDRESS)).toEqual({ address: ADDRESS, sequence: 7 });
+  });
+
   it('RT-S11: a truncated or malformed file is corrupt, and no key is derived for it', async () => {
     const { file, v } = await moved();
     const f = parse(file);
@@ -186,8 +195,8 @@ describe('backup file', () => {
     expect([v.failed(), v.freshness, (await v.journal.list()).length]).toEqual([null, 'ok', 0]);
     v.lock();
     const again = await openVault(PASS); // no provider yet
-    const imported = importRailgunBackup(again, FILE_PASS, file, ADDRESS);
-    await imported;
+    await exportRailgunBackup(again, FILE_PASS, { address: ADDRESS, sequence: 1 }); // an export does not give the key to a provider
+    await importRailgunBackup(again, FILE_PASS, file, ADDRESS);
     expect(await again.contentKeySecret()).not.toEqual(own);
     expect(await again.docs.get('content-key' as never)).toBeNull();
   });
