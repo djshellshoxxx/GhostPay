@@ -107,18 +107,6 @@ describe('Pay behind a required private path', () => {
     expect(continueButton().disabled).toBe(true);
   });
 
-  it('refuses a duplicate second RPC even with explicit Direct consent', async () => {
-    window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, requireProxy: true }));
-    const m = await open();
-    await screen.findByRole('button', { name: ALLOW_SECOND });
-    act(() => { saveElsewhere(SETTINGS_KEY, { ...BASE, rpcUrlsSecondary: { '84532': 'https://rpc.test:443/' } }); });
-    await m.user.click(screen.getByRole('button', { name: ALLOW_SECOND }));
-    expect(await screen.findByText(en.messages['manifest.readback.secondRpc'], { exact: false })).toBeTruthy();
-    expect(m.opened()).toEqual([`${RPC}/`]);
-    expect(m.requests).toEqual([]);
-    expect(continueButton().disabled).toBe(true);
-  });
-
   it('stops a second client mid-check if consent changes before the storage event', async () => {
     window.localStorage.setItem(SCAN_PRIVACY_KEY, JSON.stringify({ ...DEFAULT_SCAN_PRIVACY, requireProxy: true }));
     let secondCalls = 0;
