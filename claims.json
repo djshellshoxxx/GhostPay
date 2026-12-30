@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-29T16:05:00Z",
+  "updated_at": "2026-12-30T05:10:00Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3331,6 +3331,29 @@
         "packages/ux-vault/src/reconciliation-portable.ts",
         "packages/ux-vault/src/*.test.ts"
       ]
+    },
+    {
+      "id": "GP-1230-S7-FUNDS",
+      "coordinator": "Session 7 (funds lead)",
+      "worker": "S7 lead with isolated workflow workers",
+      "status": "in_progress",
+      "claimed_at": "2026-12-30T05:10:00Z",
+      "heartbeat_at": "2026-12-30T05:10:00Z",
+      "base_sha": "6deec10b0d89909f70e57fc72a2728a711217a92",
+      "branch": "nodata/magical-davinci-lcdekq",
+      "scope": "Pay insufficient-funds detection: shared read-only affordability checks (native, ERC-20, approval, permit, gas buffers, OP Stack L1 fee, allowance revocation) rechecked before authorization, after disclosure/approval and before submission; refusal display in Pay.tsx; localized masked insufficient-token/gas/estimated-shortfall/verification-unavailable messages. Takeover of GP-1229-S6-FUNDS (claimed 2026-12-29, branch claude/s6-pay-funds-1229 never pushed, no #380 post) and GP-1229-S3-FUNDS (branch never pushed). Yields at once if S3 or S6 pushes or posts. Does not touch #1290/#1287/s6-pay-resume hunks; rebases onto them if S1 lands them first.",
+      "paths": [
+        "apps/web/src/lib/payFunds.ts",
+        "apps/web/src/lib/payFunds*.test.ts",
+        "apps/web/src/lib/payExec.ts (funds recheck call sites only)",
+        "apps/web/src/views/Pay.tsx (funds refusal display only)",
+        "apps/web/src/views/Pay.funds*.test.tsx",
+        "apps/web/e2e/pay-funds*.spec.ts",
+        "apps/web/locales/{ar,en,es,ja}.json (new error.pay.funds* keys only)",
+        "apps/web/src/i18n/securityKeys.ts (new keys only)",
+        "apps/web/THIRD_PARTY or THIRD_PARTY.md (MetaMask attribution line only)"
+      ],
+      "acceptance": "Failing-first unit/property tests; refusals make zero wallet sign/approve/send requests; web typecheck, lint, i18n check, focused vitest, Playwright pay-funds spec; independent review."
     }
   ],
   "observed_external": [
