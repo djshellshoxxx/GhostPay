@@ -96,3 +96,62 @@ describe('FV-01 / REG-3 / RG-REC-03: a backup confirmation has a maximum age by 
     expect(await at(NOW - max - 1, { ...silent, maxBackupAgeSeconds: max + 1 })).toBe('NO_ERROR');
   });
 });
+
+// ----------------------------------------------------------------------------------------------------------- REG-1
+
+describe('REG-1: a spend whose own transaction cannot be bound for lack of inputs is unresolved, not a contradiction', () => {
+  const landed = (intent: InventoryIntent, receipt: ReceiptEvidence, spender = txN(5)) => {
+    const s = setup({ intents: [CONFIRMED_1, intent] });
+    s.chain.spent.set(txN(55), 150);
+    s.chain.spentBy.set(txN(55), spender);
+    s.chain.receipts.set(spender, receipt);
+    return s;
+  };
+  const OWN = spendReceipt('success', 150, 5, [txN(55)]);
+  const UNBINDABLE = { evidence: 'nullifiers-spent', outcome: 'unresolved', block: 150, recommendedState: null, detail: 'spender-unbindable' };
+
+  it('REG-1: an inventory without txKeccak whose recorded transaction spent the notes is unresolved, and a re-export confirms it', async () => {
+    const s = landed(spendIntent(5, { txKeccak: [] }), OWN);
+    const r = await R.restoreRailgunWallet(await s.args());
+    expect(recOf(r, 5)).toMatchObject(UNBINDABLE);
+    expect(r.phase).toBe('reconciling');
+    expect(r.nextInventory).toBeNull();
+    // the re-exported inventory (higher sequence, txKeccak from the sealed payload) finishes
+    const again = await R.restoreRailgunWallet(await s.args({ inventory: await verified({ sequence: 4, intents: [CONFIRMED_1, spendIntent(5)] }) }));
+    expect(recOf(again, 5)).toMatchObject({ evidence: 'receipt-success', outcome: 'confirmed' });
+    expect(recOf(again, 5)).not.toHaveProperty('detail');
+    expect(again.phase).toBe('restored');
+  });
+
+  it('REG-1: the same without a recorded hash, without a configured proxy, or with an adapter that omits receipt fields', async () => {
+    expect(recOf(await R.restoreRailgunWallet(await landed(spendIntent(5, { txKeccak: [], txHash: null }), OWN).args()), 5)).toMatchObject(UNBINDABLE);
+    expect(recOf(await R.restoreRailgunWallet(await landed(spendIntent(5), OWN).args({ railgunProxies: {} })), 5)).toMatchObject(UNBINDABLE);
+    for (const over of [{ to: undefined }, { input: undefined }, { logs: undefined }]) {
+      const s = landed(spendIntent(5), { ...OWN, ...over } as ReceiptEvidence);
+      expect(recOf(await R.restoreRailgunWallet(await s.args()), 5), JSON.stringify(over)).toMatchObject(UNBINDABLE);
+    }
+  });
+
+  it('REG-1: real contradictions stay conflicts', async () => {
+    const cases: [string, InventoryIntent, ReceiptEvidence, string][] = [
+      ['spender differs from the recorded hash', spendIntent(5, { txKeccak: [] }), OWN, txN(600)],
+      ['spender carries other calldata', spendIntent(5), spendReceipt('success', 150, 600, [txN(55)]), txN(5)],
+      ['spender is not the proxy, no digests recorded', spendIntent(5, { txKeccak: [] }), { ...OWN, to: TOKEN_ADDR } as ReceiptEvidence, txN(5)],
+      ['spender created a contract', spendIntent(5), { ...OWN, to: null } as ReceiptEvidence, txN(5)],
+      ['spender carries other calldata and the adapter omits the logs', spendIntent(5), { ...spendReceipt('success', 150, 600, []), logs: undefined } as unknown as ReceiptEvidence, txN(5)],
+      ['spender reverted, no digests recorded', spendIntent(5, { txKeccak: [] }), spendReceipt('reverted', 150, 5, []), txN(5)],
+    ];
+    for (const [name, intent, receipt, spender] of cases) {
+      const rec = recOf(await R.restoreRailgunWallet(await landed(intent, receipt, spender).args()), 5);
+      expect(rec, name).toMatchObject({ evidence: 'nullifiers-spent', outcome: 'conflict', recommendedState: null });
+      expect(rec, name).not.toHaveProperty('detail');
+    }
+  });
+
+  it('REG-1: an abandoned intent whose notes its unbindable transaction spent is not final', async () => {
+    const s = landed(spendIntent(5, { state: 'abandoned', txKeccak: [] }), OWN);
+    const r = await R.restoreRailgunWallet(await s.args());
+    expect(recOf(r, 5)).toMatchObject(UNBINDABLE);
+    expect(r.phase).toBe('reconciling');
+  });
+});

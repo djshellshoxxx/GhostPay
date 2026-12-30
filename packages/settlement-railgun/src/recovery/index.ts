@@ -64,6 +64,7 @@ export {
   type ReceiptEvidence,
   type ReceiptLog,
   type Reconciliation,
+  type ReconciliationDetail,
   type ReconciliationEvidence,
   type ReconciliationOutcome,
   type RestoreArgs,

@@ -142,6 +142,14 @@ export type ReconciliationEvidence =
  */
 export type ReconciliationOutcome = 'confirmed' | 'included' | 'failed' | 'not-sent' | 'unresolved' | 'conflict' | 'abandoned-watched';
 
+/**
+ * R2 (REG-1). `spender-unbindable`: one transaction spent every recorded nullifier and nothing contradicts it being the
+ * intent's own, but the inputs that would prove it are missing: the inventory has no `txKeccak`, no proxy was given for
+ * the chain, or the adapter returned no `to`, `input` or `logs`. Export the inventory again with `txKeccak`
+ * (`recoveryBindings`) or fix the adapter, then restore again.
+ */
+export type ReconciliationDetail = 'spender-unbindable';
+
 export interface Reconciliation {
   readonly intentDigest: string;
   readonly chainId: number;
@@ -150,6 +158,8 @@ export interface Reconciliation {
   readonly block: number | null;
   /** Journal state to reach with {@link applyReconciliation} (`SettlementGuard.advanceTo`); null when no move is justified. */
   readonly recommendedState: SettlementState | null;
+  /** R2: present only on an unresolved outcome that the caller can clear. Never on a final one. */
+  readonly detail?: ReconciliationDetail;
 }
 
 export interface RestoreChainStatus {
@@ -490,7 +500,7 @@ function options(a: RestoreArgs): Options {
   };
 }
 
-type Read = { readonly kind: 'not-found' | 'unbound' | 'success' | 'mismatch' | 'reverted'; readonly block: number | null };
+type Read = { readonly kind: 'not-found' | 'unbound' | 'unbindable' | 'success' | 'mismatch' | 'reverted'; readonly block: number | null };
 const NOT_READ: Read = Object.freeze({ kind: 'not-found', block: null });
 
 /** Note public keys of the commitments in a proxy `Shield` log (empty when the log is not one). */
@@ -530,17 +540,23 @@ function effectMatches(logs: readonly ReceiptLog[], i: InventoryIntent, proxy: s
 
 /**
  * Reads a receipt and binds it to the intent (R1, W6-03): target is the chain's proxy, keccak256(calldata) is one of
- * the intent's `txKeccak`, and a success carries the intent's effect (else `mismatch`). Anything else is `unbound`.
+ * the intent's `txKeccak`, and a success carries the intent's effect (else `mismatch`). `unbound`: a binding input is
+ * known and differs. `unbindable` (R2, REG-1): a success where none differs but at least one is missing. Neither is
+ * ever attributed.
  */
 async function readBound(port: RailgunRestorePort, i: InventoryIntent, hash: string, proxy: string | undefined): Promise<Read> {
   const r = await chainRead(() => port.receipt(i.chainId, hash), isReceipt);
   if (r.status === 'not-found') return NOT_READ;
-  const block = r.blockNumber;
+  const { blockNumber: block, to, input, logs } = r;
   const unbound: Read = { kind: 'unbound', block };
-  if (proxy === undefined || typeof r.to !== 'string' || r.input === undefined || r.logs === undefined || r.to.toLowerCase() !== proxy) return unbound;
-  if (!(i.txKeccak ?? []).includes(keccak256(r.input.toLowerCase() as Hex))) return unbound;
+  const digests = i.txKeccak ?? [];
+  if (to === null || (to !== undefined && proxy !== undefined && to.toLowerCase() !== proxy)) return unbound;
+  if (input !== undefined && digests.length > 0 && !digests.includes(keccak256(input.toLowerCase() as Hex))) return unbound;
+  if (proxy === undefined || to === undefined || input === undefined || logs === undefined || digests.length === 0) {
+    return { kind: r.status === 'success' ? 'unbindable' : 'unbound', block };
+  }
   if (r.status === 'reverted') return { kind: 'reverted', block };
-  const effect = effectMatches(r.logs, i, proxy);
+  const effect = effectMatches(logs, i, proxy);
   return effect === null ? unbound : { kind: effect ? 'success' : 'mismatch', block };
 }
 
@@ -559,7 +575,9 @@ interface IntentContext {
  * 2. Chain evidence through bound transactions only: the recorded hash, the single transaction that spent every
  *    recorded nullifier, and (deposits) the optional Shield lookup. Bound success: `included`/`confirmed` by depth.
  * 3. Contradictions (bound tx with another effect, partially spent nullifiers, nullifiers spent by an unbound or by
- *    several transactions): `conflict`. Nullifiers spent by an unknown transaction: `unresolved`.
+ *    several transactions): `conflict`. Nullifiers spent by an unknown transaction: `unresolved`. Nullifiers spent by
+ *    one transaction that cannot be bound for lack of inputs (R2, REG-1): `unresolved` with `spender-unbindable`,
+ *    unless the inventory recorded another hash (`conflict`).
  * 4. Own reverted spend: `unresolved` (the proof is replayable while its nullifiers are unspent). Own reverted deposit:
  *    `failed` at the finality depth.
  * 5. Nothing bound: `unresolved` (`receipt-unbound`, `not-found`, or `journal-missing` for a pre-submission snapshot);
@@ -604,6 +622,9 @@ async function reconcileIntent(port: RailgunRestorePort, i: InventoryIntent, ctx
   else if (!noneSpent && !allSpent) out = make('nullifiers-partially-spent', 'conflict', null, null);
   else if (allSpent) {
     const block = Math.max(...spent.map((x) => (x.spent ? x.blockNumber : 0)));
+    if (byNullifier.kind === 'unbindable' && (i.txHash === null || i.txHash === spender)) {
+      return Object.freeze({ ...make('nullifiers-spent', 'unresolved', block, null), detail: 'spender-unbindable' as const });
+    }
     out = spenders.size > 1 || byNullifier.kind !== 'not-found' ? make('nullifiers-spent', 'conflict', block, null) : make('nullifiers-spent', 'unresolved', block, null);
   } else if (recorded.kind === 'reverted') {
     out = npk !== null && i.nullifiers.length === 0 && final(recorded.block!)
