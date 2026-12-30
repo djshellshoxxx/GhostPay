@@ -110,11 +110,15 @@ export async function depositIds(vault: Vault): Promise<readonly string[]> {
   return assertDenseArray<unknown>(o['ids'], 'ids', 'VAULT_CORRUPT').map((x) => (typeof x === 'string' && HEX_32.test(x) ? x : corrupt()));
 }
 
-/** Drops the oldest closed attempts; an open one is never forgotten. */
+/** Whether the transaction may have left the page. Only a recorded failure with no hash says that it did not. */
+export const mayHaveBeenSent = (a: Attempt): boolean => a.status !== 'failed' || a.txHash !== undefined;
+
+/** Drops closed attempts, those that sent nothing first and then the oldest; an open one is never forgotten. */
 function trim(attempts: readonly Attempt[]): Attempt[] {
   const out = [...attempts];
   while (out.length > MAX_ATTEMPTS) {
-    const i = out.findIndex((a) => a.status !== 'open');
+    const unsent = out.findIndex((a) => !mayHaveBeenSent(a));
+    const i = unsent >= 0 ? unsent : out.findIndex((a) => a.status !== 'open');
     if (i < 0) break;
     out.splice(i, 1);
   }

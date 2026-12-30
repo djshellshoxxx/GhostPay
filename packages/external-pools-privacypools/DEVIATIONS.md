@@ -51,7 +51,7 @@ Spec: `external-pools.md` section 6.3. Design: [privacy-pools-v1](../../docs/qua
 
 31. A note recovered or reconciled without its receipt has `noteId = computeNoteId(route, chain, precommitment, 0)`, `depositBlock = 0` and the ASP list's transaction hash (a hint). The same deposit can therefore carry different ids in different vaults.
 32. Locks are per vault instance. **Two tabs or processes on one vault storage are not excluded** and could both send; the application must prevent that.
-33. `abandon` forgets an attempt, it cancels nothing. A later deposit can reuse an abandoned index; if the old transaction is then mined from another address, `reconcile` reports it and `recover` finds it.
+33. `abandon` forgets an attempt, it cancels nothing. An abandoned or reverted deposit index is reused only by the same address, or when the sender reported that nothing was sent (`TxNotSentError`); another address takes the next one, so the two do not publish the same precommitment. If the old transaction is then mined, `recover` finds it. After five such indexes in a row another address is refused, because recovery stops there. This rests on the attempt journal: a vault restored from a backup older than the attempt does not know of it, and the RPC provider may have seen the calldata of a transaction that was simulated and never sent.
 34. A verified backup is required once per root seed. A later backup is not forced; signer references added after it are not in it.
 35. A restore cut short by the process dying leaves records without a header. Clear that store before restoring again.
 36. The `ragequit` receipt is taken from the caller's sender; only the pool's own event with the note's label moves the note. Otherwise `reconcile` decides.
