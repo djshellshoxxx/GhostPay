@@ -8743,3 +8743,9 @@ Acceptance: a temporary session with a pending or unreadable sweep journal can s
 Session 2 on `fix/tor-check-idle-lock-1230` from `43937dc76`. Owns `scripts/qa/tor-driver-probe.patch`, which the Tor Browser workflow applies to its pinned harness.
 
 Acceptance: after TB-IDLE the stored idle lock is 15 minutes again, or TB-IDLE says that it is not. A keystore import that takes longer than 60 seconds at the Safer level then finishes in TB-OFFLINE.
+
+## GP-1230-S2-TORREASON · Tor check says why a control was blocked · 2026-12-30
+
+Session 2 on `fix/tor-control-reason-1230`, on top of #1313 (`d1b8236c6`). Owns a new `controls.mjs` section at the end of `scripts/qa/tor-driver-probe.patch`.
+
+Acceptance: a blocked control prints its error in the job log. What passes, blocks or fails does not change.
