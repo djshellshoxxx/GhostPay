@@ -112,8 +112,9 @@ export async function logFreeRecovery(h) {
         assert.ok(note, `note ${key} was recovered`);
         const data = decodeNoteData(note.adapterData);
         assert.equal(note.state, state, key);
-        assert.equal(data.nullifier, original.nullifier);
-        assert.equal(data.secret, original.secret);
+        // Compared as a boolean so that a failure never prints a note's secrets.
+        const sameSecrets = data.nullifier === original.nullifier && data.secret === original.secret;
+        assert.ok(sameSecrets, `note ${key} was recovered with other secrets`);
         assert.equal(note.depositor, original.account.address);
         recovered[key] = state;
         original.recoveredId = note.noteId;
