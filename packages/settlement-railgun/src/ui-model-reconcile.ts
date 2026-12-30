@@ -9,7 +9,9 @@ import {
   OPERATIONS,
   PRE_SUBMISSION_STATES,
   SETTLEMENT_STATES,
+  formatAmount,
   lifecycleInvariantViolation,
+  type FeeAsset,
   type Operation,
   type SettlementState,
 } from '@ghostpay/settlement-provider';
@@ -20,10 +22,12 @@ import {
   CONFIRMED_SUMMARY,
   GIVEN_UP_PAID_LABEL,
   GIVEN_UP_PAID_NEXT,
+  OPERATION_TEXT,
   WATCHED_LABEL,
   WATCHED_NEXT,
   WATCHED_SUMMARY,
   disclosure,
+  networkName,
   say,
   sayAll,
   type DisclosureText,
@@ -42,6 +46,7 @@ const RECONCILE_EVIDENCE: readonly ReconcileEvidence[] = freeze([
   'none', 'receipt', 'receipt-not-bound', 'reverted-not-final', 'reverted-replayable', 'nullifier-spent', 'no-receipt', 'log-range-too-large',
 ]);
 const TX_HASH = /^0x[0-9a-f]{64}$/i;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const FEE_CHECKS: readonly FeeCheck[] = freeze(['match', 'discrepancy', 'not-applicable']);
 /** Evidence with which the provider's `abandon` accepts a submitted intent (provider.ts `abandon`). */
 const ABANDON_EVIDENCE: readonly ReconcileEvidence[] = freeze(['no-receipt', 'reverted-replayable']);
@@ -49,6 +54,8 @@ const ABANDON_EVIDENCE: readonly ReconcileEvidence[] = freeze(['no-receipt', 're
 /** A provider `ReconcileResult` (or `abandon` result) plus the journal record's `everSubmitted` when known. */
 export type ReconcileViewInput = Pick<ReconcileResult, 'status' | 'state' | 'evidence' | 'abandonable' | 'feeCheck' | 'matchingDeposit'> & {
   readonly everSubmitted?: boolean | undefined;
+  /** UI-V2-07: the payment that was checked (the provider always gives it). The abandon review refuses any other one. */
+  readonly intentDigest?: string | undefined;
   /**
    * AB2-R3-02: hash of the final transaction that spent all funds of this spend, when the provider cannot tell whether it
    * is this payment.
@@ -236,7 +243,22 @@ export function reconcileView(r: ReconcileViewInput): ReconcileView {
 // ---------------------------------------------------------------------------------------------------------------
 // Abandon review (W6-04)
 
+/** UI-V2-07: the payment that a review is about. Take it from the payment's own record, not from what the page shows. */
+export interface ReviewedPayment {
+  readonly intentDigest: string;
+  readonly chainId: number;
+  /** Null when the record was repaired from an inventory and its amount is gone (AB2-NEW-03). */
+  readonly amount: { readonly value: bigint; readonly asset: FeeAsset } | null;
+}
+
+export interface ReviewedPaymentView {
+  readonly intentDigest: string;
+  /** For example "Unshield of 5 tUSD on Base Sepolia test network". */
+  readonly text: string;
+}
+
 export interface AbandonReviewInput {
+  readonly payment: ReviewedPayment;
   readonly operation: Operation;
   readonly state: SettlementState;
   /** The journal record's `everSubmitted`. */
@@ -256,6 +278,11 @@ export type AbandonKind = 'before-submission' | 'no-receipt' | 'reverted-replaya
 export type AbandonConsent = Omit<AbandonQuery, 'intentDigest' | 'txHashes'> & { readonly acknowledgePossiblyPaid?: true };
 
 export interface AbandonReviewView {
+  /**
+   * UI-V2-07: the payment this review is about; null when it could not be read. Show it, and drop every tick when the
+   * digest changes: a tick is for one payment only.
+   */
+  readonly payment: ReviewedPaymentView | null;
   readonly allowed: boolean;
   readonly kind: AbandonKind;
   readonly title: string;
@@ -285,6 +312,7 @@ const W_USE_HASH = 'If your wallet shows a transaction hash for this deposit, ch
 const W_LOOK_FIRST = 'Look at that transaction or ask the recipient first. You may be able to tell what the app cannot.';
 const W_MAYBE_PAID = 'If that transaction is this payment and you make it again, you pay twice.';
 const W_ASK_AGAIN = 'The app asks you once more before it makes the same payment again.';
+const W_SEARCH_AGAIN = 'The app searches the chain once more when you stop, and may not find that deposit again. Then it records only that the search did not finish.';
 const W_DEPTH = 'Stopping is refused until enough blocks have passed since the deposit was sent. A refusal changes nothing.';
 
 const ACK = {
@@ -296,6 +324,7 @@ const ACK = {
   'matching-deposit': 'I understand a deposit that matches this attempt is on the chain and is most likely this one.',
   'not-fully-searched': 'I understand the search did not finish and this deposit may already be on the chain.',
   'deposit-twice': 'I understand that if I deposit again, both amounts can leave my public address.',
+  'search-may-miss-it': 'I understand the app searches once more and may not find that deposit again.',
   'maybe-paid': 'I understand this payment may already have been made.',
   'pay-twice': 'I understand that if I make this payment again, I may pay twice.',
   'replayable-by-anyone': 'I understand anyone can send the failed transaction again while its funds are unspent.',
@@ -307,13 +336,21 @@ const acks = (ids: readonly AckId[]): readonly AcknowledgementItem[] => freeze(i
 const PLAIN_CONSENT: AbandonConsent = freeze({ userAcknowledged: true });
 const STOP_ANYWAY = 'Stop waiting anyway';
 
-/** AB2-R3-05, AB2-R3-02: the reviews with an extra consent flag. The first two are for a deposit, the last for a spend. */
-const ACKNOWLEDGED_REVIEW: Readonly<Record<AcknowledgedExit, AbandonReviewView>> = freeze({
+/** Everything of a review but the payment it is about. */
+type ReviewText = Omit<AbandonReviewView, 'payment'>;
+
+/**
+ * AB2-R3-05, AB2-R3-02: the reviews with an extra consent flag. The first two are for a deposit, the last for a spend.
+ * UI-V2-01: `abandon` searches from the submission block and takes no hash that has a receipt. So it may not reach a match
+ * that `reconcile` found with a hash or a later search start, or the RPC may serve no logs. The matching-deposit consent
+ * therefore holds both flags; `abandon` still refuses a deposit that is certainly this one.
+ */
+const ACKNOWLEDGED_REVIEW: Readonly<Record<AcknowledgedExit, ReviewText>> = freeze({
   'matching-deposit': freeze({
     allowed: true, kind: 'matching-deposit', title: say('Stop waiting although a matching deposit is on the chain?'),
     summary: say('A deposit that matches this attempt is on the chain. It is most likely this one.'),
-    warnings: sayAll([W_CHECK_BALANCE, W_DEPOSIT_TWICE, W_DEPTH, W_WATCHED]), acknowledgements: acks(['matching-deposit', 'deposit-twice']),
-    consent: freeze({ userAcknowledged: true, acknowledgeMatchingDeposit: true }), confirmText: say(STOP_ANYWAY), blockedReason: null,
+    warnings: sayAll([W_CHECK_BALANCE, W_DEPOSIT_TWICE, W_SEARCH_AGAIN, W_DEPTH, W_WATCHED]), acknowledgements: acks(['matching-deposit', 'deposit-twice', 'search-may-miss-it']),
+    consent: freeze({ userAcknowledged: true, acknowledgeMatchingDeposit: true, acknowledgeUnsearched: true }), confirmText: say(STOP_ANYWAY), blockedReason: null,
   }),
   'search-incomplete': freeze({
     allowed: true, kind: 'search-incomplete', title: say('Stop waiting without a finished check?'),
@@ -329,7 +366,7 @@ const ACKNOWLEDGED_REVIEW: Readonly<Record<AcknowledgedExit, AbandonReviewView>>
   }),
 });
 
-function refuse(reason: string): AbandonReviewView {
+function refuse(reason: string): ReviewText {
   return freeze({
     allowed: false, kind: 'not-allowed', title: say('Cannot stop this attempt'), summary: say(reason), warnings: freeze([]), acknowledgements: freeze([]),
     consent: null, confirmText: null, blockedReason: say(reason),
@@ -344,17 +381,42 @@ const REFUSAL: Readonly<Partial<Record<SettlementState, string>>> = freeze({
 });
 const NO_EVIDENCE = 'It may still be included. Stopping is offered only after a status check finds nothing for it at the required depth.';
 
+/** Same rule as settlement-provider for a fee asset. */
+const SYMBOL = /^[A-Za-z0-9.-]{1,16}$/;
+
+/** The payment of a review as text, or null when any part of it is malformed. */
+function paymentView(p: unknown, operation: Operation): ReviewedPaymentView | null {
+  if (!isObj(p) || typeof p['intentDigest'] !== 'string' || !DIGEST.test(p['intentDigest']) || typeof p['chainId'] !== 'number' || !Number.isSafeInteger(p['chainId']) || p['chainId'] < 1) return null;
+  const what = OPERATION_TEXT[operation].split(':')[0] ?? '';
+  const where = `on ${networkName(p['chainId'])}`;
+  const { amount } = p;
+  try {
+    if (amount === null) return freeze({ intentDigest: p['intentDigest'], text: say(`${what} ${where}, amount not known`) });
+    if (!isObj(amount) || !isObj(amount['asset']) || typeof amount['asset']['symbol'] !== 'string' || !SYMBOL.test(amount['asset']['symbol'])) return null;
+    const value = formatAmount(amount['value'] as bigint, amount['asset']['decimals'] as number);
+    return freeze({ intentDigest: p['intentDigest'], text: say(`${what} of ${value} ${amount['asset']['symbol']} ${where}`) });
+  } catch {
+    return null; // an amount or a number of decimals that cannot be shown exactly
+  }
+}
+
+const UNREADABLE_RECORD = 'The record of this attempt could not be read. Check the chain first.';
+
 /**
  * What stopping an attempt means, with its residual warnings and the acknowledgements to collect. Mirrors the provider's
  * `abandon` rule (R1, W6-04): before submission always; after submission only with a pending, abandonable `no-receipt`
  * result, or for a spend a `reverted-replayable` one. AB2-R3-05: a submitted deposit that is probably on the chain, or
  * that was not searched to the end, has its own review with its own consent flag. AB2-R3-02: so has a spend that may
- * already be paid. The provider re-checks the chain; this view never replaces that.
+ * already be paid. The provider re-checks the chain; this view never replaces that. UI-V2-07: a review without a readable
+ * payment is refused, because nobody could tell what the consent is for.
  */
 export function abandonReviewView(i: AbandonReviewInput): AbandonReviewView {
-  if (!isObj(i) || !oneOf(OPERATIONS, i.operation) || !oneOf(SETTLEMENT_STATES, i.state) || typeof i.everSubmitted !== 'boolean') {
-    return refuse('The record of this attempt could not be read. Check the chain first.');
-  }
+  const payment = isObj(i) && oneOf(OPERATIONS, i.operation) ? paymentView(i.payment, i.operation) : null;
+  return freeze({ payment, ...(payment === null ? refuse(UNREADABLE_RECORD) : reviewText(i)) });
+}
+
+function reviewText(i: AbandonReviewInput): ReviewText {
+  if (!oneOf(SETTLEMENT_STATES, i.state) || typeof i.everSubmitted !== 'boolean') return refuse(UNREADABLE_RECORD);
   if (lifecycleInvariantViolation({ state: i.state, everSubmitted: i.everSubmitted }) !== null) {
     return refuse('The record of this attempt is inconsistent. Check the chain first.');
   }
@@ -366,6 +428,7 @@ export function abandonReviewView(i: AbandonReviewInput): AbandonReviewView {
     });
   }
   const r = i.reconcile;
+  if (isObj(r) && r.intentDigest !== undefined && r.intentDigest !== i.payment.intentDigest) return refuse('The status check belongs to another payment. Check the status of this one.');
   const usable = validReconcile(r) && r.state === i.state;
   const deposit = i.operation === 'deposit';
   if (i.state === 'abandoned' && i.everSubmitted && !deposit && usable && acknowledgedExitOf(r) === 'possibly-paid') return ACKNOWLEDGED_REVIEW['possibly-paid'];

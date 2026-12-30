@@ -18,7 +18,7 @@ import {
   abandonReviewView, authorizationSummary, authorizeProgressView, eligibilityView, proofProgressView, providerSelectionEntries, reconcileView, runtimeSupportView, settlementErrorView,
   syncProgressView, type AbandonReviewInput, type AuthorizationInput, type ReconcileViewInput,
 } from './ui-model.js';
-import { BANNED_COPY, ENABLED, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
+import { BANNED_COPY, ENABLED, PAYMENT, RAILGUN_DESCRIPTOR, SYNTHETIC_NOW, allStrings, preparedFor } from './ui-model.testutil.js';
 
 const transferHash = lower(CAPTURE.transfer.receipt.transactionHash);
 const WRAPPED = `0x${'abc'.padStart(64, '0')}` as const;
@@ -35,7 +35,7 @@ const rc = (status: ReconcileStatus, evidence: ReconcileEvidence, over: Partial<
   ({ status, evidence, state: 'submitted', abandonable: false, feeCheck: 'not-applicable', ...over });
 const MATCH = rc('needs-scan', 'receipt-not-bound', { matchingDeposit: true });
 const UNSEARCHED = rc('pending', 'log-range-too-large');
-const review = (over: Partial<AbandonReviewInput> = {}) => abandonReviewView({ operation: 'deposit', state: 'submitted', everSubmitted: true, reconcile: MATCH, ...over });
+const review = (over: Partial<AbandonReviewInput> = {}) => abandonReviewView({ payment: PAYMENT, operation: 'deposit', state: 'submitted', everSubmitted: true, reconcile: MATCH, ...over });
 
 const intent = (operation: Operation, amount: bigint, recipient: string): SettlementIntent => createIntent({
   providerId: 'railgun-v2', operation, submission: 'self-submission', chainId: 31337, asset: TOKEN, amount, recipient, createdAt: NOW, expiresAt: NOW + 600,
@@ -59,7 +59,7 @@ function landWrapped(chain: FakeChain): void {
 }
 const reviewOf = async (a: { readonly record: () => Promise<JournalRecord> }, operation: Operation, reconcile: ReconcileResult) => {
   const r = await a.record();
-  return abandonReviewView({ operation, state: r.state, everSubmitted: r.everSubmitted, reconcile });
+  return abandonReviewView({ payment: { ...PAYMENT, intentDigest: r.intentDigest }, operation, state: r.state, everSubmitted: r.everSubmitted, reconcile });
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -98,12 +98,16 @@ describe('AB2-R3-05: a deposit that is probably on the chain is never shown as "
 });
 
 describe('AB2-R3-05 / REG-08 / AB2-NEW-07: the acknowledged exits of the abandon review', () => {
-  it('AB2-NEW-07: the matching-deposit review warns about depositing twice and gives exactly the flags abandon needs', () => {
+  // UI-V2-01: `abandon` searches again, and that search may end before it reaches the match. The consent then also needs
+  // `acknowledgeUnsearched`, and the review says so.
+  it('AB2-NEW-07 / UI-V2-01: the matching-deposit review warns about depositing twice and gives exactly the flags abandon needs', () => {
     const v = review();
-    expect(v).toMatchObject({ allowed: true, kind: 'matching-deposit', blockedReason: null, consent: { userAcknowledged: true, acknowledgeMatchingDeposit: true } });
-    expect(v.consent).not.toHaveProperty('acknowledgeUnsearched');
-    expect(v.acknowledgements.map((a) => a.id)).toEqual(['matching-deposit', 'deposit-twice']);
+    expect(v).toMatchObject({ allowed: true, kind: 'matching-deposit', blockedReason: null });
+    expect(v.consent).toEqual({ userAcknowledged: true, acknowledgeMatchingDeposit: true, acknowledgeUnsearched: true });
+    expect(v.acknowledgements.map((a) => a.id)).toEqual(['matching-deposit', 'deposit-twice', 'search-may-miss-it']);
+    expect(v.acknowledgements[2]?.text).toMatch(/may not find that deposit again/);
     const w = v.warnings.join(' ');
+    expect(w).toMatch(/searches the chain once more when you stop.*may not find that deposit again/);
     expect(w).toMatch(/most likely deposit twice/);
     expect(w).toMatch(/enough blocks have passed/);
     expect(w).toMatch(/keeps being checked/);
@@ -177,6 +181,108 @@ describe('AB2-R3-05 / REG-08 / AB2-NEW-07: the acknowledged exits of the abandon
   });
 });
 
+describe('UI-V2-01: the matching-deposit review also works when the search of `abandon` does not reach the match', () => {
+  const consentOf = (v: { readonly consent: unknown }) => v.consent as Omit<AbandonQuery, 'intentDigest'>;
+
+  it('UI-V2-01 real provider: a deposit that landed far after the submission, checked with the hash from the wallet', async () => {
+    const a = await submitted('deposit');
+    a.chain.block += MAX_LOG_RANGE_BLOCKS + 10n;
+    landWrapped(a.chain);
+    const r = await a.provider.reconcile({ intentDigest: a.d, txHash: WRAPPED });
+    const v = await reviewOf(a, 'deposit', r);
+    expect(v.kind).toBe('matching-deposit');
+    const after = reconcileView(await a.provider.abandon({ intentDigest: a.d, ...consentOf(v) }));
+    expect(after).toMatchObject({ status: 'abandoned', label: 'Stopped waiting, still watched', tone: 'warning' });
+    expect(after.explanation.summary).toMatch(/may already be on the chain/);
+    clean(after);
+  });
+
+  it('UI-V2-01 real provider: the RPC provider serves no logs at all', async () => {
+    const a = await submitted('deposit');
+    landWrapped(a.chain);
+    a.chain.getLogs = () => Promise.reject(new Error('method not found'));
+    const r = await a.provider.reconcile({ intentDigest: a.d, txHash: WRAPPED });
+    const v = await reviewOf(a, 'deposit', r);
+    expect(v.kind).toBe('matching-deposit');
+    expect((await a.provider.abandon({ intentDigest: a.d, ...consentOf(v) })).status).toBe('abandoned');
+  });
+
+  it('UI-V2-01 real provider: a match found with a search start that `abandon` does not take', async () => {
+    const a = await submitted('deposit');
+    a.chain.block += MAX_LOG_RANGE_BLOCKS + 10n;
+    const from = Number(a.chain.block);
+    landWrapped(a.chain);
+    const r = await a.provider.reconcile({ intentDigest: a.d, searchFromBlock: from });
+    const v = await reviewOf(a, 'deposit', r);
+    expect(v.kind).toBe('matching-deposit');
+    expect((await a.provider.abandon({ intentDigest: a.d, ...consentOf(v) })).status).toBe('abandoned');
+  });
+
+  it('UI-V2-01 real provider: the wider consent does not stop a deposit that is certainly ours or too young', async () => {
+    const own = await submitted('deposit');
+    const hash = lower(CAPTURE.shield.receipt.transactionHash);
+    const v = review();
+    own.chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), blockNumber: own.chain.block + 1n });
+    own.chain.block += 5n;
+    await expect(own.provider.abandon({ intentDigest: own.d, ...consentOf(v) })).rejects.toMatchObject({ code: 'RECONCILIATION_REQUIRED' });
+    const young = await submitted('deposit', { over: { deployment: syntheticDeployment({ minConfirmations: 50 }) } });
+    landWrapped(young.chain);
+    await expect(young.provider.abandon({ intentDigest: young.d, ...consentOf(v) })).rejects.toThrow();
+    expect((await young.record()).state).toBe('submitted');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+describe('UI-V2-07: a review names the payment it is about', () => {
+  const other = `sha256:${'b2'.repeat(32)}`;
+
+  it('UI-V2-07: every review, allowed or refused, carries the digest and a short payment line', () => {
+    const cases = [
+      review(), review({ reconcile: UNSEARCHED }), review({ reconcile: rc('pending', 'no-receipt', { abandonable: true }) }), review({ state: 'quoted', everSubmitted: false, reconcile: undefined }),
+      review({ state: 'confirmed', reconcile: undefined }),
+    ];
+    for (const v of cases) {
+      expect(v.payment).toEqual({ intentDigest: PAYMENT.intentDigest, text: 'Shield of 1.5 tUSD on Local test chain (31337)' });
+      clean(v);
+    }
+    expect(cases.map((v) => v.allowed)).toEqual([true, true, true, true, false]);
+    expect(review({ payment: { ...PAYMENT, intentDigest: other } }).payment?.intentDigest).toBe(other);
+    expect(review({ operation: 'withdrawal', reconcile: rc('pending', 'no-receipt', { abandonable: true }) }).payment?.text).toBe('Unshield of 1.5 tUSD on Local test chain (31337)');
+  });
+
+  it('AB2-NEW-03 / UI-V2-07: a repaired record without an amount is still offered, and the line says that the amount is not known', () => {
+    const v = review({ payment: { ...PAYMENT, amount: null } });
+    expect(v).toMatchObject({ allowed: true, payment: { text: 'Shield on Local test chain (31337), amount not known' } });
+    clean(v);
+  });
+
+  it('UI-V2-07 real provider: a status check of another payment never opens the review', async () => {
+    const a = await submitted('deposit');
+    landWrapped(a.chain);
+    const r = await a.provider.reconcile({ intentDigest: a.d });
+    expect(review({ payment: { ...PAYMENT, intentDigest: a.d }, reconcile: r }).allowed).toBe(true);
+    const v = review({ payment: { ...PAYMENT, intentDigest: other }, reconcile: r });
+    expect(v).toMatchObject({ allowed: false, consent: null, payment: { intentDigest: other } });
+    expect(v.blockedReason).toMatch(/belongs to another payment/);
+    clean(v);
+  });
+
+  it('UI-V2-07: without a readable payment nothing can be stopped', () => {
+    const asset = PAYMENT.amount?.asset;
+    for (const bad of [
+      undefined, null, 'x', {}, { ...PAYMENT, intentDigest: 'x' }, { ...PAYMENT, intentDigest: undefined }, { ...PAYMENT, chainId: '31337' }, { ...PAYMENT, chainId: -1 }, { ...PAYMENT, amount: undefined },
+      { ...PAYMENT, amount: { value: 5, asset } }, { ...PAYMENT, amount: { value: -1n, asset } }, { ...PAYMENT, amount: { value: 1n } }, { ...PAYMENT, amount: { value: 1n, asset: { ...asset, decimals: 6.5 } } },
+      { ...PAYMENT, amount: { value: 1n, asset: { ...asset, symbol: 'fully audited' } } }, { ...PAYMENT, amount: { value: 1n, asset: { ...asset, symbol: '' } } },
+    ]) {
+      const v = review({ payment: bad as never });
+      expect(v, String(JSON.stringify(bad, (_k, x: unknown) => (typeof x === 'bigint' ? String(x) : x)))).toMatchObject({ allowed: false, kind: 'not-allowed', payment: null, consent: null });
+      expect(v.blockedReason).toMatch(/could not be read/);
+      clean(v);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 describe('FV2-03 / REG-03 / R1-ABANDON-SCAN: each result of the provider says what the chain showed', () => {
   it('FV2-03 real provider: an included spend that re-reads as reverted is shown as failed on the chain and can be given up', async () => {
     const a = await submitted('transfer', { over: { deployment: syntheticDeployment({ minConfirmations: 3 }) } });
@@ -446,7 +552,7 @@ describe('REG-INFO-2: probe and authenticated only choose what the UI shows', ()
 describe('AB2-R3-02: a spend whose funds are gone and that may already be paid', () => {
   const HASH = `0x${'5a'.repeat(32)}`;
   const paid = (state: SettlementState, status: ReconcileStatus = 'needs-scan', over: Partial<ReconcileViewInput> = {}) => rc(status, 'nullifier-spent', { state, possiblyPaidIn: HASH, ...over });
-  const review = (over: Partial<AbandonReviewInput> = {}) => abandonReviewView({ operation: 'private-transfer', state: 'submitted', everSubmitted: true, reconcile: paid('submitted'), ...over });
+  const review = (over: Partial<AbandonReviewInput> = {}) => abandonReviewView({ payment: PAYMENT, operation: 'private-transfer', state: 'submitted', everSubmitted: true, reconcile: paid('submitted'), ...over });
 
   it('AB2-R3-02: the result shows the transaction and says that it may be this payment', () => {
     for (const state of ['submitted', 'abandoned'] as const) {
