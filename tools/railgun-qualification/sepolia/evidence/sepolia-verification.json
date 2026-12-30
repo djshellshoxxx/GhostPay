@@ -9,10 +9,15 @@
   },
   "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
   "chainId": 11155111,
-  "pinnedBlock": 12349130,
-  "blockTimestamp": 1797419208,
-  "blockTimestampIso": "2026-12-16T11:06:48.000Z",
-  "runStartedAt": "2026-12-16T11:06:49.500Z",
+  "pinnedBlock": 12442976,
+  "blockTimestamp": 1798634784,
+  "blockTimestampIso": "2026-12-30T12:46:24.000Z",
+  "runStartedAt": "2026-12-30T12:46:38.758Z",
+  "base": {
+    "commit": "7b7ef038849beeb10e3160a55d48d0b794f48007",
+    "changedFiles": [],
+    "adapterDistSha256": "1deb961004ef420a0bec0819dd4479daabb4419a116d69ba675b8d94aa5fa4d2"
+  },
   "foundry": "cast Version: 1.8.5",
   "sources": {
     "contractsFixtureRevision": "36bcf5ed7cf94bfafb6e1a303e1832c769c16780 (https://github.com/Railgun-Privacy/contract)",
@@ -68,7 +73,7 @@
         },
         "lastEventBlock": {
           "ok": true,
-          "value": "12327266 [1.232e7]"
+          "value": "12441767 [1.244e7]"
         }
       },
       "ownerSlotNote": "owner() is OZ OwnableUpgradeable owner (governance), distinct from the EIP-1967 admin slot used by PausableUpgradableProxy.upgrade/pause."
@@ -87,7 +92,7 @@
         "compiler": "solc 0.8.17, optimizer 200 runs",
         "source": "evidence/provenance-sepolia.json",
         "sameRuntime": true,
-        "provenancePinnedBlock": 12348244
+        "provenancePinnedBlock": 12442975
       },
       "verdict": "MATCH MODULO LINKS+METADATA"
     },
@@ -1037,7 +1042,7 @@
         },
         "totalSupply": {
           "ok": true,
-          "value": "10741838882045485219 [1.074e19]"
+          "value": "10741796369432386857 [1.074e19]"
         },
         "impl": "0xda317c1d3e835dd5f1be459006471acaa1289068",
         "implementationCodeKeccak256": "0xf4898b096a273d86cda13cce6503404da4005565fae6026a94919b231229d85b",
@@ -1071,7 +1076,7 @@
         },
         "totalSupply": {
           "ok": true,
-          "value": "192389278698984344762994 [1.923e23]"
+          "value": "193846453999322199347393 [1.938e23]"
         },
         "impl": "0x0000000000000000000000000000000000000000",
         "railgunTokenBlocklisted": {
@@ -1084,8 +1089,8 @@
     "docsStablecoinForSepolia": "None found: docs.railgun.org (via Context7 /websites/railgun queries) lists no Sepolia stablecoin; shared-models only names WETH9 for Sepolia. [UNVERIFIED beyond that search]"
   },
   "liveness": {
-    "fromBlock": 12299131,
-    "toBlock": 12349130,
+    "fromBlock": 12392977,
+    "toBlock": 12442976,
     "spanBlocks": 50000,
     "chunkBlocks": 10000,
     "eventSignaturesFromHarnessBuild36bcf5ed": {
@@ -1107,22 +1112,22 @@
       }
     },
     "counts": {
-      "Nullified": 25,
-      "Shield": 29,
-      "Transact": 22,
-      "Unshield": 18
+      "Nullified": 120,
+      "Shield": 50,
+      "Transact": 112,
+      "Unshield": 73
     },
     "lastSeenBlock": {
-      "Nullified": 12327257,
-      "Shield": 12327266,
-      "Transact": 12327257,
-      "Unshield": 12327257
+      "Nullified": 12441767,
+      "Shield": 12441758,
+      "Transact": 12441767,
+      "Unshield": 12432698
     },
     "errors": [],
     "complete": true,
     "lastEventBlockOnContract": {
       "ok": true,
-      "value": "12327266 [1.232e7]"
+      "value": "12441767 [1.244e7]"
     },
     "note": "Event signatures are from the harness build of 36bcf5ed (.cache/rg-build/out/RailgunSmartWallet.sol/RailgunSmartWallet.json); the deployed implementation matches 4beb117f2dc1fd603364cddd5b642175cac9dffd per provenance. A signature the deployment does not emit would count 0 here."
   },
@@ -1157,5 +1162,5 @@
       }
     }
   },
-  "runFinishedAt": "2026-12-16T11:09:00.496Z"
+  "runFinishedAt": "2026-12-30T12:48:39.580Z"
 }

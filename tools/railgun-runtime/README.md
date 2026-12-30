@@ -101,7 +101,7 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
   first. A spend that needs more than three notes is refused with `shape-unsupported`.
 - A spend of exactly the value of the chosen notes leaves no change. It needs a circuit that is not included, so it is
   refused in the same way. Choose a slightly smaller amount.
-- A proof takes about 6 to 10 seconds on a 4-core machine. After a stop in the middle of a proof the browser needs about
+- A proof takes about 3 to 10 seconds on a 4-core machine. After a stop in the middle of a proof the browser needs about
   2 seconds until the engine lock is free. This also happens after a reload of the page. A new start waits up to 6 seconds
   for the lock, so `store-locked` for a second open tab also comes after 6 seconds.
 - The policy check finds a page or a server with a wrong policy. It does not help against someone who can change the files
@@ -112,5 +112,17 @@ A new chain needs a new browser profile or a deleted RAILGUN wallet, because the
 - When the page deletes the engine database, the worker lets go of it at once and the runtime ends with `store-write`. A
   start after that makes a new database. The notes have to be scanned again.
 - The proof check in the worker uses the same code as the prover. The independent checks are in the settlement provider.
+
+## Latest full run
+
+2026-12-30, commit `7b7ef038849beeb10e3160a55d48d0b794f48007`, Node 22.24.0, anvil 1.8.5, Chrome for Testing
+159.0.8154.112 through `RG_CHROMIUM` (the Chromium of Playwright 1.64.1 is 156.0.8078.4), 4 vCPU at 2.10 GHz:
+
+| Command | Result |
+|---|---|
+| `npm test` | 123 passed, 0 failed, 0 skipped. Line coverage of all files 99.53 % |
+| `npm run test:browser` | 23 passed, 0 failed, 0 skipped |
+| `npm run test:e2e` | 5 passed, 0 failed, 0 skipped. Proofs in the browser took 3.2 to 4.5 seconds |
+| `npm run build`, twice | equal files, manifest SHA-256 `fb030b613f3edcbe6885a0b18681b7608d0271d2f6409948a6e7df000e8cd5aa` |
 
 Differences from the design and from upstream: [DEVIATIONS.md](DEVIATIONS.md). Licences: [NOTICE.md](NOTICE.md).
