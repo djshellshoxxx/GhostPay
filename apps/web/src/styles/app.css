@@ -162,7 +162,8 @@ a, button, input, select, textarea, summary, [tabindex] { outline-offset: var(--
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--color-action-secondary-hover); }
 .btn:active:not(:disabled) { transform: translateY(1px); }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:disabled,
+.btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 .btn-primary { background: var(--color-action-primary); border-color: var(--color-action-primary); color: var(--color-on-action-primary); font-weight: var(--font-weight-semibold); }
 .btn-primary:hover:not(:disabled) { background: var(--color-action-primary-hover); border-color: var(--color-action-primary-hover); }
 .btn-secondary { background: var(--color-action-secondary-bg); }
@@ -266,6 +267,8 @@ caption { text-align: start; font-weight: 600; padding: 8px 12px; }
 th, td { text-align: start; vertical-align: top; padding: 8px 12px; border-top: 1px solid var(--border); }
 
 .plain-list { padding-inline-start: 20px; }
+/* English text in a right-to-left page: its marker is on the left, where the list has no padding for it. */
+[dir="rtl"] li[dir="ltr"] { margin-inline-start: 20px; }
 .matches { list-style: none; padding: 0; }
 .matches > li { margin-bottom: 12px; }
 
@@ -390,6 +393,19 @@ details[open] > summary::before { transform: rotate(45deg); }
 .home-details { margin: var(--space-3) 0; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } .btn:active:not(:disabled) { transform: none; } }
+
+/* The question before unsaved Settings edits are lost (SettingsDraft.tsx). */
+.settings-leave-dialog {
+  max-inline-size: min(32rem, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--text);
+}
+.settings-leave-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.settings-leave-dialog h3 { margin-top: 0; }
+@media print { .settings-leave-dialog { display: none; } }
 
 /* A core view still downloading (viewLoader.tsx). The reserved height keeps the footer below the fold, so the view's
    arrival does not shift visible content (CLS). */

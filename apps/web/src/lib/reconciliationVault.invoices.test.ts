@@ -163,7 +163,7 @@ describe('encrypted invoice registration and local matching', () => {
     await expect(vault.confirmProposal(rec(1), a.invoiceDigest)).rejects.toThrow(/no longer has a single exact/);
   });
 
-  it('keeps imported annotations as history while permitting a freshly verified invoice match', async () => {
+  it('keeps imported annotations as history while they provisionally hold their invoice', async () => {
     const source = await unlocked();
     const invoice = registrationFromInvoice(testInvoice(), 1);
     await source.registerInvoice(invoice);
@@ -175,14 +175,15 @@ describe('encrypted invoice registration and local matching', () => {
     });
 
     const current = rec(2);
-    expect((await vault.proposals([current])).get(current.id)).toEqual({ kind: 'exact', invoice });
-    await vault.confirmProposal(current, invoice.invoiceDigest, { current: [current] });
-    const records = await vault.read();
-    expect(records.find((r) => r.id === rec(1).id)?.provenance).toBe('imported-history');
-    expect(records.find((r) => r.id === current.id)).toMatchObject({
-      invoiceDigest: invoice.invoiceDigest, provenance: 'live-scan',
-    });
-    expect((await vault.proposals([rec(3)])).get(rec(3).id)).toEqual({ kind: 'none' });
+    expect((await vault.proposals([current])).get(current.id))
+      .toEqual({ kind: 'ambiguous', candidates: [invoice], reason: 'restored-link' });
+    await expect(vault.confirmProposal(current, invoice.invoiceDigest, { current: [current] }))
+      .rejects.toThrow(/no longer has a single exact/);
+    expect(await vault.read()).toMatchObject([{ id: rec(1).id, provenance: 'imported-history' }]);
+    // A fresh verified observation of the linked payment revalidates it and keeps the invoice held.
+    await vault.save(rec(1));
+    expect(await vault.read()).toMatchObject([{ id: rec(1).id, invoiceDigest: invoice.invoiceDigest, provenance: 'live-scan' }]);
+    expect((await vault.proposals([current])).get(current.id)).toEqual({ kind: 'none' });
   });
 
   it('includes unsaved current scan competitors when confirming and refuses foreign scope context', async () => {
