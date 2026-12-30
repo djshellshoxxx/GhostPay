@@ -142,6 +142,10 @@ export const WATCHED_SUMMARY =
   'You stopped waiting for this payment, but a signed copy may still be included later. The app keeps checking the chain for it.';
 export const WATCHED_NEXT = 'If it is included, its status changes here. Check it before paying the same recipient again.';
 
+/** AB2-R3-02: a spend given up although it may already have been paid. */
+export const GIVEN_UP_PAID_LABEL = 'Given up, may already be paid';
+export const GIVEN_UP_PAID_NEXT = 'Ask the recipient before you make this payment again.';
+
 /** "a, b and c". */
 export function listText(items: readonly string[]): string {
   if (items.length <= 1) return items.join('');

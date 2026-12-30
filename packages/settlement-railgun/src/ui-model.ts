@@ -546,7 +546,7 @@ const STEP_KIND_TEXT: Readonly<Record<PreparedStep['kind'], string>> = freeze({
   message: 'Message sent',
 });
 
-const W_REPEAT = 'A payment with the same recipient, token and amount is already confirmed on the chain. If you continue, you pay it again: this pays twice.';
+const W_REPEAT = 'A payment with the same recipient, token and amount is already confirmed on the chain, or may already have been made. If you continue, you pay it again: this pays twice.';
 const W_JOURNAL_LOSS = 'A payment record was lost on this wallet. Payments made after your last recovery record are not known here, and one of them may still go through. If this repeats such a payment, it can be paid twice.';
 
 /**
@@ -593,7 +593,7 @@ export function authorizationSummary(i: AuthorizationInput): AuthorizationSummar
     ? "The wallet keeps these items readable in this device's storage. Anyone with access to the device storage can read them."
     : "This provider does not say what it keeps on this device. Assume details of this payment can be read from this device's storage.";
   const acks: AcknowledgementItem[] = [
-    ...(repeat ? [{ id: 'repeat-payment', text: 'I know this same payment is already confirmed on the chain, and I want to pay it again.' }] : []),
+    ...(repeat ? [{ id: 'repeat-payment', text: 'I know this same payment is already confirmed on the chain or may already have been made, and I want to pay it again.' }] : []),
     ...(loss ? [{ id: 'journal-loss', text: 'I checked that this does not repeat a payment that is missing from my records.' }] : []),
     { id: 'fees', text: 'I checked the fees, including network gas paid on top.' },
     self

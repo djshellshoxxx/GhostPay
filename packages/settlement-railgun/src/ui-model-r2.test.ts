@@ -356,7 +356,7 @@ describe('REG-09 / REG-2 / DOC-4: the review before authorizing', () => {
     a.chain.receipts.set(hash, { ...receiptOf(CAPTURE.shield), blockNumber: a.chain.block });
     expect((await a.provider.reconcile({ intentDigest: a.d, txHash: hash })).status).toBe('confirmed');
     const refused = await authorizeReviewed(a, deposit(), { from: DEPOSITOR }).then(() => null, (e: unknown) => e);
-    expect(settlementErrorView(refused)).toMatchObject({ reason: 'REPEAT_PAYMENT', title: 'Same payment already made' });
+    expect(settlementErrorView(refused)).toMatchObject({ reason: 'REPEAT_PAYMENT', title: 'Same payment already on record' });
     const again = deposit();
     const v = authorizationSummary({ prepared: await prepare(a.provider, again), chainId: 31337, recipient: PAYER_0ZK, gasPayerAddress: DEPOSITOR, repeatPayment: true });
     expect((await authorizeReviewed(a, again, { from: DEPOSITOR, ...v.consent })).operation).toBe('deposit');
@@ -431,5 +431,56 @@ describe('REG-INFO-2: probe and authenticated only choose what the UI shows', ()
     const v = runtimeSupportView(RAILGUN_DESCRIPTOR.runtime, detectRuntime(RUNTIME_PROFILES['strict-csp-like']), { probe: 'active' });
     expect(v.supported).toBe(true);
     expect(Object.keys(v).sort()).toEqual(['details', 'missing', 'probe', 'summary', 'supported']);
+  });
+});
+
+// The provider side of AB2-R3-02 is another lane. These are its shapes: `ReconcileResult.possiblyPaidIn` and
+// `AbandonQuery.acknowledgePossiblyPaid`.
+describe('AB2-R3-02: a spend whose funds are gone and that may already be paid', () => {
+  const HASH = `0x${'5a'.repeat(32)}`;
+  const paid = (state: SettlementState, status: ReconcileStatus = 'needs-scan', over: Partial<ReconcileViewInput> = {}) => rc(status, 'nullifier-spent', { state, possiblyPaidIn: HASH, ...over });
+  const review = (over: Partial<AbandonReviewInput> = {}) => abandonReviewView({ operation: 'private-transfer', state: 'submitted', everSubmitted: true, reconcile: paid('submitted'), ...over });
+
+  it('AB2-R3-02: the result shows the transaction and says that it may be this payment', () => {
+    for (const state of ['submitted', 'abandoned'] as const) {
+      const v = reconcileView(paid(state));
+      expect(v).toMatchObject({ label: 'May already be paid', tone: 'warning', canAbandon: false, acknowledgedExit: 'possibly-paid', possiblyPaidIn: HASH });
+      expect(v.nextAction).toMatch(/Do not pay again/);
+      clean(v);
+    }
+    const ended = reconcileView(paid('abandoned', 'abandoned'));
+    expect(ended).toMatchObject({ label: 'Given up, may already be paid', tone: 'warning', acknowledgedExit: null, possiblyPaidIn: HASH });
+    expect(reconcileView(paid('abandoned', 'abandoned', { possiblyPaidIn: undefined }))).toMatchObject({ label: 'Given up, may already be paid', possiblyPaidIn: null });
+    expect(reconcileView(rc('needs-scan', 'nullifier-spent', { state: 'submitted' }))).toMatchObject({ acknowledgedExit: null, possiblyPaidIn: null });
+    clean(ended);
+  });
+
+  it('AB2-R3-02: stopping has its own review and its own consent flag, also when it is already watched', () => {
+    for (const v of [review(), review({ operation: 'withdrawal' }), review({ state: 'abandoned', reconcile: paid('abandoned') })]) {
+      expect(v).toMatchObject({ allowed: true, kind: 'possibly-paid', confirmText: 'Stop waiting anyway', consent: { userAcknowledged: true, acknowledgePossiblyPaid: true } });
+      expect(v.acknowledgements.map((a) => a.id)).toEqual(['maybe-paid', 'pay-twice']);
+      expect(v.warnings.join(' ')).toMatch(/pay twice/);
+      clean(v);
+    }
+  });
+
+  it('AB2-R3-02: a deposit, an ended payment or a value that does not fit never opens that review', () => {
+    expect(review({ operation: 'deposit' }).allowed).toBe(false);
+    expect(review({ state: 'abandoned', reconcile: paid('abandoned', 'abandoned') }).allowed).toBe(false);
+    expect(review({ state: 'abandoned' }).allowed).toBe(false);
+    expect(review({ state: 'abandoned', reconcile: undefined }).blockedReason).toMatch(/already stopped waiting/);
+    for (const bad of [
+      paid('submitted', 'needs-scan', { possiblyPaidIn: 'x' }), paid('submitted', 'needs-scan', { possiblyPaidIn: true as never }), paid('submitted', 'needs-scan', { possiblyPaidIn: null as never }),
+      paid('submitted', 'confirmed'), paid('submitted', 'needs-scan', { evidence: 'receipt' }), paid('submitted', 'needs-scan', { abandonable: true }),
+    ]) {
+      expect(reconcileView(bad)).toMatchObject({ status: 'unknown', acknowledgedExit: null, possiblyPaidIn: null });
+      expect(review({ reconcile: bad }).allowed).toBe(false);
+    }
+  });
+
+  it('AB2-R3-02: the repeat question also covers a payment that only may have been made', async () => {
+    const e = settlementErrorView(new RailgunSettlementError('REPEAT_PAYMENT', 'fixed'));
+    const v = authorizationSummary({ prepared: await preparedFor('private-transfer', 'self-submission'), chainId: 31337, recipient: '0zk1synthetic', gasPayerAddress: SUBMITTER, repeatPayment: true });
+    for (const text of [e.summary, v.warnings.join(' '), v.acknowledgements[0]?.text ?? '']) expect(text).toMatch(/may already have been made/);
   });
 });

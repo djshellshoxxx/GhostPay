@@ -390,3 +390,15 @@ describe('FV-01 / REG-3: the backup confirmation has an age', () => {
     clean([at(NOW), at(null)]);
   });
 });
+
+describe('AB2-R3-02: a restore entry the user gave up as possibly paid', () => {
+  it('AB2-R3-02: says that it may already have been made, for the outcome it belongs to only', () => {
+    const at = (outcome: string) => reconciliationItemView({
+      intentDigest: digestN(5), chainId: 31337, evidence: 'nullifiers-spent', outcome, block: 150, recommendedState: null, detail: 'possibly-paid-acknowledged',
+    } as never);
+    expect(at('abandoned-watched')).toMatchObject({ label: 'Given up, may already be paid', tone: 'warning', watched: true, final: true });
+    expect(at('abandoned-watched').nextAction).toMatch(/recipient/);
+    expect(at('unresolved')).toMatchObject({ label: 'Needs review', tone: 'danger' });
+    clean(at('abandoned-watched'));
+  });
+});

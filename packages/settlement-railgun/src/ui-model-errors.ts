@@ -91,7 +91,7 @@ const RAILGUN_TEXT: Readonly<Record<RailgunErrorReason, ErrorText>> = freeze({
   // REG-09: the caller goes back to the review, collects the repeat-payment acknowledgement and only then passes
   // `repeatPayment: true` to authorize (authorizationSummary `repeatPayment`).
   REPEAT_PAYMENT: [
-    'Same payment already made', 'A payment with the same recipient, token and amount is already confirmed on the chain. Nothing was sent now.',
+    'Same payment already on record', 'A payment with the same recipient, token and amount is already confirmed on the chain, or may already have been made. Nothing was sent now.',
     'Check that you did not mean the first payment. If you want to pay it again, go back to the review and confirm that you pay twice.', 'warning', false,
   ],
   PORT_TIMEOUT: ['Took too long', 'A step that talks to an outside service took too long and was stopped.', 'Check the transaction status, then try again.', 'warning', true],

@@ -12,7 +12,7 @@ import type {
 } from './recovery/restore.js';
 import { RESTORE_PHASES, type RestorePhase } from './recovery/state.js';
 import type { AcknowledgementItem } from './ui-model.js';
-import { CONFIRMED_LABEL, CONFIRMED_SUMMARY, WATCHED_LABEL, disclosure, networkName, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
+import { CONFIRMED_LABEL, CONFIRMED_SUMMARY, GIVEN_UP_PAID_LABEL, GIVEN_UP_PAID_NEXT, WATCHED_LABEL, disclosure, networkName, say, sayAll, type DisclosureText, type Tone } from './ui-model-text.js';
 
 const freeze = Object.freeze;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -75,7 +75,9 @@ interface DetailText {
   readonly detail: string;
 }
 /** RV-C2-04, REG-1, REG-2, REG-03 (recovery/restore.ts `ReconciliationDetail`): these replace the outcome and evidence texts. */
-const DETAIL_TEXT: Readonly<Record<ReconciliationDetail, DetailText>> = freeze({
+/** `possibly-paid-acknowledged` (AB2-R3-02) is named here because the recovery module may be older than this text. */
+type KnownDetail = ReconciliationDetail | 'possibly-paid-acknowledged';
+const DETAIL_TEXT: Readonly<Record<KnownDetail, DetailText>> = freeze({
   'spender-unbindable': {
     outcome: 'unresolved', detail: 'One transaction spent all of these funds. The data that would show whether it is this payment is missing.',
     text: ['Funds spent, not matched', 'warning', 'The funds of this payment are spent on the chain, most likely by this payment itself, but that could not be proven.',
@@ -95,6 +97,10 @@ const DETAIL_TEXT: Readonly<Record<ReconciliationDetail, DetailText>> = freeze({
     outcome: 'abandoned-watched', detail: 'Funds of this payment were spent on the chain by a transaction that is not this payment.',
     text: ['Replaced by another payment', 'warning', 'Another transaction spent funds of this payment, and that is final. This payment can never go through.', 'Check the payment that spent these funds before you pay again.'],
   },
+  'possibly-paid-acknowledged': {
+    outcome: 'abandoned-watched', detail: 'All funds of this payment are spent on the chain. You stopped waiting knowing that it may already have been made.',
+    text: [GIVEN_UP_PAID_LABEL, 'warning', 'A final transaction on the chain spent the funds of this payment, and the app cannot tell whether it is this payment.', GIVEN_UP_PAID_NEXT],
+  },
 });
 
 const NEEDS_REVIEW: OutcomeText = freeze(['Needs review', 'danger', 'This entry of the restore report could not be read.', 'Do not pay again. Restore again; if this stays, use a newer app version.'] as const);
@@ -105,7 +111,7 @@ function itemText(rec: unknown): readonly [OutcomeText, string] | null {
   const detail = rec['detail'];
   if (detail === undefined) return [OUTCOME_TEXT[rec['outcome']], REC_EVIDENCE_TEXT[rec['evidence'] as ReconciliationEvidence]];
   if (typeof detail !== 'string' || !Object.hasOwn(DETAIL_TEXT, detail)) return null;
-  const d = DETAIL_TEXT[detail as ReconciliationDetail];
+  const d = DETAIL_TEXT[detail as KnownDetail];
   return d.outcome === rec['outcome'] ? [d.text, d.detail] : null;
 }
 
