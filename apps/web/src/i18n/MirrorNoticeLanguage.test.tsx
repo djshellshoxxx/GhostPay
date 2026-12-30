@@ -42,6 +42,8 @@ it('updates the static mirror notice on locale changes, preserves the chain list
   expect(state.dir).toBe('ltr');
   expect(state.textContent).toContain('Base Sepolia (84532)');
   expect(state.textContent).toContain('Never send real funds');
+  expect(state.querySelector('strong')?.textContent).toBe('Testnet beta.');
+  expect(state.textContent).not.toContain('{');
   expect(label.hidden).toBe(false);
   expect(label.textContent).toContain('الإنجليزية');
 

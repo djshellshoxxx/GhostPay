@@ -7,9 +7,9 @@
   "messages": {
     "pagesMirror.title": "Réplica en GitHub Pages.",
     "pagesMirror.english": "inglés",
-    "pagesMirror.development": "Versión de desarrollo (no es una versión publicada).",
-    "pagesMirror.demo": "Versión de demostración. Los pagos están desactivados en todas las redes: no se incluye ningún manifiesto de despliegue.",
-    "pagesMirror.beta": "Beta de prueba. En el origen de alojamiento aprobado, los pagos solo funcionan en {chains}, con activos de prueba. Nunca envíes fondos reales.",
+    "pagesMirror.development": "{#strong}Versión de desarrollo{/strong} (no es una versión publicada).",
+    "pagesMirror.demo": "{#strong}Versión de demostración.{/strong} Los pagos están desactivados en todas las redes: no se incluye ningún manifiesto de despliegue.",
+    "pagesMirror.beta": "{#strong}Beta de prueba.{/strong} En el origen de alojamiento aprobado, los pagos solo funcionan en {chains}, con activos de prueba. Nunca envíes fondos reales.",
     "pagesMirror.shared": "Esta dirección web se comparte con los demás sitios de GitHub Pages de la misma cuenta, que pueden leer el almacenamiento del navegador de este sitio y controlar sus páginas: úsala solo para pruebas y nunca cargues claves que controlen fondos reales.",
     "pagesMirror.integrity": "Este servidor no puede enviar cabeceras de seguridad (sin protección contra clicjacking). Antes de confiar en él, compara los archivos servidos con el archivo SHA256SUMS publicado:",
     "pagesMirror.verify": "cómo verificar",

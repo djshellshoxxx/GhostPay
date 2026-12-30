@@ -7,9 +7,9 @@
   "messages": {
     "pagesMirror.title": "GitHub Pages ミラー。",
     "pagesMirror.english": "英語",
-    "pagesMirror.development": "開発用ビルド（リリース版ではありません）。",
-    "pagesMirror.demo": "デモ版です。すべてのチェーンで支払いが無効です。デプロイ用のマニフェストは含まれていません。",
-    "pagesMirror.beta": "テストネットのベータ版です。承認されたホスティング元では、{chains} でのみテスト用資産の支払いが動作します。実際の資金を送らないでください。",
+    "pagesMirror.development": "{#strong}開発用ビルド{/strong}（リリース版ではありません）。",
+    "pagesMirror.demo": "{#strong}デモ版です。{/strong}すべてのチェーンで支払いが無効です。デプロイ用のマニフェストは含まれていません。",
+    "pagesMirror.beta": "{#strong}テストネットのベータ版です。{/strong}承認されたホスティング元では、{chains} でのみテスト用資産の支払いが動作します。実際の資金を送らないでください。",
     "pagesMirror.shared": "この Web アドレスは同じアカウントの他のすべての GitHub Pages サイトと共有されており、それらはこのサイトのブラウザー内ストレージを読み取り、ページを制御できます。テスト専用として使用し、実際の資金を管理する鍵を読み込まないでください。",
     "pagesMirror.integrity": "このホストはセキュリティヘッダー（クリックジャッキング保護なし）を送信できません。信頼する前に、配信されたファイルを公開された SHA256SUMS と照合してください:",
     "pagesMirror.verify": "検証方法",

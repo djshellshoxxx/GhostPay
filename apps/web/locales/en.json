@@ -7,9 +7,9 @@
   "messages": {
     "pagesMirror.title": "GitHub Pages mirror.",
     "pagesMirror.english": "English",
-    "pagesMirror.development": "Development build (not a release).",
-    "pagesMirror.demo": "Demonstration build. Payments are disabled on every chain: no deployment manifest is bundled.",
-    "pagesMirror.beta": "Testnet beta. On the approved hosting origin, payments work only on {chains}, with test assets. Never send real funds.",
+    "pagesMirror.development": "{#strong}Development build{/strong} (not a release).",
+    "pagesMirror.demo": "{#strong}Demonstration build.{/strong} Payments are disabled on every chain: no deployment manifest is bundled.",
+    "pagesMirror.beta": "{#strong}Testnet beta.{/strong} On the approved hosting origin, payments work only on {chains}, with test assets. Never send real funds.",
     "pagesMirror.shared": "This web address is shared with every other GitHub Pages site of the same account, which can read this site's browser storage and control its pages: use it only for testing and never load keys that hold real funds.",
     "pagesMirror.integrity": "This host cannot send security headers (no clickjacking protection). Before trusting it, compare the served files with the published SHA256SUMS:",
     "pagesMirror.verify": "how to verify",

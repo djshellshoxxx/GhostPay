@@ -173,9 +173,9 @@ const { chainIds } = checkManifestDir(readdirSync(deployments));
 const escapeAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const chainList = chainIds.map((id) => `${NAMES[id] ?? 'chain'} (${String(id)})`).join(', ');
 const state = chainIds.length === 0
-  ? '<span data-mirror="demo">Demonstration build. Payments are disabled on every chain: no deployment manifest is bundled.</span>'
-  : `<span data-mirror="beta" data-chains="${escapeAttr(chainList)}">Testnet beta. On the approved hosting origin, payments work only on ${escapeAttr(chainList)}, with test assets. Never send real funds.</span>`;
-const devNote = dev === '1' ? '<span data-mirror="development">Development build (not a release).</span> ' : '';
+  ? '<span data-mirror="demo"><strong>Demonstration build.</strong> Payments are disabled on every chain: no deployment manifest is bundled.</span>'
+  : `<span data-mirror="beta" data-chains="${escapeAttr(chainList)}"><strong>Testnet beta.</strong> On the approved hosting origin, payments work only on ${escapeAttr(chainList)}, with test assets. Never send real funds.</span>`;
+const devNote = dev === '1' ? '<span data-mirror="development"><strong>Development build</strong> (not a release).</span> ' : '';
 const sharedNote = shared === '1'
   ? ' <span data-mirror="shared">This web address is shared with every other GitHub Pages site of the same account, which can read this site\'s browser storage and control its pages: use it only for testing and never load keys that hold real funds.</span>'
   : '';
