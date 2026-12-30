@@ -26,6 +26,7 @@ import {
   type PayContext,
 } from './pay';
 import { DUPLICATE_ATTEMPT_MESSAGE, assertPermitPaymentAdmission, attemptTxDigest, browserAttemptStorage, readAttempts, recordAttemptNonce, withAttemptJournal, type AttemptStorage } from './duplicateAttemptJournal';
+import { approvalGenerationKey, readApprovalGeneration } from './approvalGeneration';
 import {
   WalletBroadcastError,
   assertSubmissionMatches,
@@ -470,9 +471,10 @@ export async function grantApproval(session: WalletSession, ctx: PayContext, pla
   guardApprove(tx, ctx.chain.chainId, { token: plan.token, spender: plan.spender, amount: plan.need }, ctx.manifest, rt.nowSeconds());
   reportTransactionStatus(status, { phase: 'awaiting-authorization', message: { key: 'transaction.status.approve', values: { amount: formatUnits(plan.need, ctx.review.token?.decimals ?? 18), symbol: ctx.review.token?.symbol ?? '' } } });
   assertCurrent?.();
-  // GP-1230-S7-FUNDS: never approve for a payment the account cannot then send. Counts the approval and the prepared
-  // payment (its fee and any gas buffer); rechecked after disclosure, when the balance may have moved. The payment is
-  // priced at its floor: its estimate can only revert until this approval is mined.
+  // GP-1230-S7-FUNDS: never approve for a payment the account cannot then send, as far as a lower bound can tell.
+  // Counts the approval (estimated) and the prepared payment's value and gas buffer, with its fee at intrinsic gas only:
+  // its estimate can only revert until this approval is mined. Rechecked after disclosure, when the balance may have
+  // moved; the payment is checked again, estimated, before its own wallet request.
   const fundsTxs = [tx, ...checkoutPaymentTxs(ctx, true)];
   const fundsOptions = { attemptKey: walletAttemptKey(session, tx, { kind: 'approval', scope: approvalScope(ctx, plan) }) };
   let funds = await checkFunds(session, ctx, rt, fundsTxs, assertCurrent, fundsOptions);
@@ -682,6 +684,7 @@ function currencyGuard(check?: () => void): { readonly check: () => void; readon
  */
 async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built: BuiltPayment, rt: Runtime, check?: () => void): Promise<void> {
   const txs: FundsTx[] = [{ to: built.tx.to, data: built.tx.data, value: built.tx.value }];
+  let attemptKey: string | undefined;
   const token = ctx.review.token;
   const rpc = rt.rpc;
   if (rpc !== undefined && token !== undefined && token.address !== 'native' && built.preview.method !== 'payERC20WithPermit') {
@@ -696,10 +699,16 @@ async function checkPreparedFunds(session: WalletSession, ctx: PayContext, built
     if (have === 0n) {
       // The payment can only revert in an estimate until its approval is mined: price it at its floor.
       txs.splice(0, 1, { to: built.tx.to, data: built.tx.data, value: built.tx.value, estimate: false });
-      txs.unshift(buildApproveTx(address, spender, ctx.request.grossAmount));
+      const approve = buildApproveTx(address, spender, ctx.request.grossAmount);
+      txs.unshift(approve);
+      // The approval grantApproval would send next: its generation is the last verified revoke the view recorded for
+      // this payer, invoice, token and spender (none before the first). An earlier attempt at that same approval, with
+      // an unknown outcome, makes this a duplicate, as grantApproval would say; an older generation's attempt does not.
+      const generation = readApprovalGeneration(approvalGenerationKey(ctx.chain.chainId, session.account, bytesToHex(invoiceDigest(ctx.review.invoice)), address, spender));
+      attemptKey = walletAttemptKey(session, approve, { kind: 'approval', scope: approvalScope(ctx, generation === undefined ? {} : { generation }) });
     }
   }
-  await checkFunds(session, ctx, rt, txs, check);
+  await checkFunds(session, ctx, rt, txs, check, attemptKey === undefined ? {} : { attemptKey });
 }
 
 /** Stands in for the permit payment before its signature exists: priced at intrinsic gas, never estimated. */

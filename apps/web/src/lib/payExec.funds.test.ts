@@ -9,6 +9,7 @@ import { NOW, USDC_84532, makeParsed } from '../test/invoiceFixtures';
 import { stubJournalWindow } from '../test/locks';
 import { mockRpc, type MockRpc } from '../test/mockRpc';
 import { MockWallet } from '../test/mockWallet';
+import { approvalGenerationKey, clearAllApprovalGenerations, recordApprovalGeneration } from './approvalGeneration';
 import { DUPLICATE_ATTEMPT_MESSAGE, beginAttempt, readAttempts, withAttemptJournal } from './duplicateAttemptJournal';
 import { createPayContext, reviewInvoice, type PayContext } from './pay';
 import { FUNDS_ERROR_KEYS, intrinsicGas } from './payFunds';
@@ -648,6 +649,38 @@ describe('a retried approval or revocation whose earlier request has an unknown 
     await expect(grantApproval({ ...session, disclosure }, ctx, plan, rt, noStatus)).rejects.toMatchObject(duplicate);
     expect(disclosure).not.toHaveBeenCalled();
     expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+
+  it('refuses Prepare as a duplicate after an unknown approval attempt and a drained balance, with no wallet request', async () => {
+    const { ctx, session, wallet } = await checkout({}, new UnknownOutcomeWallet());
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow();
+    expect(await unknownAttempts()).toEqual(['approval:unknown']);
+    chain.native = 0n;
+    // Prepare counts the approve while the allowance is 0: the recorded attempt at it wins over the funds refusal.
+    await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus)).rejects.toMatchObject(duplicate);
+    expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+  });
+
+  it('keeps the funds refusal at Prepare when a verified revoke started a new approval generation', async () => {
+    const { ctx, session, wallet } = await checkout({}, new UnknownOutcomeWallet());
+    const chain = plenty();
+    const rt: Runtime = { rpc: chainRpc(wallet, chain), nowSeconds: () => NOW, sleep };
+    await preparePayment(session, ctx, { usePermit: false }, rt, noStatus);
+    const plan = await planApproval(ctx, session, USDC_84532, rt);
+    await expect(grantApproval(session, ctx, plan, rt, noStatus)).rejects.toThrow();
+    expect(await unknownAttempts()).toEqual(['approval:unknown']);
+    // The view records a verified revoke: the next approval is a new logical action, so the old attempt is not it.
+    try {
+      recordApprovalGeneration(approvalGenerationKey(84532, session.account, bytesToHex(invoiceDigest(ctx.review.invoice)), plan.token, plan.spender), `0x${'ab'.repeat(32)}`);
+      chain.native = 0n;
+      await expect(preparePayment(session, ctx, { usePermit: false }, rt, noStatus))
+        .rejects.toMatchObject({ translation: { key: FUNDS_ERROR_KEYS.gas } });
+      expect(walletRequests(wallet)).toEqual(['eth_sendTransaction']);
+    } finally { clearAllApprovalGenerations(); }
   });
 
   it('refuses a drained revocation retry as a duplicate, with no wallet request', async () => {
