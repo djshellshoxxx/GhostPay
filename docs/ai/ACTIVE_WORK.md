@@ -1,3 +1,9 @@
+## Agent long-term context stack, scoped rules & lean plugin defaults (2026-12-28)
+
+Worker: Antigravity (`chore/agent-long-term-context-stack`). Base: `origin/main` `21fbcb8a3569a985feb45717317bf6e62dafb739`.
+Owned paths: `.claude/settings.json`, `.claudeignore`, `.claude/rules/*.md`, `.claude/skills/ghostpay-session-memory/**`, `.agents/skills/ghostpay-session-memory/**`, `.ai/negative-knowledge.jsonl`, `docs/ai/CURRENT_STATE.md`, `scripts/agent/{negative-knowledge,current-state,context-budget}{,.test}.mjs`, this additive claim.
+Not touched: `AGENTS.md`, `CLAUDE.md`, `docs/ai/WORKFLOW.md`, `scripts/agent/{affected,workspaces,package-map,nav-index,search,find,occupied}.mjs`, production/contract/crypto/privacy/release code, PR `#1193`/`#1163`/`#1161`/`#1171`/`#1094` files.
+Acceptance: `negative-knowledge.mjs --check`, `current-state.mjs --check`, `context-budget.mjs --check`, `node --test scripts/agent/*.test.mjs`, `verify-core-privacy-retention.mjs`, `scan-secrets.sh`, `check-actions-pinned.sh`, and `check-links.mjs` (0 errors in touched/new docs) all pass; zero overlap with open PRs; non-destructive.
 ## GP-1230-RECONRESTORE: finish reconciliation restore and accounting integrity (2026-12-30)
 
 Worker: Claude Code session on `nodata/bold-pasteur-o0xtrh`, base `6deec10b0d89909f70e57fc72a2728a711217a92`, at the repository owner's request. Covers the scope of GP-1229-S6-RECONRESTORE (branch `claude/s6-recon-restore-reserve-1229` not on origin when this entry was written); Session 6's registry entry is left unchanged, and this work yields or rebases if Session 6 pushes. Coordination note on #380.
