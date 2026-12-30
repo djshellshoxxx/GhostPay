@@ -368,7 +368,7 @@ export function planScan(s: ScanPrivacySettings, chain: ChainConfig, opts?: Onio
     ...(allowOnionHttp ? { allowOnionHttp: true } : {}),
     ...(torResilient ? { torResilient: true } : {}),
     // The second RPC from Settings is contacted directly; behind a required local proxy that would leak the IP.
-    useSecondary: !privatePathSkipsSecondRpc(s),
+    useSecondary: !privatePathForbidsDirect(s),
     indexerUrl,
     window: { windowBlocks, jitterMs: [s.jitterMinMs, s.jitterMaxMs] },
   };
@@ -410,7 +410,7 @@ export function describeScanDisclosureMessages(s: ScanPrivacySettings, o: Disclo
   }
   if (s.transport === 'local-proxy') rows.push({ party: { key: 'scanPrivacy.disclosure.proxyParty' }, learns: { key: 'scanPrivacy.disclosure.proxy' } });
   if (s.transport === 'tor-browser') rows.push({ party: { key: 'scanPrivacy.disclosure.torExitParty' }, learns: { key: 'scanPrivacy.disclosure.torExit', values: { notice: { key: 'scanPrivacy.disclosure.torBrowserNotice' } } } });
-  if (o.hasSecondary && !privatePathSkipsSecondRpc(s)) {
+  if (o.hasSecondary && !privatePathForbidsDirect(s)) {
     const secondWindows: MessageDescriptor = s.windowBlocks > 0
       ? { key: 'scanPrivacy.disclosure.secondWindowsFixed', values: { blocks } }
       : { key: 'scanPrivacy.disclosure.secondWindowsExact' };
@@ -446,7 +446,7 @@ export function describeScanDisclosure(s: ScanPrivacySettings, o: DisclosureOpti
   }
   if (s.transport === 'local-proxy') rows.push({ party: 'Your local proxy', learns: 'Everything the RPC sees, plus the destination. GhostPay cannot check that it forwards over Tor.' });
   if (s.transport === 'tor-browser') rows.push({ party: 'Tor exit', learns: `The destination host, not the TLS content. ${TOR_BROWSER_NOTICE}` });
-  if (o.hasSecondary && !privatePathSkipsSecondRpc(s)) {
+  if (o.hasSecondary && !privatePathForbidsDirect(s)) {
     const secondWindows = s.windowBlocks > 0 ? `the same fixed ${blocks}-block windows` : 'the exact block ranges you scan';
     rows.push({ party: 'Second RPC', learns: `${s.transport === 'local-proxy' ? 'Your IP address (it is contacted directly, not through the proxy)' : ip}; ${secondWindows} for announcements, the same block reads (so it also learns exactly how far you have scanned) and the same verification requests.` });
   }
