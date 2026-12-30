@@ -1,6 +1,6 @@
 {
   "format": "ghostpay-work-claims/1",
-  "updated_at": "2026-12-30T08:59:34Z",
+  "updated_at": "2026-12-30T09:11:21Z",
   "claims": [
     {
       "id": "P-COORD",
@@ -3434,6 +3434,24 @@
       ],
       "claimed_at": "2026-12-30T08:59:34Z",
       "heartbeat_at": "2026-12-30T08:59:34Z"
+    },
+    {
+      "id": "GP-1230-S2-STARTFOCUS",
+      "coordinator": "Session 2",
+      "worker": "Session 2 worker",
+      "status": "ready_for_review",
+      "base_sha": "43937dc76",
+      "branch": "fix/scan-start-focus-1230",
+      "scope": "#1304, on top of #1303: Start scan keeps focus while a scan runs (#1155, #1207), and two hints. Recovery matrix E2 and E4c made strict.",
+      "paths": [
+        "apps/web/src/views/Scan.tsx (Start button only)",
+        "apps/web/src/styles/app.css (aria-disabled only)",
+        "apps/web/locales/{ar,en,es,ja}.json (2 keys)",
+        "apps/web/src/views/Scan*.test.tsx (waits)",
+        "apps/web/e2e/recovery-matrix/{expiry,restore}.matrix.ts"
+      ],
+      "claimed_at": "2026-12-30T09:11:21Z",
+      "heartbeat_at": "2026-12-30T09:11:21Z"
     }
   ],
   "observed_external": [
