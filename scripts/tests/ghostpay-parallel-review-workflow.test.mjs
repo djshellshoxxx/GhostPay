@@ -13,7 +13,11 @@ test('four distinct funded research lanes run in parallel', () => {
   ]) assert.ok(workflow.includes(`lane: ${name}`));
   assert.match(workflow, /max-parallel: 4/);
   assert.match(workflow, /fail-fast: false/);
-  assert.ok(workflow.includes("cron: '43 10,22 * * *'"));
+});
+
+test('paid lanes start by manual dispatch only', () => {
+  assert.match(workflow, /^ {2}workflow_dispatch:$/m);
+  assert.doesNotMatch(workflow, /^\s*(schedule:|- cron:)/m);
 });
 
 test('pull request validation does not start paid jobs', () => {

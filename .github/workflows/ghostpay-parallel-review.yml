@@ -8,9 +8,9 @@ on:
       - 'scripts/tests/ghostpay-automation-hardening.test.mjs'
       - '.github/workflows/ghostpay-codex-cloud.yml'
       - '.github/actions/setup-node-libs/action.yml'
+  # Manual only: the twice-daily schedule was removed on 2026-12-30. The API key had expired, and because a failed
+  # research pass does not fail its job, the empty runs still looked green.
   workflow_dispatch:
-  schedule:
-    - cron: '43 10,22 * * *'
 
 # Separate from both existing GhostPay API-funded workflows.
 # $10/agent is a target, not a guaranteed OpenAI billing cap.

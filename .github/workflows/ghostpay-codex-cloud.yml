@@ -1,11 +1,11 @@
 name: GhostPay API-Funded Cloud Development
 
 on:
+  # Manual only. The daily schedule was removed on 2026-12-30: every scheduled run since 2026-12-03 had failed,
+  # the recent ones on an expired API key.
   workflow_dispatch:
-  schedule:
-    - cron: '37 8 * * *'
 
-# Cloud-only. One paid AI run per scheduled day while the generated PR queue is clear.
+# Cloud-only. One paid AI run per dispatch while the generated PR queue is clear.
 # GitHub runner charges are separate from OpenAI API usage; this is NOT a dollar hard cap.
 permissions: {}
 
