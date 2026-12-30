@@ -8848,3 +8848,9 @@ Acceptance: both tests fail when `savedRoute` in `Sweep.tsx` no longer compares 
 Session 2 on `fix/cli-key-test-time-1230` from `6a70ba65e`. Follow-up to #1300. Owns one entry in the `keyDerivationTests` list of `packages/cli/vitest.config.ts`.
 
 Acceptance: `backup-generate.test.ts` runs once, in the pass without coverage. Coverage limits and test time limits do not change.
+
+## GP-1230-S2-TYPEDSTARTTEST · Typed scan start block test · 2026-12-30
+
+Session 2 on `test/typed-start-block-1230` from `8b0e0c462`. Test only, ported from #1084 (`a5d5163a0`). Owns one new test in `apps/web/src/views/Scan.privateCheckpoint.test.tsx` and step 2 of `docs/user/receive-and-scan.md`.
+
+Acceptance: a start block that the user typed stays through Deep scan, an RPC change and a visit to Settings, is not used for another chain, and is the block the scan starts from.
