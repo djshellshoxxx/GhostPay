@@ -62,6 +62,7 @@ import { notifyEmbedDone } from '../lib/embedHost';
 import { captureSessionVersionGuard } from '../lib/session';
 import { scopeWalletRpc, useWalletPrivacy, type WalletPrivacyScope } from '../lib/useWalletPrivacy';
 import { classifyQrText } from '../lib/qrClassify';
+import { FUNDS_REFUSAL_KEYS } from '../lib/payFunds';
 import { bindReceiptToInvoice, MAX_RECEIPT_JSON_BYTES, parseVerifiedReceipt, type BoundReceipt } from '../lib/receipts';
 
 type TagMap = Readonly<Record<string, (children: ReactNode) => ReactNode>>;
@@ -142,6 +143,8 @@ const RETRY_REFUSAL_DETAIL: Readonly<Partial<Record<MessageKey, MessageKey>>> = 
   'error.pay.thisInvoiceHasExpiredNothingWasSent': 'transaction.detail.invoiceExpired',
   'error.pay.theSellerSPriceQuoteHasExpiredNothingWasSent': 'transaction.detail.quoteExpired',
   'error.pay.theGasBufferQuoteExpiredBeforeSendingNothingWasSent': 'transaction.detail.bufferExpired',
+  // GP-1230-S7-FUNDS: a funds refusal says this step was not requested; after an earlier request keep only the reason.
+  ...Object.fromEntries(FUNDS_REFUSAL_KEYS.map((key) => [key, 'transaction.detail.insufficientFunds' as const])),
 };
 
 /**
